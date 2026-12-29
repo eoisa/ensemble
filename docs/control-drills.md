@@ -25,6 +25,18 @@ The first run timed out at 15 seconds while invalidating reservations. The previ
 
 A read in this test requests a mission and the current change cursor. Warm caches and the host affect the results. Repeated runs vary. Do not infer a production latency objective or sustained dispatch capacity from them.
 
+## Admission under load
+
+Run `make scale` with the normal developer toolchain. The drill reopens 128 assignments in a synthetic tree, then eight callers compete to fill them one at a time through the ordinary scheduler. It repeats with a separate 1,024 assignments in groups of up to 32. Both phases verify that all assignments are unique, exactly 35,000 leases and 35,000 matching holds are live after admission, the other tenant is invisible and a stop leaves no live lease. No model or tool runs.
+
+For a smaller single-claim comparison run `ISA_ADMISSION_SAMPLES=16 make scale`. Early local samples of 16 claims on PostgreSQL 17 improved from 12.7/s to 23.2/s with deadline indexes and transactional task counts, then 120.4/s with per-account usage tables. A later run of the shared single and grouped admission code admitted 128 single claims in 355 ms (360/s) and 1,024 grouped claims in 186 ms (5,505/s). The two phases have different sizes and warmup conditions. Host contention and cache state affect timing. Do not treat brief admission bursts as steady execution throughput.
+
+The implementation uses PostgreSQL [statement transition tables](https://www.postgresql.org/docs/17/sql-createtrigger.html) to update counters atomically, including mass expiry or pause. The rolling minute is computed from full seconds plus the individual reservations at the partial leading second. Unknown charges continue to consume concurrency. A group is restricted to one mission and revision, with one independent lease, input record, expense and event per assignment. Every actual dispatch still requires a live grant. The grouped transaction publishes one content-free hint.
+
+`TestLedgerRollingOracle` checks 200 instants, including microsecond boundary cases, against the individual expense records. `TestCountersStayWithState` cross-checks the aggregate counts with the underlying tasks. `TestBatchLimitsRace` runs six competing claimants against the last budget units, per-account requests, tokens, concurrency and owner slots, then pauses and settles late returns. `TestBatchIncompleteRouteAndContextSeparation` checks rollback on a missing route and isolation of peer snapshots.
+
+Assessment still needed includes sustained dispatch, completion, renewals, long provider responses, large contexts, production storage, clock uncertainty, independent results and second-tenant service levels. Use the [capacity criteria](capacity.md) before reporting active workers.
+
 ## Input audit
 
 The runtime records each issued attempt before the worker can start. It hashes the complete job and the supplied snapshot. It also records IDs for the task, revision, children, messages, artifacts and directly supplied posts, plus digests of prior tool and message history. The effective source list can be larger than the direct inputs. It includes upstream restrictions inherited across a mission revision. A verifier's isolated check can inherit disclosure restrictions without receiving its peers' answers.

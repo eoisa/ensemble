@@ -62,20 +62,23 @@ func (e *Engine) Run(ctx context.Context) {
 			for range e.Scopes {
 				scope := e.Scopes[next%len(e.Scopes)]
 				next++
-				launch, err := e.pick(ctx, scope)
+				limit := min(core.MaxBatch, cap(slots)-len(slots), max(1, e.Slots/len(e.Scopes)))
+				batch, err := e.pick(ctx, scope, limit)
 				if err != nil {
 					if !errors.Is(err, core.ErrIdle) && ctx.Err() == nil {
 						slog.Error("scheduler failed", "error", err)
 					}
 					continue
 				}
-				slots <- struct{}{}
-				wg.Go(func() {
-					defer func() { <-slots; e.Wake() }()
-					if err := launch(); err != nil && !errors.Is(err, core.ErrStale) && ctx.Err() == nil {
-						slog.Error("turn failed", "error", err)
-					}
-				})
+				for _, launch := range batch {
+					slots <- struct{}{}
+					wg.Go(func() {
+						defer func() { <-slots; e.Wake() }()
+						if err := launch(); err != nil && !errors.Is(err, core.ErrStale) && ctx.Err() == nil {
+							slog.Error("turn failed", "error", err)
+						}
+					})
+				}
 				anyWork = true
 				break
 			}
@@ -85,10 +88,10 @@ func (e *Engine) Run(ctx context.Context) {
 		}
 	}
 }
-func (e *Engine) pick(ctx context.Context, scope core.Scope) (func() error, error) {
+func (e *Engine) pick(ctx context.Context, scope core.Scope, limit int) ([]func() error, error) {
 	d, err := e.Store.NextEffect(ctx, scope)
 	if err == nil {
-		return func() error {
+		return []func() error{func() error {
 			call, cancel := context.WithTimeout(ctx, 60*time.Second)
 			defer cancel()
 			var r core.Result
@@ -102,23 +105,27 @@ func (e *Engine) pick(ctx context.Context, scope core.Scope) (func() error, erro
 			end, done := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 			defer done()
 			return e.Store.Confirm(end, d, r)
-		}, nil
+		}}, nil
 	}
 	if !errors.Is(err, core.ErrIdle) {
 		return nil, err
 	}
-	j, err := e.Store.Claim(ctx, scope, e.price)
+	jobs, err := e.Store.ClaimBatch(ctx, scope, e.price, limit)
 	if err != nil {
 		return nil, err
 	}
-	return func() error { return e.turn(ctx, j) }, nil
+	result := make([]func() error, len(jobs))
+	for i, job := range jobs {
+		result[i] = func() error { return e.turn(ctx, job) }
+	}
+	return result, nil
 }
 func (e *Engine) Step(ctx context.Context, scope core.Scope) error {
-	f, err := e.pick(ctx, scope)
+	f, err := e.pick(ctx, scope, 1)
 	if err != nil {
 		return err
 	}
-	return f()
+	return f[0]()
 }
 func (e *Engine) turn(ctx context.Context, j core.Job) error {
 	call, cancel := context.WithTimeout(ctx, 3*time.Minute)

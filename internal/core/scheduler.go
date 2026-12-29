@@ -34,12 +34,25 @@ func (t *Tx) live(m Mission, task Task) bool {
 	return t.ancestors(m, task)
 }
 func (t *Tx) ancestors(m Mission, task Task) bool {
+	return t.inChain(m, task, nil)
+}
+
+// A parent can be reused only inside the same locked admission pass.
+func (t *Tx) inChain(m Mission, task Task, cache map[string]Task) bool {
 	for i := 0; i <= MaxDepth; i++ {
 		if task.Parent == "" {
 			return task.Role == "lead" && task.Depth == 1
 		}
-		var parent Task
-		if !t.get("tasks", task.Parent, &parent) || parent.Mission != m.ID || parent.State != "waiting" || parent.Revision != m.Revision || parent.Depth+1 != task.Depth {
+		parent, found := cache[task.Parent]
+		if !found {
+			if !t.get("tasks", task.Parent, &parent) {
+				return false
+			}
+			if cache != nil {
+				cache[task.Parent] = parent
+			}
+		}
+		if parent.Mission != m.ID || parent.State != "waiting" || parent.Revision != m.Revision || parent.Depth+1 != task.Depth {
 			return false
 		}
 		if task.Role != "verifier" && !slices.Contains(parent.Grant.Delegate, task.Role) {
@@ -115,7 +128,8 @@ func (t *Tx) ReconcileExpense(attempt, reason string) (Receipt, error) {
 	t.Event(m.ID, "expense.reconciled", attempt+" · charged at reserved maximum")
 	return Receipt{ID: attempt, State: "settled"}, nil
 }
-func (t *Tx) slots(m Mission) bool {
+func (t *Tx) slots(m Mission) bool { return t.available(m) > 0 }
+func (t *Tx) available(m Mission) int {
 	var used struct {
 		All   int `json:"all"`
 		Owner int `json:"owner"`
@@ -127,7 +141,7 @@ func (t *Tx) slots(m Mission) bool {
    'limit',coalesce(max((b.data->>'slots')::int) FILTER(WHERE b.data->>'owner'=$2),0))
    FROM isa.task_counts a JOIN isa.missions b ON b.tenant=a.tenant AND b.space=a.space AND a.mission=b.id
    WHERE a.leased>0`, &used, m.ID, m.Owner)
-	return used.All < t.Workspace.MaxWorkers && used.Mine < m.Slots && used.Owner < max(used.Limit, m.Slots)
+	return max(0, min(t.Workspace.MaxWorkers-used.All, m.Slots-used.Mine, max(used.Limit, m.Slots)-used.Owner))
 }
 func (t *Tx) expire(m *Mission) {
 	expired := list[Task](t, `SELECT data FROM isa.tasks WHERE mission=$1 AND data->>'state'='running'
@@ -156,89 +170,6 @@ func (t *Tx) expire(m *Mission) {
 	if len(expired) > 0 {
 		t.putMission(m)
 	}
-}
-func (s *Store) Claim(ctx context.Context, scope Scope, pricing Pricing) (Job, error) {
-	var j Job
-	err := s.system(ctx, scope, func(t *Tx) error {
-		if t.Workspace.Frozen {
-			return nil
-		}
-		for _, m := range list[Mission](t, `SELECT data FROM isa.missions WHERE data->>'state'='running'
-    ORDER BY (data->>'updated')::timestamptz,id`) {
-			if !t.ownerAuthorized(m) || !t.Now.Before(m.Expires) || !t.sourcesClear(m) {
-				t.invalidate(&m, "paused", "Authority, time or source eligibility changed")
-				continue
-			}
-			t.expire(&m)
-			if m.State != "running" || !t.slots(m) {
-				continue
-			}
-			var x Task
-			if !t.read(`SELECT data FROM isa.tasks WHERE mission=$1 AND data->>'state'='ready'
-     AND (data->>'revision')::int=$2 AND ready_at<=$3
-     ORDER BY (data->>'role'='verifier') DESC,ready_at,id LIMIT 1`, &x, m.ID, m.Revision, t.Now) {
-				continue
-			}
-			if !t.ancestors(m, x) {
-				t.invalidate(&m, "blocked", "Delegation chain changed")
-				continue
-			}
-			quote, err := pricing(scope, m, x)
-			if err != nil || quote.MaxCost < 0 || !validText(quote.Provider, 140) {
-				t.invalidate(&m, "blocked", "No eligible model or tool route for "+x.Name)
-				continue
-			}
-			if quote.MaxCost > m.Budget-m.Held-m.Spent || quote.MaxCost > t.Workspace.Budget-t.Workspace.Held-t.Workspace.Spent {
-				if m.Held == 0 {
-					t.invalidate(&m, "blocked", "Insufficient capacity for the next cost reservation")
-				}
-				continue
-			}
-			if !t.withinRate(quote) {
-				x.ReadyAt = t.Now.Add(2 * time.Second)
-				t.putTask(&x)
-				continue
-			}
-			x.State = "running"
-			x.Epoch++
-			x.Attempt = ID("attempt")
-			x.Until = t.Now.Add(Lease)
-			x.Provider = quote.Provider
-			m.Held += quote.MaxCost
-			t.Workspace.Held += quote.MaxCost
-			e := Expense{Account: quote.Account, Tokens: quote.Tokens, ID: x.Attempt, Attempt: x.Attempt, Task: x.ID, Mission: m.ID, State: "held", Provider: x.Provider, Reserved: quote.MaxCost, At: t.Now}
-			t.save("expenses", e.ID, e, m.ID)
-			posts := t.expose(&m, x)
-			t.putTask(&x)
-			t.putMission(&m)
-			t.record(Event{Actor: x.Attempt, Kind: "task.started", Mission: m.ID, Subject: x.ID, Detail: x.Name + " · " + x.Provider})
-			snapshot, err := t.Snapshot(m.Snapshot)
-			if err != nil {
-				return err
-			}
-			j = Job{Scope: scope, Mission: m, Task: x, Reservation: quote.MaxCost, Snapshot: snapshot, Posts: posts}
-			if x.Role != "verifier" && x.Role != "reviewer" {
-				j.Children = list[Task](t, `SELECT data-'history' FROM isa.tasks WHERE mission=$1 AND data->>'parent'=$2 AND (data->>'revision')::int=$3 ORDER BY id`, m.ID, x.ID, m.Revision)
-				for _, message := range t.messages(m.ID) {
-					if message.Revision == m.Revision && message.Kind != "question" && message.Kind != "answer" {
-						j.Messages = append(j.Messages, message)
-					}
-				}
-			}
-			for _, artifact := range t.artifacts(m.ID) {
-				if x.Role != "reviewer" && artifact.Revision == m.Revision && (x.Role != "verifier" || artifact.ID == x.Artifact) {
-					j.Artifacts = append(j.Artifacts, artifact)
-				}
-			}
-			t.recordInputs(j)
-			return nil
-		}
-		return nil
-	})
-	if err == nil && j.Task.ID == "" {
-		err = ErrIdle
-	}
-	return j, err
 }
 func (t *Tx) match(j Job) (Mission, Task, bool) {
 	m, err := t.Mission(j.Mission.ID)
@@ -558,25 +489,4 @@ func (t *Tx) apply(m *Mission, x *Task, out Outcome) error {
 	}
 	t.putTask(x)
 	return nil
-}
-
-// Rate limits share the workspace lock with cost and lease admission. Keep
-// worst-case token reservations in the rolling minute even after a call settles.
-func (t *Tx) withinRate(q Quote) bool {
-	if q.Account == "" {
-		return true
-	}
-	var ok bool
-	t.read(`WITH complete AS (
-    SELECT coalesce(sum(requests),0) AS r,coalesce(sum(tokens),0) AS t
-    FROM isa.account_seconds WHERE account=$1 AND bucket>date_trunc('second',$2::timestamptz)
- ), edge AS (
-    SELECT count(*) AS r,coalesce(sum((data->>'tokens')::bigint),0) AS t
-    FROM isa.expenses WHERE data->>'account'=$1 AND reserved_at>$2
-      AND reserved_at<date_trunc('second',$2::timestamptz)+interval '1 second'
- )
- SELECT complete.r+edge.r<$3::bigint AND complete.t+edge.t<=$4::bigint
-   AND coalesce((SELECT active FROM isa.account_load WHERE account=$1),0)<$5::bigint
- FROM complete,edge`, &ok, q.Account, t.Now.Add(-time.Minute), q.RequestsPerMinute, q.TokensPerMinute-q.Tokens, q.Concurrent)
-	return ok
 }

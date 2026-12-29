@@ -107,7 +107,9 @@ func TestScaleFixture(t *testing.T) {
 		}
 	}
 	verify(35000)
-	drillAdmissions(t, s, p, id)
+	drillAdmissions(t, s, p, id, 1, 128, 0)
+	verify(35000)
+	drillAdmissions(t, s, p, id, MaxBatch, 1024, 12000)
 	verify(35000)
 	// Exercise the secondary stop while the first tenant's reservations are full.
 	start = time.Now()
@@ -155,9 +157,8 @@ func TestScaleFixture(t *testing.T) {
 
 // Re-open existing assignments to exercise the actual serialized admission
 // code under contention, with the account ledger full of recent activity.
-func drillAdmissions(t *testing.T, s *Store, p Principal, id string) {
-	n := 128
-	if raw := os.Getenv("ISA_ADMISSION_SAMPLES"); raw != "" {
+func drillAdmissions(t *testing.T, s *Store, p Principal, id string, batch, n, offset int) {
+	if raw := os.Getenv("ISA_ADMISSION_SAMPLES"); batch == 1 && raw != "" {
 		var err error
 		n, err = strconv.Atoi(raw)
 		if err != nil || n < 8 || n > 5000 {
@@ -168,7 +169,7 @@ func drillAdmissions(t *testing.T, s *Store, p Principal, id string) {
 		tasks := make([]string, n)
 		charges := make([]string, n)
 		for i := range n {
-			tasks[i] = "worker" + strconv.Itoa(i+1)
+			tasks[i] = "worker" + strconv.Itoa(i+1+offset)
 			charges[i] = "attempt_" + tasks[i]
 		}
 		tx.exec(`UPDATE isa.expenses SET data=data||'{"state":"settled"}'::jsonb
@@ -189,10 +190,17 @@ func drillAdmissions(t *testing.T, s *Store, p Principal, id string) {
 	start := time.Now()
 	for lane := range 8 {
 		group.Go(func() {
-			for i := lane; i < n; i += 8 {
+			for i := lane * batch; i < n; i += 8 * batch {
 				at := time.Now()
-				job, err := s.Claim(t.Context(), p.Scope, price)
-				out <- sample{job.Task.ID, time.Since(at), err}
+				jobs, err := s.ClaimBatch(t.Context(), p.Scope, price, batch)
+				dt := time.Since(at)
+				if err != nil {
+					out <- sample{"", dt, err}
+					continue
+				}
+				for _, job := range jobs {
+					out <- sample{job.Task.ID, dt, err}
+				}
 			}
 		})
 	}
@@ -212,5 +220,5 @@ func drillAdmissions(t *testing.T, s *Store, p Principal, id string) {
 		t.Fatal("missing assignments", len(ids))
 	}
 	slices.Sort(latencies)
-	t.Logf("Real PostgreSQL admission against synthetic leases, 8 callers · %d unique claims in %v, %.1f/s · p50=%v p95=%v", n, wall, float64(n)/wall.Seconds(), latencies[n/2], latencies[(n*95-1)/100])
+	t.Logf("Real PostgreSQL admission against synthetic leases, 8 callers, batch=%d · %d unique claims in %v, %.1f/s · p50=%v p95=%v", batch, n, wall, float64(n)/wall.Seconds(), latencies[n/2], latencies[(n*95-1)/100])
 }

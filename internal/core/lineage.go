@@ -63,7 +63,7 @@ func (t *Tx) sourcesClear(m Mission) bool {
 	return t.eligible(m.Context, target)
 }
 
-func (t *Tx) recordInputs(j Job) {
+func (t *Tx) inputs(j Job) Exposure {
 	x, m := j.Task, j.Mission
 	e := Exposure{ID: x.Attempt, Task: x.ID, Attempt: x.Attempt, Mission: m.ID, Revision: m.Revision, Sources: slices.Clone(m.Context),
 		Provider: x.Provider, Snapshot: j.Snapshot.Hash(), InputDigest: fingerprint(j), At: t.Now}
@@ -82,7 +82,7 @@ func (t *Tx) recordInputs(j Job) {
 	for _, v := range x.History {
 		e.History = append(e.History, Digest([]byte(v)))
 	}
-	t.save("exposures", e.ID, e)
+	return e
 }
 
 // Match the issued payload as well as the live grant. Changes to a candidate,

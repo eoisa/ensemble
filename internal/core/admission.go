@@ -1,0 +1,247 @@
+package core
+
+import (
+	"context"
+	"maps"
+	"slices"
+	"time"
+)
+
+// A bounded batch keeps the workspace lock short and caps the amount of work
+// that one pool can take before other missions and control commands get a turn.
+const MaxBatch = 32
+
+type accountUse struct {
+	Requests int64
+	Tokens   int64
+	Active   int64
+}
+
+func (t *Tx) usage(account string) accountUse {
+	var used accountUse
+	t.read(`WITH complete AS (
+    SELECT coalesce(sum(requests),0) AS r,coalesce(sum(tokens),0) AS t
+    FROM isa.account_seconds WHERE account=$1 AND bucket>date_trunc('second',$2::timestamptz)
+ ), edge AS (
+    SELECT count(*) AS r,coalesce(sum((data->>'tokens')::bigint),0) AS t
+    FROM isa.expenses WHERE data->>'account'=$1 AND reserved_at>$2
+      AND reserved_at<date_trunc('second',$2::timestamptz)+interval '1 second'
+ )
+ SELECT jsonb_build_object('Requests',complete.r+edge.r,'Tokens',complete.t+edge.t,
+     'Active',coalesce((SELECT active FROM isa.account_load WHERE account=$1),0))
+ FROM complete,edge`, &used, account, t.Now.Add(-time.Minute))
+	return used
+}
+
+// No rate capacity is returned on an ordinary settlement. Concurrency is
+// independent and includes unknown receipts until an operator reconciles.
+func (u accountUse) fits(q Quote) bool {
+	return q.Tokens >= 0 && q.TokensPerMinute >= q.Tokens &&
+		u.Requests < int64(q.RequestsPerMinute) && u.Active < int64(q.Concurrent) &&
+		u.Tokens <= int64(q.TokensPerMinute-q.Tokens)
+}
+func (t *Tx) withinRate(q Quote) bool {
+	if q.Account == "" {
+		return true
+	}
+	return t.usage(q.Account).fits(q) && t.failure == nil
+}
+
+func (s *Store) Claim(ctx context.Context, scope Scope, pricing Pricing) (Job, error) {
+	jobs, err := s.ClaimBatch(ctx, scope, pricing, 1)
+	if err != nil {
+		return Job{}, err
+	}
+	return jobs[0], nil
+}
+
+func (s *Store) ClaimBatch(ctx context.Context, scope Scope, pricing Pricing, limit int) ([]Job, error) {
+	if limit < 1 || limit > MaxBatch || pricing == nil {
+		return nil, ErrInvalid
+	}
+	var jobs []Job
+	err := s.system(ctx, scope, func(t *Tx) error {
+		if t.Workspace.Frozen {
+			return nil
+		}
+		for _, m := range list[Mission](t, `SELECT data FROM isa.missions WHERE data->>'state'='running'
+      ORDER BY (data->>'updated')::timestamptz,id`) {
+			if !t.ownerAuthorized(m) || !t.Now.Before(m.Expires) || !t.sourcesClear(m) {
+				t.invalidate(&m, "paused", "Authority, time or source eligibility changed")
+				continue
+			}
+			t.expire(&m)
+			if m.State != "running" {
+				continue
+			}
+			n := min(limit, t.available(m))
+			if n == 0 {
+				continue
+			}
+			ready := list[Task](t, `SELECT data FROM isa.tasks WHERE mission=$1 AND data->>'state'='ready'
+         AND (data->>'revision')::int=$2 AND ready_at<=$3
+         ORDER BY (data->>'role'='verifier') DESC,ready_at,id LIMIT $4`, m.ID, m.Revision, t.Now, n)
+			if len(ready) == 0 {
+				continue
+			}
+			var err error
+			jobs, err = t.admit(m, ready, pricing)
+			if err != nil || len(jobs) > 0 {
+				return err
+			}
+		}
+		return t.failure
+	})
+	if err != nil {
+		return nil, err
+	}
+	if len(jobs) == 0 {
+		return nil, ErrIdle
+	}
+	return jobs, nil
+}
+
+func (t *Tx) admit(m Mission, ready []Task, pricing Pricing) ([]Job, error) {
+	balances := make(map[string]accountUse)
+	chain := make(map[string]Task)
+	selected := make([]Task, 0, len(ready))
+	charges := make([]Expense, 0, len(ready))
+	remaining := min(m.Budget-m.Held-m.Spent, t.Workspace.Budget-t.Workspace.Held-t.Workspace.Spent)
+	var reserved int64
+	// Stage changes before writing any live lease or increasing any hold. An
+	// invalid later sibling must never leave a partially issued earlier job.
+	for _, x := range ready {
+		if !t.inChain(m, x, chain) {
+			t.invalidate(&m, "blocked", "Delegation chain changed")
+			return nil, t.failure
+		}
+		q, err := pricing(t.Scope, m, x)
+		if err != nil || q.MaxCost < 0 || !validText(q.Provider, 140) {
+			t.invalidate(&m, "blocked", "No eligible model or tool route for "+x.Name)
+			return nil, t.failure
+		}
+		if q.MaxCost > remaining-reserved {
+			if m.Held == 0 && len(selected) == 0 {
+				t.invalidate(&m, "blocked", "Insufficient capacity for the next cost reservation")
+				return nil, t.failure
+			}
+			continue
+		}
+		if q.Account != "" {
+			use, found := balances[q.Account]
+			if !found {
+				use = t.usage(q.Account)
+			}
+			if !use.fits(q) {
+				x.ReadyAt = t.Now.Add(2 * time.Second)
+				t.putTask(&x)
+				balances[q.Account] = use
+				continue
+			}
+			use.Active++
+			use.Requests++
+			use.Tokens += int64(q.Tokens)
+			balances[q.Account] = use
+		}
+		reserved += q.MaxCost
+		x.State = "running"
+		x.Epoch++
+		x.Attempt = ID("attempt")
+		x.Until = t.Now.Add(Lease)
+		x.Provider = q.Provider
+		selected = append(selected, x)
+		charges = append(charges, Expense{Account: q.Account, Tokens: q.Tokens, ID: x.Attempt, Attempt: x.Attempt, Task: x.ID, Mission: m.ID, State: "held", Provider: x.Provider, Reserved: q.MaxCost, At: t.Now})
+	}
+	if t.failure != nil || len(selected) == 0 {
+		return nil, t.failure
+	}
+	snapshot, err := t.Snapshot(m.Snapshot)
+	if err != nil {
+		return nil, err
+	}
+	var posts []Post
+	for _, x := range selected {
+		if x.Grant.Forum {
+			posts = t.expose(&m, x)
+			break
+		}
+	}
+	if !t.sourcesClear(m) {
+		return nil, ErrDenied
+	}
+	m.Held += reserved
+	t.Workspace.Held += reserved
+	t.putMission(&m)
+
+	jobs := make([]Job, 0, len(selected))
+	inputs := make([]Exposure, 0, len(selected))
+	events := make([]Event, 0, len(selected))
+	var messages []Message
+	var artifacts []Artifact
+	loaded := false
+	for i, x := range selected {
+		j := Job{Scope: t.Scope, Mission: m, Task: x, Reservation: charges[i].Reserved, Snapshot: snapshot}
+		if len(selected) > 1 {
+			j.Snapshot.Files = maps.Clone(snapshot.Files)
+			j.Mission.Context = slices.Clone(m.Context)
+			j.Mission.Providers = slices.Clone(m.Providers)
+		}
+		if x.Grant.Forum {
+			j.Posts = slices.Clone(posts)
+		}
+		switch x.Role {
+		case "verifier":
+			var a Artifact
+			if !t.get("artifacts", x.Artifact, &a) || a.Mission != m.ID || a.Revision != m.Revision || a.Kind != "patch" {
+				return nil, ErrDenied
+			}
+			j.Artifacts = []Artifact{a}
+		case "reviewer": // No peer conclusions in an independent review.
+		default:
+			if !loaded {
+				messages = list[Message](t, `SELECT data FROM isa.messages WHERE mission=$1 AND (data->>'revision')::int=$2
+          AND data->>'kind' NOT IN ('question','answer') ORDER BY (data->>'at')::timestamptz DESC,id LIMIT 32`, m.ID, m.Revision)
+				artifacts = list[Artifact](t, `SELECT data FROM isa.artifacts WHERE mission=$1 AND (data->>'revision')::int=$2
+          ORDER BY (data->>'kind' IN ('patch','verdict')) DESC,(data->>'created')::timestamptz DESC,id LIMIT 32`, m.ID, m.Revision)
+				slices.Reverse(messages)
+				slices.Reverse(artifacts)
+				loaded = true
+			}
+			j.Artifacts = slices.Clone(artifacts)
+			j.Messages = slices.Clone(messages)
+			if x.Grant.Plan {
+				j.Children = list[Task](t, `SELECT data-'history' FROM isa.tasks WHERE mission=$1 AND data->>'parent'=$2
+          AND (data->>'revision')::int=$3 ORDER BY assigned_at DESC,id LIMIT 80`, m.ID, x.ID, m.Revision)
+			}
+		}
+		jobs = append(jobs, j)
+		inputs = append(inputs, t.inputs(j))
+		events = append(events, Event{Actor: x.Attempt, Kind: "task.started", Mission: m.ID, Subject: x.ID, Detail: x.Name + " · " + x.Provider})
+	}
+	t.exec(`INSERT INTO isa.tasks(tenant,space,id,mission,data)
+    SELECT $1,$2,value->>'id',$3,value FROM jsonb_array_elements($4::jsonb)
+    ON CONFLICT(tenant,space,id) DO UPDATE SET data=excluded.data`, t.Tenant, t.Space, m.ID, selected)
+	t.exec(`INSERT INTO isa.expenses(tenant,space,id,mission,data)
+    SELECT $1,$2,value->>'id',$3,value FROM jsonb_array_elements($4::jsonb)`, t.Tenant, t.Space, m.ID, charges)
+	t.exec(`INSERT INTO isa.exposures(tenant,space,id,data)
+    SELECT $1,$2,value->>'id',value FROM jsonb_array_elements($3::jsonb)`, t.Tenant, t.Space, inputs)
+	t.starts(m.ID, events)
+	return jobs, t.failure
+}
+
+// All start events are public to this workspace. The cursor range, ordered
+// events and single work hint commit with the receipts in the same transaction.
+func (t *Tx) starts(mission string, events []Event) {
+	var last int64
+	t.read("UPDATE isa.workspaces SET cursor=cursor+$1,public_cursor=public_cursor+$1 RETURNING cursor", &last, len(events))
+	for i := range events {
+		events[i].At = t.Now
+		events[i].Seq = last - int64(len(events)-i-1)
+	}
+	t.exec(`INSERT INTO isa.events(tenant,space,seq,mission,data)
+   SELECT $1,$2,(value->>'seq')::bigint,$3,value FROM jsonb_array_elements($4::jsonb)`, t.Tenant, t.Space, mission, events)
+	if !t.dirty {
+		t.exec("INSERT INTO isa.outbox(tenant,space,seq) VALUES ($1,$2,$3)", t.Tenant, t.Space, last)
+		t.dirty = true
+	}
+}
