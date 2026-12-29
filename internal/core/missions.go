@@ -125,6 +125,9 @@ func (t *Tx) spawn(m Mission, parent Task, a Assignment) (Task, error) {
 	return task, nil
 }
 func (t *Tx) Create(in NewMission) (Receipt, error) {
+	if t.Workspace.Frozen {
+		return Receipt{}, ErrDenied
+	}
 	in.Goal = strings.TrimSpace(in.Goal)
 	if !validText(in.Goal, 4000) {
 		return Receipt{}, invalid("enter a goal without credentials")
@@ -178,31 +181,21 @@ func (t *Tx) invalidate(m *Mission, state, reason string) {
 	m.Generation++
 	m.State = state
 	m.Result = reason
-	for _, task := range t.tasks(m.ID) {
-		if task.Revision != m.Revision || task.State == "accepted" || task.State == "cancelled" {
-			continue
-		}
-		if task.State == "running" {
-			t.markUnknown(task.Attempt)
-			task.Epoch++
-			task.State = "ready"
-			task.Until = time.Time{}
-		}
-		if state == "cancelled" || state == "superseded" {
-			task.State = "cancelled"
-		}
-		t.putTask(&task)
-	}
-	for _, d := range list[Decision](t, "SELECT data FROM isa.decisions WHERE mission=$1 AND data->>'state'='pending'", m.ID) {
-		d.State = "superseded"
-		t.save("decisions", d.ID, d, d.Mission)
-	}
-	for _, e := range t.effects(m.ID) {
-		if e.State == "dispatching" {
-			e.State = "unknown"
-			t.save("effects", e.ID, e, m.ID)
-		}
-	}
+	// A fan-out of thousands must not turn a stop into thousands of
+	// application round trips. Fence every live lease in the same transaction.
+	t.exec(`UPDATE isa.expenses e SET data=e.data || CASE WHEN
+      (e.data->>'reserved')::bigint=0 AND e.data->>'provider' LIKE 'local/%'
+      THEN '{"state":"settled","reference":"unpaid local attempt invalidated"}'::jsonb
+      ELSE '{"state":"unknown"}'::jsonb END
+    WHERE e.mission=$1 AND e.data->>'state'='held'`, m.ID)
+	t.exec(`UPDATE isa.tasks SET data=data || jsonb_build_object(
+      'state',CASE WHEN $3 THEN 'cancelled' ELSE 'ready' END,
+      'epoch',(data->>'epoch')::int+1,'until','0001-01-01T00:00:00Z')
+    WHERE mission=$1 AND (data->>'revision')::int=$2
+      AND (data->>'state'='running' OR ($3 AND data->>'state' NOT IN ('accepted','cancelled')))`,
+		m.ID, m.Revision, state == "cancelled" || state == "superseded")
+	t.exec(`UPDATE isa.decisions SET data=data || '{"state":"superseded"}'::jsonb WHERE mission=$1 AND data->>'state'='pending'`, m.ID)
+	t.exec(`UPDATE isa.effects SET data=data || '{"state":"unknown"}'::jsonb WHERE mission=$1 AND data->>'state'='dispatching'`, m.ID)
 	t.putMission(m)
 	t.Event(m.ID, "mission."+state, reason)
 }
@@ -218,7 +211,7 @@ func (t *Tx) CommandMission(id string, c Control) (Receipt, error) {
 	if m.Terminal() {
 		return Receipt{}, ErrConflict
 	}
-	if !stop && !t.ownerAuthorized(m) {
+	if !stop && (t.Workspace.Frozen || !t.ownerAuthorized(m)) {
 		return Receipt{}, ErrDenied
 	}
 	if !stop && (m.Revision != c.Revision || m.Generation != c.Generation) {
@@ -339,7 +332,7 @@ func (t *Tx) Respond(id string, response Response) (Receipt, error) {
 	if err != nil {
 		return Receipt{}, err
 	}
-	if t.Actor.Role == "service" || !t.canControl(m) {
+	if t.Workspace.Frozen || t.Actor.Role == "service" || !t.canControl(m) || (response.Accept && t.Actor.ID != m.Owner) {
 		return Receipt{}, ErrDenied
 	}
 	expected := d.Digest

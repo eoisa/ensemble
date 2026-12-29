@@ -29,10 +29,6 @@ type Server struct {
 	Voice   *voice.Relay
 	auth    *identities
 }
-type viewer struct {
-	p     core.Principal
-	fresh bool
-}
 type endpoint func(*core.Tx, *http.Request) (any, error)
 
 func send(w http.ResponseWriter, code int, v any) {
@@ -44,6 +40,12 @@ func fail(w http.ResponseWriter, err error) {
 	code := 500
 	msg := "service error"
 	switch {
+	case errors.Is(err, core.ErrSignIn):
+		code = 401
+		msg = "Sign in to continue"
+	case errors.Is(err, core.ErrStepUp):
+		code = 403
+		msg = "Sign in again to confirm this decision"
 	case errors.Is(err, core.ErrInvalid):
 		code = 400
 		msg = err.Error()
@@ -82,7 +84,7 @@ func (s *Server) Handler(ctx context.Context) (http.Handler, error) {
 		return nil, err
 	}
 	var err error
-	s.auth, err = newAuth(ctx, s.Config)
+	s.auth, err = newAuth(ctx, s.Config, s.Store)
 	if err != nil {
 		return nil, err
 	}
@@ -123,6 +125,21 @@ func (s *Server) Handler(ctx context.Context) (http.Handler, error) {
 			return nil, core.ErrInvalid
 		}
 		return t.Board(r.URL.Query().Get("q"), purpose)
+	}))
+	mux.HandleFunc("POST /v1/workspaces/{space}/freeze", command(s, false, func(t *core.Tx, _ string, in core.SafetyChange) (core.Receipt, error) {
+		if in.Action != "freeze" {
+			return core.Receipt{}, core.ErrInvalid
+		}
+		return t.Safety(in)
+	}))
+	mux.HandleFunc("POST /v1/workspaces/{space}/reopen", command(s, true, func(t *core.Tx, _ string, in core.SafetyChange) (core.Receipt, error) {
+		if in.Action != "reopen" {
+			return core.Receipt{}, core.ErrInvalid
+		}
+		return t.Safety(in)
+	}))
+	mux.HandleFunc("POST /v1/members/{id}/access", command(s, true, func(t *core.Tx, id string, in core.SafetyChange) (core.Receipt, error) {
+		return t.ChangeAccess(id, in)
 	}))
 	mux.HandleFunc("POST /v1/workspaces/{space}/snapshots", command(s, true, func(t *core.Tx, _ string, in project.Snapshot) (core.Receipt, error) { return t.Import(in) }))
 	mux.HandleFunc("POST /v1/workspaces/{space}/missions", command(s, false, func(t *core.Tx, _ string, in core.NewMission) (core.Receipt, error) {
@@ -182,16 +199,16 @@ func (s *Server) Handler(ctx context.Context) (http.Handler, error) {
 	}), nil
 }
 func (s *Server) principal(w http.ResponseWriter, r *http.Request) (viewer, bool) {
-	p, ok, fresh := s.auth.authenticate(r)
+	v, ok := s.auth.credential(r)
 	if !ok {
 		send(w, 401, map[string]string{"error": "Sign in to continue"})
 		return viewer{}, false
 	}
-	if id := r.PathValue("space"); id != "" && id != p.Space {
+	if id := r.PathValue("space"); id != "" && id != v.p.Space {
 		fail(w, core.ErrMissing)
 		return viewer{}, false
 	}
-	return viewer{p, fresh}, true
+	return v, true
 }
 func (s *Server) query(audited bool, fn endpoint) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -204,7 +221,14 @@ func (s *Server) query(audited bool, fn endpoint) http.HandlerFunc {
 			run = s.Store.Write
 		}
 		var data any
-		err := run(r.Context(), v.p, func(t *core.Tx) error { var err error; data, err = fn(t, r); return err })
+		err := run(r.Context(), v.p, func(t *core.Tx) error {
+			if err := v.check(t, false); err != nil {
+				return err
+			}
+			var err error
+			data, err = fn(t, r)
+			return err
+		})
 		if err != nil {
 			fail(w, err)
 			return
@@ -222,23 +246,24 @@ func command[T any](s *Server, stepUp bool, fn func(*core.Tx, string, T) (core.R
 		if !decode(w, r, &in) {
 			return
 		}
-		if m, ok := any(in).(core.NewMission); ok && m.Mode == core.Connected && !viewer.fresh {
-			fail(w, core.ErrDenied)
-			return
-		}
-		if stepUp && !viewer.fresh {
-			send(w, 403, map[string]string{"error": "Sign in again to confirm this decision"})
-			return
+		needsFresh := stepUp
+		if m, ok := any(in).(core.NewMission); ok && m.Mode == core.Connected {
+			needsFresh = true
 		}
 		var result core.Receipt
 		err := s.Store.Write(r.Context(), viewer.p, func(t *core.Tx) error {
-			if c, ok := any(in).(core.Control); ok && !viewer.fresh && c.Action != "pause" && c.Action != "stop" {
+			if err := viewer.check(t, needsFresh); err != nil {
+				return err
+			}
+			if c, ok := any(in).(core.Control); ok && c.Action != "pause" && c.Action != "stop" {
 				m, err := t.Mission(r.PathValue("id"))
 				if err != nil {
 					return err
 				}
 				if m.Mode == core.Connected {
-					return core.ErrDenied
+					if err := viewer.check(t, true); err != nil {
+						return err
+					}
 				}
 			}
 			var err error
@@ -247,7 +272,13 @@ func command[T any](s *Server, stepUp bool, fn func(*core.Tx, string, T) (core.R
 		})
 		if err != nil {
 			if errors.Is(err, core.ErrDenied) {
-				_ = s.Store.Write(r.Context(), viewer.p, func(t *core.Tx) error { t.Denial(r.Pattern); return nil })
+				_ = s.Store.Write(r.Context(), viewer.p, func(t *core.Tx) error {
+					if err := viewer.check(t, false); err != nil {
+						return err
+					}
+					t.Denial(r.Pattern)
+					return nil
+				})
 			}
 			fail(w, err)
 			return
@@ -277,12 +308,14 @@ func (s *Server) stream(w http.ResponseWriter, r *http.Request) {
 	tick := time.NewTicker(900 * time.Millisecond)
 	defer tick.Stop()
 	for i := 0; i < 120; i++ {
-		p, ok, _ := s.auth.authenticate(r)
-		if !ok || p != v.p {
-			return
-		}
 		var head int64
-		err := s.Store.View(r.Context(), v.p, func(t *core.Tx) error { head = t.Head(); return nil })
+		err := s.Store.View(r.Context(), v.p, func(t *core.Tx) error {
+			if err := v.check(t, false); err != nil {
+				return err
+			}
+			head = t.Head()
+			return nil
+		})
 		if err != nil {
 			return
 		}

@@ -912,3 +912,28 @@ summary::-webkit-details-marker {
   margin-top: 14px;
   min-height: 6rem;
 }
+.safety {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  padding-top: 14px;
+  margin-top: 14px;
+  border-top: 1px solid var(--line);
+}
+.safety p {
+  max-width: 46ch;
+  margin: 0;
+}
+.freezeBanner {
+  background: #fff4db;
+  padding: 12px 24px;
+  color: #734117;
+  font-size: 14px;
+  line-height: 1.55;
+}
+.freezeBanner a {
+  text-decoration: underline;
+  font-weight: 600;
+}

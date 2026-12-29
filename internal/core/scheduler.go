@@ -25,7 +25,7 @@ type Pricing func(Scope, Mission, Task) (Quote, error)
 const Lease = 30 * time.Second
 
 func (t *Tx) live(m Mission, task Task) bool {
-	if task.State != "running" || !t.Now.Before(task.Until) || task.Revision != m.Revision || !t.Now.Before(m.Expires) || m.State != "running" || !t.sourcesClear(m) {
+	if t.Workspace.Frozen || task.State != "running" || !t.Now.Before(task.Until) || task.Revision != m.Revision || !t.Now.Before(m.Expires) || m.State != "running" || !t.sourcesClear(m) {
 		return false
 	}
 	if !t.ownerAuthorized(m) {
@@ -160,6 +160,9 @@ func (t *Tx) expire(m *Mission) {
 func (s *Store) Claim(ctx context.Context, scope Scope, pricing Pricing) (Job, error) {
 	var j Job
 	err := s.system(ctx, scope, func(t *Tx) error {
+		if t.Workspace.Frozen {
+			return nil
+		}
 		for _, m := range list[Mission](t, `SELECT data FROM isa.missions WHERE data->>'state'='running'
     ORDER BY (data->>'updated')::timestamptz,id`) {
 			if !t.ownerAuthorized(m) || !t.Now.Before(m.Expires) || !t.sourcesClear(m) {

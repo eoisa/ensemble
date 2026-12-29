@@ -146,7 +146,7 @@ function Composer({ o, refresh, close }: { o: Overview; refresh: () => void; clo
     field.current?.focus()
   }
   async function start() {
-    if (!text.trim() || busy) return
+    if (!text.trim() || busy || o.workspace.frozen) return
     setBusy(true)
     setError('')
     try {
@@ -200,7 +200,7 @@ function Composer({ o, refresh, close }: { o: Overview; refresh: () => void; clo
             <Dictation enabled={!!o.voice} accept={(s) => update([text, s].join(' ').trim())} />
             <button
               className="primary send"
-              disabled={!text.trim() || busy}
+              disabled={!text.trim() || busy || o.workspace.frozen}
               onClick={start}
               aria-label="Start mission"
             >
@@ -586,6 +586,12 @@ function App() {
             {online ? 'Live' : 'Connecting'}
           </span>
         </header>
+        {o.workspace.frozen && (
+          <div className="freezeBanner" role="status">
+            Workspace paused. New assignments and publication are on hold.{' '}
+            <a href="#workspace">View controls</a>
+          </div>
+        )}
         {error && <p role="alert">{error}</p>}
         {page === 'mission' && id ? (
           <MissionPage key={id} id={id} o={o} refresh={refresh} />

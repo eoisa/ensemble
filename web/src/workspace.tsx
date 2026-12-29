@@ -53,7 +53,7 @@ function ThreadForm({ o, start }: { o: Overview; start: (payload: unknown) => vo
           </Notice>
           <div className="memberGrid">
             {o.members
-              .filter((v) => v.id !== o.actor.id && v.role !== 'service')
+              .filter((v) => v.id !== o.actor.id && !v.suspended && v.role !== 'service')
               .map((v) => (
                 <label className="check" key={v.id}>
                   <input
@@ -431,7 +431,7 @@ export function Forum({ o, refresh }: Props) {
                 <select value={reviewer} required onChange={(e) => assign(e.target.value)}>
                   <option value="">Select a reviewer</option>
                   {o.members
-                    .filter((x) => x.role === 'security')
+                    .filter((x) => !x.suspended && x.role === 'security')
                     .map((x) => (
                       <option key={x.id} value={x.id}>
                         {x.name}
@@ -636,6 +636,39 @@ export function Oversight({ o, refresh }: Props) {
 }
 export function Workspace({ o, refresh }: Props) {
   const [error, setError] = useState('')
+  const [change, confirm] = useState<{
+    action: 'reopen' | 'restore' | 'suspend'
+    id?: string
+    name: string
+    revision: number
+  }>()
+  const [reason, explain] = useState('')
+  const [busy, work] = useState(false)
+  const controls = '/v1/workspaces/' + o.workspace.id + '/'
+  const close = () => {
+    confirm(undefined)
+    explain('')
+  }
+  async function apply(emergency = false) {
+    if (busy || (!emergency && !change)) return
+    work(true)
+    try {
+      const action = emergency ? 'freeze' : change!.action
+      const path = change?.id ? '/v1/members/' + change.id + '/access' : controls + action
+      await post(path, {
+        action,
+        reason: emergency ? 'Emergency pause from workspace controls' : reason,
+        revision: change?.revision ?? o.workspace.revision,
+      })
+      setError('')
+      refresh()
+    } catch (e) {
+      setError(errorText(e))
+    } finally {
+      work(false)
+      close()
+    }
+  }
   return (
     <main className="page narrow">
       <h1>{o.workspace.name}</h1>
@@ -664,6 +697,34 @@ export function Workspace({ o, refresh }: Props) {
           <span>Large runs</span>
           <strong>{o.workspace.allowLarge ? 'Opt-in required' : 'Off'}</strong>
         </div>
+        {!o.workspace.frozen && ['admin', 'security'].includes(o.actor.role) && (
+          <div className="safety">
+            <p>
+              Pause all missions and block new work. External calls already sent may still settle.
+            </p>
+            <button disabled={busy} className="danger" onClick={() => void apply(true)}>
+              Pause all work
+            </button>
+          </div>
+        )}
+        {o.workspace.frozen && o.actor.role === 'admin' && (
+          <div className="safety">
+            <p>Reopen admission when the incident is cleared. Paused missions stay paused.</p>
+            <button
+              disabled={busy}
+              onClick={() =>
+                confirm({
+                  action: 'reopen',
+                  name: o.workspace.name,
+                  revision: o.workspace.revision,
+                })
+              }
+            >
+              Reopen workspace
+            </button>
+          </div>
+        )}
+        {error && <p role="alert">{error}</p>}
       </section>
       <section className="card">
         <h3>
@@ -709,7 +770,6 @@ export function Workspace({ o, refresh }: Props) {
             </small>
           </>
         )}
-        {error && <p role="alert">{error}</p>}
       </section>
       <section className="card">
         <h3>Model routes</h3>
@@ -725,11 +785,64 @@ export function Workspace({ o, refresh }: Props) {
         <h3>Members</h3>
         {o.members.map((v) => (
           <div className="memberLine" key={v.id}>
-            <span>{v.name}</span>
-            <small>{v.role}</small>
+            <div>
+              {v.name}
+              <br />
+              <small>
+                {v.suspended ? 'Suspended · ' : ''}
+                {v.role}
+              </small>
+            </div>
+            {o.actor.role === 'admin' && o.actor.id !== v.id && (
+              <button
+                className="plain"
+                disabled={busy}
+                aria-label={(v.suspended ? 'Restore ' : 'Suspend ') + v.name}
+                onClick={() =>
+                  confirm({
+                    action: v.suspended ? 'restore' : 'suspend',
+                    id: v.id,
+                    name: v.name,
+                    revision: v.revision,
+                  })
+                }
+              >
+                {v.suspended ? 'Restore' : 'Suspend'}
+              </button>
+            )}
           </div>
         ))}
       </section>
+      {change && (
+        <Dialog close={close} title={human(change.action) + ' ' + change.name + '?'}>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault()
+              void apply()
+            }}
+          >
+            <p>
+              {change.action === 'reopen'
+                ? 'New work can start. Each existing mission needs a separate resume decision.'
+                : change.action === 'suspend'
+                  ? 'This ends all sessions and temporary grants for this member and pauses their missions. Pending costs stay reserved.'
+                  : 'Sign-in and configured API keys will work again. Previous sessions and temporary grants remain revoked. Rotate compromised keys first.'}
+            </p>
+            <label>
+              Reason
+              <input
+                required
+                maxLength={240}
+                value={reason}
+                onChange={(e) => explain(e.target.value)}
+              />
+            </label>
+            <button className="primary big" disabled={busy || !reason.trim()}>
+              Confirm {change.action}
+            </button>
+          </form>
+        </Dialog>
+      )}
     </main>
   )
 }

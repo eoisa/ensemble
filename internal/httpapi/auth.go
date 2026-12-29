@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/subtle"
+	"errors"
 	"net"
 	"net/http"
 	"net/url"
@@ -18,11 +19,6 @@ import (
 	"golang.org/x/oauth2"
 )
 
-type session struct {
-	actor   core.Principal
-	expires time.Time
-	fresh   time.Time
-}
 type login struct {
 	scope           core.Scope
 	verifier, nonce string
@@ -31,14 +27,14 @@ type login struct {
 type identities struct {
 	config   *config.Config
 	mu       sync.Mutex
-	sessions map[string]session
+	store    *core.Store
 	pending  map[string]login
 	oauth    oauth2.Config
 	verifier *oidc.IDTokenVerifier
 }
 
-func newAuth(ctx context.Context, c *config.Config) (*identities, error) {
-	a := &identities{config: c, sessions: map[string]session{}, pending: map[string]login{}}
+func newAuth(ctx context.Context, c *config.Config, store *core.Store) (*identities, error) {
+	a := &identities{config: c, store: store, pending: map[string]login{}}
 	if v := c.OIDC; v != nil {
 		provider, err := oidc.NewProvider(ctx, v.Issuer)
 		if err != nil {
@@ -56,42 +52,84 @@ func (a *identities) cookie(name, token string, timeout int) *http.Cookie {
 	}
 	return c
 }
-func (a *identities) authenticate(r *http.Request) (core.Principal, bool, bool) {
+
+// A cookie supplies only an untrusted routing hint and an opaque token.
+// Authorization is performed against the session row inside the business
+// transaction. A credential cannot choose another scope by editing the hint.
+type viewer struct {
+	p                      core.Principal
+	role, binding, session string
+	fresh                  bool // authenticated demo API requests only
+}
+
+func (v viewer) check(t *core.Tx, fresh bool) error {
+	if v.p.Scope != t.Scope || v.p.User != t.Actor.ID || v.role != t.Actor.Role {
+		return core.ErrDenied
+	}
+	if v.session != "" {
+		return t.CheckSession(v.session, v.binding, fresh)
+	}
+	if fresh && !v.fresh {
+		return core.ErrStepUp
+	}
+	return nil
+}
+
+func (a *identities) binding(account config.Account) string {
+	issuer := "demo"
+	if a.config.OIDC != nil {
+		issuer = a.config.OIDC.Issuer + "\x00" + a.config.OIDC.ClientID
+	}
+	return core.Digest([]byte(issuer + "\x00" + account.Subject + "\x00" + account.ID + "\x00" + account.Role))
+}
+
+func (a *identities) credential(r *http.Request) (viewer, bool) {
 	if token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer "); ok {
 		if len(token) < 24 || len(token) > 500 {
-			return core.Principal{}, false, false
+			return viewer{}, false
 		}
 		hash := core.Digest([]byte(token))
 		for _, w := range a.config.Workspaces {
 			for _, v := range w.Accounts {
 				if v.KeyDigest != "" && !v.Disabled && subtle.ConstantTimeCompare([]byte(hash), []byte(v.KeyDigest)) == 1 {
-					return core.Principal{Scope: w.Scope, User: v.ID}, true, a.config.Demo
+					return viewer{p: core.Principal{Scope: w.Scope, User: v.ID}, role: v.Role, fresh: a.config.Demo && v.Role != "service"}, true
 				}
 			}
 		}
-		return core.Principal{}, false, false
+		return viewer{}, false
 	}
 	c, err := r.Cookie("isa_session")
-	if err != nil {
-		return core.Principal{}, false, false
+	if err != nil || len(c.Value) > 512 || r.Header.Get("Authorization") != "" {
+		return viewer{}, false
 	}
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	s, ok := a.sessions[core.Digest([]byte(c.Value))]
-	return s.actor, ok && time.Now().Before(s.expires), time.Now().Before(s.fresh)
-}
-func (a *identities) issue(w http.ResponseWriter, p core.Principal) {
-	key := rand.Text() + rand.Text()
-	a.mu.Lock()
-	now := time.Now()
-	for k, s := range a.sessions {
-		if now.After(s.expires) {
-			delete(a.sessions, k)
+	fields := strings.Split(c.Value, "/")
+	if len(fields) != 4 || len(fields[3]) < 40 {
+		return viewer{}, false
+	}
+	p := core.Principal{Scope: core.Scope{Tenant: fields[0], Space: fields[1]}, User: fields[2]}
+	workspace := a.config.Workspace(p.Scope)
+	if workspace == nil {
+		return viewer{}, false
+	}
+	for _, account := range workspace.Accounts {
+		if account.ID == p.User && !account.Disabled && account.Role != "service" {
+			return viewer{p: p, role: account.Role, binding: a.binding(account), session: core.Digest([]byte(c.Value))}, true
 		}
 	}
-	a.sessions[core.Digest([]byte(key))] = session{p, now.Add(8 * time.Hour), now.Add(10 * time.Minute)}
-	a.mu.Unlock()
+	return viewer{}, false
+}
+
+func (a *identities) issue(w http.ResponseWriter, r *http.Request, p core.Principal, account config.Account) bool {
+	key := strings.Join([]string{p.Tenant, p.Space, p.User, rand.Text() + rand.Text()}, "/")
+	err := a.store.Write(r.Context(), p, func(t *core.Tx) error {
+		return t.StartSession(core.Digest([]byte(key)), a.binding(account), account.Role)
+	})
+	if err != nil {
+		fail(w, err)
+		return false
+	}
 	http.SetCookie(w, a.cookie("isa_session", key, 28800))
+	return true
 }
 func (a *identities) options(w http.ResponseWriter, r *http.Request) {
 	var people []map[string]string
@@ -142,7 +180,9 @@ func (a *identities) signin(w http.ResponseWriter, r *http.Request) {
 	}
 	for _, v := range ws.Accounts {
 		if !v.Disabled && v.ID == p.User && v.Role != "service" {
-			a.issue(w, p)
+			if !a.issue(w, r, p, v) {
+				return
+			}
 			send(w, 200, p)
 			return
 		}
@@ -185,7 +225,9 @@ func (a *identities) callback(w http.ResponseWriter, r *http.Request) {
 	}
 	for _, v := range a.config.Workspace(flow.scope).Accounts {
 		if v.Subject == id.Subject && !v.Disabled && v.Role != "service" {
-			a.issue(w, core.Principal{Scope: flow.scope, User: v.ID})
+			if !a.issue(w, r, core.Principal{Scope: flow.scope, User: v.ID}, v) {
+				return
+			}
 			http.Redirect(w, r, "/", http.StatusSeeOther)
 			return
 		}
@@ -193,11 +235,12 @@ func (a *identities) callback(w http.ResponseWriter, r *http.Request) {
 	fail(w, core.ErrDenied)
 }
 func (a *identities) logout(w http.ResponseWriter, r *http.Request) {
-	c, err := r.Cookie("isa_session")
-	if err == nil {
-		a.mu.Lock()
-		delete(a.sessions, core.Digest([]byte(c.Value)))
-		a.mu.Unlock()
+	if v, ok := a.credential(r); ok && v.session != "" {
+		err := a.store.Write(r.Context(), v.p, func(t *core.Tx) error { return t.EndSession(v.session) })
+		if err != nil && !errors.Is(err, core.ErrDenied) {
+			fail(w, err)
+			return
+		}
 	}
 	http.SetCookie(w, a.cookie("isa_session", "", -1))
 	send(w, 200, map[string]bool{"ok": true})

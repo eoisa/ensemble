@@ -54,6 +54,8 @@ cd web && npx playwright install chromium && cd ..
 make e2e
 ```
 
+The [control drills](docs/control-drills.md) cover the 94 event orders, session revocation across API instances and the emergency stop. Use `make scale` for a disposable database with 35,000 synthetic leases.
+
 `make test` uses the Go race detector and the isolated PostgreSQL instance. `make e2e` starts a separate browser test service on loopback port 7312 with synthetic tenants. `make unit` runs tests without PostgreSQL.
 
 ## Capacity

@@ -29,7 +29,7 @@ type Result struct {
 
 func (t *Tx) validEffect(m Mission, e Effect) (Artifact, Artifact, bool) {
 	var a, v Artifact
-	ok := e.Mission == m.ID && e.Revision == m.Revision &&
+	ok := !t.Workspace.Frozen && e.Mission == m.ID && e.Revision == m.Revision &&
 		t.get("artifacts", e.Artifact, &a) && t.get("artifacts", e.Verdict, &v) &&
 		a.Mission == m.ID && v.Mission == m.ID && a.Revision == m.Revision && v.Revision == m.Revision &&
 		a.Kind == "patch" && v.Kind == "verdict" && v.Passed && a.Author != v.Author &&
@@ -41,6 +41,9 @@ func (t *Tx) validEffect(m Mission, e Effect) (Artifact, Artifact, bool) {
 func (s *Store) NextEffect(ctx context.Context, scope Scope) (Dispatch, error) {
 	var d Dispatch
 	err := s.system(ctx, scope, func(t *Tx) error {
+		if t.Workspace.Frozen {
+			return nil
+		}
 		for _, m := range list[Mission](t, "SELECT data FROM isa.missions WHERE data->>'state'='publishing' ORDER BY data->>'updated'") {
 			steps := t.effects(m.ID)
 			for _, e := range steps {

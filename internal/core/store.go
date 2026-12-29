@@ -59,16 +59,20 @@ type Principal struct {
 	User string `json:"user"`
 }
 type Member struct {
-	ID       string `json:"id"`
-	Name     string `json:"name"`
-	Role     string `json:"role"`
-	Disabled bool   `json:"disabled"`
+	Suspended bool   `json:"suspended,omitempty"`
+	Revision  int    `json:"revision"`
+	ID        string `json:"id"`
+	Name      string `json:"name"`
+	Role      string `json:"role"`
+	Disabled  bool   `json:"disabled"`
 }
 
 func (m Member) Admin() bool    { return m.Role == "admin" }
 func (m Member) Security() bool { return m.Admin() || m.Role == "security" }
 
 type Workspace struct {
+	Frozen     bool   `json:"frozen"`
+	Revision   int    `json:"revision"`
 	ID         string `json:"id"`
 	Name       string `json:"name"`
 	Budget     int64  `json:"budget"`
@@ -275,12 +279,12 @@ func (t *Tx) Head() int64 {
 	return n
 }
 func (t *Tx) Members() []Member {
-	return list[Member](t, "SELECT data FROM isa.members WHERE (data->>'disabled')='false' ORDER BY id")
+	return list[Member](t, "SELECT data FROM isa.members WHERE (data->>'disabled')='false' AND ($1 OR coalesce(data->>'suspended','false')='false') ORDER BY id", t.Actor.Admin())
 }
 func (t *Tx) member(id string) (Member, bool) {
 	var m Member
 	ok := t.get("members", id, &m)
-	return m, ok && !m.Disabled
+	return m, ok && !m.Disabled && !m.Suspended
 }
 
 func (s *Store) run(ctx context.Context, p Principal, write, setup bool, fn func(*Tx) error) error {

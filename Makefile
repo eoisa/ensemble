@@ -33,3 +33,7 @@ check:
 	npm --prefix web run check
 e2e: setup
 	eval "$$(scripts/db env)" && cd web && npm test
+
+.PHONY: scale
+scale:
+	scripts/scale
