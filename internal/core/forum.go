@@ -59,6 +59,7 @@ type Review struct {
 	Expires  time.Time `json:"expires"`
 }
 type Incident struct {
+	Category   string    `json:"category,omitempty"`
 	ID         string    `json:"id"`
 	Source     string    `json:"source"`
 	Reason     string    `json:"reason"`
@@ -89,6 +90,9 @@ type Exposure struct {
 func (t *Tx) CreateThread(in NewThread) (Receipt, error) {
 	if !validText(in.Title, 120) || len(in.Members) > 50 {
 		return Receipt{}, ErrInvalid
+	}
+	if !t.allowThread(in.Private) {
+		return Receipt{}, ErrLimit
 	}
 	thread := Thread{ID: ID("thread"), Owner: t.Actor.ID, Title: in.Title, Private: in.Private, Members: []string{t.Actor.ID}, Created: t.Now, Revision: 1}
 	if thread.Private {
@@ -242,9 +246,7 @@ func (t *Tx) post(th Thread, in NewPost, author, mission, attempt string) (Recei
 		}
 		in.Route = intersect(in.Route, source.Route)
 	}
-	var count int
-	t.read("SELECT count(*) FROM isa.posts WHERE data->>'author'=$1 AND (data->>'created')::timestamptz>$2", &count, author, t.Now.Add(-time.Minute))
-	if count >= 30 {
+	if !t.allowPost(th.Private, author, mission, in.Text) {
 		return Receipt{}, ErrLimit
 	}
 	p := Post{Route: in.Route, ID: ID("post"), Thread: th.ID, Author: author, Created: t.Now, Text: in.Text, Intent: in.Intent, Mission: mission, Attempt: attempt, References: in.References, AllowAgents: in.AllowAgents}
@@ -275,7 +277,7 @@ func (t *Tx) Incidents() []Incident {
 	return list[Incident](t, `SELECT i.data FROM isa.incidents i JOIN isa.posts p ON p.id=i.data->>'source'
  JOIN isa.threads th ON th.id=p.data->>'thread' WHERE $1 OR th.data->>'private'='false' OR th.data->'members' ? $2 OR
  EXISTS (SELECT 1 FROM isa.reviews r WHERE r.data->>'thread'=th.id AND r.data->>'reviewer'=$2 AND (r.data->>'expires')::timestamptz>$3)
- ORDER BY i.data->>'created' DESC LIMIT 200`, t.Actor.Admin(), t.Actor.ID, t.Now)
+ ORDER BY (i.data->>'state'='open') DESC,(i.data->>'created')::timestamptz DESC LIMIT 200`, t.Actor.Admin(), t.Actor.ID, t.Now)
 }
 func (t *Tx) openIncident(id string) bool {
 	var yes bool
@@ -366,8 +368,14 @@ func (t *Tx) Resolve(id, resolution string) (Receipt, error) {
 	i.Resolution = resolution
 	i.State = "closed"
 	t.save("incidents", id, i)
-	t.notifyThread(th)
-	t.record(Event{Kind: "incident.closed", Private: true, Subject: id, Detail: "Source remains held. A clean revision is required."})
+	detail := "Source remains held. A clean revision is required."
+	if i.Category != "" {
+		detail = "Report reviewed. Source controls unchanged."
+		t.notifyReviewers(th)
+	} else {
+		t.notifyThread(th)
+	}
+	t.record(Event{Kind: "incident.closed", Private: true, Subject: id, Detail: detail})
 	return Receipt{ID: id, State: i.State}, nil
 }
 func (t *Tx) expose(m *Mission, task Task) []Post {

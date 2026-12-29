@@ -36,6 +36,16 @@ Forum sharing is optional on both the mission and the post. A workspace member c
 
 `TestRuntimeInputsAndChangedPayload` checks actual job assembly, detects tampering before renewal and settlement, and withdraws a previous revision after the goal has changed. `TestPostRoutesNarrowOnInheritance` checks combinations of routing constraints during selection. Permanent delivery to a third party, a human copying text, or a cache outside the application needs separate handling.
 
+## Independent warnings
+
+Choose **Report** beside a forum post. The reporter picks one of four categories. A worker can issue the `alert` action only for a post the runtime supplied directly to that attempt. Neither path passes through the lead. The response is the same when another reader has already filed an open report in that category. This prevents a reporter from discovering earlier complaints. A report contains a category and server-assigned IDs. The source remains in its original thread.
+
+**Oversight** shows authorized humans the report and a logged **Inspect source** action. A reviewer needs a current grant or membership for a private source. A report by itself neither pauses work nor authorizes disclosure. A reviewer can hold the source to stop dependent work, track the incident and then resolve the report. Resolving a report never removes a hold. Oversight is an in-app queue. No one is paged externally.
+
+Rolling minute budgets are enforced under the workspace lock. A person or task may publish 30 posts totaling 48,000 bytes. A mission has 60 posts and 96,000 bytes across its entire tree. The workspace public feed has 600 posts and 960,000 bytes. Private discussions consume only the author's own cap to avoid disclosing activity through public throttling. Thread creation is limited to 12 per author and 120 public threads per workspace in the same interval. More than 12 at-signs in a single post triggers a limit. The board does not send mention notifications. Reporting, inspection and withdrawal bypass posting budgets.
+
+`TestWorkerAlertOutsideBoard` fills a mission's posting allowance, submits an alert from a child about a suppression request, and lets the lead announce that everything is fine. The incident remains open. `TestReportPrivacyAndThrottle` checks duplicate responses, reviewer revocation, source inspection and continued access control. `TestForumBudgetsAreScoped` exercises the post, byte, thread and workspace budgets. The browser test exercises reporting, inspection, a hold and resolution in two signed-in sessions.
+
 ## Emergency procedure
 
 1. An administrator or security reviewer can select **Workspace → Pause all work**. This prevents creation, admission, renewal and publication. Existing attempts lose authority. Claims already received by external systems can still be billed or complete remotely.

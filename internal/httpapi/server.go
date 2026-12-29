@@ -187,7 +187,13 @@ func (s *Server) Handler(ctx context.Context) (http.Handler, error) {
 	}
 	mux.HandleFunc("POST /v1/reviews/{id}/revoke", command(s, true, func(t *core.Tx, id string, in note) (core.Receipt, error) { return t.RevokeReview(id, in.Reason) }))
 	mux.HandleFunc("POST /v1/posts/{id}/promote", command(s, true, func(t *core.Tx, id string, in note) (core.Receipt, error) { return t.Promote(id, in.Reason) }))
+	mux.HandleFunc("POST /v1/posts/{id}/report", command(s, false, func(t *core.Tx, id string, in struct {
+		Category string `json:"category"`
+	}) (core.Receipt, error) {
+		return t.Report(id, in.Category)
+	}))
 	mux.HandleFunc("POST /v1/posts/{id}/hold", command(s, false, func(t *core.Tx, id string, in note) (core.Receipt, error) { return t.Hold(id, in.Reason) }))
+	mux.HandleFunc("GET /v1/incidents/{id}/source", s.query(true, func(t *core.Tx, r *http.Request) (any, error) { return t.InspectIncident(r.PathValue("id")) }))
 	mux.HandleFunc("POST /v1/incidents/{id}/resolve", command(s, true, func(t *core.Tx, id string, in note) (core.Receipt, error) { return t.Resolve(id, in.Reason) }))
 	mux.HandleFunc("POST /v1/expenses/{id}/reconcile", command(s, true, func(t *core.Tx, id string, in note) (core.Receipt, error) { return t.ReconcileExpense(id, in.Reason) }))
 	mux.HandleFunc("POST /v1/effects/{id}/reconcile", command(s, true, func(t *core.Tx, id string, _ struct{}) (core.Receipt, error) { return t.RetryReadback(id) }))

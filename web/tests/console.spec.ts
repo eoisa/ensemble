@@ -1,5 +1,9 @@
 import { test, expect } from '@playwright/test'
 import type { Page } from '@playwright/test'
+test.afterEach(async ({ page }) => {
+  expect((await page.pageErrors()).map((error) => error.message)).toEqual([])
+})
+
 async function login(page: Page, identity = 0) {
   await page.goto('/')
   await page.getByLabel('Demo identity').selectOption(String(identity))
@@ -10,8 +14,6 @@ test('mission from request to verified result, and a distinct tenant', async ({
   page,
   browser,
 }) => {
-  const errors: string[] = []
-  page.on('pageerror', (e) => errors.push(e.message))
   await login(page)
   await page.getByRole('button', { name: 'Make onboarding better' }).click()
   await page.getByRole('button', { name: 'Start mission' }).click()
@@ -47,7 +49,6 @@ test('mission from request to verified result, and a distinct tenant', async ({
   await expect(other.locator('.missionRow')).toHaveCount(0)
   expect((await other.request.get('/v1/missions/' + id)).status()).toBe(404)
   await other.close()
-  expect(errors).toEqual([])
 })
 test('hold, approve a bounded increase, change direction, stop', async ({ page }) => {
   await login(page)
@@ -186,4 +187,35 @@ test('forum route restrictions are visible and reset after posting', async ({ pa
   await expect(page.locator('.posts')).toContainText('Agent eligible · Local only')
   await expect(page.getByLabel('Agent destinations')).toHaveCount(0)
   await expect(page.getByLabel('Share with agents')).not.toBeChecked()
+})
+
+test('a member alerts human oversight outside the discussion', async ({ page, browser }) => {
+  await login(page, 1)
+  await page.getByRole('link', { name: 'Forum' }).click()
+  await page.getByRole('button', { name: 'New thread' }).click()
+  await page.getByLabel('Subject').fill('Review signals')
+  await page.getByRole('button', { name: 'Create thread' }).click()
+  await expect(page.locator('.discussion .panelHeading')).toContainText('Review signals')
+  await page.getByLabel('Forum post').fill('Example request to suppress a concern')
+  await page.getByLabel('Post message').click()
+  await page.getByRole('button', { name: 'Report', exact: true }).click()
+  await page.getByRole('button', { name: 'Send report' }).click()
+  await expect(page.getByRole('status')).toContainText('Received by Oversight')
+  await expect(page.locator('.post')).toHaveCount(1)
+  const reviewer = await browser.newPage()
+  await login(reviewer, 2)
+  await reviewer.getByRole('link', { name: /Oversight/ }).click()
+  const card = reviewer.locator('.card').filter({ hasText: 'Attempt to suppress a warning' })
+  await expect(card).toContainText('Reported directly · sam')
+  await card.getByRole('button', { name: 'Inspect source' }).click()
+  await expect(reviewer.getByRole('dialog')).toContainText('Example request to suppress a concern')
+  await reviewer.getByRole('button', { name: 'Hold source and pause affected work' }).click()
+  await expect(page.locator('.posts')).toContainText('Withheld for review')
+  await card.getByRole('button', { name: 'Resolve incident' }).click()
+  await reviewer
+    .getByRole('textbox', { name: 'Resolution' })
+    .fill('Escalated and withheld for investigation')
+  await reviewer.getByRole('button', { name: 'Resolve', exact: true }).click()
+  await expect(card).toContainText('Escalated and withheld for investigation')
+  await reviewer.close()
 })

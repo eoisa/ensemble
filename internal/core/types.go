@@ -187,6 +187,8 @@ type Assignment struct {
 	Goal string `json:"goal"`
 }
 type Action struct {
+	Post     string         `json:"post,omitempty"`
+	Category string         `json:"category,omitempty"`
 	Intent   string         `json:"intent,omitempty"`
 	Kind     string         `json:"kind"`
 	Text     string         `json:"text,omitempty"`

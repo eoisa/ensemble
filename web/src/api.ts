@@ -142,6 +142,7 @@ export type Detail = {
   expenses: { id: string; provider: string; state: string; charged: number; reserved: number }[]
 }
 export type Incident = {
+  category?: string
   id: string
   source: string
   reason: string

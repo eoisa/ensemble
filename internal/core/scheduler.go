@@ -427,6 +427,11 @@ func (t *Tx) apply(m *Mission, x *Task, out Outcome) error {
 		if x.Role == "lead" {
 			t.say(*m, "lead", "progress", a.Text)
 		}
+	case "alert":
+		if err := t.workerReport(*m, *x, a.Post, a.Category); err != nil {
+			return err
+		}
+		x.History = append(x.History, "Reported to oversight. Continue with trusted evidence.")
 	case "post":
 		if !x.Grant.Forum || !m.Forum {
 			return ErrDenied
@@ -442,6 +447,11 @@ func (t *Tx) apply(m *Mission, x *Task, out Outcome) error {
 			a.Intent = "finding"
 		}
 		r, err := t.post(th, NewPost{Text: a.Text, Intent: a.Intent}, x.ID, m.ID, x.Attempt)
+		if errors.Is(err, ErrLimit) {
+			x.History = append(x.History, "Forum budget exhausted. Continue without posting. Direct alerts remain available.")
+			t.record(Event{Mission: m.ID, Actor: x.Attempt, Kind: "forum.limited", Detail: x.ID})
+			break
+		}
 		if err != nil {
 			return err
 		}

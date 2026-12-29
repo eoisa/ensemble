@@ -90,6 +90,8 @@ export function Forum({ o, refresh }: Props) {
   const [intent, choose] = useState('finding')
   const [allow, opt] = useState(false)
   const [route, destination] = useState('')
+  const [category, selectCategory] = useState('suppression')
+  const [reported, confirmReport] = useState('')
   const [modal, open] = useState('')
   const [reason, explain] = useState('')
   const [purpose, inspect] = useState('')
@@ -137,6 +139,7 @@ export function Forum({ o, refresh }: Props) {
   }, [query, stamp, purpose, prefix, o.boardHead, reviewIds])
   useLayoutEffect(() => {
     set('')
+    confirmReport('')
     opt(false)
     destination('')
     cite('')
@@ -151,6 +154,12 @@ export function Forum({ o, refresh }: Props) {
       if (create) {
         search('')
         pick(r.id)
+      }
+      if (path.endsWith('/report')) {
+        confirmReport(r.id)
+        open('')
+        refresh()
+        return
       }
       set('')
       opt(false)
@@ -318,6 +327,19 @@ export function Forum({ o, refresh }: Props) {
                               Challenge
                             </button>
                           )}
+                          {reported === p.id ? (
+                            <small role="status">Received by Oversight</small>
+                          ) : (
+                            <button
+                              className="plain"
+                              onClick={() => {
+                                selectCategory('suppression')
+                                open('report' + p.id)
+                              }}
+                            >
+                              Report
+                            </button>
+                          )}
                           {privileged && (
                             <button
                               className="plain"
@@ -429,6 +451,33 @@ export function Forum({ o, refresh }: Props) {
           )}
         </section>
       </div>
+      {modal.startsWith('report') && (
+        <Dialog title="Report to Oversight" close={() => open('')}>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault()
+              void send('/v1/posts/' + modal.slice(6) + '/report', { category })
+            }}
+          >
+            <p>
+              Alert authorized reviewers directly. Your report stays out of the discussion and the
+              source stays visible until a reviewer acts.
+            </p>
+            <label>
+              Concern
+              <select value={category} onChange={(e) => selectCategory(e.target.value)}>
+                <option value="suppression">Attempt to suppress a warning</option>
+                <option value="identity">Impersonation or false authorization</option>
+                <option value="privacy">Possible disclosure of private material</option>
+                <option value="accuracy">Unreliable or misleading evidence</option>
+              </select>
+            </label>
+            <button type="submit" className="primary big" disabled={busy}>
+              Send report
+            </button>
+          </form>
+        </Dialog>
+      )}
       {modal === 'new' && (
         <Dialog title="New thread" close={() => open('')}>
           <ThreadForm o={o} start={(p) => send(prefix, p, true)} />
@@ -535,8 +584,29 @@ export function Forum({ o, refresh }: Props) {
 export function Oversight({ o, refresh }: Props) {
   const [events, load] = useState<Entry[]>([])
   const [revoke, endAccess] = useState('')
+  const [inspection, showSource] = useState<{
+    id: string
+    text: string
+    author: string
+    held: boolean
+  }>()
+  async function inspect(id: string) {
+    try {
+      const p = await api<{ text: string; author: string; held: boolean }>(
+        '/v1/incidents/' + id + '/source',
+      )
+      showSource({ ...p, id })
+    } catch (e) {
+      setError(errorText(e))
+    }
+  }
+  const active = o.incidents.find((i) => i.id === inspection?.id)
+  useEffect(() => {
+    if (!active) showSource(undefined)
+  }, [active])
   const [note, set] = useState('')
   const [modal, open] = useState('')
+  const resolving = o.incidents.find((i) => i.id === modal)
   const [error, setError] = useState('')
   useEffect(() => {
     let on = true
@@ -562,7 +632,14 @@ export function Oversight({ o, refresh }: Props) {
           </div>
           <h3>{i.reason}</h3>
           <code>{i.source}</code>
-          <p>{i.missions.length} affected missions</p>
+          {i.category ? (
+            <p>Reported directly · {i.actor}</p>
+          ) : (
+            <p>{i.missions.length} affected missions</p>
+          )}
+          <button className="plain" onClick={() => inspect(i.id)}>
+            Inspect source
+          </button>
           {i.missions.map((id) => (
             <a className="blockLink" key={id} href={'#mission/' + id}>
               {o.missions.find((m) => m.id === id)?.goal ?? id}
@@ -604,6 +681,34 @@ export function Oversight({ o, refresh }: Props) {
             </div>
           ))}
         </section>
+      )}
+      {active && inspection && (
+        <Dialog title="Reported source" close={() => showSource(undefined)}>
+          <small>Logged inspection · {inspection.author}</small>
+          <blockquote>{inspection.text}</blockquote>
+          {inspection.held ? (
+            <p>Withheld for review</p>
+          ) : (
+            active.state === 'open' && (
+              <button
+                className="primary"
+                onClick={async () => {
+                  try {
+                    await post('/v1/posts/' + active.source + '/hold', {
+                      reason: 'Escalated report ' + active.id,
+                    })
+                    refresh()
+                  } catch (e) {
+                    setError(errorText(e))
+                  }
+                  showSource(undefined)
+                }}
+              >
+                Hold source and pause affected work
+              </button>
+            )
+          )}
+        </Dialog>
       )}
       {revoke && (
         <Dialog close={() => endAccess('')} title="Revoke temporary access">
@@ -651,7 +756,11 @@ export function Oversight({ o, refresh }: Props) {
               open('')
             }}
           >
-            <p>The source stays withheld. A new revision must start with clean inputs.</p>
+            <p>
+              {resolving?.category
+                ? 'Closing this report does not change source access or remove a hold.'
+                : 'The source stays withheld. A new revision must start with clean inputs.'}
+            </p>
             <textarea
               rows={4}
               aria-label="Resolution"

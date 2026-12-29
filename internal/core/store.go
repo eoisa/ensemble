@@ -279,7 +279,7 @@ func (t *Tx) Events(mission string, after int64, limit int) []Event {
 }
 func (t *Tx) Head() int64 {
 	var n int64
-	t.read("SELECT CASE WHEN $1 THEN cursor ELSE public_cursor+coalesce((SELECT forum_cursor FROM isa.members WHERE id=$2),0) END FROM isa.workspaces", &n, t.Actor.Admin(), t.Actor.ID)
+	t.read("SELECT CASE WHEN $1 THEN cursor ELSE public_cursor+forum_cursor+coalesce((SELECT forum_cursor FROM isa.members WHERE id=$2),0) END FROM isa.workspaces", &n, t.Actor.Admin(), t.Actor.ID)
 	return n
 }
 func (t *Tx) Members() []Member {
