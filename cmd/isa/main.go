@@ -48,6 +48,16 @@ func run(ctx context.Context, args []string) error {
 		fmt.Print(help)
 		return nil
 	}
+	if args[0] == "key-digest" {
+		info, err := os.Stdin.Stat()
+		if len(args) != 1 || err != nil || info.Mode()&os.ModeCharDevice != 0 {
+			return errors.New("pipe a high-entropy model key to isa key-digest")
+		}
+		return keyDigest(os.Stdin, os.Stdout)
+	}
+	if args[0] == "validate" {
+		return validateDeployment(path, args[1:], os.Stdout)
+	}
 	if args[0] == "probe" {
 		cfg, err := config.Read(path)
 		if err != nil {

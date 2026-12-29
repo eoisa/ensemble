@@ -18,6 +18,12 @@ func (c *Config) Installation() []core.Deployment {
 		slices.SortFunc(w.Accounts, func(a, b Account) int { return cmp.Compare(a.ID, b.ID) })
 		record, _ := json.Marshal([]any{"isa-policy-v1", c.Demo, c.Origin, c.OIDC, w})
 		d := core.Deployment{Scope: w.Scope, Policy: w.Policy, Digest: core.Digest(record), Binding: w.Binding(), Demo: c.Demo, Principals: map[string]string{}}
+		if len(w.Routes) > 0 {
+			d.ProviderKeys = map[string]string{}
+			for _, r := range w.Routes {
+				d.ProviderKeys[core.Digest([]byte("isa-provider-key-v1\x00"+r.KeyDigest))] = r.QuotaID()
+			}
+		}
 		for _, a := range w.Accounts {
 			var identity []string
 			switch {

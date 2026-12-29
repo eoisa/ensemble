@@ -25,17 +25,20 @@ type Account struct {
 	KeyDigest string `json:"keyDigest,omitempty"`
 }
 type Route struct {
-	Stream      bool   `json:"stream,omitempty"`
-	Provider    string `json:"provider"`
-	Model       string `json:"model"`
-	Secret      string `json:"secretEnv"`
-	InputRate   int64  `json:"inputMicrosPerMillion"`
-	OutputRate  int64  `json:"outputMicrosPerMillion"`
-	MaxOutput   int    `json:"maxOutput"`
-	MaxInput    int    `json:"maxInput"`
-	Requests    int    `json:"requestsPerMinute"`
-	Tokens      int    `json:"tokensPerMinute"`
-	Concurrency int    `json:"concurrency"`
+	AccountID    string `json:"accountId"`
+	KeyDigest    string `json:"keyDigest"`
+	Stream       bool   `json:"stream,omitempty"`
+	Provider     string `json:"provider"`
+	Model        string `json:"model"`
+	ReceiptModel string `json:"receiptModel,omitempty"`
+	Secret       string `json:"secretEnv"`
+	InputRate    int64  `json:"inputMicrosPerMillion"`
+	OutputRate   int64  `json:"outputMicrosPerMillion"`
+	MaxOutput    int    `json:"maxOutput"`
+	MaxInput     int    `json:"maxInput"`
+	Requests     int    `json:"requestsPerMinute"`
+	Tokens       int    `json:"tokensPerMinute"`
+	Concurrency  int    `json:"concurrency"`
 }
 type GitHub struct {
 	BotID        int64            `json:"botId"`
@@ -90,6 +93,17 @@ func (c *Config) Workspace(s core.Scope) *Workspace {
 
 // Binding pins directions of disclosure and release to the mission revision.
 func (w Workspace) Binding() string {
+	// The deployment digest includes exact key fingerprints. A reviewed
+	// rotation on the same account revokes running workers while preserving
+	// the approved mission destination. Changes to the account still fence it.
+	if w.Routes != nil {
+		routes := make(map[string]Route, len(w.Routes))
+		for role, r := range w.Routes {
+			r.KeyDigest = ""
+			routes[role] = r
+		}
+		w.Routes = routes
+	}
 	data, _ := json.Marshal([]any{w.Scope, w.Routes, w.GitHub, w.Sandbox})
 	return core.Digest(data)
 }
@@ -169,7 +183,7 @@ func (c Config) Validate() error {
 			return errors.New("an HTTPS issuer, client ID and secret environment variable are required")
 		}
 	}
-	return nil
+	return c.ValidateRoutes()
 }
 func Read(path string) (*Config, error) {
 	f, err := os.Open(path)

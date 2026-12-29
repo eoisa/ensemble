@@ -42,6 +42,7 @@ func (s *modelPeers) RoundTrip(req *http.Request) (*http.Response, error) {
 	s.requests++
 	var in struct {
 		Input    string
+		Model    string
 		Messages []struct{ Content string }
 		Store    *bool
 	}
@@ -78,7 +79,7 @@ func (s *modelPeers) RoundTrip(req *http.Request) (*http.Response, error) {
 	}
 	action := s.decide(inTurn)
 	b, _ := json.Marshal(action)
-	reply := obj{"id": fmt.Sprintf("response_%d", s.requests), "usage": obj{"input_tokens": 1000, "output_tokens": 100}}
+	reply := obj{"model": in.Model, "id": fmt.Sprintf("response_%d", s.requests), "usage": obj{"input_tokens": 1000, "output_tokens": 100}}
 	if in.Input == "" {
 		reply["stop_reason"] = "end_turn"
 		reply["content"] = []obj{{"type": "text", "text": string(b)}}
@@ -181,8 +182,10 @@ func TestConnectedMission(t *testing.T) {
 	broker, remote, _ := fixtureBroker(t)
 	w := &broker.Config.Workspaces[0]
 	w.Tenant = core.ID("pilot")
-	route := config.Route{Provider: "openai", Model: "demo-open", Secret: "ISA_PILOT_OPENAI", InputRate: 2_000_000, OutputRate: 10_000_000, MaxInput: 32000, MaxOutput: 4096, Tokens: 1_000_000, Requests: 100, Concurrency: 8}
+	route := config.Route{AccountID: "pilot-openai", KeyDigest: core.Digest([]byte("test-openai")), Provider: "openai", Model: "demo-open", Secret: "ISA_PILOT_OPENAI", InputRate: 2_000_000, OutputRate: 10_000_000, MaxInput: 32000, MaxOutput: 4096, Tokens: 1_000_000, Requests: 100, Concurrency: 8}
 	other := route
+	other.AccountID = "pilot-claude"
+	other.KeyDigest = core.Digest([]byte("test-anthropic"))
 	other.Provider, other.Model, other.Secret = "anthropic", "demo-claude", "ISA_PILOT_ANTHROPIC"
 	w.Routes = map[string]config.Route{"lead": route, "coordinator": route, "analyst": route, "builder": other, "reviewer": other}
 	path := filepath.Join(t.TempDir(), "checker.wasm")

@@ -6,12 +6,10 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"os"
-	"regexp"
 	"strings"
 	"time"
 
@@ -30,15 +28,10 @@ type Gateway struct {
 	Transport http.RoundTripper
 }
 
-var envName = regexp.MustCompile("^[A-Z][A-Z0-9_]{2,100}$")
-
-type limits struct {
-	rpm, tpm, concurrency int
-	scope                 core.Scope
-}
-
 func Validate(c *config.Config) error {
-	accounts := map[string]limits{}
+	if err := c.ValidateRoutes(); err != nil {
+		return err
+	}
 	for _, w := range c.Workspaces {
 		if w.Sandbox != nil {
 			if err := sandbox.Validate(*w.Sandbox); err != nil {
@@ -46,35 +39,14 @@ func Validate(c *config.Config) error {
 			}
 		}
 		for role, r := range w.Routes {
-			switch role {
-			case "lead", "coordinator", "analyst", "researcher", "builder", "reviewer":
-			default:
-				return fmt.Errorf("unknown role %q", role)
-			}
-			if r.Provider != "openai" && r.Provider != "anthropic" || !envName.MatchString(r.Secret) || os.Getenv(r.Secret) == "" || !core.ValidID(r.Model) {
-				return fmt.Errorf("invalid model or missing service credential for %s", role)
-			}
-			if r.InputRate < 1 || r.InputRate > 1e11 || r.OutputRate < 1 || r.OutputRate > 1e11 || r.MaxInput < 6000 || r.MaxInput > 2_000_000 || r.MaxOutput < 128 || r.MaxOutput > 200_000 || r.Requests < 1 || r.Tokens < r.MaxInput+r.MaxOutput || r.Concurrency < 1 {
-				return fmt.Errorf("missing or unsafe limits for %s", role)
-			}
-			id := account(r)
-			v := limits{r.Requests, r.Tokens, r.Concurrency, w.Scope}
-			if old, ok := accounts[id]; ok && old != v {
-				return errors.New("shared provider routes require one workspace and consistent account limits")
-			}
-			accounts[id] = v
-		}
-		if len(w.Routes) > 0 {
-			if _, ok := w.Routes["lead"]; !ok {
-				return errors.New("no lead route configured")
+			if !r.Matches(os.Getenv(r.Secret)) {
+				return fmt.Errorf("missing or unrecognized model credential for %s", role)
 			}
 		}
 	}
 	return nil
 }
-func account(r config.Route) string {
-	return core.Digest([]byte(r.Provider + "\x00" + os.Getenv(r.Secret)))
-}
+
 func cost(r config.Route, input, output int) int64 {
 	return (int64(input)*r.InputRate + int64(output)*r.OutputRate + 999999) / 1_000_000
 }
@@ -105,10 +77,10 @@ func (g *Gateway) Price(scope core.Scope, m core.Mission, x core.Task) (core.Quo
 		return core.Quote{}, core.ErrDenied
 	}
 	r, ok := w.Routes[x.Role]
-	if !ok || os.Getenv(r.Secret) == "" {
+	if !ok || !r.Matches(os.Getenv(r.Secret)) {
 		return core.Quote{}, core.ErrDenied
 	}
-	return core.Quote{Provider: r.Provider + "/" + r.Model, Account: account(r), MaxCost: cost(r, r.MaxInput, r.MaxOutput), Tokens: r.MaxInput + r.MaxOutput, RequestsPerMinute: r.Requests, TokensPerMinute: r.Tokens, Concurrent: r.Concurrency}, nil
+	return core.Quote{Provider: r.Provider + "/" + r.Model, Account: r.QuotaID(), MaxCost: cost(r, r.MaxInput, r.MaxOutput), Tokens: r.MaxInput + r.MaxOutput, RequestsPerMinute: r.Requests, TokensPerMinute: r.Tokens, Concurrent: r.Concurrency}, nil
 }
 
 type block struct {
@@ -154,6 +126,10 @@ func (g *Gateway) Perform(ctx context.Context, j core.Job) core.Outcome {
 		return g.Device.perform(ctx, j)
 	}
 	r := w.Routes[j.Task.Role]
+	key := os.Getenv(r.Secret)
+	if !r.Matches(key) {
+		return core.Outcome{Failure: "The configured model credential changed"}
+	}
 	b, err := connectedRequest(j, w, r)
 	if err != nil {
 		return core.Outcome{Failure: "The objective and required inputs exceed the approved input envelope. Split the work or narrow the request."}
@@ -171,9 +147,9 @@ func (g *Gateway) Perform(ctx context.Context, j core.Job) core.Outcome {
 		req.Header.Set("Accept", "text/event-stream")
 	}
 	if r.Provider == "openai" {
-		req.Header.Set("Authorization", "Bearer "+os.Getenv(r.Secret))
+		req.Header.Set("Authorization", "Bearer "+key)
 	} else {
-		req.Header.Set("x-api-key", os.Getenv(r.Secret))
+		req.Header.Set("x-api-key", key)
 		req.Header.Set("anthropic-version", "2026-10-21")
 	}
 	cl := &http.Client{Transport: g.Transport, Timeout: 140 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
@@ -211,7 +187,13 @@ func interpret(r config.Route, body []byte) core.Outcome {
 	return interpretReply(r, v)
 }
 func interpretReply(r config.Route, v reply) core.Outcome {
-	if v.Usage == nil || v.Usage.Input == nil || v.Usage.Output == nil || !core.ValidID(v.ID) {
+	// Usage from a different model cannot be priced under this rate card.
+	// An approved alias can name its exact expected receipt separately.
+	expected := r.ReceiptModel
+	if expected == "" {
+		expected = r.Model
+	}
+	if v.Model == "" || v.Model != expected || v.Usage == nil || v.Usage.Input == nil || v.Usage.Output == nil || !core.ValidID(v.ID) {
 		return core.Outcome{Uncertain: true}
 	}
 	u := v.Usage

@@ -24,8 +24,10 @@ func configs(t *testing.T) *config.Config {
 	t.Helper()
 	t.Setenv("ISA_TEST_OPENAI", "synthetic-open")
 	t.Setenv("ISA_TEST_ANTHROPIC", "synthetic-claude")
-	r := config.Route{Provider: "openai", Model: "demo-open", Secret: "ISA_TEST_OPENAI", InputRate: 2_000_000, OutputRate: 10_000_000, MaxInput: 32000, MaxOutput: 4096, Tokens: 500000, Requests: 100, Concurrency: 8}
+	r := config.Route{AccountID: "test-openai", KeyDigest: core.Digest([]byte("synthetic-open")), Provider: "openai", Model: "demo-open", Secret: "ISA_TEST_OPENAI", InputRate: 2_000_000, OutputRate: 10_000_000, MaxInput: 32000, MaxOutput: 4096, Tokens: 500000, Requests: 100, Concurrency: 8}
 	a := r
+	a.AccountID = "test-claude"
+	a.KeyDigest = core.Digest([]byte("synthetic-claude"))
 	a.Provider = "anthropic"
 	a.Model = "demo-sonnet"
 	a.Secret = "ISA_TEST_ANTHROPIC"
@@ -42,12 +44,17 @@ func TestReceipts(t *testing.T) {
 	c := configs(t)
 	w := c.Workspaces[0]
 	r := w.Routes["lead"]
-	raw := `{"id":"resp_0001","status":"completed","usage":{"input_tokens":100,"output_tokens":40},"output":[{"type":"message","content":[{"type":"output_text","text":"{\"kind\":\"note\",\"text\":\"progress\"}"}]}]}`
+	raw := `{"id":"resp_0001","model":"demo-open","status":"completed","usage":{"input_tokens":100,"output_tokens":40},"output":[{"type":"message","content":[{"type":"output_text","text":"{\"kind\":\"note\",\"text\":\"progress\"}"}]}]}`
 	o := interpret(r, []byte(raw))
 	if o.Charge != 600 || o.Action.Kind != "note" || o.Uncertain {
 		t.Fatal(o)
 	}
-	for _, body := range []string{"{}", strings.Replace(raw, `"input_tokens":`, `"input_tokens":1,"input_tokens":`, 1), strings.Replace(raw, "100", "10000000", 1), strings.Replace(raw, "input_tokens", "removed", 1)} {
+	alias := r
+	alias.ReceiptModel = "pinned-resolved-name"
+	if !interpret(alias, []byte(raw)).Uncertain || interpret(alias, []byte(strings.ReplaceAll(raw, "demo-open", alias.ReceiptModel))).Charge != 600 {
+		t.Fatal("unapproved alias or usage")
+	}
+	for _, body := range []string{"{}", strings.ReplaceAll(raw, "demo-open", "other"), strings.ReplaceAll(raw, "demo-open", ""), strings.Replace(raw, `"input_tokens":`, `"input_tokens":1,"input_tokens":`, 1), strings.Replace(raw, "100", "10000000", 1), strings.Replace(raw, "input_tokens", "removed", 1)} {
 		if !interpret(r, []byte(body)).Uncertain {
 			t.Fatal("missing or out-of-range usage trusted")
 		}
@@ -159,7 +166,7 @@ func exerciseMixed(t *testing.T, stream bool) {
 			t.Fatalf("unexpected call %d", n)
 		}
 		action, _ := json.Marshal(a)
-		reply := map[string]any{"id": fmt.Sprintf("receipt_%d", n), "usage": map[string]int{"input_tokens": 1000, "output_tokens": 100}}
+		reply := map[string]any{"model": body["model"], "id": fmt.Sprintf("receipt_%d", n), "usage": map[string]int{"input_tokens": 1000, "output_tokens": 100}}
 		if n == 3 || n == 4 {
 			if req.URL.Host != "api.anthropic.com" || req.Header.Get("x-api-key") != "synthetic-claude" || req.Header.Get("Authorization") != "" || body["system"] == nil {
 				t.Fatal("invalid Anthropic request")
@@ -215,5 +222,32 @@ func exerciseMixed(t *testing.T, stream bool) {
 	})
 	if err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestWrongModelKeyAtDispatch(t *testing.T) {
+	cfg := configs(t)
+	w := cfg.Workspaces[0]
+	g := Gateway{Config: cfg, Transport: roundtrip(func(*http.Request) (*http.Response, error) {
+		t.Fatal("sent a request with an unapproved credential")
+		return nil, nil
+	})}
+	m := core.Mission{Mode: core.Connected, Binding: w.Binding(), Goal: "Inspect"}
+	task := core.Task{Role: "lead"}
+	q, err := g.Price(w.Scope, m, task)
+	if err != nil {
+		t.Fatal(err)
+	}
+	task.Provider = q.Provider
+	j := core.Job{Task: task, Scope: w.Scope, Mission: m, Reservation: q.MaxCost}
+	t.Setenv(w.Routes["lead"].Secret, "unauthorized-replacement")
+	if Validate(cfg) == nil {
+		t.Fatal("replica with mismatched key started")
+	}
+	if _, err = g.Price(w.Scope, m, task); !errors.Is(err, core.ErrDenied) {
+		t.Fatal("changed key was admitted", err)
+	}
+	if actual := g.Perform(t.Context(), j); actual.Failure == "" || actual.Charge != 0 || actual.Uncertain {
+		t.Fatal("missing definitive local rejection", actual)
 	}
 }

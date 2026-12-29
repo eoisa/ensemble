@@ -35,6 +35,8 @@ The default configuration is a synthetic, loopback-only demo. Connected mode is 
     "routes": {
       "lead": {
         "provider": "openai",
+        "accountId": "acme-openai-product",
+        "keyDigest": "replace-with-the-model-key-sha256",
         "model": "replace-with-approved-model",
         "secretEnv": "ACME_OPENAI_TOKEN",
         "inputMicrosPerMillion": 2000000,
@@ -53,6 +55,29 @@ The default configuration is a synthetic, loopback-only demo. Connected mode is 
 The example uses a single route. Supply explicit entries for `lead`, `coordinator`, `analyst`, `researcher`, `reviewer` and `builder` to use all roles. The verifier is appointed by the runtime. The provider must be `openai` or `anthropic`. Operators must approve each route for every input in the workspace that can be supplied to it, including agent-eligible posts, prior results and the project brief. Use separate workspaces when data or destination policies differ. Use a dedicated approved project or server credential per customer. There is no automatic failover, account pooling, consumer login relay or implicit delegation to a provider-hosted tool.
 
 The [OpenAI Responses API](https://developers.openai.com/api/docs/guides/text) adapter disables response storage. The [Anthropic Messages API](https://platform.claude.com/docs/en/api/messages/create) adapter uses the [2026-10-21 request version](https://platform.claude.com/docs/en/api/migration-2026-10-21). Both use text only and parse one proposed action per turn. The service never receives an agent shell command. Review provider retention and data-residency obligations before any use.
+
+## Model accounts and key rotation
+
+Each route needs an operator-verified `accountId`, `secretEnv` and `keyDigest`. The provider and account ID together identify a billing and rate-limit pool. Use one stable ID for the entire pool, including when two roles use different credentials from the same project. Record that mapping in your private deployment inventory. The harness cannot discover that two different keys on two differently named accounts share a vendor-side quota. Verify ownership and limits directly with the customer.
+
+Use a high-entropy API key. Keep it in the worker secret store. Pipe its exact value from that store to `isa key-digest` on a trusted host. The helper accepts one optional final line ending. It writes one lowercase SHA-256 digest and never accepts a key as an argument. Keep the digest inside the protected configuration too. Do not pipe a password or a low-entropy secret. An operator can perform all of the following checks offline.
+
+```sh
+# MODEL_KEY_FILE points to a protected secret mount.
+isa key-digest < "$MODEL_KEY_FILE"
+# Put the resulting digest in the role's keyDigest and set ISA_CONFIG.
+isa validate
+# On the worker, with the real environment and local checker mounted.
+isa validate --worker
+```
+
+The first validation reads the configuration and quota policy without needing model credentials. Worker validation also checks the exact credential fingerprints, any local checker, and the optional publication policy and private key. Neither validation opens a database or makes a provider request. Neither proves permission or available quota at the vendor. A worker also checks the actual credential before admission and dispatch. A different key under the same environment name fails closed.
+
+Use a pinned model identifier. If an approved request alias resolves to a different identifier on the usage receipt, specify that exact string as `receiptModel`. A missing or unexpected model, missing usage, excessive usage or ambiguous response leaves the maximum charge outstanding. An operator must check the customer account before further work.
+
+To rotate a key on the same account, keep the account ID and environment name, replace the secret and its digest, and follow the [deployment change procedure](#change-an-existing-deployment). The deployment changes, old processes lose authority, and affected missions pause. The prior quota reservations, outstanding charges and rolling minute continue to count. A reviewed rotation alone preserves the mission's approved destination. Changing the account, model, approved receipt model, limits or provider changes that destination binding.
+
+Migration 016 adds write-once ownership records for provider accounts and credential fingerprints, including prior keys. A collision with another workspace or a different account fails installation even if the two operators submitted separate configuration files. On upgrade from a version that identified a quota by API key, drain requests, reconcile uncertain charges and allow one full rolling minute after the last reservation before installing routes. Use one database per coordinated deployment. Independently operated databases require their own dedicated projects or external quota management.
 
 ## Browser sign-in
 

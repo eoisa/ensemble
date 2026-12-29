@@ -12,12 +12,13 @@ var ErrConfiguration = errors.New("workspace configuration differs from the depl
 // Principals contains stable identity digests, never browser or API secrets.
 type Deployment struct {
 	Scope
-	Policy     Workspace
-	Members    []Member
-	Principals map[string]string
-	Digest     string
-	Binding    string
-	Demo       bool
+	Policy       Workspace
+	Members      []Member
+	Principals   map[string]string
+	ProviderKeys map[string]string
+	Digest       string
+	Binding      string
+	Demo         bool
 }
 
 type configPin struct {
@@ -104,6 +105,9 @@ func (s *Store) Configure(ctx context.Context, d Deployment, sync bool) error {
 		}
 		if d.Policy.Budget < t.Workspace.Held+t.Workspace.Spent {
 			return fmt.Errorf("%w: budget below spent and reserved charges", ErrLimit)
+		}
+		if err := t.bindProviderKeys(d); err != nil {
+			return err
 		}
 		if err := t.syncPrincipals(d); err != nil {
 			return err
