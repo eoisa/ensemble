@@ -1,0 +1,191 @@
+package providers
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"strings"
+	"testing"
+
+	"github.com/eoisa/isa-harness/internal/config"
+	"github.com/eoisa/isa-harness/internal/core"
+	"github.com/eoisa/isa-harness/internal/execution"
+	"github.com/eoisa/isa-harness/internal/fixture"
+)
+
+type roundtrip func(*http.Request) (*http.Response, error)
+
+func (rt roundtrip) RoundTrip(req *http.Request) (*http.Response, error) { return rt(req) }
+func configs(t *testing.T) *config.Config {
+	t.Helper()
+	t.Setenv("ISA_TEST_OPENAI", "synthetic-open")
+	t.Setenv("ISA_TEST_ANTHROPIC", "synthetic-claude")
+	r := config.Route{Provider: "openai", Model: "demo-open", Secret: "ISA_TEST_OPENAI", InputRate: 2_000_000, OutputRate: 10_000_000, MaxInput: 32000, MaxOutput: 4096, Tokens: 500000, Requests: 100, Concurrency: 8}
+	a := r
+	a.Provider = "anthropic"
+	a.Model = "demo-sonnet"
+	a.Secret = "ISA_TEST_ANTHROPIC"
+	c := &config.Config{Origin: "https://harness.example.test", Workspaces: []config.Workspace{{Scope: core.Scope{Tenant: core.ID("provider"), Space: "home"}, Routes: map[string]config.Route{"lead": r, "coordinator": r, "builder": a, "reviewer": a, "researcher": r, "analyst": r}}}}
+	if err := Validate(c); err != nil {
+		t.Fatal(err)
+	}
+	return c
+}
+func response(r string, status int) *http.Response {
+	return &http.Response{StatusCode: status, Body: io.NopCloser(strings.NewReader(r)), Header: make(http.Header)}
+}
+func TestReceipts(t *testing.T) {
+	c := configs(t)
+	w := c.Workspaces[0]
+	r := w.Routes["lead"]
+	raw := `{"id":"resp_0001","status":"completed","usage":{"input_tokens":100,"output_tokens":40},"output":[{"type":"message","content":[{"type":"output_text","text":"{\"kind\":\"note\",\"text\":\"progress\"}"}]}]}`
+	o := interpret(r, []byte(raw))
+	if o.Charge != 600 || o.Action.Kind != "note" || o.Uncertain {
+		t.Fatal(o)
+	}
+	for _, body := range []string{"{}", strings.Replace(raw, "100", "10000000", 1), strings.Replace(raw, "input_tokens", "removed", 1)} {
+		if !interpret(r, []byte(body)).Uncertain {
+			t.Fatal("missing or out-of-range usage trusted")
+		}
+	}
+	if o.Action.Text != "progress" {
+		t.Fatal(o)
+	}
+	for _, body := range []string{strings.Replace(raw, "kind", "grant", 1), strings.Replace(raw, "completed", "incomplete", 1)} {
+		got := interpret(r, []byte(body))
+		if got.Failure == "" || got.Charge != 600 {
+			t.Fatalf("invalid result was not metered: %+v", got)
+		}
+	}
+}
+func TestGatewayBoundaries(t *testing.T) {
+	cfg := configs(t)
+	w := cfg.Workspaces[0]
+	m := core.Mission{Mode: core.Connected, Binding: w.Binding(), Goal: "Inspect"}
+	task := core.Task{Role: "reviewer"}
+	g := &Gateway{Config: cfg}
+	q, err := g.Price(w.Scope, m, task)
+	if err != nil {
+		t.Fatal(err)
+	}
+	task.Provider = q.Provider
+	j := core.Job{Task: task, Scope: w.Scope, Mission: m, Posts: []core.Post{{Text: "secret poll"}}, Artifacts: []core.Artifact{{Body: "other conclusion"}}, Reservation: q.MaxCost}
+	reqs := 0
+	g.Transport = roundtrip(func(req *http.Request) (*http.Response, error) {
+		reqs++
+		b, _ := io.ReadAll(req.Body)
+		for _, s := range []string{"other conclusion", "secret poll", "synthetic-claude"} {
+			if strings.Contains(string(b), s) {
+				t.Fatal("unexpected context")
+			}
+		}
+		res := response("", 307)
+		res.Header.Set("Location", "https://example.test/")
+		return res, nil
+	})
+	if !g.Perform(t.Context(), j).Uncertain || reqs != 1 {
+		t.Fatal("ambiguous response followed or released")
+	}
+	cfg.Workspaces[0].Routes["lead"] = w.Routes["reviewer"]
+	if g.Perform(t.Context(), j).Failure == "" || reqs != 1 {
+		t.Fatal("configuration change accepted")
+	}
+}
+func TestMixedProviderWorkflow(t *testing.T) {
+	if testing.Short() || os.Getenv("ISA_DATABASE_URL") == "" {
+		t.Skip("use make test")
+	}
+	s, err := core.Open(t.Context(), os.Getenv("ISA_DATABASE_URL"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Pool.Close()
+	cfg := configs(t)
+	w := cfg.Workspaces[0]
+	p := core.Principal{Scope: w.Scope, User: "owner"}
+	if err = s.Provision(t.Context(), p.Scope, core.Workspace{ID: "home", Name: "Acme", Budget: 5_000_000, MaxWorkers: 32}, []core.Member{{ID: p.User, Name: "Owner", Role: "admin"}}); err != nil {
+		t.Fatal(err)
+	}
+	var result core.Receipt
+	err = s.Write(t.Context(), p, func(tx *core.Tx) error {
+		result, err = tx.Create(core.NewMission{Goal: "Preserve valid invitations", Mode: core.Connected, Binding: w.Binding(), Budget: 1_000_000})
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	n := 0
+	g := &Gateway{Config: cfg}
+	g.Transport = roundtrip(func(req *http.Request) (*http.Response, error) {
+		n++
+		var body map[string]any
+		if err := json.NewDecoder(req.Body).Decode(&body); err != nil {
+			t.Fatal(err)
+		}
+		var a core.Action
+		switch n {
+		case 1:
+			a = core.Action{Kind: "fork", Team: []core.Assignment{{Role: "coordinator", Name: "Integration", Goal: "Delegate a patch"}}}
+		case 2:
+			a = core.Action{Kind: "fork", Team: []core.Assignment{{Role: "builder", Name: "Implement", Goal: "Restore the invitation destination"}}}
+		case 3:
+			a = core.Action{Kind: "read", Path: fixture.File}
+		case 4:
+			raw, _ := json.Marshal(body)
+			if !strings.Contains(string(raw), "returnedFromSignIn") {
+				t.Fatal("file read not visible")
+			}
+			a = core.Action{Kind: "patch", Edits: fixture.Patch(), Text: "Keep verified workspace"}
+		case 5:
+			a = core.Action{Kind: "report", Text: "Verified"}
+		case 6:
+			a = core.Action{Kind: "deliver", Text: "Regression went from six to twelve."}
+		default:
+			t.Fatalf("unexpected call %d", n)
+		}
+		action, _ := json.Marshal(a)
+		reply := map[string]any{"id": fmt.Sprintf("receipt_%d", n), "usage": map[string]int{"input_tokens": 1000, "output_tokens": 100}}
+		if n == 3 || n == 4 {
+			if req.URL.Host != "api.anthropic.com" || req.Header.Get("x-api-key") != "synthetic-claude" || req.Header.Get("Authorization") != "" || body["system"] == nil {
+				t.Fatal("invalid Anthropic request")
+			}
+			reply["stop_reason"] = "end_turn"
+			reply["content"] = []block{{Type: "text", Text: string(action)}}
+		} else {
+			if req.URL.Host != "api.openai.com" || req.Header.Get("Authorization") != "Bearer synthetic-open" || req.Header.Get("x-api-key") != "" || body["store"] != false {
+				t.Fatal("invalid OpenAI request")
+			}
+			reply["status"] = "completed"
+			reply["output"] = []map[string]any{{"type": "message", "content": []block{{Type: "output_text", Text: string(action)}}}}
+		}
+		b, _ := json.Marshal(reply)
+		return response(string(b), 200), nil
+	})
+	e := execution.Engine{Store: s, Pricing: g.Price, Perform: g.Perform}
+	for i := 0; i < 15; i++ {
+		err = e.Step(context.Background(), p.Scope)
+		if errors.Is(err, core.ErrIdle) {
+			break
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	err = s.View(t.Context(), p, func(tx *core.Tx) error {
+		d, err := tx.Detail(result.ID)
+		if err != nil {
+			return err
+		}
+		if n != 6 || d.Mission.State != "delivered" || d.Mission.Spent != 18_000 || d.Mission.Held != 0 || len(d.Tasks) != 4 || len(d.Effects) != 0 {
+			t.Fatalf("unexpected mission: %+v tasks %d requests %d", d.Mission, len(d.Tasks), n)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}

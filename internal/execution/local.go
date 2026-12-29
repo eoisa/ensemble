@@ -10,7 +10,7 @@ import (
 	"strings"
 )
 
-func LocalPricing(m core.Mission, x core.Task) (core.Quote, error) {
+func LocalPricing(_ core.Scope, m core.Mission, x core.Task) (core.Quote, error) {
 	if m.Mode != core.Local {
 		return core.Quote{}, core.ErrDenied
 	}

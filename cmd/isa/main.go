@@ -19,6 +19,8 @@ import (
 	"github.com/eoisa/isa-harness/internal/core"
 	"github.com/eoisa/isa-harness/internal/execution"
 	"github.com/eoisa/isa-harness/internal/httpapi"
+	"github.com/eoisa/isa-harness/internal/providers"
+	"github.com/eoisa/isa-harness/internal/publication"
 	"github.com/eoisa/isa-harness/internal/ui"
 )
 
@@ -102,6 +104,17 @@ func serve(ctx context.Context, cfg *config.Config, store *core.Store) error {
 			return errors.New("invalid demo delay")
 		}
 	}
+	if err := providers.Validate(cfg); err != nil {
+		return err
+	}
+	gateway := &providers.Gateway{Config: cfg}
+	engine.Pricing = gateway.Price
+	engine.Perform = gateway.Perform
+	if err := publication.Validate(cfg); err != nil {
+		return err
+	}
+	broker := &publication.Publisher{Config: cfg, Authorize: store.AuthorizeRelease}
+	engine.Publish = broker.Publish
 	store.Wake = func(core.Scope) { engine.Wake() }
 	api := &httpapi.Server{Store: store, Config: cfg, Console: ui.Console()}
 	handler, err := api.Handler(appCtx)

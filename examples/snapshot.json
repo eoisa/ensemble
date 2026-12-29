@@ -1,0 +1,8 @@
+{
+  "name": "Invited workspace policy",
+  "base": "example-v1",
+  "brief": "Restore the invited workspace after authentication. Retain membership and consent requirements.",
+  "files": {
+    "welcome.json": "{\n  \"restoreInvitation\": false,\n  \"checkMembership\": true,\n  \"requireConsent\": true\n}\n"
+  }
+}

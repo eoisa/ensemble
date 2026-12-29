@@ -27,14 +27,14 @@ func (e *Engine) Wake() {
 	default:
 	}
 }
-func (e *Engine) price(m core.Mission, x core.Task) (core.Quote, error) {
+func (e *Engine) price(scope core.Scope, m core.Mission, x core.Task) (core.Quote, error) {
 	if m.Mode == core.Local {
-		return LocalPricing(m, x)
+		return LocalPricing(scope, m, x)
 	}
 	if e.Pricing == nil {
 		return core.Quote{}, core.ErrDenied
 	}
-	return e.Pricing(m, x)
+	return e.Pricing(scope, m, x)
 }
 
 // Run uses Postgres as the authority. Queue deliveries are hints. Losing a

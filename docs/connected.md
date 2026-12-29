@@ -1,0 +1,115 @@
+# Connected mode
+
+The default configuration is a synthetic, loopback-only demo. Connected mode is a separate deployment. It needs an operator-controlled HTTPS origin, a dedicated PostgreSQL database and identities. The demo switcher and live credentials are mutually exclusive. Start with an isolated development organization and synthetic inputs. Do not copy real data or credentials into public issues or commits.
+
+## Service setup
+
+1. Build with `make bootstrap build`. This embeds the console in `.local/bin/isa`. The installed binary can run outside the checkout.
+2. Create a dedicated database, a migration account and a login role named `isa_runtime` without superuser, schema ownership or row security bypass. Give the migration account permission to create the `isa` schema and grant its tables to the runtime. Use your secret manager to supply separate `ISA_ADMIN_URL` and `ISA_DATABASE_URL` connection strings. Use authenticated, certificate-verified TLS across a network.
+3. Set `ISA_CONFIG` to an existing protected configuration file based on the example below. Run `isa init` with both database URLs to apply checksummed migrations and provision new workspaces. Provisioning is additive. Changes to an existing workspace’s limits or membership in the configuration file alone do not update the stored grants. Use the account controls and verify the resulting membership before enabling a deployment.
+4. Remove the administrator connection string from the runtime environment. Run `isa serve` behind a reverse proxy that preserves the exact configured Host, supports unbuffered server-sent events, restricts request rates, terminates TLS and routes only the approved origin. `ISA_LISTEN` defaults to `127.0.0.1:7310`. Keep the application listener private. The reference build uses process-local sessions. Use one API process or sticky sessions, and require login after a restart.
+5. Register `https://harness.example.org/auth/callback` at the configured OIDC issuer. Identity is the issuer and exact subject. The server verifies the token, redirect, nonce, state, PKCE verifier and authentication time. Browser approval requires a recent interactive login. Integrations can use service-only bearer tokens for ordinary API operations. Store only a SHA-256 digest of a high-entropy random token in `keyDigest`. Send the original via the Authorization header. An API key alone cannot approve a limit change in connected mode.
+
+```json
+{
+  "demo": false,
+  "origin": "https://harness.example.org",
+  "oidc": {
+    "issuer": "https://identity.example.org",
+    "clientId": "harness",
+    "secretEnv": "HARNESS_OIDC_CLIENT_SECRET"
+  },
+  "workspaces": [{
+    "tenant": "acme",
+    "space": "product",
+    "policy": {
+      "id": "product",
+      "name": "Acme Product",
+      "budget": 100000000,
+      "maxWorkers": 16,
+      "allowLarge": false
+    },
+    "accounts": [
+      {"id":"operator", "name":"Product operator", "role":"admin", "subject":"assigned-by-the-issuer"}
+    ],
+    "routes": {
+      "lead": {
+        "provider": "openai",
+        "model": "replace-with-approved-model",
+        "secretEnv": "ACME_OPENAI_TOKEN",
+        "inputMicrosPerMillion": 2000000,
+        "outputMicrosPerMillion": 10000000,
+        "maxInput": 32000,
+        "maxOutput": 4096,
+        "requestsPerMinute": 10,
+        "tokensPerMinute": 100000,
+        "concurrency": 2
+      }
+    }
+  }]
+}
+```
+
+The example uses a single route. Supply explicit entries for `lead`, `coordinator`, `analyst`, `researcher`, `reviewer` and `builder` to use all roles. The verifier is appointed by the runtime. The provider must be `openai` or `anthropic`. Operators must approve each route for every input in the workspace that can be supplied to it, including agent-eligible posts, prior results and the project brief. Use separate workspaces when data or destination policies differ. Use a dedicated approved project or server credential per customer. There is no automatic failover, account pooling, consumer login relay or implicit delegation to a provider-hosted tool.
+
+The [OpenAI Responses API](https://developers.openai.com/api/docs/guides/text) adapter disables response storage. The [Anthropic Messages API](https://platform.claude.com/docs/en/api/messages/create) adapter uses the [2026-10-21 request version](https://platform.claude.com/docs/en/api/migration-2026-10-21). Both use text only and parse one proposed action per turn. The service never receives an agent shell command. Review provider retention and data-residency obligations before any use.
+
+## Budget and limits
+
+Amounts are integer millionths of a US dollar. The illustrative rate card is **not** populated automatically. Configure upper-bound prices including premiums for your model, contract and service tier. Reserve the full input and output limits before every call. Enforce a conservative encoded-byte input bound with additional framing headroom. Unknown charges remain reserved. A customer admin may reconcile by accepting maximum liability. Reported usage is rounded up to the nearest microdollar per request. A paid invalid response still counts.
+
+The same account must use consistent rate limits across roles. Admission uses an atomic rolling minute of request counts and conservative token reservations. A route change invalidates the mission’s binding. The harness does not control other applications using a vendor account, vendor-side accounting changes, infrastructure charges or taxes. Host-side spending policies remain necessary.
+
+## Source and verification
+
+An administrator can import [this example](../examples/snapshot.json) under Workspace. The service accepts a UTF-8 map of at most 500 files, 128 KiB per file, 2 MiB in total, plus approved metadata. Imports are visible to the workspace. The path and secret filters are defense in depth. The operator is responsible for minimizing data before upload. Never include a credentials directory, tokens or customer-identifying records.
+
+For a real patch, build a **trusted** WASI verification command independently of the untrusted source. This example reads a declarative policy and tests three requirements.
+
+```sh
+GOOS=wasip1 GOARCH=wasm go build -o .local/verify.wasm ./examples/checker
+shasum -a 256 .local/verify.wasm
+```
+
+Add the following object to the authorized workspace, pinning the imported source ID and exact digest, then restart. Use an absolute module path in a managed deployment.
+
+```json
+{
+  "sandbox": {
+    "module": ".local/verify.wasm",
+    "sha256": "replace-with-checker-digest",
+    "snapshot": "replace-with-import-id"
+  }
+}
+```
+
+The [wazero runtime](https://pkg.go.dev/github.com/tetratelabs/wazero) instantiates a fresh WASI guest for each of the base and candidate. The checker sees a virtual read-only filesystem, no host mounts, no inherited environment and no network. Each run has a six-second context deadline, 128 MiB of linear memory and 8 KiB of output. The guest prints one JSON object with integer `checks` and `passed` plus a string `summary`. The protected suite must fail on the base, pass on the patch and preserve the check count. Pin a checker with the exact tests appropriate to the repository. This interface is not a general Linux shell, and guest linear memory is not a host-process memory cap.
+
+## Optional GitHub App
+
+Keep `github` absent until the selected repository has a safe CI path. An authorized publisher can trigger repository workflows by pushing a branch. Review workflow permissions, third-party actions, credentials, deploy hooks and branch rules before asserting `isolatedCI`. Do not grant the App an exemption from branch protection.
+
+```json
+{
+  "github": {
+    "appId": 123,
+    "installationId": 456,
+    "botId": 789,
+    "keyEnv": "ACME_GITHUB_APP_PEM",
+    "repository": "example/product",
+    "repositoryId": 111,
+    "issue": 7,
+    "issueId": 222,
+    "base": "main",
+    "files": ["src/welcome.js"],
+    "checks": {"protected-checks": 333},
+    "snapshot": "replace-with-import-id",
+    "isolatedCI": true,
+    "private": true
+  }
+}
+```
+
+Replace all example IDs. `botId` is the GitHub App bot user ID. Values in `checks` are trusted check-run App IDs. The snapshot’s `base` must be a full Git commit SHA. Every supplied source file must match its remote blob. The initial publisher supports small UTF-8 projects with at most 100 imported files, existing ordinary files only, and complete single-page API responses. The App needs permissions for contents, pull requests, issues and reading checks. Tokens are [scoped to one repository and the current operation](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/generating-an-installation-access-token-for-a-github-app).
+
+The broker verifies an exact tree, creates a new mission branch, verifies the open PR, checks the expected head and trusted check identities, and writes one bot-owned issue comment. It has no merge, force-push, deploy, customer notification, issue-closing or user-edit operation. An ambiguous response initiates read-back. If verification is inconclusive, the mission remains partial. Do not clear the hold by changing the idempotency key. [Git trees](https://docs.github.com/en/rest/git/trees) · [Pull requests](https://docs.github.com/en/rest/pulls/pulls) · [Check runs](https://docs.github.com/en/rest/checks/runs) · [Issue comments](https://docs.github.com/en/rest/issues/comments)

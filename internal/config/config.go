@@ -33,6 +33,7 @@ type Route struct {
 	Concurrency int    `json:"concurrency"`
 }
 type GitHub struct {
+	BotID        int64            `json:"botId"`
 	App          int64            `json:"appId"`
 	Installation int64            `json:"installationId"`
 	Key          string           `json:"keyEnv"`
@@ -48,9 +49,9 @@ type GitHub struct {
 	Private      bool             `json:"private"`
 }
 type Sandbox struct {
-	Image  string   `json:"image"`
-	Engine string   `json:"engine"`
-	Check  []string `json:"check"`
+	Module   string `json:"module"`
+	Digest   string `json:"sha256"`
+	Snapshot string `json:"snapshot"`
 }
 type Workspace struct {
 	core.Scope
@@ -80,6 +81,12 @@ func (c *Config) Workspace(s core.Scope) *Workspace {
 		}
 	}
 	return nil
+}
+
+// Binding pins directions of disclosure and release to the mission revision.
+func (w Workspace) Binding() string {
+	data, _ := json.Marshal([]any{w.Scope, w.Routes, w.GitHub, w.Sandbox})
+	return core.Digest(data)
 }
 func (c *Config) Scopes() []core.Scope {
 	var out []core.Scope

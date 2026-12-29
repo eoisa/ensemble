@@ -1,0 +1,120 @@
+// Package sandbox verifies proposals with an operator-provided WASI command.
+// Neither application code nor a proposed build script runs on the control host.
+package sandbox
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"testing/fstest"
+	"time"
+
+	"github.com/eoisa/isa-harness/internal/config"
+	"github.com/eoisa/isa-harness/internal/core"
+	"github.com/eoisa/isa-harness/internal/project"
+	"github.com/tetratelabs/wazero"
+	"github.com/tetratelabs/wazero/imports/wasi_snapshot_preview1"
+)
+
+type result struct {
+	Checks  int    `json:"checks"`
+	Passed  int    `json:"passed"`
+	Summary string `json:"summary"`
+}
+type limited struct{ bytes.Buffer }
+
+func (w *limited) Write(p []byte) (int, error) {
+	if len(p)+w.Len() > 8192 {
+		return 0, errors.New("output limit")
+	}
+	return w.Buffer.Write(p)
+}
+func readModule(c config.Sandbox) ([]byte, error) {
+	f, err := os.Open(c.Module)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	stat, err := f.Stat()
+	if err != nil || !stat.Mode().IsRegular() || stat.Size() > 32<<20 {
+		return nil, errors.New("invalid WASI module file")
+	}
+	b, err := io.ReadAll(io.LimitReader(f, 32<<20))
+	if err != nil || core.Digest(b) != c.Digest {
+		return nil, errors.New("checker digest mismatch")
+	}
+	return b, nil
+}
+func Validate(c config.Sandbox) error {
+	if !core.ValidID(c.Snapshot) {
+		return errors.New("checker requires an approved snapshot ID")
+	}
+	_, err := readModule(c)
+	return err
+}
+func invoke(ctx context.Context, r wazero.Runtime, m wazero.CompiledModule, s project.Snapshot) (result, error) {
+	var grade result
+	if err := s.Validate(); err != nil {
+		return grade, err
+	}
+	fs := fstest.MapFS{}
+	for p, text := range s.Files {
+		fs[p] = &fstest.MapFile{Data: []byte(text), Mode: 0444}
+	}
+	var out limited
+	config := wazero.NewModuleConfig().WithName("").WithArgs("verify").WithFS(fs).WithStdout(&out)
+	deadline, cancel := context.WithTimeout(ctx, 6*time.Second)
+	defer cancel()
+	instance, err := r.InstantiateModule(deadline, m, config)
+	if instance != nil {
+		_ = instance.Close(ctx)
+	}
+	if err != nil {
+		return grade, err
+	}
+	if err = json.Unmarshal(out.Bytes(), &grade); err != nil || grade.Checks < 1 || grade.Checks > 100000 || grade.Passed < 0 || grade.Passed > grade.Checks || !project.SafeText(grade.Summary, 1500) {
+		return result{}, errors.New("checker returned invalid result")
+	}
+	return grade, nil
+}
+func Verify(ctx context.Context, c config.Sandbox, j core.Job) core.Outcome {
+	if j.Task.Role != "verifier" || !j.Task.Grant.Verify || j.Snapshot.ID != c.Snapshot || len(j.Artifacts) != 1 {
+		return core.Outcome{Failure: "No independent verification profile for this source"}
+	}
+	a := j.Artifacts[0]
+	candidate, _, err := j.Snapshot.Apply(a.Edits)
+	if err != nil || a.Base != j.Snapshot.Hash() || candidate.Hash() != a.Hash {
+		return core.Outcome{Failure: "Candidate integrity check failed"}
+	}
+	b, err := readModule(c)
+	if err != nil {
+		return core.Outcome{Failure: "Checker identity could not be established"}
+	}
+	deadline, cancel := context.WithTimeout(ctx, 20*time.Second)
+	defer cancel()
+	r := wazero.NewRuntimeWithConfig(deadline, wazero.NewRuntimeConfig().WithMemoryLimitPages(2048).WithCloseOnContextDone(true))
+	defer r.Close(context.Background())
+	if _, err = wasi_snapshot_preview1.Instantiate(deadline, r); err != nil {
+		return core.Outcome{Failure: "Unable to initialize WASI"}
+	}
+	module, err := r.CompileModule(deadline, b)
+	if err != nil {
+		return core.Outcome{Failure: "Checker compilation failed"}
+	}
+	before, err := invoke(deadline, r, module, j.Snapshot)
+	if err != nil {
+		return core.Outcome{Failure: "Protected baseline checks did not return valid evidence"}
+	}
+	after, err := invoke(deadline, r, module, candidate)
+	if err != nil {
+		return core.Outcome{Action: core.Action{Kind: "verdict", Text: "The candidate failed to return valid evidence"}}
+	}
+	return core.Outcome{
+		Action:   core.Action{Kind: "verdict", Text: fmt.Sprintf("Baseline %d/%d · Candidate %d/%d · %s · checker %s", before.Passed, before.Checks, after.Passed, after.Checks, after.Summary, c.Digest)},
+		Verified: before.Checks == after.Checks && after.Passed == after.Checks && before.Passed < before.Checks,
+	}
+}

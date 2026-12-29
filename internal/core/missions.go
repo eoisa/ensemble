@@ -140,7 +140,7 @@ func (t *Tx) Create(in NewMission) (Receipt, error) {
 		return Receipt{}, ErrDenied
 	}
 	slots := min(t.Workspace.MaxWorkers, 16)
-	m := Mission{ID: ID("mission"), Owner: t.Actor.ID, Goal: in.Goal, Revision: 1, Generation: 1, Slots: slots, Mode: in.Mode, Snapshot: in.Snapshot, State: "running", Created: t.Now, Expires: t.Now.Add(24 * time.Hour), Budget: in.Budget, Forum: in.Forum, Publish: in.Publish}
+	m := Mission{Binding: in.Binding, ID: ID("mission"), Owner: t.Actor.ID, Goal: in.Goal, Revision: 1, Generation: 1, Slots: slots, Mode: in.Mode, Snapshot: in.Snapshot, State: "running", Created: t.Now, Expires: t.Now.Add(24 * time.Hour), Budget: in.Budget, Forum: in.Forum, Publish: in.Publish}
 	t.putMission(&m)
 	t.Event(m.ID, "mission.created", m.Goal)
 	t.say(m, t.Actor.ID, "goal", m.Goal)

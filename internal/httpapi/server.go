@@ -120,6 +120,7 @@ func (s *Server) Handler(ctx context.Context) (http.Handler, error) {
 	mux.HandleFunc("POST /v1/workspaces/{space}/missions", command(s, false, func(t *core.Tx, _ string, in core.NewMission) (core.Receipt, error) {
 		c := s.Config.Workspace(t.Scope)
 		if in.Mode == core.Connected {
+			in.Binding = c.Binding()
 			if len(c.Routes) == 0 || in.Budget <= 0 {
 				return core.Receipt{}, core.ErrDenied
 			}

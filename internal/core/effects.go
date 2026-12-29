@@ -164,3 +164,23 @@ func (t *Tx) RetryReadback(id string) (Receipt, error) {
 	t.Event(m.ID, "publication.reconciling", id)
 	return Receipt{ID: id, State: e.State}, nil
 }
+
+// AuthorizeRelease is the last local gate before each connector request,
+// including writes performed as substeps of an in-flight publication.
+func (s *Store) AuthorizeRelease(ctx context.Context, d Dispatch) error {
+	return s.system(ctx, d.Scope, func(t *Tx) error {
+		m, err := t.Mission(d.Mission.ID)
+		if err != nil {
+			return err
+		}
+		var e Effect
+		if !t.get("effects", d.Effect.ID, &e) || m.State != "publishing" || e.State != "dispatching" || e.Attempt != d.Effect.Attempt || !t.Now.Before(e.Until) || e.Generation != m.Generation || m.Binding != d.Mission.Binding {
+			return ErrStale
+		}
+		a, v, ok := t.validEffect(m, e)
+		if !ok || a.Hash != d.Candidate.Hash || v.ID != d.Verdict.ID {
+			return ErrDenied
+		}
+		return nil
+	})
+}

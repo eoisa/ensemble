@@ -39,6 +39,10 @@ Use `isa watch MISSION_ID` for progress, `isa pause MISSION_ID` to halt admissio
 * Workspace posts can be shared with new missions by explicit opt-in. Restricted threads, reviewer grants, admin inspections and incident holds have their own rules. A post cannot approve an action.
 * The web console and CLI use the same commands. Every mutation has a scoped retry key. Repeated external writes are fenced by a second, logical target.
 
+## Connected execution
+
+The [operator guide](docs/connected.md) covers OIDC, role-specific OpenAI and Anthropic accounts, cost ceilings, immutable source imports, protected WebAssembly checks and optional GitHub App publishing. Live operation is opt-in. The test suite uses intercepted HTTP requests and a compiled local checker. It does not need external account access.
+
 ## Verify
 
 ```sh

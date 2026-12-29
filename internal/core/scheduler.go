@@ -11,10 +11,15 @@ import (
 )
 
 type Quote struct {
-	Provider string
-	MaxCost  int64
+	Provider          string
+	MaxCost           int64
+	Account           string
+	Tokens            int
+	RequestsPerMinute int
+	TokensPerMinute   int
+	Concurrent        int
 }
-type Pricing func(Mission, Task) (Quote, error)
+type Pricing func(Scope, Mission, Task) (Quote, error)
 
 const Lease = 30 * time.Second
 
@@ -166,7 +171,7 @@ func (s *Store) Claim(ctx context.Context, scope Scope, pricing Pricing) (Job, e
 				t.invalidate(&m, "blocked", "Delegation chain changed")
 				continue
 			}
-			quote, err := pricing(m, x)
+			quote, err := pricing(scope, m, x)
 			if err != nil || quote.MaxCost < 0 || !validText(quote.Provider, 140) {
 				t.invalidate(&m, "blocked", "No eligible model or tool route for "+x.Name)
 				continue
@@ -177,6 +182,11 @@ func (s *Store) Claim(ctx context.Context, scope Scope, pricing Pricing) (Job, e
 				}
 				continue
 			}
+			if !t.withinRate(quote) {
+				x.ReadyAt = t.Now.Add(2 * time.Second)
+				t.putTask(&x)
+				continue
+			}
 			x.State = "running"
 			x.Epoch++
 			x.Attempt = ID("attempt")
@@ -184,7 +194,7 @@ func (s *Store) Claim(ctx context.Context, scope Scope, pricing Pricing) (Job, e
 			x.Provider = quote.Provider
 			m.Held += quote.MaxCost
 			t.Workspace.Held += quote.MaxCost
-			e := Expense{ID: x.Attempt, Attempt: x.Attempt, Task: x.ID, Mission: m.ID, State: "held", Provider: x.Provider, Reserved: quote.MaxCost, At: t.Now}
+			e := Expense{Account: quote.Account, Tokens: quote.Tokens, ID: x.Attempt, Attempt: x.Attempt, Task: x.ID, Mission: m.ID, State: "held", Provider: x.Provider, Reserved: quote.MaxCost, At: t.Now}
 			t.save("expenses", e.ID, e, m.ID)
 			posts := t.expose(&m, x)
 			t.putTask(&x)
@@ -247,6 +257,8 @@ func (s *Store) Complete(ctx context.Context, j Job, out Outcome) error {
 			}
 			return nil
 		}
+		e.Input, e.Output = out.Input, out.Output
+		t.save("expenses", e.ID, e, m.ID)
 		if err := t.settle(&m, j.Task.Attempt, out.Reference, out.Charge); err != nil {
 			return err
 		}
@@ -507,4 +519,19 @@ func (t *Tx) apply(m *Mission, x *Task, out Outcome) error {
 	}
 	t.putTask(x)
 	return nil
+}
+
+// Rate limits share the workspace lock with cost and lease admission. Keep
+// worst-case token reservations in the rolling minute even after a call settles.
+func (t *Tx) withinRate(q Quote) bool {
+	if q.Account == "" {
+		return true
+	}
+	var ok bool
+	t.read(`SELECT count(*) FILTER(WHERE (data->>'at')::timestamptz>$2)<$3
+ AND coalesce(sum((data->>'tokens')::bigint) FILTER(WHERE (data->>'at')::timestamptz>$2),0)<=$4::bigint
+ AND count(*) FILTER(WHERE data->>'state'<>'settled')<$5
+ FROM isa.expenses WHERE data->>'account'=$1
+ AND ((data->>'at')::timestamptz>$2 OR data->>'state'<>'settled')`, &ok, q.Account, t.Now.Add(-time.Minute), q.RequestsPerMinute, q.TokensPerMinute-q.Tokens, q.Concurrent)
+	return ok
 }

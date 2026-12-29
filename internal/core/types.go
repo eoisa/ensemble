@@ -14,6 +14,7 @@ const (
 )
 
 type Mission struct {
+	Binding    string    `json:"binding,omitempty"`
 	ID         string    `json:"id"`
 	Owner      string    `json:"owner"`
 	Goal       string    `json:"goal"`
@@ -95,6 +96,10 @@ type Artifact struct {
 	Created  time.Time      `json:"created"`
 }
 type Expense struct {
+	Account   string    `json:"account,omitempty"`
+	Tokens    int       `json:"tokens,omitempty"`
+	Input     int       `json:"input,omitempty"`
+	Output    int       `json:"output,omitempty"`
 	ID        string    `json:"id"`
 	Mission   string    `json:"mission"`
 	Task      string    `json:"task"`
@@ -146,6 +151,7 @@ type Detail struct {
 	Events    []Event    `json:"events"`
 }
 type NewMission struct {
+	Binding  string `json:"-"`
 	Goal     string `json:"goal"`
 	Mode     string `json:"mode"`
 	Snapshot string `json:"snapshot"`
@@ -191,6 +197,8 @@ type Job struct {
 	Reservation int64
 }
 type Outcome struct {
+	Input     int
+	Output    int
 	Action    Action
 	Charge    int64
 	Reference string
