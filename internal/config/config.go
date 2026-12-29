@@ -7,12 +7,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/eoisa/isa-harness/internal/core"
-	"io"
 	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/eoisa/isa-harness/internal/core"
+	"github.com/eoisa/isa-harness/internal/strictjson"
 )
 
 type Account struct {
@@ -149,13 +150,8 @@ func Read(path string) (*Config, error) {
 	}
 	defer f.Close()
 	var c Config
-	dec := json.NewDecoder(f)
-	dec.DisallowUnknownFields()
-	if err = dec.Decode(&c); err != nil {
+	if err = strictjson.Decode(f, &c, 4<<20); err != nil {
 		return nil, err
-	}
-	if err = dec.Decode(new(any)); err != io.EOF {
-		return nil, errors.New("additional content after config")
 	}
 	return &c, c.Validate()
 }

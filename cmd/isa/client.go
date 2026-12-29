@@ -17,12 +17,13 @@ import (
 	"github.com/eoisa/isa-harness/internal/config"
 	"github.com/eoisa/isa-harness/internal/core"
 	"github.com/eoisa/isa-harness/internal/project"
+	"github.com/eoisa/isa-harness/internal/strictjson"
 )
 
 const help = `isa · mission control
 
   isa init | migrate | serve               Set up or start the control service
-  isa run "Make onboarding better."         Start a local mission
+  isa run [--forum] "Make onboarding better."   Start a local mission
   isa status [MISSION]                      Inspect workspace or a single mission
   isa watch MISSION                         Follow status through delivery
   isa events                                Stream change cursors
@@ -33,6 +34,7 @@ const help = `isa · mission control
   isa reply THREAD "Finding"                Reply to a thread
   isa import SNAPSHOT.json                  Import a bounded source snapshot
   isa audit                                 Show recent authorized audit records
+  isa capacity simulate|recount             Measure distinct active workers offline
 
 Use ISA_PROFILE=northstar/alex for demo identities. A remote API client
 requires ISA_ORIGIN, ISA_SPACE and ISA_TOKEN. No tokens on the command line.
@@ -171,7 +173,11 @@ func client(ctx context.Context, file string, args []string) error {
 		return scan.Err()
 	case "run":
 		path = ws + "/missions"
-		payload = core.NewMission{Goal: goal, Snapshot: os.Getenv("ISA_SNAPSHOT")}
+		forum := id == "--forum"
+		if forum {
+			goal = strings.Join(args[2:], " ")
+		}
+		payload = core.NewMission{Goal: goal, Snapshot: os.Getenv("ISA_SNAPSHOT"), Forum: forum}
 	case "forum":
 		path = ws + "/threads?q=" + url.QueryEscape(goal)
 	case "audit":
@@ -192,7 +198,7 @@ func client(ctx context.Context, file string, args []string) error {
 		}
 		defer f.Close()
 		var snapshot project.Snapshot
-		if err = json.NewDecoder(io.LimitReader(f, 4<<20)).Decode(&snapshot); err != nil {
+		if err = strictjson.Decode(f, &snapshot, 4<<20); err != nil {
 			return err
 		}
 		if err = snapshot.Validate(); err != nil {

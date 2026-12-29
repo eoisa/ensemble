@@ -26,7 +26,7 @@ In a second terminal at the project root, run the following commands.
 
 ```sh
 export PATH="$PWD/.local/bin:$PATH"
-isa run "Make onboarding better."
+isa run --forum "Make onboarding better."
 isa status
 isa help
 ```
@@ -55,6 +55,10 @@ make e2e
 ```
 
 `make test` uses the Go race detector and the isolated PostgreSQL instance. `make e2e` starts a separate browser test service on loopback port 7312 with synthetic tenants. `make unit` runs tests without PostgreSQL.
+
+## Capacity
+
+Run `isa capacity simulate --scenario all` for the eight offline scheduling scenarios or `isa capacity recount --trace examples/intervals.ndjson` to see how a one-nanosecond shortfall fails a continuous test. The [counting guide](docs/capacity.md) explains the evidence rules and limitations.
 
 ## Design and scope
 

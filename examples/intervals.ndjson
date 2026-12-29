@@ -1,0 +1,3 @@
+{"tenant":"test","workspace":"lab","principal":"person","mission":"example","target":1,"durationNs":2000000000,"maxGapNs":100000000,"assignments":2}
+{"tenant":"test","workspace":"lab","principal":"person","mission":"example","id":"first","attempts":[{"worker":"worker-a","role":"worker","generation":1,"grantedNs":0,"untilNs":1000000000,"spans":[{"evidence":"runner_cpu","startNs":0,"endNs":1000000000,"maxGapNs":5000000,"uncertaintyNs":0}]}]}
+{"tenant":"test","workspace":"lab","principal":"person","mission":"example","id":"second","attempts":[{"worker":"worker-b","role":"worker","generation":1,"grantedNs":1000000000,"untilNs":2000000000,"spans":[{"evidence":"stream_output","startNs":1000000001,"endNs":2000000000,"maxGapNs":40000000,"uncertaintyNs":0}]}]}

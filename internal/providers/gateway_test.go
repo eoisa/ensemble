@@ -47,7 +47,7 @@ func TestReceipts(t *testing.T) {
 	if o.Charge != 600 || o.Action.Kind != "note" || o.Uncertain {
 		t.Fatal(o)
 	}
-	for _, body := range []string{"{}", strings.Replace(raw, "100", "10000000", 1), strings.Replace(raw, "input_tokens", "removed", 1)} {
+	for _, body := range []string{"{}", strings.Replace(raw, `"input_tokens":`, `"input_tokens":1,"input_tokens":`, 1), strings.Replace(raw, "100", "10000000", 1), strings.Replace(raw, "input_tokens", "removed", 1)} {
 		if !interpret(r, []byte(body)).Uncertain {
 			t.Fatal("missing or out-of-range usage trusted")
 		}
@@ -55,7 +55,7 @@ func TestReceipts(t *testing.T) {
 	if o.Action.Text != "progress" {
 		t.Fatal(o)
 	}
-	for _, body := range []string{strings.Replace(raw, "kind", "grant", 1), strings.Replace(raw, "completed", "incomplete", 1)} {
+	for _, body := range []string{strings.Replace(raw, `\"kind\":`, `\"kind\":\"fork\",\"kind\":`, 1), strings.Replace(raw, "kind", "grant", 1), strings.Replace(raw, "completed", "incomplete", 1)} {
 		got := interpret(r, []byte(body))
 		if got.Failure == "" || got.Charge != 600 {
 			t.Fatalf("invalid result was not metered: %+v", got)

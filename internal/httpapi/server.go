@@ -7,12 +7,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"log/slog"
 	"net/http"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/eoisa/isa-harness/internal/strictjson"
 
 	"github.com/eoisa/isa-harness/internal/config"
 	"github.com/eoisa/isa-harness/internal/core"
@@ -69,9 +70,7 @@ func decode(w http.ResponseWriter, r *http.Request, dst any) bool {
 		fail(w, core.ErrInvalid)
 		return false
 	}
-	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<20))
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(dst); err != nil || dec.Decode(new(any)) != io.EOF {
+	if err := strictjson.Decode(r.Body, dst, 4<<20); err != nil {
 		fail(w, core.ErrInvalid)
 		return false
 	}

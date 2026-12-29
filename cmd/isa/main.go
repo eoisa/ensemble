@@ -45,6 +45,9 @@ func run(ctx context.Context, args []string) error {
 		fmt.Print(help)
 		return nil
 	}
+	if args[0] == "capacity" {
+		return measure(args[1:], os.Stdout)
+	}
 	if args[0] != "serve" && args[0] != "init" && args[0] != "migrate" {
 		return client(ctx, path, args)
 	}
