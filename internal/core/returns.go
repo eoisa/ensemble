@@ -150,9 +150,9 @@ func (t *Tx) reports(m Mission, selected []leaseRow, out []Outcome) error {
 	// Test all siblings after the batch is visible. A parent with even one
 	// outstanding assignment or a different revision cannot be made ready.
 	t.exec(`UPDATE isa.tasks p SET data=p.data || jsonb_build_object('state','ready','readyAt',$3::text)
-   WHERE p.mission=$1 AND p.id=ANY($2) AND p.data->>'state'='waiting' AND (p.data->>'revision')::int=$4
+   WHERE p.mission=$1 AND p.id=ANY($2) AND p.worker_state='waiting' AND p.task_revision=$4
     AND NOT EXISTS(SELECT 1 FROM isa.tasks x WHERE x.mission=p.mission
-      AND x.data->>'parent'=p.id AND x.data->>'state'<>'accepted')`, m.ID, parents, t.Now.Format(time.RFC3339Nano), m.Revision)
+      AND x.parent_id=p.id AND x.worker_state<>'accepted')`, m.ID, parents, t.Now.Format(time.RFC3339Nano), m.Revision)
 	t.batchEvents(m.ID, events)
 	t.putMission(&m)
 	return t.failure

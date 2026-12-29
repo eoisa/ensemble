@@ -49,7 +49,7 @@ func (t *Tx) Tasks(m Mission, after, state string) (Page[Task], error) {
 		}
 		return Page[Task]{Items: []Task{}, Revision: m.Revision}, nil
 	}
-	q := `SELECT data-'history'-'reads' FROM isa.tasks WHERE mission=$1 AND (data->>'revision')::int=$2`
+	q := `SELECT data-'history'-'reads' FROM isa.tasks WHERE mission=$1 AND task_revision=$2`
 	args := []any{m.ID, m.Revision}
 	if after != "" {
 		var marker Task
@@ -61,7 +61,7 @@ func (t *Tx) Tasks(m Mission, after, state string) (Page[Task], error) {
 	}
 	if state != "" {
 		args = append(args, state)
-		q += " AND data->>'state'=$" + strconv.Itoa(len(args))
+		q += " AND worker_state=$" + strconv.Itoa(len(args))
 	}
 	rows := list[Task](t, q+" ORDER BY assigned_at,id LIMIT "+strconv.Itoa(PageSize+1), args...)
 	return page(rows, PageSize, m.Revision, func(v Task) string { return v.ID }), t.failure
@@ -81,7 +81,7 @@ func (t *Tx) Evidence(m Mission, after string) (Page[Artifact], error) {
 		}
 		return Page[Artifact]{Items: []Artifact{}, Revision: m.Revision}, nil
 	}
-	q := `SELECT data-'edits' FROM isa.artifacts WHERE mission=$1 AND (data->>'revision')::int=$2`
+	q := `SELECT data-'edits' FROM isa.artifacts WHERE mission=$1 AND evidence_revision=$2`
 	args := []any{m.ID, m.Revision}
 	if after != "" {
 		a, err := t.ArtifactFor(m, after)
@@ -102,10 +102,10 @@ func (t *Tx) Expenses(m Mission, after string) (Page[Expense], error) {
 		if !t.get("expenses", after, &e) || e.Mission != m.ID {
 			return Page[Expense]{}, ErrMissing
 		}
-		q += " AND ((data->>'state'='unknown'),reserved_at,id)<($2,$3,$4)"
+		q += " AND (unresolved,reserved_at,id)<($2,$3,$4)"
 		args = append(args, e.State == "unknown", e.At, e.ID)
 	}
-	rows := list[Expense](t, q+" ORDER BY (data->>'state'='unknown') DESC,reserved_at DESC,id DESC LIMIT "+strconv.Itoa(PageSize+1), args...)
+	rows := list[Expense](t, q+" ORDER BY unresolved DESC,reserved_at DESC,id DESC LIMIT "+strconv.Itoa(PageSize+1), args...)
 	return page(rows, PageSize, m.Revision, func(v Expense) string { return v.ID }), t.failure
 }
 func (t *Tx) Conversation(m Mission, after string) (Page[Message], error) {

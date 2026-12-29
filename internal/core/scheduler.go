@@ -163,7 +163,7 @@ func (t *Tx) available(m Mission) int {
 	return max(0, min(t.Workspace.MaxWorkers-used.All, m.Slots-used.Mine, max(used.Limit, m.Slots)-used.Owner))
 }
 func (t *Tx) expire(m *Mission) {
-	expired := list[Task](t, `SELECT data FROM isa.tasks WHERE mission=$1 AND data->>'state'='running'
+	expired := list[Task](t, `SELECT data FROM isa.tasks WHERE mission=$1 AND worker_state='running'
  AND lease_end<=$2 ORDER BY lease_end LIMIT 8`, m.ID, t.Now)
 	for _, x := range expired {
 		if m.Mode == Connected {
@@ -324,7 +324,7 @@ func (t *Tx) accept(m Mission, x *Task, report string) {
 		return
 	}
 	var waiting bool
-	t.read(`SELECT EXISTS(SELECT 1 FROM isa.tasks WHERE mission=$1 AND data->>'parent'=$2 AND data->>'state'<>'accepted')`, &waiting, m.ID, p.ID)
+	t.read(`SELECT EXISTS(SELECT 1 FROM isa.tasks WHERE mission=$1 AND parent_id=$2 AND worker_state<>'accepted')`, &waiting, m.ID, p.ID)
 	if !waiting {
 		p.State = "ready"
 		p.ReadyAt = t.Now
