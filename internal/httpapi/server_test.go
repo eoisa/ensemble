@@ -273,3 +273,30 @@ func TestForecastVisibility(t *testing.T) {
 		}
 	}
 }
+
+func TestForumLookup(t *testing.T) {
+	a := setup(t)
+	const path = "/v1/workspaces/product/forum"
+	const q = `{"search":"restricted-marker"}`
+	th := expect(t, request(a.first, a.user, "POST", "/v1/workspaces/product/threads", `{"title":"test","private":true}`), 200)
+	expect(t, request(a.first, a.user, "POST", "/v1/threads/"+th.ID+"/posts", `{"text":"restricted-marker","intent":"finding"}`), 200)
+	for _, tc := range []struct {
+		cookie *http.Cookie
+		input  string
+		code   int
+		see    bool
+	}{
+		{nil, q, 401, false}, {a.admin, q, 200, false}, {a.reviewer, q, 200, false}, {a.user, q, 200, true},
+		{a.admin, `{"search":"restricted-marker","purpose":"case-11"}`, 200, true},
+		{a.reviewer, `{"search":"restricted-marker","purpose":"case-11"}`, 200, false},
+		{a.user, `{"search":"test","search":"other"}`, 400, false}, {a.user, `{"before":"alone"}`, 400, false},
+	} {
+		w := request(a.second, tc.cookie, "POST", path, tc.input)
+		expect(t, w, tc.code)
+		if strings.Contains(w.Body.String(), "restricted-marker") != tc.see {
+			t.Fatal(tc.code, tc.see)
+		}
+	}
+	expect(t, request(a.first, a.user, "POST", path, q, "Origin", "https://other.invalid"), 403)
+	expect(t, request(a.first, a.user, "POST", "/v1/workspaces/other/forum", q), 404)
+}

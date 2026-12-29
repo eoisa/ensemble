@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import {
   ArrowUp,
   BookOpen,
@@ -13,7 +13,7 @@ import {
   Upload,
 } from 'lucide-react'
 import { api, date, errorText, human, money, post } from './api'
-import type { Overview, Discussion, Entry } from './api'
+import type { Overview, ForumPage, Entry } from './api'
 import { Dialog, Events, Mark, Notice } from './shared'
 type Props = { o: Overview; refresh: () => void }
 function ThreadForm({ o, start }: { o: Overview; start: (payload: unknown) => void }) {
@@ -82,7 +82,14 @@ function ThreadForm({ o, start }: { o: Overview; start: (payload: unknown) => vo
 }
 export function Forum({ o, refresh }: Props) {
   const [query, search] = useState('')
-  const [board, load] = useState<Discussion[]>([])
+  const [board, load] = useState<ForumPage>()
+  const [topics, pageTopics] = useState<string[]>([])
+  const [posts, pagePosts] = useState<string[]>([])
+  const after = topics.at(-1)
+  const before = posts.at(-1)
+  const pinned = useRef('')
+  const [pending, waiting] = useState(false)
+  const [fetchError, failed] = useState('')
   const [error, setError] = useState('')
   const [selected, pick] = useState(location.hash.split('/')[1] || '')
   const [stamp, update] = useState(0)
@@ -102,26 +109,53 @@ export function Forum({ o, refresh }: Props) {
   const prefix = '/v1/workspaces/' + o.workspace.id + '/threads'
   // Never substitute another audience while the chosen thread is loading or has
   // become inaccessible. This also keeps a draft out of the wrong discussion.
-  const data =
-    board.find((d) => d.thread.id === selected) ?? (!selected || query ? board[0] : undefined)
+  const data = board?.discussion
   const th = data?.thread
+  function navigate(id = '', term = query, cursors = topics) {
+    pinned.current = id
+    load(undefined)
+    search(term)
+    pageTopics(cursors)
+    pagePosts([])
+    pick(id)
+    update((v) => v + 1)
+  }
+  function changeInspection(why: string) {
+    inspect(why)
+    navigate('', '', [])
+  }
   const reviewIds = o.reviews.map((g) => g.id).join(',')
   useEffect(() => {
     let live = true
-    let latest = 0
+    let request: AbortController | undefined
     function pull() {
-      const attempt = ++latest
-      api<Discussion[]>(prefix + '?q=' + encodeURIComponent(query), {
-        headers: purpose ? { 'X-Inspection-Purpose': encodeURIComponent(purpose) } : {},
+      request?.abort()
+      const active = new AbortController()
+      request = active
+      const thread = selected || pinned.current
+      waiting(true)
+      api<ForumPage>('/v1/workspaces/' + o.workspace.id + '/forum', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        signal: active.signal,
+        body: JSON.stringify({ purpose, search: query, thread, before, after }),
       })
-        .then((rows) => {
-          if (live && attempt === latest) load(rows)
+        .then((page) => {
+          if (!live || active.signal.aborted) return
+          if (thread && page.discussion && page.discussion.thread.id !== thread)
+            throw new Error('The discussion changed. Reopen it to continue.')
+          if (!thread && page.discussion) pinned.current = page.discussion.thread.id
+          load(page)
+          failed('')
         })
         .catch((e) => {
-          if (live && attempt === latest) {
-            load([])
-            setError(errorText(e))
+          if (live && !active.signal.aborted) {
+            load(undefined)
+            failed(errorText(e))
           }
+        })
+        .finally(() => {
+          if (live && !active.signal.aborted) waiting(false)
         })
     }
     const timer = setTimeout(pull, query ? 220 : 0)
@@ -132,11 +166,27 @@ export function Forum({ o, refresh }: Props) {
     const poll = setInterval(refreshWhenVisible, 20000)
     return () => {
       live = false
+      request?.abort()
       clearTimeout(timer)
       clearInterval(poll)
       document.removeEventListener('visibilitychange', refreshWhenVisible)
     }
-  }, [query, stamp, purpose, prefix, o.boardHead, reviewIds])
+  }, [query, stamp, purpose, o.workspace.id, o.boardHead, reviewIds, selected, before, after])
+  useLayoutEffect(() => {
+    // Remove a case-only view at expiry even in a disconnected browser.
+    if (!th?.private || o.actor.role !== 'security' || th.members.includes(o.actor.id)) return
+    const grant = o.reviews.find((g) => g.thread === th.id && g.reviewer === o.actor.id)
+    const ttl = grant ? Date.parse(grant.expires) - Date.now() : 0
+    if (!(ttl > 0)) {
+      load(undefined)
+      return
+    }
+    const timer = setTimeout(() => {
+      load(undefined)
+      refresh()
+    }, ttl)
+    return () => clearTimeout(timer)
+  }, [th, o.actor.id, o.actor.role, reviewIds, refresh])
   useLayoutEffect(() => {
     set('')
     confirmReport('')
@@ -151,10 +201,8 @@ export function Forum({ o, refresh }: Props) {
     work(true)
     try {
       const r = await post(path, body)
-      if (create) {
-        search('')
-        pick(r.id)
-      }
+      if (create) navigate(r.id, '', [])
+      else if (path.endsWith('/posts') && th) navigate(th.id, '', [])
       if (path.endsWith('/report')) {
         confirmReport(r.id)
         open('')
@@ -191,8 +239,7 @@ export function Forum({ o, refresh }: Props) {
               className={'icon ' + (purpose ? 'active' : '')}
               onClick={() => {
                 if (purpose) {
-                  inspect('')
-                  load([])
+                  changeInspection('')
                 } else open('inspect')
               }}
             >
@@ -211,8 +258,7 @@ export function Forum({ o, refresh }: Props) {
           <span>Inspecting with a logged purpose · {purpose}</span>
           <button
             onClick={() => {
-              inspect('')
-              load([])
+              changeInspection('')
             }}
           >
             End inspection
@@ -227,28 +273,56 @@ export function Forum({ o, refresh }: Props) {
               aria-label="Search threads"
               placeholder="Search threads"
               value={query}
-              onChange={(e) => search(e.target.value)}
+              maxLength={140}
+              onChange={(e) => navigate('', e.target.value, [])}
             />
           </label>
-          {board.map(({ thread: t, posts }) => (
+          {fetchError && (
+            <div role="alert">
+              {fetchError}{' '}
+              <button type="button" onClick={() => navigate('', '', [])}>
+                Reload discussions
+              </button>
+            </div>
+          )}
+          {board?.topics.map(({ thread: t, count }) => (
             <button
               key={t.id}
               className={th?.id === t.id ? 'chosen' : ''}
-              onClick={() => pick(t.id)}
+              onClick={() => {
+                if (t.id !== th?.id) navigate(t.id)
+              }}
             >
               <div className="row">
                 {t.private ? <LockKeyhole size={14} /> : <Globe2 size={14} />}
                 <b>{t.title}</b>
               </div>
               <small>
-                {posts.length} posts · {date(t.created)}
+                {count.toLocaleString()} {count === 1 ? 'post' : 'posts'} · {date(t.created)}
               </small>
             </button>
           ))}
-          {!board.length && <p className="empty">No matching discussions</p>}
+          {board && !board.topics.length && <p className="empty">No matching discussions</p>}
+          {(board?.next || after) && (
+            <div className="forumPage">
+              {after && (
+                <button disabled={pending} onClick={() => navigate('', query, topics.slice(0, -1))}>
+                  Newer topics
+                </button>
+              )}
+              {board?.next && (
+                <button
+                  disabled={pending}
+                  onClick={() => navigate('', query, topics.concat(board.next!))}
+                >
+                  Older topics
+                </button>
+              )}
+            </div>
+          )}
         </section>
         <section className="discussion">
-          {th ? (
+          {th && data ? (
             <>
               <div className="row spread panelHeading">
                 <span className="row">
@@ -261,7 +335,29 @@ export function Forum({ o, refresh }: Props) {
                   </button>
                 )}
               </div>
-              <div className="posts">
+              {(query || board?.older || before) && (
+                <div className="forumPage">
+                  {query && (
+                    <button disabled={pending} onClick={() => navigate(th.id, '', [])}>
+                      Show full discussion
+                    </button>
+                  )}
+                  {board?.older && (
+                    <button
+                      disabled={pending}
+                      onClick={() => pagePosts(posts.concat(board.older!))}
+                    >
+                      Older posts
+                    </button>
+                  )}
+                  {before && (
+                    <button disabled={pending} onClick={() => pagePosts(posts.slice(0, -1))}>
+                      Newer posts
+                    </button>
+                  )}
+                </div>
+              )}
+              <div className="posts" key={th.id + '/' + (before || '')}>
                 {th.private && (
                   <Notice>
                     Restricted to members, logged administrators and approved incident reviewers.
@@ -357,7 +453,13 @@ export function Forum({ o, refresh }: Props) {
                     </div>
                   </article>
                 ))}
-                {!data.posts.length && <p className="empty">Start with a finding or question.</p>}
+                {!data.posts.length && (
+                  <p className="empty">
+                    {query
+                      ? 'The title matches. No posts match this search.'
+                      : 'Start with a finding or question.'}
+                  </p>
+                )}
               </div>
               {modal !== 'new' && (!th.private || th.members.includes(o.actor.id)) && (
                 <form
@@ -544,7 +646,7 @@ export function Forum({ o, refresh }: Props) {
             onSubmit={(e) => {
               e.preventDefault()
               if (modal === 'inspect') {
-                inspect(reason)
+                changeInspection(reason)
                 open('')
                 explain('')
               } else if (modal.startsWith('release'))

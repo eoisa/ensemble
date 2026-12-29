@@ -259,6 +259,12 @@ export type Post = {
   references?: string[]
 }
 export type Discussion = { thread: Thread; posts: Post[] }
+export type ForumPage = {
+  topics: { thread: Thread; count: number }[]
+  next?: string
+  discussion?: Discussion
+  older?: string
+}
 export type Receipt = { id: string; state?: string }
 export type Options = { demo: boolean; accounts: Account[] | null; oidc: boolean }
 export class ApiError extends Error {

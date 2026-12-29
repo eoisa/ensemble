@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"flag"
 	"fmt"
 	"io"
 	"net/http"
@@ -46,7 +47,8 @@ const help = `isa · mission control
   isa events                                Stream change cursors
   isa pause|resume|stop MISSION             Control work
   isa steer MISSION "Updated goal"          Start a fresh revision
-  isa forum [SEARCH]                        Search accessible threads
+  isa forum [--after THREAD] [SEARCH]       Search accessible threads
+  isa forum --thread ID [--before POST]     Read a specific discussion
   isa thread "Subject"                      Open a workspace discussion
   isa reply THREAD "Finding"                Reply to a thread
   isa import SNAPSHOT.json                  Import a bounded source snapshot
@@ -277,7 +279,30 @@ func client(ctx context.Context, file string, args []string) error {
 		}
 		payload = in
 	case "forum":
-		path = ws + "/threads?q=" + url.QueryEscape(goal)
+		path = ws + "/forum"
+		f := flag.NewFlagSet("forum", flag.ContinueOnError)
+		var q core.ForumQuery
+		f.StringVar(&q.After, "after", "", "thread marker from next")
+		f.StringVar(&q.Thread, "thread", "", "select an authorized thread")
+		f.StringVar(&q.Before, "before", "", "post marker from older")
+		if err := f.Parse(args[1:]); err != nil {
+			if err == flag.ErrHelp {
+				return nil
+			}
+			return err
+		}
+		q.Search = strings.Join(f.Args(), " ")
+		if q.Search == "-" {
+			data, err := io.ReadAll(io.LimitReader(os.Stdin, 144))
+			if err != nil {
+				return err
+			}
+			q.Search = strings.TrimSuffix(string(data), "\n")
+			if len(q.Search) > 140 {
+				return core.ErrInvalid
+			}
+		}
+		payload = q
 	case "audit":
 		path = "/v1/audit?latest=true"
 	case "thread":

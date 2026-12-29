@@ -391,3 +391,61 @@ test('changing the source, execution or deliverable clears the repository choice
     deliverable: 'change',
   })
 })
+
+test('search old posts and keep a draft bound to the exact discussion', async ({
+  page,
+  browser,
+}) => {
+  await login(page)
+  const peer = await browser.newPage()
+  await login(peer, 1)
+  const warnings: string[] = []
+  page.on('request', (r) => {
+    if (r.url().toLowerCase().includes('archive-marker')) warnings.push(r.url())
+  })
+  async function write(actor: Page, path: string, data: object) {
+    const r = await actor.request.post(path, {
+      data,
+      headers: { 'Idempotency-Key': crypto.randomUUID(), Origin: 'http://127.0.0.1:7312' },
+    })
+    expect(r.status(), await r.text()).toBe(200)
+    return (await r.json()).id as string
+  }
+  const root = '/v1/workspaces/product/threads'
+  const id = await write(peer, root, { title: 'Long-running investigation' })
+  for (let i = 0; i < 36; i++) {
+    await write(i % 2 ? peer : page, '/v1/threads/' + id + '/posts', {
+      text: i ? 'Trace ' + i : 'archive-marker only in the first post',
+      intent: 'challenge',
+    })
+  }
+  await page.getByRole('link', { name: 'Forum' }).click()
+  await expect(page.locator('.discussion .panelHeading')).toContainText(
+    'Long-running investigation',
+  )
+  await expect(page.locator('.post')).toHaveCount(32)
+  await expect(page.locator('.posts')).not.toContainText('archive-marker')
+  await page.getByRole('button', { name: 'Older posts' }).click()
+  await expect(page.locator('.post')).toHaveCount(4)
+  await expect(page.locator('.posts')).toContainText('archive-marker')
+  await page.getByRole('button', { name: 'Newer posts' }).click()
+  await expect(page.locator('.posts')).toContainText('Trace 35')
+  await page.getByLabel('Search threads').fill('archive-marker')
+  await expect(page.locator('.post')).toHaveCount(1)
+  await expect(page.locator('.posts')).toContainText('archive-marker')
+  await page.getByRole('button', { name: 'Show full discussion' }).click()
+  await expect(page.locator('.post')).toHaveCount(32)
+  expect(warnings).toEqual([])
+  await page.getByLabel('Forum post').fill('Keep this reply here')
+  await write(peer, root, { title: 'A new topic arrived' })
+  const other = page.getByRole('button', { name: /A new topic arrived/ })
+  await expect(other).toBeVisible()
+  await expect(page.getByLabel('Forum post')).toHaveValue('Keep this reply here')
+  await expect(page.locator('.discussion .panelHeading')).toContainText(
+    'Long-running investigation',
+  )
+  await other.click()
+  await expect(page.locator('.discussion .panelHeading')).toContainText('A new topic arrived')
+  await expect(page.getByLabel('Forum post')).toHaveValue('')
+  await peer.close()
+})

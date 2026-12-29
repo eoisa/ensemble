@@ -1074,3 +1074,29 @@ summary::-webkit-details-marker {
 .capacityCheck .capacity {
   border-color: var(--green);
 }
+
+.forumPage {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 12px;
+}
+.forumPage button {
+  font-size: 12px;
+  padding: 7px 10px;
+}
+.discussion > .forumPage {
+  background: #f9fafb;
+  border-bottom: 1px solid var(--line);
+  padding-left: 20px;
+}
+.topics,
+.discussion {
+  min-width: 0;
+}
+.topics .row b,
+.discussion .panelHeading > span {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}

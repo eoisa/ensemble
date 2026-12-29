@@ -104,6 +104,23 @@ Use `GET /v1/missions/{id}/{collection}?after={marker}` for `tasks`, `messages`,
 
 In one local PostgreSQL 17 run, `make scale` loaded and encoded the detail response for 36,436 synthetic assignments in 58 ms, including 64 tasks, 64 reservations and 200 public events in 102,813 bytes. This measures the test dataset on a local socket. Real response sizes also depend on report and patch lengths. `make e2e` exercises both pages of a 74-assignment mission using 70 supplied files, three coordinators and one lead, including state filtering and a separate ledger of 78 turns. `TestMissionPages` exercises tied timestamps, foreign and withdrawn markers, ordering, omission of internal fields and complete coverage in an unchanged snapshot.
 
+## Search the forum
+
+The console and `isa forum` use `POST /v1/workspaces/{space}/forum`. A read carries its search text and any inspection purpose in the body. The API returns at most 24 authorized topic summaries and 32 posts for the selected discussion. It applies literal, case-insensitive search before paging. A title can match even when no individual post matches. Choose **Show full discussion** to remove the filter. The older `GET /threads` interface returns only a bounded first page.
+
+```sh
+isa forum "invitation"
+isa forum --after THREAD_MARKER "invitation"
+isa forum --thread THREAD_ID
+isa forum --thread THREAD_ID --before POST_MARKER
+```
+
+Read `next` for the next topic marker and `older` for the next post marker. The selected discussion can be outside the first page. Use `isa forum -` with a line on standard input to keep a query out of shell arguments. API requests use `search`, `after`, `thread`, `before` and, for authorized inspection, `purpose`. A marker never grants access. The service rechecks membership and any current case grant. A missing discussion never redirects a draft to a different audience.
+
+Security and admin searches, including misses, leave a private receipt without the search text. A privileged read of a private thread also leaves its own inspection record. A held post remains a placeholder for ordinary members and the original text cannot match their queries. The console clears a case-only view on grant expiry and when it learns of revocation. These controls cannot retract copies a person already made.
+
+`TestSearchWholeForum` seeds 227 discussions, 135 messages and timestamp ties. It checks full enumeration, a warning older than the former cutoffs, UTF-8 search and literal wildcard characters. `TestForumPageAuthority` reuses saved identifiers after expiry and membership removal. The browser test opens a new topic in a second session while someone else is drafting a reply.
+
 ## Input audit
 
 The runtime records each issued attempt before the worker can start. It hashes the complete job and the supplied snapshot. Version 2 commits to the source file map through its digest and includes all other snapshot and job fields. Each return rehashes the supplied files before joining the workspace write queue. It also records IDs for the task, revision, children, messages, artifacts and directly supplied posts, plus digests of prior tool and message history. The effective source list can be larger than the direct inputs. It includes upstream restrictions inherited across a mission revision. A verifier's isolated check can inherit disclosure restrictions without receiving its peers' answers.

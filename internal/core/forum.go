@@ -3,10 +3,7 @@ package core
 import (
 	"fmt"
 	"slices"
-	"strings"
 	"time"
-
-	"github.com/eoisa/isa-harness/internal/project"
 )
 
 type Thread struct {
@@ -143,42 +140,6 @@ func (t *Tx) access(thread Thread, purpose string) bool {
 	return true
 }
 
-// Board requires a write transaction so a privileged read cannot escape its receipt.
-func (t *Tx) Board(search, purpose string) ([]Discussion, error) {
-	if !project.SafeText(search, 140) || !project.SafeText(purpose, 180) {
-		return nil, ErrInvalid
-	}
-	var result = []Discussion{}
-	query := strings.ToLower(search)
-	threads := list[Thread](t, `SELECT data FROM isa.threads WHERE data->>'private'='false'
- OR data->'members' ? $1 OR $2 OR ($3 AND EXISTS
-  (SELECT 1 FROM isa.reviews r WHERE r.data->>'thread'=isa.threads.id AND r.data->>'reviewer'=$1 AND (r.data->>'expires')::timestamptz>$4))
- ORDER BY (data->>'created')::timestamptz DESC LIMIT 200`, t.Actor.ID, t.Actor.Admin() && purpose != "", t.Actor.Security() && purpose != "", t.Now)
-	for _, thread := range threads {
-		if !t.access(thread, purpose) {
-			continue
-		}
-		posts := list[Post](t, "SELECT data FROM isa.posts WHERE data->>'thread'=$1 ORDER BY (data->>'created')::timestamptz DESC LIMIT 100", thread.ID)
-		found := strings.Contains(strings.ToLower(thread.Title), query)
-		for i := range posts {
-			p := &posts[i]
-			if p.Held && !t.Actor.Security() {
-				p.Text = "[Withheld for review]"
-				p.References = nil
-				p.Derived = nil
-				p.Label = ""
-			}
-			if strings.Contains(strings.ToLower(p.Text), query) {
-				found = true
-			}
-		}
-		if found {
-			slices.Reverse(posts)
-			result = append(result, Discussion{thread, posts})
-		}
-	}
-	return result, t.failure
-}
 func (t *Tx) Restrict(thread, id string, revision int) (Receipt, error) {
 	var th Thread
 	if !t.get("threads", thread, &th) || !th.Private || !slices.Contains(th.Members, t.Actor.ID) {

@@ -204,6 +204,7 @@ func (s *Server) Handler(ctx context.Context) (http.Handler, error) {
 		}
 		return t.Events(q.Get("mission"), after, 500), nil
 	}))
+	mux.HandleFunc("POST /v1/workspaces/{space}/forum", s.forumPage)
 	mux.HandleFunc("GET /v1/workspaces/{space}/threads", s.query(true, func(t *core.Tx, r *http.Request) (any, error) {
 		purpose, err := url.PathUnescape(r.Header.Get("X-Inspection-Purpose"))
 		if err != nil {
@@ -331,25 +332,45 @@ func (s *Server) query(audited bool, fn endpoint) http.HandlerFunc {
 		if !ok {
 			return
 		}
-		run := s.Store.View
-		if audited {
-			run = s.Store.Write
-		}
-		var data any
-		err := run(r.Context(), v.p, func(t *core.Tx) error {
-			if err := v.check(t, false); err != nil {
-				return err
-			}
-			var err error
-			data, err = fn(t, r)
-			return err
-		})
-		if err != nil {
-			fail(w, err)
-			return
-		}
-		send(w, 200, data)
+		s.read(w, r, v, audited, fn)
 	}
+}
+
+// Read search text before opening a transaction or acquiring a workspace
+// lock. Search terms and the inspection purpose stay out of request URLs.
+func (s *Server) forumPage(w http.ResponseWriter, r *http.Request) {
+	v, ok := s.principal(w, r)
+	if !ok {
+		return
+	}
+	var in core.ForumQuery
+	if !decode(w, r, &in) {
+		return
+	}
+	s.read(w, r, v, v.role == "admin" || v.role == "security", func(t *core.Tx, _ *http.Request) (any, error) {
+		return t.Forum(in)
+	})
+}
+
+func (s *Server) read(w http.ResponseWriter, r *http.Request, v viewer, audited bool, fn endpoint) {
+	run := s.Store.View
+	if audited {
+		run = s.Store.Write
+	}
+	var data any
+	err := run(r.Context(), v.p, func(t *core.Tx) error {
+		if err := v.check(t, false); err != nil {
+			return err
+		}
+		var err error
+		data, err = fn(t, r)
+		return err
+	})
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	send(w, 200, data)
 }
 func command[T any](s *Server, stepUp bool, fn func(*core.Tx, string, T) (core.Receipt, error)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
