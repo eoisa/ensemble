@@ -96,7 +96,7 @@ func Verify(ctx context.Context, c config.Sandbox, j core.Job) core.Outcome {
 	}
 	deadline, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
-	r := wazero.NewRuntimeWithConfig(deadline, wazero.NewRuntimeConfig().WithMemoryLimitPages(2048).WithCloseOnContextDone(true))
+	r := wazero.NewRuntimeWithConfig(deadline, wazero.NewRuntimeConfigInterpreter().WithMemoryLimitPages(2048).WithCloseOnContextDone(true))
 	defer r.Close(context.Background())
 	if _, err = wasi_snapshot_preview1.Instantiate(deadline, r); err != nil {
 		return core.Outcome{Failure: "Unable to initialize WASI"}
