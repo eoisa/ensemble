@@ -4,12 +4,26 @@ import (
 	"context"
 	"sync"
 	"time"
+
+	"github.com/eoisa/isa-harness/internal/observed"
 )
 
 // RenewBatch is a single preflight or heartbeat pass for independently
 // authorized workers. If one lease has changed, none are renewed.
 func (s *Store) RenewBatch(ctx context.Context, jobs []Job) error {
-	return s.returns(ctx, jobs, nil)
+	_, err := s.CheckIn(ctx, jobs)
+	return err
+}
+
+// CheckIn returns the database timestamp that authorized this dispatch.
+// The caller keeps the original sample even across subsequent heartbeats.
+func (s *Store) CheckIn(ctx context.Context, jobs []Job) (observed.Sample, error) {
+	var sample observed.Sample
+	err := s.returns(ctx, jobs, nil, &sample)
+	if err != nil {
+		return observed.Sample{}, err
+	}
+	return sample, nil
 }
 
 // CompleteReports accepts only straightforward findings. A stale, denied,
@@ -19,7 +33,7 @@ func (s *Store) CompleteReports(ctx context.Context, jobs []Job, out []Outcome) 
 	if len(out) != len(jobs) {
 		return ErrInvalid
 	}
-	return s.returns(ctx, jobs, out)
+	return s.returns(ctx, jobs, out, nil)
 }
 
 func canReport(x Task, text string) bool {
@@ -32,7 +46,7 @@ type leaseRow struct {
 	expense Expense
 }
 
-func (s *Store) returns(ctx context.Context, jobs []Job, out []Outcome) error {
+func (s *Store) returns(ctx context.Context, jobs []Job, out []Outcome, sample *observed.Sample) error {
 	if len(jobs) < 1 || len(jobs) > MaxBatch {
 		return ErrInvalid
 	}
@@ -59,7 +73,11 @@ func (s *Store) returns(ctx context.Context, jobs []Job, out []Outcome) error {
 	digests := make([]string, len(jobs))
 	var wg sync.WaitGroup
 	for i, j := range jobs {
-		wg.Go(func() { digests[i] = j.digest() })
+		if len(jobs) == 1 {
+			digests[i] = j.digest()
+		} else {
+			wg.Go(func() { digests[i] = j.digest() })
+		}
 	}
 	wg.Wait()
 	return s.system(ctx, first.Scope, func(t *Tx) error {
@@ -106,6 +124,7 @@ func (s *Store) returns(ctx context.Context, jobs []Job, out []Outcome) error {
 			}
 		}
 		if out == nil {
+			*sample = t.clock
 			tasks := make([]Task, len(jobs))
 			for i, row := range selected {
 				tasks[i] = row.task
@@ -140,6 +159,7 @@ func (t *Tx) reports(m Mission, selected []leaseRow, out []Outcome) error {
 		events = append(events, event, x.accept(r.Action.Text))
 		charges[i], tasks[i], artifacts[i] = e, x, a
 		parents = append(parents, x.Parent)
+		t.observe(m, x, r)
 	}
 	t.exec(`INSERT INTO isa.expenses(tenant,space,id,mission,data)
    SELECT $1,$2,value->>'id',$3,value FROM jsonb_array_elements($4::jsonb)

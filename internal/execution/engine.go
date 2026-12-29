@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/eoisa/isa-harness/internal/core"
+	"github.com/eoisa/isa-harness/internal/observed"
 )
 
 type Engine struct {
@@ -96,7 +97,8 @@ func (e *Engine) Step(ctx context.Context, scope core.Scope) error {
 func (e *Engine) turn(ctx context.Context, j core.Job) error {
 	call, cancel := context.WithTimeout(ctx, 3*time.Minute)
 	defer cancel()
-	if err := e.persist(call, j, nil); err != nil {
+	var clock observed.Sample
+	if err := e.persist(call, j, nil, &clock); err != nil {
 		return err
 	}
 	done := make(chan struct{})
@@ -109,7 +111,7 @@ func (e *Engine) turn(ctx context.Context, j core.Job) error {
 			case <-call.Done():
 				return
 			case <-ticker.C:
-				if e.persist(call, j, nil) != nil {
+				if e.persist(call, j, nil, nil) != nil {
 					cancel()
 					return
 				}
@@ -134,5 +136,6 @@ func (e *Engine) turn(ctx context.Context, j core.Job) error {
 	<-done
 	end, finish := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 	defer finish()
-	return e.persist(end, j, &out)
+	out.Clock = clock
+	return e.persist(end, j, &out, nil)
 }

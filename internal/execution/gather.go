@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/eoisa/isa-harness/internal/core"
+	"github.com/eoisa/isa-harness/internal/observed"
 )
 
 // The first caller owns this short-lived group. No background flush loop or
@@ -20,6 +21,7 @@ type gatherKey struct {
 }
 
 type gathering struct {
+	sample     observed.Sample
 	jobs       []core.Job
 	outcomes   []core.Outcome
 	full, done chan struct{}
@@ -68,10 +70,14 @@ func (c *collector) seal(key gatherKey, g *gathering) {
 	c.mu.Unlock()
 }
 
-func (e *Engine) persist(ctx context.Context, j core.Job, r *core.Outcome) error {
+func (e *Engine) persist(ctx context.Context, j core.Job, r *core.Outcome, sample *observed.Sample) error {
 	single := func() error {
 		if r == nil {
-			return e.Store.Renew(ctx, j)
+			at, err := e.Store.CheckIn(ctx, []core.Job{j})
+			if sample != nil {
+				*sample = at
+			}
+			return err
 		}
 		return e.Store.Complete(ctx, j, *r)
 	}
@@ -92,7 +98,7 @@ func (e *Engine) persist(ctx context.Context, j core.Job, r *core.Outcome) error
 			// the shared transaction shorter than either the lease or receipt timeout.
 			call, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 			if r == nil {
-				g.err = e.Store.RenewBatch(call, g.jobs)
+				g.sample, g.err = e.Store.CheckIn(call, g.jobs)
 			} else {
 				g.err = e.Store.CompleteReports(call, g.jobs, g.outcomes)
 			}
@@ -101,6 +107,9 @@ func (e *Engine) persist(ctx context.Context, j core.Job, r *core.Outcome) error
 		close(g.done)
 	} else {
 		<-g.done
+	}
+	if sample != nil && len(g.jobs) > 1 {
+		*sample = g.sample
 	}
 	if r == nil && ctx.Err() != nil {
 		return ctx.Err()

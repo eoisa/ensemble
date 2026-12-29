@@ -155,6 +155,10 @@ func (s *Server) Handler(ctx context.Context) (http.Handler, error) {
 			return nil, core.ErrInvalid
 		}
 		switch r.PathValue("collection") {
+		case "activity":
+			return t.Activity(m)
+		case "intervals":
+			return t.Intervals(m, after)
 		case "patch":
 			return t.SelectedPatch(m.ID)
 		case "tasks":

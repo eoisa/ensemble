@@ -2,6 +2,25 @@
 
 The engineering target is 25,000 distinct authorized workers performing real model or tool work at once, under one person. The proposed demonstration uses one mission over a continuous 30-minute window and a concurrent small workload in a second customer account. This repository includes a schedule simulator and an offline interval counter. A passing simulation or recount alone cannot certify live capacity.
 
+## Recount one real local mission
+
+On-device runs use the [llama.cpp server](https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md) over a private Unix socket. Use `make start-device` and start an on-device mission. Open its **Activity** tab to see the peak, time-weighted average and distinct workers with eligible output. Use **Update activity measurement** to refresh an open running mission. This view counts settled turns whose actions passed the control service. Current in-flight work is excluded.
+
+`isa activity MISSION_ID` reads the same summary. After delivery, cancellation or archival, the mission owner, an administrator or a security reviewer can export the current revision. Save the export within the customer boundary. It contains internal tenant, workspace, owner, mission and assignment identifiers.
+
+```sh
+isa intervals MISSION_ID > .local/work.ndjson
+isa capacity recount --trace .local/work.ndjson
+```
+
+The API exposes `GET /v1/missions/{id}/activity` and `GET /v1/missions/{id}/intervals?after={marker}`. The latter returns a stable mission manifest, revision and at most 64 assignments per page. Missing or withdrawn sources disable both reads. Every task appears, including those with no recorded intervals. Only attempts with closed observations are included. Empty assignments, unsampled attempts, unknown or invalid returns and interrupted streams earn no credit. The export can reproduce this diagnostic count. It cannot establish independent completeness of a predeclared test.
+
+The adapter timestamps complete, nonempty output deltas with the worker process's monotonic clock. The service brackets a database timestamp on dispatch and another at settlement. It maps arrivals to offsets from mission creation, splits on gaps over one second, and shrinks both ends by the sum of both clock-read uncertainties, the absolute elapsed-time difference across the clocks, an extra millisecond and 100 parts per million of the local elapsed time. A missing bracket, more than one second of uncertainty, a backward jump or more than 192 segments drops the observation. This is a conservative estimate. Buffering and unseen clock changes can still bias it. The system observes delivery of output, without access to the provider's execution clock.
+
+Only successful, permission-checked turns can add measurements. Receipt digests deduplicate replays within a workspace. Observations commit with the corresponding task and expense. Earlier completed work stays historical after a pause. A result returned after loss of authority receives no credit. Lead and coordinator streams can have timing records but never count as workers. The server records only timing and associations in this table. It leaves out content and raw provider IDs. A zero for older or deterministic missions can reflect a lack of instrumentation.
+
+The average includes the entire elapsed mission window, from creation through the observed end, up to 24 hours. Results describe the current revision. An objective change can therefore leave earlier time at zero. This historical diagnostic does not use a precommitted 30-minute acceptance window.
+
 ## Run the schedule experiment
 
 ```sh

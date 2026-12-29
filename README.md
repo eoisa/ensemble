@@ -35,6 +35,8 @@ isa help
 
 Use `isa ask MISSION_ID "What changed and which checks passed?"` to ask about the current plan, assignments, spend or evidence. The console and CLI use the same read-only record lookup. Questions and answers appear in the mission conversation. Only **Change objective** revises the task.
 
+Use **Activity** to inspect observed model overlap for the mission. `isa activity MISSION_ID` and the [offline recount](docs/capacity.md#recount-one-real-local-mission) distinguish leased slots from simultaneous text output.
+
 A delivered change is available in **Evidence → Download patch**. Each export checks the selected candidate, independent verdict, original snapshot and current source permissions. For the supplied example, these commands verify that the downloaded change applies without modifying your checkout.
 
 ```sh

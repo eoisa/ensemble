@@ -53,6 +53,11 @@ test('mission from request to verified result, and a distinct tenant', async ({
   ).toHaveCount(2)
   await page.getByLabel('Close dialog').click()
   await expect(page.locator('.meta')).toContainText('Rev 1')
+  await page.getByRole('button', { name: 'Activity', exact: true }).click()
+  const activity = page.getByRole('region', { name: 'Observed worker activity' })
+  await expect(activity).toContainText('No eligible worker output recorded')
+  await activity.getByText('How the count works').click()
+  await expect(activity).toContainText('0 of 11 settled turns')
   const id = page.url().split('/').pop()
   const visitor = await browser.newPage()
   await visitor.goto('/#mission/' + id)
@@ -65,6 +70,9 @@ test('mission from request to verified result, and a distinct tenant', async ({
   await expect(other.locator('.missionRow')).toHaveCount(0)
   expect((await other.request.get('/v1/missions/' + id)).status()).toBe(404)
   expect((await other.request.get('/v1/missions/' + id + '/patch')).status()).toBe(404)
+  for (const name of ['activity', 'intervals']) {
+    expect((await other.request.get('/v1/missions/' + id + '/' + name)).status()).toBe(404)
+  }
   await other.close()
 })
 test('hold, approve a bounded increase, change direction, stop', async ({ page }) => {

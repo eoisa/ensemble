@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/eoisa/isa-harness/internal/observed"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -177,6 +178,7 @@ type Tx struct {
 	Actor     Member
 	Workspace Workspace
 	Now       time.Time
+	clock     observed.Sample
 	failure   error
 	dirty     bool
 	binding   string
@@ -344,7 +346,9 @@ func (s *Store) run(ctx context.Context, p Principal, write, setup bool, fn func
 				return ErrDenied
 			}
 		}
+		sent := time.Now()
 		t.read("SELECT clock_timestamp()", &t.Now)
+		t.clock = observed.Bracket(sent, time.Now(), t.Now)
 		before := t.Workspace
 		err := fn(t)
 		if t.failure != nil {

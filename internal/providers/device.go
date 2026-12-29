@@ -18,6 +18,7 @@ import (
 	"github.com/eoisa/isa-harness/internal/config"
 	"github.com/eoisa/isa-harness/internal/core"
 	"github.com/eoisa/isa-harness/internal/fixture"
+	"github.com/eoisa/isa-harness/internal/observed"
 	"github.com/eoisa/isa-harness/internal/project"
 	"github.com/eoisa/isa-harness/internal/sandbox"
 	"github.com/eoisa/isa-harness/internal/strictjson"
@@ -112,6 +113,9 @@ func (d *Device) request(ctx context.Context, path string, body []byte, v any) e
 		return err
 	}
 	r.Header.Set("Content-Type", "application/json")
+	if body != nil {
+		r.Header.Set("Accept", "text/event-stream")
+	}
 	res, err := d.client.Do(r)
 	if err != nil {
 		return err
@@ -120,6 +124,12 @@ func (d *Device) request(ctx context.Context, path string, body []byte, v any) e
 	if res.StatusCode != 200 {
 		return fmt.Errorf("local model status %d", res.StatusCode)
 	}
+	if stream, ok := v.(*deviceReply); ok {
+		if !isStream(res.Header) {
+			return errStream
+		}
+		return deviceStream(res.Body, stream)
+	}
 	raw, err := io.ReadAll(io.LimitReader(res.Body, 256<<10+1))
 	if err != nil || len(raw) > 256<<10 || strictjson.Object(raw) != nil {
 		return errors.New("invalid local model record")
@@ -127,19 +137,91 @@ func (d *Device) request(ctx context.Context, path string, body []byte, v any) e
 	return json.Unmarshal(raw, v)
 }
 
+type deviceChoice struct {
+	Reason  string `json:"finish_reason"`
+	Message struct {
+		Content string `json:"content"`
+	} `json:"message"`
+}
+type deviceUsage struct {
+	Input  int `json:"prompt_tokens"`
+	Output int `json:"completion_tokens"`
+	Total  int `json:"total_tokens"`
+}
 type deviceReply struct {
-	ID      string `json:"id"`
-	Model   string `json:"model"`
-	Choices []struct {
-		Reason  string `json:"finish_reason"`
-		Message struct {
-			Content string `json:"content"`
-		} `json:"message"`
-	} `json:"choices"`
-	Usage struct {
-		Input  int `json:"prompt_tokens"`
-		Output int `json:"completion_tokens"`
-	} `json:"usage"`
+	ID       string         `json:"id"`
+	Model    string         `json:"model"`
+	Choices  []deviceChoice `json:"choices"`
+	Usage    deviceUsage    `json:"usage"`
+	progress observed.Capture
+}
+
+func deviceStream(r io.Reader, result *deviceReply) error {
+	var choice deviceChoice
+	var text strings.Builder
+	done, closed, receipt := false, false, false
+	err := events(r, func(f frameEvent) error {
+		if done || f.name != "" {
+			return errStream
+		}
+		if string(f.data) == "[DONE]" {
+			if !closed || !receipt {
+				return errStream
+			}
+			done = true
+			return nil
+		}
+		var part struct {
+			Model   string `json:"model"`
+			ID      string `json:"id"`
+			Object  string `json:"object"`
+			Choices []struct {
+				Index  *int   `json:"index"`
+				Finish string `json:"finish_reason"`
+				Delta  struct {
+					Role    string          `json:"role"`
+					Content string          `json:"content"`
+					Calls   json.RawMessage `json:"tool_calls"`
+				} `json:"delta"`
+			} `json:"choices"`
+			Usage *deviceUsage `json:"usage"`
+		}
+		if strictjson.Object(f.data) != nil || json.Unmarshal(f.data, &part) != nil || part.Object != "chat.completion.chunk" || part.Model != core.DeviceModel ||
+			!core.ValidID(part.ID) || result.ID != "" && result.ID != part.ID || receipt {
+			return errStream
+		}
+		result.ID, result.Model = part.ID, part.Model
+		if closed {
+			if len(part.Choices) != 0 || part.Usage == nil || part.Usage.Total != part.Usage.Input+part.Usage.Output {
+				return errStream
+			}
+			result.Usage = *part.Usage
+			receipt = true
+			return nil
+		}
+		if len(part.Choices) != 1 || part.Usage != nil {
+			return errStream
+		}
+		c := part.Choices[0]
+		if c.Index == nil || *c.Index != 0 || c.Delta.Role != "" && c.Delta.Role != "assistant" || c.Delta.Calls != nil || text.Len()+len(c.Delta.Content) > 32768 {
+			return errStream
+		}
+		if c.Delta.Content != "" {
+			result.progress.Output(f.at)
+			text.WriteString(c.Delta.Content)
+		}
+		if c.Finish != "" {
+			choice.Reason = c.Finish
+			closed = true
+		}
+		return nil
+	})
+	if err != nil || !done {
+		return errStream
+	}
+	choice.Message.Content = text.String()
+	result.Choices = []deviceChoice{choice}
+	return nil
 }
 
 func (d *Device) perform(ctx context.Context, j core.Job) core.Outcome {
@@ -161,7 +243,11 @@ func (d *Device) perform(ctx context.Context, j core.Job) core.Outcome {
 	if err = d.request(ctx, "/v1/chat/completions", body, &result); err != nil {
 		return core.Outcome{Failure: "Local inference failed. Check the on-device runner.", Retryable: ctx.Err() == nil}
 	}
-	return deviceResult(j, result, options)
+	out := deviceResult(j, result, options)
+	if out.Failure == "" {
+		out.Stream = result.progress
+	}
+	return out
 }
 
 type proposal struct {

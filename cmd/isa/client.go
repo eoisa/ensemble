@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/eoisa/isa-harness/internal/capacity"
 	"github.com/eoisa/isa-harness/internal/config"
 	"github.com/eoisa/isa-harness/internal/core"
 	"github.com/eoisa/isa-harness/internal/project"
@@ -34,6 +35,8 @@ const help = `isa · mission control
   isa watch MISSION                         Follow status through delivery
   isa tasks|expenses|messages|artifacts MISSION [AFTER]
                                            Read the next page of mission records
+  isa activity MISSION                      Measure observed output intervals
+  isa intervals MISSION > work.ndjson        Export a terminal mission for recount
   isa inputs ATTEMPT                        Inspect sources for a single attempt
   isa ask MISSION "What passed?"           Ask about the current mission records
   isa events                                Stream change cursors
@@ -129,7 +132,7 @@ func client(ctx context.Context, file string, args []string) error {
 	}
 	goal := strings.Join(args[1:], " ")
 	switch args[0] {
-	case "status", "watch", "patch", "ask", "pause", "resume", "stop", "steer":
+	case "status", "watch", "activity", "intervals", "patch", "ask", "pause", "resume", "stop", "steer":
 		if args[0] == "status" && id == "" {
 			break
 		}
@@ -138,6 +141,16 @@ func client(ctx context.Context, file string, args []string) error {
 		}
 		path = "/v1/missions/" + id
 		switch args[0] {
+		case "activity":
+			if len(args) != 2 {
+				return errors.New("provide a single mission ID")
+			}
+			path += "/activity"
+		case "intervals":
+			if len(args) != 2 {
+				return errors.New("provide a single mission ID")
+			}
+			return c.intervals(ctx, id, os.Stdout)
 		case "patch":
 			if len(args) != 2 {
 				return errors.New("provide a single mission ID")
@@ -296,4 +309,59 @@ func client(ctx context.Context, file string, args []string) error {
 	enc := json.NewEncoder(os.Stdout)
 	enc.SetIndent("", "  ")
 	return enc.Encode(result)
+}
+
+// Only stable, authorized terminal revisions have an export. Preserve the
+// manifest and empty assignments so a truncated file fails offline recount.
+func (c apiClient) intervals(ctx context.Context, id string, dst io.Writer) error {
+	enc := json.NewEncoder(dst)
+	after := ""
+	var first capacity.Window
+	var collector *capacity.Ledger
+	revision := 0
+	for {
+		path := "/v1/missions/" + id + "/intervals"
+		if after != "" {
+			path += "?after=" + url.QueryEscape(after)
+		}
+		var page core.Intervals
+		if err := c.call(ctx, path, nil, &page); err != nil {
+			return err
+		}
+		if collector == nil {
+			first = page.Window
+			revision = page.Revision
+			if first.Mission != id || revision < 1 {
+				return errors.New("invalid interval manifest")
+			}
+			var err error
+			collector, err = capacity.New(first)
+			if err != nil {
+				return err
+			}
+			if err = enc.Encode(first); err != nil {
+				return err
+			}
+		}
+		if page.Window != first || page.Revision != revision || len(page.Items) == 0 {
+			return errors.New("interval manifest changed")
+		}
+		for _, item := range page.Items {
+			if err := collector.Add(item); err != nil {
+				return err
+			}
+			if err := enc.Encode(item); err != nil {
+				return err
+			}
+		}
+		if page.Next == "" {
+			break
+		}
+		if !core.ValidID(page.Next) || page.Next != page.Items[len(page.Items)-1].ID || page.Next == after {
+			return errors.New("invalid interval marker")
+		}
+		after = page.Next
+	}
+	_, err := collector.Summarize(false)
+	return err
 }

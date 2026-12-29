@@ -997,3 +997,45 @@ summary::-webkit-details-marker {
   margin: 4px 0 8px;
   color: var(--muted);
 }
+
+.observations {
+  margin: 0 0 18px;
+  padding: 14px;
+  font-size: 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--faint);
+  color: var(--muted);
+}
+.observations h3 {
+  gap: 7px;
+  color: var(--dark);
+}
+.observations h3 svg,
+.observations summary {
+  color: var(--purple);
+}
+.observations button {
+  padding: 5px;
+}
+.observations p,
+.observations details {
+  margin-top: 8px;
+}
+.observations summary {
+  font-weight: 550;
+  cursor: pointer;
+}
+.observations dl {
+  display: grid;
+  grid-template-columns: 1.2fr 1fr 1fr;
+  gap: 8px;
+  margin: 14px 0 8px;
+}
+.observations dd {
+  margin: 1px 0;
+  font-size: 21px;
+  font-variant-numeric: tabular-nums;
+  color: var(--dark);
+  font-weight: 550;
+}

@@ -56,10 +56,11 @@ func TestDeviceUsesPrivateSocketOnly(t *testing.T) {
 			io.WriteString(w, `{"data":[{"id":"isa-qwen3-4b"}]}`)
 		case "/v1/chat/completions":
 			var body map[string]any
-			if json.NewDecoder(r.Body).Decode(&body) != nil || body["tools"] != nil || body["model"] != core.DeviceModel || body["response_format"] == nil {
+			if json.NewDecoder(r.Body).Decode(&body) != nil || body["tools"] != nil || body["model"] != core.DeviceModel || body["response_format"] == nil || body["stream"] != true || body["stream_options"] == nil || r.Header.Get("Accept") != "text/event-stream" {
 				t.Error("bad request")
 			}
-			io.WriteString(w, `{"model":"isa-qwen3-4b","id":"receipt_1","usage":{"prompt_tokens":250,"completion_tokens":12},"choices":[{"finish_reason":"stop","message":{"content":"{\"kind\":\"read\",\"path\":\"src/invite.js\"}"}}]}`)
+			w.Header().Set("Content-Type", "text/event-stream")
+			io.WriteString(w, localStream)
 		default:
 			t.Error("unapproved endpoint", r.URL.Path)
 		}

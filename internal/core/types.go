@@ -3,6 +3,7 @@ package core
 import (
 	"time"
 
+	"github.com/eoisa/isa-harness/internal/observed"
 	"github.com/eoisa/isa-harness/internal/project"
 )
 
@@ -229,6 +230,8 @@ type Job struct {
 	Reservation int64
 }
 type Outcome struct {
+	Clock       observed.Sample
+	Stream      observed.Capture
 	Observation string
 	Input       int
 	Output      int

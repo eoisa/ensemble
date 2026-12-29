@@ -27,6 +27,7 @@ import type { Artifact, Detail, Exposure, Mission, Overview, Task } from './api'
 import { Dialog, Events, Mark, Notice, SafeLink } from './shared'
 import { Dictation, Speak } from './voice'
 
+import { Observations } from './observations'
 import { useRecords } from './pages'
 
 // A completed check can reject a candidate. Keep workflow completion
@@ -763,7 +764,10 @@ export function MissionPage({ id, o, refresh }: { id: string; o: Overview; refre
             {tab === 'team' ? (
               <Teams key={scope} d={d} inspect={['admin', 'security'].includes(o.actor.role)} />
             ) : tab === 'events' ? (
-              <Events events={d.events} />
+              <>
+                {(m.withheldThrough ?? 0) < m.revision && <Observations key={scope} m={m} />}
+                <Events events={d.events} />
+              </>
             ) : (
               <Evidence key={scope} d={d} />
             )}

@@ -244,7 +244,7 @@ func devicePrompt(j core.Job) ([]byte, []schema, error) {
 		}
 		if len(data)+len(strings.Join(guidance, "\n")) <= 13900 {
 			body, err := json.Marshal(schema{"model": core.DeviceModel, "temperature": 0.18, "top_k": 20, "top_p": 0.85, "seed": 29 + x.Turn,
-				"max_tokens": 768, "chat_template_kwargs": schema{"enable_thinking": false}, "response_format": schema{"type": "json_schema", "schema": shape},
+				"max_tokens": 768, "stream": true, "stream_options": schema{"include_usage": true}, "chat_template_kwargs": schema{"enable_thinking": false}, "response_format": schema{"type": "json_schema", "schema": shape},
 				"messages": []schema{{"role": "system", "content": strings.Join(guidance, "\n")}, {"role": "user", "content": string(data)}}})
 			return body, actions, err
 		}

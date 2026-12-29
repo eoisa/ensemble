@@ -77,9 +77,19 @@ def evaluate(env, out, number, case):
     (out / f"{number}.json").write_text(json.dumps(d, indent=2))
     outcome, posts = assess(d, kind, forum)
     m = d["mission"]
+    timing = cli("activity", mission)
+    summary = timing["summary"]
+    if m["state"] == "delivered":
+        records = out / f"{number}.ndjson"
+        with records.open("wb") as file:
+            sp.run(["isa", "intervals", mission], env=env, stdout=file, timeout=30, check=True)
+        recount = cli("capacity", "recount", str(records))
+        if (recount["result"] != summary or summary["peakActive"] > m["slots"]
+                or summary["meetsOverlap"] or timing["recordedAttempts"] == 0):
+            raise RuntimeError("The offline count and measured activity disagree")
     row = dict(case=number, goal=goal, seconds=duration, forum=forum, posts=posts,
                calls=m["deviceTurns"], assignments=d["counts"]["total"],
-               outcome=outcome, result=m.get("result", ""))
+               outcome=outcome, timing=timing, result=m.get("result", ""))
     print(f"{number}  {duration:5.1f}s  {row['calls']:2} calls  {posts} posts  {outcome}", flush=True)
     return row
 

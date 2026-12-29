@@ -197,16 +197,7 @@ func (t *Tx) match(j Job, digest string) (Mission, Task, bool) {
 	return m, x, ok
 }
 func (s *Store) Renew(ctx context.Context, j Job) error {
-	digest := j.digest()
-	return s.system(ctx, j.Scope, func(t *Tx) error {
-		_, x, ok := t.match(j, digest)
-		if !ok {
-			return ErrStale
-		}
-		x.Until = t.Now.Add(Lease)
-		t.putTask(&x)
-		return nil
-	})
+	return s.RenewBatch(ctx, []Job{j})
 }
 
 // Complete settles a late bill even when its result has lost the right to commit.
@@ -278,6 +269,8 @@ func (s *Store) Complete(ctx context.Context, j Job, out Outcome) error {
 				if x.Failures >= 3 || errors.Is(err, ErrDenied) {
 					t.invalidate(&m, "blocked", "Worker requested an invalid or unauthorized action")
 				}
+			} else if m.Generation == j.Mission.Generation {
+				t.observe(m, x, out)
 			}
 		}
 		t.putMission(&m)
