@@ -7,6 +7,7 @@ import {
   ChevronRight,
   Clipboard,
   Code2,
+  Download,
   FileText,
   GitBranch,
   GitPullRequest,
@@ -27,6 +28,17 @@ import { Dialog, Events, Mark, Notice, SafeLink } from './shared'
 import { Dictation, Speak } from './voice'
 
 import { useRecords } from './pages'
+
+// A completed check can reject a candidate. Keep workflow completion
+// distinct from the evaluation of a particular patch.
+function taskResult(t: Task, d: Detail) {
+  if (t.state === 'running') return 'leased'
+  if (t.state !== 'accepted' || !t.artifact) return t.state
+  if (t.artifact === d.mission.candidate) return t.role === 'verifier' ? 'passed' : 'selected'
+  const check = d.artifacts.find((a) => a.kind === 'verdict' && a.verifies === t.artifact)
+  if (check) return check.passed ? 'passed' : t.role === 'verifier' ? 'failed' : 'rejected'
+  return 'completed'
+}
 
 function Teams({ d, inspect }: { d: Detail; inspect: boolean }) {
   const [selected, select] = useState('')
@@ -63,7 +75,7 @@ function Teams({ d, inspect }: { d: Detail; inspect: boolean }) {
               {x.provider ? ' · ' + x.provider : ''}
             </small>
           </span>
-          <Mark state={x.state === 'running' ? 'leased' : x.state} />
+          <Mark state={taskResult(x, d)} />
           <ChevronRight size={14} />
         </button>
         {nested.length > 0 && <ul>{nested.map(branch)}</ul>}
@@ -103,13 +115,18 @@ function Teams({ d, inspect }: { d: Detail; inspect: boolean }) {
       <ul className="tree">{(flat ? tasks : tasks.filter((t) => !t.parent)).map(branch)}</ul>
       {task && (
         <Dialog close={() => select('')} title={task.name}>
-          <TaskInfo key={task.attempt || task.id} t={task} inspect={inspect} />
+          <TaskInfo
+            key={task.attempt || task.id}
+            t={task}
+            inspect={inspect}
+            outcome={taskResult(task, d)}
+          />
         </Dialog>
       )}
     </div>
   )
 }
-function TaskInfo({ t, inspect }: { t: Task; inspect: boolean }) {
+function TaskInfo({ t, inspect, outcome }: { t: Task; inspect: boolean; outcome: string }) {
   const [inputs, show] = useState<Exposure>()
   const [error, fail] = useState('')
   const [pending, busy] = useState(false)
@@ -125,7 +142,7 @@ function TaskInfo({ t, inspect }: { t: Task; inspect: boolean }) {
   }
   return (
     <>
-      <Mark state={t.state} />
+      <Mark state={outcome} />
       <p>{t.goal}</p>
       {t.output && <blockquote>{t.output}</blockquote>}
       <div className="kv">
@@ -192,8 +209,60 @@ function TaskInfo({ t, inspect }: { t: Task; inspect: boolean }) {
 async function copy(text: string) {
   await navigator.clipboard.writeText(text)
 }
-function ArtifactView({ a }: { a: Artifact }) {
+type Patch = { mission: string; revision: number; candidate: string; digest: string; diff: string }
+async function selectedPatch(m: Mission) {
+  const v = await api<Patch>('/v1/missions/' + m.id + '/patch')
+  if (v.mission !== m.id || v.revision !== m.revision || v.candidate !== m.candidate || !v.diff)
+    throw new Error('The selected patch has changed.')
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(v.diff))
+  const hex = Array.from(new Uint8Array(digest), (x) => x.toString(16).padStart(2, '0')).join('')
+  if (hex !== v.digest) throw new Error('The downloaded patch did not match its receipt.')
+  return v
+}
+function DownloadPatch({ m }: { m: Mission }) {
+  const [busy, wait] = useState(false)
+  const [error, setError] = useState('')
+  async function download() {
+    wait(true)
+    setError('')
+    try {
+      const data = await selectedPatch(m)
+      const link = document.createElement('a')
+      const url = URL.createObjectURL(new Blob([data.diff], { type: 'text/x-patch;charset=utf-8' }))
+      link.href = url
+      link.download = 'isa-' + data.candidate.slice(-12) + '.patch'
+      link.click()
+      setTimeout(() => URL.revokeObjectURL(url), 15000)
+    } catch (e) {
+      setError(errorText(e))
+    } finally {
+      wait(false)
+    }
+  }
+  return (
+    <div>
+      <button className="plain link" disabled={busy} onClick={download}>
+        <Download size={15} />
+        {busy ? 'Checking…' : 'Download patch'}
+      </button>
+      {error && <p role="alert">{error}</p>}
+    </div>
+  )
+}
+function ArtifactView({ a, mission }: { a: Artifact; mission?: Mission }) {
   const [copied, done] = useState(false)
+  const [problem, warn] = useState('')
+  const selected = mission?.state === 'delivered' && mission.candidate === a.id
+  async function copyBody() {
+    try {
+      warn('')
+      const value = selected && mission ? (await selectedPatch(mission)).diff : a.body
+      await copy(value)
+      done(true)
+    } catch (e) {
+      warn(errorText(e))
+    }
+  }
   return (
     <details className="artifact" open={a.kind === 'verdict' || a.kind === 'patch'}>
       <summary>
@@ -206,7 +275,13 @@ function ArtifactView({ a }: { a: Artifact }) {
           <FileText size={16} />
         )}
         <b>{a.title}</b>
-        <small>{human(a.kind)}</small>
+        {a.kind === 'verdict' ? (
+          <Mark state={a.passed ? 'passed' : 'failed'} />
+        ) : selected ? (
+          <Mark state="selected" />
+        ) : (
+          <small>{human(a.kind)}</small>
+        )}
       </summary>
       {a.kind === 'patch' ? (
         <pre className="diff">
@@ -225,11 +300,12 @@ function ArtifactView({ a }: { a: Artifact }) {
       )}
       <div className="artifactMeta">
         <code title={a.hash}>{short(a.hash)}</code>
-        <button className="plain" onClick={() => copy(a.body).then(() => done(true))}>
+        <button className="plain" onClick={copyBody}>
           <Clipboard size={13} />
           {copied ? 'Copied' : 'Copy'}
         </button>
       </div>
+      {problem && <p role="alert">{problem}</p>}
     </details>
   )
 }
@@ -238,7 +314,12 @@ function Evidence({ d }: { d: Detail }) {
   const artifacts = page.items
   return (
     <div>
-      <h3>Evidence</h3>
+      <div className="row spread">
+        <h3>Evidence</h3>
+        {d.mission.candidate &&
+          d.mission.state === 'delivered' &&
+          (d.mission.withheldThrough ?? 0) < d.mission.revision && <DownloadPatch m={d.mission} />}
+      </div>
       {d.effects.length > 0 && (
         <section className="publication">
           <h4>
@@ -260,7 +341,7 @@ function Evidence({ d }: { d: Detail }) {
       )}
       {page.controls}
       {artifacts.map((a) => (
-        <ArtifactView key={a.id} a={a} />
+        <ArtifactView key={a.id} a={a} mission={d.mission} />
       ))}
       {!artifacts.length && !page.loading && !page.error && (
         <p className="empty">Findings, diffs and verification results will appear here.</p>
@@ -742,7 +823,15 @@ function Conversation({ d, o, select }: { d: Detail; o: Overview; select: (tab: 
   const active = d.counts.leased
   const feed = useRef<HTMLDivElement>(null)
   const page = useRecords(d, 'messages', [...d.messages].reverse())
-  const entries = [...page.items].reverse()
+  const entries = [...page.items].reverse().filter((entry, i, all) => {
+    const next = all[i + 1]
+    return !(
+      entry.kind === 'plan' &&
+      next?.kind === 'plan' &&
+      entry.author === next.author &&
+      entry.text === next.text
+    )
+  })
   const latest = entries.at(-1)?.id
   const cited = entries.find((v) => v.id === modal && v.kind === 'answer')?.evidence
   useEffect(() => {
@@ -841,7 +930,7 @@ function Citation({ id, d }: { id: string; d: Detail }) {
   }, [d.mission.id, id, found])
   const item = found ?? record
   return item ? (
-    <ArtifactView a={item} />
+    <ArtifactView a={item} mission={d.mission} />
   ) : item === null ? (
     <Notice>This record is no longer available.</Notice>
   ) : (

@@ -169,3 +169,46 @@ func TestInterruptedPublication(t *testing.T) {
 		})
 	}
 }
+
+func TestPatchExportChecksAuthorityAndExactCandidate(t *testing.T) {
+	s := database(t)
+	p, q := seed(t, s), seed(t, s)
+	id := makeMission(t, s, p, 100, false)
+	_ = offerPatch(t, s, p, []project.Edit{{Path: fixture.File, Before: "The destination", After: "Another destination"}}, false)
+	selected := offerPatch(t, s, p, fixture.Patch(), true)
+	root := take(t, s, p, 0)
+	complete(t, s, root, Action{Kind: "deliver", Text: "Verified outcome", Artifact: selected}, 0)
+	lookup := func(who Principal) (PatchExport, error) {
+		var got PatchExport
+		err := s.View(t.Context(), who, func(tx *Tx) error {
+			v, err := tx.SelectedPatch(id)
+			got = v
+			return err
+		})
+		return got, err
+	}
+	if _, err := lookup(p); !errors.Is(err, ErrMissing) {
+		t.Fatal("not delivered", err)
+	}
+	for range 4 {
+		d, err := s.NextEffect(t.Context(), p.Scope)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := s.Confirm(t.Context(), d, Result{Head: d.Candidate.Hash, Reference: "local://" + d.Effect.Target}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := lookup(p)
+	next, diff, applied := fixture.Source().Apply(fixture.Patch())
+	if err != nil || applied != nil || got.Diff != diff || got.Candidate != selected || got.CandidateHash != next.Hash() || got.BaseHash != fixture.Source().Hash() || got.Digest != Digest([]byte(diff)) || got.Verdict == "" {
+		t.Fatal("different candidate", got, err)
+	}
+	if _, err = lookup(q); !errors.Is(err, ErrMissing) {
+		t.Fatal("cross-tenant patch", err)
+	}
+	mustWrite(t, s, p, func(tx *Tx) error { m, err := tx.Mission(id); m.Withheld = m.Revision; tx.putMission(&m); return err })
+	if _, err = lookup(p); !errors.Is(err, ErrMissing) {
+		t.Fatal("withheld patch", err)
+	}
+}

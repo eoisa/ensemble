@@ -382,6 +382,14 @@ summary::-webkit-details-marker {
   font-size: 12px;
   grid-template-columns: 80px minmax(0, 1fr);
 }
+.artifact summary b {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.artifact summary svg {
+  flex-shrink: 0;
+}
+.artifact summary .mark,
 .artifact summary small {
   margin-left: auto;
 }

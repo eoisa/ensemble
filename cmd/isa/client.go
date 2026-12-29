@@ -30,6 +30,7 @@ const help = `isa · mission control
   isa run [--forum] "Make onboarding better."   Start a local mission
   isa run --device [--change] [--forum] GOAL  Use the optional on-device model
   isa status [MISSION]                      Inspect workspace or a single mission
+  isa patch MISSION > change.patch          Export the selected verified change
   isa watch MISSION                         Follow status through delivery
   isa tasks|expenses|messages|artifacts MISSION [AFTER]
                                            Read the next page of mission records
@@ -128,7 +129,7 @@ func client(ctx context.Context, file string, args []string) error {
 	}
 	goal := strings.Join(args[1:], " ")
 	switch args[0] {
-	case "status", "watch", "ask", "pause", "resume", "stop", "steer":
+	case "status", "watch", "patch", "ask", "pause", "resume", "stop", "steer":
 		if args[0] == "status" && id == "" {
 			break
 		}
@@ -137,6 +138,22 @@ func client(ctx context.Context, file string, args []string) error {
 		}
 		path = "/v1/missions/" + id
 		switch args[0] {
+		case "patch":
+			if len(args) != 2 {
+				return errors.New("provide a single mission ID")
+			}
+			var v core.PatchExport
+			if err := c.call(ctx, path+"/patch", nil, &v); err != nil {
+				return err
+			}
+			if v.Mission != id || v.Diff == "" || core.Digest([]byte(v.Diff)) != v.Digest {
+				return errors.New("invalid patch receipt")
+			}
+			if info, err := os.Stdout.Stat(); err == nil && info.Mode()&os.ModeCharDevice != 0 {
+				return errors.New("redirect the patch to a file with isa patch MISSION > change.patch")
+			}
+			_, err := io.WriteString(os.Stdout, v.Diff)
+			return err
 		case "ask":
 			if len(args) < 3 {
 				return errors.New("provide a question")

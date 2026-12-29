@@ -23,9 +23,16 @@ export function Logo() {
   )
 }
 export function Mark({ state }: { state: string }) {
-  const meta = ['accepted', 'confirmed', 'delivered', 'approved', 'settled', 'closed'].includes(
-    state,
-  )
+  const meta = [
+    'accepted',
+    'passed',
+    'selected',
+    'confirmed',
+    'delivered',
+    'approved',
+    'settled',
+    'closed',
+  ].includes(state)
     ? 'done'
     : ['running', 'leased', 'publishing', 'dispatching'].includes(state)
       ? 'working'

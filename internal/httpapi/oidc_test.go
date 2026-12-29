@@ -149,9 +149,14 @@ func TestHostedSignInAcrossInstances(t *testing.T) {
 		t.Fatal("missing protected cookie", name, response.Code)
 		return nil
 	}
+	for _, bad := range []string{"https://unrelated.example", "../other", "mission_a/b", "mission_x#other", "mission_foo?x=3"} {
+		payload, _ := json.Marshal(map[string]string{"tenant": workspace.Tenant, "space": workspace.Space, "mission": bad})
+		expect(t, perform(0, "POST", "/auth/login", string(payload), nil), 400)
+	}
+	target := core.ID("mission")
 	challenge := func(mode string) (string, *http.Cookie) {
 		t.Helper()
-		payload, _ := json.Marshal(workspace.Scope)
+		payload, _ := json.Marshal(map[string]string{"tenant": workspace.Tenant, "space": workspace.Space, "mission": target})
 		r := perform(0, "POST", "/auth/login", string(payload), nil)
 		expect(t, r, 200)
 		var location struct {
@@ -159,6 +164,9 @@ func TestHostedSignInAcrossInstances(t *testing.T) {
 		}
 		if json.Unmarshal(r.Body.Bytes(), &location) != nil {
 			t.Fatal("no redirect")
+		}
+		if strings.Contains(location.Location, target) {
+			t.Fatal("mission ID leaked to the identity provider")
 		}
 		auth, err := url.Parse(location.Location)
 		if err != nil {
@@ -200,6 +208,9 @@ func TestHostedSignInAcrossInstances(t *testing.T) {
 		first, second = second, first
 	}
 	expect(t, first, 303)
+	if first.Header().Get("Location") != "/#mission/"+target {
+		t.Fatal("lost validated return path", first.Header().Get("Location"))
+	}
 	expect(t, second, 403)
 	if exchanges.Load() != before+1 {
 		t.Fatal("callback exchanged more than once")

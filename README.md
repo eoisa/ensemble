@@ -6,7 +6,7 @@ One person gives a lead agent a goal. The lead can form teams, give a sublead it
 
 ## Run locally
 
-Use macOS or Linux, PostgreSQL 17 or newer with its server binaries on PATH, Node 22.12 or newer, npm, make and Python 3.12 or newer. The bootstrap script uses Go 1.26+ if available or fetches a verified SDK into the checkout. Run under a regular user account.
+Use macOS or Linux, Git, PostgreSQL 17 or newer with its server binaries on PATH, Node 22.12 or newer, npm, make and Python 3.12 or newer. The bootstrap script uses Go 1.26+ if available or fetches a verified SDK into the checkout. Run under a regular user account.
 
 ```sh
 git clone https://github.com/eoisa/isa-harness.git
@@ -34,6 +34,13 @@ isa help
 ```
 
 Use `isa ask MISSION_ID "What changed and which checks passed?"` to ask about the current plan, assignments, spend or evidence. The console and CLI use the same read-only record lookup. Questions and answers appear in the mission conversation. Only **Change objective** revises the task.
+
+A delivered change is available in **Evidence → Download patch**. Each export checks the selected candidate, independent verdict, original snapshot and current source permissions. For the supplied example, these commands verify that the downloaded change applies without modifying your checkout.
+
+```sh
+isa patch MISSION_ID > .local/onboarding.patch
+git apply --check --directory=internal/fixture/product .local/onboarding.patch
+```
 
 Administrators and security reviewers can open a task and choose **Inspect inputs** or run `isa inputs ATTEMPT_ID`. The record includes the snapshot, job digest and any forum sources used to restrict that attempt. See the [delivery exercises](docs/control-drills.md#input-audit).
 

@@ -51,13 +51,16 @@ function SignIn({ reload }: { reload: () => void }) {
     try {
       const r = await post<{ location?: string }>(
         '/auth/login',
-        who ? { tenant: who.tenant, space: who.space, user: who.user } : { tenant, space },
+        who
+          ? { tenant: who.tenant, space: who.space, user: who.user }
+          : {
+              tenant,
+              space,
+              mission: /^#mission\/(mission_[a-z0-9_]{1,80})$/.exec(location.hash)?.[1],
+            },
       )
       if (r.location) location.assign(r.location)
-      else {
-        location.hash = ''
-        reload()
-      }
+      else reload()
     } catch (e) {
       setError(errorText(e))
     } finally {

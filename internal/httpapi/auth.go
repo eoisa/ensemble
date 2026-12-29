@@ -165,10 +165,18 @@ func (a *identities) options(w http.ResponseWriter, r *http.Request) {
 	send(w, 200, map[string]any{"demo": a.config.Demo, "accounts": people, "oidc": a.verifier != nil})
 }
 func (a *identities) signin(w http.ResponseWriter, r *http.Request) {
-	var p core.Principal
-	if !decode(w, r, &p) {
+	var in struct {
+		core.Principal
+		Mission string `json:"mission,omitempty"`
+	}
+	if !decode(w, r, &in) {
 		return
 	}
+	if in.Mission != "" && (!strings.HasPrefix(in.Mission, "mission_") || !core.ValidID(in.Mission)) {
+		fail(w, core.ErrInvalid)
+		return
+	}
+	p := in.Principal
 	ws := a.config.Workspace(p.Scope)
 	if ws == nil {
 		fail(w, core.ErrDenied)
@@ -182,6 +190,11 @@ func (a *identities) signin(w http.ResponseWriter, r *http.Request) {
 		state := rand.Text() + rand.Text()
 		verifier, nonce := oauth2.GenerateVerifier(), rand.Text()
 		envelope := strings.Join([]string{p.Tenant, p.Space, state, verifier, nonce}, "/")
+		// Bind an optional in-app reference to the one-use challenge.
+		// Never accept a URL or send the mission ID to the identity provider.
+		if in.Mission != "" {
+			envelope += "/" + in.Mission
+		}
 		if err := a.store.BeginLogin(r.Context(), p.Scope, core.Digest([]byte(envelope))); err != nil {
 			fail(w, err)
 			return
@@ -211,6 +224,11 @@ func (a *identities) callback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	fields := strings.Split(cookie.Value, "/")
+	destination := "/"
+	if len(fields) == 6 && strings.HasPrefix(fields[5], "mission_") && core.ValidID(fields[5]) {
+		destination += "#mission/" + fields[5]
+		fields = fields[:5]
+	}
 	if len(fields) != 5 || len(fields[2]) < 40 || fields[2] != query.Get("state") {
 		fail(w, core.ErrDenied)
 		return
@@ -247,7 +265,7 @@ func (a *identities) callback(w http.ResponseWriter, r *http.Request) {
 			if !a.issue(w, r, core.Principal{Scope: scope, User: v.ID}, v) {
 				return
 			}
-			http.Redirect(w, r, "/", http.StatusSeeOther)
+			http.Redirect(w, r, destination, http.StatusSeeOther)
 			return
 		}
 	}

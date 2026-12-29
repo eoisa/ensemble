@@ -28,6 +28,16 @@ test('mission from request to verified result, and a distinct tenant', async ({
   await page.getByRole('button', { name: 'Review evidence' }).click()
   await expect(page.locator('.diff')).toContainText('-  if (returnedFromSignIn)')
   await expect(page.locator('.publication .mark')).toHaveCount(4)
+  const [file] = await Promise.all([
+    page.waitForEvent('download'),
+    page.getByRole('button', { name: 'Download patch' }).click(),
+  ])
+  expect(file.suggestedFilename()).toMatch(/^isa-[a-z0-9]+\.patch$/)
+  const stream = await file.createReadStream()
+  let patch = ''
+  for await (const chunk of stream) patch += chunk.toString()
+  expect(patch).toContain('-  if (returnedFromSignIn)')
+  expect(patch.endsWith(' }\n')).toBeTruthy()
   await expect(
     page.locator('.artifact').filter({ hasText: 'Independent verification' }),
   ).toContainText('8/8 denied correctly')
@@ -44,10 +54,17 @@ test('mission from request to verified result, and a distinct tenant', async ({
   await page.getByLabel('Close dialog').click()
   await expect(page.locator('.meta')).toContainText('Rev 1')
   const id = page.url().split('/').pop()
+  const visitor = await browser.newPage()
+  await visitor.goto('/#mission/' + id)
+  await visitor.getByRole('button', { name: 'Continue' }).click()
+  await expect(visitor.getByText('Local run complete')).toBeVisible()
+  expect(visitor.url()).toContain('/#mission/' + id)
+  await visitor.close()
   const other = await browser.newPage()
   await login(other, 3)
   await expect(other.locator('.missionRow')).toHaveCount(0)
   expect((await other.request.get('/v1/missions/' + id)).status()).toBe(404)
+  expect((await other.request.get('/v1/missions/' + id + '/patch')).status()).toBe(404)
   await other.close()
 })
 test('hold, approve a bounded increase, change direction, stop', async ({ page }) => {

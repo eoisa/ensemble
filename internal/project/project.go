@@ -94,7 +94,7 @@ func (s Snapshot) Apply(edits []Edit) (Snapshot, string, error) {
 			return s, "", errors.New("resulting file is invalid")
 		}
 		next.Files[p] = updated
-		text, err := difflib.GetUnifiedDiffString(difflib.UnifiedDiff{A: difflib.SplitLines(old), B: difflib.SplitLines(updated), FromFile: "a/" + p, ToFile: "b/" + p, Context: 3})
+		text, err := difflib.GetUnifiedDiffString(difflib.UnifiedDiff{A: patchLines(old), B: patchLines(updated), FromFile: "a/" + p, ToFile: "b/" + p, Context: 3})
 		if err != nil {
 			return s, "", err
 		}
@@ -104,4 +104,19 @@ func (s Snapshot) Apply(edits []Edit) (Snapshot, string, error) {
 		return s, "", errors.New("patch exceeds 128 KiB")
 	}
 	return next, diff.String(), next.Validate()
+}
+
+// Keep real line terminators, with the unified-diff marker for a partial
+// final line. difflib.SplitLines adds a phantom line to LF-terminated files.
+func patchLines(s string) []string {
+	if s == "" {
+		return nil
+	}
+	lines := strings.SplitAfter(s, "\n")
+	last := len(lines) - 1
+	if lines[last] == "" {
+		return lines[:last]
+	}
+	lines[last] += "\n\\ No newline at end of file\n"
+	return lines
 }

@@ -137,6 +137,8 @@ func (s *Server) Handler(ctx context.Context) (http.Handler, error) {
 			return nil, core.ErrInvalid
 		}
 		switch r.PathValue("collection") {
+		case "patch":
+			return t.SelectedPatch(m.ID)
 		case "tasks":
 			return t.Tasks(m, after, q.Get("state"))
 		case "expenses":
