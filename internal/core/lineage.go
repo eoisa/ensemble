@@ -63,10 +63,38 @@ func (t *Tx) sourcesClear(m Mission) bool {
 	return t.eligible(m.Context, target)
 }
 
-func (t *Tx) inputs(j Job) Exposure {
+// Version 2 commits to the source map by its own canonical digest. The
+// runtime can hash an immutable database snapshot once per admission batch.
+// Every worker return still hashes the actual map independently.
+func (j Job) digestWith(files string) string {
+	j.Snapshot.Files = nil
+	return fingerprint(struct {
+		Version int
+		Files   string
+		Job     Job
+	}{2, files, j})
+}
+func (j Job) digest() string { return j.digestWith(j.Snapshot.Hash()) }
+
+func (e Exposure) issued(j Job, digest string) bool {
+	if e.Attempt != j.Task.Attempt || e.Task != j.Task.ID || e.Mission != j.Mission.ID ||
+		e.Revision != j.Mission.Revision || e.Provider != j.Task.Provider {
+		return false
+	}
+	switch e.InputVersion {
+	case 0:
+		return e.InputDigest == fingerprint(j)
+	case 2:
+		return e.InputDigest == digest
+	default:
+		return false
+	}
+}
+
+func (t *Tx) inputs(j Job, files string) Exposure {
 	x, m := j.Task, j.Mission
 	e := Exposure{ID: x.Attempt, Task: x.ID, Attempt: x.Attempt, Mission: m.ID, Revision: m.Revision, Sources: slices.Clone(m.Context),
-		Provider: x.Provider, Snapshot: j.Snapshot.Hash(), InputDigest: fingerprint(j), At: t.Now}
+		Provider: x.Provider, Snapshot: files, InputVersion: 2, InputDigest: j.digestWith(files), At: t.Now}
 	for _, a := range j.Artifacts {
 		e.Artifacts = append(e.Artifacts, a.ID)
 	}
@@ -93,11 +121,9 @@ func (t *Tx) inputs(j Job) Exposure {
 
 // Match the issued payload as well as the live grant. Changes to a candidate,
 // a source, a tool result or a worker identity invalidate the attempt.
-func (t *Tx) inputMatch(j Job) bool {
+func (t *Tx) inputMatch(j Job, digest string) bool {
 	var e Exposure
-	if !t.get("exposures", j.Task.Attempt, &e) || e.Attempt != j.Task.Attempt || e.Task != j.Task.ID ||
-		e.Mission != j.Mission.ID || e.Revision != j.Mission.Revision || e.Provider != j.Task.Provider ||
-		e.InputDigest != fingerprint(j) {
+	if !t.get("exposures", j.Task.Attempt, &e) || !e.issued(j, digest) {
 		return false
 	}
 	provider, _, _ := strings.Cut(e.Provider, "/")

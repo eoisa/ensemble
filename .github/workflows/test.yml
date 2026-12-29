@@ -46,6 +46,8 @@ jobs:
         run: make recovery
       - name: Exercise large synthetic workspace pause
         run: make scale
+      - name: Complete two customer workflows under concurrent load
+        run: make lifecycle
       - name: Separate workers and broker recovery
         run: make pools
       - name: Browser exercises

@@ -37,6 +37,23 @@ The implementation uses PostgreSQL [statement transition tables](https://www.pos
 
 Assessment still needed includes sustained dispatch, completion, renewals, long provider responses, large contexts, production storage, clock uncertainty, independent results and second-tenant service levels. Use the [capacity criteria](capacity.md) before reporting active workers.
 
+## Two customer workflows
+
+Run `make lifecycle` against a disposable PostgreSQL database. The test imports 500 different text files. A lead sends 20 coordinators to assign the individual files to 500 analysts. Each analyst must count its document and return a SHA-256 digest. The parents independently recalculate each result. A test outside the engine reads every evidence page, checks all 500 reports, reconciles the 542 receipts from 521 assignments, and checks for remaining leases and holds.
+
+The second customer has the same workspace and account names under a different tenant. Once the first assignment group exists, this customer starts the onboarding exercise and must finish all eight assignments and four simulated GitHub steps. The test also measures up to 1,000 reads of a paused mission in that workspace and compares them with 1,000 isolated reads. Each reading covers the mission and its cursor. Both workflows use normal database checks with no provider requests, no injected delays and no real GitHub writes. The 100-slot case requires a separate approval through the control code.
+
+| Local PostgreSQL 17 sample | Approved slots | Completed turns per second | Second mission elapsed | Second customer read p95 |
+| --- | ---: | ---: | ---: | ---: |
+| Original scheduler | 16 | 269 | 484 ms | 275 µs |
+| Original scheduler | 100 | 268 | 1,372 ms | 201 µs |
+| Per-workspace scheduling and shorter writes | 16 | 411 | 55 ms | 314 µs |
+| Per-workspace scheduling and shorter writes | 100 | 426 | 56 ms | 283 µs |
+
+The original scheduler checked workspaces sequentially. In one profile, waiting for a shared database connection contributed 46% of sampled cumulative blocking time. A local queue now waits for each workspace's writer before borrowing a connection. PostgreSQL still locks the row across processes. The queue gives human controls priority and serves at most four commands in a row when a worker is waiting. Independent workspaces can check for ready work concurrently. Each check reserves a bounded share of process slots, returns unused slots and recycles every other slot as the turn finishes. A busy customer can use idle capacity. A new customer can still wait when every slot is occupied. These samples show an improvement in completion time. They do not establish an improvement in read latency.
+
+Use `ISA_PROFILE=yes make lifecycle` to save local CPU and block profiles under `.local/lifecycle.*`. For example, run `go tool pprof -top -cum .local/lifecycle.test .local/lifecycle.block`. Elapsed times include observing completion through periodic queries. CI checks the receipts and final states without imposing a machine-dependent time threshold. Neither approved limits nor sampled leases count as observed model or tool concurrency.
+
 ## Inspecting large missions
 
 `GET /v1/missions/{id}` returns whole-revision counts, up to 64 current tasks without their working history, 16 current artifacts without edit payloads, the latest 64 visible messages and 64 expense records with unresolved charges first. It includes at most 100 recent approval requests with live decisions first and 200 recent public events. The count of leased slots includes preparation and other time outside tool or model work.
@@ -49,7 +66,7 @@ In one local PostgreSQL 17 run, `make scale` loaded and encoded the detail respo
 
 ## Input audit
 
-The runtime records each issued attempt before the worker can start. It hashes the complete job and the supplied snapshot. It also records IDs for the task, revision, children, messages, artifacts and directly supplied posts, plus digests of prior tool and message history. The effective source list can be larger than the direct inputs. It includes upstream restrictions inherited across a mission revision. A verifier's isolated check can inherit disclosure restrictions without receiving its peers' answers.
+The runtime records each issued attempt before the worker can start. It hashes the complete job and the supplied snapshot. Version 2 commits to the source file map through its digest and includes all other snapshot and job fields. Each return rehashes the supplied files before joining the workspace write queue. It also records IDs for the task, revision, children, messages, artifacts and directly supplied posts, plus digests of prior tool and message history. The effective source list can be larger than the direct inputs. It includes upstream restrictions inherited across a mission revision. A verifier's isolated check can inherit disclosure restrictions without receiving its peers' answers.
 
 The `GET /v1/attempts/{id}/inputs` endpoint shows this metadata to administrators and security reviewers. It omits raw prompt bodies, account credentials and file contents. A withdrawn or unavailable record returns the same response as a missing record. Previous versions did not write a manifest for every attempt. The manifest checks the payload the runtime issues. It cannot certify what a remote provider actually used or retained.
 

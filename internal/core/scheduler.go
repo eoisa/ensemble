@@ -86,6 +86,9 @@ func (t *Tx) settle(m *Mission, attempt, ref string, charge int64) error {
 	if !t.get("expenses", attempt, &e) || e.Mission != m.ID || e.State != "held" && e.State != "unknown" {
 		return ErrConflict
 	}
+	return t.applyCharge(m, e, ref, charge)
+}
+func (t *Tx) applyCharge(m *Mission, e Expense, ref string, charge int64) error {
 	if charge < 0 || charge > e.Reserved {
 		return ErrLimit
 	}
@@ -100,7 +103,7 @@ func (t *Tx) settle(m *Mission, attempt, ref string, charge int64) error {
 	if m.LimitReset {
 		m.Budget = max(m.BaseBudget, m.Spent+m.Held)
 	}
-	t.save("expenses", attempt, e, m.ID)
+	t.save("expenses", e.ID, e, m.ID)
 	return nil
 }
 func (t *Tx) ReconcileExpense(attempt, reason string) (Receipt, error) {
@@ -172,15 +175,16 @@ func (t *Tx) expire(m *Mission) {
 		t.putMission(m)
 	}
 }
-func (t *Tx) match(j Job) (Mission, Task, bool) {
+func (t *Tx) match(j Job, digest string) (Mission, Task, bool) {
 	m, err := t.Mission(j.Mission.ID)
 	var x Task
-	ok := err == nil && t.get("tasks", j.Task.ID, &x) && x.Mission == m.ID && x.Attempt == j.Task.Attempt && x.Epoch == j.Task.Epoch && m.Generation == j.Mission.Generation && t.live(m, x) && t.inputMatch(j)
+	ok := err == nil && t.get("tasks", j.Task.ID, &x) && x.Mission == m.ID && x.Attempt == j.Task.Attempt && x.Epoch == j.Task.Epoch && m.Generation == j.Mission.Generation && t.live(m, x) && t.inputMatch(j, digest)
 	return m, x, ok
 }
 func (s *Store) Renew(ctx context.Context, j Job) error {
+	digest := j.digest()
 	return s.system(ctx, j.Scope, func(t *Tx) error {
-		_, x, ok := t.match(j)
+		_, x, ok := t.match(j, digest)
 		if !ok {
 			return ErrStale
 		}
@@ -193,16 +197,17 @@ func (s *Store) Renew(ctx context.Context, j Job) error {
 // Complete settles a late bill even when its result has lost the right to commit.
 func (s *Store) Complete(ctx context.Context, j Job, out Outcome) error {
 	var status error
+	digest := j.digest()
 	err := s.system(ctx, j.Scope, func(t *Tx) error {
-		m, x, ok := t.match(j)
+		m, x, ok := t.match(j, digest)
 		if !ok {
 			var e Exposure
-			if !t.get("exposures", j.Task.Attempt, &e) || e.InputDigest != fingerprint(j) {
+			if !t.get("exposures", j.Task.Attempt, &e) || !e.issued(j, digest) {
 				return ErrStale
 			}
 		}
 		var e Expense
-		if !t.get("expenses", j.Task.Attempt, &e) || e.Mission != m.ID || e.Task != j.Task.ID || e.State == "settled" {
+		if !t.get("expenses", j.Task.Attempt, &e) || e.Mission != m.ID || e.Task != j.Task.ID || e.State != "held" && e.State != "unknown" {
 			return ErrStale
 		}
 		if out.Uncertain || out.Charge > e.Reserved || out.Charge < 0 {
@@ -213,8 +218,7 @@ func (s *Store) Complete(ctx context.Context, j Job, out Outcome) error {
 			return nil
 		}
 		e.Input, e.Output = out.Input, out.Output
-		t.save("expenses", e.ID, e, m.ID)
-		if err := t.settle(&m, j.Task.Attempt, out.Reference, out.Charge); err != nil {
+		if err := t.applyCharge(&m, e, out.Reference, out.Charge); err != nil {
 			return err
 		}
 		if !ok {

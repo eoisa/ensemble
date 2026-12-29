@@ -92,9 +92,10 @@ type Event struct {
 	Subject string    `json:"subject,omitempty"`
 }
 type Store struct {
-	pins map[Scope]configPin
-	Pool *pgxpool.Pool
-	Wake func(Scope)
+	writers *writers
+	pins    map[Scope]configPin
+	Pool    *pgxpool.Pool
+	Wake    func(Scope)
 }
 
 func Migrate(ctx context.Context, url string) error {
@@ -164,7 +165,7 @@ func Open(ctx context.Context, url string) (*Store, error) {
 		}
 		return nil, errors.New("the runtime database role must be subject to row security")
 	}
-	return &Store{Pool: p}, nil
+	return &Store{Pool: p, writers: &writers{}}, nil
 }
 
 // Tx keeps the first database failure. All writes including pending receipts
@@ -303,7 +304,7 @@ func (s *Store) run(ctx context.Context, p Principal, write, setup bool, fn func
 		opts.IsoLevel = pgx.RepeatableRead
 	}
 	t := &Tx{ctx: ctx, Scope: p.Scope}
-	err := pgx.BeginTxFunc(ctx, s.Pool, opts, func(db pgx.Tx) error {
+	txFunc := func(db pgx.Tx) error {
 		t.db = db
 		t.exec("SELECT pg_advisory_xact_lock_shared(5830101)")
 		t.exec("SELECT set_config('isa.tenant',$1,true),set_config('isa.space',$2,true)", p.Tenant, p.Space)
@@ -356,7 +357,17 @@ func (s *Store) run(ctx context.Context, p Principal, write, setup bool, fn func
 			t.exec("UPDATE isa.workspaces SET data=$1", t.Workspace)
 		}
 		return t.failure
-	})
+	}
+	run := func() error {
+		if write {
+			if err := s.writers.enter(ctx, p.Scope, p.User != ""); err != nil {
+				return err
+			}
+			defer s.writers.leave(p.Scope)
+		}
+		return pgx.BeginTxFunc(ctx, s.Pool, opts, txFunc)
+	}
+	err := run()
 	if err == nil && t.dirty && s.Wake != nil {
 		s.Wake(p.Scope)
 	}

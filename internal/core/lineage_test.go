@@ -144,7 +144,7 @@ func TestRuntimeInputsAndChangedPayload(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		if !slices.Equal(e.Direct, []string{source}) || !slices.Equal(e.Sources, e.Direct) || e.Snapshot != job.Snapshot.Hash() || e.InputDigest != fingerprint(job) {
+		if !slices.Equal(e.Direct, []string{source}) || !slices.Equal(e.Sources, e.Direct) || e.Snapshot != job.Snapshot.Hash() || e.InputDigest != job.digest() {
 			return errors.New("input manifest incomplete")
 		}
 		return nil

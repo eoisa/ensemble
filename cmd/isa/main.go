@@ -134,7 +134,7 @@ func serve(ctx context.Context, cfg *config.Config, store *core.Store, workerOnl
 		if err != nil || slots < 1 || slots > 512 {
 			return errors.New("choose 1 to 512 worker slots per process")
 		}
-		engine = &execution.Engine{Store: store, Scopes: cfg.Scopes(), Slots: slots, Signal: make(chan struct{}, 1)}
+		engine = &execution.Engine{Store: store, Scopes: cfg.Scopes(), Slots: slots, Signal: make(chan struct{}, 1), Hints: make(chan core.Scope, 128)}
 		if cfg.Demo {
 			engine.Delay, err = time.ParseDuration(env("ISA_DEMO_DELAY", "1050ms"))
 			if err != nil || engine.Delay < 0 || engine.Delay > 5*time.Second {
@@ -165,9 +165,9 @@ func serve(ctx context.Context, cfg *config.Config, store *core.Store, workerOnl
 			return err
 		}
 	}
-	store.Wake = func(core.Scope) {
-		if wake != nil {
-			wake()
+	store.Wake = func(scope core.Scope) {
+		if engine != nil {
+			engine.Hint(scope)
 		}
 		if bridge != nil {
 			bridge.Notify()

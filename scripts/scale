@@ -11,5 +11,13 @@ cleanup() { dropdb "${pg[@]}" "$name"; }
 trap cleanup EXIT
 export ISA_DATABASE_URL="${ISA_DATABASE_URL/dbname=isa/dbname=$name}"
 export ISA_ADMIN_URL="${ISA_ADMIN_URL/dbname=isa/dbname=$name}"
+if [[ "${1:-}" == "lifecycle" ]]; then
+  opts=()
+  if [[ "${ISA_PROFILE:-}" == "yes" ]]; then
+    opts=(-cpuprofile "$PWD/.local/lifecycle.cpu" -blockprofile "$PWD/.local/lifecycle.block" -o "$PWD/.local/lifecycle.test")
+  fi
+  ISA_LIFECYCLE_TEST=yes go test ./internal/execution -run '^TestLifecycle$' -count=1 -timeout 4m -v ${opts[@]+"${opts[@]}"}
+  exit
+fi
 export ISA_SCALE_TEST=yes
 go test ./internal/core -run '^TestScaleFixture$' -count=1 -timeout 3m -v

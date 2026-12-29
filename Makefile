@@ -68,5 +68,10 @@ verify:
 	$(MAKE) checker
 	$(MAKE) recovery
 	$(MAKE) scale
+	$(MAKE) lifecycle
 	$(MAKE) pools
 	$(MAKE) e2e
+
+.PHONY: lifecycle
+lifecycle:
+	scripts/scale lifecycle

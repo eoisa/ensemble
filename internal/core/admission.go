@@ -188,6 +188,7 @@ func (t *Tx) admit(m Mission, ready []Task, pricing Pricing) ([]Job, error) {
 	t.Workspace.Held += reserved
 	t.putMission(&m)
 
+	files := snapshot.Hash()
 	jobs := make([]Job, 0, len(selected))
 	inputs := make([]Exposure, 0, len(selected))
 	events := make([]Event, 0, len(selected))
@@ -232,7 +233,7 @@ func (t *Tx) admit(m Mission, ready []Task, pricing Pricing) ([]Job, error) {
 			}
 		}
 		jobs = append(jobs, j)
-		inputs = append(inputs, t.inputs(j))
+		inputs = append(inputs, t.inputs(j, files))
 		events = append(events, Event{Actor: x.Attempt, Kind: "task.started", Mission: m.ID, Subject: x.ID, Detail: x.Name + " · " + x.Provider})
 	}
 	t.exec(`INSERT INTO isa.tasks(tenant,space,id,mission,data)

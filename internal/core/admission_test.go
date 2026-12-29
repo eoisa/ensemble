@@ -77,7 +77,7 @@ func TestBatchLimitsRace(t *testing.T) {
 			mustWrite(t, s, p, func(tx *Tx) error {
 				for _, j := range issued {
 					e, err := tx.Inputs(j.Task.Attempt)
-					if err != nil || e.InputDigest != fingerprint(j) || !tx.inputMatch(j) {
+					if err != nil || e.InputDigest != j.digest() || !tx.inputMatch(j, j.digest()) {
 						t.Fatal("missing or wrong manifest", err)
 					}
 					if !slices.ContainsFunc(d.Events, func(e Event) bool {

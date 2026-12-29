@@ -70,22 +70,23 @@ type Incident struct {
 	Resolution string    `json:"resolution,omitempty"`
 }
 type Exposure struct {
-	Reads       []ReadReceipt `json:"reads,omitempty"`
-	Revision    int           `json:"revision"`
-	Snapshot    string        `json:"snapshot"`
-	InputDigest string        `json:"inputDigest"`
-	Direct      []string      `json:"direct,omitempty"`
-	Messages    []string      `json:"messages,omitempty"`
-	Artifacts   []string      `json:"artifacts,omitempty"`
-	Children    []string      `json:"children,omitempty"`
-	History     []string      `json:"history,omitempty"`
-	ID          string        `json:"id"`
-	Mission     string        `json:"mission"`
-	Task        string        `json:"task"`
-	Attempt     string        `json:"attempt"`
-	Sources     []string      `json:"sources"`
-	Provider    string        `json:"provider"`
-	At          time.Time     `json:"at"`
+	Reads        []ReadReceipt `json:"reads,omitempty"`
+	Revision     int           `json:"revision"`
+	Snapshot     string        `json:"snapshot"`
+	InputVersion int           `json:"inputVersion,omitempty"`
+	InputDigest  string        `json:"inputDigest"`
+	Direct       []string      `json:"direct,omitempty"`
+	Messages     []string      `json:"messages,omitempty"`
+	Artifacts    []string      `json:"artifacts,omitempty"`
+	Children     []string      `json:"children,omitempty"`
+	History      []string      `json:"history,omitempty"`
+	ID           string        `json:"id"`
+	Mission      string        `json:"mission"`
+	Task         string        `json:"task"`
+	Attempt      string        `json:"attempt"`
+	Sources      []string      `json:"sources"`
+	Provider     string        `json:"provider"`
+	At           time.Time     `json:"at"`
 }
 
 func (t *Tx) CreateThread(in NewThread) (Receipt, error) {
