@@ -477,7 +477,7 @@ function App() {
       }
     } catch (e) {
       if (n !== serial.current) return
-      if (e instanceof ApiError && e.status === 401) set(null)
+      if (e instanceof ApiError && [401, 403].includes(e.status)) set(null)
       else setError(errorText(e))
     }
   }, [])
@@ -491,7 +491,7 @@ function App() {
     void refresh()
     return () => window.removeEventListener('hashchange', hash)
   }, [refresh])
-  const scope = o ? o.tenant + o.workspace.id + o.actor.id : ''
+  const scope = o ? JSON.stringify([o.tenant, o.workspace.id, o.actor.id, o.actor.role]) : ''
   useEffect(() => {
     if (!o) return
     const stream = new EventSource('/v1/events?after=' + o.cursor)
@@ -519,6 +519,15 @@ function App() {
       window.removeEventListener('focus', focus)
     }
   }, [scope, refresh])
+  const reviewsExpire = o?.reviews.reduce((at, g) => Math.min(at, Date.parse(g.expires)), Infinity)
+  useEffect(() => {
+    if (!reviewsExpire || !Number.isFinite(reviewsExpire)) return
+    const id = window.setTimeout(
+      () => void refresh(),
+      Math.max(500, reviewsExpire - Date.now() + 100),
+    )
+    return () => window.clearTimeout(id)
+  }, [reviewsExpire, refresh])
   async function logout() {
     await post('/auth/logout')
     serial.current++

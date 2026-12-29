@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -106,7 +107,7 @@ func (s *Server) Handler(ctx context.Context) (http.Handler, error) {
 		for role, v := range c.Routes {
 			routes[role] = v.Provider + "/" + v.Model
 		}
-		return map[string]any{"demo": s.Config.Demo, "tenant": t.Tenant, "workspace": t.Workspace, "actor": t.Actor, "members": t.Members(), "missions": t.Missions(), "sources": t.Sources(), "cursor": t.Head(), "routes": routes, "voice": s.Voice != nil && (s.Config.Demo || c.Voice) && t.Actor.Role != "service", "publishing": c.GitHub != nil, "incidents": t.Incidents()}, nil
+		return map[string]any{"demo": s.Config.Demo, "tenant": t.Tenant, "workspace": t.Workspace, "actor": t.Actor, "members": t.Members(), "missions": t.Missions(), "sources": t.Sources(), "cursor": t.Head(), "routes": routes, "voice": s.Voice != nil && (s.Config.Demo || c.Voice) && t.Actor.Role != "service", "publishing": c.GitHub != nil, "incidents": t.Incidents(), "boardHead": t.BoardHead(), "reviews": t.ActiveReviews()}, nil
 	}))
 	mux.HandleFunc("GET /v1/missions/{id}", s.query(false, func(t *core.Tx, r *http.Request) (any, error) { return t.Detail(r.PathValue("id")) }))
 	mux.HandleFunc("GET /v1/audit", s.query(false, func(t *core.Tx, r *http.Request) (any, error) {
@@ -117,7 +118,11 @@ func (s *Server) Handler(ctx context.Context) (http.Handler, error) {
 		return t.Events(r.URL.Query().Get("mission"), after, 500), nil
 	}))
 	mux.HandleFunc("GET /v1/workspaces/{space}/threads", s.query(true, func(t *core.Tx, r *http.Request) (any, error) {
-		return t.Board(r.URL.Query().Get("q"), r.Header.Get("X-Inspection-Purpose"))
+		purpose, err := url.PathUnescape(r.Header.Get("X-Inspection-Purpose"))
+		if err != nil {
+			return nil, core.ErrInvalid
+		}
+		return t.Board(r.URL.Query().Get("q"), purpose)
 	}))
 	mux.HandleFunc("POST /v1/workspaces/{space}/snapshots", command(s, true, func(t *core.Tx, _ string, in project.Snapshot) (core.Receipt, error) { return t.Import(in) }))
 	mux.HandleFunc("POST /v1/workspaces/{space}/missions", command(s, false, func(t *core.Tx, _ string, in core.NewMission) (core.Receipt, error) {
@@ -154,6 +159,7 @@ func (s *Server) Handler(ctx context.Context) (http.Handler, error) {
 	type note struct {
 		Reason string `json:"reason"`
 	}
+	mux.HandleFunc("POST /v1/reviews/{id}/revoke", command(s, true, func(t *core.Tx, id string, in note) (core.Receipt, error) { return t.RevokeReview(id, in.Reason) }))
 	mux.HandleFunc("POST /v1/posts/{id}/promote", command(s, true, func(t *core.Tx, id string, in note) (core.Receipt, error) { return t.Promote(id, in.Reason) }))
 	mux.HandleFunc("POST /v1/posts/{id}/hold", command(s, false, func(t *core.Tx, id string, in note) (core.Receipt, error) { return t.Hold(id, in.Reason) }))
 	mux.HandleFunc("POST /v1/incidents/{id}/resolve", command(s, true, func(t *core.Tx, id string, in note) (core.Receipt, error) { return t.Resolve(id, in.Reason) }))
@@ -226,6 +232,15 @@ func command[T any](s *Server, stepUp bool, fn func(*core.Tx, string, T) (core.R
 		}
 		var result core.Receipt
 		err := s.Store.Write(r.Context(), viewer.p, func(t *core.Tx) error {
+			if c, ok := any(in).(core.Control); ok && !viewer.fresh && c.Action != "pause" && c.Action != "stop" {
+				m, err := t.Mission(r.PathValue("id"))
+				if err != nil {
+					return err
+				}
+				if m.Mode == core.Connected {
+					return core.ErrDenied
+				}
+			}
 			var err error
 			result, err = t.Command(r.Header.Get("Idempotency-Key"), r.URL.Path, in, func() (core.Receipt, error) { return fn(t, r.PathValue("id"), in) })
 			return err

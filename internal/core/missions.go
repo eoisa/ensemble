@@ -47,7 +47,7 @@ func (t *Tx) Import(s project.Snapshot) (Receipt, error) {
 	return Receipt{ID: s.ID}, nil
 }
 func (t *Tx) Missions() []Mission {
-	return list[Mission](t, "SELECT data FROM isa.missions ORDER BY (data->>'updated')::timestamptz DESC LIMIT 200")
+	return list[Mission](t, "SELECT data-'withheldSeq' FROM isa.missions ORDER BY (data->>'updated')::timestamptz DESC LIMIT 200")
 }
 func (t *Tx) Mission(id string) (Mission, error) {
 	var m Mission
@@ -80,7 +80,7 @@ func (t *Tx) Detail(id string) (Detail, error) {
 		d.Artifacts = slices.DeleteFunc(d.Artifacts, func(a Artifact) bool { return a.Revision <= m.Withheld })
 		d.Messages = slices.DeleteFunc(d.Messages, func(a Message) bool { return a.Revision <= m.Withheld })
 		d.Tasks = slices.DeleteFunc(d.Tasks, func(a Task) bool { return a.Revision <= m.Withheld })
-		d.Events = slices.DeleteFunc(d.Events, func(a Event) bool { return a.Seq <= m.WithheldSeq })
+		d.Mission.WithheldSeq = 0
 		for i := range d.Decisions {
 			if d.Decisions[i].Revision <= m.Withheld {
 				d.Decisions[i].Rationale = "Withheld"
@@ -151,7 +151,7 @@ func (t *Tx) Create(in NewMission) (Receipt, error) {
 		return Receipt{}, ErrDenied
 	}
 	slots := min(t.Workspace.MaxWorkers, 16)
-	m := Mission{Binding: in.Binding, ID: ID("mission"), Owner: t.Actor.ID, Goal: in.Goal, Revision: 1, Generation: 1, Slots: slots, Mode: in.Mode, Snapshot: in.Snapshot, State: "running", Created: t.Now, Expires: t.Now.Add(24 * time.Hour), Budget: in.Budget, Forum: in.Forum, Publish: in.Publish}
+	m := Mission{Binding: in.Binding, ID: ID("mission"), Owner: t.Actor.ID, Goal: in.Goal, Revision: 1, Generation: 1, Slots: slots, Mode: in.Mode, Snapshot: in.Snapshot, State: "running", Created: t.Now, Expires: t.Now.Add(24 * time.Hour), BaseBudget: in.Budget, Budget: in.Budget, Forum: in.Forum, Publish: in.Publish}
 	if m.Forum {
 		topic, err := t.CreateThread(NewThread{Title: "Mission · " + m.ID})
 		if err != nil {
@@ -167,7 +167,13 @@ func (t *Tx) Create(in NewMission) (Receipt, error) {
 	}
 	return Receipt{ID: m.ID, State: m.State}, nil
 }
-func (t *Tx) canControl(m Mission) bool { return t.Actor.Admin() || t.Actor.ID == m.Owner }
+func (t *Tx) ownerAuthorized(m Mission) bool {
+	member, ok := t.member(m.Owner)
+	return ok && (m.Mode == Local || member.Admin())
+}
+func (t *Tx) canControl(m Mission) bool {
+	return t.Actor.Admin() || t.Actor.ID == m.Owner && t.ownerAuthorized(m)
+}
 func (t *Tx) invalidate(m *Mission, state, reason string) {
 	m.Generation++
 	m.State = state
@@ -212,6 +218,9 @@ func (t *Tx) CommandMission(id string, c Control) (Receipt, error) {
 	if m.Terminal() {
 		return Receipt{}, ErrConflict
 	}
+	if !stop && !t.ownerAuthorized(m) {
+		return Receipt{}, ErrDenied
+	}
 	if !stop && (m.Revision != c.Revision || m.Generation != c.Generation) {
 		return Receipt{}, ErrConflict
 	}
@@ -252,10 +261,27 @@ func (t *Tx) CommandMission(id string, c Control) (Receipt, error) {
 			return Receipt{}, ErrConflict
 		}
 		t.invalidate(&m, "superseded", "Owner revised the objective")
+		// Higher limits were authorized for the previous objective only. Keep
+		// actual charges and reservations on the same ledger. A legacy record
+		// without an original budget cannot inherit an approved increase.
+		if m.BaseBudget == 0 {
+			var approved bool
+			t.read("SELECT EXISTS(SELECT 1 FROM isa.decisions WHERE mission=$1 AND data->>'kind'='budget' AND data->>'state'='approved')", &approved, m.ID)
+			if !approved {
+				m.BaseBudget = m.Budget
+			}
+		}
+		m.Budget = max(m.BaseBudget, m.Spent+m.Held)
+		m.LimitReset = true
+		m.Slots = min(16, t.Workspace.MaxWorkers)
 		m.Revision++
 		m.Goal = c.Text
 		m.Result = ""
 		m.State = "running"
+		if m.Mode == Connected && t.unsettled(m.ID) {
+			m.State = "paused"
+			m.Result = "Reconcile the previous revision's outstanding calls before resuming."
+		}
 		m.Context = nil
 		if m.Forum {
 			topic, err := t.CreateThread(NewThread{Title: fmt.Sprintf("Mission · %s · Revision %d", m.ID, m.Revision)})
@@ -282,7 +308,7 @@ func (t *Tx) propose(m Mission, c Control) (Receipt, error) {
 		return Receipt{}, ErrInvalid
 	}
 	if c.Action == "scale" {
-		ceiling := t.Workspace.MaxWorkers
+		ceiling := min(t.Workspace.MaxWorkers, 35000)
 		for _, n := range []int{16, 100, 1000, 5000, 10000, 25000, 35000} {
 			if n > m.Slots {
 				ceiling = min(ceiling, n)
@@ -320,10 +346,10 @@ func (t *Tx) Respond(id string, response Response) (Receipt, error) {
 	d.Digest = ""
 	live := fingerprint([]any{d, m.Budget, m.Slots, m.Owner, m.Snapshot, m.Publish, t.Workspace.Budget, t.Workspace.MaxWorkers, t.Workspace.AllowLarge})
 	d.Digest = expected
-	if d.State != "pending" || m.Terminal() || !t.Now.Before(d.Expires) || d.Generation != m.Generation || d.Revision != m.Revision || live != expected || response.Digest != expected {
+	if d.State != "pending" || m.Terminal() || !t.Now.Before(m.Expires) || t.openIncident(m.ID) || !t.sourcesClear(m) || !t.Now.Before(d.Expires) || d.Generation != m.Generation || d.Revision != m.Revision || live != expected || response.Digest != expected {
 		return Receipt{}, ErrConflict
 	}
-	if _, ok := t.member(m.Owner); !ok {
+	if !t.ownerAuthorized(m) {
 		return Receipt{}, ErrDenied
 	}
 	d.State = "rejected"
@@ -331,6 +357,7 @@ func (t *Tx) Respond(id string, response Response) (Receipt, error) {
 	if response.Accept {
 		if d.Kind == "budget" {
 			m.Budget = d.Proposed
+			m.LimitReset = false
 		} else {
 			m.Slots = int(d.Proposed)
 		}

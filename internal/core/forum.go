@@ -2,10 +2,11 @@ package core
 
 import (
 	"fmt"
-	"github.com/eoisa/isa-harness/internal/project"
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/eoisa/isa-harness/internal/project"
 )
 
 type Thread struct {
@@ -91,6 +92,7 @@ func (t *Tx) CreateThread(in NewThread) (Receipt, error) {
 		}
 	}
 	t.save("threads", thread.ID, thread)
+	t.notifyThread(thread)
 	t.record(Event{Kind: "thread.opened", Detail: thread.ID, Private: thread.Private})
 	return Receipt{ID: thread.ID}, nil
 }
@@ -111,9 +113,10 @@ func (t *Tx) access(thread Thread, purpose string) bool {
 				return false
 			}
 			var r Review
-			if !t.read("SELECT data FROM isa.reviews WHERE data->>'thread'=$1 AND data->>'reviewer'=$2 AND (data->>'expires')::timestamptz>$3 LIMIT 1", &r, thread.ID, t.Actor.ID, t.Now) {
+			if !t.read("SELECT data FROM isa.reviews WHERE data->>'thread'=$1 AND data->>'reviewer'=$2 AND (data->>'expires')::timestamptz>$3 ORDER BY data->>'expires' DESC LIMIT 1", &r, thread.ID, t.Actor.ID, t.Now) {
 				return false
 			}
+			purpose = "Case " + r.Case + " · " + purpose
 		}
 	}
 	if member && purpose == "" {
@@ -131,7 +134,9 @@ func (t *Tx) Board(search, purpose string) ([]Discussion, error) {
 	var result = []Discussion{}
 	query := strings.ToLower(search)
 	threads := list[Thread](t, `SELECT data FROM isa.threads WHERE data->>'private'='false'
- OR data->'members' ? $1 OR $2 ORDER BY (data->>'created')::timestamptz DESC LIMIT 200`, t.Actor.ID, t.Actor.Security() && purpose != "")
+ OR data->'members' ? $1 OR $2 OR ($3 AND EXISTS
+  (SELECT 1 FROM isa.reviews r WHERE r.data->>'thread'=isa.threads.id AND r.data->>'reviewer'=$1 AND (r.data->>'expires')::timestamptz>$4))
+ ORDER BY (data->>'created')::timestamptz DESC LIMIT 200`, t.Actor.ID, t.Actor.Admin() && purpose != "", t.Actor.Security() && purpose != "", t.Now)
 	for _, thread := range threads {
 		if !t.access(thread, purpose) {
 			continue
@@ -169,6 +174,7 @@ func (t *Tx) Restrict(thread, id string, revision int) (Receipt, error) {
 	if !slices.Contains(th.Members, id) {
 		return Receipt{}, ErrMissing
 	}
+	t.notifyThread(th) // Include the departing viewer, with no thread content.
 	th.Members = slices.DeleteFunc(th.Members, func(member string) bool { return member == id })
 	th.Revision++
 	t.save("threads", th.ID, th)
@@ -190,6 +196,11 @@ func (t *Tx) GrantReview(thread, reviewer, caseID string) (Receipt, error) {
 	if !t.get("threads", thread, &th) || !th.Private {
 		return Receipt{}, ErrMissing
 	}
+	// A renewal replaces the earlier grant. Revoking the visible grant
+	// must not leave a second hidden path to the same thread.
+	t.exec(`UPDATE isa.reviews SET data=jsonb_set(data,'{expires}',to_jsonb($3::timestamptz))
+     WHERE data->>'thread'=$1 AND data->>'reviewer'=$2 AND (data->>'expires')::timestamptz>$3`, thread, reviewer, t.Now)
+	t.notifyViewer(reviewer)
 	r := Review{ID: ID("review"), Thread: thread, Case: caseID, Reviewer: reviewer, Approver: t.Actor.ID, Expires: t.Now.Add(time.Hour)}
 	t.save("reviews", r.ID, r)
 	t.record(Event{Kind: "private.review_granted", Private: true, Subject: reviewer, Detail: caseID + " · " + thread})
@@ -234,6 +245,7 @@ func (t *Tx) post(th Thread, in NewPost, author, mission, attempt string) (Recei
 		p.Derived = slices.Clone(m.Context)
 	}
 	t.save("posts", p.ID, p)
+	t.notifyThread(th)
 	t.record(Event{Mission: mission, Actor: author, Private: th.Private, Kind: "forum." + p.Intent, Detail: p.ID, Subject: th.ID})
 	return Receipt{ID: p.ID}, nil
 }
@@ -279,7 +291,7 @@ func (t *Tx) Hold(id, reason string) (Receipt, error) {
 		}
 		i.Missions = append(i.Missions, m.ID)
 		m.Withheld = m.Revision
-		m.WithheldSeq = t.Head()
+		t.read("SELECT cursor FROM isa.workspaces", &m.WithheldSeq)
 		m.Result = "Source withheld. Evidence requires a clean revision."
 		t.putMission(&m)
 		if !m.Terminal() {
@@ -287,6 +299,7 @@ func (t *Tx) Hold(id, reason string) (Receipt, error) {
 		}
 	}
 	t.save("incidents", i.ID, i)
+	t.notifyThread(th)
 	t.record(Event{Kind: "incident.opened", Subject: i.ID, Detail: fmt.Sprintf("Held %s, %d affected missions", p.ID, len(i.Missions)), Private: true})
 	return Receipt{ID: i.ID, State: i.State}, nil
 }
@@ -312,6 +325,7 @@ func (t *Tx) Resolve(id, resolution string) (Receipt, error) {
 	i.Resolution = resolution
 	i.State = "closed"
 	t.save("incidents", id, i)
+	t.notifyThread(th)
 	t.record(Event{Kind: "incident.closed", Private: true, Subject: id, Detail: "Source remains held. A clean revision is required."})
 	return Receipt{ID: id, State: i.State}, nil
 }
@@ -379,6 +393,7 @@ func (t *Tx) Promote(id, reason string) (Receipt, error) {
 		return Receipt{}, ErrDenied
 	}
 	p.AllowAgents = true
+	t.notifyThread(th)
 	t.save("posts", p.ID, p)
 	t.record(Event{Kind: "forum.released", Detail: reason, Subject: p.ID, Mission: p.Mission})
 	return Receipt{ID: p.ID, State: "released"}, nil

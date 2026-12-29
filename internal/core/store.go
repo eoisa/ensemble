@@ -253,19 +253,25 @@ func (t *Tx) record(e Event) {
 	t.dirty = true
 }
 func (t *Tx) Events(mission string, after int64, limit int) []Event {
+	// Apply the original private sequence cutoff before projecting an
+	// audience-specific sequence. A private event must never shift the check.
+	const visible = `WITH visible AS (
+    SELECT e.seq,CASE WHEN e.seq<=coalesce((m.data->>'withheldSeq')::bigint,0)
+       THEN (e.data-'subject') || '{"detail":"Withheld"}'::jsonb ELSE e.data END AS data
+    FROM isa.events e LEFT JOIN isa.missions m ON m.id=e.mission
+    WHERE ($2='' OR e.mission=$2)`
 	if t.Actor.Admin() {
-		return list[Event](t, `SELECT data FROM isa.events WHERE seq>$1 AND ($2='' OR mission=$2) ORDER BY seq LIMIT $3`, after, mission, limit)
+		return list[Event](t, visible+` AND e.seq>$1) SELECT data FROM visible ORDER BY seq LIMIT $3`, after, mission, limit)
 	}
 	// Renumber the projection so even a sequence gap cannot reveal a hidden discussion.
-	return list[Event](t, `WITH visible AS (
-    SELECT data,row_number() OVER (ORDER BY seq) AS ordinal FROM isa.events
-    WHERE ($2='' OR mission=$2) AND (NOT (data ? 'private') OR ($3 AND data->>'actor'=$4))
-   ) SELECT jsonb_set(data,'{seq}',to_jsonb(ordinal)) FROM visible WHERE ordinal>$1 ORDER BY ordinal LIMIT $5`,
+	return list[Event](t, visible+` AND (NOT (e.data ? 'private') OR ($3 AND e.data->>'actor'=$4))
+   ), numbered AS (SELECT data,row_number() OVER (ORDER BY seq) AS ordinal FROM visible)
+   SELECT jsonb_set(data,'{seq}',to_jsonb(ordinal)) FROM numbered WHERE ordinal>$1 ORDER BY ordinal LIMIT $5`,
 		after, mission, t.Actor.Security(), t.Actor.ID, limit)
 }
 func (t *Tx) Head() int64 {
 	var n int64
-	t.read("SELECT CASE WHEN $1 THEN cursor ELSE public_cursor END FROM isa.workspaces", &n, t.Actor.Admin())
+	t.read("SELECT CASE WHEN $1 THEN cursor ELSE public_cursor+coalesce((SELECT forum_cursor FROM isa.members WHERE id=$2),0) END FROM isa.workspaces", &n, t.Actor.Admin(), t.Actor.ID)
 	return n
 }
 func (t *Tx) Members() []Member {

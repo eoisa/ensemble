@@ -99,17 +99,23 @@ export function Forum({ o, refresh }: Props) {
   const prefix = '/v1/workspaces/' + o.workspace.id + '/threads'
   const data = board.find((d) => d.thread.id === selected) ?? board[0]
   const th = data?.thread
+  const reviewIds = o.reviews.map((g) => g.id).join(',')
   useEffect(() => {
     let live = true
+    let latest = 0
     function pull() {
+      const attempt = ++latest
       api<Discussion[]>(prefix + '?q=' + encodeURIComponent(query), {
         headers: purpose ? { 'X-Inspection-Purpose': encodeURIComponent(purpose) } : {},
       })
         .then((rows) => {
-          if (live) load(rows)
+          if (live && attempt === latest) load(rows)
         })
         .catch((e) => {
-          if (live) setError(errorText(e))
+          if (live && attempt === latest) {
+            load([])
+            setError(errorText(e))
+          }
         })
     }
     const timer = setTimeout(pull, query ? 220 : 0)
@@ -124,7 +130,7 @@ export function Forum({ o, refresh }: Props) {
       clearInterval(poll)
       document.removeEventListener('visibilitychange', refreshWhenVisible)
     }
-  }, [query, stamp, purpose, prefix])
+  }, [query, stamp, purpose, prefix, o.boardHead, reviewIds])
   useEffect(() => {
     set('')
     opt(false)
@@ -496,6 +502,7 @@ export function Forum({ o, refresh }: Props) {
 }
 export function Oversight({ o, refresh }: Props) {
   const [events, load] = useState<Entry[]>([])
+  const [revoke, endAccess] = useState('')
   const [note, set] = useState('')
   const [modal, open] = useState('')
   const [error, setError] = useState('')
@@ -538,6 +545,60 @@ export function Oversight({ o, refresh }: Props) {
       ))}
       {!o.incidents.length && (
         <Notice>No open incidents. New alerts arrive independently of the lead.</Notice>
+      )}
+      {o.reviews.length > 0 && (
+        <section className="card">
+          <h3>Temporary review access</h3>
+          {o.reviews.map((g) => (
+            <div key={g.id} className="memberLine">
+              <div>
+                <b>{g.case}</b>
+                <br />
+                <small>
+                  {o.members.find((m) => m.id === g.reviewer)?.name ?? g.reviewer} · expires{' '}
+                  {date(g.expires)}
+                </small>
+              </div>
+              {o.actor.role === 'admin' && (
+                <button
+                  onClick={() => {
+                    set('')
+                    endAccess(g.id)
+                  }}
+                >
+                  Revoke access
+                </button>
+              )}
+            </div>
+          ))}
+        </section>
+      )}
+      {revoke && (
+        <Dialog close={() => endAccess('')} title="Revoke temporary access">
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault()
+              try {
+                await post('/v1/reviews/' + revoke + '/revoke', { reason: note })
+                refresh()
+                set('')
+              } catch (e) {
+                setError(errorText(e))
+              }
+              endAccess('')
+            }}
+          >
+            <p>
+              Access through this review ends immediately. Existing thread members retain their own
+              access.
+            </p>
+            <label>
+              Reason
+              <input value={note} onChange={(e) => set(e.target.value)} maxLength={240} required />
+            </label>
+            <button className="primary big">End access</button>
+          </form>
+        </Dialog>
       )}
       <section className="card">
         <h3>Audit trail</h3>

@@ -1,8 +1,9 @@
 package core
 
 import (
-	"github.com/eoisa/isa-harness/internal/project"
 	"time"
+
+	"github.com/eoisa/isa-harness/internal/project"
 )
 
 const (
@@ -27,6 +28,8 @@ type Mission struct {
 	Revision    int       `json:"revision"`
 	Generation  int       `json:"generation"`
 	Slots       int       `json:"slots"`
+	LimitReset  bool      `json:"limitReset,omitempty"`
+	BaseBudget  int64     `json:"baseBudget"`
 	Budget      int64     `json:"budget"`
 	Held        int64     `json:"held"`
 	Spent       int64     `json:"spent"`

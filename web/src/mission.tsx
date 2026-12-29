@@ -512,7 +512,7 @@ export function MissionPage({ id, o, refresh }: { id: string; o: Overview; refre
                 onChange={(e) => set(e.target.value)}
               />
               <div className="row spread">
-                <small>Creates a new revision</small>
+                <small>New revision · restores starting limits</small>
                 <span className="row">
                   <Dictation enabled={!!o.voice} accept={set} />
                   <button

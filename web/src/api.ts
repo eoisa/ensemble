@@ -122,7 +122,17 @@ export type Incident = {
   created: string
   resolution?: string
 }
+export type Review = {
+  id: string
+  thread: string
+  case: string
+  reviewer: string
+  approver: string
+  expires: string
+}
 export type Overview = {
+  boardHead: number
+  reviews: Review[]
   actor: Member
   workspace: Workspace
   tenant: string

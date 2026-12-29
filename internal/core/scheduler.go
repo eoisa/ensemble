@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/eoisa/isa-harness/internal/project"
@@ -27,7 +28,7 @@ func (t *Tx) live(m Mission, task Task) bool {
 	if task.State != "running" || !t.Now.Before(task.Until) || task.Revision != m.Revision || !t.Now.Before(m.Expires) || m.State != "running" || !t.sourcesClear(m) {
 		return false
 	}
-	if _, ok := t.member(m.Owner); !ok {
+	if !t.ownerAuthorized(m) {
 		return false
 	}
 	return t.ancestors(m, task)
@@ -54,6 +55,10 @@ func (t *Tx) markUnknown(attempt string) {
 		return
 	}
 	e.State = "unknown"
+	if e.Reserved == 0 && strings.HasPrefix(e.Provider, "local/") {
+		e.State = "settled"
+		e.Reference = "unpaid local attempt invalidated"
+	}
 	t.save("expenses", e.ID, e, e.Mission)
 }
 func (t *Tx) unsettled(id string) bool {
@@ -77,6 +82,10 @@ func (t *Tx) settle(m *Mission, attempt, ref string, charge int64) error {
 	t.Workspace.Spent += charge
 	m.Held -= e.Reserved
 	m.Spent += charge
+	// A released hold from an older objective is not new spending authority.
+	if m.LimitReset {
+		m.Budget = max(m.BaseBudget, m.Spent+m.Held)
+	}
 	t.save("expenses", attempt, e, m.ID)
 	return nil
 }
@@ -153,7 +162,7 @@ func (s *Store) Claim(ctx context.Context, scope Scope, pricing Pricing) (Job, e
 	err := s.system(ctx, scope, func(t *Tx) error {
 		for _, m := range list[Mission](t, `SELECT data FROM isa.missions WHERE data->>'state'='running'
     ORDER BY (data->>'updated')::timestamptz,id`) {
-			if _, ok := t.member(m.Owner); !ok || !t.Now.Before(m.Expires) || !t.sourcesClear(m) {
+			if !t.ownerAuthorized(m) || !t.Now.Before(m.Expires) || !t.sourcesClear(m) {
 				t.invalidate(&m, "paused", "Authority, time or source eligibility changed")
 				continue
 			}
