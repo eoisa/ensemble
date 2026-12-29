@@ -96,6 +96,11 @@ func TestGatewayBoundaries(t *testing.T) {
 	}
 }
 func TestMixedProviderWorkflow(t *testing.T) {
+	for _, stream := range []bool{false, true} {
+		t.Run(fmt.Sprintf("stream=%v", stream), func(t *testing.T) { exerciseMixed(t, stream) })
+	}
+}
+func exerciseMixed(t *testing.T, stream bool) {
 	if testing.Short() || os.Getenv("ISA_DATABASE_URL") == "" {
 		t.Skip("use make test")
 	}
@@ -106,6 +111,12 @@ func TestMixedProviderWorkflow(t *testing.T) {
 	defer s.Pool.Close()
 	cfg := configs(t)
 	w := cfg.Workspaces[0]
+	if stream {
+		for role, r := range w.Routes {
+			r.Stream = true
+			w.Routes[role] = r
+		}
+	}
 	p := core.Principal{Scope: w.Scope, User: "owner"}
 	if err = s.Provision(t.Context(), p.Scope, core.Workspace{ID: "home", Name: "Acme", Budget: 5_000_000, MaxWorkers: 32}, []core.Member{{ID: p.User, Name: "Owner", Role: "admin"}}); err != nil {
 		t.Fatal(err)
@@ -162,6 +173,12 @@ func TestMixedProviderWorkflow(t *testing.T) {
 			reply["status"] = "completed"
 			reply["output"] = []map[string]any{{"type": "message", "content": []block{{Type: "output_text", Text: string(action)}}}}
 		}
+		if stream {
+			if body["stream"] != true {
+				t.Fatal("missing stream option")
+			}
+			return scriptedStream(req.URL.Host == "api.anthropic.com", reply, string(action)), nil
+		}
 		b, _ := json.Marshal(reply)
 		return response(string(b), 200), nil
 	})
@@ -182,6 +199,17 @@ func TestMixedProviderWorkflow(t *testing.T) {
 		}
 		if n != 6 || d.Mission.State != "delivered" || d.Mission.Spent != 18_000 || d.Mission.Held != 0 || len(d.Tasks) != 4 || len(d.Effects) != 0 {
 			t.Fatalf("unexpected mission: %+v tasks %d requests %d", d.Mission, len(d.Tasks), n)
+		}
+		metrics, err := tx.Activity(d.Mission)
+		if err != nil {
+			return err
+		}
+		if stream {
+			if metrics.Recorded != 6 || metrics.Summary.Peak != 1 || metrics.Summary.Population != 1 || metrics.Summary.Excluded != 4 {
+				t.Fatal(metrics)
+			}
+		} else if metrics.Recorded != 0 || metrics.Summary.Peak != 0 {
+			t.Fatal("opaque provider call credited")
 		}
 		return nil
 	})

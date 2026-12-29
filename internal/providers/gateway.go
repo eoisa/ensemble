@@ -115,7 +115,15 @@ type block struct {
 	Type string `json:"type"`
 	Text string `json:"text"`
 }
+type usage struct {
+	Input   *int `json:"input_tokens"`
+	Output  *int `json:"output_tokens"`
+	Cached  int  `json:"cache_read_input_tokens"`
+	Created int  `json:"cache_creation_input_tokens"`
+}
 type reply struct {
+	Model   string  `json:"model"`
+	Role    string  `json:"role"`
 	ID      string  `json:"id"`
 	Status  string  `json:"status"`
 	Stop    string  `json:"stop_reason"`
@@ -124,12 +132,7 @@ type reply struct {
 		Type    string  `json:"type"`
 		Content []block `json:"content"`
 	} `json:"output"`
-	Usage *struct {
-		Input   *int `json:"input_tokens"`
-		Output  *int `json:"output_tokens"`
-		Cached  int  `json:"cache_read_input_tokens"`
-		Created int  `json:"cache_creation_input_tokens"`
-	} `json:"usage"`
+	Usage *usage `json:"usage"`
 }
 
 func (g *Gateway) Perform(ctx context.Context, j core.Job) core.Outcome {
@@ -164,6 +167,9 @@ func (g *Gateway) Perform(ctx context.Context, j core.Job) core.Outcome {
 		return core.Outcome{Failure: "Invalid provider route"}
 	}
 	req.Header.Set("Content-Type", "application/json")
+	if r.Stream {
+		req.Header.Set("Accept", "text/event-stream")
+	}
 	if r.Provider == "openai" {
 		req.Header.Set("Authorization", "Bearer "+os.Getenv(r.Secret))
 	} else {
@@ -185,6 +191,12 @@ func (g *Gateway) Perform(ctx context.Context, j core.Job) core.Outcome {
 	if res.StatusCode != 200 {
 		return core.Outcome{Uncertain: true}
 	}
+	if r.Stream {
+		if !isStream(res.Header) {
+			return core.Outcome{Uncertain: true}
+		}
+		return streamed(r, res.Body)
+	}
 	raw, err := io.ReadAll(io.LimitReader(res.Body, (4<<20)+1))
 	if err != nil || len(raw) > 4<<20 {
 		return core.Outcome{Uncertain: true}
@@ -193,7 +205,13 @@ func (g *Gateway) Perform(ctx context.Context, j core.Job) core.Outcome {
 }
 func interpret(r config.Route, body []byte) core.Outcome {
 	var v reply
-	if strictjson.Object(body) != nil || json.Unmarshal(body, &v) != nil || v.Usage == nil || v.Usage.Input == nil || v.Usage.Output == nil || !core.ValidID(v.ID) {
+	if strictjson.Object(body) != nil || json.Unmarshal(body, &v) != nil {
+		return core.Outcome{Uncertain: true}
+	}
+	return interpretReply(r, v)
+}
+func interpretReply(r config.Route, v reply) core.Outcome {
+	if v.Usage == nil || v.Usage.Input == nil || v.Usage.Output == nil || !core.ValidID(v.ID) {
 		return core.Outcome{Uncertain: true}
 	}
 	u := v.Usage

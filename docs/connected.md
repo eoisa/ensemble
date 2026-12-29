@@ -78,6 +78,16 @@ Amounts are integer millionths of a US dollar. The illustrative rate card is **n
 
 The same account must use consistent rate limits across roles. Admission uses an atomic rolling minute of request counts and conservative token reservations. A route change invalidates the mission’s binding. The harness does not control other applications using a vendor account, vendor-side accounting changes, infrastructure charges or taxes. Host-side spending policies remain necessary.
 
+## Streaming output
+
+For an approved route, set `"stream": true` inside that role's route object to enable arrival measurements. It is off by default. Each route can use a different setting. It participates in the workspace binding, so changing it follows the [deployment update procedure](#change-an-existing-deployment).
+
+The adapter reads bounded [server-sent events](https://html.spec.whatwg.org/multipage/server-sent-events.html#parsing-an-event-stream). It does not publish partial text to the forum or permit partial actions. The OpenAI adapter follows [Responses streaming events](https://developers.openai.com/api/reference/resources/responses/streaming-events), checks the response identity and event order, and compares text deltas to the completed message. A completed text part alone cannot release a hold. The Anthropic adapter follows [Messages streaming](https://platform.claude.com/docs/en/build-with-claude/streaming), orders content blocks and uses the final cumulative output count. The adapter excludes pings, reasoning and signatures from text timing. Both require a complete receipt within the configured maximum charge and token limits.
+
+Interrupted or ambiguous streams retain their holds for reconciliation. Incomplete answers with valid final usage are charged and produce no action. Unknown frame types or unsupported content can stop a run. Rehearse a route before admitting customer work. The harness stores [timing evidence](capacity.md#recount-one-real-local-mission) for authorized, completed actions. These observations cannot establish internal provider execution time.
+
+`TestMixedProviderWorkflow` exercises both modes against scripted HTTP responses and real PostgreSQL, including nested delegation, a protected check and the final ledger. `TestHostedStreams` and the receipt tests exercise malformed, incomplete or inconsistent events. This is a protocol rehearsal. No customer provider account is used.
+
 ## Roles and bounded inputs
 
 For a read-only request choose **Research report**. The runtime removes the builder role across the delegation tree. **Verified change** requires both a configured builder and a checker for the selected snapshot. A lead can delegate only to the configured eligible roles. Changing the source, execution mode or requested result clears the publication checkbox. For publication, the administrator sees the repository, base branch and issue number. The runtime checks the permitted file list before storing a candidate and the GitHub broker checks it again.

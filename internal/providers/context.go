@@ -93,6 +93,9 @@ func (f *frame) encode() ([]byte, error) {
 	if r.Provider == "anthropic" {
 		body = map[string]any{"model": r.Model, "max_tokens": r.MaxOutput, "system": f.system, "messages": []map[string]string{{"role": "user", "content": string(raw)}}}
 	}
+	if r.Stream {
+		body["stream"] = true
+	}
 	return json.Marshal(body)
 }
 func width(v any) int {

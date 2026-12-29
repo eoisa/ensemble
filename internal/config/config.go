@@ -25,6 +25,7 @@ type Account struct {
 	KeyDigest string `json:"keyDigest,omitempty"`
 }
 type Route struct {
+	Stream      bool   `json:"stream,omitempty"`
 	Provider    string `json:"provider"`
 	Model       string `json:"model"`
 	Secret      string `json:"secretEnv"`
