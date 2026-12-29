@@ -125,7 +125,40 @@ export type Artifact = {
   passed?: boolean
   revision: number
 }
+export type Forecast = {
+  mission: string
+  revision: number
+  generation: number
+  at: string
+  state: string
+  slots: number
+  free: number
+  leased: number
+  ready: number
+  considered: number
+  fits: number
+  budget: number
+  remaining: number
+  workspaceRemaining: number
+  available: number
+  reserve: number
+  maxTurn: number
+  budgetLimited: number
+  rateLimited: number
+  unpriced: number
+  routes?: {
+    provider: string
+    role: string
+    pool: number
+    price: number
+    tokens: number
+    requestsLeft: number
+    tokensLeft: number
+    concurrentLeft: number
+  }[]
+}
 export type Decision = {
+  forecast?: Forecast
   id: string
   mission: string
   digest: string
@@ -253,7 +286,7 @@ export const money = (v: number) =>
     style: 'currency',
     currency: 'USD',
     minimumFractionDigits: 2,
-    maximumFractionDigits: v < 10000 && v > 0 ? 6 : 2,
+    maximumFractionDigits: 6,
   }).format(v / 1e6)
 export const time = (v: string) =>
   new Date(v).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })

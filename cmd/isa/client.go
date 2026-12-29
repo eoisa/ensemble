@@ -38,6 +38,7 @@ const help = `isa · mission control
   isa watch MISSION                         Follow status through delivery
   isa tasks|expenses|messages|artifacts MISSION [AFTER]
                                            Read the next page of mission records
+  isa forecast MISSION                      Inspect slot, account and spending headroom
   isa activity MISSION                      Measure observed output intervals
   isa intervals MISSION > work.ndjson        Export a terminal mission for recount
   isa inputs ATTEMPT                        Inspect sources for a single attempt
@@ -135,7 +136,7 @@ func client(ctx context.Context, file string, args []string) error {
 	}
 	goal := strings.Join(args[1:], " ")
 	switch args[0] {
-	case "status", "watch", "activity", "intervals", "patch", "ask", "pause", "resume", "stop", "steer":
+	case "status", "watch", "forecast", "activity", "intervals", "patch", "ask", "pause", "resume", "stop", "steer":
 		if args[0] == "status" && id == "" {
 			break
 		}
@@ -144,11 +145,11 @@ func client(ctx context.Context, file string, args []string) error {
 		}
 		path = "/v1/missions/" + id
 		switch args[0] {
-		case "activity":
+		case "forecast", "activity":
 			if len(args) != 2 {
 				return errors.New("provide a single mission ID")
 			}
-			path += "/activity"
+			path += "/" + args[0]
 		case "intervals":
 			if len(args) != 2 {
 				return errors.New("provide a single mission ID")

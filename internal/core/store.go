@@ -182,6 +182,7 @@ type Tx struct {
 	failure   error
 	dirty     bool
 	binding   string
+	prices    map[string]Quote
 }
 
 func (t *Tx) fail(err error) {
@@ -325,6 +326,7 @@ func (s *Store) run(ctx context.Context, p Principal, write, setup bool, fn func
 			q += " WHERE config_version=$1 AND config_digest=$2 AND incarnation=$3 AND NOT recovery_pending"
 			args = []any{pin.Version, pin.Digest, pin.Incarnation}
 			t.binding = pin.Binding
+			t.prices = pin.Prices
 		}
 		if write {
 			q += " FOR UPDATE"

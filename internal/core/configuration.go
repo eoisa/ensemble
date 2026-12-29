@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 )
 
 var ErrConfiguration = errors.New("workspace configuration differs from the deployment in PostgreSQL")
@@ -16,17 +17,19 @@ type Deployment struct {
 	Members      []Member
 	Principals   map[string]string
 	ProviderKeys map[string]string
+	Prices       map[string]Quote
 	Digest       string
 	Binding      string
 	Demo         bool
 }
 
 type configPin struct {
-	Incarnation string `json:"incarnation"`
-	Pending     bool   `json:"pending"`
-	Version     int64  `json:"version"`
-	Digest      string `json:"digest"`
-	Binding     string `json:"-"`
+	Incarnation string           `json:"incarnation"`
+	Pending     bool             `json:"pending"`
+	Version     int64            `json:"version"`
+	Digest      string           `json:"digest"`
+	Binding     string           `json:"-"`
+	Prices      map[string]Quote `json:"-"`
 }
 
 func (t *Tx) pin() configPin {
@@ -53,6 +56,7 @@ func (s *Store) Bind(ctx context.Context, deployments []Deployment) (*Store, err
 				return ErrConfiguration
 			}
 			pin.Binding = d.Binding
+			pin.Prices = maps.Clone(d.Prices)
 			bound.pins[d.Scope] = pin
 			return nil
 		})

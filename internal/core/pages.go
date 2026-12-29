@@ -166,9 +166,14 @@ func (t *Tx) Detail(id string) (Detail, error) {
 	for i := range d.Effects {
 		d.Effects[i].DispatchDigest = ""
 	}
+	inspectForecast := t.Actor.Security() || t.canControl(m)
 	for i := range d.Decisions {
+		if !inspectForecast {
+			d.Decisions[i].Forecast = nil
+		}
 		if d.Decisions[i].Revision <= m.Withheld {
 			d.Decisions[i].Rationale = "Withheld"
+			d.Decisions[i].Forecast = nil
 		}
 	}
 	return d, t.failure

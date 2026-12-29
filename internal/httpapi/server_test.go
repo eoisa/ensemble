@@ -250,3 +250,26 @@ func TestDeviceAvailableOnlyToAuthorizedDemoAdmin(t *testing.T) {
 	expect(t, request(a.first, a.admin, "POST", "/auth/logout", "{}"), 200)
 	expect(t, request(h, a.admin, "POST", path, input), 401)
 }
+
+func TestForecastVisibility(t *testing.T) {
+	a := setup(t)
+	id := expect(t, request(a.first, a.admin, "POST", "/v1/workspaces/product/missions", `{"goal":"Inspect onboarding"}`), 200).ID
+	path := "/v1/missions/" + id
+	expect(t, request(a.second, a.admin, "POST", path+"/commands", `{"action":"scale","revision":1,"generation":1,"proposed":100,"text":"Compare improvements"}`), 200)
+	for _, c := range []*http.Cookie{a.admin, a.reviewer, a.user} {
+		code := 200
+		if c == a.user {
+			code = 403
+		}
+		w := request(a.first, c, "GET", path+"/forecast", "")
+		expect(t, w, code)
+		if code == 200 && (!strings.Contains(w.Body.String(), `"fits":1`) || !strings.Contains(w.Body.String(), `"slots":16`)) {
+			t.Fatal(w.Body.String())
+		}
+		w = request(a.second, c, "GET", path, "")
+		expect(t, w, 200)
+		if strings.Contains(w.Body.String(), `"forecast":`) != (code == 200) {
+			t.Fatal("decision forecast visibility", code)
+		}
+	}
+}

@@ -20,7 +20,9 @@ func (c *Config) Installation() []core.Deployment {
 		d := core.Deployment{Scope: w.Scope, Policy: w.Policy, Digest: core.Digest(record), Binding: w.Binding(), Demo: c.Demo, Principals: map[string]string{}}
 		if len(w.Routes) > 0 {
 			d.ProviderKeys = map[string]string{}
-			for _, r := range w.Routes {
+			d.Prices = map[string]core.Quote{}
+			for role, r := range w.Routes {
+				d.Prices[role] = r.Quote()
 				d.ProviderKeys[core.Digest([]byte("isa-provider-key-v1\x00"+r.KeyDigest))] = r.QuotaID()
 			}
 		}

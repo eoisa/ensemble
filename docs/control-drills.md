@@ -25,6 +25,16 @@ The first run timed out at 15 seconds while invalidating reservations. The previ
 
 A read in this test requests a mission and the current change cursor. Warm caches and the host affect the results. Repeated runs vary. Do not infer a production latency objective or sustained dispatch capacity from them.
 
+## Preview an increase
+
+Use **Mission information → View ledger → Check capacity**, `isa forecast MISSION_ID` or `GET /v1/missions/{id}/forecast` for a fresh read. The owner, administrators and security reviewers can inspect the estimate. The workspace configuration supplies prices and limits. Workers retain the model credentials. Each billing pool gets an ordinal within the response. Multiple roles in the same pool consume one shared allowance.
+
+The estimate reads balances after outstanding holds, including unknown charges. It checks the next due assignments in dispatch order, up to the number of free slots. Retry delays, dependencies and work beyond that window are excluded. The calculation applies the maximum configured price for each turn and consumes token, request and concurrent allowances in memory. All monetary values in the API are integer microdollars. A zero price for a local turn excludes the cost of the computer.
+
+The forecast is hypothetical for paused, blocked or frozen work. It does not check worker availability or prove the provider will serve the traffic. A hold, rejected delegation or change in permissions can still prevent dispatch. The live scheduler rechecks the full authorization and price before reserving each group. A shortfall therefore calls for inspecting the limiting account or budget before adding slots.
+
+A limit request captures the proposal's forecast in the decision digest. Changed terms invalidate acceptance. Approving one request supersedes other pending offers for that mission. It does not resume a paused mission. `TestForecastMatchesSharedPool` compares this read with actual admission across six cases and rechecks liability after uncertain calls. `TestDecisionBindsForecast` alters a stored snapshot and verifies rejection. `TestForecastVisibility` checks the live and embedded views using two API instances.
+
 ## Admission under load
 
 Run `make scale` with the normal developer toolchain. The drill reopens 128 assignments in a synthetic tree, then eight callers compete to fill them one at a time through the ordinary scheduler. It repeats with a separate 1,024 assignments in groups of up to 32. Both phases verify that all assignments are unique, exactly 35,000 leases and 35,000 matching holds are live after admission, the other tenant is invisible and a stop leaves no live lease. No model or tool runs.

@@ -155,6 +155,8 @@ func (s *Server) Handler(ctx context.Context) (http.Handler, error) {
 			return nil, core.ErrInvalid
 		}
 		switch r.PathValue("collection") {
+		case "forecast":
+			return t.Forecast(m)
 		case "activity":
 			return t.Activity(m)
 		case "intervals":

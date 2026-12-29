@@ -27,6 +27,7 @@ import type { Artifact, Detail, Exposure, Mission, Overview, Task } from './api'
 import { Dialog, Events, Mark, Notice, SafeLink } from './shared'
 import { Dictation, Speak } from './voice'
 
+import { CapacityCheck, CapacityPreview } from './forecast'
 import { Observations } from './observations'
 import { useRecords } from './pages'
 
@@ -437,13 +438,18 @@ function Evidence({ d }: { d: Detail }) {
     </div>
   )
 }
-function Limits({ m, run, o }: { m: Mission; run: (v: object) => void; o: Overview }) {
-  const [type, toggle] = useState('scale')
-  const next = Math.min(
+function nextBand(m: Mission, o: Overview) {
+  return Math.min(
     o.workspace.maxWorkers,
-    [16, 100, 1000, 5000, 10000, 25000, 35000].find((n) => n > m.slots) ?? o.workspace.maxWorkers,
+    o.workspace.allowLarge ? 35000 : 1000,
+    [16, 100, 1000, 5000, 10000, 25000, 35000].find((n) => n > m.slots) ?? m.slots,
   )
-  const [value, setValue] = useState(next)
+}
+function Limits({ m, run, o }: { m: Mission; run: (v: object) => void; o: Overview }) {
+  const next = nextBand(m, o)
+  const amount = Math.min(o.workspace.budget, m.budget * 2) / 1e6
+  const [type, toggle] = useState(next > m.slots ? 'scale' : 'budget')
+  const [value, setValue] = useState(next > m.slots ? next : amount)
   const [why, explain] = useState('')
   const [optIn, opt] = useState(false)
   return (
@@ -467,21 +473,19 @@ function Limits({ m, run, o }: { m: Mission; run: (v: object) => void; o: Overvi
           value={type}
           onChange={(e) => {
             toggle(e.target.value)
-            setValue(
-              e.target.value === 'scale' ? next : Math.min(o.workspace.budget, m.budget * 2) / 1e6,
-            )
+            setValue(e.target.value === 'scale' ? next : amount)
           }}
         >
-          <option value="scale">Worker slots</option>
-          <option value="budget">Mission budget in USD</option>
+          {next > m.slots && <option value="scale">Worker slots</option>}
+          {o.workspace.budget > m.budget && <option value="budget">Mission budget in USD</option>}
         </select>
       </label>
       <label>
         Proposed maximum
         <input
           type="number"
-          step={type === 'scale' ? 1 : 0.01}
-          min={type === 'scale' ? m.slots + 1 : m.budget / 1e6 + 0.01}
+          step={type === 'scale' ? 1 : 0.000001}
+          min={type === 'scale' ? m.slots + 1 : (m.budget + 1) / 1e6}
           max={type === 'scale' ? next : o.workspace.budget / 1e6}
           value={value}
           onChange={(e) => setValue(Number(e.target.value))}
@@ -583,16 +587,20 @@ export function MissionPage({ id, o, refresh }: { id: string; o: Overview; refre
           <h1>{m.goal}</h1>
         </div>
         <div className="row actions">
-          {canEdit && !finished(m) && !m.localModel && (
-            <button
-              className="icon"
-              title="Adjust limits"
-              aria-label="Adjust limits"
-              onClick={() => open('limits')}
-            >
-              <SlidersHorizontal size={17} />
-            </button>
-          )}
+          {canEdit &&
+            !finished(m) &&
+            !m.localModel &&
+            !o.workspace.frozen &&
+            (nextBand(m, o) > m.slots || m.budget < o.workspace.budget) && (
+              <button
+                className="icon"
+                title="Adjust limits"
+                aria-label="Adjust limits"
+                onClick={() => open('limits')}
+              >
+                <SlidersHorizontal size={17} />
+              </button>
+            )}
           {!finished(m) && (canEdit || o.actor.role === 'security') && (
             <>
               {running(m) ? (
@@ -670,6 +678,7 @@ export function MissionPage({ id, o, refresh }: { id: string; o: Overview; refre
               : 'Increase the budget to ' + money(a.proposed)}
           </h4>
           <p>{a.rationale}</p>
+          {a.forecast && <CapacityPreview f={a.forecast} proposed />}
           <small>
             Expires {time(a.expires)} · {short(a.digest)}
           </small>
@@ -855,6 +864,9 @@ export function MissionPage({ id, o, refresh }: { id: string; o: Overview; refre
         <Dialog close={() => open('')} title="Mission ledger">
           <Ledger
             key={scope}
+            inspect={
+              (canEdit || o.actor.role === 'security') && (m.withheldThrough ?? 0) < m.revision
+            }
             d={d}
             admin={o.actor.role === 'admin'}
             busy={busy}
@@ -1031,12 +1043,14 @@ function Citation({ id, d }: { id: string; d: Detail }) {
 
 function Ledger({
   d,
+  inspect,
   admin,
   busy,
   submit,
 }: {
   d: Detail
   admin: boolean
+  inspect: boolean
   busy: boolean
   submit: (id: string) => void
 }) {
@@ -1072,6 +1086,7 @@ function Ledger({
         <span>Reserved</span>
         <strong>{money(d.mission.held)}</strong>
       </div>
+      {inspect && <CapacityCheck m={d.mission} />}
       {page.controls}
       {!page.loading && !page.error && !page.items.length && (
         <p className="empty">No work has been reserved.</p>

@@ -136,6 +136,7 @@ type Expense struct {
 	At        time.Time `json:"at"`
 }
 type Decision struct {
+	Forecast   *Forecast `json:"forecast,omitempty"`
 	ID         string    `json:"id"`
 	Mission    string    `json:"mission"`
 	Revision   int       `json:"revision"`

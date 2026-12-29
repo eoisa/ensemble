@@ -1039,3 +1039,38 @@ summary::-webkit-details-marker {
   color: var(--dark);
   font-weight: 550;
 }
+
+.capacityCheck {
+  margin: 0 0 16px;
+}
+.capacity {
+  font-size: 13px;
+  overflow-wrap: anywhere;
+  line-height: 1.55;
+  border-left: 2px solid #d6aa63;
+  padding: 1px 12px;
+  margin: 12px 0;
+  font-variant-numeric: tabular-nums;
+}
+.capacity details {
+  margin-top: 5px;
+}
+.capacity summary {
+  font-weight: 550;
+  cursor: pointer;
+  gap: 4px;
+}
+.capacity details[open] summary {
+  margin-bottom: 5px;
+}
+.capacity details[open] summary svg {
+  transform: rotate(90deg);
+}
+.capacity .pool {
+  padding: 8px 0;
+  border-top: 1px solid var(--line);
+  margin-top: 8px;
+}
+.capacityCheck .capacity {
+  border-color: var(--green);
+}

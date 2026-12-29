@@ -399,6 +399,17 @@ func (t *Tx) propose(m Mission, c Control) (Receipt, error) {
 		return Receipt{}, ErrLimit
 	}
 	d := Decision{ID: ID("decision"), Mission: m.ID, Revision: m.Revision, Generation: m.Generation, Requester: t.Actor.ID, Kind: c.Action, State: "pending", Proposed: c.Proposed, Rationale: c.Text, Expires: t.Now.Add(15 * time.Minute)}
+	proposed := m
+	if d.Kind == "scale" {
+		proposed.Slots = int(d.Proposed)
+	} else {
+		proposed.Budget = d.Proposed
+	}
+	estimate, err := t.Forecast(proposed)
+	if err != nil {
+		return Receipt{}, err
+	}
+	d.Forecast = &estimate
 	d.Digest = fingerprint([]any{d, m.Budget, m.Slots, m.Owner, m.Snapshot, m.Publish, t.Workspace.Budget, t.Workspace.MaxWorkers, t.Workspace.AllowLarge})
 	t.save("decisions", d.ID, d, m.ID)
 	t.Event(m.ID, "decision.requested", fmt.Sprintf("%s · %d", d.Kind, d.Proposed))
@@ -436,6 +447,8 @@ func (t *Tx) Respond(id string, response Response) (Receipt, error) {
 			m.Slots = int(d.Proposed)
 		}
 		d.State = "approved"
+		t.exec(`UPDATE isa.decisions SET data=data || '{"state":"superseded"}'::jsonb
+		 WHERE mission=$1 AND id<>$2 AND data->>'state'='pending'`, m.ID, id)
 		t.putMission(&m)
 	}
 	t.save("decisions", d.ID, d, d.Mission)

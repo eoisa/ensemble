@@ -47,9 +47,6 @@ func Validate(c *config.Config) error {
 	return nil
 }
 
-func cost(r config.Route, input, output int) int64 {
-	return (int64(input)*r.InputRate + int64(output)*r.OutputRate + 999999) / 1_000_000
-}
 func (g *Gateway) Price(scope core.Scope, m core.Mission, x core.Task) (core.Quote, error) {
 	w := g.Config.Workspace(scope)
 	if m.LocalModel != "" {
@@ -62,7 +59,7 @@ func (g *Gateway) Price(scope core.Scope, m core.Mission, x core.Task) (core.Quo
 			}
 			return core.Quote{Provider: "local/wasi-invite-checker"}, nil
 		}
-		return core.Quote{Provider: "local/" + m.LocalModel, Account: "local-device", Tokens: 16384, RequestsPerMinute: 96, TokensPerMinute: 96 * 16384, Concurrent: 2}, nil
+		return core.DeviceQuote(), nil
 	}
 	if w == nil || m.Binding != w.Binding() {
 		return core.Quote{}, core.ErrDenied
@@ -80,7 +77,7 @@ func (g *Gateway) Price(scope core.Scope, m core.Mission, x core.Task) (core.Quo
 	if !ok || !r.Matches(os.Getenv(r.Secret)) {
 		return core.Quote{}, core.ErrDenied
 	}
-	return core.Quote{Provider: r.Provider + "/" + r.Model, Account: r.QuotaID(), MaxCost: cost(r, r.MaxInput, r.MaxOutput), Tokens: r.MaxInput + r.MaxOutput, RequestsPerMinute: r.Requests, TokensPerMinute: r.Tokens, Concurrent: r.Concurrency}, nil
+	return r.Quote(), nil
 }
 
 type block struct {
@@ -211,7 +208,7 @@ func interpretReply(r config.Route, v reply) core.Outcome {
 	if input > r.MaxInput || input == 0 {
 		return core.Outcome{Uncertain: true}
 	}
-	o := core.Outcome{Reference: v.ID, Input: input, Output: output, Charge: cost(r, input, output)}
+	o := core.Outcome{Reference: v.ID, Input: input, Output: output, Charge: r.Cost(input, output)}
 	invalid := func() core.Outcome {
 		o.Failure = "Provider did not produce one valid action"
 		o.Retryable = true

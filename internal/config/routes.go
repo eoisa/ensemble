@@ -106,3 +106,13 @@ func (c Config) ValidateRoutes() error {
 	}
 	return nil
 }
+
+// Cost rounds up in integer microdollars. Callers validate the configured
+// ceilings and reject usage outside those limits before pricing it.
+func (r Route) Cost(input, output int) int64 {
+	return (int64(input)*r.InputRate + int64(output)*r.OutputRate + 999999) / 1_000_000
+}
+
+func (r Route) Quote() core.Quote {
+	return core.Quote{Provider: r.Provider + "/" + r.Model, Account: r.QuotaID(), MaxCost: r.Cost(r.MaxInput, r.MaxOutput), Tokens: r.MaxInput + r.MaxOutput, RequestsPerMinute: r.Requests, TokensPerMinute: r.Tokens, Concurrent: r.Concurrency}
+}
