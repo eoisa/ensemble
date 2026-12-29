@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"os"
 	"slices"
+	"strconv"
+	"sync"
 	"testing"
 	"time"
 )
@@ -66,7 +68,7 @@ func TestScaleFixture(t *testing.T) {
 			if level.depth == 4 {
 				role, state = "analyst", "running"
 			}
-			body := Task{Mission: id, Revision: 1, Role: role, State: state, Depth: level.depth, Grant: grant(role, false), Provider: "local/drill", Epoch: 1, Created: tx.Now, ReadyAt: tx.Now, Until: tx.Now.Add(time.Minute)}
+			body := Task{Mission: id, Revision: 1, Role: role, State: state, Depth: level.depth, Grant: grant(role, false), Provider: "local/drill", Epoch: 1, Created: tx.Now, ReadyAt: tx.Now, Until: tx.Now.Add(5 * time.Minute)}
 			tx.exec(`INSERT INTO isa.tasks(tenant,space,id,mission,data)
        SELECT $1,$2,$3||i,$4,$5::jsonb||jsonb_build_object(
         'id',$3||i,'attempt','attempt_'||$3||i,'name','Synthetic '||i,
@@ -76,7 +78,7 @@ func TestScaleFixture(t *testing.T) {
 		tx.exec(`INSERT INTO isa.expenses(tenant,space,id,mission,data)
        SELECT $1,$2,data->>'attempt',$3,$4::jsonb||jsonb_build_object(
         'id',data->>'attempt','attempt',data->>'attempt','task',id)
-       FROM isa.tasks WHERE mission=$3 AND data->>'state'='running'`, p.Tenant, p.Space, id, Expense{Mission: id, State: "held", Provider: "local/drill", At: tx.Now})
+       FROM isa.tasks WHERE mission=$3 AND data->>'state'='running'`, p.Tenant, p.Space, id, Expense{Mission: id, State: "held", Provider: "local/drill", At: tx.Now, Account: "one-provider", Tokens: 1000})
 		if tx.slots(m) {
 			return errors.New("additional slot available at ceiling")
 		}
@@ -104,6 +106,8 @@ func TestScaleFixture(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	verify(35000)
+	drillAdmissions(t, s, p, id)
 	verify(35000)
 	// Exercise the secondary stop while the first tenant's reservations are full.
 	start = time.Now()
@@ -147,4 +151,66 @@ func TestScaleFixture(t *testing.T) {
 	t.Logf("SYNTHETIC PostgreSQL drill · 35,000 resident leases / 1,436 coordinators / 0 model calls")
 	t.Logf("seed=%v first_tenant_freeze=%v second_tenant_pause=%v", seedTime, result.Elapsed, smallPause)
 	t.Logf("second_tenant_reads=%d per cohort, isolated_p95=%v concurrent_p95=%v ratio=%.3f", samples, baseline, parallel, float64(parallel)/float64(baseline))
+}
+
+// Re-open existing assignments to exercise the actual serialized admission
+// code under contention, with the account ledger full of recent activity.
+func drillAdmissions(t *testing.T, s *Store, p Principal, id string) {
+	n := 128
+	if raw := os.Getenv("ISA_ADMISSION_SAMPLES"); raw != "" {
+		var err error
+		n, err = strconv.Atoi(raw)
+		if err != nil || n < 8 || n > 5000 {
+			t.Fatal("choose 8 to 5000 admission samples")
+		}
+	}
+	mustWrite(t, s, p, func(tx *Tx) error {
+		tasks := make([]string, n)
+		charges := make([]string, n)
+		for i := range n {
+			tasks[i] = "worker" + strconv.Itoa(i+1)
+			charges[i] = "attempt_" + tasks[i]
+		}
+		tx.exec(`UPDATE isa.expenses SET data=data||'{"state":"settled"}'::jsonb
+       WHERE mission=$1 AND id=ANY($2)`, id, charges)
+		tx.exec(`UPDATE isa.tasks SET data=data||'{"state":"ready"}'::jsonb WHERE mission=$1 AND id=ANY($2)`, id, tasks)
+		return tx.failure
+	})
+	price := func(Scope, Mission, Task) (Quote, error) {
+		return Quote{Provider: "local/drill", Account: "one-provider", Tokens: 1000, RequestsPerMinute: 70000, TokensPerMinute: 70000000, Concurrent: 35000}, nil
+	}
+	type sample struct {
+		Task string
+		Time time.Duration
+		Err  error
+	}
+	out := make(chan sample, n)
+	var group sync.WaitGroup
+	start := time.Now()
+	for lane := range 8 {
+		group.Go(func() {
+			for i := lane; i < n; i += 8 {
+				at := time.Now()
+				job, err := s.Claim(t.Context(), p.Scope, price)
+				out <- sample{job.Task.ID, time.Since(at), err}
+			}
+		})
+	}
+	group.Wait()
+	close(out)
+	wall := time.Since(start)
+	latencies := []time.Duration{}
+	ids := map[string]bool{}
+	for r := range out {
+		if r.Err != nil || r.Task == "" || ids[r.Task] {
+			t.Fatal("admission failed or duplicate", r)
+		}
+		ids[r.Task] = true
+		latencies = append(latencies, r.Time)
+	}
+	if len(ids) != n {
+		t.Fatal("missing assignments", len(ids))
+	}
+	slices.Sort(latencies)
+	t.Logf("Real PostgreSQL admission against synthetic leases, 8 callers · %d unique claims in %v, %.1f/s · p50=%v p95=%v", n, wall, float64(n)/wall.Seconds(), latencies[n/2], latencies[(n*95-1)/100])
 }

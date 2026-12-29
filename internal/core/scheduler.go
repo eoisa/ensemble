@@ -122,16 +122,16 @@ func (t *Tx) slots(m Mission) bool {
 		Mine  int `json:"mine"`
 		Limit int `json:"limit"`
 	}
-	t.read(`SELECT jsonb_build_object('all',count(*),'mine',count(*) FILTER(WHERE a.mission=$1),
-   'owner',count(*) FILTER(WHERE b.data->>'owner'=$2),
+	t.read(`SELECT jsonb_build_object('all',coalesce(sum(a.leased),0),'mine',coalesce(sum(a.leased) FILTER(WHERE a.mission=$1),0),
+   'owner',coalesce(sum(a.leased) FILTER(WHERE b.data->>'owner'=$2),0),
    'limit',coalesce(max((b.data->>'slots')::int) FILTER(WHERE b.data->>'owner'=$2),0))
-   FROM isa.tasks a JOIN isa.missions b ON b.tenant=a.tenant AND b.space=a.space AND a.mission=b.id
-   WHERE a.data->>'state'='running'`, &used, m.ID, m.Owner)
+   FROM isa.task_counts a JOIN isa.missions b ON b.tenant=a.tenant AND b.space=a.space AND a.mission=b.id
+   WHERE a.leased>0`, &used, m.ID, m.Owner)
 	return used.All < t.Workspace.MaxWorkers && used.Mine < m.Slots && used.Owner < max(used.Limit, m.Slots)
 }
 func (t *Tx) expire(m *Mission) {
 	expired := list[Task](t, `SELECT data FROM isa.tasks WHERE mission=$1 AND data->>'state'='running'
- AND (data->>'until')::timestamptz<=$2`, m.ID, t.Now)
+ AND lease_end<=$2 ORDER BY lease_end LIMIT 8`, m.ID, t.Now)
 	for _, x := range expired {
 		if m.Mode == Connected {
 			t.invalidate(m, "paused", "A worker lease expired. Reconcile any provider charges.")
@@ -175,8 +175,8 @@ func (s *Store) Claim(ctx context.Context, scope Scope, pricing Pricing) (Job, e
 			}
 			var x Task
 			if !t.read(`SELECT data FROM isa.tasks WHERE mission=$1 AND data->>'state'='ready'
-     AND (data->>'revision')::int=$2 AND (data->>'readyAt')::timestamptz<=$3
-     ORDER BY (data->>'role'='verifier') DESC,(data->>'readyAt')::timestamptz,id LIMIT 1`, &x, m.ID, m.Revision, t.Now) {
+     AND (data->>'revision')::int=$2 AND ready_at<=$3
+     ORDER BY (data->>'role'='verifier') DESC,ready_at,id LIMIT 1`, &x, m.ID, m.Revision, t.Now) {
 				continue
 			}
 			if !t.ancestors(m, x) {
@@ -567,10 +567,16 @@ func (t *Tx) withinRate(q Quote) bool {
 		return true
 	}
 	var ok bool
-	t.read(`SELECT count(*) FILTER(WHERE (data->>'at')::timestamptz>$2)<$3
- AND coalesce(sum((data->>'tokens')::bigint) FILTER(WHERE (data->>'at')::timestamptz>$2),0)<=$4::bigint
- AND count(*) FILTER(WHERE data->>'state'<>'settled')<$5
- FROM isa.expenses WHERE data->>'account'=$1
- AND ((data->>'at')::timestamptz>$2 OR data->>'state'<>'settled')`, &ok, q.Account, t.Now.Add(-time.Minute), q.RequestsPerMinute, q.TokensPerMinute-q.Tokens, q.Concurrent)
+	t.read(`WITH complete AS (
+    SELECT coalesce(sum(requests),0) AS r,coalesce(sum(tokens),0) AS t
+    FROM isa.account_seconds WHERE account=$1 AND bucket>date_trunc('second',$2::timestamptz)
+ ), edge AS (
+    SELECT count(*) AS r,coalesce(sum((data->>'tokens')::bigint),0) AS t
+    FROM isa.expenses WHERE data->>'account'=$1 AND reserved_at>$2
+      AND reserved_at<date_trunc('second',$2::timestamptz)+interval '1 second'
+ )
+ SELECT complete.r+edge.r<$3::bigint AND complete.t+edge.t<=$4::bigint
+   AND coalesce((SELECT active FROM isa.account_load WHERE account=$1),0)<$5::bigint
+ FROM complete,edge`, &ok, q.Account, t.Now.Add(-time.Minute), q.RequestsPerMinute, q.TokensPerMinute-q.Tokens, q.Concurrent)
 	return ok
 }
