@@ -92,6 +92,7 @@ type Event struct {
 	Subject string    `json:"subject,omitempty"`
 }
 type Store struct {
+	pins map[Scope]configPin
 	Pool *pgxpool.Pool
 	Wake func(Scope)
 }
@@ -177,6 +178,7 @@ type Tx struct {
 	Now       time.Time
 	failure   error
 	dirty     bool
+	binding   string
 }
 
 func (t *Tx) fail(err error) {
@@ -306,14 +308,27 @@ func (s *Store) run(ctx context.Context, p Principal, write, setup bool, fn func
 		t.exec("SELECT pg_advisory_xact_lock_shared(5830101)")
 		t.exec("SELECT set_config('isa.tenant',$1,true),set_config('isa.space',$2,true)", p.Tenant, p.Space)
 		q := "SELECT data FROM isa.workspaces"
+		var args []any
+		if s.pins != nil {
+			pin, ok := s.pins[p.Scope]
+			if !ok || setup {
+				return ErrDenied
+			}
+			q += " WHERE config_version=$1 AND config_digest=$2"
+			args = []any{pin.Version, pin.Digest}
+			t.binding = pin.Binding
+		}
 		if write {
 			q += " FOR UPDATE"
 		}
-		ok := t.read(q, &t.Workspace)
+		ok := t.read(q, &t.Workspace, args...)
 		if t.failure != nil {
 			return t.failure
 		}
 		if !setup && !ok {
+			if s.pins != nil {
+				return ErrConfiguration
+			}
 			return ErrDenied
 		}
 		if p.User == "" {

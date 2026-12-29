@@ -51,10 +51,10 @@ func run(ctx context.Context, args []string) error {
 	if args[0] == "capacity" {
 		return measure(args[1:], os.Stdout)
 	}
-	if args[0] != "worker" && args[0] != "serve" && args[0] != "init" && args[0] != "migrate" {
+	if args[0] != "sync" && args[0] != "worker" && args[0] != "serve" && args[0] != "init" && args[0] != "migrate" {
 		return client(ctx, path, args)
 	}
-	if args[0] == "init" || args[0] == "migrate" {
+	if args[0] == "sync" || args[0] == "init" || args[0] == "migrate" {
 		admin := os.Getenv("ISA_ADMIN_URL")
 		if admin == "" {
 			return errors.New("set ISA_ADMIN_URL for migration")
@@ -65,8 +65,10 @@ func run(ctx context.Context, args []string) error {
 		if args[0] == "migrate" {
 			return nil
 		}
-		if err := config.InitDemo(path, env("ISA_ORIGIN", "http://127.0.0.1:7310")); err != nil {
-			return err
+		if args[0] == "init" && (os.Getenv("ISA_CONFIG") == "" || os.Getenv("ISA_TEST_NAMESPACE") != "") {
+			if err := config.InitDemo(path, env("ISA_ORIGIN", "http://127.0.0.1:7310")); err != nil {
+				return err
+			}
 		}
 	}
 	cfg, err := config.Read(path)
@@ -82,20 +84,21 @@ func run(ctx context.Context, args []string) error {
 		return err
 	}
 	defer store.Pool.Close()
-	if args[0] == "init" {
-		for _, w := range cfg.Workspaces {
-			members := []core.Member{}
-			for _, a := range w.Accounts {
-				members = append(members, a.Member)
+	deployments := cfg.Installation()
+	if args[0] == "init" || args[0] == "sync" {
+		for _, d := range deployments {
+			if err := store.Configure(ctx, d, args[0] == "sync"); err != nil {
+				return fmt.Errorf("%s/%s: %w", d.Tenant, d.Space, err)
 			}
-			if err = store.Provision(ctx, w.Scope, w.Policy, members); err != nil {
-				return err
-			}
+			fmt.Printf("Configured %s/%s.\n", d.Tenant, d.Space)
 		}
-		fmt.Printf("Provisioned %d workspaces.\n", len(cfg.Workspaces))
 		return nil
 	}
-	return serve(ctx, cfg, store, args[0] == "worker")
+	bound, err := store.Bind(ctx, deployments)
+	if err != nil {
+		return err
+	}
+	return serve(ctx, cfg, bound, args[0] == "worker")
 }
 func serve(ctx context.Context, cfg *config.Config, store *core.Store, workerOnly bool) error {
 	appCtx, cancel := context.WithCancel(ctx)

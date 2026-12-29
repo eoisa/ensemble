@@ -10,7 +10,10 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
+
+	"github.com/eoisa/isa-harness/internal/project"
 
 	"github.com/eoisa/isa-harness/internal/core"
 	"github.com/eoisa/isa-harness/internal/strictjson"
@@ -96,50 +99,74 @@ func (c *Config) Scopes() []core.Scope {
 	}
 	return out
 }
+
+var digestPattern = regexp.MustCompile("^[a-f0-9]{64}$")
+var envPattern = regexp.MustCompile("^[A-Z][A-Z0-9_]{2,100}$")
+
 func (c Config) Validate() error {
 	u, err := url.Parse(c.Origin)
-	if err != nil || u.Host == "" || u.User != nil || u.Path != "" || u.RawQuery != "" || u.Fragment != "" || len(c.Workspaces) == 0 {
+	if err != nil || u.Host == "" || u.User != nil || u.Path != "" || u.RawQuery != "" || u.Fragment != "" || u.ForceQuery || c.Origin != u.Scheme+"://"+u.Host || len(c.Workspaces) == 0 {
 		return errors.New("invalid origin or empty workspace list")
 	}
 	if c.Demo {
 		if u.Hostname() != "127.0.0.1" || u.Scheme != "http" || c.OIDC != nil {
 			return errors.New("demo mode requires an HTTP loopback origin")
 		}
-	} else if u.Scheme != "https" {
-		return errors.New("non-demo deployments require an HTTPS origin")
+	} else if u.Scheme != "https" || c.OIDC == nil {
+		return errors.New("non-demo deployments require an HTTPS origin and OIDC")
 	}
 	seen := map[core.Scope]bool{}
 	tokens := map[string]bool{}
 	for _, w := range c.Workspaces {
-		if !w.Scope.Valid() || seen[w.Scope] || w.Policy.ID != w.Space || w.Policy.Budget < 1 || w.Policy.MaxWorkers < 1 || len(w.Accounts) == 0 {
+		if !w.Scope.Valid() || seen[w.Scope] || w.Policy.ID != w.Space || w.Policy.Budget < 1 || w.Policy.Budget > 9_007_199_254_740_991 || w.Policy.MaxWorkers < 1 || w.Policy.MaxWorkers > 35000 ||
+			w.Policy.Held != 0 || w.Policy.Spent != 0 || w.Policy.Revision != 0 || w.Policy.Frozen ||
+			!project.SafeText(w.Policy.Name, 160) || strings.TrimSpace(w.Policy.Name) == "" || len(w.Accounts) == 0 {
 			return errors.New("invalid or duplicate workspace")
 		}
 		seen[w.Scope] = true
 		if c.Demo && (len(w.Routes) > 0 || w.GitHub != nil || w.Sandbox != nil) {
 			return errors.New("demo sign-in and live integrations are mutually exclusive")
 		}
+		admin := false
 		names, subjects := map[string]bool{}, map[string]bool{}
 		for _, a := range w.Accounts {
 			if !core.ValidID(a.ID) || names[a.ID] || a.ID == "isa-system" {
 				return errors.New("invalid or duplicate member")
 			}
 			names[a.ID] = true
+			if a.Role != "member" && a.Role != "service" && !a.Security() || a.Revision != 0 || a.Suspended ||
+				!project.SafeText(a.Name, 160) || strings.TrimSpace(a.Name) == "" {
+				return errors.New("invalid account role, mutable state or name")
+			}
+			admin = admin || (a.Admin() && !a.Disabled)
+			if !c.Demo && a.Role != "service" && (a.Subject == "" || a.KeyDigest != "") {
+				return errors.New("human accounts require an issuer subject and cannot have bearer tokens")
+			}
+			if a.Role == "service" && (a.Subject != "" || a.KeyDigest == "") {
+				return errors.New("service accounts require a bearer token digest and cannot sign in interactively")
+			}
 			if a.KeyDigest != "" {
-				if tokens[a.KeyDigest] || len(a.KeyDigest) != 64 {
+				if tokens[a.KeyDigest] || !digestPattern.MatchString(a.KeyDigest) {
 					return errors.New("invalid or duplicate token digest")
 				}
 				tokens[a.KeyDigest] = true
 			}
 			if a.Subject != "" {
-				if subjects[a.Subject] || c.OIDC == nil {
+				if subjects[a.Subject] || c.OIDC == nil || !project.SafeText(a.Subject, 255) || strings.TrimSpace(a.Subject) == "" {
 					return errors.New("invalid OIDC binding")
 				}
 				subjects[a.Subject] = true
 			}
 		}
+		if !admin {
+			return errors.New("need an enabled administrator in every workspace")
+		}
 	}
-	if c.OIDC != nil && (!strings.HasPrefix(c.OIDC.Issuer, "https://") || c.OIDC.ClientID == "" || c.OIDC.Secret == "") {
-		return errors.New("OIDC issuer, client and secret are required")
+	if o := c.OIDC; o != nil {
+		issuer, err := url.Parse(o.Issuer)
+		if err != nil || issuer.Scheme != "https" || issuer.Hostname() == "" || issuer.User != nil || issuer.RawQuery != "" || issuer.ForceQuery || issuer.Fragment != "" || o.ClientID == "" || !envPattern.MatchString(o.Secret) {
+			return errors.New("an HTTPS issuer, client ID and secret environment variable are required")
+		}
 	}
 	return nil
 }

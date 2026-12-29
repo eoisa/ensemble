@@ -6,7 +6,7 @@ The default configuration is a synthetic, loopback-only demo. Connected mode is 
 
 1. Build with `make bootstrap build`. This embeds the console in `.local/bin/isa`. The installed binary can run outside the checkout.
 2. Create a dedicated database, a migration account and a login role named `isa_runtime` without superuser, schema ownership or row security bypass. Give the migration account permission to create the `isa` schema and grant its tables to the runtime. Use your secret manager to supply separate `ISA_ADMIN_URL` and `ISA_DATABASE_URL` connection strings. Use authenticated, certificate-verified TLS across a network.
-3. Set `ISA_CONFIG` to an existing protected configuration file based on the example below. Run `isa init` with both database URLs to apply checksummed migrations and provision new workspaces. Provisioning is additive. Changes to an existing workspace’s limits or membership in the configuration file alone do not update the stored grants. Use the account controls and verify the resulting membership before enabling a deployment.
+3. Set `ISA_CONFIG` to an existing protected configuration file based on the example below. Run `isa init` with both database URLs to apply checksummed migrations and provision new workspaces. An existing deployment must match the configuration. Follow the [update procedure](#change-an-existing-deployment) for changes.
 4. Remove the administrator connection string from the runtime environment. Run `isa serve` behind a reverse proxy that preserves the exact configured Host, supports unbuffered server-sent events, restricts request rates, terminates TLS and routes only the approved origin. `ISA_LISTEN` defaults to `127.0.0.1:7310`. Keep the application listener private. Sessions use opaque credentials verified against the shared database. Route the initial OIDC authorization request and callback to the same API instance because the short-lived login challenge is held in memory. Restarting that instance during sign-in requires another sign-in attempt. Completed sessions survive restarts. See [emergency controls](control-drills.md).
 5. Register `https://harness.example.org/auth/callback` at the configured OIDC issuer. Identity is the issuer and exact subject. The server verifies the token, redirect, nonce, state, PKCE verifier and authentication time. Browser approval requires a recent interactive login. Integrations can use service-only bearer tokens for ordinary API operations. Store only a SHA-256 digest of a high-entropy random token in `keyDigest`. Send the original via the Authorization header. An API key alone cannot approve a limit change in connected mode.
 
@@ -54,6 +54,16 @@ The example uses a single route. Supply explicit entries for `lead`, `coordinato
 
 The [OpenAI Responses API](https://developers.openai.com/api/docs/guides/text) adapter disables response storage. The [Anthropic Messages API](https://platform.claude.com/docs/en/api/messages/create) adapter uses the [2026-10-21 request version](https://platform.claude.com/docs/en/api/migration-2026-10-21). Both use text only and parse one proposed action per turn. The service never receives an agent shell command. Review provider retention and data-residency obligations before any use.
 
+## Change an existing deployment
+
+1. Drain workers, take a backup, and verify **the complete membership list** and all route settings for each workspace in the new file. Deliver the updated file to every instance. Never set `spent`, `held`, `revision`, `frozen` or `suspended` through deployment configuration.
+2. Run `isa sync` with the checked `ISA_CONFIG` and both database URLs from the migration environment. The command applies changes to each listed workspace in its own transaction. An error in a later workspace leaves the earlier successes applied. Reapplying the same file is safe. Removing a whole workspace from the file is **not** a deprovisioning mechanism. Freeze the workspace, drain all of its instances, and revoke external credentials before retiring it.
+3. For each changed workspace the command pauses unfinished missions, revokes browser sessions and temporary reviewer grants, and disables omitted members. An operator must explicitly list a disabled account as enabled to restore its configured access. Existing participant suspensions, emergency freezes, bills and uncertain reservations survive. An interactive suspension still needs a human restore. A lower budget cannot erase a liability. A reduced worker ceiling narrows previous approvals.
+4. Launch new processes without the migration URL. `GET /readyz` checks the database version pinned to each workspace in the process. A stale process loses access on its next transaction even if a later deployment restores the original file. `GET /healthz` checks basic database liveness only. Stop or replace stale processes. Previously deployed binaries that predate this mechanism must be fully stopped before adopting it.
+5. Inspect disputed costs and writes before resuming eligible missions. A connected mission bound to a different provider, verification module or GitHub target cannot resume under changed settings. Start a newly authorized mission for that work.
+
+Each member ID is permanently associated with its issuer and subject or with a service identity in that workspace. Reassigning an ID or giving an existing principal another ID is rejected. Rotate a service token by replacing the digest while retaining the ID. There must be a current administrator. The first upgrade from a pre-binding database requires explicit `isa sync` for a hosted workspace. Validate all historical IDs against their actual owners before that first binding. Use an independent database for demo data.
+
 ## Budget and limits
 
 Amounts are integer millionths of a US dollar. The illustrative rate card is **not** populated automatically. Configure upper-bound prices including premiums for your model, contract and service tier. Reserve the full input and output limits before every call. Enforce a conservative encoded-byte input bound with additional framing headroom. Unknown charges remain reserved. A customer admin may reconcile by accepting maximum liability. Reported usage is rounded up to the nearest microdollar per request. A paid invalid response still counts.
@@ -71,7 +81,7 @@ GOOS=wasip1 GOARCH=wasm go build -o .local/verify.wasm ./examples/checker
 shasum -a 256 .local/verify.wasm
 ```
 
-Add the following object to the authorized workspace, pinning the imported source ID and exact digest, then restart. Use an absolute module path in a managed deployment.
+Add the following object to the authorized workspace, pinning the imported source ID and exact digest, then sync configuration and restart. Use an absolute module path in a managed deployment.
 
 ```json
 {

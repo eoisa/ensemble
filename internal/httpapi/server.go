@@ -41,6 +41,9 @@ func fail(w http.ResponseWriter, err error) {
 	code := 500
 	msg := "service error"
 	switch {
+	case errors.Is(err, core.ErrConfiguration):
+		code = 503
+		msg = "Workspace policy changed. Reload when the service restarts."
 	case errors.Is(err, core.ErrSignIn):
 		code = 401
 		msg = "Sign in to continue"
@@ -92,6 +95,15 @@ func (s *Server) Handler(ctx context.Context) (http.Handler, error) {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		if err := s.Store.Pool.Ping(r.Context()); err != nil {
+			send(w, 503, map[string]bool{"ok": false})
+			return
+		}
+		send(w, 200, map[string]bool{"ok": true})
+	})
+	mux.HandleFunc("GET /readyz", func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+		defer cancel()
+		if err := s.Store.Ready(ctx); err != nil {
 			send(w, 503, map[string]bool{"ok": false})
 			return
 		}

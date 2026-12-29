@@ -150,7 +150,7 @@ func (t *Tx) Create(in NewMission) (Receipt, error) {
 	if in.Publish && in.Mode != Connected {
 		return Receipt{}, invalid("external writes are disabled in local mode")
 	}
-	if in.Mode == Connected && !t.Actor.Admin() {
+	if in.Mode == Connected && (!t.Actor.Admin() || t.binding != "" && t.binding != in.Binding) {
 		return Receipt{}, ErrDenied
 	}
 	slots := min(t.Workspace.MaxWorkers, 16)
@@ -172,7 +172,7 @@ func (t *Tx) Create(in NewMission) (Receipt, error) {
 }
 func (t *Tx) ownerAuthorized(m Mission) bool {
 	member, ok := t.member(m.Owner)
-	return ok && (m.Mode == Local || member.Admin())
+	return ok && (m.Mode == Local || member.Admin() && (t.binding == "" || t.binding == m.Binding))
 }
 func (t *Tx) canControl(m Mission) bool {
 	return t.Actor.Admin() || t.Actor.ID == m.Owner && t.ownerAuthorized(m)

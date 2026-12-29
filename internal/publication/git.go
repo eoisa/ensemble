@@ -2,9 +2,10 @@ package publication
 
 import (
 	"encoding/base64"
-	"github.com/eoisa/isa-harness/internal/project"
 	"slices"
 	"strings"
+
+	"github.com/eoisa/isa-harness/internal/project"
 )
 
 type commit struct {

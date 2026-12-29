@@ -2,10 +2,11 @@ package publication
 
 import (
 	"fmt"
-	"github.com/eoisa/isa-harness/internal/core"
 	"net/url"
 	"strconv"
 	"strings"
+
+	"github.com/eoisa/isa-harness/internal/core"
 )
 
 type actor struct {

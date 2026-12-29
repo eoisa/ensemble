@@ -35,8 +35,7 @@ func (t *Tx) validEffect(m Mission, e Effect) (Artifact, Artifact, bool) {
 		a.Kind == "patch" && v.Kind == "verdict" && v.Passed && a.Author != v.Author &&
 		v.Verifies == a.ID && v.Hash == a.Hash && v.Base == a.Base &&
 		(m.Mode == Local || m.Publish) && t.sourcesClear(m) && t.Now.Before(m.Expires) && !t.openIncident(m.ID)
-	member, live := t.member(m.Owner)
-	return a, v, ok && live && (m.Mode == Local || member.Admin())
+	return a, v, ok && t.ownerAuthorized(m)
 }
 func (s *Store) NextEffect(ctx context.Context, scope Scope) (Dispatch, error) {
 	var d Dispatch

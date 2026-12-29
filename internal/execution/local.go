@@ -5,9 +5,10 @@ package execution
 import (
 	"context"
 	"fmt"
+	"strings"
+
 	"github.com/eoisa/isa-harness/internal/core"
 	"github.com/eoisa/isa-harness/internal/fixture"
-	"strings"
 )
 
 func LocalPricing(_ core.Scope, m core.Mission, x core.Task) (core.Quote, error) {

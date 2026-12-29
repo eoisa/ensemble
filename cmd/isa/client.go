@@ -23,6 +23,7 @@ import (
 const help = `isa · mission control
 
   isa init | migrate | serve                Set up or start the control service
+  isa sync                                  Apply changed policies and pause affected workspaces
   isa worker                                Start a worker pool without an API listener
   isa run [--forum] "Make onboarding better."   Start a local mission
   isa status [MISSION]                      Inspect workspace or a single mission
