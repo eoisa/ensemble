@@ -29,19 +29,22 @@ var (
 )
 
 type fake struct {
-	t             *testing.T
-	branch        bool
-	created       string
-	comment       string
-	failed        bool
-	stale         bool
-	wrongApp      bool
-	dropped       bool
-	duplicate     bool
-	invalidTarget bool
-	posts         int
-	calls         int
-	gates         int
+	mission, file, before, after string
+	permissions                  []map[string]string
+	movedBase                    bool
+	t                            *testing.T
+	branch                       bool
+	created                      string
+	comment                      string
+	failed                       bool
+	stale                        bool
+	wrongApp                     bool
+	dropped                      bool
+	duplicate                    bool
+	invalidTarget                bool
+	posts                        int
+	calls                        int
+	gates                        int
 }
 type obj = map[string]any
 
@@ -57,11 +60,13 @@ func (r *fake) RoundTrip(req *http.Request) (*http.Response, error) {
 	}
 	if path == "/app/installations/12/access_tokens" {
 		var v struct {
-			Repositories []int64 `json:"repository_ids"`
+			Repositories []int64           `json:"repository_ids"`
+			Permissions  map[string]string `json:"permissions"`
 		}
 		if json.NewDecoder(req.Body).Decode(&v) != nil || len(v.Repositories) != 1 || v.Repositories[0] != 5 {
 			r.t.Fatal("token scope")
 		}
+		r.permissions = append(r.permissions, v.Permissions)
 		return respond(obj{"token": "issuer-test-token"}, 201)
 	}
 	if req.Header.Get("Authorization") != "Bearer issuer-test-token" {
@@ -75,6 +80,11 @@ func (r *fake) RoundTrip(req *http.Request) (*http.Response, error) {
 		r.posts++
 		switch path {
 		case "/git/trees":
+			b, _ := json.Marshal(data["tree"])
+			var entries []map[string]string
+			if json.Unmarshal(b, &entries) != nil || len(entries) != 1 || entries[0]["path"] != r.file || entries[0]["content"] != r.after {
+				r.t.Fatal("incorrect candidate")
+			}
 			if data["base_tree"] != baseTree {
 				r.t.Fatal("wrong tree")
 			}
@@ -82,7 +92,7 @@ func (r *fake) RoundTrip(req *http.Request) (*http.Response, error) {
 		case "/git/commits":
 			return respond(object{afterID}, 201)
 		case "/git/refs":
-			if r.branch || data["sha"] != afterID || data["ref"] != "refs/heads/isa/mission_a" {
+			if r.branch || data["sha"] != afterID || data["ref"] != "refs/heads/isa/"+r.mission {
 				r.t.Fatal("invalid branch write")
 			}
 			r.branch = true
@@ -112,7 +122,7 @@ func (r *fake) RoundTrip(req *http.Request) (*http.Response, error) {
 		return respond(obj{"id": 71, "state": "open"}, 200)
 	case "/git/ref/heads/main":
 		return respond(ref{object{baseID}}, 200)
-	case "/git/ref/heads/isa/mission_a":
+	case "/git/ref/heads/isa/" + r.mission:
 		if !r.branch {
 			return respond(obj{}, 404)
 		}
@@ -123,18 +133,18 @@ func (r *fake) RoundTrip(req *http.Request) (*http.Response, error) {
 	case "/git/commits/" + baseID:
 		return respond(commit{SHA: baseID, Tree: object{baseTree}}, 200)
 	case "/git/commits/" + afterID:
-		return respond(commit{SHA: afterID, Tree: object{newTree}, Message: "Verified workspace change mission_a", Parents: []object{{baseID}}}, 200)
+		return respond(commit{SHA: afterID, Tree: object{newTree}, Message: "Verified workspace change " + r.mission, Parents: []object{{baseID}}}, 200)
 	case "/git/trees/" + baseTree, "/git/trees/" + newTree:
 		sum, id := original, baseTree
 		if strings.HasSuffix(path, newTree) {
 			sum = updated
 			id = newTree
 		}
-		return respond(obj{"sha": id, "tree": []file{{Path: "app.js", Mode: "100644", Type: "blob", SHA: sum}}}, 200)
+		return respond(obj{"sha": id, "tree": []file{{Path: r.file, Mode: "100644", Type: "blob", SHA: sum}}}, 200)
 	case "/git/blobs/" + original, "/git/blobs/" + updated:
-		content, sum := "old", original
+		content, sum := r.before, original
 		if strings.HasSuffix(path, updated) {
-			content = "new"
+			content = r.after
 			sum = updated
 		}
 		return respond(obj{"sha": sum, "encoding": "base64", "content": base64.StdEncoding.EncodeToString([]byte(content))}, 200)
@@ -142,7 +152,11 @@ func (r *fake) RoundTrip(req *http.Request) (*http.Response, error) {
 		if r.created == "" {
 			return respond([]pull{}, 200)
 		}
-		return respond([]pull{{User: actor{42}, State: "open", Number: 9, Body: r.created, Head: tip{"isa/mission_a", afterID, actor{5}}, Base: tip{"main", baseID, actor{5}}}}, 200)
+		base := baseID
+		if r.movedBase {
+			base = updated
+		}
+		return respond([]pull{{User: actor{42}, State: "open", Number: 9, Body: r.created, Head: tip{"isa/" + r.mission, afterID, actor{5}}, Base: tip{"main", base, actor{5}}}}, 200)
 	case "/commits/" + afterID + "/check-runs":
 		app := 53
 		if r.wrongApp {
@@ -181,7 +195,7 @@ func fixtureBroker(t *testing.T) (*Publisher, *fake, core.Dispatch) {
 	if err = Validate(cfg); err != nil {
 		t.Fatal(err)
 	}
-	f := &fake{t: t}
+	f := &fake{t: t, mission: "mission_a", file: "app.js", before: "old", after: "new"}
 	p := &Publisher{Config: cfg, Transport: f, Authorize: func(context.Context, core.Dispatch) error { f.gates++; return nil }}
 	edits := []project.Edit{{Path: "app.js", Before: "old", After: "new"}}
 	after, _, err := s.Apply(edits)
@@ -216,7 +230,7 @@ func TestPublicationAndLostResponse(t *testing.T) {
 	if f.gates != f.calls || f.posts != 5 {
 		t.Fatal(f.gates, f.calls, f.posts)
 	}
-	for _, flag := range []*bool{&f.wrongApp, &f.failed, &f.duplicate, &f.invalidTarget, &f.stale} {
+	for _, flag := range []*bool{&f.wrongApp, &f.failed, &f.duplicate, &f.invalidTarget, &f.stale, &f.movedBase} {
 		*flag = true
 		r := p.Publish(t.Context(), d)
 		if r.Reference != "" || !r.Unknown {

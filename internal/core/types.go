@@ -15,6 +15,8 @@ const (
 )
 
 type Mission struct {
+	Candidate   string    `json:"candidate,omitempty"`
+	CheckOnly   string    `json:"checkOnly,omitempty"`
 	Providers   []string  `json:"providers,omitempty"`
 	Topic       string    `json:"topic,omitempty"`
 	Withheld    int       `json:"withheldThrough,omitempty"`
@@ -135,19 +137,20 @@ type Decision struct {
 	Expires    time.Time `json:"expires"`
 }
 type Effect struct {
-	ID         string    `json:"id"`
-	Mission    string    `json:"mission"`
-	Revision   int       `json:"revision"`
-	Target     string    `json:"target"`
-	State      string    `json:"state"`
-	Artifact   string    `json:"artifact"`
-	Verdict    string    `json:"verdict"`
-	Generation int       `json:"generation"`
-	Reference  string    `json:"reference,omitempty"`
-	Head       string    `json:"head,omitempty"`
-	Attempt    string    `json:"attempt,omitempty"`
-	Until      time.Time `json:"until"`
-	Detail     string    `json:"detail,omitempty"`
+	DispatchDigest string    `json:"dispatchDigest,omitempty"`
+	ID             string    `json:"id"`
+	Mission        string    `json:"mission"`
+	Revision       int       `json:"revision"`
+	Target         string    `json:"target"`
+	State          string    `json:"state"`
+	Artifact       string    `json:"artifact"`
+	Verdict        string    `json:"verdict"`
+	Generation     int       `json:"generation"`
+	Reference      string    `json:"reference,omitempty"`
+	Head           string    `json:"head,omitempty"`
+	Attempt        string    `json:"attempt,omitempty"`
+	Until          time.Time `json:"until"`
+	Detail         string    `json:"detail,omitempty"`
 }
 type Detail struct {
 	Counts    Counts            `json:"counts"`

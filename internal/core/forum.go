@@ -329,6 +329,7 @@ func (t *Tx) Hold(id, reason string) (Receipt, error) {
 		m.Withheld = hit.Revision
 		if hit.Revision == m.Revision {
 			t.read("SELECT cursor FROM isa.workspaces", &m.WithheldSeq)
+			m.Candidate = ""
 			m.Result = "Source withheld. Evidence requires a clean revision."
 			if !m.Terminal() {
 				t.invalidate(&m, "paused", "A source was withdrawn. Recheck the affected work.")

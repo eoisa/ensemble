@@ -246,7 +246,7 @@ func (s *Store) Complete(ctx context.Context, j Job, out Outcome) error {
 			t.invalidate(&m, "blocked", "Step limit reached. Review the objective.")
 		} else {
 			if err := t.apply(&m, &x, out); err != nil {
-				if !errors.Is(err, ErrInvalid) && !errors.Is(err, ErrDenied) && !errors.Is(err, ErrConflict) && !errors.Is(err, ErrLimit) {
+				if !errors.Is(err, ErrInvalid) && !errors.Is(err, ErrDenied) && !errors.Is(err, ErrConflict) && !errors.Is(err, ErrLimit) && !errors.Is(err, ErrMissing) {
 					return err
 				}
 				x.Failures++
@@ -432,28 +432,13 @@ func (t *Tx) apply(m *Mission, x *Task, out Outcome) error {
 		if !t.sourcesClear(*m) || t.unsettled(m.ID) {
 			return ErrConflict
 		}
-		var open int
-		t.read("SELECT count(*) FROM isa.tasks WHERE mission=$1 AND id<>$2 AND data->>'state' NOT IN ('accepted','cancelled')", &open, m.ID, x.ID)
-		if open != 0 {
+		counts := t.counts(*m)
+		if counts.Total != counts.Accepted+1 || counts.Leased != 1 || counts.Ready != 0 {
 			return ErrConflict
 		}
-		var verified, patch Artifact
-		for _, v := range t.artifacts(m.ID) {
-			if v.Revision != m.Revision {
-				continue
-			}
-			if v.Kind == "patch" && (v.ID == a.Artifact || a.Artifact == "") {
-				patch = v
-			}
-			if v.Kind == "verdict" && v.Passed && v.Verifies == patch.ID && v.Hash == patch.Hash && v.Base == patch.Base {
-				verified = v
-			}
-		}
-		if a.Artifact != "" && patch.ID == "" {
-			return invalid("select a patch from this revision")
-		}
-		if patch.ID != "" && (verified.ID == "" || verified.Verifies != patch.ID) {
-			return invalid("a passing independent verdict is required")
+		patch, verified, err := t.candidate(*m, a.Artifact)
+		if err != nil {
+			return err
 		}
 		if m.Publish && patch.ID == "" {
 			return invalid("publication needs an approved patch")
@@ -463,6 +448,7 @@ func (t *Tx) apply(m *Mission, x *Task, out Outcome) error {
 		}
 		t.accept(*m, x, a.Text)
 		m.Result = a.Text
+		m.Candidate = patch.ID
 		if patch.ID != "" && (m.Publish || m.Mode == Local) {
 			m.State = "publishing"
 			for _, target := range []string{"1-branch", "2-pull-request", "3-checks", "4-issue"} {

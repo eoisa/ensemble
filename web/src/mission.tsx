@@ -515,11 +515,11 @@ export function MissionPage({ id, o, refresh }: { id: string; o: Overview; refre
         </section>
       )}
       {d.effects
-        .filter((e) => e.state === 'unknown' && m.state === 'partial')
+        .filter((e) => e.state === 'unknown' && (m.state === 'partial' || m.state === 'paused'))
         .map((e) => (
           <section className="approval" key={e.id}>
             Unconfirmed publication · {e.target}
-            {canEdit && (
+            {canEdit && !o.workspace.frozen && (
               <button onClick={() => send('/v1/effects/' + e.id + '/reconcile', {})}>
                 Check remote status
               </button>

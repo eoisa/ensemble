@@ -163,6 +163,9 @@ func (t *Tx) Detail(id string) (Detail, error) {
 	d.Decisions = list[Decision](t, `SELECT data FROM isa.decisions WHERE mission=$1 ORDER BY
   (data->>'state'='pending' AND (data->>'expires')::timestamptz>$2) DESC,(data->>'expires')::timestamptz DESC,id LIMIT 100`, id, t.Now)
 	d.Mission.WithheldSeq = 0
+	for i := range d.Effects {
+		d.Effects[i].DispatchDigest = ""
+	}
 	for i := range d.Decisions {
 		if d.Decisions[i].Revision <= m.Withheld {
 			d.Decisions[i].Rationale = "Withheld"

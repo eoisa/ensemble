@@ -36,7 +36,7 @@ func (c *client) findPR(head, body string) (int, error) {
 		return 0, missing
 	}
 	p := pulls[0]
-	if len(pulls) != 1 || p.State != "open" || p.Head.SHA != head || p.Head.Ref != c.branch || p.Base.Ref != c.cfg.Base || p.Head.Repo.ID != c.cfg.RepoID || p.Base.Repo.ID != c.cfg.RepoID || p.User.ID != c.cfg.BotID || p.Body != body || p.Number <= 0 {
+	if len(pulls) != 1 || p.State != "open" || p.Head.SHA != head || p.Head.Ref != c.branch || p.Base.Ref != c.cfg.Base || p.Base.SHA != c.dispatch.Snapshot.Base || p.Head.Repo.ID != c.cfg.RepoID || p.Base.Repo.ID != c.cfg.RepoID || p.User.ID != c.cfg.BotID || p.Body != body || p.Number <= 0 {
 		return 0, invalid
 	}
 	return p.Number, nil

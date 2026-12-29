@@ -129,3 +129,23 @@ Keep `github` absent until the selected repository has a safe CI path. An author
 Replace all example IDs. `botId` is the GitHub App bot user ID. Values in `checks` are trusted check-run App IDs. The snapshot’s `base` must be a full Git commit SHA. Every supplied source file must match its remote blob. The initial publisher supports small UTF-8 projects with at most 100 imported files, existing ordinary files only, and complete single-page API responses. The App needs permissions for contents, pull requests, issues and reading checks. Tokens are [scoped to one repository and the current operation](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/generating-an-installation-access-token-for-a-github-app).
 
 The broker verifies an exact tree, creates a new mission branch, verifies the open PR, checks the expected head and trusted check identities, and writes one bot-owned issue comment. It has no merge, force-push, deploy, customer notification, issue-closing or user-edit operation. An ambiguous response initiates read-back. If verification is inconclusive, the mission remains partial. Do not clear the hold by changing the idempotency key. [Git trees](https://docs.github.com/en/rest/git/trees) · [Pull requests](https://docs.github.com/en/rest/pulls/pulls) · [Check runs](https://docs.github.com/en/rest/checks/runs) · [Issue comments](https://docs.github.com/en/rest/issues/comments)
+
+### Interrupted publication
+
+If multiple attempts produce patches, the lead must name a single passing candidate. Selection checks the revision, immutable patch ID, base digest, candidate digest and an independent verdict from another attempt. The release service binds every outbound request to the exact dispatch, including the target, prior receipts and whether the operation is read-only. An old permission cannot be used to change the operation.
+
+If the response to a write is lost, the scheduler first tries to confirm the same remote object with a read-only token. An inconclusive result leaves the step unresolved. Choose **Check remote status** on the affected mission to read again. A check requested on a paused mission returns it to paused. Review the result before explicitly resuming. Late confirmations may settle the original step during a pause, even the final issue update, but they cannot resume the mission. Steps confirmed before a pause are preserved. An inconclusive operation can require operator investigation outside the harness. A stopped mission closes all subsequent dispatch.
+
+### Rehearse without credentials
+
+Run `make test` to include `TestConnectedMission`, or use the following command after local setup.
+
+```sh
+export PATH="$PWD/.local/tools/go/bin:$PATH"
+eval "$(scripts/db env)"
+go test ./internal/publication -run '^TestConnectedMission$' -count=1 -v
+```
+
+The exercise loads a real snapshot, a compiled WASI checker and a temporary database workspace. It substitutes scripted HTTP responses for both model APIs and GitHub. An independent reviewer receives one rate limit. A coordinator receives a failing verdict for a patch that restores the invitation but removes membership validation. Its next builder corrects the patch against the original base. The checker requires all three conditions. The lead selects only the passing candidate. During publication the issue comment succeeds remotely in the fixture, but the reply is lost. Read-back must find that comment without another write.
+
+The test checks 15 model requests including the rate limit, eight accepted assignments, two protected evaluations, four confirmed publication steps, five repository mutations and no duplicate comment. Every repository request crosses the live authority gate. This tests connector behavior under a specified sequence of decisions. Real model quality, service quotas, GitHub installation permissions and CI remain separate deployment checks.

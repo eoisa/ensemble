@@ -34,7 +34,7 @@ func (t *Tx) validEffect(m Mission, e Effect) (Artifact, Artifact, bool) {
 		a.Mission == m.ID && v.Mission == m.ID && a.Revision == m.Revision && v.Revision == m.Revision &&
 		a.Kind == "patch" && v.Kind == "verdict" && v.Passed && a.Author != v.Author &&
 		v.Verifies == a.ID && v.Hash == a.Hash && v.Base == a.Base &&
-		(m.Mode == Local || m.Publish) && t.sourcesClear(m) && t.Now.Before(m.Expires) && !t.openIncident(m.ID)
+		(m.Mode == Local || m.Publish) && (m.Candidate == "" || m.Candidate == a.ID) && m.Withheld < m.Revision && t.sourcesClear(m) && t.Now.Before(m.Expires) && !t.openIncident(m.ID)
 	return a, v, ok && t.ownerAuthorized(m)
 }
 func (s *Store) NextEffect(ctx context.Context, scope Scope) (Dispatch, error) {
@@ -54,7 +54,11 @@ func (s *Store) NextEffect(ctx context.Context, scope Scope) (Dispatch, error) {
 				}
 				a, v, ok := t.validEffect(m, e)
 				if !ok {
-					t.invalidate(&m, "partial", "Publication eligibility changed")
+					state := "partial"
+					if m.CheckOnly != "" {
+						state = "paused"
+					}
+					t.invalidate(&m, state, "Publication eligibility changed")
 					break
 				}
 				snap, err := t.Snapshot(m.Snapshot)
@@ -62,13 +66,19 @@ func (s *Store) NextEffect(ctx context.Context, scope Scope) (Dispatch, error) {
 					return err
 				}
 				d.Reconcile = e.State == "dispatching" || e.State == "unknown"
+				if m.CheckOnly != "" && (m.CheckOnly != e.ID || !d.Reconcile) {
+					t.invalidate(&m, "paused", "Read-back finished. Review publication status before resuming.")
+					break
+				}
 				e.State = "dispatching"
 				e.Attempt = ID("release")
 				e.Until = t.Now.Add(90 * time.Second)
 				e.Generation = m.Generation
+				d = Dispatch{Scope: scope, Mission: m, Effect: e, Candidate: a, Verdict: v, Steps: steps, Snapshot: snap, Reconcile: d.Reconcile}
+				e.DispatchDigest = d.digest()
+				d.Effect = e
 				t.save("effects", e.ID, e, m.ID)
 				t.record(Event{Actor: "publisher", Kind: "effect.dispatching", Mission: m.ID, Subject: e.Attempt, Detail: e.Target})
-				d = Dispatch{Scope: scope, Mission: m, Effect: e, Candidate: a, Verdict: v, Steps: steps, Snapshot: snap, Reconcile: d.Reconcile}
 				return nil
 			}
 		}
@@ -85,7 +95,7 @@ func (s *Store) NextEffect(ctx context.Context, scope Scope) (Dispatch, error) {
 func (s *Store) Confirm(ctx context.Context, d Dispatch, r Result) error {
 	return s.system(ctx, d.Scope, func(t *Tx) error {
 		var e Effect
-		if !t.get("effects", d.Effect.ID, &e) || e.Attempt != d.Effect.Attempt || e.State != "dispatching" && e.State != "unknown" {
+		if !t.get("effects", d.Effect.ID, &e) || e.Attempt != d.Effect.Attempt || !d.matches(e) || e.State != "dispatching" && e.State != "unknown" {
 			return ErrStale
 		}
 		m, err := t.Mission(e.Mission)
@@ -95,6 +105,10 @@ func (s *Store) Confirm(ctx context.Context, d Dispatch, r Result) error {
 		if !project.SafeText(r.Detail, 2000) || !project.SafeText(r.Reference, 500) || !project.SafeText(r.Head, 100) {
 			r = Result{Unknown: true, Detail: "Unable to validate publication receipt"}
 		}
+		if d.Reconcile && (r.Pending || r.Failed) {
+			r = Result{Unknown: true, Detail: "Read-back inconclusive. No write was attempted."}
+		}
+		e.DispatchDigest = ""
 		e.Detail = r.Detail
 		e.Reference = r.Reference
 		e.Head = r.Head
@@ -108,8 +122,8 @@ func (s *Store) Confirm(ctx context.Context, d Dispatch, r Result) error {
 		case r.Pending:
 			e.State = "pending"
 			e.Until = t.Now.Add(10 * time.Second)
-		case r.Reference == "":
-			return errors.New("publication requires a read-back reference")
+		case r.Reference == "" || r.Head == "":
+			return errors.New("publication requires a read-back reference and commit")
 		default:
 			e.State = "confirmed"
 		}
@@ -118,24 +132,22 @@ func (s *Store) Confirm(ctx context.Context, d Dispatch, r Result) error {
 		if m.Generation != e.Generation || m.State != "publishing" {
 			return nil
 		}
-		if r.Failed || d.Reconcile && r.Unknown {
+		if m.CheckOnly != "" {
+			if m.CheckOnly != e.ID || !d.Reconcile {
+				return ErrConflict
+			}
+			m.CheckOnly = ""
+			m.State = "paused"
+			m.Result = "Remote status checked. The mission remains paused."
+			t.Event(m.ID, "publication.checked", e.Target+" · "+e.State)
+		} else if r.Failed || d.Reconcile && r.Unknown {
 			m.State = "partial"
 			m.Result = "Publication incomplete · " + r.Detail
 			t.say(m, "lead", "blocked", m.Result)
 		} else if e.Target == "4-issue" && e.State == "confirmed" {
-			for _, prior := range t.effects(m.ID) {
-				if prior.State != "confirmed" {
-					return ErrConflict
-				}
+			if !t.finishPublication(&m) {
+				return ErrConflict
 			}
-			m.State = "delivered"
-			if m.Mode == Local {
-				m.Result += " The pull request and issue update were simulated locally."
-			} else {
-				m.Result += " Verified the pull request and issue update."
-			}
-			t.say(m, "lead", "result", m.Result)
-			t.Event(m.ID, "mission.delivered", "All publication receipts confirmed")
 		}
 		t.putMission(&m)
 		return nil
@@ -153,13 +165,18 @@ func (t *Tx) RetryReadback(id string) (Receipt, error) {
 	if err != nil {
 		return Receipt{}, err
 	}
-	if !t.canControl(m) || m.State != "partial" || e.State != "unknown" {
+	if !t.canControl(m) || (m.State != "partial" && m.State != "paused") || e.State != "unknown" {
 		return Receipt{}, ErrDenied
 	}
 	if _, _, ok := t.validEffect(m, e); !ok {
 		return Receipt{}, ErrDenied
 	}
+	if m.State == "paused" {
+		m.CheckOnly = id
+	}
 	e.Until = time.Time{}
+	e.Attempt = ""
+	e.DispatchDigest = ""
 	t.save("effects", id, e, m.ID)
 	m.State = "publishing"
 	t.putMission(&m)
@@ -176,7 +193,7 @@ func (s *Store) AuthorizeRelease(ctx context.Context, d Dispatch) error {
 			return err
 		}
 		var e Effect
-		if !t.get("effects", d.Effect.ID, &e) || m.State != "publishing" || e.State != "dispatching" || e.Attempt != d.Effect.Attempt || !t.Now.Before(e.Until) || e.Generation != m.Generation || m.Binding != d.Mission.Binding {
+		if !t.get("effects", d.Effect.ID, &e) || m.State != "publishing" || e.State != "dispatching" || e.Attempt != d.Effect.Attempt || !d.matches(e) || !t.Now.Before(e.Until) || e.Generation != m.Generation || m.Binding != d.Mission.Binding {
 			return ErrStale
 		}
 		a, v, ok := t.validEffect(m, e)
@@ -185,4 +202,80 @@ func (s *Store) AuthorizeRelease(ctx context.Context, d Dispatch) error {
 		}
 		return nil
 	})
+}
+
+// candidate verifies identity, not insertion order. A report-only task
+// cannot silently discard a candidate. If there are multiple submissions
+// the lead must explicitly select an independently verified one.
+func (t *Tx) candidate(m Mission, id string) (Artifact, Artifact, error) {
+	var a, v Artifact
+	if id == "" {
+		ids := list[string](t, `SELECT id FROM isa.artifacts WHERE mission=$1 AND
+      (data->>'revision')::int=$2 AND data->>'kind'='patch' LIMIT 2`, m.ID, m.Revision)
+		switch len(ids) {
+		case 0:
+			return a, v, t.failure
+		case 1:
+			id = ids[0]
+		default:
+			return a, v, invalid("select exactly one passing patch by ID")
+		}
+	}
+	if !t.get("artifacts", id, &a) || a.Mission != m.ID || a.Revision != m.Revision || a.Kind != "patch" || a.Revision <= m.Withheld {
+		return a, v, invalid("select a patch from this revision")
+	}
+	verdicts := list[Artifact](t, `SELECT data FROM isa.artifacts WHERE mission=$1 AND data->>'verifies'=$2
+     AND data->>'kind'='verdict' LIMIT 2`, m.ID, id)
+	if len(verdicts) != 1 {
+		return a, v, invalid("expected one independent verdict for this patch")
+	}
+	v = verdicts[0]
+	if !v.Passed || v.Mission != m.ID || v.Revision != m.Revision || v.Hash != a.Hash || v.Base != a.Base || v.Author == a.Author || v.Verifies != a.ID {
+		return a, v, invalid("a passing independent verdict is required")
+	}
+	return a, v, t.failure
+}
+
+// Seal the complete local dispatch, including the read-only flag, prior
+// receipts, exact target, snapshot and edits. Untrusted model output cannot
+// select a new target or turn a read-back into a write.
+func (d Dispatch) digest() string {
+	d.Effect.DispatchDigest = ""
+	return fingerprint(d)
+}
+func (d Dispatch) matches(e Effect) bool {
+	return e.DispatchDigest != "" && d.Effect.DispatchDigest == e.DispatchDigest && d.digest() == e.DispatchDigest
+}
+
+// A stop can race the final receipt. An explicit resume can finish an
+// already-confirmed mission without another external call.
+func (t *Tx) finishPublication(m *Mission) bool {
+	steps := t.effects(m.ID)
+	if len(steps) != 4 || m.Withheld >= m.Revision {
+		return false
+	}
+	for i, expected := range []string{"1-branch", "2-pull-request", "3-checks", "4-issue"} {
+		v := steps[i]
+		if v.State != "confirmed" || v.Target != expected || v.Artifact != steps[0].Artifact ||
+			v.Verdict != steps[0].Verdict || v.Revision != m.Revision || v.Reference == "" ||
+			v.Head == "" || v.Head != steps[0].Head {
+			return false
+		}
+	}
+	var report string
+	if !t.read(`SELECT data->>'output' FROM isa.tasks WHERE mission=$1 AND
+   (data->>'revision')::int=$2 AND data->>'role'='lead' AND data->>'state'='accepted'`, &report, m.ID, m.Revision) || report == "" {
+		t.fail(ErrConflict)
+		return false
+	}
+	m.Result = report
+	m.State = "delivered"
+	if m.Mode == Local {
+		m.Result += " The pull request and issue update were simulated locally."
+	} else {
+		m.Result += " Verified the pull request and issue update."
+	}
+	t.say(*m, "lead", "result", m.Result)
+	t.Event(m.ID, "mission.delivered", "All publication receipts confirmed")
+	return true
 }

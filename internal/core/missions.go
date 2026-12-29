@@ -59,9 +59,6 @@ func (t *Tx) Mission(id string) (Mission, error) {
 func (t *Tx) tasks(id string) []Task {
 	return list[Task](t, "SELECT data FROM isa.tasks WHERE mission=$1 ORDER BY (data->>'created')::timestamptz,id", id)
 }
-func (t *Tx) artifacts(id string) []Artifact {
-	return list[Artifact](t, "SELECT data FROM isa.artifacts WHERE mission=$1 ORDER BY (data->>'created')::timestamptz", id)
-}
 func (t *Tx) messages(id string) []Message {
 	return list[Message](t, "SELECT data FROM isa.messages WHERE mission=$1 ORDER BY (data->>'at')::timestamptz,(data->>'kind'='answer'),id", id)
 }
@@ -158,6 +155,7 @@ func (t *Tx) canControl(m Mission) bool {
 }
 func (t *Tx) invalidate(m *Mission, state, reason string) {
 	m.Generation++
+	m.CheckOnly = ""
 	m.State = state
 	m.Result = reason
 	// A fan-out of thousands must not turn a stop into thousands of
@@ -213,7 +211,7 @@ func (t *Tx) CommandMission(id string, c Control) (Receipt, error) {
 		if t.unsettled(id) {
 			return Receipt{}, invalid("resolve pending external calls before resuming")
 		}
-		if m.Held+m.Spent >= m.Budget {
+		if m.Held+m.Spent >= m.Budget && len(t.effects(id)) == 0 {
 			return Receipt{}, ErrLimit
 		}
 		if len(t.effects(id)) != 0 {
@@ -223,8 +221,11 @@ func (t *Tx) CommandMission(id string, c Control) (Receipt, error) {
 		}
 		m.Generation++
 		m.Result = ""
-		t.putMission(&m)
 		t.Event(id, "mission.resumed", "Live grants rechecked")
+		if m.State == "publishing" {
+			t.finishPublication(&m)
+		}
+		t.putMission(&m)
 	case "steer":
 		if !validText(c.Text, 4000) {
 			return Receipt{}, ErrInvalid

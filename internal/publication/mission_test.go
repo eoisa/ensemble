@@ -1,0 +1,305 @@
+package publication
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/eoisa/isa-harness/internal/config"
+	"github.com/eoisa/isa-harness/internal/core"
+	"github.com/eoisa/isa-harness/internal/execution"
+	"github.com/eoisa/isa-harness/internal/project"
+	"github.com/eoisa/isa-harness/internal/providers"
+)
+
+// Deterministic peers for an end-to-end connector exercise. Only the two
+// model transports and the remote repository are substituted. The engine,
+// ledger, worker messages, protected WASI checks and broker all run normally.
+type modelPeers struct {
+	t                      *testing.T
+	turns                  map[string]int
+	requests, open, claude int
+	selected               string
+}
+type turn struct {
+	Role, Assignment, MissionTopic string
+	History                        []string
+	Forum                          []core.Post
+	Children                       []core.Task
+	Evidence                       []core.Artifact
+}
+
+func (s *modelPeers) RoundTrip(req *http.Request) (*http.Response, error) {
+	s.requests++
+	var in struct {
+		Input    string
+		Messages []struct{ Content string }
+		Store    *bool
+	}
+	if err := json.NewDecoder(req.Body).Decode(&in); err != nil {
+		s.t.Fatal(err)
+	}
+	var prompt string
+	switch req.URL.Host {
+	case "api.openai.com":
+		s.open++
+		if in.Store == nil || *in.Store || req.Header.Get("Authorization") != "Bearer test-openai" || req.Header.Get("x-api-key") != "" {
+			s.t.Fatal("OpenAI isolation")
+		}
+		prompt = in.Input
+	case "api.anthropic.com":
+		s.claude++
+		if len(in.Messages) != 1 || req.Header.Get("x-api-key") != "test-anthropic" || req.Header.Get("Authorization") != "" {
+			s.t.Fatal("Anthropic isolation")
+		}
+		prompt = in.Messages[0].Content
+	default:
+		s.t.Fatal("unexpected service", req.URL.Host)
+	}
+	var inTurn turn
+	if err := json.Unmarshal([]byte(prompt), &inTurn); err != nil {
+		s.t.Fatal(err)
+	}
+	if (inTurn.Role == "builder" || inTurn.Role == "reviewer") != (in.Input == "") {
+		s.t.Fatal("incorrect routing", inTurn.Role)
+	}
+	s.turns[inTurn.Role]++
+	if inTurn.Role == "reviewer" && s.turns["reviewer"] == 1 {
+		return &http.Response{StatusCode: 429, Header: make(http.Header), Body: io.NopCloser(strings.NewReader("{}"))}, nil
+	}
+	action := s.decide(inTurn)
+	b, _ := json.Marshal(action)
+	reply := obj{"id": fmt.Sprintf("response_%d", s.requests), "usage": obj{"input_tokens": 1000, "output_tokens": 100}}
+	if in.Input == "" {
+		reply["stop_reason"] = "end_turn"
+		reply["content"] = []obj{{"type": "text", "text": string(b)}}
+	} else {
+		reply["status"] = "completed"
+		reply["output"] = []obj{{"type": "message", "content": []obj{{"type": "output_text", "text": string(b)}}}}
+	}
+	raw, _ := json.Marshal(reply)
+	return &http.Response{StatusCode: 200, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(string(raw)))}, nil
+}
+
+func (s *modelPeers) decide(v turn) core.Action {
+	n := s.turns[v.Role]
+	var failed, passed string
+	for _, a := range v.Evidence {
+		if a.Kind != "verdict" {
+			continue
+		}
+		if a.Passed && strings.Contains(a.Body, "Candidate 3/3") {
+			passed = a.Verifies
+		}
+		if !a.Passed && strings.Contains(a.Body, "Candidate 2/3") {
+			failed = a.Verifies
+		}
+	}
+	const file = "welcome.json"
+	switch v.Role {
+	case "lead":
+		switch n {
+		case 1:
+			return core.Action{Kind: "fork", Text: "I’ll assume invitation continuity is the goal and preserve access and consent.", Team: []core.Assignment{
+				{Role: "analyst", Name: "Check policy", Goal: "Measure the current destination setting."},
+				{Role: "reviewer", Name: "Challenge", Goal: "Check membership and consent constraints independently."},
+			}}
+		case 2:
+			if len(v.Forum) != 1 || len(v.Children) != 2 || v.Forum[0].Attempt == "" {
+				s.t.Fatal("missing forum or research evidence")
+			}
+			return core.Action{Kind: "fork", Text: "Implement and test the reversible policy update.", Team: []core.Assignment{{Role: "coordinator", Name: "Repair", Goal: "Integrate a verified fix."}}}
+		case 3:
+			if failed == "" || passed == "" || passed == failed {
+				s.t.Fatal("missing independent evidence")
+			}
+			s.selected = passed
+			return core.Action{Kind: "deliver", Artifact: passed, Text: "Destination, membership and consent passed. Live activation remains unmeasured."}
+		}
+	case "analyst":
+		switch n {
+		case 1:
+			return core.Action{Kind: "read", Path: file}
+		case 2:
+			if len(v.History) != 1 || !strings.Contains(v.History[0], `"restoreInvitation": false`) {
+				s.t.Fatal("incomplete read")
+			}
+			return core.Action{Kind: "post", Thread: v.MissionTopic, Intent: "finding", Text: "Invitation restoration is disabled in this policy."}
+		case 3:
+			return core.Action{Kind: "report", Text: "The destination is lost when restoration is disabled."}
+		}
+	case "reviewer":
+		if len(v.Forum)+len(v.Children)+len(v.Evidence) != 0 {
+			s.t.Fatal("independent reviewer primed by peer results")
+		}
+		return core.Action{Kind: "report", Text: "Restoration must preserve membership and consent."}
+	case "coordinator":
+		if n == 3 && failed != "" && passed != "" {
+			return core.Action{Kind: "report", Text: "Independent checks rejected the first edit and passed the corrected version."}
+		}
+		if n == 2 && (failed == "" || passed != "") {
+			s.t.Fatal("repair without a failed check")
+		}
+		if n <= 2 {
+			return core.Action{Kind: "fork", Team: []core.Assignment{{Role: "builder", Name: fmt.Sprintf("Candidate %d", n), Goal: "Restore the invitation without changing membership or consent."}}}
+		}
+	case "builder":
+		if n == 1 || n == 3 {
+			return core.Action{Kind: "read", Path: file}
+		}
+		if len(v.History) == 0 || !strings.Contains(v.History[0], `"checkMembership": true`) {
+			s.t.Fatal("builder has no original source")
+		}
+		edit := project.Edit{Path: file, Before: `"restoreInvitation": false`, After: `"restoreInvitation": true`}
+		if n == 2 {
+			edit.Before += ",\n  \"checkMembership\": true"
+			edit.After += ",\n  \"checkMembership\": false"
+		} else if failed == "" {
+			s.t.Fatal("failed evidence missing during repair")
+		}
+		return core.Action{Kind: "patch", Text: "Candidate for independent evaluation", Edits: []project.Edit{edit}}
+	}
+	s.t.Fatal("unexpected model turn", v.Role, n)
+	return core.Action{}
+}
+
+func TestConnectedMission(t *testing.T) {
+	if testing.Short() || os.Getenv("ISA_DATABASE_URL") == "" {
+		t.Skip("use make test")
+	}
+	t.Setenv("ISA_PILOT_OPENAI", "test-openai")
+	t.Setenv("ISA_PILOT_ANTHROPIC", "test-anthropic")
+	broker, remote, _ := fixtureBroker(t)
+	w := &broker.Config.Workspaces[0]
+	w.Tenant = core.ID("pilot")
+	route := config.Route{Provider: "openai", Model: "demo-open", Secret: "ISA_PILOT_OPENAI", InputRate: 2_000_000, OutputRate: 10_000_000, MaxInput: 32000, MaxOutput: 4096, Tokens: 1_000_000, Requests: 100, Concurrency: 8}
+	other := route
+	other.Provider, other.Model, other.Secret = "anthropic", "demo-claude", "ISA_PILOT_ANTHROPIC"
+	w.Routes = map[string]config.Route{"lead": route, "coordinator": route, "analyst": route, "builder": other, "reviewer": other}
+	path := filepath.Join(t.TempDir(), "checker.wasm")
+	build := exec.Command("go", "build", "-o", path, "../../examples/checker")
+	build.Env = append(os.Environ(), "GOOS=wasip1", "GOARCH=wasm", "CGO_ENABLED=0")
+	if b, err := build.CombinedOutput(); err != nil {
+		t.Fatalf("build checker %v %s", err, b)
+	}
+	mod, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := os.ReadFile("../../examples/snapshot.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var src project.Snapshot
+	if err := json.Unmarshal(b, &src); err != nil {
+		t.Fatal(err)
+	}
+	src.Base = baseID
+	s, err := core.Open(t.Context(), os.Getenv("ISA_DATABASE_URL"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Pool.Close()
+	p := core.Principal{Scope: w.Scope, User: "owner"}
+	if err = s.Provision(t.Context(), p.Scope, core.Workspace{ID: w.Space, Name: "Pilot", Budget: 5_000_000, MaxWorkers: 32}, []core.Member{{ID: p.User, Name: "Owner", Role: "admin"}}); err != nil {
+		t.Fatal(err)
+	}
+	if err = s.Write(t.Context(), p, func(tx *core.Tx) error {
+		source, err := tx.Import(src)
+		if err != nil {
+			return err
+		}
+		w.GitHub.Snapshot = source.ID
+		w.GitHub.Files = []string{"welcome.json"}
+		w.Sandbox = &config.Sandbox{Module: path, Digest: core.Digest(mod), Snapshot: source.ID}
+		if err := providers.Validate(broker.Config); err != nil {
+			return err
+		}
+		if err := Validate(broker.Config); err != nil {
+			return err
+		}
+		r, err := tx.Create(core.NewMission{Goal: "Make onboarding better.", Mode: core.Connected, Snapshot: source.ID, Binding: w.Binding(), Providers: []string{"anthropic", "openai"}, Forum: true, Publish: true, Budget: core.Micro})
+		remote.mission = r.ID
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	remote.file = "welcome.json"
+	remote.before = src.Files[remote.file]
+	remote.after = strings.Replace(remote.before, "false", "true", 1)
+	remote.dropped = true
+	broker.Authorize = func(ctx context.Context, d core.Dispatch) error {
+		remote.gates++
+		return s.AuthorizeRelease(ctx, d)
+	}
+	peers := &modelPeers{t: t, turns: map[string]int{}}
+	g := providers.Gateway{Config: broker.Config, Transport: peers}
+	engine := execution.Engine{Store: s, Pricing: g.Price, Perform: g.Perform, Publish: broker.Publish}
+	deadline := time.Now().Add(45 * time.Second)
+	var d core.Detail
+	for time.Now().Before(deadline) {
+		err = engine.Step(t.Context(), p.Scope)
+		if err != nil && !errors.Is(err, core.ErrIdle) {
+			t.Fatal(err)
+		}
+		idle := errors.Is(err, core.ErrIdle)
+		if err = s.View(t.Context(), p, func(tx *core.Tx) error {
+			var err error
+			d, err = tx.Detail(remote.mission)
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if d.Mission.State != "running" && d.Mission.State != "publishing" {
+			break
+		}
+		if idle {
+			time.Sleep(100 * time.Millisecond)
+		}
+	}
+	if d.Mission.State != "delivered" || d.Mission.Candidate != peers.selected || peers.selected == "" ||
+		d.Mission.Held != 0 || d.Mission.Spent != int64(3000*(peers.requests-1)) || d.Counts.Total != 8 || d.Counts.Accepted != 8 || len(d.Effects) != 4 {
+		t.Fatalf("incomplete mission %+v %+v turns %v", d.Mission, d.Counts, peers.turns)
+	}
+	if remote.calls != remote.gates || remote.posts != 5 || len(remote.permissions) != 5 || remote.created == "" || remote.comment == "" {
+		t.Fatalf("broker calls=%d gates=%d posts=%d permissions=%v", remote.calls, remote.gates, remote.posts, remote.permissions)
+	}
+	for i, privilege := range []string{"contents", "pull_requests", "", "issues", ""} {
+		perm := remote.permissions[i]
+		if len(perm) != 4 {
+			t.Fatal("missing token constraints", perm)
+		}
+		for scope, access := range perm {
+			if (scope == privilege) != (access == "write") || (access != "write" && access != "read") {
+				t.Fatal("invalid permission", i, perm)
+			}
+		}
+	}
+	for _, e := range d.Effects {
+		if e.State != "confirmed" || e.Artifact != peers.selected || e.Head != afterID {
+			t.Fatal(e)
+		}
+	}
+	var retry, unknown int
+	for _, e := range d.Events {
+		if e.Kind == "attempt.retry" {
+			retry++
+		}
+		if e.Kind == "effect.unknown" {
+			unknown++
+		}
+	}
+	if retry != 1 || unknown != 1 || peers.open != 9 || peers.claude != 6 {
+		t.Fatal("recovery evidence", retry, unknown, peers)
+	}
+	t.Logf("Scripted model/GitHub responses · %d model requests, 1 rate limit, %d accepted assignments, 2 WASI verdicts, %d repository writes, 1 lost acknowledgement recovered read-only, %d live authority checks", peers.requests, d.Counts.Accepted, remote.posts, remote.gates)
+}
