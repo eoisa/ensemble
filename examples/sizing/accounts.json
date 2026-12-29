@@ -1,0 +1,88 @@
+{
+  "demo": false,
+  "origin": "https://harness.example.invalid",
+  "oidc": {
+    "issuer": "https://login.example.invalid",
+    "clientId": "sizing",
+    "secretEnv": "EXAMPLE_OIDC"
+  },
+  "workspaces": [
+    {
+      "tenant": "fictional",
+      "space": "product",
+      "policy": {
+        "id": "product",
+        "name": "Arithmetic exercise",
+        "budget": 30000000000,
+        "maxWorkers": 35000,
+        "allowLarge": true
+      },
+      "accounts": [
+        {
+          "id": "owner",
+          "role": "admin",
+          "name": "Example owner",
+          "subject": "example-identity"
+        }
+      ],
+      "routes": {
+        "lead": {
+          "accountId": "fictional-east",
+          "keyDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "provider": "openai",
+          "model": "sizing-only",
+          "secretEnv": "EXAMPLE_EAST",
+          "inputMicrosPerMillion": 2000000,
+          "outputMicrosPerMillion": 10000000,
+          "maxInput": 8000,
+          "maxOutput": 1000,
+          "requestsPerMinute": 17500,
+          "tokensPerMinute": 150000000,
+          "concurrency": 16000
+        },
+        "analyst": {
+          "accountId": "fictional-east",
+          "keyDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "provider": "openai",
+          "model": "sizing-only",
+          "secretEnv": "EXAMPLE_EAST",
+          "inputMicrosPerMillion": 2000000,
+          "outputMicrosPerMillion": 10000000,
+          "maxInput": 8000,
+          "maxOutput": 1000,
+          "requestsPerMinute": 17500,
+          "tokensPerMinute": 150000000,
+          "concurrency": 16000
+        },
+        "researcher": {
+          "accountId": "fictional-east",
+          "keyDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "provider": "openai",
+          "model": "sizing-only",
+          "secretEnv": "EXAMPLE_EAST",
+          "inputMicrosPerMillion": 2000000,
+          "outputMicrosPerMillion": 10000000,
+          "maxInput": 8000,
+          "maxOutput": 1000,
+          "requestsPerMinute": 17500,
+          "tokensPerMinute": 150000000,
+          "concurrency": 16000
+        },
+        "reviewer": {
+          "accountId": "fictional-west",
+          "keyDigest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "provider": "anthropic",
+          "model": "sizing-only",
+          "secretEnv": "EXAMPLE_WEST",
+          "inputMicrosPerMillion": 2000000,
+          "outputMicrosPerMillion": 10000000,
+          "maxInput": 8000,
+          "maxOutput": 1000,
+          "requestsPerMinute": 17500,
+          "tokensPerMinute": 175000000,
+          "concurrency": 17500
+        }
+      }
+    }
+  ]
+}

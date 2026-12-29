@@ -2,6 +2,29 @@
 
 The engineering target is 25,000 distinct authorized workers performing real model or tool work at once, under one person. The proposed demonstration uses one mission over a continuous 30-minute window and a concurrent small workload in a second customer account. This repository includes a schedule simulator and an offline interval counter. A passing simulation or recount alone cannot certify live capacity.
 
+## Size a proposed workload
+
+The sizing command reads a deployment file and a workload on the local machine. This example uses a fictional issuer, placeholder model names and synthetic account limits. Every rate is an assumption. No credential lookup, network connection or PostgreSQL service is needed.
+
+```sh
+.local/bin/isa capacity plan --config examples/sizing/accounts.json examples/sizing/load.json
+```
+
+The [workload](../examples/sizing/load.json) has 14,000 analysts and 3,500 researchers sharing one account. The remaining 17,500 reviewers use another. Each makes one call in a synchronized wave every minute for 30 minutes. The estimate uses 6,000 input and 500 output tokens per call. The reservation calculation uses the [configured maxima](../examples/sizing/accounts.json) of 8,000 and 1,000. Both examples price a million input tokens at $2 and a million output tokens at $10.
+
+| Check | Requested | Limit | Shortfall |
+| --- | ---: | ---: | ---: |
+| Model charges at assumed usage | $17,850 | $24,000 | $0 |
+| Model charges at maximum usage | $27,300 | $24,000 | $3,300 |
+| First account, concurrent calls | 17,500 | 16,000 | 1,500 |
+| First account, reserved tokens per minute | 157,500,000 | 150,000,000 | 7,500,000 |
+
+The command offers a smaller plan when feasible. It tries a common fraction of each role, rounded down with a minimum of one person or worker per listed role. It searches integer steps up to the original total. For these numbers, 12,307 analysts, 3,076 researchers and 15,384 reviewers fit the conservative test. Their combined maximum is $23,998.26. This preserves the approximate requested mix. Changing role ratios could yield a different total.
+
+To size a deployment, use its `ISA_CONFIG` or pass `--config`. Copy the workload file and select the exact tenant, workspace and role names. Set `minutes` between 1 and 1,440, positive per-call token assumptions, and `missionBudgetMicros` in integer microdollars. The effective budget uses the lower of the mission and workspace ceilings. Cost is rounded up to a microdollar per call. The output encodes dollar amounts as decimal strings to preserve precision.
+
+The plan assumes unused accounts, no previous spend and each wave finishing before the next. Include any lead and coordinator calls in the input if they share the wave. Omitted work, tooling, retries and hosting are outside the total. The suggested approval path still needs an eligible workspace and a fresh human decision at each step. Sizing grants no authority. Use the [live forecast](control-drills.md#preview-an-increase) to check existing reservations and the next ready assignments.
+
 ## Recount one real local mission
 
 On-device runs use the [llama.cpp server](https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md) over a private Unix socket. Use `make start-device` and start an on-device mission. Open its **Activity** tab to see the peak, time-weighted average and distinct workers with eligible output. Use **Update activity measurement** to refresh an open running mission. This view counts settled turns whose actions passed the control service. Current in-flight work is excluded.

@@ -377,18 +377,24 @@ func (t *Tx) CommandMission(id string, c Control) (Receipt, error) {
 	}
 	return Receipt{ID: m.ID, State: m.State}, nil
 }
+
+// NextWorkerLimit is the largest new ceiling available in a single
+// approval. The workspace policy may impose a lower value.
+func NextWorkerLimit(slots int) int {
+	for _, n := range []int{16, 100, 1000, 5000, 10000, 25000, 35000} {
+		if n > slots {
+			return n
+		}
+	}
+	return 35000
+}
+
 func (t *Tx) propose(m Mission, c Control) (Receipt, error) {
 	if c.Proposed < 1 || !validText(c.Text, 1000) {
 		return Receipt{}, ErrInvalid
 	}
 	if c.Action == "scale" {
-		ceiling := min(t.Workspace.MaxWorkers, 35000)
-		for _, n := range []int{16, 100, 1000, 5000, 10000, 25000, 35000} {
-			if n > m.Slots {
-				ceiling = min(ceiling, n)
-				break
-			}
-		}
+		ceiling := min(t.Workspace.MaxWorkers, NextWorkerLimit(m.Slots))
 		if c.Proposed <= int64(m.Slots) || c.Proposed > int64(ceiling) {
 			return Receipt{}, ErrLimit
 		}

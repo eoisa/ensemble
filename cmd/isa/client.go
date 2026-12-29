@@ -51,6 +51,7 @@ const help = `isa · mission control
   isa reply THREAD "Finding"                Reply to a thread
   isa import SNAPSHOT.json                  Import a bounded source snapshot
   isa audit                                 Show recent authorized audit records
+  isa capacity plan [--config FILE] LOAD    Check model quotas and cost offline
   isa capacity simulate|recount             Measure distinct active workers offline
 
 Use ISA_PROFILE=northstar/alex for demo identities. A remote API client

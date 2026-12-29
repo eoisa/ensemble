@@ -83,6 +83,8 @@ The [control drills](docs/control-drills.md) cover the 94 event orders, session 
 
 ## Capacity
 
+Try `isa capacity plan --config examples/sizing/accounts.json examples/sizing/load.json` to [size a workload](docs/capacity.md#size-a-proposed-workload) under fictional customer quotas and a hard budget. It prints per-account shortfalls and a smaller feasible mix when one exists.
+
 Run `isa capacity simulate --scenario all` for the eight offline scheduling scenarios or `isa capacity recount --trace examples/intervals.ndjson` to see how a one-nanosecond shortfall fails a continuous test. The [counting guide](docs/capacity.md) explains the evidence rules and limitations.
 
 ## Design and scope

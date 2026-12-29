@@ -1,0 +1,11 @@
+{
+  "tenant": "fictional",
+  "space": "product",
+  "minutes": 30,
+  "missionBudgetMicros": 24000000000,
+  "roles": {
+    "analyst":    {"workers": 14000, "input": 6000, "output": 500},
+    "researcher": {"workers": 3500,  "input": 6000, "output": 500},
+    "reviewer":   {"workers": 17500, "input": 6000, "output": 500}
+  }
+}
