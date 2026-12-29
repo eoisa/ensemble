@@ -81,6 +81,20 @@ export type Task = {
     delegate?: string[]
   }
 }
+export type Exposure = {
+  attempt: string
+  task: string
+  revision: number
+  provider: string
+  snapshot: string
+  inputDigest: string
+  direct?: string[]
+  sources?: string[] | null
+  artifacts?: string[]
+  messages?: string[]
+  children?: string[]
+  history?: string[]
+}
 export type Artifact = {
   id: string
   title: string
@@ -182,6 +196,7 @@ export type Post = {
   held: boolean
   created: string
   allowAgents: boolean
+  route?: string
   references?: string[]
 }
 export type Discussion = { thread: Thread; posts: Post[] }

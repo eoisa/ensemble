@@ -948,3 +948,9 @@ summary::-webkit-details-marker {
 .bubble small {
   font-size: 11px;
 }
+
+.destinations {
+  margin-bottom: 12px;
+  flex-wrap: wrap;
+  gap: 8px;
+}

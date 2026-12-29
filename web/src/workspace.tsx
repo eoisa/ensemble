@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useState } from 'react'
 import {
   ArrowUp,
   BookOpen,
@@ -89,6 +89,7 @@ export function Forum({ o, refresh }: Props) {
   const [text, set] = useState('')
   const [intent, choose] = useState('finding')
   const [allow, opt] = useState(false)
+  const [route, destination] = useState('')
   const [modal, open] = useState('')
   const [reason, explain] = useState('')
   const [purpose, inspect] = useState('')
@@ -97,7 +98,10 @@ export function Forum({ o, refresh }: Props) {
   const [busy, work] = useState(false)
   const privileged = ['admin', 'security'].includes(o.actor.role)
   const prefix = '/v1/workspaces/' + o.workspace.id + '/threads'
-  const data = board.find((d) => d.thread.id === selected) ?? board[0]
+  // Never substitute another audience while the chosen thread is loading or has
+  // become inaccessible. This also keeps a draft out of the wrong discussion.
+  const data =
+    board.find((d) => d.thread.id === selected) ?? (!selected || query ? board[0] : undefined)
   const th = data?.thread
   const reviewIds = o.reviews.map((g) => g.id).join(',')
   useEffect(() => {
@@ -131,9 +135,10 @@ export function Forum({ o, refresh }: Props) {
       document.removeEventListener('visibilitychange', refreshWhenVisible)
     }
   }, [query, stamp, purpose, prefix, o.boardHead, reviewIds])
-  useEffect(() => {
+  useLayoutEffect(() => {
     set('')
     opt(false)
+    destination('')
     cite('')
     choose('finding')
   }, [th?.id])
@@ -149,6 +154,7 @@ export function Forum({ o, refresh }: Props) {
       }
       set('')
       opt(false)
+      destination('')
       cite('')
       explain('')
       open('')
@@ -279,7 +285,16 @@ export function Forum({ o, refresh }: Props) {
                         <Mark state="blocked" />
                       ) : (
                         <>
-                          {p.allowAgents && <small>Agent eligible</small>}
+                          {p.allowAgents && (
+                            <small>
+                              Agent eligible ·{' '}
+                              {p.route
+                                ? p.route === 'local'
+                                  ? 'Local only'
+                                  : 'Local and ' + (p.route === 'openai' ? 'OpenAI' : 'Anthropic')
+                                : 'All approved routes'}
+                            </small>
+                          )}
                           {p.mission && !p.allowAgents && o.actor.role === 'admin' && (
                             <button
                               className="plain"
@@ -322,8 +337,9 @@ export function Forum({ o, refresh }: Props) {
                 ))}
                 {!data.posts.length && <p className="empty">Start with a finding or question.</p>}
               </div>
-              {(!th.private || th.members.includes(o.actor.id)) && (
+              {modal !== 'new' && (!th.private || th.members.includes(o.actor.id)) && (
                 <form
+                  key={th.id}
                   className="reply"
                   onSubmit={(e) => {
                     e.preventDefault()
@@ -331,6 +347,7 @@ export function Forum({ o, refresh }: Props) {
                       text,
                       intent,
                       allowAgents: allow && !th.private,
+                      route: allow && !th.private ? route : '',
                       references: ref ? [ref] : [],
                     })
                   }}
@@ -347,6 +364,21 @@ export function Forum({ o, refresh }: Props) {
                     value={text}
                     onChange={(e) => set(e.target.value)}
                   />
+                  {allow && !th.private && (
+                    <div className="row spread destinations">
+                      <select
+                        aria-label="Agent destinations"
+                        value={route}
+                        onChange={(e) => destination(e.target.value)}
+                      >
+                        <option value="">All approved routes</option>
+                        <option value="local">Local only</option>
+                        <option value="openai">Local and OpenAI</option>
+                        <option value="anthropic">Local and Anthropic</option>
+                      </select>
+                      <small>All workspace members can still read this post.</small>
+                    </div>
+                  )}
                   <div className="row spread">
                     <select
                       aria-label="Post type"

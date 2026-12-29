@@ -23,6 +23,7 @@ type Discussion struct {
 	Posts  []Post `json:"posts"`
 }
 type Post struct {
+	Route       string    `json:"route,omitempty"`
 	Label       string    `json:"label,omitempty"`
 	Derived     []string  `json:"derived,omitempty"`
 	ID          string    `json:"id"`
@@ -43,6 +44,7 @@ type NewThread struct {
 	Members []string `json:"members"`
 }
 type NewPost struct {
+	Route       string   `json:"route,omitempty"`
 	Intent      string   `json:"intent"`
 	Text        string   `json:"text"`
 	References  []string `json:"references,omitempty"`
@@ -67,13 +69,21 @@ type Incident struct {
 	Resolution string    `json:"resolution,omitempty"`
 }
 type Exposure struct {
-	ID       string    `json:"id"`
-	Mission  string    `json:"mission"`
-	Task     string    `json:"task"`
-	Attempt  string    `json:"attempt"`
-	Sources  []string  `json:"sources"`
-	Provider string    `json:"provider"`
-	At       time.Time `json:"at"`
+	Revision    int       `json:"revision"`
+	Snapshot    string    `json:"snapshot"`
+	InputDigest string    `json:"inputDigest"`
+	Direct      []string  `json:"direct,omitempty"`
+	Messages    []string  `json:"messages,omitempty"`
+	Artifacts   []string  `json:"artifacts,omitempty"`
+	Children    []string  `json:"children,omitempty"`
+	History     []string  `json:"history,omitempty"`
+	ID          string    `json:"id"`
+	Mission     string    `json:"mission"`
+	Task        string    `json:"task"`
+	Attempt     string    `json:"attempt"`
+	Sources     []string  `json:"sources"`
+	Provider    string    `json:"provider"`
+	At          time.Time `json:"at"`
 }
 
 func (t *Tx) CreateThread(in NewThread) (Receipt, error) {
@@ -148,6 +158,8 @@ func (t *Tx) Board(search, purpose string) ([]Discussion, error) {
 			if p.Held && !t.Actor.Security() {
 				p.Text = "[Withheld for review]"
 				p.References = nil
+				p.Derived = nil
+				p.Label = ""
 			}
 			if strings.Contains(strings.ToLower(p.Text), query) {
 				found = true
@@ -220,18 +232,22 @@ func (t *Tx) post(th Thread, in NewPost, author, mission, attempt string) (Recei
 	if !validText(in.Text, 3000) || !slices.Contains([]string{"finding", "question", "challenge", "proposal", "blocker", "result", "correction"}, in.Intent) || len(in.References) > 12 {
 		return Receipt{}, ErrInvalid
 	}
+	if in.Route != "" && (!in.AllowAgents || !slices.Contains([]string{"local", "openai", "anthropic"}, in.Route)) {
+		return Receipt{}, ErrInvalid
+	}
 	for _, id := range in.References {
 		var source Post
 		if !t.get("posts", id, &source) || source.Held || source.Thread != th.ID || in.AllowAgents && !source.AllowAgents {
 			return Receipt{}, ErrMissing
 		}
+		in.Route = intersect(in.Route, source.Route)
 	}
 	var count int
 	t.read("SELECT count(*) FROM isa.posts WHERE data->>'author'=$1 AND (data->>'created')::timestamptz>$2", &count, author, t.Now.Add(-time.Minute))
 	if count >= 30 {
 		return Receipt{}, ErrLimit
 	}
-	p := Post{ID: ID("post"), Thread: th.ID, Author: author, Created: t.Now, Text: in.Text, Intent: in.Intent, Mission: mission, Attempt: attempt, References: in.References, AllowAgents: in.AllowAgents}
+	p := Post{Route: in.Route, ID: ID("post"), Thread: th.ID, Author: author, Created: t.Now, Text: in.Text, Intent: in.Intent, Mission: mission, Attempt: attempt, References: in.References, AllowAgents: in.AllowAgents}
 	if mission != "" {
 		m, err := t.Mission(mission)
 		if err != nil {
@@ -243,6 +259,9 @@ func (t *Tx) post(th Thread, in NewPost, author, mission, attempt string) (Recei
 		}
 		p.Label = task.Name
 		p.Derived = slices.Clone(m.Context)
+		for _, route := range list[string](t, "SELECT DISTINCT data->>'route' FROM isa.posts WHERE id=ANY($1) AND data ? 'route'", m.Context) {
+			p.Route = intersect(p.Route, route)
+		}
 	}
 	t.save("posts", p.ID, p)
 	t.notifyThread(th)
@@ -284,18 +303,40 @@ func (t *Tx) Hold(id, reason string) (Receipt, error) {
    SELECT id FROM isa.posts WHERE id=$1
    UNION SELECT p.id FROM isa.posts p JOIN affected a ON (p.data->'references' ? a.id OR p.data->'derived' ? a.id))
    UPDATE isa.posts SET data=jsonb_set(data,'{held}','true') WHERE id IN (SELECT id FROM affected)`, id)
-	for _, m := range list[Mission](t, `SELECT data FROM isa.missions m WHERE EXISTS
-    (SELECT 1 FROM isa.posts p WHERE p.data->>'held'='true' AND m.data->'context' ? p.id)`) {
-		if t.sourcesClear(m) || m.Withheld >= m.Revision {
+	// A revised mission may have a clean current context while its earlier
+	// outputs are still visible. Recover those dependencies from immutable
+	// delivery records, including rows written before revision was explicit.
+	type affected struct {
+		Mission  Mission `json:"mission"`
+		Revision int     `json:"revision"`
+	}
+	for _, hit := range list[affected](t, `WITH touched AS (
+      SELECT m.id,(m.data->>'revision')::int AS revision FROM isa.missions m
+       WHERE EXISTS(SELECT 1 FROM isa.posts p WHERE p.data->>'held'='true' AND m.data->'context' ? p.id)
+      UNION ALL
+      SELECT ex.data->>'mission',coalesce((ex.data->>'revision')::int,(x.data->>'revision')::int)
+        FROM isa.exposures ex LEFT JOIN isa.tasks x ON x.id=ex.data->>'task'
+        WHERE EXISTS(SELECT 1 FROM isa.posts p WHERE p.data->>'held'='true' AND ex.data->'sources' ? p.id)
+    ) SELECT jsonb_build_object('mission',m.data,'revision',max(touched.revision))
+       FROM touched JOIN isa.missions m ON m.id=touched.id GROUP BY m.tenant,m.space,m.id`) {
+		m := hit.Mission
+		if hit.Revision <= m.Withheld {
 			continue
 		}
 		i.Missions = append(i.Missions, m.ID)
-		m.Withheld = m.Revision
-		t.read("SELECT cursor FROM isa.workspaces", &m.WithheldSeq)
-		m.Result = "Source withheld. Evidence requires a clean revision."
-		t.putMission(&m)
-		if !m.Terminal() {
-			t.invalidate(&m, "paused", "A source was withdrawn. Recheck the affected work.")
+		m.Withheld = hit.Revision
+		if hit.Revision == m.Revision {
+			t.read("SELECT cursor FROM isa.workspaces", &m.WithheldSeq)
+			m.Result = "Source withheld. Evidence requires a clean revision."
+			if !m.Terminal() {
+				t.invalidate(&m, "paused", "A source was withdrawn. Recheck the affected work.")
+			} else {
+				t.putMission(&m)
+			}
+		} else {
+			t.read(`SELECT coalesce(max(seq),0) FROM isa.events WHERE mission=$1 AND data->>'kind'='mission.superseded'`, &m.WithheldSeq, m.ID)
+			t.putMission(&m)
+			t.Event(m.ID, "evidence.withheld", "A source from an earlier revision was withdrawn.")
 		}
 	}
 	t.save("incidents", i.ID, i)
@@ -329,34 +370,31 @@ func (t *Tx) Resolve(id, resolution string) (Receipt, error) {
 	t.record(Event{Kind: "incident.closed", Private: true, Subject: id, Detail: "Source remains held. A clean revision is required."})
 	return Receipt{ID: id, State: i.State}, nil
 }
-func (t *Tx) sourcesClear(m Mission) bool {
-	if len(m.Context) == 0 {
-		return true
-	}
-	var n int
-	t.read(`SELECT count(*) FROM isa.posts p JOIN isa.threads th ON th.id=p.data->>'thread'
-  WHERE p.id=ANY($1) AND th.data->>'private'='false' AND p.data->>'held'='false'
-  AND (p.data->>'allowAgents'='true' OR (p.data->>'mission'=$2 AND p.data->>'thread'=$3))`, &n, m.Context, m.ID, m.Topic)
-	return n == len(m.Context)
-}
 func (t *Tx) expose(m *Mission, task Task) []Post {
 	if !task.Grant.Forum || !m.Forum {
 		return nil
 	}
 	// Reproducible, bounded opt-in. The mission receives the newest approved posts
 	// once. Independent checks and protected fixtures never read peer conclusions.
+	allowed := "none"
+	if m.Mode == Local {
+		allowed = "*"
+	} else if !m.Publish && len(m.Providers) == 1 {
+		allowed = m.Providers[0]
+	}
 	if len(m.Context) == 0 {
-		ids := list[string](t, `SELECT p.id FROM isa.posts p JOIN isa.threads th ON th.id=p.data->>'thread'
+		m.Context = list[string](t, `SELECT p.id FROM isa.posts p JOIN isa.threads th ON th.id=p.data->>'thread'
   WHERE th.data->>'private'='false' AND p.data->>'held'='false' AND p.data->>'allowAgents'='true'
-  AND (p.data->>'created')::timestamptz <= $1 ORDER BY p.data->>'created' DESC LIMIT 6`, m.Created)
-		m.Context = ids
+  AND ($2='*' OR coalesce(p.data->>'route','') IN ('',$2))
+  AND (p.data->>'created')::timestamptz <= $1 ORDER BY p.data->>'created' DESC,p.id LIMIT 6`, m.Created, allowed)
 	}
 	// An opted-in mission team can exchange new findings as it works.
 	// Imported claims remain bounded. Agent posts never opt other missions in.
 	if m.Topic != "" && len(m.Context) < 32 {
 		ids := list[string](t, `SELECT id FROM isa.posts WHERE data->>'thread'=$1
    AND data->>'held'='false' AND (data->>'mission'=$2 OR data->>'allowAgents'='true')
-   ORDER BY (data->>'created')::timestamptz DESC LIMIT 26`, m.Topic, m.ID)
+   AND ($3='*' OR coalesce(data->>'route','') IN ('',$3))
+   ORDER BY (data->>'created')::timestamptz DESC,id LIMIT 26`, m.Topic, m.ID, allowed)
 		for _, id := range ids {
 			if !slices.Contains(m.Context, id) && len(m.Context) < 32 {
 				m.Context = append(m.Context, id)
@@ -366,8 +404,6 @@ func (t *Tx) expose(m *Mission, task Task) []Post {
 	if len(m.Context) == 0 {
 		return nil
 	}
-	e := Exposure{ID: ID("exposure"), Task: task.ID, Attempt: task.Attempt, Mission: m.ID, Sources: m.Context, Provider: task.Provider, At: t.Now}
-	t.save("exposures", e.ID, e)
 	return list[Post](t, "SELECT data FROM isa.posts WHERE id=ANY($1) ORDER BY id", m.Context)
 }
 

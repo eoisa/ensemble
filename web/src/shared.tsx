@@ -76,7 +76,7 @@ export function Dialog({
       <section className="dialogBody">
         <div className="row spread">
           <h2>{title}</h2>
-          <button className="icon" aria-label="Close dialog" onClick={close}>
+          <button type="button" className="icon" aria-label="Close dialog" onClick={close}>
             <X size={18} />
           </button>
         </div>

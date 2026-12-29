@@ -217,7 +217,7 @@ func (s *Store) Claim(ctx context.Context, scope Scope, pricing Pricing) (Job, e
 				return err
 			}
 			j = Job{Scope: scope, Mission: m, Task: x, Reservation: quote.MaxCost, Snapshot: snapshot, Posts: posts}
-			if x.Role != "verifier" {
+			if x.Role != "verifier" && x.Role != "reviewer" {
 				j.Children = list[Task](t, `SELECT data-'history' FROM isa.tasks WHERE mission=$1 AND data->>'parent'=$2 AND (data->>'revision')::int=$3 ORDER BY id`, m.ID, x.ID, m.Revision)
 				for _, message := range t.messages(m.ID) {
 					if message.Revision == m.Revision && message.Kind != "question" && message.Kind != "answer" {
@@ -226,10 +226,11 @@ func (s *Store) Claim(ctx context.Context, scope Scope, pricing Pricing) (Job, e
 				}
 			}
 			for _, artifact := range t.artifacts(m.ID) {
-				if artifact.Revision == m.Revision && (x.Role != "verifier" || artifact.ID == x.Artifact) {
+				if x.Role != "reviewer" && artifact.Revision == m.Revision && (x.Role != "verifier" || artifact.ID == x.Artifact) {
 					j.Artifacts = append(j.Artifacts, artifact)
 				}
 			}
+			t.recordInputs(j)
 			return nil
 		}
 		return nil
@@ -242,7 +243,7 @@ func (s *Store) Claim(ctx context.Context, scope Scope, pricing Pricing) (Job, e
 func (t *Tx) match(j Job) (Mission, Task, bool) {
 	m, err := t.Mission(j.Mission.ID)
 	var x Task
-	ok := err == nil && t.get("tasks", j.Task.ID, &x) && x.Mission == m.ID && x.Attempt == j.Task.Attempt && x.Epoch == j.Task.Epoch && m.Generation == j.Mission.Generation && t.live(m, x)
+	ok := err == nil && t.get("tasks", j.Task.ID, &x) && x.Mission == m.ID && x.Attempt == j.Task.Attempt && x.Epoch == j.Task.Epoch && m.Generation == j.Mission.Generation && t.live(m, x) && t.inputMatch(j)
 	return m, x, ok
 }
 func (s *Store) Renew(ctx context.Context, j Job) error {
@@ -262,6 +263,12 @@ func (s *Store) Complete(ctx context.Context, j Job, out Outcome) error {
 	var status error
 	err := s.system(ctx, j.Scope, func(t *Tx) error {
 		m, x, ok := t.match(j)
+		if !ok {
+			var e Exposure
+			if !t.get("exposures", j.Task.Attempt, &e) || e.InputDigest != fingerprint(j) {
+				return ErrStale
+			}
+		}
 		var e Expense
 		if !t.get("expenses", j.Task.Attempt, &e) || e.Mission != m.ID || e.Task != j.Task.ID || e.State == "settled" {
 			return ErrStale

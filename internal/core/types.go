@@ -15,6 +15,7 @@ const (
 )
 
 type Mission struct {
+	Providers   []string  `json:"providers,omitempty"`
 	Topic       string    `json:"topic,omitempty"`
 	Withheld    int       `json:"withheldThrough,omitempty"`
 	WithheldSeq int64     `json:"withheldSeq,omitempty"`
@@ -159,13 +160,14 @@ type Detail struct {
 	Events    []Event    `json:"events"`
 }
 type NewMission struct {
-	Binding  string `json:"-"`
-	Goal     string `json:"goal"`
-	Mode     string `json:"mode"`
-	Snapshot string `json:"snapshot"`
-	Budget   int64  `json:"budget"`
-	Forum    bool   `json:"forum"`
-	Publish  bool   `json:"publish"`
+	Providers []string `json:"-"`
+	Binding   string   `json:"-"`
+	Goal      string   `json:"goal"`
+	Mode      string   `json:"mode"`
+	Snapshot  string   `json:"snapshot"`
+	Budget    int64    `json:"budget"`
+	Forum     bool     `json:"forum"`
+	Publish   bool     `json:"publish"`
 }
 type Control struct {
 	Action     string `json:"action"`

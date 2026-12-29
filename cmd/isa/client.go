@@ -27,6 +27,7 @@ const help = `isa · mission control
   isa run [--forum] "Make onboarding better."   Start a local mission
   isa status [MISSION]                      Inspect workspace or a single mission
   isa watch MISSION                         Follow status through delivery
+  isa inputs ATTEMPT                        Inspect sources for a single attempt
   isa ask MISSION "What passed?"           Ask about the current mission records
   isa events                                Stream change cursors
   isa pause|resume|stop MISSION             Control work
@@ -185,6 +186,11 @@ func client(ctx context.Context, file string, args []string) error {
 			path += "/commands"
 			payload = core.Control{Action: args[0], Revision: d.Mission.Revision, Generation: d.Mission.Generation, Text: strings.Join(args[2:], " ")}
 		}
+	case "inputs":
+		if !core.ValidID(id) {
+			return errors.New("provide an attempt ID")
+		}
+		path = "/v1/attempts/" + id + "/inputs"
 	case "events":
 		r, err := c.request(ctx, "GET", "/v1/events", nil)
 		if err != nil {

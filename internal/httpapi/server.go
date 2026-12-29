@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -112,6 +113,7 @@ func (s *Server) Handler(ctx context.Context) (http.Handler, error) {
 		return map[string]any{"demo": s.Config.Demo, "tenant": t.Tenant, "workspace": t.Workspace, "actor": t.Actor, "members": t.Members(), "missions": t.Missions(), "sources": t.Sources(), "cursor": t.Head(), "routes": routes, "voice": s.Voice != nil && (s.Config.Demo || c.Voice) && t.Actor.Role != "service", "publishing": c.GitHub != nil, "incidents": t.Incidents(), "boardHead": t.BoardHead(), "reviews": t.ActiveReviews()}, nil
 	}))
 	mux.HandleFunc("GET /v1/missions/{id}", s.query(false, func(t *core.Tx, r *http.Request) (any, error) { return t.Detail(r.PathValue("id")) }))
+	mux.HandleFunc("GET /v1/attempts/{id}/inputs", s.query(false, func(t *core.Tx, r *http.Request) (any, error) { return t.Inputs(r.PathValue("id")) }))
 	mux.HandleFunc("GET /v1/audit", s.query(false, func(t *core.Tx, r *http.Request) (any, error) {
 		if !t.Actor.Security() {
 			return nil, core.ErrDenied
@@ -146,6 +148,12 @@ func (s *Server) Handler(ctx context.Context) (http.Handler, error) {
 		c := s.Config.Workspace(t.Scope)
 		if in.Mode == core.Connected {
 			in.Binding = c.Binding()
+			for _, r := range c.Routes {
+				if !slices.Contains(in.Providers, r.Provider) {
+					in.Providers = append(in.Providers, r.Provider)
+				}
+			}
+			slices.Sort(in.Providers)
 			if len(c.Routes) == 0 || in.Budget <= 0 {
 				return core.Receipt{}, core.ErrDenied
 			}

@@ -22,7 +22,7 @@ import {
   Workflow,
 } from 'lucide-react'
 import { api, date, errorText, finished, human, money, post, running, short, time } from './api'
-import type { Artifact, Detail, Mission, Overview, Task } from './api'
+import type { Artifact, Detail, Exposure, Mission, Overview, Task } from './api'
 import { Dialog, Events, Mark, Notice, SafeLink } from './shared'
 import { Dictation, Speak } from './voice'
 
@@ -80,7 +80,20 @@ function Teams({
     </div>
   )
 }
-function TaskInfo({ t }: { t: Task }) {
+function TaskInfo({ t, inspect }: { t: Task; inspect: boolean }) {
+  const [inputs, show] = useState<Exposure>()
+  const [error, fail] = useState('')
+  const [pending, busy] = useState(false)
+  async function load() {
+    busy(true)
+    try {
+      show(await api<Exposure>('/v1/attempts/' + t.attempt + '/inputs'))
+    } catch {
+      fail('This attempt has no available input record.')
+    } finally {
+      busy(false)
+    }
+  }
   return (
     <>
       <Mark state={t.state} />
@@ -109,6 +122,35 @@ function TaskInfo({ t }: { t: Task }) {
         <span>Turns</span>
         <code>{t.turn}</code>
       </div>
+      {inspect && t.attempt && !inputs && !error && (
+        <button className="outline" type="button" disabled={pending} onClick={load}>
+          Inspect inputs
+        </button>
+      )}
+      {error && <Notice>{error}</Notice>}
+      {inputs && (
+        <>
+          <h3>Inputs for this attempt</h3>
+          <div className="kv">
+            <span>Source snapshot</span>
+            <code>{inputs.snapshot}</code>
+            <span>Input digest</span>
+            <code>{inputs.inputDigest}</code>
+            <span>Forum posts supplied</span>
+            <code>{inputs.direct?.join(', ') || 'None'}</code>
+            <span>All source restrictions</span>
+            <code>{inputs.sources?.join(', ') || 'None'}</code>
+            <span>Messages</span>
+            <code>{inputs.messages?.length ?? 0}</code>
+            <span>Artifacts</span>
+            <code>{inputs.artifacts?.length ?? 0}</code>
+            <span>Child reports</span>
+            <code>{inputs.children?.length ?? 0}</code>
+            <span>History entries</span>
+            <code>{inputs.history?.length ?? 0}</code>
+          </div>
+        </>
+      )}
     </>
   )
 }
@@ -627,7 +669,7 @@ export function MissionPage({ id, o, refresh }: { id: string; o: Overview; refre
       )}
       {task && (
         <Dialog close={() => open('')} title={task.name}>
-          <TaskInfo t={task} />
+          <TaskInfo t={task} inspect={['admin', 'security'].includes(o.actor.role)} />
         </Dialog>
       )}
       {modal === 'limits' && (

@@ -24,6 +24,18 @@ The first run timed out at 15 seconds while invalidating reservations. The previ
 
 A read in this test requests a mission and the current change cursor. Warm caches and the host affect the results. Repeated runs vary. Do not infer a production latency objective or sustained dispatch capacity from them.
 
+## Input audit
+
+The runtime records each issued attempt before the worker can start. It hashes the complete job and the supplied snapshot. It also records IDs for the task, revision, children, messages, artifacts and directly supplied posts, plus digests of prior tool and message history. The effective source list can be larger than the direct inputs. It includes upstream restrictions inherited across a mission revision. A verifier's isolated check can inherit disclosure restrictions without receiving its peers' answers.
+
+The `GET /v1/attempts/{id}/inputs` endpoint shows this metadata to administrators and security reviewers. It omits raw prompt bodies, account credentials and file contents. A withdrawn or unavailable record returns the same response as a missing record. Previous versions did not write a manifest for every attempt. The manifest checks the payload the runtime issues. It cannot certify what a remote provider actually used or retained.
+
+Forum sharing is optional on both the mission and the post. A workspace member can limit a shared post to local processing, or to local processing plus a named model provider. Human visibility stays workspace-wide. A provider restriction excludes mixed-provider runs and runs with external publication enabled. Private posts never enter worker prompts. Selecting a source does not authorize an action. A reference can narrow eligibility. It cannot expand it.
+
+`TestDeliveryMatrix` checks the [432 cases](design/validation.md#who-can-receive-a-derived-result) with real authorization queries, persisted exposure records, membership changes and holds. The test injects two hypothetical provider labels directly into private fixtures to exercise the intersection rule. It verifies all 84 eligible outcomes and all 348 denials. Checking only explicit citations would have let 141 ineligible deliveries through. The test separately rejects any private material for workspace-wide delivery. These counts describe the selected cases, not expected real-world error rates.
+
+`TestRuntimeInputsAndChangedPayload` checks actual job assembly, detects tampering before renewal and settlement, and withdraws a previous revision after the goal has changed. `TestPostRoutesNarrowOnInheritance` checks combinations of routing constraints during selection. Permanent delivery to a third party, a human copying text, or a cache outside the application needs separate handling.
+
 ## Emergency procedure
 
 1. An administrator or security reviewer can select **Workspace → Pause all work**. This prevents creation, admission, renewal and publication. Existing attempts lose authority. Claims already received by external systems can still be billed or complete remotely.

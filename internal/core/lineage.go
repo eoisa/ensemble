@@ -1,0 +1,117 @@
+package core
+
+import (
+	"slices"
+	"strings"
+)
+
+// Delivery is built by the runtime. An individual permission can never be
+// substituted for permission to disclose to the whole workspace.
+type delivery struct {
+	Recipient string
+	Provider  string
+	Workspace bool
+	Mission   string
+	Topic     string
+}
+
+// eligible re-evaluates the complete source set. Citations are presentation
+// metadata, never evidence of everything a context has seen.
+func (t *Tx) eligible(ids []string, to delivery) bool {
+	if !to.Workspace {
+		if _, ok := t.member(to.Recipient); !ok {
+			return false
+		}
+	}
+	if len(ids) == 0 {
+		return true
+	}
+	var n int
+	t.read(`SELECT count(*) FROM isa.posts p JOIN isa.threads th ON th.id=p.data->>'thread'
+  WHERE p.id=ANY($1) AND p.data->>'held'='false'
+   AND (th.data->>'private'='false' OR (NOT $2 AND th.data->'members' ? $3))
+   AND (NOT $2 OR p.data->>'allowAgents'='true' OR
+        ($4<>'' AND p.data->>'mission'=$4 AND p.data->>'thread'=$5))
+   AND ($6='' OR p.data->>'route'=$6 OR
+        (th.data->>'private'='false' AND coalesce(p.data->>'route','')=''))`,
+		&n, ids, to.Workspace, to.Recipient, to.Mission, to.Topic, to.Provider)
+	return t.failure == nil && n == len(ids)
+}
+
+// A route restriction narrows downstream machine use. All mission material
+// remains workspace visible. No private discussion may enter a worker prompt.
+func intersect(a, b string) string {
+	if a == "" {
+		return b
+	}
+	if b == "" || a == b {
+		return a
+	}
+	return "local"
+}
+func (t *Tx) sourcesClear(m Mission) bool {
+	if len(m.Context) == 0 {
+		return true
+	}
+	target := delivery{Workspace: true, Mission: m.ID, Topic: m.Topic}
+	if m.Mode == Connected {
+		target.Provider = "external"
+		if !m.Publish && len(m.Providers) == 1 {
+			target.Provider = m.Providers[0]
+		}
+	}
+	return t.eligible(m.Context, target)
+}
+
+func (t *Tx) recordInputs(j Job) {
+	x, m := j.Task, j.Mission
+	e := Exposure{ID: x.Attempt, Task: x.ID, Attempt: x.Attempt, Mission: m.ID, Revision: m.Revision, Sources: slices.Clone(m.Context),
+		Provider: x.Provider, Snapshot: j.Snapshot.Hash(), InputDigest: fingerprint(j), At: t.Now}
+	for _, a := range j.Artifacts {
+		e.Artifacts = append(e.Artifacts, a.ID)
+	}
+	for _, c := range j.Children {
+		e.Children = append(e.Children, c.ID)
+	}
+	for _, msg := range j.Messages {
+		e.Messages = append(e.Messages, msg.ID)
+	}
+	for _, p := range j.Posts {
+		e.Direct = append(e.Direct, p.ID)
+	}
+	for _, v := range x.History {
+		e.History = append(e.History, Digest([]byte(v)))
+	}
+	t.save("exposures", e.ID, e)
+}
+
+// Match the issued payload as well as the live grant. Changes to a candidate,
+// a source, a tool result or a worker identity invalidate the attempt.
+func (t *Tx) inputMatch(j Job) bool {
+	var e Exposure
+	if !t.get("exposures", j.Task.Attempt, &e) || e.Attempt != j.Task.Attempt || e.Task != j.Task.ID ||
+		e.Mission != j.Mission.ID || e.Revision != j.Mission.Revision || e.Provider != j.Task.Provider ||
+		e.InputDigest != fingerprint(j) {
+		return false
+	}
+	provider, _, _ := strings.Cut(e.Provider, "/")
+	if j.Mission.Mode == Local || provider == "wasi" || provider == "local" {
+		provider = ""
+	}
+	return t.eligible(e.Sources, delivery{Workspace: true, Provider: provider, Mission: e.Mission, Topic: j.Mission.Topic})
+}
+
+func (t *Tx) Inputs(id string) (Exposure, error) {
+	if !t.Actor.Security() {
+		return Exposure{}, ErrDenied
+	}
+	var e Exposure
+	if !t.get("exposures", id, &e) {
+		return Exposure{}, ErrMissing
+	}
+	m, err := t.Mission(e.Mission)
+	if err != nil || m.Withheld >= e.Revision || !t.sourcesClear(m) {
+		return Exposure{}, ErrMissing
+	}
+	return e, nil
+}
