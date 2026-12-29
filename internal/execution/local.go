@@ -38,16 +38,7 @@ func Local(ctx context.Context, j core.Job) core.Outcome {
 		if !(strings.Contains(lower, "inventory") || strings.Contains(lower, "list files") || strings.Contains(lower, "summarize the snapshot")) {
 			return step("block", "Local mode supports the onboarding exercise and source inventory. Use an approved provider for open-ended tasks.")
 		}
-		if task.Role == "lead" && len(j.Children) == 0 {
-			return fork("I’ll inventory the supplied files and record their version.", core.Assignment{Name: "Source inventory", Role: "analyst", Goal: "List the project files and immutable source hash."})
-		}
-		if task.Role == "analyst" {
-			return step("report", fmt.Sprintf("%d files · %s\n%s", len(j.Snapshot.Files), j.Snapshot.Hash(), strings.Join(j.Snapshot.Paths(), "\n")))
-		}
-		if len(j.Children) > 0 {
-			return step("deliver", j.Children[0].Output)
-		}
-		return step("block", "No usable source inventory")
+		return inventory(j)
 	}
 	switch task.Role {
 	case "lead":

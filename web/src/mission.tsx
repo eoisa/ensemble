@@ -26,17 +26,17 @@ import type { Artifact, Detail, Exposure, Mission, Overview, Task } from './api'
 import { Dialog, Events, Mark, Notice, SafeLink } from './shared'
 import { Dictation, Speak } from './voice'
 
-function Teams({
-  tasks,
-  selected,
-  select,
-}: {
-  tasks: Task[]
-  selected?: string
-  select: (x: Task) => void
-}) {
+import { useRecords } from './pages'
+
+function Teams({ d, inspect }: { d: Detail; inspect: boolean }) {
+  const [selected, select] = useState('')
+  const [state, filter] = useState('')
+  const page = useRecords(d, 'tasks', d.tasks, state)
+  const tasks = page.items
+  const task = tasks.find((t) => t.id === selected)
+  const flat = !!d.next.tasks
   function branch(x: Task) {
-    const nested = tasks.filter((t) => t.parent === x.id)
+    const nested = flat ? [] : tasks.filter((t) => t.parent === x.id)
     const Icon =
       x.role === 'lead'
         ? Workflow
@@ -51,7 +51,7 @@ function Teams({
       <li key={x.id}>
         <button
           className={'taskItem ' + (selected === x.id ? 'current' : '')}
-          onClick={() => select(x)}
+          onClick={() => select(x.id)}
         >
           <span className={'taskIcon ' + x.role}>
             <Icon size={16} />
@@ -63,7 +63,7 @@ function Teams({
               {x.provider ? ' · ' + x.provider : ''}
             </small>
           </span>
-          <Mark state={x.state} />
+          <Mark state={x.state === 'running' ? 'leased' : x.state} />
           <ChevronRight size={14} />
         </button>
         {nested.length > 0 && <ul>{nested.map(branch)}</ul>}
@@ -73,10 +73,39 @@ function Teams({
   return (
     <div className="teamPanel">
       <div className="row spread">
-        <h3>Team structure</h3>
-        <span className="label">{tasks.length} assignments</span>
+        <h3>{flat ? 'Assignments' : 'Team structure'}</h3>
+        <span className="label">{d.counts.total.toLocaleString()} assignments</span>
       </div>
-      <ul className="tree">{tasks.filter((t) => !t.parent).map(branch)}</ul>
+      {flat && (
+        <>
+          <select
+            className="taskFilter"
+            aria-label="Assignment state"
+            value={state}
+            onChange={(e) => {
+              page.reset()
+              filter(e.target.value)
+            }}
+          >
+            <option value="">All states</option>
+            <option value="running">Leased</option>
+            <option value="ready">Ready</option>
+            <option value="waiting">Waiting</option>
+            <option value="accepted">Accepted</option>
+            <option value="cancelled">Cancelled</option>
+          </select>
+          {page.controls}
+          {!page.loading && !page.error && !tasks.length && (
+            <p className="empty">No assignments on this page.</p>
+          )}
+        </>
+      )}
+      <ul className="tree">{(flat ? tasks : tasks.filter((t) => !t.parent)).map(branch)}</ul>
+      {task && (
+        <Dialog close={() => select('')} title={task.name}>
+          <TaskInfo key={task.attempt || task.id} t={task} inspect={inspect} />
+        </Dialog>
+      )}
     </div>
   )
 }
@@ -117,6 +146,12 @@ function TaskInfo({ t, inspect }: { t: Task; inspect: boolean }) {
         <code>{t.attempt ?? 'Pending'}</code>
         <span>Assignment</span>
         <code>{t.id}</code>
+        {t.parent && (
+          <>
+            <span>Parent</span>
+            <code>{t.parent}</code>
+          </>
+        )}
         <span>Revision</span>
         <code>{t.revision}</code>
         <span>Turns</span>
@@ -199,7 +234,8 @@ function ArtifactView({ a }: { a: Artifact }) {
   )
 }
 function Evidence({ d }: { d: Detail }) {
-  const artifacts = d.artifacts.filter((a) => a.revision === d.mission.revision)
+  const page = useRecords(d, 'artifacts', [...d.artifacts].reverse())
+  const artifacts = page.items
   return (
     <div>
       <h3>Evidence</h3>
@@ -222,10 +258,11 @@ function Evidence({ d }: { d: Detail }) {
           ))}
         </section>
       )}
-      {[...artifacts].reverse().map((a) => (
+      {page.controls}
+      {artifacts.map((a) => (
         <ArtifactView key={a.id} a={a} />
       ))}
-      {!artifacts.length && (
+      {!artifacts.length && !page.loading && !page.error && (
         <p className="empty">Findings, diffs and verification results will appear here.</p>
       )}
     </div>
@@ -309,7 +346,6 @@ export function MissionPage({ id, o, refresh }: { id: string; o: Overview; refre
   const [text, set] = useState('')
   const [edit, revise] = useState(false)
   const [busy, work] = useState(false)
-  const feed = useRef<HTMLDivElement>(null)
   useEffect(() => {
     let active = true
     api<Detail>('/v1/missions/' + encodeURIComponent(id))
@@ -317,22 +353,20 @@ export function MissionPage({ id, o, refresh }: { id: string; o: Overview; refre
         if (active) show(d)
       })
       .catch((e) => {
-        if (active) setError(errorText(e))
+        if (active) {
+          show(undefined)
+          setError(errorText(e))
+        }
       })
     return () => {
       active = false
     }
   }, [id, o.cursor])
-  useEffect(() => {
-    if (feed.current) feed.current.scrollTop = feed.current.scrollHeight
-  }, [d?.messages.length])
   if (!d) return <main className="page">{error || 'Loading mission…'}</main>
   const m = d.mission
-  const tasks = d.tasks.filter((t) => t.revision === m.revision)
-  const task = tasks.find((t) => t.id === modal)
-  const cited = d.messages.find((v) => v.id === modal && v.kind === 'answer')?.evidence
-  const sources = cited ? d.artifacts.filter((a) => cited.includes(a.id)) : []
-  const active = tasks.filter((t) => t.state === 'running').length
+  const active = d.counts.leased
+  const scope = [m.id, m.revision, m.withheldThrough].join('/')
+  const unknown = d.expenses.filter((e) => e.state === 'unknown')
   const canEdit = o.actor.id === m.owner || o.actor.role === 'admin'
   const canRevise = canEdit && !finished(m) && !o.workspace.frozen && d.effects.length === 0
   const canAsk = canEdit && (m.withheldThrough ?? 0) < m.revision && o.actor.role !== 'service'
@@ -415,16 +449,16 @@ export function MissionPage({ id, o, refresh }: { id: string; o: Overview; refre
       </div>
       <div className="stats">
         <div>
-          <span>Active assignments</span>
+          <span>Leased slots</span>
           <strong>
-            {active} <small>/ {m.slots} slots</small>
+            {active.toLocaleString()} <small>/ {m.slots.toLocaleString()} slots</small>
           </strong>
         </div>
         <div>
           <span>Accepted</span>
           <strong>
-            {tasks.filter((t) => t.state === 'accepted').length}{' '}
-            <small>/ {tasks.length} tasks</small>
+            {d.counts.accepted.toLocaleString()}{' '}
+            <small>/ {d.counts.total.toLocaleString()} tasks</small>
           </strong>
         </div>
         <div>
@@ -468,14 +502,18 @@ export function MissionPage({ id, o, refresh }: { id: string; o: Overview; refre
           )}
         </section>
       ))}
-      {d.expenses
-        .filter((e) => e.state === 'unknown')
-        .map((e) => (
-          <section className="approval" key={e.id}>
-            Unresolved charge up to {money(e.reserved)} · {e.provider}
-            {o.actor.role === 'admin' && <button onClick={() => open(e.id)}>Review hold</button>}
-          </section>
-        ))}
+      {unknown.length > 0 && (
+        <section className="approval">
+          {unknown.length === 1
+            ? 'Unresolved charge up to ' + money(unknown[0].reserved) + ' · ' + unknown[0].provider
+            : unknown.length +
+              (d.next.expenses && unknown.length === d.expenses.length ? '+' : '') +
+              ' unresolved charges'}
+          <button onClick={() => open('ledger')}>
+            Review {unknown.length === 1 ? 'hold' : 'holds'}
+          </button>
+        </section>
+      )}
       {d.effects
         .filter((e) => e.state === 'unknown' && m.state === 'partial')
         .map((e) => (
@@ -499,71 +537,7 @@ export function MissionPage({ id, o, refresh }: { id: string; o: Overview; refre
               </a>
             )}
           </div>
-          <div className="chat" ref={feed}>
-            {m.withheldThrough && (
-              <Notice>
-                Evidence through revision {m.withheldThrough} was withheld following a source
-                review.
-              </Notice>
-            )}
-            {d.messages.map((entry) => (
-              <article
-                key={entry.id}
-                className={'bubble ' + (entry.author === 'lead' ? 'lead' : 'human')}
-              >
-                <div className="row">
-                  <span className="chatAvatar">
-                    {entry.author === 'lead' ? (
-                      <Workflow size={15} />
-                    ) : (
-                      entry.author[0].toUpperCase()
-                    )}
-                  </span>
-                  <strong>
-                    {entry.author === 'lead'
-                      ? 'Mission lead'
-                      : (o.members.find((a) => a.id === entry.author)?.name ?? entry.author)}
-                  </strong>
-                  <time>{time(entry.at)}</time>
-                  {entry.kind === 'answer' && <small>From mission records</small>}
-                </div>
-                <p>{entry.text}</p>
-                {entry.kind === 'answer' && (
-                  <div className="row">
-                    {entry.evidence?.length ? (
-                      <button className="plain link" onClick={() => open(entry.id)}>
-                        {entry.evidence.length} linked{' '}
-                        {entry.evidence.length === 1 ? 'record' : 'records'}{' '}
-                        <ArrowUpRight size={14} />
-                      </button>
-                    ) : null}
-                    <Speak text={entry.text} />
-                  </div>
-                )}
-                {entry.kind === 'result' && (
-                  <div className="row">
-                    <button className="plain link" onClick={() => select('evidence')}>
-                      Review evidence <ArrowUpRight size={14} />
-                    </button>
-                    <Speak text={entry.text} />
-                  </div>
-                )}
-              </article>
-            ))}
-            {running(m) && (
-              <div className="activityPulse">
-                <i className="dot" />{' '}
-                {active === 1
-                  ? '1 assignment running'
-                  : active
-                    ? active + ' assignments running'
-                    : m.state === 'publishing'
-                      ? 'Confirming publication'
-                      : 'Preparing next step'}
-              </div>
-            )}
-            {!running(m) && m.state !== 'delivered' && m.result && <Notice>{m.result}</Notice>}
-          </div>
+          <Conversation key={scope} d={d} o={o} select={select} />
           {m.state === 'delivered' && (
             <div className="delivered">
               <CheckCircle2 size={16} />{' '}
@@ -643,35 +617,25 @@ export function MissionPage({ id, o, refresh }: { id: string; o: Overview; refre
                 <Icon size={15} />
                 {name}
                 {key === 'evidence' && d.artifacts.length > 0 && (
-                  <small>{d.artifacts.length}</small>
+                  <small>
+                    {d.artifacts.length}
+                    {d.next.artifacts ? '+' : ''}
+                  </small>
                 )}
               </button>
             ))}
           </div>
           <div className="inspectorContent">
             {tab === 'team' ? (
-              <Teams tasks={tasks} select={(x) => open(x.id)} selected={task?.id} />
+              <Teams key={scope} d={d} inspect={['admin', 'security'].includes(o.actor.role)} />
             ) : tab === 'events' ? (
               <Events events={d.events} />
             ) : (
-              <Evidence d={d} />
+              <Evidence key={scope} d={d} />
             )}
           </div>
         </section>
       </div>
-      {cited && (
-        <Dialog close={() => open('')} title="Linked records">
-          {sources.map((a) => (
-            <ArtifactView key={a.id} a={a} />
-          ))}
-          {sources.length === 0 && <Notice>These records are no longer available.</Notice>}
-        </Dialog>
-      )}
-      {task && (
-        <Dialog close={() => open('')} title={task.name}>
-          <TaskInfo t={task} inspect={['admin', 'security'].includes(o.actor.role)} />
-        </Dialog>
-      )}
       {modal === 'limits' && (
         <Dialog title="Adjust limits" close={() => open('')}>
           <Limits o={o} m={m} run={command} />
@@ -695,26 +659,21 @@ export function MissionPage({ id, o, refresh }: { id: string; o: Overview; refre
           </div>
         </Dialog>
       )}
-      {d.expenses
-        .filter((e) => e.id === modal)
-        .map((e) => (
-          <Dialog key={e.id} title="Reconcile the reservation" close={() => open('')}>
-            <p>
-              Accept the full {money(e.reserved)} as spent. This conservative charge cannot be
-              undone.
-            </p>
-            <button
-              className="primary"
-              onClick={() =>
-                send('/v1/expenses/' + e.id + '/reconcile', {
-                  reason: 'Owner confirmed maximum charge',
-                })
-              }
-            >
-              Charge reserved maximum
-            </button>
-          </Dialog>
-        ))}
+      {modal === 'ledger' && (
+        <Dialog close={() => open('')} title="Mission ledger">
+          <Ledger
+            key={scope}
+            d={d}
+            admin={o.actor.role === 'admin'}
+            busy={busy}
+            submit={(id) =>
+              send('/v1/expenses/' + id + '/reconcile', {
+                reason: 'Administrator confirmed maximum charge',
+              })
+            }
+          />
+        </Dialog>
+      )}
       {modal === 'info' && (
         <Dialog close={() => open('')} title="Mission information">
           <div className="kv">
@@ -733,9 +692,12 @@ export function MissionPage({ id, o, refresh }: { id: string; o: Overview; refre
             <span>External writes</span>
             <span>{m.publish ? 'Approved GitHub target' : 'Disabled'}</span>
           </div>
+          <button type="button" className="outline" onClick={() => open('ledger')}>
+            View ledger
+          </button>
           <Notice>
-            Active assignments count live leases. Proving simultaneous model or tool execution
-            requires separate measurements.
+            A leased slot reserves capacity for one assignment. Active model and tool time is
+            measured separately.
           </Notice>
         </Dialog>
       )}
@@ -744,4 +706,187 @@ export function MissionPage({ id, o, refresh }: { id: string; o: Overview; refre
 }
 function ListIcon() {
   return <Workflow size={17} />
+}
+
+function Conversation({ d, o, select }: { d: Detail; o: Overview; select: (tab: string) => void }) {
+  const [modal, open] = useState('')
+  const m = d.mission
+  const active = d.counts.leased
+  const feed = useRef<HTMLDivElement>(null)
+  const page = useRecords(d, 'messages', [...d.messages].reverse())
+  const entries = [...page.items].reverse()
+  const latest = entries.at(-1)?.id
+  const cited = entries.find((v) => v.id === modal && v.kind === 'answer')?.evidence
+  useEffect(() => {
+    if (feed.current && latest) feed.current.scrollTop = feed.current.scrollHeight
+  }, [latest, page.after])
+  return (
+    <>
+      {page.controls}
+      <div className="chat" ref={feed}>
+        {m.withheldThrough && (
+          <Notice>
+            Evidence through revision {m.withheldThrough} was withheld following a source review.
+          </Notice>
+        )}
+        {entries.map((entry) => (
+          <article
+            key={entry.id}
+            className={'bubble ' + (entry.author === 'lead' ? 'lead' : 'human')}
+          >
+            <div className="row">
+              <span className="chatAvatar">
+                {entry.author === 'lead' ? <Workflow size={15} /> : entry.author[0].toUpperCase()}
+              </span>
+              <strong>
+                {entry.author === 'lead'
+                  ? 'Mission lead'
+                  : (o.members.find((a) => a.id === entry.author)?.name ?? entry.author)}
+              </strong>
+              <time>{time(entry.at)}</time>
+              {entry.kind === 'answer' && <small>From mission records</small>}
+            </div>
+            <p>{entry.text}</p>
+            {entry.kind === 'answer' && (
+              <div className="row">
+                {entry.evidence?.length ? (
+                  <button className="plain link" onClick={() => open(entry.id)}>
+                    {entry.evidence.length} linked{' '}
+                    {entry.evidence.length === 1 ? 'record' : 'records'} <ArrowUpRight size={14} />
+                  </button>
+                ) : null}
+                <Speak text={entry.text} />
+              </div>
+            )}
+            {entry.kind === 'result' && (
+              <div className="row">
+                <button className="plain link" onClick={() => select('evidence')}>
+                  Review evidence <ArrowUpRight size={14} />
+                </button>
+                <Speak text={entry.text} />
+              </div>
+            )}
+          </article>
+        ))}
+        {!page.after && running(m) && (
+          <div className="activityPulse">
+            <i className="dot" />{' '}
+            {active === 1
+              ? '1 leased slot'
+              : active
+                ? active.toLocaleString() + ' leased slots'
+                : m.state === 'publishing'
+                  ? 'Confirming publication'
+                  : 'Preparing next step'}
+          </div>
+        )}
+        {!running(m) && m.state !== 'delivered' && m.result && <Notice>{m.result}</Notice>}
+      </div>
+
+      {cited && (
+        <Dialog close={() => open('')} title="Linked records">
+          {cited.map((id) => (
+            <Citation key={id} id={id} d={d} />
+          ))}
+        </Dialog>
+      )}
+    </>
+  )
+}
+
+function Citation({ id, d }: { id: string; d: Detail }) {
+  const found = d.artifacts.find((a) => a.id === id)
+  const [record, update] = useState<Artifact | null>()
+  useEffect(() => {
+    if (found) return
+    const handle = new AbortController()
+    api<Artifact>('/v1/missions/' + d.mission.id + '/artifacts/' + encodeURIComponent(id), {
+      signal: handle.signal,
+    })
+      .then((a) => {
+        if (!handle.signal.aborted) update(a)
+      })
+      .catch(() => {
+        if (!handle.signal.aborted) update(null)
+      })
+    return () => handle.abort()
+  }, [d.mission.id, id, found])
+  const item = found ?? record
+  return item ? (
+    <ArtifactView a={item} />
+  ) : item === null ? (
+    <Notice>This record is no longer available.</Notice>
+  ) : (
+    <p>Loading record…</p>
+  )
+}
+
+function Ledger({
+  d,
+  admin,
+  busy,
+  submit,
+}: {
+  d: Detail
+  admin: boolean
+  busy: boolean
+  submit: (id: string) => void
+}) {
+  const page = useRecords(d, 'expenses', d.expenses)
+  const [selected, open] = useState('')
+  const charge = page.items.find((e) => e.id === selected && e.state === 'unknown')
+  if (charge && admin)
+    return (
+      <>
+        <p>
+          Accept the full {money(charge.reserved)} as spent. This conservative charge cannot be
+          undone.
+        </p>
+        <div className="kv">
+          <span>Attempt</span>
+          <code>{charge.id}</code>
+          <span>Route</span>
+          <code>{charge.provider}</code>
+        </div>
+        <div className="row end">
+          <button onClick={() => open('')}>Cancel</button>
+          <button className="primary" disabled={busy} onClick={() => submit(charge.id)}>
+            Charge reserved maximum
+          </button>
+        </div>
+      </>
+    )
+  return (
+    <>
+      <div className="kv">
+        <span>Spent</span>
+        <strong>{money(d.mission.spent)}</strong>
+        <span>Reserved</span>
+        <strong>{money(d.mission.held)}</strong>
+      </div>
+      {page.controls}
+      {!page.loading && !page.error && !page.items.length && (
+        <p className="empty">No work has been reserved.</p>
+      )}
+      {page.items.map((e) => (
+        <section className="ledgerRow" key={e.id}>
+          <div className="row spread">
+            <strong>{e.provider}</strong>
+            <Mark state={e.state} />
+          </div>
+          <code>{e.id}</code>
+          <div className="row spread">
+            <span>
+              {e.state === 'settled'
+                ? money(e.charged) + ' charged'
+                : money(e.reserved) + ' reserved'}
+            </span>
+            {admin && e.state === 'unknown' && (
+              <button onClick={() => open(e.id)}>Reconcile</button>
+            )}
+          </div>
+        </section>
+      ))}
+    </>
+  )
 }

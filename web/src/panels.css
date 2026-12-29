@@ -954,3 +954,38 @@ summary::-webkit-details-marker {
   flex-wrap: wrap;
   gap: 8px;
 }
+.pageControls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  padding: 10px 0;
+  gap: 8px;
+  font-size: 12px;
+}
+.conversation > .pageControls {
+  padding: 8px 18px;
+  border-bottom: 1px solid var(--line);
+}
+.pageControls button {
+  font-size: 12px;
+  padding: 4px 7px;
+  min-height: 28px;
+}
+.pageControls .plain {
+  padding-left: 0;
+}
+.taskFilter {
+  margin-top: 12px;
+}
+.ledgerRow {
+  padding: 14px 0;
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+}
+.ledgerRow code {
+  display: block;
+  overflow-wrap: anywhere;
+  margin: 4px 0 8px;
+  color: var(--muted);
+}

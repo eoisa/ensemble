@@ -36,7 +36,7 @@ var writable = regexp.MustCompile("(?i)(^|/)(deploy(ment)?s?|scripts|__tests__|e
 var safePath = regexp.MustCompile("^[A-Za-z0-9._@/+=-]+$")
 
 func Path(p string) bool {
-	return len(p) <= 200 && fs.ValidPath(p) && p != "." && safePath.MatchString(p) && !forbidden.MatchString(p)
+	return SafeText(p, 200) && fs.ValidPath(p) && p != "." && safePath.MatchString(p) && !forbidden.MatchString(p)
 }
 func Modifiable(p string) bool { return Path(p) && !writable.MatchString(p) }
 func SafeText(s string, n int) bool {

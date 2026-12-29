@@ -1,6 +1,7 @@
 package core
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -107,10 +108,12 @@ func TestScaleFixture(t *testing.T) {
 		}
 	}
 	verify(35000)
+	assertBoundedProjection(t, s, p, id)
 	drillAdmissions(t, s, p, id, 1, 128, 0)
 	verify(35000)
 	drillAdmissions(t, s, p, id, MaxBatch, 1024, 12000)
 	verify(35000)
+	assertBoundedProjection(t, s, p, id)
 	// Exercise the secondary stop while the first tenant's reservations are full.
 	start = time.Now()
 	runCommand(t, s, q, control, Control{Action: "pause"})
@@ -153,6 +156,17 @@ func TestScaleFixture(t *testing.T) {
 	t.Logf("SYNTHETIC PostgreSQL drill · 35,000 resident leases / 1,436 coordinators / 0 model calls")
 	t.Logf("seed=%v first_tenant_freeze=%v second_tenant_pause=%v", seedTime, result.Elapsed, smallPause)
 	t.Logf("second_tenant_reads=%d per cohort, isolated_p95=%v concurrent_p95=%v ratio=%.3f", samples, baseline, parallel, float64(parallel)/float64(baseline))
+}
+
+func assertBoundedProjection(t *testing.T, s *Store, p Principal, id string) {
+	t.Helper()
+	start := time.Now()
+	d := inspect(t, s, p, id)
+	b, err := json.Marshal(d)
+	if err != nil || len(b) > 500000 || len(d.Tasks) != PageSize || len(d.Expenses) != PageSize || len(d.Events) > 200 || d.Counts.Total != 36436 || d.Counts.Leased != 35000 || d.Next["tasks"] == "" || d.Next["expenses"] == "" {
+		t.Fatal("unbounded or incomplete projection", err, len(b), len(d.Tasks), len(d.Expenses), d.Counts)
+	}
+	t.Logf("Mission detail at 36,436 assignments · %d tasks, %d charges, %d events, %d bytes in %v", len(d.Tasks), len(d.Expenses), len(d.Events), len(b), time.Since(start))
 }
 
 // Re-open existing assignments to exercise the actual serialized admission

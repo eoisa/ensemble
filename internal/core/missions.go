@@ -68,27 +68,6 @@ func (t *Tx) messages(id string) []Message {
 func (t *Tx) effects(id string) []Effect {
 	return list[Effect](t, "SELECT data FROM isa.effects WHERE mission=$1 ORDER BY (data->>'target')", id)
 }
-func (t *Tx) Detail(id string) (Detail, error) {
-	m, err := t.Mission(id)
-	if err != nil {
-		return Detail{}, err
-	}
-	d := Detail{Mission: m, Tasks: t.tasks(id), Messages: t.messages(id), Artifacts: t.artifacts(id), Events: t.Events(id, 0, 1000), Effects: t.effects(id)}
-	d.Expenses = list[Expense](t, "SELECT data FROM isa.expenses WHERE mission=$1 ORDER BY (data->>'at')::timestamptz", id)
-	d.Decisions = list[Decision](t, "SELECT data FROM isa.decisions WHERE mission=$1 ORDER BY data->>'expires'", id)
-	if m.Withheld > 0 {
-		d.Artifacts = slices.DeleteFunc(d.Artifacts, func(a Artifact) bool { return a.Revision <= m.Withheld })
-		d.Messages = slices.DeleteFunc(d.Messages, func(a Message) bool { return a.Revision <= m.Withheld })
-		d.Tasks = slices.DeleteFunc(d.Tasks, func(a Task) bool { return a.Revision <= m.Withheld })
-		d.Mission.WithheldSeq = 0
-		for i := range d.Decisions {
-			if d.Decisions[i].Revision <= m.Withheld {
-				d.Decisions[i].Rationale = "Withheld"
-			}
-		}
-	}
-	return d, t.failure
-}
 func (t *Tx) putMission(m *Mission) { m.Updated = t.Now; t.save("missions", m.ID, m) }
 func (t *Tx) putTask(task *Task)    { t.save("tasks", task.ID, task, task.Mission) }
 func (t *Tx) say(m Mission, author, kind, value string) {

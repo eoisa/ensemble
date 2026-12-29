@@ -14,7 +14,7 @@ cd isa-harness
 make dev
 ```
 
-Open [127.0.0.1:7310](http://127.0.0.1:7310), choose **Continue**, then **Make onboarding better** and the send button. Watch the team, inspect the patch under **Evidence**, and compare its protected checks with the original behavior. A second example, **Inventory files**, works with imported source snapshots.
+Open [127.0.0.1:7310](http://127.0.0.1:7310), choose **Continue**, then **Make onboarding better** and the send button. Watch the team, inspect the patch under **Evidence**, and compare its protected checks with the original behavior. A second example, **Inventory files**, groups up to 500 supplied files into teams, checks per-file digests and produces a coverage report. Larger runs show state filters and pages for the team, evidence and charges.
 
 The launcher creates an isolated socket-only database cluster and credentials under `.local/`. It never uses the default database. To restart after setup use `make start`. Stop the foreground server with Ctrl+C, then `make stop` to stop the private database. The default login switcher is for synthetic data on this computer only. Never expose the demo server to a network, proxy or tunnel. Never import sensitive material into it.
 
@@ -36,6 +36,8 @@ Use `isa ask MISSION_ID "What changed and which checks passed?"` to ask about th
 Administrators and security reviewers can open a task and choose **Inspect inputs** or run `isa inputs ATTEMPT_ID`. The record includes the snapshot, job digest and any forum sources used to restrict that attempt. See the [delivery exercises](docs/control-drills.md#input-audit).
 
 Use `isa watch MISSION_ID` for progress, `isa pause MISSION_ID` to halt admission, and `isa resume MISSION_ID` to continue. Try `ISA_PROFILE=juniper/alex isa status` to see a separate customer. CLI credentials stay outside Git.
+
+`isa status MISSION_ID` includes current totals and a bounded first page. For older evidence, pass the marker in `next.artifacts` to `isa artifacts MISSION_ID AFTER`. The same pattern works with `tasks`, `messages` and `expenses`. See [inspecting large missions](docs/control-drills.md#inspecting-large-missions).
 
 ## How it works
 

@@ -125,13 +125,57 @@ func (s *Server) Handler(ctx context.Context) (http.Handler, error) {
 		return map[string]any{"demo": s.Config.Demo, "tenant": t.Tenant, "workspace": t.Workspace, "actor": t.Actor, "members": t.Members(), "missions": t.Missions(), "sources": t.Sources(), "cursor": t.Head(), "routes": routes, "voice": s.Voice != nil && (s.Config.Demo || c.Voice) && t.Actor.Role != "service", "publishing": c.GitHub != nil, "incidents": t.Incidents(), "boardHead": t.BoardHead(), "reviews": t.ActiveReviews()}, nil
 	}))
 	mux.HandleFunc("GET /v1/missions/{id}", s.query(false, func(t *core.Tx, r *http.Request) (any, error) { return t.Detail(r.PathValue("id")) }))
+	mux.HandleFunc("GET /v1/missions/{id}/{collection}", s.query(false, func(t *core.Tx, r *http.Request) (any, error) {
+		m, err := t.Mission(r.PathValue("id"))
+		if err != nil {
+			return nil, err
+		}
+		q := r.URL.Query()
+		after := q.Get("after")
+		if after != "" && !core.ValidID(after) {
+			return nil, core.ErrInvalid
+		}
+		switch r.PathValue("collection") {
+		case "tasks":
+			return t.Tasks(m, after, q.Get("state"))
+		case "expenses":
+			return t.Expenses(m, after)
+		case "messages":
+			return t.Conversation(m, after)
+		case "artifacts":
+			return t.Evidence(m, after)
+		default:
+			return nil, core.ErrMissing
+		}
+	}))
+	mux.HandleFunc("GET /v1/missions/{id}/artifacts/{artifact}", s.query(false, func(t *core.Tx, r *http.Request) (any, error) {
+		m, err := t.Mission(r.PathValue("id"))
+		if err != nil {
+			return nil, err
+		}
+		return t.ArtifactFor(m, r.PathValue("artifact"))
+	}))
 	mux.HandleFunc("GET /v1/attempts/{id}/inputs", s.query(false, func(t *core.Tx, r *http.Request) (any, error) { return t.Inputs(r.PathValue("id")) }))
 	mux.HandleFunc("GET /v1/audit", s.query(false, func(t *core.Tx, r *http.Request) (any, error) {
 		if !t.Actor.Security() {
 			return nil, core.ErrDenied
 		}
-		after, _ := strconv.ParseInt(r.URL.Query().Get("after"), 10, 64)
-		return t.Events(r.URL.Query().Get("mission"), after, 500), nil
+		q := r.URL.Query()
+		if q.Get("latest") == "true" {
+			if q.Has("after") || q.Has("mission") {
+				return nil, core.ErrInvalid
+			}
+			return t.LatestEvents(500), nil
+		}
+		var after int64
+		if q.Has("after") {
+			var err error
+			after, err = strconv.ParseInt(q.Get("after"), 10, 64)
+			if err != nil || after < 0 {
+				return nil, core.ErrInvalid
+			}
+		}
+		return t.Events(q.Get("mission"), after, 500), nil
 	}))
 	mux.HandleFunc("GET /v1/workspaces/{space}/threads", s.query(true, func(t *core.Tx, r *http.Request) (any, error) {
 		purpose, err := url.PathUnescape(r.Header.Get("X-Inspection-Purpose"))

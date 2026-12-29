@@ -610,7 +610,7 @@ export function Oversight({ o, refresh }: Props) {
   const [error, setError] = useState('')
   useEffect(() => {
     let on = true
-    api<Entry[]>('/v1/audit')
+    api<Entry[]>('/v1/audit?latest=true')
       .then((rows) => {
         if (on) load(rows)
       })

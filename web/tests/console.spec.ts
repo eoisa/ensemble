@@ -219,3 +219,59 @@ test('a member alerts human oversight outside the discussion', async ({ page, br
   await expect(card).toContainText('Escalated and withheld for investigation')
   await reviewer.close()
 })
+
+test('a live 70-file mission shows whole-team counts and paginates its own records', async ({
+  page,
+}) => {
+  await login(page)
+  const id = await page.evaluate(async () => {
+    const files = Object.fromEntries(
+      Array.from({ length: 70 }, (_, i) => ['src/piece-' + i + '.ts', '// one\n// two']),
+    )
+    const send = async (path: string, data: object) => {
+      const r = await fetch('/v1/workspaces/product/' + path, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Idempotency-Key': crypto.randomUUID() },
+        body: JSON.stringify(data),
+      })
+      if (!r.ok) throw new Error(await r.text())
+      return (await r.json()).id
+    }
+    const snapshot = await send('snapshots', {
+      name: 'Product inventory',
+      base: 'test-v1',
+      brief: 'Example files',
+      files,
+    })
+    return send('missions', { goal: 'Inventory files.', snapshot })
+  })
+  await page.goto('/#mission/' + id)
+  await expect(page.getByText('Local run complete')).toBeVisible({ timeout: 18000 })
+  await expect(page.locator('.stats')).toContainText('74 / 74 tasks')
+  await expect(page.locator('.chat')).toContainText('70 files · 910 bytes · 140 lines')
+  await expect(page.locator('.taskItem')).toHaveCount(64)
+  await page.getByLabel('Next tasks').click()
+  await expect(page.locator('.taskItem')).toHaveCount(10)
+  await page.locator('.taskItem').first().click()
+  await expect(page.getByRole('dialog')).toContainText('Parent')
+  await page.getByLabel('Close dialog').click()
+  await page.getByLabel('Assignment state').selectOption('running')
+  await expect(page.getByText('No assignments on this page.')).toBeVisible()
+  await page.getByLabel('Assignment state').selectOption('accepted')
+  await expect(page.locator('.taskItem')).toHaveCount(64)
+  await page.getByRole('button', { name: 'Review evidence' }).click()
+  await expect(page.locator('.artifact')).toHaveCount(16)
+  await page.getByLabel('Next artifacts').click()
+  await expect(page.locator('.artifact')).toHaveCount(16)
+  await page.getByLabel('Previous artifacts').click()
+  await expect(page.locator('.artifact').first()).toContainText('Lead report')
+  await page.getByLabel('Mission information').click()
+  await page.getByRole('button', { name: 'View ledger' }).click()
+  await expect(page.locator('.ledgerRow')).toHaveCount(64)
+  await page.getByLabel('Next expenses').click()
+  await expect(page.locator('.ledgerRow')).toHaveCount(14)
+  await page.getByLabel('Close dialog').click()
+  await page.getByLabel('Question for the lead').fill('How many tasks were accepted?')
+  await page.getByRole('button', { name: 'Ask lead', exact: true }).click()
+  await expect(page.locator('.chat')).toContainText('Of 74 assignments, 74 are accepted')
+})

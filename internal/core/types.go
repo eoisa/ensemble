@@ -150,14 +150,16 @@ type Effect struct {
 	Detail     string    `json:"detail,omitempty"`
 }
 type Detail struct {
-	Mission   Mission    `json:"mission"`
-	Tasks     []Task     `json:"tasks"`
-	Messages  []Message  `json:"messages"`
-	Artifacts []Artifact `json:"artifacts"`
-	Decisions []Decision `json:"decisions"`
-	Expenses  []Expense  `json:"expenses"`
-	Effects   []Effect   `json:"effects"`
-	Events    []Event    `json:"events"`
+	Counts    Counts            `json:"counts"`
+	Next      map[string]string `json:"next"`
+	Mission   Mission           `json:"mission"`
+	Tasks     []Task            `json:"tasks"`
+	Messages  []Message         `json:"messages"`
+	Artifacts []Artifact        `json:"artifacts"`
+	Decisions []Decision        `json:"decisions"`
+	Expenses  []Expense         `json:"expenses"`
+	Effects   []Effect          `json:"effects"`
+	Events    []Event           `json:"events"`
 }
 type NewMission struct {
 	Providers []string `json:"-"`

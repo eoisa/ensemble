@@ -35,7 +35,7 @@ func (t *Tx) Ask(id string, q Question) (Receipt, error) {
 	}
 	var count int
 	t.read(`SELECT count(*) FROM isa.messages WHERE mission=$1 AND data->>'kind'='question'
- AND (data->>'at')::timestamptz>$2`, &count, id, t.Now.Add(-time.Minute))
+ AND logged_at>$2`, &count, id, t.Now.Add(-time.Minute))
 	if count >= 20 {
 		return Receipt{}, ErrLimit
 	}
@@ -80,16 +80,13 @@ func (t *Tx) answer(m Mission, text string) (string, []string) {
 	if mentions("cost costs costing spent spend spending price budget left reserved balance bill billed expensive money charge charges dollars") {
 		sections = append(sections, fmt.Sprintf("Spent %s. Reserved %s. The remaining mission budget is %s of %s.", moneyText(m.Spent), moneyText(m.Held), moneyText(max(0, m.Budget-m.Spent-m.Held)), moneyText(m.Budget)))
 	}
-	if mentions("team agents agent workers assigned assignments who roles delegated working slots") {
-		type totals struct{ All, Active, Waiting, Ready, Done int }
-		var n totals
-		t.read(`SELECT jsonb_build_object('All',count(*),
-    'Active',count(*) FILTER(WHERE data->>'state'='running'),
-    'Waiting',count(*) FILTER(WHERE data->>'state'='waiting'),
-    'Ready',count(*) FILTER(WHERE data->>'state'='ready'),
-    'Done',count(*) FILTER(WHERE data->>'state'='accepted'))
-    FROM isa.tasks WHERE mission=$1 AND (data->>'revision')::int=$2`, &n, m.ID, m.Revision)
-		sections = append(sections, fmt.Sprintf("Of %d assignments, %d are accepted, %d hold a lease, %d are ready and %d are waiting for children. The ceiling is %d slots. A lease alone cannot prove active execution.", n.All, n.Done, n.Active, n.Ready, n.Waiting, m.Slots))
+	if mentions("team agents agent workers assigned assignments task tasks who roles delegated working slots") {
+		n := t.counts(m)
+		waiting := n.Total - n.Accepted - n.Leased - n.Ready
+		if m.State == "cancelled" || m.State == "archived" {
+			waiting = 0
+		}
+		sections = append(sections, fmt.Sprintf("Of %d assignments, %d are accepted, %d hold a lease, %d are ready and %d are waiting for children. The ceiling is %d slots. A lease alone cannot prove active execution.", n.Total, n.Accepted, n.Leased, n.Ready, waiting, m.Slots))
 	}
 	if mentions("publish published publication github issue issues pr pull request deploy deployed merged merge tracker branch") {
 		all := t.effects(m.ID)
@@ -109,7 +106,7 @@ func (t *Tx) answer(m Mission, text string) (string, []string) {
 	}
 	if mentions("assumption assumptions plan planning why approach rationale strategy") {
 		plans := list[string](t, `SELECT data->>'text' FROM isa.messages WHERE mission=$1 AND
-    (data->>'revision')::int=$2 AND data->>'kind' IN ('plan','progress') ORDER BY data->>'at' DESC LIMIT 2`, m.ID, m.Revision)
+    (data->>'revision')::int=$2 AND data->>'kind' IN ('plan','progress') ORDER BY logged_at DESC,id DESC LIMIT 2`, m.ID, m.Revision)
 		if len(plans) > 0 {
 			slices.Reverse(plans)
 			sections = append(sections, "From the lead’s plan\n"+excerpt(strings.Join(plans, "\n"), 1200))
@@ -129,11 +126,11 @@ func (t *Tx) answer(m Mission, text string) (string, []string) {
 			}
 			items := list[Artifact](t, `SELECT data FROM isa.artifacts WHERE mission=$1 AND
       (data->>'revision')::int=$2 AND data->>'kind'=$3
-      ORDER BY (data->>'created')::timestamptz DESC,id LIMIT 1`, m.ID, m.Revision, kind)
+      ORDER BY logged_at DESC,id DESC LIMIT 1`, m.ID, m.Revision, kind)
 			if kind == "finding" {
 				items = list[Artifact](t, `SELECT data FROM isa.artifacts WHERE mission=$1 AND
         (data->>'revision')::int=$2 AND data->>'kind'='finding'
-        ORDER BY (lower(data->>'title') LIKE '%baseline%') DESC,(data->>'created')::timestamptz,id LIMIT 2`, m.ID, m.Revision)
+        ORDER BY (lower(data->>'title') LIKE '%baseline%') DESC,logged_at,id LIMIT 2`, m.ID, m.Revision)
 			}
 			if len(items) == 0 && kind == "verdict" {
 				sections = append(sections, "No independent verdict is recorded for this revision yet.")

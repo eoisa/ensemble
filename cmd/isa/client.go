@@ -30,6 +30,8 @@ const help = `isa · mission control
   isa run [--forum] "Make onboarding better."   Start a local mission
   isa status [MISSION]                      Inspect workspace or a single mission
   isa watch MISSION                         Follow status through delivery
+  isa tasks|expenses|messages|artifacts MISSION [AFTER]
+                                           Read the next page of mission records
   isa inputs ATTEMPT                        Inspect sources for a single attempt
   isa ask MISSION "What passed?"           Ask about the current mission records
   isa events                                Stream change cursors
@@ -165,7 +167,7 @@ func client(ctx context.Context, file string, args []string) error {
 				if err := c.call(ctx, path, nil, &d); err != nil {
 					return err
 				}
-				fmt.Printf("%s · %d tasks · %d events\n", d.Mission.State, len(d.Tasks), len(d.Events))
+				fmt.Printf("%s · %d tasks · %d leased · %d accepted\n", d.Mission.State, d.Counts.Total, d.Counts.Leased, d.Counts.Accepted)
 				if d.Mission.State != "running" && d.Mission.State != "publishing" {
 					fmt.Println(d.Mission.Result)
 					if d.Mission.State != "delivered" {
@@ -188,6 +190,14 @@ func client(ctx context.Context, file string, args []string) error {
 			}
 			path += "/commands"
 			payload = core.Control{Action: args[0], Revision: d.Mission.Revision, Generation: d.Mission.Generation, Text: strings.Join(args[2:], " ")}
+		}
+	case "tasks", "expenses", "messages", "artifacts":
+		if !core.ValidID(id) || len(args) > 3 || len(args) == 3 && !core.ValidID(args[2]) {
+			return errors.New("provide a mission ID and optional next marker")
+		}
+		path = "/v1/missions/" + id + "/" + args[0]
+		if len(args) == 3 {
+			path += "?after=" + url.QueryEscape(args[2])
 		}
 	case "inputs":
 		if !core.ValidID(id) {
@@ -217,7 +227,7 @@ func client(ctx context.Context, file string, args []string) error {
 	case "forum":
 		path = ws + "/threads?q=" + url.QueryEscape(goal)
 	case "audit":
-		path = "/v1/audit"
+		path = "/v1/audit?latest=true"
 	case "thread":
 		path = ws + "/threads"
 		payload = core.NewThread{Title: goal}

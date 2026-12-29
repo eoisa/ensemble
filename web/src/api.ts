@@ -117,7 +117,10 @@ export type Decision = {
   rationale: string
   expires: string
 }
+export type ResultPage<T> = { items: T[]; next?: string; revision: number }
 export type Detail = {
+  counts: { total: number; leased: number; ready: number; accepted: number }
+  next: Record<string, string>
   mission: Mission
   tasks: Task[]
   artifacts: Artifact[]
@@ -241,4 +244,5 @@ export function errorText(error: unknown) {
   return error instanceof Error ? error.message : 'Please try again.'
 }
 export const running = (m: Mission) => ['running', 'publishing'].includes(m.state)
-export const finished = (m: Mission) => ['delivered', 'failed', 'cancelled', 'archived'].includes(m.state)
+export const finished = (m: Mission) =>
+  ['delivered', 'failed', 'cancelled', 'archived'].includes(m.state)

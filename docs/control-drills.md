@@ -37,6 +37,16 @@ The implementation uses PostgreSQL [statement transition tables](https://www.pos
 
 Assessment still needed includes sustained dispatch, completion, renewals, long provider responses, large contexts, production storage, clock uncertainty, independent results and second-tenant service levels. Use the [capacity criteria](capacity.md) before reporting active workers.
 
+## Inspecting large missions
+
+`GET /v1/missions/{id}` returns whole-revision counts, up to 64 current tasks without their working history, 16 current artifacts without edit payloads, the latest 64 visible messages and 64 expense records with unresolved charges first. It includes at most 100 recent approval requests with live decisions first and 200 recent public events. The count of leased slots includes preparation and other time outside tool or model work.
+
+Use `GET /v1/missions/{id}/{collection}?after={marker}` for `tasks`, `messages`, `expenses` or `artifacts`. Omit the query parameter to start a fresh read. Continue using each page's `next` marker until it is absent. Tasks are in creation order. The other page endpoints return most recent records first within their priority group. The detail response arranges its conversation and evidence oldest to newest for display. Tasks also accept a `state` filter, one of `running`, `accepted`, `ready`, `waiting` or `cancelled`. A linked artifact can be fetched individually through `GET /v1/missions/{id}/artifacts/{artifact}`. A marker conveys no authority. The server rechecks the caller, scope, revision and any hold. Separate requests have separate transaction snapshots. For changing priority, filters, new revisions or withdrawn records, refresh from the first page.
+
+`GET /v1/audit?latest=true` returns the last 500 authorized entries in ascending order for oversight. Omit `latest` and pass the previous visible sequence in `after` to read forward instead. Keep the same account and mission filter. The public mission view uses a separate public sequence. A hidden private discussion cannot create a visible gap there.
+
+In one local PostgreSQL 17 run, `make scale` loaded and encoded the detail response for 36,436 synthetic assignments in 58 ms, including 64 tasks, 64 reservations and 200 public events in 102,813 bytes. This measures the test dataset on a local socket. Real response sizes also depend on report and patch lengths. `make e2e` exercises both pages of a 74-assignment mission using 70 supplied files, three coordinators and one lead, including state filtering and a separate ledger of 78 turns. `TestMissionPages` exercises tied timestamps, foreign and withdrawn markers, ordering, omission of internal fields and complete coverage in an unchanged snapshot.
+
 ## Input audit
 
 The runtime records each issued attempt before the worker can start. It hashes the complete job and the supplied snapshot. It also records IDs for the task, revision, children, messages, artifacts and directly supplied posts, plus digests of prior tool and message history. The effective source list can be larger than the direct inputs. It includes upstream restrictions inherited across a mission revision. A verifier's isolated check can inherit disclosure restrictions without receiving its peers' answers.

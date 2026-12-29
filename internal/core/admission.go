@@ -200,9 +200,9 @@ func (t *Tx) admit(m Mission, ready []Task, pricing Pricing) ([]Job, error) {
 		default:
 			if !loaded {
 				messages = list[Message](t, `SELECT data FROM isa.messages WHERE mission=$1 AND (data->>'revision')::int=$2
-          AND data->>'kind' NOT IN ('question','answer') ORDER BY (data->>'at')::timestamptz DESC,id LIMIT 32`, m.ID, m.Revision)
+          AND data->>'kind' NOT IN ('question','answer') ORDER BY logged_at DESC,id LIMIT 32`, m.ID, m.Revision)
 				artifacts = list[Artifact](t, `SELECT data FROM isa.artifacts WHERE mission=$1 AND (data->>'revision')::int=$2
-          ORDER BY (data->>'kind' IN ('patch','verdict')) DESC,(data->>'created')::timestamptz DESC,id LIMIT 32`, m.ID, m.Revision)
+          ORDER BY (data->>'kind' IN ('patch','verdict')) DESC,logged_at DESC,id LIMIT 32`, m.ID, m.Revision)
 				slices.Reverse(messages)
 				slices.Reverse(artifacts)
 				loaded = true

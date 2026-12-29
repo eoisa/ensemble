@@ -27,7 +27,7 @@ export function Mark({ state }: { state: string }) {
     state,
   )
     ? 'done'
-    : ['running', 'publishing', 'dispatching'].includes(state)
+    : ['running', 'leased', 'publishing', 'dispatching'].includes(state)
       ? 'working'
       : ['blocked', 'unknown', 'partial', 'open', 'failed', 'rejected'].includes(state)
         ? 'warning'
