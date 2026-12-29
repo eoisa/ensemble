@@ -69,6 +69,7 @@ verify:
 	$(MAKE) recovery
 	$(MAKE) scale
 	$(MAKE) lifecycle
+	$(MAKE) cascade
 	$(MAKE) pools
 	$(MAKE) e2e
 
@@ -85,3 +86,7 @@ image:
 	docker build --iidfile .local/image.id .
 image-test: image
 	scripts/container-test "$$(cat .local/image.id)"
+
+.PHONY: cascade
+cascade:
+	scripts/scale cascade

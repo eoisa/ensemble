@@ -229,9 +229,14 @@ func list[T any](t *Tx, q string, args ...any) []T {
 	return out
 }
 
-// table names are constants in the service, never accepted from a caller.
+// Bind the entire primary key even with RLS. A generic plan first costed
+// for a tiny workspace can otherwise scan every row in the next workspace.
+// Table names are fixed service constants. Row security stays in force.
+func lookup(table string) string {
+	return "SELECT data FROM isa." + table + " WHERE tenant=$2 AND space=$3 AND id=$1"
+}
 func (t *Tx) get(table, id string, dest any) bool {
-	return t.read("SELECT data FROM isa."+table+" WHERE id=$1", dest, id)
+	return t.read(lookup(table), dest, id, t.Tenant, t.Space)
 }
 func (t *Tx) save(table, id string, v any, mission ...string) {
 	cols, vals := "", ""

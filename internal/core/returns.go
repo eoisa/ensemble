@@ -40,6 +40,12 @@ func canReport(x Task, text string) bool {
 	return x.Role != "lead" && x.Role != "verifier" && validText(text, 8000)
 }
 
+const leaseRows = `SELECT
+   coalesce((SELECT data FROM isa.tasks WHERE tenant=$3 AND space=$4 AND id=b.task),'{}'::jsonb),
+   coalesce((SELECT data FROM isa.exposures WHERE tenant=$3 AND space=$4 AND id=b.attempt),'{}'::jsonb),
+   coalesce((SELECT data FROM isa.expenses WHERE tenant=$3 AND space=$4 AND id=b.attempt),'{}'::jsonb)
+   FROM unnest($1::text[],$2::text[]) AS b(task,attempt)`
+
 type leaseRow struct {
 	task    Task
 	input   Exposure
@@ -88,11 +94,7 @@ func (s *Store) returns(ctx context.Context, jobs []Job, out []Outcome, sample *
 		// Use primary-key probes for each pair. A three-way join over JSONB or
 		// a generic mission-wide ANY plan can scan tens of thousands of unrelated
 		// rows on a freshly loaded tenant. No lookup confers authority on a job.
-		rows, err := t.db.Query(t.ctx, `SELECT
-   coalesce((SELECT data FROM isa.tasks WHERE id=b.task),'{}'::jsonb),
-   coalesce((SELECT data FROM isa.exposures WHERE id=b.attempt),'{}'::jsonb),
-   coalesce((SELECT data FROM isa.expenses WHERE id=b.attempt),'{}'::jsonb)
-   FROM unnest($1::text[],$2::text[]) AS b(task,attempt)`, ids, attempts)
+		rows, err := t.db.Query(t.ctx, leaseRows, ids, attempts, t.Tenant, t.Space)
 		if err != nil {
 			return err
 		}
@@ -170,9 +172,9 @@ func (t *Tx) reports(m Mission, selected []leaseRow, out []Outcome) error {
 	// Test all siblings after the batch is visible. A parent with even one
 	// outstanding assignment or a different revision cannot be made ready.
 	t.exec(`UPDATE isa.tasks p SET data=p.data || jsonb_build_object('state','ready','readyAt',$3::text)
-   WHERE p.mission=$1 AND p.id=ANY($2) AND p.worker_state='waiting' AND p.task_revision=$4
-    AND NOT EXISTS(SELECT 1 FROM isa.tasks x WHERE x.mission=p.mission
-      AND x.parent_id=p.id AND x.worker_state<>'accepted')`, m.ID, parents, t.Now.Format(time.RFC3339Nano), m.Revision)
+   WHERE p.tenant=$5 AND p.space=$6 AND p.mission=$1 AND p.id=ANY($2) AND p.worker_state='waiting' AND p.task_revision=$4
+    AND NOT EXISTS(SELECT 1 FROM isa.tasks x WHERE x.tenant=$5 AND x.space=$6 AND x.mission=p.mission
+      AND x.parent_id=p.id AND x.worker_state<>'accepted')`, m.ID, parents, t.Now.Format(time.RFC3339Nano), m.Revision, t.Tenant, t.Space)
 	t.batchEvents(m.ID, events)
 	t.putMission(&m)
 	return t.failure

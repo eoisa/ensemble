@@ -88,7 +88,13 @@ func grant(role string, forum bool) Grant {
 	}
 	return g
 }
-func (t *Tx) spawn(m Mission, parent Task, a Assignment) (Task, error) {
+
+// Construct all grants before saving any children. A denied assignment
+// near the end of a proposed team must leave no earlier siblings behind.
+func (t *Tx) assignment(m Mission, parent Task, a Assignment) (Task, error) {
+	if parent.ID == "" && a.Role != "lead" {
+		return Task{}, ErrDenied
+	}
 	if parent.ID != "" && (!parent.Grant.Plan || !slices.Contains(parent.Grant.Delegate, a.Role) || parent.Depth >= MaxDepth || parent.Mission != m.ID || parent.Revision != m.Revision) {
 		return Task{}, ErrDenied
 	}
@@ -109,10 +115,52 @@ func (t *Tx) spawn(m Mission, parent Task, a Assignment) (Task, error) {
 		task.Grant.Plan = false
 		task.Grant.Delegate = nil
 	}
-	t.putTask(&task)
-	t.record(Event{Mission: m.ID, Kind: "task.created", Detail: task.Name, Subject: task.ID, Actor: parent.ID})
 	return task, nil
 }
+
+func (t *Tx) startLead(m Mission) error {
+	task, err := t.assignment(m, Task{}, Assignment{"Mission lead", "lead", m.Goal})
+	if err != nil {
+		return err
+	}
+	t.putTask(&task)
+	t.record(Event{Mission: m.ID, Kind: "task.created", Detail: task.Name, Subject: task.ID})
+	return t.failure
+}
+
+func (t *Tx) spawn(m Mission, parent Task, team []Assignment) error {
+	if parent.ID == "" || !parent.Grant.Plan {
+		return ErrDenied
+	}
+	if len(team) == 0 || len(team) > 40 || parent.Depth >= MaxDepth {
+		return ErrInvalid
+	}
+	if m.LocalModel != "" && (parent.Depth >= 4 || len(team) > 4 || t.counts(m).Total+len(team) > 48) {
+		return invalid("local team size or depth reached")
+	}
+	names := make(map[string]bool, len(team))
+	tasks := make([]Task, len(team))
+	events := make([]Event, len(team))
+	for i, a := range team {
+		task, err := t.assignment(m, parent, a)
+		if err != nil {
+			return err
+		}
+		if names[a.Name] {
+			return ErrInvalid
+		}
+		names[a.Name] = true
+		tasks[i] = task
+		events[i] = Event{Mission: m.ID, Kind: "task.created", Detail: task.Name, Subject: task.ID, Actor: parent.ID}
+	}
+	// New identities must be unique. Refuse any collision rather than
+	// entering the upsert path used to advance a known assignment.
+	t.exec(`INSERT INTO isa.tasks(tenant,space,id,mission,data)
+    SELECT $1,$2,value->>'id',$3,value FROM jsonb_array_elements($4::jsonb)`, t.Tenant, t.Space, m.ID, tasks)
+	t.batchEvents(m.ID, events)
+	return t.failure
+}
+
 func (t *Tx) Create(in NewMission) (Receipt, error) {
 	if t.Workspace.Frozen {
 		return Receipt{}, ErrDenied
@@ -184,7 +232,7 @@ func (t *Tx) Create(in NewMission) (Receipt, error) {
 	t.putMission(&m)
 	t.Event(m.ID, "mission.created", m.Goal)
 	t.say(m, t.Actor.ID, "goal", m.Goal)
-	if _, err := t.spawn(m, Task{}, Assignment{"Mission lead", "lead", m.Goal}); err != nil {
+	if err := t.startLead(m); err != nil {
 		return Receipt{}, err
 	}
 	return Receipt{ID: m.ID, State: m.State}, nil
@@ -314,8 +362,7 @@ func (t *Tx) CommandMission(id string, c Control) (Receipt, error) {
 		}
 		t.putMission(&m)
 		t.say(m, t.Actor.ID, "steer", c.Text)
-		_, err = t.spawn(m, Task{}, Assignment{"Mission lead", "lead", m.Goal})
-		if err != nil {
+		if err = t.startLead(m); err != nil {
 			return Receipt{}, err
 		}
 	case "scale", "budget":

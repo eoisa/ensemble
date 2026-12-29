@@ -78,9 +78,9 @@ func (s *Store) ClaimBatch(ctx context.Context, scope Scope, pricing Pricing, li
 			if n == 0 {
 				continue
 			}
-			ready := list[Task](t, `SELECT data FROM isa.tasks WHERE mission=$1 AND worker_state='ready'
+			ready := list[Task](t, `SELECT data FROM isa.tasks WHERE tenant=$5 AND space=$6 AND mission=$1 AND worker_state='ready'
          AND task_revision=$2 AND ready_at<=$3
-         ORDER BY verifier DESC,ready_at,id LIMIT $4`, m.ID, m.Revision, t.Now, n)
+         ORDER BY verifier DESC,ready_at,id LIMIT $4`, m.ID, m.Revision, t.Now, n, t.Tenant, t.Space)
 			if len(ready) == 0 {
 				continue
 			}
@@ -219,8 +219,8 @@ func (t *Tx) admit(m Mission, ready []Task, pricing Pricing) ([]Job, error) {
 			if !loaded {
 				messages = list[Message](t, `SELECT data FROM isa.messages WHERE mission=$1 AND (data->>'revision')::int=$2
           AND data->>'kind' NOT IN ('question','answer') ORDER BY logged_at DESC,id LIMIT 32`, m.ID, m.Revision)
-				artifacts = list[Artifact](t, `SELECT data FROM isa.artifacts WHERE mission=$1 AND evidence_revision=$2
-          ORDER BY is_proof DESC,logged_at DESC,id LIMIT 32`, m.ID, m.Revision)
+				artifacts = list[Artifact](t, `SELECT data FROM isa.artifacts WHERE tenant=$3 AND space=$4 AND mission=$1 AND evidence_revision=$2
+          ORDER BY is_proof DESC,logged_at DESC,id LIMIT 32`, m.ID, m.Revision, t.Tenant, t.Space)
 				slices.Reverse(messages)
 				slices.Reverse(artifacts)
 				loaded = true
@@ -228,8 +228,8 @@ func (t *Tx) admit(m Mission, ready []Task, pricing Pricing) ([]Job, error) {
 			j.Artifacts = slices.Clone(artifacts)
 			j.Messages = slices.Clone(messages)
 			if x.Grant.Plan {
-				j.Children = list[Task](t, `SELECT data-'history'-'reads' FROM isa.tasks WHERE mission=$1 AND parent_id=$2
-          AND task_revision=$3 ORDER BY assigned_at DESC,id LIMIT 80`, m.ID, x.ID, m.Revision)
+				j.Children = list[Task](t, `SELECT data-'history'-'reads' FROM isa.tasks WHERE tenant=$4 AND space=$5 AND mission=$1 AND parent_id=$2
+          AND task_revision=$3 ORDER BY assigned_at DESC,id LIMIT 80`, m.ID, x.ID, m.Revision, t.Tenant, t.Space)
 			}
 		}
 		jobs = append(jobs, j)

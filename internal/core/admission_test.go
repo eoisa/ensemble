@@ -148,3 +148,47 @@ func TestBatchIncompleteRouteAndContextSeparation(t *testing.T) {
 		t.Fatal("unbounded batch allowed", err)
 	}
 }
+
+func TestAtomicTeam(t *testing.T) {
+	s := database(t)
+	for _, last := range []string{"valid", "repeated", "unapproved", "empty"} {
+		t.Run(last, func(t *testing.T) {
+			p := seed(t, s)
+			id := makeMission(t, s, p, 100, false)
+			root := take(t, s, p, 1)
+			var team []Assignment
+			for i := range 40 {
+				team = append(team, Assignment{Role: "analyst", Name: fmt.Sprintf("Analyst %d", i), Goal: "Inspect supplied inputs"})
+			}
+			switch last {
+			case "repeated":
+				team[39].Name = team[0].Name
+			case "unapproved":
+				team[39].Role = "verifier"
+			case "empty":
+				team[39].Goal = ""
+			}
+			complete(t, s, root, Action{Kind: "fork", Team: team}, 1)
+			d := inspect(t, s, p, id)
+			events := slices.DeleteFunc(d.Events, func(e Event) bool { return e.Kind != "task.created" })
+			if d.Mission.Spent != 1 || d.Mission.Held != 0 || len(events) == 0 || events[0].Actor != p.User {
+				t.Fatal("missing parent receipt")
+			}
+			if last != "valid" {
+				if d.Counts.Total != 1 || len(events) != 1 || len(d.Tasks) != 1 {
+					t.Fatal("children survived rejected team", d.Counts)
+				}
+				return
+			}
+			if d.Counts.Total != 41 || d.Counts.Ready != 40 || len(events) != 41 {
+				t.Fatal("incomplete team", d.Counts)
+			}
+			for i, e := range events[1:] {
+				index := slices.IndexFunc(d.Tasks, func(x Task) bool { return x.ID == e.Subject })
+				if index < 0 || d.Tasks[index].Parent != root.Task.ID || d.Tasks[index].Name != team[i].Name || e.Actor != root.Task.ID || e.Detail != team[i].Name || i > 0 && e.Seq != events[i].Seq+1 {
+					t.Fatal("invalid audit order", i, e)
+				}
+			}
+		})
+	}
+}

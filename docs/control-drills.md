@@ -68,6 +68,22 @@ The original scheduler checked workspaces sequentially. In one profile, waiting 
 
 Use `ISA_PROFILE=yes make lifecycle` to save local CPU and block profiles under `.local/lifecycle.*`. For example, run `go tool pprof -top -cum .local/lifecycle.test .local/lifecycle.block`. Elapsed times include observing completion through periodic queries. CI checks the receipts and final states without imposing a machine-dependent time threshold. Neither approved limits nor sampled leases count as observed model or tool concurrency.
 
+## One lead and 35,000 journey comparisons
+
+`make cascade` runs in a disposable database. It starts with one normal mission, approves 100 and then 256 slots for its owner and runs the ordinary scheduler. A test-only planner creates 35 branches, 40 teams per branch and 25 analysts per team. Each lead runs twice, once to delegate and once to check and combine the results. Only the test adapter and price are synthetic. Every task must pass admission, preflight, completion and settlement.
+
+Each analyst executes the two sealed JavaScript implementations of the invitation flow in separate runtimes. The inputs span 35 accounts, five invitation states, two address conditions, two membership conditions, two sign-in conditions and 25 different membership lists. The independent expected results are 33,250 denials, 875 valid direct entries and 875 valid returns from sign-in. Only the last group should change. Every parent compares exact child outputs against those rules, rejects missing or repeated ranges and commits to the ordered outputs. After delivery a separate pass checks the task records, every charge, the final digest and the absence of credited model activity.
+
+In one local run the lead and 1,435 coordinators completed all 35,000 comparisons in 23.31 seconds. The 36,436 assignments accounted for 37,872 turns. The highest sampled lease count was 64. A second customer submitted the onboarding example during the run and delivery was observed by the next poll at 110 ms. The poll period is 100 ms. Expect timing differences across machines, query plans, background database maintenance and competing work.
+
+This checks the full size of the **tree** on a single machine. It uses no paid provider, network, generated program, delay to inflate overlap or live publication. The 70,000 JavaScript evaluations earn zero credit toward the simultaneous-worker demonstration. See [the evidence rules](capacity.md).
+
+## Switching between customers
+
+A prepared statement initially planned for a workspace with one task can perform poorly when that database connection next serves a workspace with 36,436 tasks. We reproduced one lookup examining all 36,436 rows. Hot queries bind the full scoped key explicitly. PostgreSQL still applies the row policy independently.
+
+`make scale` and `make wave` force [generic prepared plans](https://www.postgresql.org/docs/17/sql-prepare.html) on a dedicated test connection, run the real task and lease queries under the smaller customer's row policy with the larger customer's identifiers, then change transaction scope and reuse those plans. The first customer must see no data. The second must receive the exact owned rows. The test uses `EXPLAIN (ANALYZE, BUFFERS)` on read-only queries and bounds page visits for one task and a group of 32 receipts. It never sets a cluster-wide planning policy. See [PostgreSQL planning controls](https://www.postgresql.org/docs/17/runtime-config-query.html#GUC-PLAN-CACHE-MODE).
+
 ## Inspecting large missions
 
 `GET /v1/missions/{id}` returns whole-revision counts, up to 64 current tasks without their working history, 16 current artifacts without edit payloads, the latest 64 visible messages and 64 expense records with unresolved charges first. It includes at most 100 recent approval requests with live decisions first and 200 recent public events. The count of leased slots includes preparation and other time outside tool or model work.

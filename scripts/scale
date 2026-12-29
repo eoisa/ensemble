@@ -11,6 +11,10 @@ cleanup() { dropdb "${pg[@]}" "$name"; }
 trap cleanup EXIT
 export ISA_DATABASE_URL="${ISA_DATABASE_URL/dbname=isa/dbname=$name}"
 export ISA_ADMIN_URL="${ISA_ADMIN_URL/dbname=isa/dbname=$name}"
+if [[ "${1:-}" == "cascade" ]]; then
+  ISA_CASCADE_TEST=yes go test ./internal/execution -run '^TestCascade$' -count=1 -timeout 14m -v
+  exit
+fi
 if [[ "${1:-}" == "lifecycle" ]]; then
   opts=()
   if [[ "${ISA_PROFILE:-}" == "yes" ]]; then

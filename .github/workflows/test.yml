@@ -48,6 +48,8 @@ jobs:
         run: make scale
       - name: Complete two customer workflows under concurrent load
         run: make lifecycle
+      - name: Complete and recount 35,000 invitation comparisons from one lead
+        run: make cascade
       - name: Separate workers and broker recovery
         run: make pools
       - name: Browser exercises

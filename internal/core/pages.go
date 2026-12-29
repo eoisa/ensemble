@@ -49,14 +49,14 @@ func (t *Tx) Tasks(m Mission, after, state string) (Page[Task], error) {
 		}
 		return Page[Task]{Items: []Task{}, Revision: m.Revision}, nil
 	}
-	q := `SELECT data-'history'-'reads' FROM isa.tasks WHERE mission=$1 AND task_revision=$2`
-	args := []any{m.ID, m.Revision}
+	q := `SELECT data-'history'-'reads' FROM isa.tasks WHERE tenant=$1 AND space=$2 AND mission=$3 AND task_revision=$4`
+	args := []any{t.Tenant, t.Space, m.ID, m.Revision}
 	if after != "" {
 		var marker Task
 		if !t.get("tasks", after, &marker) || marker.Mission != m.ID || marker.Revision != m.Revision {
 			return Page[Task]{}, ErrMissing
 		}
-		q += " AND (assigned_at,id)>($3,$4)"
+		q += " AND (assigned_at,id)>($5,$6)"
 		args = append(args, marker.Created, marker.ID)
 	}
 	if state != "" {
@@ -81,42 +81,42 @@ func (t *Tx) Evidence(m Mission, after string) (Page[Artifact], error) {
 		}
 		return Page[Artifact]{Items: []Artifact{}, Revision: m.Revision}, nil
 	}
-	q := `SELECT data-'edits' FROM isa.artifacts WHERE mission=$1 AND evidence_revision=$2`
-	args := []any{m.ID, m.Revision}
+	q := `SELECT data-'edits' FROM isa.artifacts WHERE tenant=$1 AND space=$2 AND mission=$3 AND evidence_revision=$4`
+	args := []any{t.Tenant, t.Space, m.ID, m.Revision}
 	if after != "" {
 		a, err := t.ArtifactFor(m, after)
 		if err != nil || a.Revision != m.Revision {
 			return Page[Artifact]{}, ErrMissing
 		}
-		q += " AND (logged_at,id)<($3,$4)"
+		q += " AND (logged_at,id)<($5,$6)"
 		args = append(args, a.Created, a.ID)
 	}
 	rows := list[Artifact](t, q+" ORDER BY logged_at DESC,id DESC LIMIT "+strconv.Itoa(EvidencePageSize+1), args...)
 	return page(rows, EvidencePageSize, m.Revision, func(v Artifact) string { return v.ID }), t.failure
 }
 func (t *Tx) Expenses(m Mission, after string) (Page[Expense], error) {
-	q := `SELECT data-'account' FROM isa.expenses WHERE mission=$1`
-	args := []any{m.ID}
+	q := `SELECT data-'account' FROM isa.expenses WHERE tenant=$1 AND space=$2 AND mission=$3`
+	args := []any{t.Tenant, t.Space, m.ID}
 	if after != "" {
 		var e Expense
 		if !t.get("expenses", after, &e) || e.Mission != m.ID {
 			return Page[Expense]{}, ErrMissing
 		}
-		q += " AND (unresolved,reserved_at,id)<($2,$3,$4)"
+		q += " AND (unresolved,reserved_at,id)<($4,$5,$6)"
 		args = append(args, e.State == "unknown", e.At, e.ID)
 	}
 	rows := list[Expense](t, q+" ORDER BY unresolved DESC,reserved_at DESC,id DESC LIMIT "+strconv.Itoa(PageSize+1), args...)
 	return page(rows, PageSize, m.Revision, func(v Expense) string { return v.ID }), t.failure
 }
 func (t *Tx) Conversation(m Mission, after string) (Page[Message], error) {
-	q := `SELECT data FROM isa.messages WHERE mission=$1 AND (data->>'revision')::int>$2`
-	args := []any{m.ID, m.Withheld}
+	q := `SELECT data FROM isa.messages WHERE tenant=$1 AND space=$2 AND mission=$3 AND (data->>'revision')::int>$4`
+	args := []any{t.Tenant, t.Space, m.ID, m.Withheld}
 	if after != "" {
 		var msg Message
 		if !t.get("messages", after, &msg) || msg.Mission != m.ID || msg.Revision <= m.Withheld {
 			return Page[Message]{}, ErrMissing
 		}
-		q += " AND (logged_at,(data->>'kind'='answer'),id)<($3,$4,$5)"
+		q += " AND (logged_at,(data->>'kind'='answer'),id)<($5,$6,$7)"
 		args = append(args, msg.At, msg.Kind == "answer", msg.ID)
 	}
 	rows := list[Message](t, q+" ORDER BY logged_at DESC,(data->>'kind'='answer') DESC,id DESC LIMIT "+strconv.Itoa(PageSize+1), args...)
@@ -129,8 +129,8 @@ func (t *Tx) Conversation(m Mission, after string) (Page[Message], error) {
 func (t *Tx) activity(m Mission) []Event {
 	out := list[Event](t, `SELECT jsonb_set(
       CASE WHEN seq<=$2 THEN (data-'subject') || '{"detail":"Withheld"}'::jsonb ELSE data END,
-      '{seq}',to_jsonb(public_seq)) FROM isa.events WHERE mission=$1 AND public_seq IS NOT NULL
-      ORDER BY seq DESC LIMIT 200`, m.ID, m.WithheldSeq)
+      '{seq}',to_jsonb(public_seq)) FROM isa.events WHERE tenant=$3 AND space=$4 AND mission=$1 AND public_seq IS NOT NULL
+      ORDER BY seq DESC LIMIT 200`, m.ID, m.WithheldSeq, t.Tenant, t.Space)
 	slices.Reverse(out)
 	return out
 }

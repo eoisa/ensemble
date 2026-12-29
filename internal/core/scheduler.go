@@ -333,29 +333,8 @@ func (t *Tx) apply(m *Mission, x *Task, out Outcome) error {
 	x.State = "ready"
 	switch a.Kind {
 	case "fork":
-		if !x.Grant.Plan {
-			return ErrDenied
-		}
-		if len(a.Team) == 0 || len(a.Team) > 40 || x.Depth >= MaxDepth {
-			return ErrInvalid
-		}
-		if m.LocalModel != "" && (x.Depth >= 4 || len(a.Team) > 4 || t.counts(*m).Total+len(a.Team) > 48) {
-			return invalid("local team size or depth reached")
-		}
-		names := map[string]bool{}
-		for _, c := range a.Team {
-			if !slices.Contains(x.Grant.Delegate, c.Role) {
-				return ErrDenied
-			}
-			if !validText(c.Goal, 5000) || !validText(c.Name, 96) || names[c.Name] {
-				return ErrInvalid
-			}
-			names[c.Name] = true
-		}
-		for _, c := range a.Team {
-			if _, err := t.spawn(*m, *x, c); err != nil {
-				return err
-			}
+		if err := t.spawn(*m, *x, a.Team); err != nil {
+			return err
 		}
 		x.State = "waiting"
 		if a.Text != "" {
