@@ -28,6 +28,7 @@ const help = `isa · mission control
   isa recover CASE                          Quarantine a restored offline database
   isa clear-restore REVIEWS.json             Accept recovery evidence and keep work frozen
   isa worker                                Start a worker pool without an API listener
+  isa probe                                 Check local API readiness and embedded console
   isa run [--forum] "Make onboarding better."   Start a local mission
   isa run --device [--change] [--forum] GOAL  Use the optional on-device model
   isa status [MISSION]                      Inspect workspace or a single mission

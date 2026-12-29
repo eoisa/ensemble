@@ -78,3 +78,10 @@ wave:
 
 lifecycle:
 	scripts/scale lifecycle
+
+.PHONY: image image-test
+image:
+	mkdir -p .local
+	docker build --iidfile .local/image.id .
+image-test: image
+	scripts/container-test "$$(cat .local/image.id)"

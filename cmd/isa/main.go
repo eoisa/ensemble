@@ -48,6 +48,13 @@ func run(ctx context.Context, args []string) error {
 		fmt.Print(help)
 		return nil
 	}
+	if args[0] == "probe" {
+		cfg, err := config.Read(path)
+		if err != nil {
+			return err
+		}
+		return probe(ctx, cfg, env("ISA_LISTEN", "127.0.0.1:7310"))
+	}
 	if args[0] == "capacity" {
 		return measure(args[1:], os.Stdout)
 	}

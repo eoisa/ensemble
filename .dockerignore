@@ -1,0 +1,21 @@
+# Send only application source to the builder.
+**
+!go.mod
+!go.sum
+!cmd/isa/*.go
+!internal/**/*.go
+**/*_test.go
+!internal/core/migrations/*.sql
+!internal/fixture/product/src/invite.js
+!internal/fixture/product/events.csv
+!web/package.json
+!web/package-lock.json
+!web/index.html
+!web/tsconfig.json
+!web/vite.config.ts
+!web/src/**/*.ts
+!web/src/**/*.tsx
+!web/src/**/*.css
+!web/public/capture.js
+!web/public/mark.svg
+**/* *
