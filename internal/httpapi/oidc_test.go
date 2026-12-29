@@ -1,0 +1,211 @@
+package httpapi
+
+import (
+	"crypto/rand"
+	"crypto/rsa"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"os"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/coreos/go-oidc/v3/oidc"
+	"github.com/eoisa/isa-harness/internal/config"
+	"github.com/eoisa/isa-harness/internal/core"
+	"github.com/go-jose/go-jose/v4"
+	"github.com/golang-jwt/jwt/v5"
+	"golang.org/x/oauth2"
+)
+
+// Use HTTPS discovery, a real key set, a signed assertion and separate
+// database pools. No external identity provider or user credentials needed.
+func TestHostedSignInAcrossInstances(t *testing.T) {
+	database := os.Getenv("ISA_DATABASE_URL")
+	if testing.Short() || database == "" || os.Getenv("ISA_ADMIN_URL") == "" {
+		t.Skip("requires isolated database")
+	}
+	ctx := t.Context()
+	if err := core.Migrate(ctx, os.Getenv("ISA_ADMIN_URL")); err != nil {
+		t.Fatal(err)
+	}
+	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mux := http.NewServeMux()
+	provider := httptest.NewTLSServer(mux)
+	defer provider.Close()
+	issuer := provider.URL
+	const origin = "https://harness.example.org"
+	const client = "test-client"
+	secret := rand.Text()
+	t.Setenv("ISA_OIDC_FIXTURE", secret)
+	var exchanges atomic.Int32
+	type authorization struct{ mode, challenge, nonce string }
+	var codes sync.Map
+	mux.HandleFunc("GET /.well-known/openid-configuration", func(w http.ResponseWriter, r *http.Request) {
+		send(w, 200, map[string]any{"issuer": issuer, "authorization_endpoint": issuer + "/authorize", "token_endpoint": issuer + "/token", "jwks_uri": issuer + "/keys", "id_token_signing_alg_values_supported": []string{"RS256"}})
+	})
+	mux.HandleFunc("GET /keys", func(w http.ResponseWriter, r *http.Request) {
+		send(w, 200, jose.JSONWebKeySet{Keys: []jose.JSONWebKey{{Key: &key.PublicKey, KeyID: "fixture", Algorithm: "RS256", Use: "sig"}}})
+	})
+	mux.HandleFunc("POST /token", func(w http.ResponseWriter, r *http.Request) {
+		exchanges.Add(1)
+		user, password, ok := r.BasicAuth()
+		v, issued := codes.Load(r.FormValue("code"))
+		if !issued || !ok || user != client || password != secret || r.FormValue("redirect_uri") != origin+"/auth/callback" || r.FormValue("grant_type") != "authorization_code" {
+			send(w, 400, map[string]string{"error": "invalid_request"})
+			return
+		}
+		a := v.(authorization)
+		proof := r.FormValue("code_verifier")
+		if len(proof) < 43 || oauth2.S256ChallengeFromVerifier(proof) != a.challenge {
+			t.Error("PKCE verification failed")
+			w.WriteHeader(400)
+			return
+		}
+		now := time.Now()
+		claims := jwt.MapClaims{"sub": "named-subject", "iss": issuer, "aud": client, "azp": client, "exp": now.Add(time.Hour).Unix(), "iat": now.Unix(), "auth_time": now.Unix(), "nonce": a.nonce}
+		switch a.mode {
+		case "other":
+			claims["sub"] = "unlisted"
+		case "nonce":
+			claims["nonce"] = rand.Text()
+		case "old":
+			claims["auth_time"] = now.Add(-time.Hour).Unix()
+		case "wrongAudience":
+			claims["aud"] = "other"
+		case "additionalAudience":
+			claims["aud"] = []string{client, "other"}
+		case "wrongClient":
+			claims["azp"] = "other"
+		case "issuer":
+			claims["iss"] = "https://example.invalid"
+		case "expired":
+			claims["exp"] = now.Add(-time.Hour).Unix()
+		}
+		token := jwt.NewWithClaims(jwt.SigningMethodRS256, claims)
+		token.Header["kid"] = "fixture"
+		assertion, err := token.SignedString(key)
+		if err != nil {
+			t.Error(err)
+			w.WriteHeader(500)
+			return
+		}
+		send(w, 200, map[string]any{"access_token": rand.Text(), "token_type": "Bearer", "expires_in": 300, "id_token": assertion})
+	})
+	cfg := &config.Config{Origin: origin, OIDC: &config.OIDC{Issuer: issuer, ClientID: client, Secret: "ISA_OIDC_FIXTURE"},
+		Workspaces: []config.Workspace{{Scope: core.Scope{Tenant: core.ID("customer"), Space: "product"},
+			Policy:   core.Workspace{ID: "product", Name: "Studio", Budget: 5000, MaxWorkers: 16},
+			Accounts: []config.Account{{Member: core.Member{ID: "operator", Name: "Operator", Role: "admin"}, Subject: "named-subject"}}}}}
+	if err = cfg.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	workspace := cfg.Workspaces[0]
+	var api [2]http.Handler
+	for i := range api {
+		pool, err := core.Open(ctx, database)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(pool.Pool.Close)
+		if err = pool.Configure(ctx, cfg.Installation()[0], false); err != nil {
+			t.Fatal(err)
+		}
+		bound, err := pool.Bind(ctx, cfg.Installation())
+		if err != nil {
+			t.Fatal(err)
+		}
+		api[i], err = (&Server{Config: cfg, Store: bound}).Handler(oidc.ClientContext(ctx, provider.Client()))
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	perform := func(server int, method, path, body string, c *http.Cookie) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(method, origin+path, strings.NewReader(body))
+		if c != nil {
+			req.AddCookie(c)
+		}
+		if method == "POST" {
+			req.Header.Set("Origin", origin)
+			req.Header.Set("Content-Type", "application/json")
+		}
+		response := httptest.NewRecorder()
+		api[server].ServeHTTP(response, req)
+		return response
+	}
+	cookie := func(response *httptest.ResponseRecorder, name string, mode http.SameSite) *http.Cookie {
+		t.Helper()
+		for _, cookie := range response.Result().Cookies() {
+			if cookie.Name == "__Host-"+name && cookie.HttpOnly && cookie.Secure && cookie.Path == "/" && cookie.Domain == "" && cookie.SameSite == mode && cookie.MaxAge > 0 {
+				return cookie
+			}
+		}
+		t.Fatal("missing protected cookie", name, response.Code)
+		return nil
+	}
+	challenge := func(mode string) (string, *http.Cookie) {
+		t.Helper()
+		payload, _ := json.Marshal(workspace.Scope)
+		r := perform(0, "POST", "/auth/login", string(payload), nil)
+		expect(t, r, 200)
+		var location struct {
+			Location string `json:"location"`
+		}
+		if json.Unmarshal(r.Body.Bytes(), &location) != nil {
+			t.Fatal("no redirect")
+		}
+		auth, err := url.Parse(location.Location)
+		if err != nil {
+			t.Fatal(err)
+		}
+		q := auth.Query()
+		if auth.Scheme+"://"+auth.Host != issuer || q.Get("redirect_uri") != origin+"/auth/callback" || q.Get("max_age") != "0" || q.Get("response_type") != "code" || q.Get("code_challenge_method") != "S256" || len(q.Get("state")) < 40 || q.Get("nonce") == "" || q.Has("code_verifier") {
+			t.Fatal("incomplete login request")
+		}
+		code := rand.Text()
+		codes.Store(code, authorization{mode, q.Get("code_challenge"), q.Get("nonce")})
+		callback := "/auth/callback?state=" + q.Get("state") + "&code=" + code + "&iss=" + url.QueryEscape(issuer)
+		return callback, cookie(r, "isa_state", http.SameSiteLaxMode)
+	}
+	for _, mode := range []string{"nonce", "old", "wrongAudience", "additionalAudience", "wrongClient", "issuer", "expired", "other"} {
+		path, state := challenge(mode)
+		expect(t, perform(1, "GET", path, "", state), 403)
+	}
+	path, state := challenge("valid")
+	before := exchanges.Load()
+	expect(t, perform(1, "GET", path, "", nil), 403)
+	expect(t, perform(1, "GET", path+"&state=other", "", state), 403)
+	expect(t, perform(1, "GET", path+"&code=other", "", state), 403)
+	expect(t, perform(1, "GET", strings.Split(path, "&iss=")[0]+"&iss=wrong", "", state), 403)
+	changed := *state
+	changed.Value += "extra"
+	expect(t, perform(1, "GET", path, "", &changed), 403)
+	if exchanges.Load() != before {
+		t.Fatal("invalid challenge reached identity provider")
+	}
+	// Race two replicas on the same callback. The fixture accepts repeated
+	// redemptions to ensure local one-use handling is actually tested.
+	results := make(chan *httptest.ResponseRecorder, 2)
+	for i := range 2 {
+		go func() { results <- perform(i, "GET", path, "", state) }()
+	}
+	first, second := <-results, <-results
+	if second.Code == 303 {
+		first, second = second, first
+	}
+	expect(t, first, 303)
+	expect(t, second, 403)
+	if exchanges.Load() != before+1 {
+		t.Fatal("callback exchanged more than once")
+	}
+	session := cookie(first, "isa_session", http.SameSiteStrictMode)
+	expect(t, perform(0, "GET", "/v1/overview", "", session), 200)
+	expect(t, perform(1, "POST", "/auth/logout", "{}", session), 200)
+	expect(t, perform(0, "GET", "/v1/overview", "", session), 401)
+}

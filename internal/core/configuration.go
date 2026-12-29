@@ -106,6 +106,7 @@ func (s *Store) Configure(ctx context.Context, d Deployment, sync bool) error {
 		if legacy {
 			// Queued leases and publication claims must not outlive a policy
 			// change. Preserve unsettled liabilities until reconciliation.
+			t.exec("DELETE FROM isa.login_challenges")
 			t.exec("UPDATE isa.sessions SET revoked=$1 WHERE revoked IS NULL", t.Now)
 			t.exec(`UPDATE isa.reviews SET data=jsonb_set(data,'{expires}',to_jsonb($1::timestamptz))
          WHERE (data->>'expires')::timestamptz>$1`, t.Now)

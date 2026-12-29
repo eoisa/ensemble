@@ -10,7 +10,6 @@ import (
 	"net/url"
 	"os"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/coreos/go-oidc/v3/oidc"
@@ -19,37 +18,55 @@ import (
 	"golang.org/x/oauth2"
 )
 
-type login struct {
-	scope           core.Scope
-	verifier, nonce string
-	expires         time.Time
-}
 type identities struct {
-	config   *config.Config
-	mu       sync.Mutex
-	store    *core.Store
-	pending  map[string]login
+	config     *config.Config
+	httpClient *http.Client
+	store      *core.Store
+
 	oauth    oauth2.Config
 	verifier *oidc.IDTokenVerifier
 }
 
 func newAuth(ctx context.Context, c *config.Config, store *core.Store) (*identities, error) {
-	a := &identities{config: c, store: store, pending: map[string]login{}}
+	a := &identities{config: c, store: store}
 	if v := c.OIDC; v != nil {
 		if os.Getenv(v.Secret) == "" {
 			return nil, errors.New("OIDC secret unavailable")
 		}
+		a.httpClient = &http.Client{Timeout: 12 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+		if provided, ok := ctx.Value(oauth2.HTTPClient).(*http.Client); ok {
+			a.httpClient.Transport = provided.Transport
+		}
+		ctx = oidc.ClientContext(ctx, a.httpClient)
 		provider, err := oidc.NewProvider(ctx, v.Issuer)
 		if err != nil {
 			return nil, err
+		}
+		var metadata struct {
+			Keys string `json:"jwks_uri"`
+		}
+		if err := provider.Claims(&metadata); err != nil {
+			return nil, err
+		}
+		for _, raw := range []string{provider.Endpoint().AuthURL, provider.Endpoint().TokenURL, metadata.Keys} {
+			u, err := url.Parse(raw)
+			if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || u.Fragment != "" {
+				return nil, errors.New("OIDC discovery returned an invalid endpoint")
+			}
 		}
 		a.oauth = oauth2.Config{Endpoint: provider.Endpoint(), ClientID: v.ClientID, ClientSecret: os.Getenv(v.Secret), Scopes: []string{oidc.ScopeOpenID}, RedirectURL: c.Origin + "/auth/callback"}
 		a.verifier = provider.Verifier(&oidc.Config{ClientID: v.ClientID})
 	}
 	return a, nil
 }
+func (a *identities) cookieName(name string) string {
+	if a.config.Demo {
+		return name
+	}
+	return "__Host-" + name
+}
 func (a *identities) cookie(name, token string, timeout int) *http.Cookie {
-	c := &http.Cookie{Name: name, Value: token, Path: "/", MaxAge: timeout, Secure: !a.config.Demo, HttpOnly: true, SameSite: http.SameSiteStrictMode}
+	c := &http.Cookie{Name: a.cookieName(name), Value: token, Path: "/", MaxAge: timeout, Secure: !a.config.Demo, HttpOnly: true, SameSite: http.SameSiteStrictMode}
 	if name == "isa_state" {
 		c.SameSite = http.SameSiteLaxMode
 	}
@@ -101,7 +118,7 @@ func (a *identities) credential(r *http.Request) (viewer, bool) {
 		}
 		return viewer{}, false
 	}
-	c, err := r.Cookie("isa_session")
+	c, err := r.Cookie(a.cookieName("isa_session"))
 	if err != nil || len(c.Value) > 512 || r.Header.Get("Authorization") != "" {
 		return viewer{}, false
 	}
@@ -163,22 +180,14 @@ func (a *identities) signin(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		state := rand.Text() + rand.Text()
-		flow := login{p.Scope, oauth2.GenerateVerifier(), rand.Text(), time.Now().Add(5 * time.Minute)}
-		a.mu.Lock()
-		for k, v := range a.pending {
-			if time.Now().After(v.expires) {
-				delete(a.pending, k)
-			}
-		}
-		if len(a.pending) >= 256 {
-			a.mu.Unlock()
-			fail(w, core.ErrLimit)
+		verifier, nonce := oauth2.GenerateVerifier(), rand.Text()
+		envelope := strings.Join([]string{p.Tenant, p.Space, state, verifier, nonce}, "/")
+		if err := a.store.BeginLogin(r.Context(), p.Scope, core.Digest([]byte(envelope))); err != nil {
+			fail(w, err)
 			return
 		}
-		a.pending[state] = flow
-		a.mu.Unlock()
-		http.SetCookie(w, a.cookie("isa_state", state, 300))
-		send(w, 200, map[string]string{"location": a.oauth.AuthCodeURL(state, oauth2.S256ChallengeOption(flow.verifier), oidc.Nonce(flow.nonce), oauth2.SetAuthURLParam("max_age", "0"))})
+		http.SetCookie(w, a.cookie("isa_state", envelope, 300))
+		send(w, 200, map[string]string{"location": a.oauth.AuthCodeURL(state, oauth2.S256ChallengeOption(verifier), oidc.Nonce(nonce), oauth2.SetAuthURLParam("max_age", "0"))})
 		return
 	}
 	for _, v := range ws.Accounts {
@@ -193,42 +202,49 @@ func (a *identities) signin(w http.ResponseWriter, r *http.Request) {
 	fail(w, core.ErrDenied)
 }
 func (a *identities) callback(w http.ResponseWriter, r *http.Request) {
-	state := r.URL.Query().Get("state")
-	cookie, err := r.Cookie("isa_state")
-	if a.verifier == nil || err != nil || state == "" || cookie.Value != state {
+	query, parseErr := url.ParseQuery(r.URL.RawQuery)
+	cookie, err := r.Cookie(a.cookieName("isa_state"))
+	if a.verifier == nil || err != nil || parseErr != nil || len(cookie.Value) > 512 || len(query["state"]) != 1 || len(query["code"]) != 1 ||
+		query.Get("code") == "" || query.Has("error") ||
+		query.Has("iss") && (len(query["iss"]) != 1 || query.Get("iss") != a.config.OIDC.Issuer) {
 		fail(w, core.ErrDenied)
 		return
 	}
-	a.mu.Lock()
-	flow, ok := a.pending[state]
-	delete(a.pending, state)
-	a.mu.Unlock()
+	fields := strings.Split(cookie.Value, "/")
+	if len(fields) != 5 || len(fields[2]) < 40 || fields[2] != query.Get("state") {
+		fail(w, core.ErrDenied)
+		return
+	}
+	scope := core.Scope{Tenant: fields[0], Space: fields[1]}
+	ws := a.config.Workspace(scope)
+	if ws == nil || a.store.ConsumeLogin(r.Context(), scope, core.Digest([]byte(cookie.Value))) != nil {
+		fail(w, core.ErrDenied)
+		return
+	}
 	http.SetCookie(w, a.cookie("isa_state", "", -1))
-	if !ok || time.Now().After(flow.expires) {
-		fail(w, core.ErrDenied)
-		return
-	}
-	tok, err := a.oauth.Exchange(r.Context(), r.URL.Query().Get("code"), oauth2.VerifierOption(flow.verifier))
+	ctx := oidc.ClientContext(r.Context(), a.httpClient)
+	tok, err := a.oauth.Exchange(ctx, query.Get("code"), oauth2.VerifierOption(fields[3]))
 	if err != nil {
 		fail(w, core.ErrDenied)
 		return
 	}
 	raw, _ := tok.Extra("id_token").(string)
-	id, err := a.verifier.Verify(r.Context(), raw)
-	if err != nil || id.Nonce != flow.nonce || id.Subject == "" {
+	id, err := a.verifier.Verify(ctx, raw)
+	if err != nil || id.Nonce != fields[4] || id.Subject == "" || len(id.Audience) != 1 || id.Audience[0] != a.oauth.ClientID || id.IssuedAt.IsZero() || id.IssuedAt.After(time.Now().Add(time.Minute)) {
 		fail(w, core.ErrDenied)
 		return
 	}
 	var claims struct {
-		AuthTime int64 `json:"auth_time"`
+		AuthTime        int64  `json:"auth_time"`
+		AuthorizedParty string `json:"azp"`
 	}
-	if id.Claims(&claims) != nil || claims.AuthTime < time.Now().Add(-5*time.Minute).Unix() || claims.AuthTime > time.Now().Add(time.Minute).Unix() {
+	if id.Claims(&claims) != nil || (claims.AuthorizedParty != "" && claims.AuthorizedParty != a.oauth.ClientID) || claims.AuthTime < time.Now().Add(-5*time.Minute).Unix() || claims.AuthTime > time.Now().Add(time.Minute).Unix() {
 		fail(w, core.ErrDenied)
 		return
 	}
-	for _, v := range a.config.Workspace(flow.scope).Accounts {
+	for _, v := range ws.Accounts {
 		if v.Subject == id.Subject && !v.Disabled && v.Role != "service" {
-			if !a.issue(w, r, core.Principal{Scope: flow.scope, User: v.ID}, v) {
+			if !a.issue(w, r, core.Principal{Scope: scope, User: v.ID}, v) {
 				return
 			}
 			http.Redirect(w, r, "/", http.StatusSeeOther)
