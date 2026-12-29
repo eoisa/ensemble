@@ -138,7 +138,7 @@ func (c Config) Validate() error {
 			}
 		}
 	}
-	if c.OIDC != nil && (!strings.HasPrefix(c.OIDC.Issuer, "https://") || c.OIDC.ClientID == "" || os.Getenv(c.OIDC.Secret) == "") {
+	if c.OIDC != nil && (!strings.HasPrefix(c.OIDC.Issuer, "https://") || c.OIDC.ClientID == "" || c.OIDC.Secret == "") {
 		return errors.New("OIDC issuer, client and secret are required")
 	}
 	return nil

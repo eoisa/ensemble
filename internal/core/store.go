@@ -253,8 +253,12 @@ func (t *Tx) record(e Event) {
 	e.At = t.Now
 	t.read("UPDATE isa.workspaces SET cursor=cursor+1,public_cursor=public_cursor+($1::boolean::int) RETURNING cursor", &e.Seq, !e.Private)
 	t.exec("INSERT INTO isa.events(tenant,space,seq,mission,data) VALUES ($1,$2,$3,$4,$5)", t.Tenant, t.Space, e.Seq, e.Mission, e)
-	t.exec("INSERT INTO isa.outbox(tenant,space,seq) VALUES ($1,$2,$3)", t.Tenant, t.Space, e.Seq)
-	t.dirty = true
+	// Coalesce a transaction into one work notification. Private forum
+	// activity, session events and informational chat cannot wake a model.
+	if e.Mission != "" && !e.Private && !t.dirty && !strings.HasPrefix(e.Kind, "conversation.") && !strings.HasPrefix(e.Kind, "forum.") {
+		t.exec("INSERT INTO isa.outbox(tenant,space,seq) VALUES ($1,$2,$3)", t.Tenant, t.Space, e.Seq)
+		t.dirty = true
+	}
 }
 func (t *Tx) Events(mission string, after int64, limit int) []Event {
 	// Apply the original private sequence cutoff before projecting an

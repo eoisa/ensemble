@@ -37,3 +37,9 @@ e2e: setup
 .PHONY: scale
 scale:
 	scripts/scale
+
+.PHONY: pools
+pools: db
+	command -v nats-server >/dev/null || go install github.com/nats-io/nats-server/v2@v2.15.4
+	go build -o .local/bin/isa ./cmd/isa
+	eval "$$(scripts/db env)" && ISA_POOLS_TEST=yes go test ./cmd/isa -run '^TestIndependentWorkerPools$$' -count=1 -timeout 2m -v

@@ -1,0 +1,45 @@
+# API and worker processes
+
+`isa serve` starts the API with in-process workers by default. An API-only process can accept, pause and inspect missions while every worker is offline. Execute work separately with `isa worker`. All processes share a PostgreSQL database and the same approved workspace definitions. Give each pool only the workspaces and credentials it is approved to handle.
+
+## Local exercise
+
+Run `make setup` first. In the first terminal, start an API without a worker. Stop any previous listener on this checkout's port first.
+
+```sh
+eval "$(scripts/db env)"
+unset ISA_ADMIN_URL
+ISA_API_ONLY=1 .local/bin/isa serve
+```
+
+In a second terminal, start a worker with four execution slots. Repeat the command in another terminal for an independent pool.
+
+```sh
+eval "$(scripts/db env)"
+unset ISA_ADMIN_URL
+ISA_WORKERS=4 .local/bin/isa worker
+```
+
+Submit a mission from the console or the CLI. The scheduler checks the database periodically, so there is no broker dependency. Stop either process with Ctrl+C. A crash can leave a paid request unresolved. A replacement has to follow the same lease and billing checks.
+
+## Optional JetStream notifications
+
+Set `ISA_NATS_URL` in all processes. Use `nats://127.0.0.1:4222` only in the local demo with a loopback-only broker running JetStream. Connected deployments require an approved `tls://` endpoint and a path to a NATS credentials file in `ISA_NATS_CREDS`. Keep credentials outside URLs and the checkout.
+
+| Variable | Default | Scope |
+| --- | --- | --- |
+| `ISA_NATS_NAMESPACE` | `primary` | Dedicated stream and subject for one deployment. Use a distinct NATS account for a distinct trust boundary. |
+| `ISA_WORKER_GROUP` | `default` | A shared durable pull consumer. Give different workspace partitions separate groups. |
+| `ISA_NATS_REPLICAS` | `1` | Use `3` with an appropriately provisioned cluster. All participants must agree. |
+| `ISA_WORKERS` | `8` | Concurrent execution slots per worker process, from 1 to 512. The workspace, owner, mission and customer account caps still apply. |
+| `ISA_API_ONLY` | `false` | When true, `isa serve` needs no model or GitHub private keys. Workers do not need the interactive OIDC secret. |
+
+Every producer or consumer needs permission to bind the stream `ISA_<namespace>` for subject `isa.<namespace>.work`. Worker processes bind consumer `workers_<group>`. Use a dedicated account with the necessary stream and consumer creation, pull, reply, acknowledgment and publish permissions. Reject conflicting existing stream definitions. The stream retains at most one hour or 64 MiB of hints. The 3-minute broker deduplication window is a traffic optimization. See the upstream [JetStream pull consumer guide](https://docs.nats.io/learn/jetstream/pull-consumers) and [Go client](https://github.com/nats-io/nats.go/tree/main/jetstream).
+
+The transaction records one wakeup per work-changing commit. A publisher coalesces outstanding sequence numbers, sends an empty message with an opaque deduplication ID and advances the outbox only after a matching acknowledgment. Private thread reads, sign-in events and informational chat do not enter this queue. A worker processes a hint by checking its own approved scopes. The queue never supplies identity, workspace claims, goal text, actions, credentials or billing authority.
+
+The polling fallback remains enabled. The consumer acknowledges a wakeup when the local scheduler is signaled. A lost wakeup, duplicate delivery or restarted worker cannot bypass a current database lease. Availability of the control database remains a hard dependency. Monitor broker disconnect warnings, outbox growth, oldest unsent work and time to admission. This implementation scans assigned scopes on wake and periodically. Measure that cost before adding many idle tenants per process.
+
+## Reproduce the outage drill
+
+`make pools` builds the binary, installs a pinned `nats-server` in the checkout if required, creates synthetic identities and starts an ephemeral loopback broker, API and two worker processes on random ports. It verifies a stored message has no payload, replays its deduplication ID, completes a mission, stops one pool and the broker, runs another mission through database polling, restarts the broker, checks the outbox and completes a third mission. Every publication is simulated. The test shuts down its own child processes.

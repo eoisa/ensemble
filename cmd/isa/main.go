@@ -12,8 +12,11 @@ import (
 	"os"
 	"os/signal"
 	"strconv"
+	"sync"
 	"syscall"
 	"time"
+
+	"github.com/eoisa/isa-harness/internal/dispatch"
 
 	"github.com/eoisa/isa-harness/internal/config"
 	"github.com/eoisa/isa-harness/internal/core"
@@ -48,7 +51,7 @@ func run(ctx context.Context, args []string) error {
 	if args[0] == "capacity" {
 		return measure(args[1:], os.Stdout)
 	}
-	if args[0] != "serve" && args[0] != "init" && args[0] != "migrate" {
+	if args[0] != "worker" && args[0] != "serve" && args[0] != "init" && args[0] != "migrate" {
 		return client(ctx, path, args)
 	}
 	if args[0] == "init" || args[0] == "migrate" {
@@ -92,34 +95,77 @@ func run(ctx context.Context, args []string) error {
 		fmt.Printf("Provisioned %d workspaces.\n", len(cfg.Workspaces))
 		return nil
 	}
-	return serve(ctx, cfg, store)
+	return serve(ctx, cfg, store, args[0] == "worker")
 }
-func serve(ctx context.Context, cfg *config.Config, store *core.Store) error {
+func serve(ctx context.Context, cfg *config.Config, store *core.Store, workerOnly bool) error {
 	appCtx, cancel := context.WithCancel(ctx)
-	defer cancel()
-	slots, err := strconv.Atoi(env("ISA_WORKERS", "8"))
-	if err != nil || slots < 1 || slots > 512 {
-		return errors.New("choose 1 to 512 worker slots per process")
+	var background sync.WaitGroup
+	defer func() { cancel(); background.Wait() }()
+	apiOnly, err := strconv.ParseBool(env("ISA_API_ONLY", "false"))
+	if err != nil || apiOnly && workerOnly {
+		return errors.New("choose ISA_API_ONLY=true with serve, or run worker separately")
 	}
-	engine := &execution.Engine{Store: store, Scopes: cfg.Scopes(), Slots: slots, Signal: make(chan struct{}, 1)}
-	if cfg.Demo {
-		engine.Delay, err = time.ParseDuration(env("ISA_DEMO_DELAY", "1050ms"))
-		if err != nil || engine.Delay < 0 || engine.Delay > 5*time.Second {
-			return errors.New("invalid demo delay")
+	var engine *execution.Engine
+	var wake func()
+	slots := 0
+	if !apiOnly {
+		slots, err = strconv.Atoi(env("ISA_WORKERS", "8"))
+		if err != nil || slots < 1 || slots > 512 {
+			return errors.New("choose 1 to 512 worker slots per process")
+		}
+		engine = &execution.Engine{Store: store, Scopes: cfg.Scopes(), Slots: slots, Signal: make(chan struct{}, 1)}
+		if cfg.Demo {
+			engine.Delay, err = time.ParseDuration(env("ISA_DEMO_DELAY", "1050ms"))
+			if err != nil || engine.Delay < 0 || engine.Delay > 5*time.Second {
+				return errors.New("invalid demo delay")
+			}
+		}
+		if err = providers.Validate(cfg); err != nil {
+			return err
+		}
+		gateway := &providers.Gateway{Config: cfg}
+		engine.Pricing = gateway.Price
+		engine.Perform = gateway.Perform
+		if err = publication.Validate(cfg); err != nil {
+			return err
+		}
+		publisher := &publication.Publisher{Config: cfg, Authorize: store.AuthorizeRelease}
+		engine.Publish = publisher.Publish
+		wake = engine.Wake
+	}
+	var bridge *dispatch.Bridge
+	if endpoint := os.Getenv("ISA_NATS_URL"); endpoint != "" {
+		replicas, err := strconv.Atoi(env("ISA_NATS_REPLICAS", "1"))
+		if err != nil {
+			return errors.New("invalid NATS replica count")
+		}
+		bridge, err = dispatch.New(dispatch.Config{URL: endpoint, Local: cfg.Demo, Credentials: os.Getenv("ISA_NATS_CREDS"), Namespace: env("ISA_NATS_NAMESPACE", "primary"), Group: env("ISA_WORKER_GROUP", "default"), Replicas: replicas}, store, cfg.Scopes(), wake)
+		if err != nil {
+			return err
 		}
 	}
-	if err := providers.Validate(cfg); err != nil {
-		return err
+	store.Wake = func(core.Scope) {
+		if wake != nil {
+			wake()
+		}
+		if bridge != nil {
+			bridge.Notify()
+		}
 	}
-	gateway := &providers.Gateway{Config: cfg}
-	engine.Pricing = gateway.Price
-	engine.Perform = gateway.Perform
-	if err := publication.Validate(cfg); err != nil {
-		return err
+	start := func() {
+		if bridge != nil {
+			background.Go(func() { bridge.Run(appCtx) })
+		}
+		if engine != nil {
+			background.Go(func() { engine.Run(appCtx) })
+		}
 	}
-	broker := &publication.Publisher{Config: cfg, Authorize: store.AuthorizeRelease}
-	engine.Publish = broker.Publish
-	store.Wake = func(core.Scope) { engine.Wake() }
+	if workerOnly {
+		start()
+		slog.Info("isa worker ready", "slots", slots, "demo", cfg.Demo)
+		<-ctx.Done()
+		return nil
+	}
 	api := &httpapi.Server{Store: store, Config: cfg, Console: ui.Console()}
 	if bin, model := os.Getenv("ISA_VOICE_BIN"), os.Getenv("ISA_VOICE_MODEL"); bin != "" || model != "" {
 		transcribe, err := voice.LocalWhisper(bin, model)
@@ -142,8 +188,7 @@ func serve(ctx context.Context, cfg *config.Config, store *core.Store) error {
 		return err
 	}
 	srv := http.Server{Handler: handler, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, IdleTimeout: 45 * time.Second, WriteTimeout: 130 * time.Second, MaxHeaderBytes: 32768, BaseContext: func(net.Listener) context.Context { return appCtx }}
-	finished := make(chan struct{})
-	go func() { defer close(finished); engine.Run(appCtx) }()
+	start()
 	failed := make(chan error, 1)
 	go func() { failed <- srv.Serve(listener) }()
 	slog.Info("isa-harness ready", "url", cfg.Origin, "demo", cfg.Demo, "workers", slots)
@@ -159,6 +204,5 @@ func serve(ctx context.Context, cfg *config.Config, store *core.Store) error {
 		_ = srv.Close()
 		err = e
 	}
-	<-finished
 	return err
 }

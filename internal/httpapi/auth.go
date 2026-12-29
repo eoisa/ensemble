@@ -36,6 +36,9 @@ type identities struct {
 func newAuth(ctx context.Context, c *config.Config, store *core.Store) (*identities, error) {
 	a := &identities{config: c, store: store, pending: map[string]login{}}
 	if v := c.OIDC; v != nil {
+		if os.Getenv(v.Secret) == "" {
+			return nil, errors.New("OIDC secret unavailable")
+		}
 		provider, err := oidc.NewProvider(ctx, v.Issuer)
 		if err != nil {
 			return nil, err

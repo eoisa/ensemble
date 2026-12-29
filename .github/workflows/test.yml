@@ -43,6 +43,8 @@ jobs:
           make test
       - name: Exercise large synthetic workspace pause
         run: make scale
+      - name: Separate workers and broker recovery
+        run: make pools
       - name: Browser exercises
         run: |
           cd web
