@@ -96,9 +96,18 @@ func (t *Tx) spawn(m Mission, parent Task, a Assignment) (Task, error) {
 		return Task{}, ErrInvalid
 	}
 	task := Task{ID: ID("task"), Mission: m.ID, Revision: m.Revision, Parent: parent.ID, Role: a.Role, Goal: a.Goal, Name: a.Name, Depth: parent.Depth + 1, Grant: grant(a.Role, m.Forum && (parent.ID == "" || parent.Grant.Forum)), State: "ready", Created: t.Now, ReadyAt: t.Now}
+	if m.Mode == Connected && len(m.Roles) > 0 {
+		task.Grant.Delegate = slices.DeleteFunc(task.Grant.Delegate, func(role string) bool {
+			return !slices.Contains(m.Roles, role)
+		})
+	}
 	if m.Deliverable == "report" {
 		task.Grant.Edit = false
 		task.Grant.Delegate = slices.DeleteFunc(task.Grant.Delegate, func(role string) bool { return role == "builder" })
+	}
+	if task.Depth >= MaxDepth || len(task.Grant.Delegate) == 0 {
+		task.Grant.Plan = false
+		task.Grant.Delegate = nil
 	}
 	t.putTask(&task)
 	t.record(Event{Mission: m.ID, Kind: "task.created", Detail: task.Name, Subject: task.ID, Actor: parent.ID})
@@ -160,7 +169,11 @@ func (t *Tx) Create(in NewMission) (Receipt, error) {
 	if in.LocalModel != "" {
 		slots = min(2, slots)
 	}
-	m := Mission{LocalModel: in.LocalModel, Deliverable: in.Deliverable, Providers: in.Providers, Binding: in.Binding, ID: ID("mission"), Owner: t.Actor.ID, Goal: in.Goal, Revision: 1, Generation: 1, Slots: slots, Mode: in.Mode, Snapshot: in.Snapshot, State: "running", Created: t.Now, Expires: t.Now.Add(24 * time.Hour), BaseBudget: in.Budget, Budget: in.Budget, Forum: in.Forum, Publish: in.Publish}
+	if in.Mode == Connected && len(in.Roles) > 0 && (!slices.Contains(in.Roles, "lead") ||
+		(in.Deliverable == "change" && !slices.Contains(in.Roles, "builder"))) {
+		return Receipt{}, invalid("a verified change requires a builder route and an approved checker for this snapshot")
+	}
+	m := Mission{Roles: slices.Clone(in.Roles), Editable: slices.Clone(in.Editable), LocalModel: in.LocalModel, Deliverable: in.Deliverable, Providers: in.Providers, Binding: in.Binding, ID: ID("mission"), Owner: t.Actor.ID, Goal: in.Goal, Revision: 1, Generation: 1, Slots: slots, Mode: in.Mode, Snapshot: in.Snapshot, State: "running", Created: t.Now, Expires: t.Now.Add(24 * time.Hour), BaseBudget: in.Budget, Budget: in.Budget, Forum: in.Forum, Publish: in.Publish}
 	if m.Forum {
 		topic, err := t.CreateThread(NewThread{Title: "Mission · " + m.ID})
 		if err != nil {

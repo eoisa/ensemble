@@ -70,6 +70,12 @@ func (t *Tx) inputs(j Job) Exposure {
 	for _, a := range j.Artifacts {
 		e.Artifacts = append(e.Artifacts, a.ID)
 	}
+	for _, r := range x.Reads {
+		e.Reads = append(e.Reads, r.ReadReceipt)
+		if r.Artifact != "" && !slices.Contains(e.Artifacts, r.Artifact) {
+			e.Artifacts = append(e.Artifacts, r.Artifact)
+		}
+	}
 	for _, c := range j.Children {
 		e.Children = append(e.Children, c.ID)
 	}

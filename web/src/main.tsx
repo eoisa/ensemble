@@ -136,14 +136,15 @@ function Composer({ o, refresh, close }: { o: Overview; refresh: () => void; clo
   const [delivery, setDelivery] = useState('change')
   const [publish, releases] = useState(false)
   const onDevice = mode === 'device'
-  const canChange = source === 'studio-demo'
-  const outcome = onDevice
-    ? canChange
-      ? delivery
-      : 'report'
-    : mode === 'connected' && publish
-      ? 'change'
-      : ''
+  const connected = mode === 'connected'
+  const canChange = onDevice
+    ? source === 'studio-demo'
+    : connected && !!o.verifiable?.includes(source)
+  const outcome = onDevice || connected ? (canChange ? delivery : 'report') : ''
+  const target =
+    connected && outcome === 'change' && source === o.destination?.snapshot
+      ? o.destination
+      : undefined
   const [budget, amount] = useState(Math.min(5, o.workspace.budget / 1e6))
   const [forum, opt] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -173,7 +174,7 @@ function Composer({ o, refresh, close }: { o: Overview; refresh: () => void; clo
           localModel: onDevice ? 'isa-qwen3-4b' : undefined,
           deliverable: outcome,
           forum,
-          publish: mode === 'connected' && publish,
+          publish: !!target && publish,
         },
         request.current,
       )
@@ -232,7 +233,13 @@ function Composer({ o, refresh, close }: { o: Overview; refresh: () => void; clo
           >
             <label>
               Product source
-              <select value={source} onChange={(e) => pick(e.target.value)}>
+              <select
+                value={source}
+                onChange={(e) => {
+                  pick(e.target.value)
+                  releases(false)
+                }}
+              >
                 {o.sources.map((s) => (
                   <option key={s.id} value={s.id}>
                     {s.name}
@@ -243,7 +250,13 @@ function Composer({ o, refresh, close }: { o: Overview; refresh: () => void; clo
             <div className="cols">
               <label>
                 Execution
-                <select value={mode} onChange={(e) => select(e.target.value)}>
+                <select
+                  value={mode}
+                  onChange={(e) => {
+                    select(e.target.value)
+                    releases(false)
+                  }}
+                >
                   <option value="local">Local</option>
                   {o.device && <option value="device">On-device model</option>}
                   {o.actor.role === 'admin' && Object.keys(o.routes).length > 0 && (
@@ -251,10 +264,16 @@ function Composer({ o, refresh, close }: { o: Overview; refresh: () => void; clo
                   )}
                 </select>
               </label>
-              {onDevice ? (
+              {onDevice || connected ? (
                 <label>
                   Deliverable
-                  <select value={outcome} onChange={(e) => setDelivery(e.target.value)}>
+                  <select
+                    value={outcome}
+                    onChange={(e) => {
+                      setDelivery(e.target.value)
+                      releases(false)
+                    }}
+                  >
                     {canChange && <option value="change">Verified change</option>}
                     <option value="report">Research report</option>
                   </select>
@@ -273,6 +292,19 @@ function Composer({ o, refresh, close }: { o: Overview; refresh: () => void; clo
                 </label>
               )}
             </div>
+            {connected && (
+              <label>
+                Limit in USD
+                <input
+                  type="number"
+                  step=".01"
+                  min=".01"
+                  max={o.workspace.budget / 1e6}
+                  value={budget}
+                  onChange={(e) => amount(Number(e.target.value))}
+                />
+              </label>
+            )}
             {onDevice && (
               <Notice>
                 Qwen3 4B runs on this computer. Up to 96 model calls. No cloud requests or GitHub
@@ -283,19 +315,23 @@ function Composer({ o, refresh, close }: { o: Overview; refresh: () => void; clo
               <input type="checkbox" checked={forum} onChange={(e) => opt(e.target.checked)} />
               Open a team thread and include posts cleared for agents
             </label>
-            {mode === 'connected' && o.publishing && (
+            {target && (
               <label className="check">
                 <input
                   type="checkbox"
                   checked={publish}
                   onChange={(e) => releases(e.target.checked)}
                 />
-                Open a GitHub pull request and update the approved issue
+                Open a pull request against {target.repository} ({target.base}) and comment on issue
+                #{target.issue}
               </label>
             )}
             {mode === 'connected' && (
               <Notice>
-                This sends the selected source to configured providers and may incur costs.
+                This sends selected material to the workspace’s model providers and may incur costs.
+                {!canChange &&
+                  ' This source has no approved builder and checker pairing. Only research reports are available.'}
+                {target && publish && ' The team can open a pull request but cannot merge it.'}
               </Notice>
             )}
           </div>
@@ -315,6 +351,7 @@ function Composer({ o, refresh, close }: { o: Overview; refresh: () => void; clo
         <button
           onClick={() => {
             setDelivery('report')
+            releases(false)
             suggest('Inventory the source files.')
           }}
         >

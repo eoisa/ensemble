@@ -98,6 +98,17 @@ export type Exposure = {
   messages?: string[]
   children?: string[]
   history?: string[]
+  reads?: {
+    turn: number
+    kind: string
+    offset: number
+    bytes: number
+    size: number
+    digest: string
+    path?: string
+    artifact?: string
+    listed?: string[]
+  }[]
 }
 export type Artifact = {
   id: string
@@ -182,6 +193,8 @@ export type Overview = {
   incidents: Incident[]
   routes: Record<string, string>
   publishing: boolean
+  verifiable?: string[] | null
+  destination?: { snapshot: string; repository: string; base: string; issue: number } | null
   voice?: boolean
 }
 export type Thread = {

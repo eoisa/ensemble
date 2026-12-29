@@ -292,3 +292,73 @@ test('a live 70-file mission shows whole-team counts and paginates its own recor
   await page.getByRole('button', { name: 'Ask lead', exact: true }).click()
   await expect(page.locator('.chat')).toContainText('Of 74 assignments, 74 are accepted')
 })
+
+test('changing the source, execution or deliverable clears the repository choice', async ({
+  page,
+}) => {
+  // Intercept the overview and all submissions. No provider or repository is configured.
+  await page.route('**/v1/overview', async (route) => {
+    const response = await route.fetch()
+    if (!response.ok()) return route.fulfill({ response })
+    const data = await response.json()
+    await route.fulfill({
+      json: {
+        ...data,
+        device: true,
+        verifiable: ['example-source'],
+        routes: { lead: 'openai/example', builder: 'anthropic/example' },
+        sources: [
+          { id: 'example-source', name: 'Sample product', base: 'base' },
+          { id: 'other-source', name: 'Unverified product', base: 'other' },
+          ...data.sources,
+        ],
+        destination: {
+          snapshot: 'example-source',
+          repository: 'example/product',
+          issue: 17,
+          base: 'main',
+        },
+      },
+    })
+  })
+  let sent: Record<string, unknown> | undefined
+  await page.route('**/v1/workspaces/product/missions', async (route) => {
+    sent = route.request().postDataJSON()
+    await route.fulfill({ status: 403, json: { error: 'Intercepted locally' } })
+  })
+  await login(page)
+  await page.getByRole('button', { name: 'Local run', exact: true }).click()
+  const execution = page.getByRole('combobox', { name: 'Execution' })
+  const delivery = page.getByRole('combobox', { name: 'Deliverable' })
+  const source = page.getByRole('combobox', { name: 'Product source' })
+  const target = page.getByRole('checkbox', { name: /example\/product.*main.*#17/ })
+  await execution.selectOption('connected')
+  await target.check()
+  await delivery.selectOption('report')
+  await expect(target).toHaveCount(0)
+  await delivery.selectOption('change')
+  await expect(target).not.toBeChecked()
+  await target.check()
+  await source.selectOption('other-source')
+  await expect(target).toHaveCount(0)
+  await expect(delivery).toHaveValue('report')
+  await source.selectOption('example-source')
+  await expect(target).not.toBeChecked()
+  await target.check()
+  await execution.selectOption('device')
+  await expect(target).toHaveCount(0)
+  await expect(delivery).toHaveValue('report')
+  await execution.selectOption('connected')
+  await expect(target).not.toBeChecked()
+  await page.getByLabel('Limit in USD').fill('1.99')
+  await page.getByLabel('Mission goal').fill('Improve the supplied product.')
+  await page.getByRole('button', { name: 'Start mission' }).click()
+  await expect(page.getByText('Intercepted locally')).toBeVisible()
+  expect(sent).toMatchObject({
+    budget: 1990000,
+    mode: 'connected',
+    publish: false,
+    snapshot: 'example-source',
+    deliverable: 'change',
+  })
+})

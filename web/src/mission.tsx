@@ -201,6 +201,39 @@ function TaskInfo({ t, inspect, outcome }: { t: Task; inspect: boolean; outcome:
             <span>History entries</span>
             <code>{inputs.history?.length ?? 0}</code>
           </div>
+          {!!inputs.reads?.length && (
+            <>
+              <h3>Retrieved material</h3>
+              <p>
+                These are the pages available to the worker. A model may receive a shorter excerpt.
+              </p>
+              {inputs.reads.map((r) => (
+                <details className="artifact" key={r.turn}>
+                  <summary>
+                    <ChevronDown size={15} />
+                    <b>
+                      {human(r.kind)} · {r.path || r.artifact || 'Turn ' + r.turn}
+                    </b>
+                    <small>{r.bytes.toLocaleString()} bytes</small>
+                  </summary>
+                  <div className="kv">
+                    <span>Turn</span>
+                    <code>{r.turn}</code>
+                    <span>{r.kind === 'catalog' ? 'First record' : 'Byte offset'}</span>
+                    <code>{r.offset.toLocaleString()}</code>
+                    {r.listed?.length ? (
+                      <>
+                        <span>Records</span>
+                        <code>{r.listed.join(', ')}</code>
+                      </>
+                    ) : null}
+                    <span>Page digest</span>
+                    <code>{r.digest}</code>
+                  </div>
+                </details>
+              ))}
+            </>
+          )}
         </>
       )}
     </>

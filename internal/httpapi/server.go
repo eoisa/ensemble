@@ -15,11 +15,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/eoisa/isa-harness/internal/strictjson"
-
 	"github.com/eoisa/isa-harness/internal/config"
 	"github.com/eoisa/isa-harness/internal/core"
+	"github.com/eoisa/isa-harness/internal/fixture"
 	"github.com/eoisa/isa-harness/internal/project"
+	"github.com/eoisa/isa-harness/internal/strictjson"
 	"github.com/eoisa/isa-harness/internal/voice"
 )
 
@@ -123,7 +123,25 @@ func (s *Server) Handler(ctx context.Context) (http.Handler, error) {
 		for role, v := range c.Routes {
 			routes[role] = v.Provider + "/" + v.Model
 		}
-		return map[string]any{"demo": s.Config.Demo, "device": s.Config.Demo && s.DeviceBinding != "" && t.Actor.Admin(), "tenant": t.Tenant, "workspace": t.Workspace, "actor": t.Actor, "members": t.Members(), "missions": t.Missions(), "sources": t.Sources(), "cursor": t.Head(), "routes": routes, "voice": s.Voice != nil && (s.Config.Demo || c.Voice) && t.Actor.Role != "service", "publishing": c.GitHub != nil, "incidents": t.Incidents(), "boardHead": t.BoardHead(), "reviews": t.ActiveReviews()}, nil
+		var verifiable []string
+		var destination any
+		if _, ok := c.Routes["builder"]; ok && t.Actor.Admin() {
+			verifiable = []string{fixture.Source().ID}
+			if c.Sandbox != nil {
+				verifiable = append(verifiable, c.Sandbox.Snapshot)
+				if gh := c.GitHub; gh != nil && gh.Snapshot == c.Sandbox.Snapshot && gh.TrustedCI {
+					destination = map[string]any{"snapshot": gh.Snapshot, "repository": gh.Repository, "base": gh.Base, "issue": gh.Issue}
+				}
+			}
+		}
+		return map[string]any{
+			"demo": s.Config.Demo, "device": s.Config.Demo && s.DeviceBinding != "" && t.Actor.Admin(),
+			"tenant": t.Tenant, "workspace": t.Workspace, "actor": t.Actor, "members": t.Members(),
+			"missions": t.Missions(), "sources": t.Sources(), "cursor": t.Head(), "routes": routes,
+			"voice":      s.Voice != nil && (s.Config.Demo || c.Voice) && t.Actor.Role != "service",
+			"publishing": destination != nil, "destination": destination, "verifiable": verifiable,
+			"incidents": t.Incidents(), "boardHead": t.BoardHead(), "reviews": t.ActiveReviews(),
+		}, nil
 	}))
 	mux.HandleFunc("GET /v1/missions/{id}", s.query(false, func(t *core.Tx, r *http.Request) (any, error) { return t.Detail(r.PathValue("id")) }))
 	mux.HandleFunc("GET /v1/missions/{id}/{collection}", s.query(false, func(t *core.Tx, r *http.Request) (any, error) {
@@ -213,17 +231,28 @@ func (s *Server) Handler(ctx context.Context) (http.Handler, error) {
 		}
 		if in.Mode == core.Connected {
 			in.Binding = c.Binding()
-			for _, r := range c.Routes {
+			if in.Snapshot == "" {
+				in.Snapshot = fixture.Source().ID
+			}
+			for role, r := range c.Routes {
+				if role == "builder" && (in.Deliverable == "report" || (in.Snapshot != fixture.Source().ID && (c.Sandbox == nil || c.Sandbox.Snapshot != in.Snapshot))) {
+					continue
+				}
+				in.Roles = append(in.Roles, role)
 				if !slices.Contains(in.Providers, r.Provider) {
 					in.Providers = append(in.Providers, r.Provider)
 				}
 			}
 			slices.Sort(in.Providers)
-			if len(c.Routes) == 0 || in.Budget <= 0 {
+			slices.Sort(in.Roles)
+			if !slices.Contains(in.Roles, "lead") || in.Budget <= 0 {
 				return core.Receipt{}, core.ErrDenied
 			}
-			if in.Publish && (c.GitHub == nil || !c.GitHub.TrustedCI || c.GitHub.Snapshot != in.Snapshot) {
-				return core.Receipt{}, core.ErrDenied
+			if in.Publish {
+				if c.GitHub == nil || !c.GitHub.TrustedCI || c.GitHub.Snapshot != in.Snapshot || len(c.GitHub.Files) == 0 {
+					return core.Receipt{}, core.ErrDenied
+				}
+				in.Editable = slices.Clone(c.GitHub.Files)
 			}
 		}
 		return t.Create(in)

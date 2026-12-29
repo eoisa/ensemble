@@ -1,0 +1,172 @@
+package providers
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"slices"
+	"strconv"
+	"strings"
+	"testing"
+	"unicode/utf8"
+
+	"github.com/eoisa/isa-harness/internal/config"
+	"github.com/eoisa/isa-harness/internal/core"
+	"github.com/eoisa/isa-harness/internal/project"
+)
+
+type framedTurn struct {
+	Objective, Assignment, Role, Brief string
+	Permissions                        core.Grant
+	Files, Editable, History           []string
+	Evidence                           []core.Artifact
+	Forum                              []core.Post
+	Children                           []core.Task
+}
+
+func unpack(t *testing.T, b []byte, r config.Route) framedTurn {
+	t.Helper()
+	if len(b)+framingAllowance > r.MaxInput {
+		t.Fatalf("request %d over limit %d", len(b), r.MaxInput)
+	}
+	var v struct {
+		Input    string
+		Messages []struct{ Content string }
+	}
+	if err := json.Unmarshal(b, &v); err != nil {
+		t.Fatal(err)
+	}
+	raw := v.Input
+	if r.Provider == "anthropic" {
+		if len(v.Messages) != 1 {
+			t.Fatal("missing messages")
+		}
+		raw = v.Messages[0].Content
+	}
+	var f framedTurn
+	if err := json.Unmarshal([]byte(raw), &f); err != nil {
+		t.Fatal(err)
+	}
+	return f
+}
+func largeJob() core.Job {
+	m := core.Mission{ID: "first", Revision: 1, Mode: core.Connected, Goal: "Improve the invitation flow.", Budget: 50_000, Deliverable: "change", Forum: true, Roles: []string{"lead", "builder", "analyst"}}
+	s := project.Snapshot{ID: "source", Name: "large fixture", Files: map[string]string{}, Brief: strings.Repeat("recommendations <&>・", 2400)}
+	for i := range 500 {
+		s.Files[fmt.Sprintf("src/%03d-%s.ts", i, strings.Repeat("ui", 48))] = "test"
+	}
+	x := core.Task{Role: "lead", Name: "Lead", Goal: m.Goal, Grant: core.Grant{Plan: true, Forum: true, Read: true, Delegate: []string{"coordinator", "analyst", "builder", "researcher"}}, Turn: 12}
+	j := core.Job{Mission: m, Task: x, Snapshot: s}
+	for i := range 32 {
+		j.Artifacts = append(j.Artifacts, core.Artifact{ID: fmt.Sprintf("artifact_%d", i), Kind: "finding", Body: strings.Repeat("peer suggestion ", 450)})
+		j.Posts = append(j.Posts, core.Post{ID: fmt.Sprintf("post_%d", i), Text: strings.Repeat("team post ", 200)})
+		j.Children = append(j.Children, core.Task{Name: fmt.Sprintf("worker %d", i), Output: strings.Repeat("observation ", 350)})
+	}
+	j.Artifacts[3] = core.Artifact{ID: "trusted", Kind: "verdict", Passed: true, Verifies: "pass", Body: "Check passed"}
+	j.Artifacts[4] = core.Artifact{ID: "failed", Kind: "verdict", Passed: false, Verifies: "fail", Body: "Check failed"}
+	j.Posts[31].Held = true
+	j.Posts[31].Text = "withheld post"
+	return j
+}
+func TestBoundedConnectedInput(t *testing.T) {
+	w := &configs(t).Workspaces[0]
+	w.Sandbox = &config.Sandbox{Snapshot: "source"}
+	j := largeJob()
+	if err := j.Snapshot.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	original := slices.Clone(j.Task.Grant.Delegate)
+	body := strings.Repeat("π👥\n<>&\t\"x\\", 400)
+	path := j.Snapshot.Paths()[499]
+	j.Snapshot.Files[path] = body
+	j.Task.Reads = []core.ReadResult{{ReadReceipt: core.ReadReceipt{Turn: 12, Kind: "read", Path: path, Size: len(body), Bytes: len(body)}, Body: body}}
+	for _, role := range []string{"lead", "builder"} {
+		for _, limit := range []int{6000, 7400, 16000, 32000, 120000} {
+			r := w.Routes[role]
+			r.MaxInput = limit
+			t.Run(fmt.Sprint(r.Provider, "-", limit), func(t *testing.T) {
+				b, err := connectedRequest(j, w, r)
+				if err != nil {
+					t.Fatal(err)
+				}
+				f := unpack(t, b, r)
+				if !slices.Equal(f.Permissions.Delegate, []string{"analyst", "builder"}) || f.Objective != j.Mission.Goal || len(f.History) != 1 || f.Role != "lead" {
+					t.Fatal("lost objective, role, reads or grant")
+				}
+				header, got, ok := strings.Cut(f.History[0], "\n")
+				if !ok || got == "" || !strings.HasPrefix(body, got) || !strings.Contains(header, path) || !utf8.ValidString(got) {
+					t.Fatal("corrupt read", header)
+				}
+				if len(got) != len(body) && !strings.HasSuffix(header, fmt.Sprintf("next offset %d", len(got))) {
+					t.Fatal("bad continuation", header)
+				}
+				if !slices.ContainsFunc(f.Evidence, func(a core.Artifact) bool { return a.Passed && a.Verifies == "pass" }) || !slices.ContainsFunc(f.Evidence, func(a core.Artifact) bool { return a.Verifies == "fail" && !a.Passed }) {
+					t.Fatal("lost authoritative verdicts", len(f.Evidence))
+				}
+				for _, denied := range []string{"withheld post", "synthetic-claude", "synthetic-open"} {
+					if strings.Contains(string(b), denied) {
+						t.Fatal("disallowed material reached context")
+					}
+				}
+			})
+		}
+	}
+	if !slices.Equal(j.Task.Grant.Delegate, original) {
+		t.Fatal("assembling context mutated a signed job")
+	}
+	j.Mission.Goal = strings.Repeat("<&>", 1100)
+	r := w.Routes["lead"]
+	r.MaxInput = 6000
+	if _, err := connectedRequest(j, w, r); !errors.Is(err, errContext) {
+		t.Fatal("required instructions were discarded")
+	}
+}
+
+func TestReadContinuationAndCatalog(t *testing.T) {
+	body := strings.Repeat("ab\r中文🙂\n\"<&>\\", 700)
+	var rebuilt strings.Builder
+	for n := 0; n < 200 && rebuilt.Len() < len(body); n++ {
+		r := core.ReadResult{ReadReceipt: core.ReadReceipt{Kind: "evidence", Offset: rebuilt.Len(), Size: len(body), Artifact: "prior"}, Body: body[rebuilt.Len():]}
+		v, ok := presentRead(r, 749)
+		header, got, _ := strings.Cut(v, "\n")
+		if !ok || got == "" || width(v) > 749 || !utf8.ValidString(got) {
+			t.Fatal("page", n, header)
+		}
+		rebuilt.WriteString(got)
+		if rebuilt.Len() < len(body) && !strings.HasSuffix(header, "offset "+strconv.Itoa(rebuilt.Len())) {
+			t.Fatal("lossy continuation", n)
+		}
+	}
+	if rebuilt.String() != body {
+		t.Fatal("lost bytes")
+	}
+	catalog := core.ReadResult{ReadReceipt: core.ReadReceipt{Kind: "catalog", Offset: 8, Listed: []string{"a", "b", "c"}}, Body: "a first\nb second\nc third\n", More: true}
+	v, ok := presentRead(catalog, 66)
+	header, items, _ := strings.Cut(v, "\n")
+	if !ok || !strings.HasSuffix(header, fmt.Sprint(strings.Count(items, "\n")+8)) || !strings.HasSuffix(items, "\n") {
+		t.Fatal("partial catalog record", v)
+	}
+}
+func TestSmallRouteAndReviewerIsolation(t *testing.T) {
+	j := largeJob()
+	w := &configs(t).Workspaces[0]
+	w.Routes = map[string]config.Route{"lead": w.Routes["lead"]}
+	r := w.Routes["lead"]
+	b, err := connectedRequest(j, w, r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := unpack(t, b, r)
+	if f.Permissions.Plan || len(f.Permissions.Delegate) != 0 || strings.Contains(string(b), "fork") {
+		t.Fatal("offered unavailable roles")
+	}
+	j.Task.Role = "reviewer"
+	b, err = connectedRequest(j, w, r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f = unpack(t, b, r)
+	if len(f.Forum)+len(f.Evidence)+len(f.Children) != 0 || f.Permissions.Forum || f.Permissions.Plan || strings.Contains(string(b), "peer suggestion") {
+		t.Fatal("reviewer saw peer inputs")
+	}
+}

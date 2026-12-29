@@ -200,6 +200,8 @@ func (t *Tx) admit(m Mission, ready []Task, pricing Pricing) ([]Job, error) {
 			j.Snapshot.Files = maps.Clone(snapshot.Files)
 			j.Mission.Context = slices.Clone(m.Context)
 			j.Mission.Providers = slices.Clone(m.Providers)
+			j.Mission.Roles = slices.Clone(m.Roles)
+			j.Mission.Editable = slices.Clone(m.Editable)
 		}
 		if x.Grant.Forum {
 			j.Posts = slices.Clone(posts)
@@ -225,7 +227,7 @@ func (t *Tx) admit(m Mission, ready []Task, pricing Pricing) ([]Job, error) {
 			j.Artifacts = slices.Clone(artifacts)
 			j.Messages = slices.Clone(messages)
 			if x.Grant.Plan {
-				j.Children = list[Task](t, `SELECT data-'history' FROM isa.tasks WHERE mission=$1 AND data->>'parent'=$2
+				j.Children = list[Task](t, `SELECT data-'history'-'reads' FROM isa.tasks WHERE mission=$1 AND data->>'parent'=$2
           AND (data->>'revision')::int=$3 ORDER BY assigned_at DESC,id LIMIT 80`, m.ID, x.ID, m.Revision)
 			}
 		}

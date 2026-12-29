@@ -344,7 +344,16 @@ func (t *Tx) apply(m *Mission, x *Task, out Outcome) error {
 				t.say(*m, "lead", "plan", a.Text)
 			}
 		}
-	case "read":
+	case "read", "files", "find", "brief", "evidence", "catalog":
+		if m.Mode == Connected {
+			if err := t.retrieve(*m, x, a); err != nil {
+				return err
+			}
+			break
+		}
+		if a.Kind != "read" || a.Offset != 0 || a.Query != "" {
+			return ErrInvalid
+		}
 		snap, err := t.Snapshot(m.Snapshot)
 		if err != nil {
 			return err
@@ -405,6 +414,20 @@ func (t *Tx) apply(m *Mission, x *Task, out Outcome) error {
 	case "patch":
 		if !x.Grant.Edit || x.Parent == "" {
 			return ErrDenied
+		}
+		if len(m.Editable) > 0 {
+			for _, edit := range a.Edits {
+				if !slices.Contains(m.Editable, edit.Path) {
+					return ErrDenied
+				}
+			}
+		}
+		if m.Mode == Connected {
+			for _, edit := range a.Edits {
+				if !slices.ContainsFunc(x.Reads, func(r ReadResult) bool { return r.Kind == "read" && r.Path == edit.Path }) {
+					return invalid("read each file before proposing an edit")
+				}
+			}
 		}
 		if m.LocalModel != "" && (m.Snapshot != fixture.Source().ID || len(a.Edits) != 1 || a.Edits[0].Path != fixture.File) {
 			return ErrDenied

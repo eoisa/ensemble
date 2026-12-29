@@ -76,6 +76,27 @@ Amounts are integer millionths of a US dollar. The illustrative rate card is **n
 
 The same account must use consistent rate limits across roles. Admission uses an atomic rolling minute of request counts and conservative token reservations. A route change invalidates the mission’s binding. The harness does not control other applications using a vendor account, vendor-side accounting changes, infrastructure charges or taxes. Host-side spending policies remain necessary.
 
+## Roles and bounded inputs
+
+For a read-only request choose **Research report**. The runtime removes the builder role across the delegation tree. **Verified change** requires both a configured builder and a checker for the selected snapshot. A lead can delegate only to the configured eligible roles. Changing the source, execution mode or requested result clears the publication checkbox. For publication, the administrator sees the repository, base branch and issue number. The runtime checks the permitted file list before storing a candidate and the GitHub broker checks it again.
+
+The provider request preserves the objective, assignment, live role permissions and output contract. It measures the encoded request, including JSON escaping, against the approved input allowance with 1,024 units of framing headroom. It fails before making a request if the required material cannot fit. A short prompt can omit older results. The latest requested page, the most recent passing and failing verdict references, eligible filenames, peer findings, forum posts and subordinate outputs compete for the remaining space. The byte count gives a conservative bound for this text-only protocol. Actual input and output charges come from the provider receipt.
+
+Workers can request one observation per turn using the following actions. Source material and results remain untrusted. None of these actions opens a host path or accepts a shell command.
+
+| Action | Observation |
+| --- | --- |
+| `{"kind":"files"}` | Sorted snapshot paths. Builders see markers for permitted paths. |
+| `{"kind":"find","query":"first_project_24h"}` | First UTF-8 byte position of a case-sensitive literal in each matching file. |
+| `{"kind":"read","path":"events.csv","offset":0}` | File text. A builder must read each affected file before submitting edits. |
+| `{"kind":"brief","offset":0}` | Supplied product brief. |
+| `{"kind":"catalog","offset":0}` | Current-revision evidence IDs, types, titles and verdict connections. |
+| `{"kind":"evidence","artifact":"ARTIFACT_ID","offset":0}` | Text of that artifact from the current revision. |
+
+Use the returned next offset on the same action. It counts bytes for text and rows for the catalog. A source page is at most 8,192 bytes before model-specific excerpting. The next offset reflects the excerpt actually presented, including when a multibyte character crosses the boundary. Independent reviewers cannot request peer evidence, even by guessing an ID. The verifier sees the candidate under test.
+
+The input record covers the whole authorized job, including retrieved pages that may be shortened or omitted from a given prompt. **Inspect inputs** shows offsets, lengths, file and artifact references, and a digest of each page. The receipt excludes raw text and search strings. The full source snapshot, bounded read results, model history and evidence are sensitive workspace data in the database. Avoid storing secrets in any of them.
+
 ## Source and verification
 
 An administrator can import [this example](../examples/snapshot.json) under Workspace. The service accepts a UTF-8 map of at most 500 files, 128 KiB per file, 2 MiB in total, plus approved metadata. Imports are visible to the workspace. The path and secret filters are defense in depth. The operator is responsible for minimizing data before upload. Never include a credentials directory, tokens or customer-identifying records.
