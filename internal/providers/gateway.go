@@ -38,6 +38,7 @@ Actions:
 Choose the smallest team that can finish and verify this objective. Work from original evidence. Never ask for a human decision when a safe reversible step is available.`
 
 type Gateway struct {
+	Device    *Device
 	Config    *config.Config
 	Transport http.RoundTripper
 }
@@ -92,6 +93,18 @@ func cost(r config.Route, input, output int) int64 {
 }
 func (g *Gateway) Price(scope core.Scope, m core.Mission, x core.Task) (core.Quote, error) {
 	w := g.Config.Workspace(scope)
+	if m.LocalModel != "" {
+		if w == nil || !g.Config.Demo || g.Device == nil || g.Device.Binding() != m.Binding || m.LocalModel != core.DeviceModel || m.Mode != core.Local || m.Publish {
+			return core.Quote{}, core.ErrDenied
+		}
+		if x.Role == "verifier" {
+			if m.Snapshot != fixture.Source().ID {
+				return core.Quote{}, core.ErrDenied
+			}
+			return core.Quote{Provider: "local/wasi-invite-checker"}, nil
+		}
+		return core.Quote{Provider: "local/" + m.LocalModel, Account: "local-device", Tokens: 16384, RequestsPerMinute: 96, TokensPerMinute: 96 * 16384, Concurrent: 2}, nil
+	}
 	if w == nil || m.Binding != w.Binding() {
 		return core.Quote{}, core.ErrDenied
 	}
@@ -169,14 +182,20 @@ type reply struct {
 func (g *Gateway) Perform(ctx context.Context, j core.Job) core.Outcome {
 	w := g.Config.Workspace(j.Scope)
 	quote, err := g.Price(j.Scope, j.Mission, j.Task)
-	if err != nil || j.Mission.Mode != core.Connected || quote.Provider != j.Task.Provider || quote.MaxCost != j.Reservation {
+	if err != nil || (j.Mission.Mode != core.Connected && j.Mission.LocalModel == "") || quote.Provider != j.Task.Provider || quote.MaxCost != j.Reservation {
 		return core.Outcome{Failure: "Route or price changed"}
 	}
 	if j.Task.Role == "verifier" {
+		if j.Mission.LocalModel != "" {
+			return sandbox.Verify(ctx, g.Device.checker, j)
+		}
 		if j.Snapshot.ID == fixture.Source().ID {
 			return execution.VerifyFixture(j)
 		}
 		return sandbox.Verify(ctx, *w.Sandbox, j)
+	}
+	if j.Mission.LocalModel != "" {
+		return g.Device.perform(ctx, j)
 	}
 	r := w.Routes[j.Task.Role]
 	input, err := prompt(j)

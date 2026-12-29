@@ -11,7 +11,7 @@ func TestSealedProduct(t *testing.T) {
 		t.Fatal(err)
 	}
 	start, err := Check(base)
-	if err != nil || start != (Result{6, 8, 8}) {
+	if err != nil || start != (Result{Invitations: 6, Denials: 8, Regression: 8}) {
 		t.Fatal(start, err)
 	}
 	after, diff, err := base.Apply(Patch())

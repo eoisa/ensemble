@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/eoisa/isa-harness/internal/fixture"
 	"github.com/eoisa/isa-harness/internal/project"
 )
 
@@ -318,6 +319,9 @@ func (t *Tx) apply(m *Mission, x *Task, out Outcome) error {
 		if len(a.Team) == 0 || len(a.Team) > 40 || x.Depth >= MaxDepth {
 			return ErrInvalid
 		}
+		if m.LocalModel != "" && (x.Depth >= 4 || len(a.Team) > 4 || t.counts(*m).Total+len(a.Team) > 48) {
+			return invalid("local team size or depth reached")
+		}
 		names := map[string]bool{}
 		for _, c := range a.Team {
 			if !slices.Contains(x.Grant.Delegate, c.Role) {
@@ -350,6 +354,10 @@ func (t *Tx) apply(m *Mission, x *Task, out Outcome) error {
 			return invalid("select a listed file")
 		}
 		x.History = append(x.History, "File "+a.Path+"\n"+v)
+		if out.Observation != "" && validText(out.Observation, 1500) {
+			x.History = append(x.History, "Observed test results for "+a.Path+" · "+out.Observation)
+			t.artifact(*m, *x, Artifact{Kind: "baseline", Title: "Measured baseline · " + a.Path, Body: out.Observation})
+		}
 	case "note":
 		if !validText(a.Text, 4000) {
 			return ErrInvalid
@@ -398,6 +406,9 @@ func (t *Tx) apply(m *Mission, x *Task, out Outcome) error {
 		if !x.Grant.Edit || x.Parent == "" {
 			return ErrDenied
 		}
+		if m.LocalModel != "" && (m.Snapshot != fixture.Source().ID || len(a.Edits) != 1 || a.Edits[0].Path != fixture.File) {
+			return ErrDenied
+		}
 		snap, err := t.Snapshot(m.Snapshot)
 		if err != nil {
 			return err
@@ -405,6 +416,18 @@ func (t *Tx) apply(m *Mission, x *Task, out Outcome) error {
 		next, diff, err := snap.Apply(a.Edits)
 		if err != nil {
 			return invalid(err.Error())
+		}
+		if m.LocalModel != "" && strings.TrimSpace(a.Edits[0].Before) == strings.TrimSpace(a.Edits[0].After) {
+			return invalid("only whitespace changed. Edit the faulty behavior")
+		}
+		if m.LocalModel != "" && adjacentDuplicate(snap.Files[a.Edits[0].Path], a.Edits[0]) {
+			return invalid("replacement duplicates an adjacent statement. Use an empty replacement to delete a redundant line")
+		}
+		var repeated bool
+		t.read(`SELECT EXISTS(SELECT 1 FROM isa.artifacts WHERE mission=$1 AND
+        (data->>'revision')::int=$2 AND data->>'kind'='patch' AND data->>'hash'=$3)`, &repeated, m.ID, m.Revision, next.Hash())
+		if repeated {
+			return invalid("that candidate already exists. Review the earlier verdict and propose another change")
 		}
 		patch := t.artifact(*m, *x, Artifact{Kind: "patch", Title: x.Name, Body: diff, Edits: a.Edits, Base: snap.Hash(), Hash: next.Hash()})
 		x.Artifact = patch.ID
@@ -440,11 +463,24 @@ func (t *Tx) apply(m *Mission, x *Task, out Outcome) error {
 		if err != nil {
 			return err
 		}
-		if m.Publish && patch.ID == "" {
-			return invalid("publication needs an approved patch")
+		if (m.Publish || m.Deliverable == "change") && patch.ID == "" {
+			return invalid("the requested outcome requires a verified patch")
 		}
 		if patch.ID == "" {
+			if m.LocalModel != "" {
+				a.Text = t.deviceReport(*m, a.Text)
+			}
 			t.artifact(*m, *x, Artifact{Kind: "report", Title: "Lead report", Body: a.Text})
+		}
+		// Test measurements are server evidence. A lead can choose the
+		// passing candidate, but cannot rewrite its measurements.
+		if patch.ID != "" && (m.LocalModel != "" || m.Mode == Connected) {
+			paths := make([]string, 0, len(patch.Edits))
+			for _, edit := range patch.Edits {
+				paths = append(paths, edit.Path)
+			}
+			checks, _, _ := strings.Cut(verified.Body, " · checker ")
+			a.Text = "Verified change to " + strings.Join(paths, ", ") + ".\n" + checks + ". Live product impact remains unmeasured."
 		}
 		t.accept(*m, x, a.Text)
 		m.Result = a.Text
@@ -466,6 +502,12 @@ func (t *Tx) apply(m *Mission, x *Task, out Outcome) error {
 		if !validText(a.Text, 2000) {
 			return ErrInvalid
 		}
+		if x.Role != "lead" && x.Role != "verifier" {
+			reason := "Unresolved assignment · " + a.Text
+			t.artifact(*m, *x, Artifact{Kind: "constraint", Title: x.Name, Body: reason})
+			t.accept(*m, x, reason)
+			return nil
+		}
 		t.putTask(x)
 		t.invalidate(m, "blocked", a.Text)
 		t.say(*m, "lead", "blocked", a.Text)
@@ -475,4 +517,39 @@ func (t *Tx) apply(m *Mission, x *Task, out Outcome) error {
 	}
 	t.putTask(x)
 	return nil
+}
+
+// This local exercise permits single-line edits. Repeating the neighboring
+// code can pass all behavioral checks while adding unnecessary logic.
+func adjacentDuplicate(source string, e project.Edit) bool {
+	left, right, ok := strings.Cut(source, e.Before)
+	trim := func(s string) string { return strings.Join(strings.Fields(s), " ") }
+	change := trim(e.After)
+	if !ok || change == "" {
+		return false
+	}
+	if strings.HasSuffix(trim(left), change) || strings.HasPrefix(trim(right), change) {
+		return true
+	}
+	// A conditional return followed by the same unconditional return
+	// also adds a branch without changing the selected destination.
+	_, branch, found := strings.Cut(change, ") return ")
+	return strings.HasPrefix(change, "if (") && found && strings.HasPrefix(trim(right), "return "+branch)
+}
+
+// Keep measured observations separate from the model's interpretation.
+func (t *Tx) deviceReport(m Mission, answer string) string {
+	measured := list[Artifact](t, `SELECT DISTINCT ON (data->>'title') data FROM isa.artifacts
+      WHERE mission=$1 AND (data->>'revision')::int=$2 AND data->>'kind'='baseline'
+      ORDER BY data->>'title',logged_at,id LIMIT 2`, m.ID, m.Revision)
+	lines := []string{}
+	if len(measured) > 0 {
+		lines = append(lines, "Measured on the supplied example")
+		for _, a := range measured {
+			lines = append(lines, a.Body)
+		}
+		lines = append(lines, "")
+	}
+	lines = append(lines, "Model interpretation · verify before relying on it", answer)
+	return strings.Join(lines, "\n")
 }

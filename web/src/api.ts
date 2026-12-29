@@ -25,6 +25,10 @@ export type Workspace = {
   allowLarge: boolean
 }
 export type Mission = {
+  localModel?: string
+  deliverable?: string
+  deviceTurns?: number
+  candidate?: string
   topic?: string
   withheldThrough?: number
   id: string
@@ -164,6 +168,7 @@ export type Review = {
   expires: string
 }
 export type Overview = {
+  device?: boolean
   boardHead: number
   reviews: Review[]
   actor: Member

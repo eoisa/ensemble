@@ -1,0 +1,47 @@
+#!/usr/bin/env bash
+# Run one command with a short-lived, Unix-socket-only model server.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+umask 077
+root="$PWD/.local/inference"
+runtime="$(mktemp -d /tmp/isa-model.XXXXXXXX)"
+export ISA_DEVICE_SOCKET="$runtime/inference.sock"
+export ISA_DEVICE_CHECKER="$root/invitecheck.wasm"
+runner="" child=""
+cleanup() {
+  trap - EXIT INT TERM
+  if [[ -n "$child" ]]; then kill -TERM "$child" 2>/dev/null || true; wait "$child" || true; fi
+  if [[ -n "$runner" ]]; then kill -TERM "$runner" 2>/dev/null || true; wait "$runner" || true; fi
+  rm -rf "$runtime"
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+env -i HOME="$runtime" PATH="/usr/bin:/bin" TMPDIR="$runtime" \
+  "$root/verified-b13806/llama-server" --model "$root/qwen.gguf" --offline \
+  --host "$ISA_DEVICE_SOCKET" --alias isa-qwen3-4b --no-agent --no-ui --no-slots \
+  --no-chat-input-special --no-context-shift --cache-ram 0 --no-cache-idle-slots \
+  --parallel 2 --ctx-size 32768 --reasoning off --prompt-hints off \
+  --sleep-idle-seconds 180 --log-verbosity 1 >"$runtime/runner.log" 2>&1 &
+runner=$!
+ready=""
+for _ in {1..120}; do
+  if ! kill -0 "$runner" 2>/dev/null; then break; fi
+  if curl --disable -fs --max-time 2 --noproxy '*' --unix-socket "$ISA_DEVICE_SOCKET" http://localhost/health >/dev/null; then
+    ready=yes
+    break
+  fi
+  sleep 1
+done
+if [[ -z "$ready" ]]; then
+  tail -20 "$runtime/runner.log" >&2
+  echo "The local model did not start." >&2
+  exit 1
+fi
+echo "The local model is ready on a private Unix socket."
+"$@" &
+child=$!
+code=0
+wait "$child" || code=$?
+child=""
+exit "$code"

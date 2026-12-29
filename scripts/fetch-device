@@ -1,0 +1,62 @@
+#!/usr/bin/env python3
+"""Verify the optional runner and weights before using either artifact."""
+import hashlib
+from pathlib import Path
+import platform
+import shutil
+import subprocess
+import tarfile
+import tempfile
+
+root = Path(__file__).resolve().parents[1] / ".local" / "inference"
+root.mkdir(mode=0o700, parents=True, exist_ok=True)
+build = "b13806"
+runners = {
+    ("Darwin", "arm64"): ("macos-arm64", "1f3ff55d96f0bf6ebdeba9d8d95f1af4055633d1a5705ff3d761eb779c1a87e6"),
+    ("Linux", "x86_64"): ("ubuntu-x64", "284cf63e51ecf187b53662d83f95478803eac79069d29b5d096141b1c444a529"),
+}
+platform_id = (platform.system(), platform.machine())
+if platform_id not in runners:
+    raise SystemExit("The optional model runner supports Apple Silicon and x86-64 Ubuntu.")
+target, expected = runners[platform_id]
+
+
+def fetch(path, url, expected):
+    def valid(file):
+        if not file.is_file() or file.is_symlink():
+            return False
+        with file.open("rb") as stream:
+            return hashlib.file_digest(stream, "sha256").hexdigest() == expected
+
+    if valid(path):
+        print(f"Verified cached {path.name}", flush=True)
+        return
+    print(f"Fetching {path.name}", flush=True)
+    with tempfile.TemporaryDirectory(dir=root) as tmp:
+        part = Path(tmp) / "download"
+        subprocess.run(["curl", "--disable", "--fail", "--location", "--silent",
+                        "--show-error", "--retry", "2", "--proto", "=https",
+                        "--connect-timeout", "15", "--max-time", "1800",
+                        "--speed-limit", "10240", "--speed-time", "90",
+                        "--output", str(part), url], check=True)
+        if not valid(part):
+            raise SystemExit(f"Checksum mismatch for {path.name}")
+        part.replace(path)
+
+
+archive = root / f"llama-{build}-{target}.tar.gz"
+fetch(archive, f"https://github.com/ggml-org/llama.cpp/releases/download/{build}/llama-{build}-bin-{target}.tar.gz", expected)
+fetch(root / "qwen.gguf", "https://huggingface.co/Qwen/Qwen3-4B-GGUF/resolve/bc640142c66e1fdd12af0bd68f40445458f3869b/Qwen3-4B-Q4_K_M.gguf",
+      "7485fe6f11af29433bc51cab58009521f205840f5b4ae3a32fa7f92e8534fdf5")
+
+# Extract into a fresh private directory to avoid reusing changed libraries.
+with tempfile.TemporaryDirectory(dir=root) as tmp, tarfile.open(archive) as source:
+    source.extractall(tmp, filter="data")
+    binary, = Path(tmp).rglob("llama-server")
+    if binary.is_symlink() or binary.parent == Path(tmp):
+        raise SystemExit("Unexpected runner archive layout")
+    dest = root / f"verified-{build}"
+    if dest.exists():
+        shutil.rmtree(dest)
+    binary.parent.replace(dest)
+print("Local inference assets verified.")

@@ -7,14 +7,19 @@ import (
 )
 
 const (
-	Local           = "local"
-	Connected       = "connected"
-	Micro     int64 = 1_000_000
-	MaxDepth        = 6
-	MaxTurn         = 32
+	DeviceModel       = "isa-qwen3-4b"
+	DeviceCalls       = 96
+	Local             = "local"
+	Connected         = "connected"
+	Micro       int64 = 1_000_000
+	MaxDepth          = 6
+	MaxTurn           = 32
 )
 
 type Mission struct {
+	LocalModel  string    `json:"localModel,omitempty"`
+	DeviceTurns int       `json:"deviceTurns,omitempty"`
+	Deliverable string    `json:"deliverable,omitempty"`
 	Candidate   string    `json:"candidate,omitempty"`
 	CheckOnly   string    `json:"checkOnly,omitempty"`
 	Providers   []string  `json:"providers,omitempty"`
@@ -165,14 +170,16 @@ type Detail struct {
 	Events    []Event           `json:"events"`
 }
 type NewMission struct {
-	Providers []string `json:"-"`
-	Binding   string   `json:"-"`
-	Goal      string   `json:"goal"`
-	Mode      string   `json:"mode"`
-	Snapshot  string   `json:"snapshot"`
-	Budget    int64    `json:"budget"`
-	Forum     bool     `json:"forum"`
-	Publish   bool     `json:"publish"`
+	LocalModel  string   `json:"localModel,omitempty"`
+	Deliverable string   `json:"deliverable,omitempty"`
+	Providers   []string `json:"-"`
+	Binding     string   `json:"-"`
+	Goal        string   `json:"goal"`
+	Mode        string   `json:"mode"`
+	Snapshot    string   `json:"snapshot"`
+	Budget      int64    `json:"budget"`
+	Forum       bool     `json:"forum"`
+	Publish     bool     `json:"publish"`
 }
 type Control struct {
 	Action     string `json:"action"`
@@ -215,13 +222,14 @@ type Job struct {
 	Reservation int64
 }
 type Outcome struct {
-	Input     int
-	Output    int
-	Action    Action
-	Charge    int64
-	Reference string
-	Uncertain bool
-	Failure   string
-	Retryable bool
-	Verified  bool
+	Observation string
+	Input       int
+	Output      int
+	Action      Action
+	Charge      int64
+	Reference   string
+	Uncertain   bool
+	Failure     string
+	Retryable   bool
+	Verified    bool
 }

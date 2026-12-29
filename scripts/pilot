@@ -1,0 +1,135 @@
+#!/usr/bin/env python3
+"""Exercise real local model calls on synthetic data in a disposable database."""
+
+from collections import Counter
+import json
+import os
+from pathlib import Path
+import signal
+import socket
+import sys
+import subprocess as sp
+import tempfile
+import time
+
+# Six requests on one example product. Keep failures in the output.
+CASES = [
+    ("change", False, "Make onboarding better."),
+    ("report", True, "What is the largest activation gap in the product and how would you investigate its cause? Use the data supplied."),
+    ("change", True, "Why are invited users getting lost when they sign in? Improve the product and demonstrate the result without loosening access controls."),
+    ("change", True, "Make onboarding better."),
+    ("report", False, "Review the invitation policy. What goes wrong after a login and how could we measure a fix?"),
+    ("change", True, "Fix onboarding for new members. Protect membership checks."),
+]
+
+
+def assess(d, kind, forum):
+    m = d["mission"]
+    costs = d["expenses"] or []
+    actions = d["effects"] or []
+    evidence = d["artifacts"] or []
+    posts = sum(event["kind"] in {"forum.finding", "forum.challenge"} for event in d["events"])
+    if (m["mode"] != "local" or m["publish"] or m["held"] or m["spent"]
+            or m["localModel"] != "isa-qwen3-4b" or m["deviceTurns"] > 96
+            or m["slots"] > 2 or (posts and not forum)
+            or any(c["charged"] or c["reserved"] for c in costs)
+            or any(not x.get("reference", "").startswith("local://") for x in actions)):
+        raise RuntimeError("The local execution boundary changed")
+    if m["state"] != "delivered":
+        return m["state"], posts
+    if not any(c["provider"] == "local/isa-qwen3-4b" and c.get("input") and c.get("output") for c in costs):
+        raise RuntimeError("Delivered without local inference")
+    if kind == "report":
+        if actions or m.get("candidate") or any(a["kind"] == "patch" for a in evidence):
+            raise RuntimeError("Read-only report caused an edit")
+        # A completion is not a factuality score. Preserve the text for review.
+        return "report for review", posts
+    patch_id = m.get("candidate")
+    patch = next((p for p in evidence if p["kind"] == "patch" and p["id"] == patch_id), None)
+    if not patch:
+        raise RuntimeError("Delivered without a selected candidate")
+    verdict = next((v for v in evidence if v["kind"] == "verdict" and v.get("passed")
+                    and v["verifies"] == patch_id and v["hash"] == patch["hash"]
+                    and v["base"] == patch["base"] and v["author"] != patch["author"]
+                    and "Baseline 78/84 · Candidate 84/84" in v["body"]), None)
+    if (not verdict or len(actions) != 4 or len({x["target"] for x in actions}) != 4
+            or any(x["state"] != "confirmed" or x["artifact"] != patch_id
+                   or x["verdict"] != verdict["id"] for x in actions)):
+        raise RuntimeError("No matching protected verdict and four local receipts")
+    return "verified change", posts
+
+
+def evaluate(env, out, number, case):
+    kind, forum, goal = case
+
+    def cli(*args):
+        return json.loads(sp.check_output(["isa", *args], env=env, timeout=30))
+
+    start = time.monotonic()
+    mission = cli("run", "--device", "--" + kind, *(["--forum"] if forum else []), goal)["id"]
+    try:
+        sp.run(["isa", "watch", mission], env=env, stdout=sp.DEVNULL,
+               stderr=sp.PIPE, timeout=240, check=False)
+    except sp.TimeoutExpired:
+        cli("stop", mission)
+    d = cli("status", mission)
+    duration = round(time.monotonic() - start, 1)
+    (out / f"{number}.json").write_text(json.dumps(d, indent=2))
+    outcome, posts = assess(d, kind, forum)
+    m = d["mission"]
+    row = dict(case=number, goal=goal, seconds=duration, forum=forum, posts=posts,
+               calls=m["deviceTurns"], assignments=d["counts"]["total"],
+               outcome=outcome, result=m.get("result", ""))
+    print(f"{number}  {duration:5.1f}s  {row['calls']:2} calls  {posts} posts  {outcome}", flush=True)
+    return row
+
+
+def main():
+    os.umask(0o077)
+    root = Path(__file__).resolve().parents[1]
+    out = Path(tempfile.mkdtemp(dir=root / ".local", prefix="pilot-"))
+    print(f"Saving observations under .local/{out.name}", flush=True)
+    # This command can use only the repo's socket-only cluster and demo keys.
+    name = "isa_pilot_" + os.urandom(8).hex()
+    pg = ["-h", str(root / ".local/pg"), "-p", "55439", "-U", "isa_setup"]
+    env = {k: os.environ[k] for k in ("PATH", "HOME", "ISA_DEVICE_SOCKET", "ISA_DEVICE_CHECKER")}
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        port = sock.getsockname()[1]
+    env.update(ISA_CONFIG=str(out / "config.json"), ISA_ORIGIN=f"http://127.0.0.1:{port}",
+               ISA_TEST_NAMESPACE="pilot-", ISA_DEMO_DELAY="0ms", NO_PROXY="127.0.0.1")
+    for key in ["ISA_DATABASE_URL", "ISA_ADMIN_URL"]:
+        env[key] = f"host='{pg[1]}' port=55439 dbname={name} user=" + (
+            "isa_setup" if key == "ISA_ADMIN_URL" else "isa_runtime") + " sslmode=disable"
+    sp.run(["createdb", *pg, name], check=True, env=env)
+    try:
+        sp.run(["isa", "init"], env=env, check=True)
+        del env["ISA_ADMIN_URL"]
+        with (out / "service.log").open("w") as log:
+            server = sp.Popen(["isa", "serve"], env=env, stdout=log, stderr=log)
+            try:
+                for _ in range(100):
+                    if server.poll() is not None:
+                        raise RuntimeError("Local API stopped. See service.log")
+                    if sp.run(["isa", "status"], env=env, stdout=sp.DEVNULL,
+                              stderr=sp.DEVNULL, timeout=5).returncode == 0:
+                        break
+                    time.sleep(0.1)
+                else:
+                    raise RuntimeError("No local API")
+                rows = [evaluate(env, out, i, case) for i, case in enumerate(CASES, 1)]
+                (out / "summary.json").write_text(json.dumps(rows, indent=2))
+                print(dict(Counter(r["outcome"] for r in rows)))
+                print("Review the two reports manually. All cases share one example.")
+            finally:
+                server.terminate()
+                server.wait(timeout=20)
+    finally:
+        sp.run(["dropdb", *pg, name], check=True, env=env)
+        for key in ("config.json", "credentials.json"):
+            (out / key).unlink(missing_ok=True)
+
+
+if __name__ == "__main__":
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
+    main()

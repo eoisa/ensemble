@@ -1,0 +1,44 @@
+# Run a mission with a local model
+
+This optional exercise runs real inference on the computer hosting the demo. It needs no API key or GitHub credential. A person can compare a reproducible scripted run with a small model choosing its own assignments, proposing edits and responding to a separate grader.
+
+## Start
+
+After `make bootstrap`, run `make start-device`. If a demo is already using port 7310, stop that foreground server first. Allow about 3 GB of additional disk space for downloaded assets. The first run downloads a pinned [Qwen3 4B Q4_K_M model](https://huggingface.co/Qwen/Qwen3-4B-GGUF) and the [llama.cpp b13806 runner](https://github.com/ggml-org/llama.cpp/releases/tag/b13806). The [fetch script](../scripts/fetch-device) checks both SHA-256 digests before extraction. No weights or runtime binaries are in this repository. Local testing used Apple Silicon. There is also a pinned Ubuntu x86-64 download. Other platforms can use `make start` without these assets.
+
+At [127.0.0.1:7310](http://127.0.0.1:7310), choose the demo administrator. Under **Local run** change **Execution** to **On-device model**. Choose **Verified change**, open a team thread if desired, enter **Make onboarding better.** and start. Inspect the assignments, events, patch and checks. Posting in the team thread shares material with the other demo members of that workspace.
+
+The CLI works against the same running demo.
+
+```sh
+export PATH="$PWD/.local/bin:$PATH"
+isa run --device --change --forum "Make onboarding better."
+isa run --device --report "Review the invitation policy. Where does it fail?"
+isa watch MISSION_ID
+isa status MISSION_ID
+```
+
+The default for `isa run --device` is a read-only report. A change requires `--change`. Other snapshots can be imported for reports with `isa import FILE` and selected via `ISA_SNAPSHOT`. Use synthetic inputs. The example console has a local identity switcher and is unsuitable for private material or network access.
+
+## What happens
+
+* The model picks a research team, reads supplied files and can share observations with peers. A lead or coordinator can assign a builder. An independent reviewer receives no forum posts or earlier peer reports in its model input. The system supplies diagnostic observations when a worker reads a matching sealed example. These include the cohort counts and measured invitation paths. The original source and the expected journeys are visible.
+* The change exercise permits one candidate statement at a time in the example invitation handler. The builder chooses a source line and generates replacement text or deletes it. A failed candidate can lead to another attempt. The model cannot choose the grader, insert a test result, grant permissions or invoke a shell. The runtime validates each action against the actual choices offered for the turn and rechecks its authority in PostgreSQL.
+* The [checker](../examples/invitecheck/main.go) runs a fresh ECMAScript VM inside a WebAssembly guest for each test. The candidate runs with a read-only snapshot, a 128 MiB memory limit and a six-second invocation limit, without host credentials or network access. The protected suite tests six account fixtures in both sign-in states against seven invitation conditions. A change must improve the failing baseline of 78/84 to 84/84, including all 60 denials and 12 unaffected journeys. A new task independently grades every proposed patch. The displayed change result uses that verdict.
+* Four local receipts simulate the repository stages. Nothing is pushed, merged, deployed or sent to GitHub by this mode. A passing result says nothing about a live activation increase. Report text, forum messages and suggested causes are model opinions. Check them against evidence even if the status says **Delivered**.
+* This route is limited to the combined loopback demo, local administrators, two model slots, 96 reserved model attempts per mission across revisions, four assignment levels and bounded teams. A separate local service listens on an owner-only Unix socket. It receives no cloud keys or environment proxy. [Server options](https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md) are set in [the launcher](../scripts/with-device). The runner releases its model after three idle minutes and exits with the command. No automatic cloud fallback exists.
+* A small input window constrains this demonstration. It lists up to 80 paths within 3,600 path bytes, excerpts file observations at about 4,200 bytes, and reduces older context as needed. Do not rely on complete coverage of a large import. Use the independent inventory exercise for file coverage.
+
+## Repeat the pilot
+
+`make checker` exercises the protected checker without a model download. It accepts two working changes and rejects the original behavior, invalid syntax and a weakened permission check.
+
+`make pilot` runs the [six requests](../scripts/pilot) in a disposable local database with new demo credentials and a private model process. It saves outcomes and bounded evidence under `.local/pilot-*/` and removes the database and credentials. It stops on a broken execution boundary. A blocked model outcome stays in the results. The script checks selected candidate identity, independent protected evidence, every simulated receipt and the absence of external spend. It leaves report usefulness for human review.
+
+All six requests use one small product. Four request changes and two request reports. They probe different wording and forum settings. They are development examples used to improve the prompts. They cannot establish general success rates, the benefit of swarms, or production worker capacity. Small local models can misinterpret data, repeat a proposal or stop unnecessarily. Compare against the [evaluation plan](design/validation.md#how-to-measure-useful-autonomy) before making wider claims.
+
+## Development observations
+
+In one Apple Silicon pass on 29 December 2026, the six cases reserved 75 model turns. All four change requests removed the faulty branch, received 84/84 and confirmed the four local receipts. Both reports completed. The report on sign-in had the correct automatic measurements but its model text focused on the cohort gap instead of clearly explaining the lost destination. Each of the four forum-enabled runs had two agent posts. A post count alone cannot show whether the conversation improved the solution.
+
+During development, one earlier pass delivered only two of four changes after stricter response validation. In another pass a builder repeated a failed deletion. The current version handles trailing line endings, withdraws previously tested deletions from the repair choices and keeps automatic observations visibly separate from generated interpretations. Repeated runs can still yield different choices. All timings and outcomes are diagnostics for this particular example.

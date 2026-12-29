@@ -47,6 +47,7 @@ func Baseline(s project.Snapshot) (string, error) {
 
 type Result struct {
 	Invitations int `json:"invitations"`
+	Returned    int `json:"returned"`
 	Denials     int `json:"denials"`
 	Regression  int `json:"regression"`
 }
@@ -111,6 +112,9 @@ func Check(s project.Snapshot) (Result, error) {
 			switch {
 			case i < 12:
 				r.Invitations++
+				if i%2 == 1 {
+					r.Returned++
+				}
 			case i < 20:
 				r.Denials++
 			default:
@@ -119,4 +123,25 @@ func Check(s project.Snapshot) (Result, error) {
 		}
 	}
 	return r, nil
+}
+
+// Observe runs a read-only diagnostic when an agent requests the matching
+// source. Measurements come from the supplied data and sealed product.
+func Observe(s project.Snapshot, path string) string {
+	if s.ID != Source().ID || s.Hash() != Source().Hash() {
+		return ""
+	}
+	switch path {
+	case "events.csv":
+		report, err := Baseline(s)
+		if err == nil {
+			return report
+		}
+	case File:
+		r, err := Check(s)
+		if err == nil {
+			return fmt.Sprintf("Valid invitations reached the target workspace in %d/12 cases. That includes %d/6 without a sign-in round trip and %d/6 after a sign-in round trip. Both journeys should lead to the verified invitation workspace. Invalid invitations correctly denied: %d/8. Journeys without invitations unaffected: %d/8.", r.Invitations, r.Invitations-r.Returned, r.Returned, r.Denials, r.Regression)
+		}
+	}
+	return ""
 }

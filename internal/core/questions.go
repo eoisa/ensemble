@@ -126,11 +126,12 @@ func (t *Tx) answer(m Mission, text string) (string, []string) {
 			}
 			items := list[Artifact](t, `SELECT data FROM isa.artifacts WHERE mission=$1 AND
       (data->>'revision')::int=$2 AND data->>'kind'=$3
-      ORDER BY logged_at DESC,id DESC LIMIT 1`, m.ID, m.Revision, kind)
+      AND ($4='' OR $3='finding' OR ($3='patch' AND id=$4) OR ($3='verdict' AND data->>'verifies'=$4))
+      ORDER BY logged_at DESC,id DESC LIMIT 1`, m.ID, m.Revision, kind, m.Candidate)
 			if kind == "finding" {
 				items = list[Artifact](t, `SELECT data FROM isa.artifacts WHERE mission=$1 AND
-        (data->>'revision')::int=$2 AND data->>'kind'='finding'
-        ORDER BY (lower(data->>'title') LIKE '%baseline%') DESC,logged_at,id LIMIT 2`, m.ID, m.Revision)
+        (data->>'revision')::int=$2 AND data->>'kind' IN ('finding','baseline')
+        ORDER BY (data->>'kind'='baseline') DESC, (lower(data->>'title') LIKE '%baseline%') DESC,logged_at,id LIMIT 2`, m.ID, m.Revision)
 			}
 			if len(items) == 0 && kind == "verdict" {
 				sections = append(sections, "No independent verdict is recorded for this revision yet.")

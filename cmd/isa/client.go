@@ -28,6 +28,7 @@ const help = `isa · mission control
   isa clear-restore REVIEWS.json             Accept recovery evidence and keep work frozen
   isa worker                                Start a worker pool without an API listener
   isa run [--forum] "Make onboarding better."   Start a local mission
+  isa run --device [--change] [--forum] GOAL  Use the optional on-device model
   isa status [MISSION]                      Inspect workspace or a single mission
   isa watch MISSION                         Follow status through delivery
   isa tasks|expenses|messages|artifacts MISSION [AFTER]
@@ -219,11 +220,27 @@ func client(ctx context.Context, file string, args []string) error {
 		return scan.Err()
 	case "run":
 		path = ws + "/missions"
-		forum := id == "--forum"
-		if forum {
-			goal = strings.Join(args[2:], " ")
+		in := core.NewMission{Snapshot: os.Getenv("ISA_SNAPSHOT")}
+		i := 1
+		for ; i < len(args) && strings.HasPrefix(args[i], "--"); i++ {
+			switch args[i] {
+			case "--device":
+				in.LocalModel = core.DeviceModel
+			case "--forum":
+				in.Forum = true
+			case "--change":
+				in.Deliverable = "change"
+			case "--report":
+				in.Deliverable = "report"
+			default:
+				return errors.New("unknown mission option")
+			}
 		}
-		payload = core.NewMission{Goal: goal, Snapshot: os.Getenv("ISA_SNAPSHOT"), Forum: forum}
+		in.Goal = strings.Join(args[i:], " ")
+		if strings.TrimSpace(in.Goal) == "" {
+			return errors.New("provide a goal")
+		}
+		payload = in
 	case "forum":
 		path = ws + "/threads?q=" + url.QueryEscape(goal)
 	case "audit":

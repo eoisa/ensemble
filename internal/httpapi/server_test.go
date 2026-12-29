@@ -224,3 +224,29 @@ func TestEmergencyFreeze(t *testing.T) {
 	expect(t, request(a.second, a.admin, "POST", root+"reopen", reopen), 200)
 	expect(t, request(a.first, a.user, "POST", root+"missions", `{"goal":"after clearance"}`), 200)
 }
+
+func TestDeviceAvailableOnlyToAuthorizedDemoAdmin(t *testing.T) {
+	a := setup(t)
+	path := "/v1/workspaces/product/missions"
+	input := `{"localModel":"isa-qwen3-4b","goal":"Analyze activation"}`
+	expect(t, request(a.first, a.admin, "POST", path, input), 403)
+	cfg := &config.Config{Demo: true, Origin: origin, Workspaces: []config.Workspace{a.workspace}}
+	h, err := (&Server{Config: cfg, Store: a.store, DeviceBinding: "checked-module"}).Handler(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, actor := range []*http.Cookie{a.user, a.reviewer} {
+		expect(t, request(h, actor, "POST", path, input), 403)
+	}
+	expect(t, request(h, a.admin, "POST", path, strings.Replace(input, "{", `{"binding":"untrusted",`, 1)), 400)
+	expect(t, request(h, a.admin, "POST", "/v1/workspaces/other/missions", input), 404)
+	r := expect(t, request(h, a.admin, "POST", path, input), 200)
+	d := request(h, a.admin, "GET", "/v1/missions/"+r.ID, "")
+	expect(t, d, 200)
+	var detail core.Detail
+	if err := json.Unmarshal(d.Body.Bytes(), &detail); err != nil || detail.Mission.Binding != "checked-module" || detail.Mission.Deliverable != "report" {
+		t.Fatal("unexpected permission binding", err)
+	}
+	expect(t, request(a.first, a.admin, "POST", "/auth/logout", "{}"), 200)
+	expect(t, request(h, a.admin, "POST", path, input), 401)
+}

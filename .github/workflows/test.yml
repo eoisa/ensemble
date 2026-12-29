@@ -41,6 +41,7 @@ jobs:
         run: |
           make check
           make test
+          make checker
       - name: Restore a backup without replaying work
         run: make recovery
       - name: Exercise large synthetic workspace pause

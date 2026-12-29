@@ -18,6 +18,8 @@ Open [127.0.0.1:7310](http://127.0.0.1:7310), choose **Continue**, then **Make o
 
 The launcher creates an isolated socket-only database cluster and credentials under `.local/`. It never uses the default database. To restart after setup use `make start`. Stop the foreground server with Ctrl+C, then `make stop` to stop the private database. The default login switcher is for synthetic data on this computer only. Never expose the demo server to a network, proxy or tunnel. Never import sensitive material into it.
 
+For **real local model inference**, use `make start-device` after setup. From **Local run**, select **On-device model** and **Verified change**. The first launch downloads about 2.5 GB. Follow the [local model guide](docs/on-device.md) to review results and repeat the six-request pilot.
+
 For optional [voice input](docs/voice.md), run `make start-voice` after setup. Dictate a request, edit the transcript, then send it. Spoken input alone never changes a limit or starts work.
 
 ## Try the CLI
@@ -43,7 +45,7 @@ Use `isa watch MISSION_ID` for progress, `isa pause MISSION_ID` to halt admissio
 
 * The Go service authenticates a principal and opens a transaction scoped to one customer and workspace. PostgreSQL enforces row security with a restricted runtime role.
 * The scheduler claims a fresh attempt, checks its delegation chain and reserves the maximum charge before dispatch. Completion requires the current lease and revision. Unknown charges remain held.
-* Workers submit findings and exact file edits. A separate verifier evaluates a pinned candidate. The embedded JavaScript runner accepts only the two sealed fixture versions.
+* Workers submit findings and exact file edits. A separate verifier evaluates a pinned candidate. The deterministic exercise accepts two sealed JavaScript versions. New code from the on-device model is tested inside a WebAssembly guest.
 * Workspace posts can be shared with new missions by explicit opt-in. Restricted threads, reviewer grants, admin inspections and incident holds have their own rules. A post cannot approve an action. Members and workers can [report a concern directly](docs/control-drills.md#independent-warnings) to the human oversight queue.
 * The web console and CLI use the same commands. Every mutation has a scoped retry key. Repeated external writes are fenced by a second, logical target.
 
@@ -58,13 +60,14 @@ The [operator guide](docs/connected.md) covers OIDC, role-specific OpenAI and An
 ```sh
 make check
 make test
+make checker
 cd web && npx playwright install chromium && cd ..
 make e2e
 ```
 
 The [control drills](docs/control-drills.md) cover the 94 event orders, session revocation across API instances and the emergency stop. Use `make scale` for a disposable database with 35,000 synthetic leases and [concurrent admission checks](docs/control-drills.md#admission-under-load). Run `make recovery` to perform a [backup and restore drill](docs/restore.md) and verify that no outstanding work is replayed.
 
-`make test` uses the Go race detector and the isolated PostgreSQL instance. `make e2e` starts a separate browser test service on loopback port 7312 with synthetic tenants. `make unit` runs tests without PostgreSQL.
+`make test` uses the Go race detector and the isolated PostgreSQL instance. `make e2e` starts a separate browser test service on loopback port 7312 with synthetic tenants. `make unit` runs tests without PostgreSQL. With Chromium installed, `make verify` adds the checker, restore, scale, worker pool and browser exercises. The local model pilot is opt-in.
 
 ## Capacity
 

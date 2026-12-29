@@ -108,15 +108,26 @@ func (t *Tx) admit(m Mission, ready []Task, pricing Pricing) ([]Job, error) {
 	charges := make([]Expense, 0, len(ready))
 	remaining := min(m.Budget-m.Held-m.Spent, t.Workspace.Budget-t.Workspace.Held-t.Workspace.Spent)
 	var reserved int64
+	var turns int
 	// Stage changes before writing any live lease or increasing any hold. An
 	// invalid later sibling must never leave a partially issued earlier job.
 	for _, x := range ready {
+		if m.LocalModel != "" && x.Role != "verifier" && m.DeviceTurns+turns >= DeviceCalls {
+			if len(selected) > 0 {
+				break
+			}
+			if t.counts(m).Leased > 0 {
+				return nil, t.failure
+			}
+			t.invalidate(&m, "blocked", "Local model turn limit reached")
+			return nil, t.failure
+		}
 		if !t.inChain(m, x, chain) {
 			t.invalidate(&m, "blocked", "Delegation chain changed")
 			return nil, t.failure
 		}
 		q, err := pricing(t.Scope, m, x)
-		if err != nil || q.MaxCost < 0 || !validText(q.Provider, 140) {
+		if err != nil || q.MaxCost < 0 || !validText(q.Provider, 140) || !deviceQuoteAllowed(m, x, q) {
 			t.invalidate(&m, "blocked", "No eligible model or tool route for "+x.Name)
 			return nil, t.failure
 		}
@@ -142,6 +153,9 @@ func (t *Tx) admit(m Mission, ready []Task, pricing Pricing) ([]Job, error) {
 			use.Requests++
 			use.Tokens += int64(q.Tokens)
 			balances[q.Account] = use
+		}
+		if m.LocalModel != "" && x.Role != "verifier" {
+			turns++
 		}
 		reserved += q.MaxCost
 		x.State = "running"
@@ -169,6 +183,7 @@ func (t *Tx) admit(m Mission, ready []Task, pricing Pricing) ([]Job, error) {
 	if !t.sourcesClear(m) {
 		return nil, ErrDenied
 	}
+	m.DeviceTurns += turns
 	m.Held += reserved
 	t.Workspace.Held += reserved
 	t.putMission(&m)
@@ -244,4 +259,17 @@ func (t *Tx) starts(mission string, events []Event) {
 		t.exec("INSERT INTO isa.outbox(tenant,space,seq) VALUES ($1,$2,$3)", t.Tenant, t.Space, last)
 		t.dirty = true
 	}
+}
+
+func deviceQuoteAllowed(m Mission, x Task, q Quote) bool {
+	if m.LocalModel == "" {
+		return true
+	}
+	if m.Mode != Local || m.LocalModel != DeviceModel || m.Publish || q.MaxCost != 0 {
+		return false
+	}
+	if x.Role == "verifier" {
+		return q.Provider == "local/wasi-invite-checker" && q.Account == ""
+	}
+	return q.Provider == "local/"+DeviceModel && q.Account == "local-device" && q.Concurrent > 0 && q.Concurrent <= 2
 }

@@ -28,7 +28,7 @@ func (e *Engine) Wake() {
 	}
 }
 func (e *Engine) price(scope core.Scope, m core.Mission, x core.Task) (core.Quote, error) {
-	if m.Mode == core.Local {
+	if m.Mode == core.Local && m.LocalModel == "" {
 		return LocalPricing(scope, m, x)
 	}
 	if e.Pricing == nil {
@@ -151,7 +151,7 @@ func (e *Engine) turn(ctx context.Context, j core.Job) error {
 		}
 	}()
 	var out core.Outcome
-	if j.Mission.Mode == core.Local {
+	if j.Mission.Mode == core.Local && j.Mission.LocalModel == "" {
 		if e.Delay > 0 {
 			select {
 			case <-time.After(e.Delay):

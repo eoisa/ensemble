@@ -96,6 +96,10 @@ func (t *Tx) spawn(m Mission, parent Task, a Assignment) (Task, error) {
 		return Task{}, ErrInvalid
 	}
 	task := Task{ID: ID("task"), Mission: m.ID, Revision: m.Revision, Parent: parent.ID, Role: a.Role, Goal: a.Goal, Name: a.Name, Depth: parent.Depth + 1, Grant: grant(a.Role, m.Forum && (parent.ID == "" || parent.Grant.Forum)), State: "ready", Created: t.Now, ReadyAt: t.Now}
+	if m.Deliverable == "report" {
+		task.Grant.Edit = false
+		task.Grant.Delegate = slices.DeleteFunc(task.Grant.Delegate, func(role string) bool { return role == "builder" })
+	}
 	t.putTask(&task)
 	t.record(Event{Mission: m.ID, Kind: "task.created", Detail: task.Name, Subject: task.ID, Actor: parent.ID})
 	return task, nil
@@ -123,6 +127,29 @@ func (t *Tx) Create(in NewMission) (Receipt, error) {
 	if _, err := t.Snapshot(in.Snapshot); err != nil {
 		return Receipt{}, err
 	}
+	if in.Deliverable != "" && in.Deliverable != "change" && in.Deliverable != "report" {
+		return Receipt{}, ErrInvalid
+	}
+	if in.Publish {
+		if in.Deliverable == "report" {
+			return Receipt{}, ErrInvalid
+		}
+		in.Deliverable = "change"
+	}
+	if in.Mode == Local && in.LocalModel == "" && in.Deliverable != "" {
+		return Receipt{}, invalid("choose the on-device model for a custom deliverable")
+	}
+	if in.LocalModel != "" {
+		if in.Mode != Local || in.LocalModel != DeviceModel || in.Binding == "" || !t.Actor.Admin() {
+			return Receipt{}, ErrDenied
+		}
+		if in.Deliverable == "" {
+			in.Deliverable = "report"
+		}
+		if in.Deliverable == "change" && in.Snapshot != fixture.Source().ID {
+			return Receipt{}, invalid("a local model change requires the sealed example project")
+		}
+	}
 	if in.Publish && in.Mode != Connected {
 		return Receipt{}, invalid("external writes are disabled in local mode")
 	}
@@ -130,7 +157,10 @@ func (t *Tx) Create(in NewMission) (Receipt, error) {
 		return Receipt{}, ErrDenied
 	}
 	slots := min(t.Workspace.MaxWorkers, 16)
-	m := Mission{Providers: in.Providers, Binding: in.Binding, ID: ID("mission"), Owner: t.Actor.ID, Goal: in.Goal, Revision: 1, Generation: 1, Slots: slots, Mode: in.Mode, Snapshot: in.Snapshot, State: "running", Created: t.Now, Expires: t.Now.Add(24 * time.Hour), BaseBudget: in.Budget, Budget: in.Budget, Forum: in.Forum, Publish: in.Publish}
+	if in.LocalModel != "" {
+		slots = min(2, slots)
+	}
+	m := Mission{LocalModel: in.LocalModel, Deliverable: in.Deliverable, Providers: in.Providers, Binding: in.Binding, ID: ID("mission"), Owner: t.Actor.ID, Goal: in.Goal, Revision: 1, Generation: 1, Slots: slots, Mode: in.Mode, Snapshot: in.Snapshot, State: "running", Created: t.Now, Expires: t.Now.Add(24 * time.Hour), BaseBudget: in.Budget, Budget: in.Budget, Forum: in.Forum, Publish: in.Publish}
 	if m.Forum {
 		topic, err := t.CreateThread(NewThread{Title: "Mission · " + m.ID})
 		if err != nil {
@@ -148,6 +178,9 @@ func (t *Tx) Create(in NewMission) (Receipt, error) {
 }
 func (t *Tx) ownerAuthorized(m Mission) bool {
 	member, ok := t.member(m.Owner)
+	if m.LocalModel != "" {
+		return ok && m.Mode == Local && member.Admin()
+	}
 	return ok && (m.Mode == Local || member.Admin() && (t.binding == "" || t.binding == m.Binding))
 }
 func (t *Tx) canControl(m Mission) bool {
@@ -247,6 +280,9 @@ func (t *Tx) CommandMission(id string, c Control) (Receipt, error) {
 		m.Budget = max(m.BaseBudget, m.Spent+m.Held)
 		m.LimitReset = true
 		m.Slots = min(16, t.Workspace.MaxWorkers)
+		if m.LocalModel != "" {
+			m.Slots = min(2, m.Slots)
+		}
 		m.Revision++
 		m.Goal = c.Text
 		m.Result = ""
@@ -270,6 +306,9 @@ func (t *Tx) CommandMission(id string, c Control) (Receipt, error) {
 			return Receipt{}, err
 		}
 	case "scale", "budget":
+		if m.LocalModel != "" {
+			return Receipt{}, ErrDenied
+		}
 		return t.propose(m, c)
 	default:
 		return Receipt{}, ErrInvalid

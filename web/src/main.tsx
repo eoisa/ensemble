@@ -130,9 +130,19 @@ function Composer({ o, refresh, close }: { o: Overview; refresh: () => void; clo
   const [opts, toggle] = useState(false)
   const [mode, select] = useState('local')
   const [source, pick] = useState(o.sources[0].id)
+  const [delivery, setDelivery] = useState('change')
+  const [publish, releases] = useState(false)
+  const onDevice = mode === 'device'
+  const canChange = source === 'studio-demo'
+  const outcome = onDevice
+    ? canChange
+      ? delivery
+      : 'report'
+    : mode === 'connected' && publish
+      ? 'change'
+      : ''
   const [budget, amount] = useState(Math.min(5, o.workspace.budget / 1e6))
   const [forum, opt] = useState(false)
-  const [publish, releases] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const field = useRef<HTMLTextAreaElement>(null)
@@ -156,7 +166,9 @@ function Composer({ o, refresh, close }: { o: Overview; refresh: () => void; clo
           goal: text.trim(),
           budget: Math.round(budget * 1e6),
           snapshot: source,
-          mode,
+          mode: onDevice ? 'local' : mode,
+          localModel: onDevice ? 'isa-qwen3-4b' : undefined,
+          deliverable: outcome,
           forum,
           publish: mode === 'connected' && publish,
         },
@@ -193,7 +205,7 @@ function Composer({ o, refresh, close }: { o: Overview; refresh: () => void; clo
         <div className="row spread tools">
           <button className="plain" aria-expanded={opts} onClick={() => toggle(!opts)}>
             <Settings2 size={16} />
-            {mode === 'local' ? 'Local run' : 'Connected run'}
+            {onDevice ? 'On-device model' : mode === 'local' ? 'Local run' : 'Connected run'}
             <ChevronDown size={13} />
           </button>
           <div className="row">
@@ -230,23 +242,40 @@ function Composer({ o, refresh, close }: { o: Overview; refresh: () => void; clo
                 Execution
                 <select value={mode} onChange={(e) => select(e.target.value)}>
                   <option value="local">Local</option>
+                  {o.device && <option value="device">On-device model</option>}
                   {o.actor.role === 'admin' && Object.keys(o.routes).length > 0 && (
                     <option value="connected">Connected</option>
                   )}
                 </select>
               </label>
-              <label>
-                Limit in USD
-                <input
-                  type="number"
-                  step=".01"
-                  min=".01"
-                  max={o.workspace.budget / 1e6}
-                  value={budget}
-                  onChange={(e) => amount(Number(e.target.value))}
-                />
-              </label>
+              {onDevice ? (
+                <label>
+                  Deliverable
+                  <select value={outcome} onChange={(e) => setDelivery(e.target.value)}>
+                    {canChange && <option value="change">Verified change</option>}
+                    <option value="report">Research report</option>
+                  </select>
+                </label>
+              ) : (
+                <label>
+                  Limit in USD
+                  <input
+                    type="number"
+                    step=".01"
+                    min=".01"
+                    max={o.workspace.budget / 1e6}
+                    value={budget}
+                    onChange={(e) => amount(Number(e.target.value))}
+                  />
+                </label>
+              )}
             </div>
+            {onDevice && (
+              <Notice>
+                Qwen3 4B runs on this computer. Up to 96 model calls. No cloud requests or GitHub
+                writes.{!canChange && ' Imported sources support reports only.'}
+              </Notice>
+            )}
             <label className="check">
               <input type="checkbox" checked={forum} onChange={(e) => opt(e.target.checked)} />
               Open a team thread and include posts cleared for agents
@@ -271,11 +300,21 @@ function Composer({ o, refresh, close }: { o: Overview; refresh: () => void; clo
       </div>
       {error && <p role="alert">{error}</p>}
       <div className="row examples">
-        <button onClick={() => suggest('Make onboarding better.')}>
+        <button
+          onClick={() => {
+            setDelivery('change')
+            suggest('Make onboarding better.')
+          }}
+        >
           <Zap size={14} />
           Make onboarding better
         </button>
-        <button onClick={() => suggest('Inventory the source files.')}>
+        <button
+          onClick={() => {
+            setDelivery('report')
+            suggest('Inventory the source files.')
+          }}
+        >
           <Layers size={14} />
           Inventory files
         </button>

@@ -403,12 +403,18 @@ export function MissionPage({ id, o, refresh }: { id: string; o: Overview; refre
           <div className="row meta">
             <Mark state={m.state} />
             <span>Rev {m.revision}</span>
-            <span>{m.mode === 'local' ? 'Local run' : 'Connected run'}</span>
+            <span>
+              {m.localModel
+                ? 'On-device · Qwen3 4B'
+                : m.mode === 'local'
+                  ? 'Local run'
+                  : 'Connected run'}
+            </span>
           </div>
           <h1>{m.goal}</h1>
         </div>
         <div className="row actions">
-          {canEdit && !finished(m) && (
+          {canEdit && !finished(m) && !m.localModel && (
             <button
               className="icon"
               title="Adjust limits"
@@ -462,14 +468,28 @@ export function MissionPage({ id, o, refresh }: { id: string; o: Overview; refre
           </strong>
         </div>
         <div>
-          <span>Spent</span>
+          <span>{m.localModel ? 'Model calls' : 'Spent'}</span>
           <strong>
-            {money(m.spent)} <small>/ {money(m.budget)}</small>
+            {m.localModel ? (
+              <>
+                {m.deviceTurns ?? 0} <small>/ 96 calls</small>
+              </>
+            ) : (
+              <>
+                {money(m.spent)} <small>/ {money(m.budget)}</small>
+              </>
+            )}
           </strong>
         </div>
         <div>
-          <span>Reserved</span>
-          <strong>{money(m.held)}</strong>
+          <span>{m.localModel ? 'Deliverable' : 'Reserved'}</span>
+          <strong>
+            {m.localModel ? (
+              <small>{m.deliverable === 'change' ? 'Verified change' : 'Research report'}</small>
+            ) : (
+              money(m.held)
+            )}
+          </strong>
         </div>
       </div>
       {error && <p role="alert">{error}</p>}
@@ -677,6 +697,14 @@ export function MissionPage({ id, o, refresh }: { id: string; o: Overview; refre
       {modal === 'info' && (
         <Dialog close={() => open('')} title="Mission information">
           <div className="kv">
+            {m.localModel && (
+              <>
+                <span>Local model</span>
+                <code>{m.localModel}</code>
+                <span>Model calls</span>
+                <span>{m.deviceTurns ?? 0} of 96</span>
+              </>
+            )}
             <span>Mission ID</span>
             <code>{id}</code>
             <span>Source</span>

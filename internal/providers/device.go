@@ -1,0 +1,226 @@
+package providers
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+	"syscall"
+	"time"
+
+	"github.com/eoisa/isa-harness/internal/config"
+	"github.com/eoisa/isa-harness/internal/core"
+	"github.com/eoisa/isa-harness/internal/fixture"
+	"github.com/eoisa/isa-harness/internal/project"
+	"github.com/eoisa/isa-harness/internal/sandbox"
+	"github.com/eoisa/isa-harness/internal/strictjson"
+)
+
+// Device is an optional inference endpoint for the loopback demo. No TCP,
+// environment proxy, credentials, redirects, provider tools, or cloud fallback.
+type Device struct {
+	checker config.Sandbox
+	client  *http.Client
+	slots   chan struct{}
+}
+
+func checkSocket(path string) error {
+	bad := errors.New("the device socket needs a private directory owned by the current user")
+	if !filepath.IsAbs(path) || filepath.Clean(path) != path || !strings.HasSuffix(path, ".sock") {
+		return bad
+	}
+	for _, p := range []string{filepath.Dir(path), path} {
+		info, err := os.Lstat(p)
+		if err != nil {
+			return bad
+		}
+		st, ok := info.Sys().(*syscall.Stat_t)
+		if !ok || int(st.Uid) != os.Getuid() || info.Mode()&os.ModeSymlink != 0 || info.Mode().Perm()&0077 != 0 {
+			return bad
+		}
+		if p == path && info.Mode()&os.ModeSocket == 0 || p != path && !info.IsDir() {
+			return bad
+		}
+	}
+	return nil
+}
+func (d *Device) Binding() string {
+	if d == nil {
+		return ""
+	}
+	return core.Digest([]byte(core.DeviceModel + "\n" + d.checker.Digest))
+}
+
+func OpenDevice(ctx context.Context, socket, module string) (*Device, error) {
+	if !filepath.IsAbs(module) {
+		return nil, errors.New("set ISA_DEVICE_CHECKER to the compiled WASI checker")
+	}
+	f, err := os.Open(module)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	b, err := io.ReadAll(io.LimitReader(f, 32<<20+1))
+	if err != nil || len(b) > 32<<20 || !bytes.HasPrefix(b, []byte("\x00asm")) {
+		return nil, errors.New("invalid WASI checker")
+	}
+	checker := config.Sandbox{Module: module, Snapshot: fixture.Source().ID, Digest: core.Digest(b)}
+	if err := sandbox.Validate(checker); err != nil {
+		return nil, err
+	}
+	if err := checkSocket(socket); err != nil {
+		return nil, err
+	}
+	client := &http.Client{Timeout: 120 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+		Transport: &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+			if err := checkSocket(socket); err != nil {
+				return nil, err
+			}
+			return (&net.Dialer{Timeout: 2 * time.Second}).DialContext(ctx, "unix", socket)
+		}, MaxConnsPerHost: 2, MaxIdleConnsPerHost: 2, DisableCompression: true}}
+	d := &Device{checker: checker, client: client, slots: make(chan struct{}, 2)}
+	deadline, cancel := context.WithTimeout(ctx, 6*time.Second)
+	defer cancel()
+	var models struct {
+		Data []struct {
+			ID string `json:"id"`
+		} `json:"data"`
+	}
+	if err := d.request(deadline, "/v1/models", nil, &models); err != nil || len(models.Data) != 1 || models.Data[0].ID != core.DeviceModel {
+		d.Close()
+		return nil, errors.New("the pinned local inference service is unavailable")
+	}
+	return d, nil
+}
+
+func (d *Device) Close() { d.client.CloseIdleConnections() }
+
+func (d *Device) request(ctx context.Context, path string, body []byte, v any) error {
+	method := "GET"
+	if body != nil {
+		method = "POST"
+	}
+	r, err := http.NewRequestWithContext(ctx, method, "http://localhost"+path, bytes.NewReader(body))
+	if err != nil {
+		return err
+	}
+	r.Header.Set("Content-Type", "application/json")
+	res, err := d.client.Do(r)
+	if err != nil {
+		return err
+	}
+	defer res.Body.Close()
+	if res.StatusCode != 200 {
+		return fmt.Errorf("local model status %d", res.StatusCode)
+	}
+	raw, err := io.ReadAll(io.LimitReader(res.Body, 256<<10+1))
+	if err != nil || len(raw) > 256<<10 || strictjson.Object(raw) != nil {
+		return errors.New("invalid local model record")
+	}
+	return json.Unmarshal(raw, v)
+}
+
+type deviceReply struct {
+	ID      string `json:"id"`
+	Model   string `json:"model"`
+	Choices []struct {
+		Reason  string `json:"finish_reason"`
+		Message struct {
+			Content string `json:"content"`
+		} `json:"message"`
+	} `json:"choices"`
+	Usage struct {
+		Input  int `json:"prompt_tokens"`
+		Output int `json:"completion_tokens"`
+	} `json:"usage"`
+}
+
+func (d *Device) perform(ctx context.Context, j core.Job) core.Outcome {
+	if j.Mission.Mode != core.Local || j.Mission.Publish || j.Mission.LocalModel != core.DeviceModel ||
+		j.Task.Provider != "local/"+core.DeviceModel || j.Reservation != 0 {
+		return core.Outcome{Failure: "Local route was not authorized"}
+	}
+	select {
+	case d.slots <- struct{}{}:
+		defer func() { <-d.slots }()
+	case <-ctx.Done():
+		return core.Outcome{Failure: "Local inference interrupted"}
+	}
+	body, options, err := devicePrompt(j)
+	if err != nil {
+		return core.Outcome{Failure: "The on-device input is too large. Narrow the supplied snapshot."}
+	}
+	var result deviceReply
+	if err = d.request(ctx, "/v1/chat/completions", body, &result); err != nil {
+		return core.Outcome{Failure: "Local inference failed. Check the on-device runner.", Retryable: ctx.Err() == nil}
+	}
+	return deviceResult(j, result, options)
+}
+
+type proposal struct {
+	core.Action
+	Line        int    `json:"line"`
+	Replacement string `json:"replacement"`
+}
+
+func deviceResult(j core.Job, v deviceReply, options []schema) core.Outcome {
+	if v.Model != core.DeviceModel || !core.ValidID(v.ID) || v.Usage.Input <= 0 || v.Usage.Input > 16384 ||
+		v.Usage.Output <= 0 || v.Usage.Output > 1024 || v.Usage.Input+v.Usage.Output > 16384 {
+		return core.Outcome{Failure: "Invalid local model receipt"}
+	}
+	out := core.Outcome{Input: v.Usage.Input, Output: v.Usage.Output, Reference: v.ID}
+	invalid := func(reason string) core.Outcome {
+		out.Failure = "The on-device model returned an invalid action. " + reason
+		out.Retryable = true
+		return out
+	}
+	if len(v.Choices) != 1 || v.Choices[0].Reason != "stop" {
+		return invalid("Expected one complete response.")
+	}
+	text := v.Choices[0].Message.Content
+	var p proposal
+	if !project.SafeText(text, 32768) || strictjson.Decode(strings.NewReader(text), &p, 32768) != nil {
+		return invalid("Expected one JSON action.")
+	}
+	if !allowedAction(options, text) {
+		return invalid("The selected fields or values were outside the offered choices.")
+	}
+	if p.Kind == "patch" {
+		if !j.Task.Grant.Edit || p.Line < 1 || !project.Modifiable(p.Path) || !hasRead(j.Task, p.Path) {
+			return invalid("The change requested an unread or protected file.")
+		}
+		lines := strings.SplitAfter(j.Snapshot.Files[p.Path], "\n")
+		p.Replacement = strings.TrimRight(p.Replacement, "\r\n")
+		if p.Line > len(lines) || strings.TrimSpace(lines[p.Line-1]) == "" || strings.ContainsAny(p.Replacement, "\r\n\u2028\u2029") {
+			return invalid("Expected a single statement on an eligible line.")
+		}
+		before := lines[p.Line-1]
+		after := p.Replacement
+		if after != "" && strings.HasSuffix(before, "\n") {
+			after += "\n"
+		}
+		p.Action.Edits = []project.Edit{{Path: p.Path, Before: before, After: after}}
+		p.Action.Path = ""
+	}
+	if p.Kind == "read" && j.Snapshot.ID == fixture.Source().ID {
+		out.Observation = fixture.Observe(j.Snapshot, p.Path)
+	}
+	out.Action = p.Action
+	return out
+}
+
+func hasRead(t core.Task, path string) bool {
+	for _, s := range t.History {
+		if strings.HasPrefix(s, "File "+path+"\n") {
+			return true
+		}
+	}
+	return false
+}

@@ -29,7 +29,7 @@ test: db
 	eval "$$(scripts/db env)" && go run ./cmd/isa migrate && go test -count=1 -race ./...
 check:
 	go vet ./...
-	test -z "$$(gofmt -l cmd internal)"
+	test -z "$$(gofmt -l cmd internal examples)"
 	npm --prefix web run check
 e2e: setup
 	eval "$$(scripts/db env)" && cd web && npm test
@@ -47,3 +47,26 @@ pools: db
 	command -v nats-server >/dev/null || go install github.com/nats-io/nats-server/v2@v2.15.4
 	go build -o .local/bin/isa ./cmd/isa
 	eval "$$(scripts/db env)" && ISA_POOLS_TEST=yes go test ./cmd/isa -run '^TestIndependentWorkerPools$$' -count=1 -timeout 2m -v
+
+.PHONY: checker device start-device pilot
+.local/inference/invitecheck.wasm: examples/invitecheck/main.go go.mod go.sum
+	mkdir -p .local/inference
+	GOOS=wasip1 GOARCH=wasm CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o $@ ./examples/invitecheck
+checker: .local/inference/invitecheck.wasm
+	ISA_TEST_INVITE_MODULE="$(CURDIR)/$<" go test ./internal/sandbox -run '^TestIsolatedInvitationChecker$$' -count=1 -v
+device: .local/inference/invitecheck.wasm
+	scripts/fetch-device
+pilot: db build device
+	scripts/with-device scripts/pilot
+start-device: setup device
+	eval "$$(scripts/db env)" && unset ISA_ADMIN_URL && scripts/with-device isa serve
+
+.PHONY: verify
+verify:
+	$(MAKE) check
+	$(MAKE) test
+	$(MAKE) checker
+	$(MAKE) recovery
+	$(MAKE) scale
+	$(MAKE) pools
+	$(MAKE) e2e

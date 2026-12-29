@@ -115,6 +115,17 @@ func serve(ctx context.Context, cfg *config.Config, store *core.Store, workerOnl
 	if err != nil || apiOnly && workerOnly {
 		return errors.New("choose ISA_API_ONLY=true with serve, or run worker separately")
 	}
+	var device *providers.Device
+	if socket := os.Getenv("ISA_DEVICE_SOCKET"); socket != "" {
+		if !cfg.Demo || apiOnly || workerOnly || os.Getenv("ISA_NATS_URL") != "" {
+			return errors.New("the local model requires the combined loopback demo")
+		}
+		device, err = providers.OpenDevice(ctx, socket, os.Getenv("ISA_DEVICE_CHECKER"))
+		if err != nil {
+			return err
+		}
+		defer device.Close()
+	}
 	var engine *execution.Engine
 	var wake func()
 	slots := 0
@@ -133,7 +144,7 @@ func serve(ctx context.Context, cfg *config.Config, store *core.Store, workerOnl
 		if err = providers.Validate(cfg); err != nil {
 			return err
 		}
-		gateway := &providers.Gateway{Config: cfg}
+		gateway := &providers.Gateway{Config: cfg, Device: device}
 		engine.Pricing = gateway.Price
 		engine.Perform = gateway.Perform
 		if err = publication.Validate(cfg); err != nil {
@@ -176,7 +187,7 @@ func serve(ctx context.Context, cfg *config.Config, store *core.Store, workerOnl
 		<-ctx.Done()
 		return nil
 	}
-	api := &httpapi.Server{Store: store, Config: cfg, Console: ui.Console()}
+	api := &httpapi.Server{Store: store, Config: cfg, Console: ui.Console(), DeviceBinding: device.Binding()}
 	if bin, model := os.Getenv("ISA_VOICE_BIN"), os.Getenv("ISA_VOICE_MODEL"); bin != "" || model != "" {
 		transcribe, err := voice.LocalWhisper(bin, model)
 		if err != nil {

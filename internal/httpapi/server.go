@@ -24,11 +24,12 @@ import (
 )
 
 type Server struct {
-	Store   *core.Store
-	Config  *config.Config
-	Console http.Handler
-	Voice   *voice.Relay
-	auth    *identities
+	DeviceBinding string
+	Store         *core.Store
+	Config        *config.Config
+	Console       http.Handler
+	Voice         *voice.Relay
+	auth          *identities
 }
 type endpoint func(*core.Tx, *http.Request) (any, error)
 
@@ -122,7 +123,7 @@ func (s *Server) Handler(ctx context.Context) (http.Handler, error) {
 		for role, v := range c.Routes {
 			routes[role] = v.Provider + "/" + v.Model
 		}
-		return map[string]any{"demo": s.Config.Demo, "tenant": t.Tenant, "workspace": t.Workspace, "actor": t.Actor, "members": t.Members(), "missions": t.Missions(), "sources": t.Sources(), "cursor": t.Head(), "routes": routes, "voice": s.Voice != nil && (s.Config.Demo || c.Voice) && t.Actor.Role != "service", "publishing": c.GitHub != nil, "incidents": t.Incidents(), "boardHead": t.BoardHead(), "reviews": t.ActiveReviews()}, nil
+		return map[string]any{"demo": s.Config.Demo, "device": s.Config.Demo && s.DeviceBinding != "" && t.Actor.Admin(), "tenant": t.Tenant, "workspace": t.Workspace, "actor": t.Actor, "members": t.Members(), "missions": t.Missions(), "sources": t.Sources(), "cursor": t.Head(), "routes": routes, "voice": s.Voice != nil && (s.Config.Demo || c.Voice) && t.Actor.Role != "service", "publishing": c.GitHub != nil, "incidents": t.Incidents(), "boardHead": t.BoardHead(), "reviews": t.ActiveReviews()}, nil
 	}))
 	mux.HandleFunc("GET /v1/missions/{id}", s.query(false, func(t *core.Tx, r *http.Request) (any, error) { return t.Detail(r.PathValue("id")) }))
 	mux.HandleFunc("GET /v1/missions/{id}/{collection}", s.query(false, func(t *core.Tx, r *http.Request) (any, error) {
@@ -202,6 +203,12 @@ func (s *Server) Handler(ctx context.Context) (http.Handler, error) {
 	mux.HandleFunc("POST /v1/workspaces/{space}/snapshots", command(s, true, func(t *core.Tx, _ string, in project.Snapshot) (core.Receipt, error) { return t.Import(in) }))
 	mux.HandleFunc("POST /v1/workspaces/{space}/missions", command(s, false, func(t *core.Tx, _ string, in core.NewMission) (core.Receipt, error) {
 		c := s.Config.Workspace(t.Scope)
+		if in.LocalModel != "" {
+			if !s.Config.Demo || s.DeviceBinding == "" {
+				return core.Receipt{}, core.ErrDenied
+			}
+			in.Binding = s.DeviceBinding
+		}
 		if in.Mode == core.Connected {
 			in.Binding = c.Binding()
 			for _, r := range c.Routes {
