@@ -108,7 +108,14 @@ export type Detail = {
   tasks: Task[]
   artifacts: Artifact[]
   events: Entry[]
-  messages: { id: string; author: string; kind: string; text: string; at: string }[]
+  messages: {
+    id: string
+    author: string
+    kind: string
+    text: string
+    at: string
+    evidence?: string[]
+  }[]
   effects: {
     id: string
     target: string

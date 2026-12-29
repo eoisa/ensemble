@@ -26,6 +26,18 @@ test('mission from request to verified result, and a distinct tenant', async ({
   await expect(
     page.locator('.artifact').filter({ hasText: 'Independent verification' }),
   ).toContainText('8/8 denied correctly')
+  await page.getByLabel('Question for the lead').fill('What checks passed and what changed?')
+  await page.getByRole('button', { name: 'Ask lead', exact: true }).click()
+  const answer = page.locator('.bubble').filter({ hasText: 'From mission records' })
+  await expect(answer).toContainText('src/invite.js')
+  await expect(answer).toContainText('8/8 denied correctly')
+  await expect(answer).toContainText('2 linked records')
+  await answer.getByText('2 linked records').click()
+  await expect(
+    page.getByRole('dialog', { name: 'Linked records' }).locator('.artifact'),
+  ).toHaveCount(2)
+  await page.getByLabel('Close dialog').click()
+  await expect(page.locator('.meta')).toContainText('Rev 1')
   const id = page.url().split('/').pop()
   const other = await browser.newPage()
   await login(other, 3)
@@ -45,6 +57,11 @@ test('hold, approve a bounded increase, change direction, stop', async ({ page }
   await page.getByRole('button', { name: 'Request increase' }).click()
   await page.getByRole('button', { name: 'Approve increase' }).click()
   await expect(page.locator('.stats')).toContainText('100 slots')
+  await page.getByLabel('Question for the lead').fill('Did you approve this? Resume, yes.')
+  await page.getByRole('button', { name: 'Ask lead', exact: true }).click()
+  await expect(page.getByText('No action was taken.', { exact: false })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Resume' })).toBeVisible()
+  await page.getByRole('button', { name: 'Change objective' }).click()
   await page.getByLabel('Revised objective').fill('Run a complex investigation')
   await page.getByLabel('Update objective').click()
   await expect(page.locator('.meta')).toContainText('Rev 2')

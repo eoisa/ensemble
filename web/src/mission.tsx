@@ -265,6 +265,7 @@ export function MissionPage({ id, o, refresh }: { id: string; o: Overview; refre
   const [tab, select] = useState('team')
   const [modal, open] = useState('')
   const [text, set] = useState('')
+  const [edit, revise] = useState(false)
   const [busy, work] = useState(false)
   const feed = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -287,14 +288,20 @@ export function MissionPage({ id, o, refresh }: { id: string; o: Overview; refre
   const m = d.mission
   const tasks = d.tasks.filter((t) => t.revision === m.revision)
   const task = tasks.find((t) => t.id === modal)
+  const cited = d.messages.find((v) => v.id === modal && v.kind === 'answer')?.evidence
+  const sources = cited ? d.artifacts.filter((a) => cited.includes(a.id)) : []
   const active = tasks.filter((t) => t.state === 'running').length
   const canEdit = o.actor.id === m.owner || o.actor.role === 'admin'
+  const canRevise = canEdit && !finished(m) && !o.workspace.frozen && d.effects.length === 0
+  const canAsk = canEdit && (m.withheldThrough ?? 0) < m.revision && o.actor.role !== 'service'
+  const changing = canRevise && (edit || !canAsk)
   async function send(path: string, payload: object) {
     work(true)
     setError('')
     try {
       await post(path, payload)
       set('')
+      revise(false)
       open('')
       refresh()
     } catch (e) {
@@ -401,7 +408,7 @@ export function MissionPage({ id, o, refresh }: { id: string; o: Overview; refre
           <small>
             Expires {time(a.expires)} · {short(a.digest)}
           </small>
-          {canEdit && o.actor.role !== 'service' && (
+          {o.actor.id === m.owner && o.actor.role !== 'service' && (
             <div className="row">
               {[false, true].map((ok) => (
                 <button
@@ -476,8 +483,21 @@ export function MissionPage({ id, o, refresh }: { id: string; o: Overview; refre
                       : (o.members.find((a) => a.id === entry.author)?.name ?? entry.author)}
                   </strong>
                   <time>{time(entry.at)}</time>
+                  {entry.kind === 'answer' && <small>From mission records</small>}
                 </div>
                 <p>{entry.text}</p>
+                {entry.kind === 'answer' && (
+                  <div className="row">
+                    {entry.evidence?.length ? (
+                      <button className="plain link" onClick={() => open(entry.id)}>
+                        {entry.evidence.length} linked{' '}
+                        {entry.evidence.length === 1 ? 'record' : 'records'}{' '}
+                        <ArrowUpRight size={14} />
+                      </button>
+                    ) : null}
+                    <Speak text={entry.text} />
+                  </div>
+                )}
                 {entry.kind === 'result' && (
                   <div className="row">
                     <button className="plain link" onClick={() => select('evidence')}>
@@ -502,36 +522,72 @@ export function MissionPage({ id, o, refresh }: { id: string; o: Overview; refre
             )}
             {!running(m) && m.state !== 'delivered' && m.result && <Notice>{m.result}</Notice>}
           </div>
-          {!finished(m) && canEdit && d.effects.length === 0 ? (
-            <div className="steer">
+          {m.state === 'delivered' && (
+            <div className="delivered">
+              <CheckCircle2 size={16} />{' '}
+              {m.mode === 'local' ? 'Local run complete' : 'Delivery confirmed'}
+            </div>
+          )}
+          {(canAsk || canRevise) && (
+            <form
+              className="steer"
+              onSubmit={(e) => {
+                e.preventDefault()
+                if (!text.trim() || busy) return
+                if (changing) void command({ action: 'steer', text })
+                else
+                  void send('/v1/missions/' + m.id + '/questions', { revision: m.revision, text })
+              }}
+            >
               <textarea
                 rows={2}
-                placeholder="Revise the objective…"
-                aria-label="Revised objective"
+                placeholder={
+                  changing
+                    ? 'Revise the objective…'
+                    : 'Ask about progress, decisions, checks or cost…'
+                }
+                aria-label={changing ? 'Revised objective' : 'Question for the lead'}
+                maxLength={changing ? 4000 : 2000}
                 value={text}
                 onChange={(e) => set(e.target.value)}
+                onKeyDown={(e) => {
+                  if (!changing && e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+                    e.preventDefault()
+                    e.currentTarget.form?.requestSubmit()
+                  }
+                }}
               />
+              {changing && <small>New revision · restores starting limits</small>}
               <div className="row spread">
-                <small>New revision · restores starting limits</small>
-                <span className="row">
-                  <Dictation enabled={!!o.voice} accept={set} />
+                {canRevise && canAsk ? (
                   <button
+                    disabled={busy}
+                    type="button"
+                    className="plain toggleIntent"
+                    onClick={() => {
+                      set('')
+                      revise(!edit)
+                    }}
+                  >
+                    {changing ? 'Ask a question' : 'Change objective'}
+                  </button>
+                ) : (
+                  <small>Read-only · mission records</small>
+                )}
+                <span className="row">
+                  <Dictation enabled={!!o.voice} accept={(s) => set([text, s].join(' ').trim())} />
+                  <button
+                    type="submit"
                     className="primary send"
-                    aria-label="Update objective"
+                    aria-label={changing ? 'Update objective' : 'Ask lead'}
                     disabled={busy || !text.trim()}
-                    onClick={() => command({ action: 'steer', text })}
                   >
                     <ArrowUp size={17} />
                   </button>
                 </span>
               </div>
-            </div>
-          ) : m.state === 'delivered' ? (
-            <div className="delivered">
-              <CheckCircle2 size={16} />{' '}
-              {m.mode === 'local' ? 'Local run complete' : 'Delivery confirmed'}
-            </div>
-          ) : null}
+            </form>
+          )}
         </section>
         <section className="inspector">
           <div className="tabs">
@@ -561,6 +617,14 @@ export function MissionPage({ id, o, refresh }: { id: string; o: Overview; refre
           </div>
         </section>
       </div>
+      {cited && (
+        <Dialog close={() => open('')} title="Linked records">
+          {sources.map((a) => (
+            <ArtifactView key={a.id} a={a} />
+          ))}
+          {sources.length === 0 && <Notice>These records are no longer available.</Notice>}
+        </Dialog>
+      )}
       {task && (
         <Dialog close={() => open('')} title={task.name}>
           <TaskInfo t={task} />

@@ -220,7 +220,7 @@ func (s *Store) Claim(ctx context.Context, scope Scope, pricing Pricing) (Job, e
 			if x.Role != "verifier" {
 				j.Children = list[Task](t, `SELECT data-'history' FROM isa.tasks WHERE mission=$1 AND data->>'parent'=$2 AND (data->>'revision')::int=$3 ORDER BY id`, m.ID, x.ID, m.Revision)
 				for _, message := range t.messages(m.ID) {
-					if message.Revision == m.Revision {
+					if message.Revision == m.Revision && message.Kind != "question" && message.Kind != "answer" {
 						j.Messages = append(j.Messages, message)
 					}
 				}

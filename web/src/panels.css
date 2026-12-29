@@ -937,3 +937,14 @@ summary::-webkit-details-marker {
   text-decoration: underline;
   font-weight: 600;
 }
+.toggleIntent {
+  font-size: 12px;
+}
+.delivered:has(+ .steer) {
+  padding: 8px 18px;
+  background: none;
+  border: 0;
+}
+.bubble small {
+  font-size: 11px;
+}

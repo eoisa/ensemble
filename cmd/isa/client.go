@@ -26,6 +26,7 @@ const help = `isa · mission control
   isa run [--forum] "Make onboarding better."   Start a local mission
   isa status [MISSION]                      Inspect workspace or a single mission
   isa watch MISSION                         Follow status through delivery
+  isa ask MISSION "What passed?"           Ask about the current mission records
   isa events                                Stream change cursors
   isa pause|resume|stop MISSION             Control work
   isa steer MISSION "Updated goal"          Start a fresh revision
@@ -119,7 +120,7 @@ func client(ctx context.Context, file string, args []string) error {
 	}
 	goal := strings.Join(args[1:], " ")
 	switch args[0] {
-	case "status", "watch", "pause", "resume", "stop", "steer":
+	case "status", "watch", "ask", "pause", "resume", "stop", "steer":
 		if args[0] == "status" && id == "" {
 			break
 		}
@@ -128,6 +129,31 @@ func client(ctx context.Context, file string, args []string) error {
 		}
 		path = "/v1/missions/" + id
 		switch args[0] {
+		case "ask":
+			if len(args) < 3 {
+				return errors.New("provide a question")
+			}
+			var before, after core.Detail
+			if err := c.call(ctx, path, nil, &before); err != nil {
+				return err
+			}
+			var reply core.Receipt
+			if err := c.call(ctx, path+"/questions", core.Question{Text: strings.Join(args[2:], " "), Revision: before.Mission.Revision}, &reply); err != nil {
+				return err
+			}
+			if err := c.call(ctx, path, nil, &after); err != nil {
+				return err
+			}
+			for _, msg := range after.Messages {
+				if msg.ID == reply.ID && msg.Kind == "answer" {
+					fmt.Println(msg.Text)
+					if len(msg.Evidence) > 0 {
+						fmt.Println("\nEvidence · " + strings.Join(msg.Evidence, ", "))
+					}
+					return nil
+				}
+			}
+			return errors.New("the answer is no longer available")
 		case "watch":
 			for {
 				var d core.Detail
