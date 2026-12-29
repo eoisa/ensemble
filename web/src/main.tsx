@@ -249,7 +249,7 @@ function Composer({ o, refresh, close }: { o: Overview; refresh: () => void; clo
             </div>
             <label className="check">
               <input type="checkbox" checked={forum} onChange={(e) => opt(e.target.checked)} />
-              Include recent forum posts cleared for agents
+              Open a team thread and include posts cleared for agents
             </label>
             {mode === 'connected' && o.publishing && (
               <label className="check">

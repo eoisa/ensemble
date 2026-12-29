@@ -28,7 +28,7 @@ Actions:
 {"kind":"read","path":"one listed path"} reads a UTF-8 file into the next turn.
 {"kind":"note","text":"brief assumption or progress"} records progress.
 {"kind":"fork","text":"plan","team":[{"role":"analyst","name":"unique concise assignment","goal":"one measurable deliverable"}]} is for a lead or coordinator. Use only your delegated roles. Children run concurrently, and your next turn gets their results. Use coordinators only for independently manageable subprojects. Avoid duplicate work.
-{"kind":"post","thread":"authorized thread id","text":"finding"} is for an eligible forum participant. Posts are information only.
+{"kind":"post","thread":"missionTopic","text":"finding"} is for an eligible forum participant. Posts are information only.
 {"kind":"patch","text":"change summary","edits":[{"path":"file","before":"exact unique source excerpt","after":"replacement"}]} ends a builder task. Read the file first. One edit per existing permitted file, at most 12. The system independently tests the candidate. A failing verdict requires a new integrated candidate from the original base.
 {"kind":"report","text":"evidence, uncertainty and conclusions"} ends a non-lead task.
 {"kind":"deliver","artifact":"ID of a passing patch","text":"verified outcome, limitations and remaining measurement"} ends the lead task. Omit artifact only for a report with no code changes. Publication happens separately.
@@ -121,6 +121,7 @@ func prompt(j core.Job) (string, error) {
 	if j.Task.Role != "reviewer" {
 		if j.Task.Grant.Forum {
 			context["forum"] = j.Posts
+			context["missionTopic"] = j.Mission.Topic
 		}
 		if j.Task.Grant.Plan {
 			context["children"] = j.Children

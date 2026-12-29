@@ -1,0 +1,22 @@
+#!/bin/sh
+# For isolated browser tests only. Require a WAV header and at least 500
+# signed samples above a small amplitude threshold. Never stores audio.
+set -eu
+od -An -v -tu1 | awk '
+{
+  for (i = 1; i <= NF; ++i) {
+    ++pos
+    if (pos <= 4 || (pos >= 9 && pos <= 12)) header = header sprintf("%c", $i)
+    if (pos <= 44) continue
+    if (pos % 2 == 1) lo = $i
+    else {
+      sample = 256 * $i + lo
+      if (sample >= 65536 - 400 || sample <= 400) continue
+      ++loud
+    }
+  }
+}
+END {
+  if (substr(header, 1, 4) != "RIFF" || substr(header, 5, 4) != "WAVE") exit 1
+  if (loud > 500) print "Make onboarding better"
+}'

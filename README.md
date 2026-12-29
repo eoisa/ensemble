@@ -18,6 +18,8 @@ Open [127.0.0.1:7310](http://127.0.0.1:7310), choose **Continue**, then **Make o
 
 The launcher creates an isolated socket-only database cluster and credentials under `.local/`. It never uses the default database. To restart after setup use `make start`. Stop the foreground server with Ctrl+C, then `make stop` to stop the private database. The default login switcher is for synthetic data on this computer only. Never expose the demo server to a network, proxy or tunnel. Never import sensitive material into it.
 
+For optional [voice input](docs/voice.md), run `make start-voice` after setup. Dictate a request, edit the transcript, then send it. Spoken input alone never changes a limit or starts work.
+
 ## Try the CLI
 
 In a second terminal at the project root, run the following commands.

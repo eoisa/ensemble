@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+# Optional, CPU-only English speech recognition. All artifacts stay in .local.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+mkdir -p .local/voice
+export PATH="$PWD/.local/build-tools/bin:$PATH"
+if ! command -v cmake >/dev/null; then
+  python3 -m venv .local/build-tools
+  .local/build-tools/bin/python -m pip install --only-binary=:all: cmake==4.5.2
+fi
+cd .local/voice
+python3 - <<'PY'
+from pathlib import Path
+import hashlib, shutil, tarfile, urllib.request
+
+def fetch(path, url, expected):
+    def valid(p):
+        if not p.is_file():
+            return False
+        with p.open('rb') as f:
+            return hashlib.file_digest(f, 'sha256').hexdigest() == expected
+    dest=Path(path)
+    if not valid(dest):
+        tmp=dest.with_suffix('.partial')
+        try:
+            print("Fetching", path)
+            with urllib.request.urlopen(url,timeout=90) as r, tmp.open('wb') as out:
+                shutil.copyfileobj(r,out)
+            if not valid(tmp):
+                raise SystemExit('Speech asset checksum mismatch for '+path)
+            tmp.replace(dest)
+        finally:
+            tmp.unlink(missing_ok=True)
+
+fetch('src.tgz','https://codeload.github.com/ggml-org/whisper.cpp/tar.gz/refs/tags/v1.9.6',
+      '7ab15dc88022d2425ad94dcffd8abbf1b6d7018089b4e48d6b40780738e0b445')
+fetch('ggml-tiny.en.bin','https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-tiny.en.bin',
+      '921e4cf8686fdd993dcd081a5da5b6c365bfde1162e72b08d75ac75289920b1f')
+with tarfile.open('src.tgz') as source:
+    source.extractall('.', filter='data')
+PY
+cmake -S whisper.cpp-1.9.6 -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF \
+  -DGGML_METAL=OFF -DWHISPER_BUILD_TESTS=OFF -DWHISPER_BUILD_SERVER=OFF
+cmake --build build --parallel 4 --target whisper-cli
+build/bin/whisper-cli --version

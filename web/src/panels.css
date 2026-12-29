@@ -890,3 +890,25 @@ summary::-webkit-details-marker {
     grid-template-columns: 1fr;
   }
 }
+.recorder {
+  display: grid;
+  gap: 20px;
+  padding-top: 16px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.recorder p {
+  margin: 0;
+  white-space: pre-line;
+}
+.recorder .dot {
+  display: inline-block;
+  background: #d34b42;
+  border-radius: 100%;
+  width: 9px;
+  height: 9px;
+}
+.recorder [role='status'] p {
+  margin-top: 14px;
+  min-height: 6rem;
+}

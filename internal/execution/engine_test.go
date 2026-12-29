@@ -95,3 +95,101 @@ func TestAmbiguousPublication(t *testing.T) {
 		t.Fatal("unconfirmed send repeated", err)
 	}
 }
+
+func TestAgentForumAcrossMissions(t *testing.T) {
+	e, p, initial := start(t)
+	var id string
+	if err := e.Store.Write(t.Context(), p, func(tx *core.Tx) error {
+		if _, err := tx.CommandMission(initial, core.Control{Action: "stop"}); err != nil {
+			return err
+		}
+		r, err := tx.Create(core.NewMission{Goal: "Make onboarding better", Forum: true})
+		id = r.ID
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 30; i++ {
+		err := e.Step(t.Context(), p.Scope)
+		if errors.Is(err, core.ErrIdle) {
+			break
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	var first, second, postID string
+	err := e.Store.Write(t.Context(), p, func(tx *core.Tx) error {
+		d, err := tx.Detail(id)
+		if err != nil {
+			return err
+		}
+		if d.Mission.State != "delivered" || len(d.Mission.Context) < 2 {
+			t.Fatalf("missing team exchange: %+v", d.Mission)
+		}
+		board, err := tx.Board("", "")
+		if err != nil {
+			return err
+		}
+		if len(board) != 1 || len(board[0].Posts) != 2 {
+			t.Fatal(board)
+		}
+		posts := board[0].Posts
+		if posts[0].Attempt == posts[1].Attempt || posts[1].Intent != "challenge" || posts[0].Label == "" {
+			t.Fatal(posts)
+		}
+		postID = posts[0].ID
+		r, err := tx.Create(core.NewMission{Goal: "Inventory files", Forum: true})
+		if err != nil {
+			return err
+		}
+		first = r.ID
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	j, err := e.Store.Claim(t.Context(), p.Scope, LocalPricing)
+	if err != nil || j.Mission.ID != first || len(j.Posts) != 0 {
+		t.Fatal("unreviewed cross-mission release", err, j.Posts)
+	}
+	if err = e.Store.Write(t.Context(), p, func(tx *core.Tx) error {
+		if _, err := tx.CommandMission(first, core.Control{Action: "stop"}); err != nil {
+			return err
+		}
+		if _, err := tx.Promote(postID, "Aggregate checked for release"); err != nil {
+			return err
+		}
+		r, err := tx.Create(core.NewMission{Goal: "Inventory files", Forum: true})
+		second = r.ID
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	j, err = e.Store.Claim(t.Context(), p.Scope, LocalPricing)
+	if err != nil || len(j.Posts) != 1 {
+		t.Fatal("release lost", err, j.Posts)
+	}
+	if err = e.Store.Write(t.Context(), p, func(tx *core.Tx) error {
+		if _, err := tx.Hold(postID, "source withdrawn"); err != nil {
+			return err
+		}
+		d, err := tx.Detail(second)
+		if err != nil {
+			return err
+		}
+		if d.Mission.State != "paused" || len(d.Tasks) != 0 {
+			t.Fatal("exposed context visible after withdrawal")
+		}
+		prior, err := tx.Detail(id)
+		if err != nil {
+			return err
+		}
+		if len(prior.Artifacts) != 0 || len(prior.Messages) != 0 {
+			t.Fatal("withdrawn results persisted in projection")
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+}

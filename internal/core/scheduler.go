@@ -207,7 +207,11 @@ func (s *Store) Claim(ctx context.Context, scope Scope, pricing Pricing) (Job, e
 			j = Job{Scope: scope, Mission: m, Task: x, Reservation: quote.MaxCost, Snapshot: snapshot, Posts: posts}
 			if x.Role != "verifier" {
 				j.Children = list[Task](t, `SELECT data-'history' FROM isa.tasks WHERE mission=$1 AND data->>'parent'=$2 AND (data->>'revision')::int=$3 ORDER BY id`, m.ID, x.ID, m.Revision)
-				j.Messages = t.messages(m.ID)
+				for _, message := range t.messages(m.ID) {
+					if message.Revision == m.Revision {
+						j.Messages = append(j.Messages, message)
+					}
+				}
 			}
 			for _, artifact := range t.artifacts(m.ID) {
 				if artifact.Revision == m.Revision && (x.Role != "verifier" || artifact.ID == x.Artifact) {
@@ -409,10 +413,16 @@ func (t *Tx) apply(m *Mission, x *Task, out Outcome) error {
 			return ErrDenied
 		}
 		var th Thread
-		if !t.get("threads", a.Thread, &th) || th.Private {
+		if a.Thread == "" {
+			a.Thread = m.Topic
+		}
+		if a.Thread != m.Topic || !t.get("threads", a.Thread, &th) || th.Private {
 			return ErrDenied
 		}
-		r, err := t.post(th, NewPost{Text: a.Text, Intent: "finding"}, x.ID, m.ID, x.Attempt)
+		if a.Intent == "" {
+			a.Intent = "finding"
+		}
+		r, err := t.post(th, NewPost{Text: a.Text, Intent: a.Intent}, x.ID, m.ID, x.Attempt)
 		if err != nil {
 			return err
 		}

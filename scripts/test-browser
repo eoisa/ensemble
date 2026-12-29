@@ -7,4 +7,5 @@ export ISA_TEST_NAMESPACE="ui-$(basename "$run")-"
 export PATH="$PWD/.local/bin:$PATH"
 isa init
 unset ISA_ADMIN_URL
+export ISA_VOICE_BIN="$PWD/scripts/test-transcriber" ISA_VOICE_MODEL="$PWD/scripts/test-transcriber"
 exec isa serve

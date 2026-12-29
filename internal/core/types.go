@@ -14,26 +14,29 @@ const (
 )
 
 type Mission struct {
-	Binding    string    `json:"binding,omitempty"`
-	ID         string    `json:"id"`
-	Owner      string    `json:"owner"`
-	Goal       string    `json:"goal"`
-	Mode       string    `json:"mode"`
-	Snapshot   string    `json:"snapshot"`
-	State      string    `json:"state"`
-	Revision   int       `json:"revision"`
-	Generation int       `json:"generation"`
-	Slots      int       `json:"slots"`
-	Budget     int64     `json:"budget"`
-	Held       int64     `json:"held"`
-	Spent      int64     `json:"spent"`
-	Forum      bool      `json:"forum"`
-	Publish    bool      `json:"publish"`
-	Context    []string  `json:"context,omitempty"`
-	Result     string    `json:"result,omitempty"`
-	Created    time.Time `json:"created"`
-	Updated    time.Time `json:"updated"`
-	Expires    time.Time `json:"expires"`
+	Topic       string    `json:"topic,omitempty"`
+	Withheld    int       `json:"withheldThrough,omitempty"`
+	WithheldSeq int64     `json:"withheldSeq,omitempty"`
+	Binding     string    `json:"binding,omitempty"`
+	ID          string    `json:"id"`
+	Owner       string    `json:"owner"`
+	Goal        string    `json:"goal"`
+	Mode        string    `json:"mode"`
+	Snapshot    string    `json:"snapshot"`
+	State       string    `json:"state"`
+	Revision    int       `json:"revision"`
+	Generation  int       `json:"generation"`
+	Slots       int       `json:"slots"`
+	Budget      int64     `json:"budget"`
+	Held        int64     `json:"held"`
+	Spent       int64     `json:"spent"`
+	Forum       bool      `json:"forum"`
+	Publish     bool      `json:"publish"`
+	Context     []string  `json:"context,omitempty"`
+	Result      string    `json:"result,omitempty"`
+	Created     time.Time `json:"created"`
+	Updated     time.Time `json:"updated"`
+	Expires     time.Time `json:"expires"`
 }
 
 func (m Mission) Terminal() bool {
@@ -41,12 +44,13 @@ func (m Mission) Terminal() bool {
 }
 
 type Message struct {
-	ID      string    `json:"id"`
-	Mission string    `json:"mission"`
-	Author  string    `json:"author"`
-	Text    string    `json:"text"`
-	At      time.Time `json:"at"`
-	Kind    string    `json:"kind"`
+	Revision int       `json:"revision"`
+	ID       string    `json:"id"`
+	Mission  string    `json:"mission"`
+	Author   string    `json:"author"`
+	Text     string    `json:"text"`
+	At       time.Time `json:"at"`
+	Kind     string    `json:"kind"`
 }
 type Grant struct {
 	Read     bool     `json:"read"`
@@ -177,6 +181,7 @@ type Assignment struct {
 	Goal string `json:"goal"`
 }
 type Action struct {
+	Intent   string         `json:"intent,omitempty"`
 	Kind     string         `json:"kind"`
 	Text     string         `json:"text,omitempty"`
 	Team     []Assignment   `json:"team,omitempty"`

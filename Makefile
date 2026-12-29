@@ -1,7 +1,7 @@
 SHELL := /bin/bash
 export PATH := $(CURDIR)/.local/tools/go/bin:$(CURDIR)/.local/bin:$(PATH)
 export GOBIN := $(CURDIR)/.local/bin
-.PHONY: dev start setup bootstrap build db stop test unit check web e2e clean-ui
+.PHONY: dev start setup bootstrap build db stop test unit check web e2e voice start-voice
 bootstrap:
 	scripts/toolchain
 	go mod download
@@ -16,6 +16,10 @@ setup: db build
 	eval "$$(scripts/db env)" && isa init
 start: setup
 	eval "$$(scripts/db env)" && unset ISA_ADMIN_URL && isa serve
+voice:
+	scripts/voice
+start-voice: setup voice
+	eval "$$(scripts/db env)" && unset ISA_ADMIN_URL && ISA_VOICE_BIN="$(CURDIR)/.local/voice/build/bin/whisper-cli" ISA_VOICE_MODEL="$(CURDIR)/.local/voice/ggml-tiny.en.bin" isa serve
 dev: bootstrap start
 stop:
 	scripts/db stop

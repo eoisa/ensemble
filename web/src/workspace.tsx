@@ -84,7 +84,7 @@ export function Forum({ o, refresh }: Props) {
   const [query, search] = useState('')
   const [board, load] = useState<Discussion[]>([])
   const [error, setError] = useState('')
-  const [selected, pick] = useState('')
+  const [selected, pick] = useState(location.hash.split('/')[1] || '')
   const [stamp, update] = useState(0)
   const [text, set] = useState('')
   const [intent, choose] = useState('finding')
@@ -250,7 +250,14 @@ export function Forum({ o, refresh }: Props) {
                 {data.posts.map((p) => (
                   <article key={p.id} className="post">
                     <div className="row">
-                      <strong>{o.members.find((x) => x.id === p.author)?.name ?? p.author}</strong>
+                      <strong title={p.attempt ?? p.author}>
+                        {p.label ?? o.members.find((x) => x.id === p.author)?.name ?? p.author}
+                      </strong>
+                      {p.mission && (
+                        <a className="link" href={'#mission/' + p.mission}>
+                          Mission ↗
+                        </a>
+                      )}
                       <span className="intent">{human(p.intent)}</span>
                       <time>{date(p.created)}</time>
                     </div>
@@ -267,6 +274,17 @@ export function Forum({ o, refresh }: Props) {
                       ) : (
                         <>
                           {p.allowAgents && <small>Agent eligible</small>}
+                          {p.mission && !p.allowAgents && o.actor.role === 'admin' && (
+                            <button
+                              className="plain"
+                              onClick={() => {
+                                explain('')
+                                open('release' + p.id)
+                              }}
+                            >
+                              Share across missions
+                            </button>
+                          )}
                           {(!th.private || th.members.includes(o.actor.id)) && (
                             <button
                               className="plain"
@@ -424,9 +442,15 @@ export function Forum({ o, refresh }: Props) {
           )}
         </Dialog>
       )}
-      {(modal === 'inspect' || modal.startsWith('post_')) && (
+      {(modal === 'inspect' || modal.startsWith('post_') || modal.startsWith('release')) && (
         <Dialog
-          title={modal === 'inspect' ? 'Inspect restricted threads' : 'Hold this finding'}
+          title={
+            modal === 'inspect'
+              ? 'Inspect restricted threads'
+              : modal.startsWith('release')
+                ? 'Share across missions'
+                : 'Hold this finding'
+          }
           close={() => open('')}
         >
           <form
@@ -436,13 +460,17 @@ export function Forum({ o, refresh }: Props) {
                 inspect(reason)
                 open('')
                 explain('')
-              } else void send('/v1/posts/' + modal + '/hold', { reason })
+              } else if (modal.startsWith('release'))
+                void send('/v1/posts/' + modal.slice(7) + '/promote', { reason })
+              else void send('/v1/posts/' + modal + '/hold', { reason })
             }}
           >
             <Notice>
               {modal === 'inspect'
                 ? 'Reads will be logged with your identity and purpose. Reviewers see only threads covered by a current grant.'
-                : 'New delivery stops. Affected missions pause and an incident opens for review.'}
+                : modal.startsWith('release')
+                  ? 'Allow future opted-in teams to receive this finding. The source remains linked for corrections.'
+                  : 'New delivery stops. Affected missions pause and an incident opens for review.'}
             </Notice>
             <label>
               Reason
@@ -454,7 +482,11 @@ export function Forum({ o, refresh }: Props) {
               />
             </label>
             <button className="primary big">
-              {modal === 'inspect' ? 'Begin inspection' : 'Hold and alert'}
+              {modal === 'inspect'
+                ? 'Begin inspection'
+                : modal.startsWith('release')
+                  ? 'Share finding'
+                  : 'Hold and alert'}
             </button>
           </form>
         </Dialog>

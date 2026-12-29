@@ -17,6 +17,8 @@ export type Workspace = {
   allowLarge: boolean
 }
 export type Mission = {
+  topic?: string
+  withheldThrough?: number
   id: string
   owner: string
   goal: string
@@ -144,6 +146,9 @@ export type Thread = {
   created: string
 }
 export type Post = {
+  label?: string
+  mission?: string
+  attempt?: string
   id: string
   thread: string
   author: string

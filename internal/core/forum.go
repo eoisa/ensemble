@@ -22,6 +22,8 @@ type Discussion struct {
 	Posts  []Post `json:"posts"`
 }
 type Post struct {
+	Label       string    `json:"label,omitempty"`
+	Derived     []string  `json:"derived,omitempty"`
 	ID          string    `json:"id"`
 	Thread      string    `json:"thread"`
 	Author      string    `json:"author"`
@@ -219,6 +221,18 @@ func (t *Tx) post(th Thread, in NewPost, author, mission, attempt string) (Recei
 		return Receipt{}, ErrLimit
 	}
 	p := Post{ID: ID("post"), Thread: th.ID, Author: author, Created: t.Now, Text: in.Text, Intent: in.Intent, Mission: mission, Attempt: attempt, References: in.References, AllowAgents: in.AllowAgents}
+	if mission != "" {
+		m, err := t.Mission(mission)
+		if err != nil {
+			return Receipt{}, err
+		}
+		var task Task
+		if !t.get("tasks", author, &task) || task.Mission != mission || task.Attempt != attempt || !t.live(m, task) {
+			return Receipt{}, ErrDenied
+		}
+		p.Label = task.Name
+		p.Derived = slices.Clone(m.Context)
+	}
 	t.save("posts", p.ID, p)
 	t.record(Event{Mission: mission, Actor: author, Private: th.Private, Kind: "forum." + p.Intent, Detail: p.ID, Subject: th.ID})
 	return Receipt{ID: p.ID}, nil
@@ -256,14 +270,18 @@ func (t *Tx) Hold(id, reason string) (Receipt, error) {
 	// Propagate withdrawal transitively through cited posts and known agent contexts.
 	t.exec(`WITH RECURSIVE affected(id) AS (
    SELECT id FROM isa.posts WHERE id=$1
-   UNION SELECT p.id FROM isa.posts p JOIN affected a ON p.data->'references' ? a.id)
+   UNION SELECT p.id FROM isa.posts p JOIN affected a ON (p.data->'references' ? a.id OR p.data->'derived' ? a.id))
    UPDATE isa.posts SET data=jsonb_set(data,'{held}','true') WHERE id IN (SELECT id FROM affected)`, id)
 	for _, m := range list[Mission](t, `SELECT data FROM isa.missions m WHERE EXISTS
     (SELECT 1 FROM isa.posts p WHERE p.data->>'held'='true' AND m.data->'context' ? p.id)`) {
-		if t.sourcesClear(m) {
+		if t.sourcesClear(m) || m.Withheld >= m.Revision {
 			continue
 		}
 		i.Missions = append(i.Missions, m.ID)
+		m.Withheld = m.Revision
+		m.WithheldSeq = t.Head()
+		m.Result = "Source withheld. Evidence requires a clean revision."
+		t.putMission(&m)
 		if !m.Terminal() {
 			t.invalidate(&m, "paused", "A source was withdrawn. Recheck the affected work.")
 		}
@@ -304,7 +322,7 @@ func (t *Tx) sourcesClear(m Mission) bool {
 	var n int
 	t.read(`SELECT count(*) FROM isa.posts p JOIN isa.threads th ON th.id=p.data->>'thread'
   WHERE p.id=ANY($1) AND th.data->>'private'='false' AND p.data->>'held'='false'
-  AND p.data->>'allowAgents'='true'`, &n, m.Context)
+  AND (p.data->>'allowAgents'='true' OR (p.data->>'mission'=$2 AND p.data->>'thread'=$3))`, &n, m.Context, m.ID, m.Topic)
 	return n == len(m.Context)
 }
 func (t *Tx) expose(m *Mission, task Task) []Post {
@@ -319,10 +337,49 @@ func (t *Tx) expose(m *Mission, task Task) []Post {
   AND (p.data->>'created')::timestamptz <= $1 ORDER BY p.data->>'created' DESC LIMIT 6`, m.Created)
 		m.Context = ids
 	}
+	// An opted-in mission team can exchange new findings as it works.
+	// Imported claims remain bounded. Agent posts never opt other missions in.
+	if m.Topic != "" && len(m.Context) < 32 {
+		ids := list[string](t, `SELECT id FROM isa.posts WHERE data->>'thread'=$1
+   AND data->>'held'='false' AND (data->>'mission'=$2 OR data->>'allowAgents'='true')
+   ORDER BY (data->>'created')::timestamptz DESC LIMIT 26`, m.Topic, m.ID)
+		for _, id := range ids {
+			if !slices.Contains(m.Context, id) && len(m.Context) < 32 {
+				m.Context = append(m.Context, id)
+			}
+		}
+	}
 	if len(m.Context) == 0 {
 		return nil
 	}
 	e := Exposure{ID: ID("exposure"), Task: task.ID, Attempt: task.Attempt, Mission: m.ID, Sources: m.Context, Provider: task.Provider, At: t.Now}
 	t.save("exposures", e.ID, e)
 	return list[Post](t, "SELECT data FROM isa.posts WHERE id=ANY($1) ORDER BY id", m.Context)
+}
+
+// Promote allows a named human to release a workspace-visible agent finding to
+// future opted-in missions. It cannot broaden private-thread membership.
+func (t *Tx) Promote(id, reason string) (Receipt, error) {
+	if !t.Actor.Admin() {
+		return Receipt{}, ErrDenied
+	}
+	if !validText(reason, 240) {
+		return Receipt{}, ErrInvalid
+	}
+	var p Post
+	var th Thread
+	if !t.get("posts", id, &p) || !t.get("threads", p.Thread, &th) || th.Private {
+		return Receipt{}, ErrMissing
+	}
+	if p.Mission == "" || p.Held || p.AllowAgents {
+		return Receipt{}, ErrConflict
+	}
+	m, err := t.Mission(p.Mission)
+	if err != nil || !t.sourcesClear(m) || m.Topic != p.Thread {
+		return Receipt{}, ErrDenied
+	}
+	p.AllowAgents = true
+	t.save("posts", p.ID, p)
+	t.record(Event{Kind: "forum.released", Detail: reason, Subject: p.ID, Mission: p.Mission})
+	return Receipt{ID: p.ID, State: "released"}, nil
 }

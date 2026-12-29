@@ -22,6 +22,7 @@ import (
 	"github.com/eoisa/isa-harness/internal/providers"
 	"github.com/eoisa/isa-harness/internal/publication"
 	"github.com/eoisa/isa-harness/internal/ui"
+	"github.com/eoisa/isa-harness/internal/voice"
 )
 
 func env(key, defaultValue string) string {
@@ -117,6 +118,13 @@ func serve(ctx context.Context, cfg *config.Config, store *core.Store) error {
 	engine.Publish = broker.Publish
 	store.Wake = func(core.Scope) { engine.Wake() }
 	api := &httpapi.Server{Store: store, Config: cfg, Console: ui.Console()}
+	if bin, model := os.Getenv("ISA_VOICE_BIN"), os.Getenv("ISA_VOICE_MODEL"); bin != "" || model != "" {
+		transcribe, err := voice.LocalWhisper(bin, model)
+		if err != nil {
+			return err
+		}
+		api.Voice = &voice.Relay{Root: appCtx, Local: cfg.Demo, Transcribe: transcribe}
+	}
 	handler, err := api.Handler(appCtx)
 	if err != nil {
 		return err

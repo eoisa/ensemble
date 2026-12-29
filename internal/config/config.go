@@ -55,12 +55,12 @@ type Sandbox struct {
 }
 type Workspace struct {
 	core.Scope
-	Policy      core.Workspace   `json:"policy"`
-	Accounts    []Account        `json:"accounts"`
-	Routes      map[string]Route `json:"routes,omitempty"`
-	GitHub      *GitHub          `json:"github,omitempty"`
-	Sandbox     *Sandbox         `json:"sandbox,omitempty"`
-	VoiceSecret string           `json:"voiceSecretEnv,omitempty"`
+	Policy   core.Workspace   `json:"policy"`
+	Accounts []Account        `json:"accounts"`
+	Routes   map[string]Route `json:"routes,omitempty"`
+	GitHub   *GitHub          `json:"github,omitempty"`
+	Sandbox  *Sandbox         `json:"sandbox,omitempty"`
+	Voice    bool             `json:"voice,omitempty"`
 }
 type OIDC struct {
 	Issuer   string `json:"issuer"`
@@ -114,7 +114,7 @@ func (c Config) Validate() error {
 			return errors.New("invalid or duplicate workspace")
 		}
 		seen[w.Scope] = true
-		if c.Demo && (len(w.Routes) > 0 || w.GitHub != nil || w.Sandbox != nil || w.VoiceSecret != "") {
+		if c.Demo && (len(w.Routes) > 0 || w.GitHub != nil || w.Sandbox != nil) {
 			return errors.New("demo sign-in and live integrations are mutually exclusive")
 		}
 		names, subjects := map[string]bool{}, map[string]bool{}

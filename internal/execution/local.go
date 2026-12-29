@@ -57,6 +57,9 @@ func Local(ctx context.Context, j core.Job) core.Outcome {
 				core.Assignment{Name: "Reproduce the journey", Role: "researcher", Goal: "Trace invitation returns through sign-in."},
 				core.Assignment{Name: "Challenge the hypothesis", Role: "reviewer", Goal: "Identify confounders and guardrails."})
 		case 3:
+			if j.Mission.Forum && task.Turn == 1 && len(j.Posts) > 0 {
+				return core.Outcome{Action: core.Action{Kind: "post", Intent: "challenge", Thread: j.Mission.Topic, Text: "The activation gap alone cannot identify a cause. The reproduced sign-in failure is the reason to intervene."}}
+			}
 			return fork("I’ll preserve the verified invitation destination. The cohort gap is a clue, so I’ll judge this change on the reproduced defect and protected checks.",
 				core.Assignment{Name: "Delivery team", Role: "coordinator", Goal: "Prepare a minimal fix and independent review."})
 		default:
@@ -73,6 +76,9 @@ func Local(ctx context.Context, j core.Job) core.Outcome {
 		text, err := fixture.Baseline(j.Snapshot)
 		if err != nil {
 			return step("block", err.Error())
+		}
+		if j.Mission.Forum && task.Turn == 0 {
+			return core.Outcome{Action: core.Action{Kind: "post", Intent: "finding", Thread: j.Mission.Topic, Text: text}}
 		}
 		return step("report", text)
 	case "researcher":

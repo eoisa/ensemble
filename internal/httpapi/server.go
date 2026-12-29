@@ -17,12 +17,14 @@ import (
 	"github.com/eoisa/isa-harness/internal/config"
 	"github.com/eoisa/isa-harness/internal/core"
 	"github.com/eoisa/isa-harness/internal/project"
+	"github.com/eoisa/isa-harness/internal/voice"
 )
 
 type Server struct {
 	Store   *core.Store
 	Config  *config.Config
 	Console http.Handler
+	Voice   *voice.Relay
 	auth    *identities
 }
 type viewer struct {
@@ -97,13 +99,15 @@ func (s *Server) Handler(ctx context.Context) (http.Handler, error) {
 	mux.HandleFunc("GET /auth/callback", s.auth.callback)
 	mux.HandleFunc("POST /auth/logout", s.auth.logout)
 	mux.HandleFunc("GET /v1/events", s.stream)
+	mux.HandleFunc("POST /v1/voice", s.offer)
+	mux.HandleFunc("POST /v1/voice/end", s.offer)
 	mux.HandleFunc("GET /v1/overview", s.query(false, func(t *core.Tx, r *http.Request) (any, error) {
 		c := s.Config.Workspace(t.Scope)
 		routes := map[string]string{}
 		for role, v := range c.Routes {
 			routes[role] = v.Provider + "/" + v.Model
 		}
-		return map[string]any{"demo": s.Config.Demo, "tenant": t.Tenant, "workspace": t.Workspace, "actor": t.Actor, "members": t.Members(), "missions": t.Missions(), "sources": t.Sources(), "cursor": t.Head(), "routes": routes, "publishing": c.GitHub != nil, "incidents": t.Incidents()}, nil
+		return map[string]any{"demo": s.Config.Demo, "tenant": t.Tenant, "workspace": t.Workspace, "actor": t.Actor, "members": t.Members(), "missions": t.Missions(), "sources": t.Sources(), "cursor": t.Head(), "routes": routes, "voice": s.Voice != nil && (s.Config.Demo || c.Voice) && t.Actor.Role != "service", "publishing": c.GitHub != nil, "incidents": t.Incidents()}, nil
 	}))
 	mux.HandleFunc("GET /v1/missions/{id}", s.query(false, func(t *core.Tx, r *http.Request) (any, error) { return t.Detail(r.PathValue("id")) }))
 	mux.HandleFunc("GET /v1/audit", s.query(false, func(t *core.Tx, r *http.Request) (any, error) {
@@ -151,6 +155,7 @@ func (s *Server) Handler(ctx context.Context) (http.Handler, error) {
 	type note struct {
 		Reason string `json:"reason"`
 	}
+	mux.HandleFunc("POST /v1/posts/{id}/promote", command(s, true, func(t *core.Tx, id string, in note) (core.Receipt, error) { return t.Promote(id, in.Reason) }))
 	mux.HandleFunc("POST /v1/posts/{id}/hold", command(s, false, func(t *core.Tx, id string, in note) (core.Receipt, error) { return t.Hold(id, in.Reason) }))
 	mux.HandleFunc("POST /v1/incidents/{id}/resolve", command(s, true, func(t *core.Tx, id string, in note) (core.Receipt, error) { return t.Resolve(id, in.Reason) }))
 	mux.HandleFunc("POST /v1/expenses/{id}/reconcile", command(s, true, func(t *core.Tx, id string, in note) (core.Receipt, error) { return t.ReconcileExpense(id, in.Reason) }))

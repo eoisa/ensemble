@@ -76,12 +76,23 @@ func (t *Tx) Detail(id string) (Detail, error) {
 	d := Detail{Mission: m, Tasks: t.tasks(id), Messages: t.messages(id), Artifacts: t.artifacts(id), Events: t.Events(id, 0, 1000), Effects: t.effects(id)}
 	d.Expenses = list[Expense](t, "SELECT data FROM isa.expenses WHERE mission=$1 ORDER BY (data->>'at')::timestamptz", id)
 	d.Decisions = list[Decision](t, "SELECT data FROM isa.decisions WHERE mission=$1 ORDER BY data->>'expires'", id)
+	if m.Withheld > 0 {
+		d.Artifacts = slices.DeleteFunc(d.Artifacts, func(a Artifact) bool { return a.Revision <= m.Withheld })
+		d.Messages = slices.DeleteFunc(d.Messages, func(a Message) bool { return a.Revision <= m.Withheld })
+		d.Tasks = slices.DeleteFunc(d.Tasks, func(a Task) bool { return a.Revision <= m.Withheld })
+		d.Events = slices.DeleteFunc(d.Events, func(a Event) bool { return a.Seq <= m.WithheldSeq })
+		for i := range d.Decisions {
+			if d.Decisions[i].Revision <= m.Withheld {
+				d.Decisions[i].Rationale = "Withheld"
+			}
+		}
+	}
 	return d, t.failure
 }
 func (t *Tx) putMission(m *Mission) { m.Updated = t.Now; t.save("missions", m.ID, m) }
 func (t *Tx) putTask(task *Task)    { t.save("tasks", task.ID, task, task.Mission) }
 func (t *Tx) say(m Mission, author, kind, value string) {
-	x := Message{ID: ID("msg"), Mission: m.ID, Author: author, Text: value, Kind: kind, At: t.Now}
+	x := Message{Revision: m.Revision, ID: ID("msg"), Mission: m.ID, Author: author, Text: value, Kind: kind, At: t.Now}
 	t.save("messages", x.ID, x, m.ID)
 	t.Event(m.ID, "conversation."+kind, author)
 }
@@ -141,6 +152,13 @@ func (t *Tx) Create(in NewMission) (Receipt, error) {
 	}
 	slots := min(t.Workspace.MaxWorkers, 16)
 	m := Mission{Binding: in.Binding, ID: ID("mission"), Owner: t.Actor.ID, Goal: in.Goal, Revision: 1, Generation: 1, Slots: slots, Mode: in.Mode, Snapshot: in.Snapshot, State: "running", Created: t.Now, Expires: t.Now.Add(24 * time.Hour), Budget: in.Budget, Forum: in.Forum, Publish: in.Publish}
+	if m.Forum {
+		topic, err := t.CreateThread(NewThread{Title: "Mission · " + m.ID})
+		if err != nil {
+			return Receipt{}, err
+		}
+		m.Topic = topic.ID
+	}
 	t.putMission(&m)
 	t.Event(m.ID, "mission.created", m.Goal)
 	t.say(m, t.Actor.ID, "goal", m.Goal)
@@ -239,6 +257,13 @@ func (t *Tx) CommandMission(id string, c Control) (Receipt, error) {
 		m.Result = ""
 		m.State = "running"
 		m.Context = nil
+		if m.Forum {
+			topic, err := t.CreateThread(NewThread{Title: fmt.Sprintf("Mission · %s · Revision %d", m.ID, m.Revision)})
+			if err != nil {
+				return Receipt{}, err
+			}
+			m.Topic = topic.ID
+		}
 		t.putMission(&m)
 		t.say(m, t.Actor.ID, "steer", c.Text)
 		_, err = t.spawn(m, Task{}, Assignment{"Mission lead", "lead", m.Goal})

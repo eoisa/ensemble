@@ -444,8 +444,19 @@ export function MissionPage({ id, o, refresh }: { id: string; o: Overview; refre
           <div className="panelHeading">
             <MessagesSquare size={16} />
             Lead conversation
+            {m.topic && (
+              <a className="link" style={{ marginLeft: 'auto' }} href={'#forum/' + m.topic}>
+                Team thread <ArrowUpRight size={13} />
+              </a>
+            )}
           </div>
           <div className="chat" ref={feed}>
+            {m.withheldThrough && (
+              <Notice>
+                Evidence through revision {m.withheldThrough} was withheld following a source
+                review.
+              </Notice>
+            )}
             {d.messages.map((entry) => (
               <article
                 key={entry.id}
