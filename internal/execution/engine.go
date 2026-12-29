@@ -9,6 +9,7 @@ import (
 )
 
 type Engine struct {
+	batch   collector
 	Store   *core.Store
 	Scopes  []core.Scope
 	Slots   int
@@ -95,7 +96,7 @@ func (e *Engine) Step(ctx context.Context, scope core.Scope) error {
 func (e *Engine) turn(ctx context.Context, j core.Job) error {
 	call, cancel := context.WithTimeout(ctx, 3*time.Minute)
 	defer cancel()
-	if err := e.Store.Renew(call, j); err != nil {
+	if err := e.persist(call, j, nil); err != nil {
 		return err
 	}
 	done := make(chan struct{})
@@ -108,7 +109,7 @@ func (e *Engine) turn(ctx context.Context, j core.Job) error {
 			case <-call.Done():
 				return
 			case <-ticker.C:
-				if e.Store.Renew(call, j) != nil {
+				if e.persist(call, j, nil) != nil {
 					cancel()
 					return
 				}
@@ -133,5 +134,5 @@ func (e *Engine) turn(ctx context.Context, j core.Job) error {
 	<-done
 	end, finish := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 	defer finish()
-	return e.Store.Complete(end, j, out)
+	return e.persist(end, j, &out)
 }

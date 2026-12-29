@@ -109,9 +109,16 @@ func TestScaleFixture(t *testing.T) {
 	}
 	verify(35000)
 	assertBoundedProjection(t, s, p, id)
-	drillAdmissions(t, s, p, id, 1, 128, 0)
+	var renewed []Job
+	if os.Getenv("ISA_FULL_WAVE") == "yes" {
+		renewed = drillAdmissions(t, s, p, id, MaxBatch, 35000, 0)
+	} else {
+		drillAdmissions(t, s, p, id, 1, 128, 0)
+		verify(35000)
+		renewed = drillAdmissions(t, s, p, id, MaxBatch, 1024, 12000)
+	}
 	verify(35000)
-	drillAdmissions(t, s, p, id, MaxBatch, 1024, 12000)
+	drillRenewals(t, s, p, id, renewed)
 	verify(35000)
 	assertBoundedProjection(t, s, p, id)
 	// Exercise the secondary stop while the first tenant's reservations are full.
@@ -150,6 +157,9 @@ func TestScaleFixture(t *testing.T) {
 		t.Fatal(result.Err)
 	}
 	verify(0)
+	if err := s.RenewBatch(t.Context(), renewed[:MaxBatch]); !errors.Is(err, ErrStale) {
+		t.Fatal("renewal after freeze", err)
+	}
 	if admission(t, s, p, 0) {
 		t.Fatal("post-stop admission")
 	}
@@ -171,7 +181,7 @@ func assertBoundedProjection(t *testing.T, s *Store, p Principal, id string) {
 
 // Re-open existing assignments to exercise the actual serialized admission
 // code under contention, with the account ledger full of recent activity.
-func drillAdmissions(t *testing.T, s *Store, p Principal, id string, batch, n, offset int) {
+func drillAdmissions(t *testing.T, s *Store, p Principal, id string, batch, n, offset int) []Job {
 	if raw := os.Getenv("ISA_ADMISSION_SAMPLES"); batch == 1 && raw != "" {
 		var err error
 		n, err = strconv.Atoi(raw)
@@ -195,7 +205,7 @@ func drillAdmissions(t *testing.T, s *Store, p Principal, id string, batch, n, o
 		return Quote{Provider: "local/drill", Account: "one-provider", Tokens: 1000, RequestsPerMinute: 70000, TokensPerMinute: 70000000, Concurrent: 35000}, nil
 	}
 	type sample struct {
-		Task string
+		Job  Job
 		Time time.Duration
 		Err  error
 	}
@@ -209,11 +219,11 @@ func drillAdmissions(t *testing.T, s *Store, p Principal, id string, batch, n, o
 				jobs, err := s.ClaimBatch(t.Context(), p.Scope, price, batch)
 				dt := time.Since(at)
 				if err != nil {
-					out <- sample{"", dt, err}
+					out <- sample{Job{}, dt, err}
 					continue
 				}
 				for _, job := range jobs {
-					out <- sample{job.Task.ID, dt, err}
+					out <- sample{job, dt, err}
 				}
 			}
 		})
@@ -223,11 +233,13 @@ func drillAdmissions(t *testing.T, s *Store, p Principal, id string, batch, n, o
 	wall := time.Since(start)
 	latencies := []time.Duration{}
 	ids := map[string]bool{}
+	var claimed []Job
 	for r := range out {
-		if r.Err != nil || r.Task == "" || ids[r.Task] {
+		if r.Err != nil || r.Job.Task.ID == "" || ids[r.Job.Task.ID] {
 			t.Fatal("admission failed or duplicate", r)
 		}
-		ids[r.Task] = true
+		ids[r.Job.Task.ID] = true
+		claimed = append(claimed, r.Job)
 		latencies = append(latencies, r.Time)
 	}
 	if len(ids) != n {
@@ -235,4 +247,59 @@ func drillAdmissions(t *testing.T, s *Store, p Principal, id string, batch, n, o
 	}
 	slices.Sort(latencies)
 	t.Logf("Real PostgreSQL admission against synthetic leases, 8 callers, batch=%d · %d unique claims in %v, %.1f/s · p50=%v p95=%v", batch, n, wall, float64(n)/wall.Seconds(), latencies[n/2], latencies[(n*95-1)/100])
+	return claimed
+}
+
+func drillRenewals(t *testing.T, s *Store, p Principal, id string, jobs []Job) {
+	t.Helper()
+	const rounds = 4
+	const lanes = 8
+	batches := slices.Collect(slices.Chunk(jobs, MaxBatch))
+	ids := make([]string, len(jobs))
+	for i, j := range jobs {
+		ids[i] = j.Task.ID
+	}
+	var times []time.Duration
+	var elapsed time.Duration
+	for range rounds {
+		var floor time.Time
+		mustWrite(t, s, p, func(tx *Tx) error { floor = tx.Now.Add(Lease); return nil })
+		start := time.Now()
+		latencies := make([]time.Duration, len(batches))
+		var wg sync.WaitGroup
+		for lane := range lanes {
+			wg.Go(func() {
+				for k := lane; k < len(batches); k += lanes {
+					at := time.Now()
+					if err := s.RenewBatch(t.Context(), batches[k]); err != nil {
+						t.Error(err)
+						return
+					}
+					latencies[k] = time.Since(at)
+				}
+			})
+		}
+		wg.Wait()
+		duration := time.Since(start)
+		elapsed += duration
+		if len(jobs) == 35000 {
+			t.Logf("Full synthetic heartbeat pass in %v. Heartbeat period %v, lease %v", duration, Lease/3, Lease)
+		}
+		times = append(times, latencies...)
+		if t.Failed() {
+			t.FailNow()
+		}
+		if err := s.View(t.Context(), p, func(tx *Tx) error {
+			var refreshed int
+			tx.read(`SELECT count(*) FROM isa.tasks WHERE mission=$1 AND id=ANY($2) AND data->>'state'='running' AND lease_end>=$3`, &refreshed, id, ids, floor)
+			if refreshed != len(jobs) {
+				return fmt.Errorf("renewed %d of %d", refreshed, len(jobs))
+			}
+			return tx.failure
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	slices.Sort(times)
+	t.Logf("Real PostgreSQL renewals against synthetic leases, %d callers, batch=%d · %d passes × %d leases in %v, %.1f/s · group p50=%v p95=%v", lanes, MaxBatch, rounds, len(jobs), elapsed, float64(rounds*len(jobs))/elapsed.Seconds(), times[len(times)/2], times[(len(times)*95-1)/100])
 }

@@ -25,20 +25,26 @@ type Pricing func(Scope, Mission, Task) (Quote, error)
 
 const Lease = 30 * time.Second
 
-func (t *Tx) live(m Mission, task Task) bool {
-	if t.Workspace.Frozen || task.State != "running" || !t.Now.Before(task.Until) || task.Revision != m.Revision || !t.Now.Before(m.Expires) || m.State != "running" || !t.sourcesClear(m) {
-		return false
-	}
-	if !t.ownerAuthorized(m) {
-		return false
-	}
-	return t.ancestors(m, task)
-}
-func (t *Tx) ancestors(m Mission, task Task) bool {
-	return t.inChain(m, task, nil)
+func (t *Tx) activeMission(m Mission) bool {
+	return !t.Workspace.Frozen && m.State == "running" && t.Now.Before(m.Expires) && t.ownerAuthorized(m) && t.sourcesClear(m)
 }
 
-// A parent can be reused only inside the same locked admission pass.
+func (t *Tx) current(m Mission, x Task) bool {
+	return x.Mission == m.ID && x.State == "running" && x.Revision == m.Revision && t.Now.Before(x.Until)
+}
+
+func (t *Tx) live(m Mission, x Task) bool {
+	return t.activeMission(m) && t.current(m, x) && t.inChain(m, x, nil)
+}
+
+func (j Job) matches(m Mission, x Task) bool {
+	return j.Mission.ID == m.ID && j.Mission.Generation == m.Generation && j.Mission.Revision == m.Revision &&
+		x.ID == j.Task.ID && x.Attempt == j.Task.Attempt && x.Epoch == j.Task.Epoch && x.Turn == j.Task.Turn &&
+		x.Parent == j.Task.Parent && x.Role == j.Task.Role && x.Provider == j.Task.Provider &&
+		x.Goal == j.Task.Goal && x.Depth == j.Task.Depth && fingerprint(x.Grant) == fingerprint(j.Task.Grant)
+}
+
+// Reuse a parent only inside one locked transaction before any changes to the tree.
 func (t *Tx) inChain(m Mission, task Task, cache map[string]Task) bool {
 	for i := 0; i <= MaxDepth; i++ {
 		if task.Parent == "" {
@@ -89,6 +95,16 @@ func (t *Tx) settle(m *Mission, attempt, ref string, charge int64) error {
 	return t.applyCharge(m, e, ref, charge)
 }
 func (t *Tx) applyCharge(m *Mission, e Expense, ref string, charge int64) error {
+	if err := t.charge(m, &e, ref, charge); err != nil {
+		return err
+	}
+	t.save("expenses", e.ID, e, m.ID)
+	return nil
+}
+func (t *Tx) charge(m *Mission, e *Expense, ref string, charge int64) error {
+	if e.Mission != m.ID || e.State != "held" && e.State != "unknown" {
+		return ErrConflict
+	}
 	if charge < 0 || charge > e.Reserved {
 		return ErrLimit
 	}
@@ -103,7 +119,6 @@ func (t *Tx) applyCharge(m *Mission, e Expense, ref string, charge int64) error 
 	if m.LimitReset {
 		m.Budget = max(m.BaseBudget, m.Spent+m.Held)
 	}
-	t.save("expenses", e.ID, e, m.ID)
 	return nil
 }
 func (t *Tx) ReconcileExpense(attempt, reason string) (Receipt, error) {
@@ -178,7 +193,7 @@ func (t *Tx) expire(m *Mission) {
 func (t *Tx) match(j Job, digest string) (Mission, Task, bool) {
 	m, err := t.Mission(j.Mission.ID)
 	var x Task
-	ok := err == nil && t.get("tasks", j.Task.ID, &x) && x.Mission == m.ID && x.Attempt == j.Task.Attempt && x.Epoch == j.Task.Epoch && m.Generation == j.Mission.Generation && t.live(m, x) && t.inputMatch(j, digest)
+	ok := err == nil && t.get("tasks", j.Task.ID, &x) && j.matches(m, x) && t.live(m, x) && t.inputMatch(j, digest)
 	return m, x, ok
 }
 func (s *Store) Renew(ctx context.Context, j Job) error {
@@ -273,7 +288,7 @@ func (s *Store) Complete(ctx context.Context, j Job, out Outcome) error {
 	}
 	return status
 }
-func (t *Tx) artifact(m Mission, x Task, a Artifact) Artifact {
+func (t *Tx) stamp(m Mission, x Task, a Artifact) (Artifact, Event) {
 	a.ID = ID("artifact")
 	a.Mission = m.ID
 	a.Revision = m.Revision
@@ -283,15 +298,23 @@ func (t *Tx) artifact(m Mission, x Task, a Artifact) Artifact {
 	if a.Hash == "" {
 		a.Hash = fingerprint(a.Body)
 	}
+	return a, Event{Actor: x.Attempt, Subject: a.ID, Mission: m.ID, Kind: "artifact." + a.Kind, Detail: a.Title}
+}
+func (t *Tx) artifact(m Mission, x Task, a Artifact) Artifact {
+	a, e := t.stamp(m, x, a)
 	t.save("artifacts", a.ID, a, m.ID)
-	t.record(Event{Actor: x.Attempt, Subject: a.ID, Mission: m.ID, Kind: "artifact." + a.Kind, Detail: a.Title})
+	t.record(e)
 	return a
 }
-func (t *Tx) accept(m Mission, x *Task, report string) {
+func (x *Task) accept(report string) Event {
 	x.State = "accepted"
 	x.Output = report
+	return Event{Actor: x.Attempt, Subject: x.ID, Mission: x.Mission, Kind: "task.accepted", Detail: x.Name}
+}
+func (t *Tx) accept(m Mission, x *Task, report string) {
+	e := x.accept(report)
 	t.putTask(x)
-	t.record(Event{Actor: x.Attempt, Subject: x.ID, Mission: m.ID, Kind: "task.accepted", Detail: x.Name})
+	t.record(e)
 	if x.Parent == "" {
 		return
 	}
@@ -409,7 +432,7 @@ func (t *Tx) apply(m *Mission, x *Task, out Outcome) error {
 		}
 		x.History = append(x.History, "Posted "+r.ID)
 	case "report":
-		if x.Role == "lead" || x.Role == "verifier" || !validText(a.Text, 8000) {
+		if !canReport(*x, a.Text) {
 			return ErrInvalid
 		}
 		t.artifact(*m, *x, Artifact{Kind: "finding", Title: x.Name, Body: a.Text})

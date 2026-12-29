@@ -37,6 +37,16 @@ The implementation uses PostgreSQL [statement transition tables](https://www.pos
 
 Assessment still needed includes sustained dispatch, completion, renewals, long provider responses, large contexts, production storage, clock uncertainty, independent results and second-tenant service levels. Use the [capacity criteria](capacity.md) before reporting active workers.
 
+## Renewing the whole fleet
+
+`make scale` issues four passes of renewals for the 1,024 grouped assignments, checks every new deadline and rejects another renewal after the emergency stop. `make wave` runs a larger version in its own scratch database. It reopens all 35,000 synthetic worker slots at once. Eight callers request groups of up to 32 using the normal authorization, account controls and input records. Four immediate passes then exercise every lease. The test observes the database state after each pass and checks that every hold remains accounted for. A second customer still has a separate pause, read measurements and namespace.
+
+A local PostgreSQL 17 run took 10.53 seconds to issue all 35,000 synthetic assignments. Its four passes took 1.80, 1.82, 1.84 and 1.72 seconds respectively, or 19,488 renewals per second across the measured passes. A second run with additional tracing took 11.38 seconds to issue the same set and averaged 19,433 renewals per second. These tests run back-to-back on one machine in one process. They do not model simultaneous provider traffic, an overloaded network, long histories or multiple service replicas. A run can fail if the first 30-second lease expires before its turn.
+
+The engine gathers preflight checks, heartbeats or successful findings from one workspace, mission and generation for up to 250 microseconds or 32 items. Each group uses a single workspace transaction. The database checks each current identity, epoch, role, delegation chain, deadline, receipt, exact payload and source set. Siblings remain independently billed and audited. A parent resumes only when every remaining child is accepted. A failed precondition rolls back the group and each receipt is then handled separately. A stopped worker may still incur a charge. Its output stays excluded. Other actions such as patches, alerts, uncertain bills and publication use individual transactions.
+
+`TestGroupedReturns` checks four different charges, partial completion, remaining sibling holds, eight competing returns, exact findings, audit attribution, settled totals, account usage and parent wakeup. `TestGroupedRollback` checks forged identities, bad sources, unauthorized actions, unknown charges and late settlement after a pause. `TestGatheringBounds` checks concurrent collection across identities, generations and operations.
+
 ## Two customer workflows
 
 Run `make lifecycle` against a disposable PostgreSQL database. The test imports 500 different text files. A lead sends 20 coordinators to assign the individual files to 500 analysts. Each analyst must count its document and return a SHA-256 digest. The parents independently recalculate each result. A test outside the engine reads every evidence page, checks all 500 reports, reconciles the 542 receipts from 521 assignments, and checks for remaining leases and holds.
@@ -49,6 +59,8 @@ The second customer has the same workspace and account names under a different t
 | Original scheduler | 100 | 268 | 1,372 ms | 201 µs |
 | Per-workspace scheduling and shorter writes | 16 | 411 | 55 ms | 314 µs |
 | Per-workspace scheduling and shorter writes | 100 | 426 | 56 ms | 283 µs |
+| Grouped lease and report handling | 16 | 738 | 41 ms | 376 µs |
+| Grouped lease and report handling | 100 | 1,147 | 39 ms | 348 µs |
 
 The original scheduler checked workspaces sequentially. In one profile, waiting for a shared database connection contributed 46% of sampled cumulative blocking time. A local queue now waits for each workspace's writer before borrowing a connection. PostgreSQL still locks the row across processes. The queue gives human controls priority and serves at most four commands in a row when a worker is waiting. Independent workspaces can check for ready work concurrently. Each check reserves a bounded share of process slots, returns unused slots and recycles every other slot as the turn finishes. A busy customer can use idle capacity. A new customer can still wait when every slot is occupied. These samples show an improvement in completion time. They do not establish an improvement in read latency.
 

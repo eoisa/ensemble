@@ -1,0 +1,115 @@
+package execution
+
+import (
+	"context"
+	"errors"
+	"sync"
+	"time"
+
+	"github.com/eoisa/isa-harness/internal/core"
+)
+
+// The first caller owns this short-lived group. No background flush loop or
+// detached work survives engine shutdown. Callers keep their job immutable
+// until the pass returns. Non-report actions take the ordinary path.
+type gatherKey struct {
+	scope      core.Scope
+	mission    string
+	generation int
+	reporting  bool
+}
+
+type gathering struct {
+	jobs       []core.Job
+	outcomes   []core.Outcome
+	full, done chan struct{}
+	err        error
+}
+
+type collector struct {
+	mu     sync.Mutex
+	groups map[gatherKey]*gathering
+}
+
+func (c *collector) join(key gatherKey, j core.Job, r *core.Outcome) (*gathering, bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.groups == nil {
+		c.groups = map[gatherKey]*gathering{}
+	}
+	group := c.groups[key]
+	first := group == nil
+	if first {
+		group = &gathering{full: make(chan struct{}), done: make(chan struct{})}
+		c.groups[key] = group
+	}
+	group.jobs = append(group.jobs, j)
+	if r != nil {
+		group.outcomes = append(group.outcomes, *r)
+	}
+	if len(group.jobs) == core.MaxBatch {
+		delete(c.groups, key)
+		close(group.full)
+	}
+	return group, first
+}
+
+func (c *collector) seal(key gatherKey, g *gathering) {
+	timer := time.NewTimer(250 * time.Microsecond)
+	defer timer.Stop()
+	select {
+	case <-g.full:
+	case <-timer.C:
+	}
+	c.mu.Lock()
+	if c.groups[key] == g {
+		delete(c.groups, key)
+	}
+	c.mu.Unlock()
+}
+
+func (e *Engine) persist(ctx context.Context, j core.Job, r *core.Outcome) error {
+	single := func() error {
+		if r == nil {
+			return e.Store.Renew(ctx, j)
+		}
+		return e.Store.Complete(ctx, j, *r)
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if e.Slots < 2 || r != nil && (r.Action.Kind != "report" || r.Failure != "" || r.Uncertain) {
+		return single()
+	}
+	k := gatherKey{j.Scope, j.Mission.ID, j.Mission.Generation, r != nil}
+	g, first := e.batch.join(k, j, r)
+	if first {
+		e.batch.seal(k, g)
+		if len(g.jobs) == 1 {
+			g.err = single()
+		} else {
+			// A cancelling sibling must not cancel another worker's receipt. Keep
+			// the shared transaction shorter than either the lease or receipt timeout.
+			call, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+			if r == nil {
+				g.err = e.Store.RenewBatch(call, g.jobs)
+			} else {
+				g.err = e.Store.CompleteReports(call, g.jobs, g.outcomes)
+			}
+			cancel()
+		}
+		close(g.done)
+	} else {
+		<-g.done
+	}
+	if r == nil && ctx.Err() != nil {
+		return ctx.Err()
+	}
+	// Retry only explicit precondition failures. An ambiguous database commit
+	// cannot justify another call to a provider. Settle late bills individually.
+	if len(g.jobs) > 1 && (errors.Is(g.err, core.ErrStale) || errors.Is(g.err, core.ErrInvalid) ||
+		errors.Is(g.err, core.ErrConflict) || errors.Is(g.err, core.ErrLimit)) {
+		return single()
+	}
+	return g.err
+}

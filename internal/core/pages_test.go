@@ -161,7 +161,7 @@ func TestAuditTailAndPublicActivity(t *testing.T) {
 		for i := range 8 {
 			tx.record(Event{Actor: "alex", Private: true, Kind: "private.inspected", Detail: "admin only"})
 			tx.record(Event{Actor: "zoe", Private: true, Kind: "private.inspected", Detail: "reviewer only"})
-			tx.starts(id, []Event{{Kind: "first", Mission: id, Detail: "hidden"}, {Kind: "second", Mission: id, Detail: "hidden"}})
+			tx.batchEvents(id, []Event{{Kind: "first", Mission: id, Detail: "hidden"}, {Kind: "second", Mission: id, Detail: "hidden"}})
 			if i == 4 {
 				m, err := tx.Mission(id)
 				if err != nil {

@@ -236,20 +236,32 @@ func (t *Tx) admit(m Mission, ready []Task, pricing Pricing) ([]Job, error) {
 		inputs = append(inputs, t.inputs(j, files))
 		events = append(events, Event{Actor: x.Attempt, Kind: "task.started", Mission: m.ID, Subject: x.ID, Detail: x.Name + " · " + x.Provider})
 	}
-	t.exec(`INSERT INTO isa.tasks(tenant,space,id,mission,data)
-    SELECT $1,$2,value->>'id',$3,value FROM jsonb_array_elements($4::jsonb)
-    ON CONFLICT(tenant,space,id) DO UPDATE SET data=excluded.data`, t.Tenant, t.Space, m.ID, selected)
+	t.putTasks(m.ID, selected)
 	t.exec(`INSERT INTO isa.expenses(tenant,space,id,mission,data)
     SELECT $1,$2,value->>'id',$3,value FROM jsonb_array_elements($4::jsonb)`, t.Tenant, t.Space, m.ID, charges)
 	t.exec(`INSERT INTO isa.exposures(tenant,space,id,data)
     SELECT $1,$2,value->>'id',value FROM jsonb_array_elements($3::jsonb)`, t.Tenant, t.Space, inputs)
-	t.starts(m.ID, events)
+	t.batchEvents(m.ID, events)
 	return jobs, t.failure
 }
 
-// All start events are public to this workspace. The cursor range, ordered
+// Every task in a group is loaded and authorized under this transaction's
+// workspace lock. Use the same primary-key conflict path for all task writes.
+func (t *Tx) putTasks(mission string, tasks []Task) {
+	t.exec(`INSERT INTO isa.tasks(tenant,space,id,mission,data)
+    SELECT $1,$2,value->>'id',$3,value FROM jsonb_array_elements($4::jsonb)
+    ON CONFLICT(tenant,space,id) DO UPDATE SET data=excluded.data`, t.Tenant, t.Space, mission, tasks)
+}
+
+// Only workspace-public events may use this path. The cursor range, ordered
 // events and single work hint commit with the receipts in the same transaction.
-func (t *Tx) starts(mission string, events []Event) {
+func (t *Tx) batchEvents(mission string, events []Event) {
+	for _, e := range events {
+		if e.Private || e.Mission != mission {
+			t.fail(ErrDenied)
+			return
+		}
+	}
 	var last int64
 	t.read("UPDATE isa.workspaces SET cursor=cursor+$1,public_cursor=public_cursor+$1 RETURNING cursor", &last, len(events))
 	for i := range events {

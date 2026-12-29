@@ -72,6 +72,9 @@ verify:
 	$(MAKE) pools
 	$(MAKE) e2e
 
-.PHONY: lifecycle
+.PHONY: wave lifecycle
+wave:
+	scripts/scale wave
+
 lifecycle:
 	scripts/scale lifecycle

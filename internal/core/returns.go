@@ -1,0 +1,159 @@
+package core
+
+import (
+	"context"
+	"sync"
+	"time"
+)
+
+// RenewBatch is a single preflight or heartbeat pass for independently
+// authorized workers. If one lease has changed, none are renewed.
+func (s *Store) RenewBatch(ctx context.Context, jobs []Job) error {
+	return s.returns(ctx, jobs, nil)
+}
+
+// CompleteReports accepts only straightforward findings. A stale, denied,
+// failed or ambiguous return rolls back the whole group. Call Complete for
+// each original pair in that case, including late receipts that must be paid.
+func (s *Store) CompleteReports(ctx context.Context, jobs []Job, out []Outcome) error {
+	if len(out) != len(jobs) {
+		return ErrInvalid
+	}
+	return s.returns(ctx, jobs, out)
+}
+
+func canReport(x Task, text string) bool {
+	return x.Role != "lead" && x.Role != "verifier" && validText(text, 8000)
+}
+
+type leaseRow struct {
+	task    Task
+	input   Exposure
+	expense Expense
+}
+
+func (s *Store) returns(ctx context.Context, jobs []Job, out []Outcome) error {
+	if len(jobs) < 1 || len(jobs) > MaxBatch {
+		return ErrInvalid
+	}
+	first := jobs[0]
+	ids := make([]string, len(jobs))
+	attempts := make([]string, len(jobs))
+	index := make(map[string]int, len(jobs))
+	for i, j := range jobs {
+		if _, duplicate := index[j.Task.ID]; duplicate || j.Scope != first.Scope || j.Mission.ID != first.Mission.ID {
+			return ErrInvalid
+		}
+		index[j.Task.ID] = i
+		ids[i] = j.Task.ID
+		attempts[i] = j.Task.Attempt
+		if out != nil {
+			r := out[i]
+			if r.Action.Kind != "report" || r.Failure != "" || r.Uncertain || !canReport(j.Task, r.Action.Text) {
+				return ErrInvalid
+			}
+		}
+	}
+	// Hash the untrusted return maps independently before entering the write
+	// queue. The batch bound also limits temporary memory and parallelism.
+	digests := make([]string, len(jobs))
+	var wg sync.WaitGroup
+	for i, j := range jobs {
+		wg.Go(func() { digests[i] = j.digest() })
+	}
+	wg.Wait()
+	return s.system(ctx, first.Scope, func(t *Tx) error {
+		m, err := t.Mission(first.Mission.ID)
+		if err != nil || !t.activeMission(m) {
+			return ErrStale
+		}
+		// Use primary-key probes for each pair. A three-way join over JSONB or
+		// a generic mission-wide ANY plan can scan tens of thousands of unrelated
+		// rows on a freshly loaded tenant. No lookup confers authority on a job.
+		rows, err := t.db.Query(t.ctx, `SELECT
+   coalesce((SELECT data FROM isa.tasks WHERE id=b.task),'{}'::jsonb),
+   coalesce((SELECT data FROM isa.exposures WHERE id=b.attempt),'{}'::jsonb),
+   coalesce((SELECT data FROM isa.expenses WHERE id=b.attempt),'{}'::jsonb)
+   FROM unnest($1::text[],$2::text[]) AS b(task,attempt)`, ids, attempts)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		selected := make([]leaseRow, len(jobs))
+		for rows.Next() {
+			var row leaseRow
+			if err := rows.Scan(&row.task, &row.input, &row.expense); err != nil {
+				return err
+			}
+			i, ok := index[row.task.ID]
+			if !ok || selected[i].task.ID != "" {
+				return ErrStale
+			}
+			selected[i] = row
+		}
+		if err = rows.Err(); err != nil {
+			return err
+		}
+		chain := map[string]Task{}
+		for i, j := range jobs {
+			row := selected[i]
+			x, h := row.task, row.expense
+			if !j.matches(m, x) || !t.current(m, x) || !row.input.issued(j, digests[i]) ||
+				!t.inChain(m, x, chain) || !t.allows(row.input, j) ||
+				h.ID != x.Attempt || h.Attempt != x.Attempt || h.Task != x.ID || h.Mission != m.ID || h.State != "held" ||
+				h.Provider != x.Provider || h.Reserved != j.Reservation {
+				return ErrStale
+			}
+		}
+		if out == nil {
+			tasks := make([]Task, len(jobs))
+			for i, row := range selected {
+				tasks[i] = row.task
+				tasks[i].Until = t.Now.Add(Lease)
+			}
+			t.putTasks(m.ID, tasks)
+			return t.failure
+		}
+		return t.reports(m, selected, out)
+	})
+}
+
+func (t *Tx) reports(m Mission, selected []leaseRow, out []Outcome) error {
+	tasks := make([]Task, len(out))
+	charges := make([]Expense, len(out))
+	artifacts := make([]Artifact, len(out))
+	events := make([]Event, 0, 2*len(out))
+	parents := make([]string, 0, len(out))
+	for i, row := range selected {
+		x, e, r := row.task, row.expense, out[i]
+		if x.Turn >= MaxTurn || x.Parent == "" || !canReport(x, r.Action.Text) {
+			return ErrInvalid
+		}
+		e.Input, e.Output = r.Input, r.Output
+		if err := t.charge(&m, &e, r.Reference, r.Charge); err != nil {
+			return err
+		}
+		x.Until = time.Time{}
+		x.ReadyAt = t.Now
+		x.Turn++
+		a, event := t.stamp(m, x, Artifact{Kind: "finding", Title: x.Name, Body: r.Action.Text})
+		events = append(events, event, x.accept(r.Action.Text))
+		charges[i], tasks[i], artifacts[i] = e, x, a
+		parents = append(parents, x.Parent)
+	}
+	t.exec(`INSERT INTO isa.expenses(tenant,space,id,mission,data)
+   SELECT $1,$2,value->>'id',$3,value FROM jsonb_array_elements($4::jsonb)
+   ON CONFLICT(tenant,space,id) DO UPDATE SET data=excluded.data`, t.Tenant, t.Space, m.ID, charges)
+	t.exec(`INSERT INTO isa.artifacts(tenant,space,id,mission,data)
+   SELECT $1,$2,value->>'id',$3,value FROM jsonb_array_elements($4::jsonb)`, t.Tenant, t.Space, m.ID, artifacts)
+	t.putTasks(m.ID, tasks)
+	// Test all siblings after the batch is visible. A parent with even one
+	// outstanding assignment or a different revision cannot be made ready.
+	t.exec(`UPDATE isa.tasks p SET data=p.data || jsonb_build_object('state','ready','readyAt',$3::text)
+   WHERE p.mission=$1 AND p.id=ANY($2) AND p.data->>'state'='waiting' AND (p.data->>'revision')::int=$4
+    AND NOT EXISTS(SELECT 1 FROM isa.tasks x WHERE x.mission=p.mission
+      AND x.data->>'parent'=p.id AND x.data->>'state'<>'accepted')`, m.ID, parents, t.Now.Format(time.RFC3339Nano), m.Revision)
+	t.batchEvents(m.ID, events)
+	t.putMission(&m)
+	return t.failure
+}

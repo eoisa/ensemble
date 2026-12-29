@@ -72,7 +72,7 @@ cd web && npx playwright install chromium && cd ..
 make e2e
 ```
 
-The [control drills](docs/control-drills.md) cover the 94 event orders, session revocation across API instances and the emergency stop. Use `make scale` for a disposable database with 35,000 synthetic leases and [concurrent admission checks](docs/control-drills.md#admission-under-load). Use `make lifecycle` for a [two-customer execution drill](docs/control-drills.md#two-customer-workflows) that follows each assignment through settlement. Run `make recovery` to perform a [backup and restore drill](docs/restore.md) and verify that no outstanding work is replayed.
+The [control drills](docs/control-drills.md) cover the 94 event orders, session revocation across API instances and the emergency stop. Use `make scale` for a disposable database with 35,000 synthetic leases and [concurrent admission checks](docs/control-drills.md#admission-under-load). Use `make wave` to [issue and renew all 35,000 synthetic assignments](docs/control-drills.md#renewing-the-whole-fleet). Use `make lifecycle` for a [two-customer execution drill](docs/control-drills.md#two-customer-workflows) that follows each assignment through settlement. Run `make recovery` to perform a [backup and restore drill](docs/restore.md) and verify that no outstanding work is replayed.
 
 `make test` uses the Go race detector and the isolated PostgreSQL instance. `make e2e` starts a separate browser test service on loopback port 7312 with synthetic tenants. `make unit` runs tests without PostgreSQL. With Chromium installed, `make verify` adds the checker, restore, scale, lifecycle, worker pool and browser exercises. The local model pilot is opt-in.
 

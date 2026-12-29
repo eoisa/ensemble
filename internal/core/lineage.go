@@ -126,6 +126,9 @@ func (t *Tx) inputMatch(j Job, digest string) bool {
 	if !t.get("exposures", j.Task.Attempt, &e) || !e.issued(j, digest) {
 		return false
 	}
+	return t.allows(e, j)
+}
+func (t *Tx) allows(e Exposure, j Job) bool {
 	provider, _, _ := strings.Cut(e.Provider, "/")
 	if j.Mission.Mode == Local || provider == "wasi" || provider == "local" {
 		provider = ""

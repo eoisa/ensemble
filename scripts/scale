@@ -19,5 +19,8 @@ if [[ "${1:-}" == "lifecycle" ]]; then
   ISA_LIFECYCLE_TEST=yes go test ./internal/execution -run '^TestLifecycle$' -count=1 -timeout 4m -v ${opts[@]+"${opts[@]}"}
   exit
 fi
+if [[ "${1:-}" == "wave" ]]; then
+  export ISA_FULL_WAVE=yes
+fi
 export ISA_SCALE_TEST=yes
 go test ./internal/core -run '^TestScaleFixture$' -count=1 -timeout 3m -v
