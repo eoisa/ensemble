@@ -44,7 +44,7 @@ type Mission struct {
 }
 
 func (m Mission) Terminal() bool {
-	return m.State == "delivered" || m.State == "cancelled" || m.State == "failed"
+	return m.State == "delivered" || m.State == "cancelled" || m.State == "failed" || m.State == "archived"
 }
 
 type Message struct {

@@ -24,6 +24,8 @@ const help = `isa · mission control
 
   isa init | migrate | serve                Set up or start the control service
   isa sync                                  Apply changed policies and pause affected workspaces
+  isa recover CASE                          Quarantine a restored offline database
+  isa clear-restore REVIEWS.json             Accept recovery evidence and keep work frozen
   isa worker                                Start a worker pool without an API listener
   isa run [--forum] "Make onboarding better."   Start a local mission
   isa status [MISSION]                      Inspect workspace or a single mission

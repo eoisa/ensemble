@@ -41,6 +41,8 @@ jobs:
         run: |
           make check
           make test
+      - name: Restore a backup without replaying work
+        run: make recovery
       - name: Exercise large synthetic workspace pause
         run: make scale
       - name: Separate workers and broker recovery

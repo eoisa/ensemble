@@ -8,6 +8,7 @@ The PostgreSQL tests use a restricted runtime role. The following commands run o
 | --- | --- | --- |
 | 94 persisted event schedules | `make test`, test `TestPersistedInterleavings` | Authorization, last unit, expiry, dispatch, pending private reads, ancestry and the sixteenth slot are checked in the database. |
 | Two independent API instances | `make test`, package `internal/httpapi` | Session use and revocation across instances, origin, role and membership boundaries, recent login, replay and emergency controls. |
+| Offline restore | [Recovery guide](restore.md), `make recovery` | A logical backup enters quarantine. Restored grants expire, unfinished jobs are archived and no external effect is replayed after reopening. |
 | Browser | `make e2e` | A human can run a mission, inspect evidence, exercise controls, revoke a viewer in another open browser and review voice drafts. |
 | Large resident set | `make scale` | A disposable database holds 35,000 synthetic running leases and 1,436 lead and coordinator rows. The test pauses a second customer, freezes the first, checks no live leases remain and exercises second-customer reads. |
 | Active interval recount | [Counting guide](capacity.md) | The minimum over a fixed window excludes stale, idle, overlapping and poorly evidenced work. |

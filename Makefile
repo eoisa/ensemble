@@ -34,6 +34,10 @@ check:
 e2e: setup
 	eval "$$(scripts/db env)" && cd web && npm test
 
+.PHONY: recovery
+recovery:
+	scripts/recovery
+
 .PHONY: scale
 scale:
 	scripts/scale

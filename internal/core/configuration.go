@@ -21,14 +21,16 @@ type Deployment struct {
 }
 
 type configPin struct {
-	Version int64  `json:"version"`
-	Digest  string `json:"digest"`
-	Binding string `json:"-"`
+	Incarnation string `json:"incarnation"`
+	Pending     bool   `json:"pending"`
+	Version     int64  `json:"version"`
+	Digest      string `json:"digest"`
+	Binding     string `json:"-"`
 }
 
 func (t *Tx) pin() configPin {
 	var pin configPin
-	t.read("SELECT jsonb_build_object('version',config_version,'digest',config_digest) FROM isa.workspaces", &pin)
+	t.read("SELECT jsonb_build_object('version',config_version,'digest',config_digest,'incarnation',incarnation,'pending',recovery_pending) FROM isa.workspaces", &pin)
 	return pin
 }
 
@@ -43,6 +45,9 @@ func (s *Store) Bind(ctx context.Context, deployments []Deployment) (*Store, err
 	for _, d := range deployments {
 		err := s.run(ctx, Principal{Scope: d.Scope}, false, false, func(t *Tx) error {
 			pin := t.pin()
+			if pin.Pending {
+				return ErrRecovery
+			}
 			if pin.Version < 1 || len(d.Digest) != 64 || pin.Digest != d.Digest {
 				return ErrConfiguration
 			}
@@ -111,7 +116,7 @@ func (s *Store) Configure(ctx context.Context, d Deployment, sync bool) error {
 			t.exec(`UPDATE isa.reviews SET data=jsonb_set(data,'{expires}',to_jsonb($1::timestamptz))
          WHERE (data->>'expires')::timestamptz>$1`, t.Now)
 			t.exec("UPDATE isa.members SET forum_cursor=forum_cursor+1")
-			for _, m := range list[Mission](t, `SELECT data FROM isa.missions WHERE data->>'state' NOT IN ('cancelled','delivered','failed')`) {
+			for _, m := range list[Mission](t, `SELECT data FROM isa.missions WHERE data->>'state' NOT IN ('cancelled','delivered','failed','archived')`) {
 				m.Slots = min(m.Slots, d.Policy.MaxWorkers)
 				if !d.Policy.AllowLarge {
 					m.Slots = min(m.Slots, 1000)

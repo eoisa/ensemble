@@ -314,8 +314,8 @@ func (s *Store) run(ctx context.Context, p Principal, write, setup bool, fn func
 			if !ok || setup {
 				return ErrDenied
 			}
-			q += " WHERE config_version=$1 AND config_digest=$2"
-			args = []any{pin.Version, pin.Digest}
+			q += " WHERE config_version=$1 AND config_digest=$2 AND incarnation=$3 AND NOT recovery_pending"
+			args = []any{pin.Version, pin.Digest, pin.Incarnation}
 			t.binding = pin.Binding
 		}
 		if write {

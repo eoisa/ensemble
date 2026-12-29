@@ -193,7 +193,7 @@ func (t *Tx) invalidate(m *Mission, state, reason string) {
       'epoch',(data->>'epoch')::int+1,'until','0001-01-01T00:00:00Z')
     WHERE mission=$1 AND (data->>'revision')::int=$2
       AND (data->>'state'='running' OR ($3 AND data->>'state' NOT IN ('accepted','cancelled')))`,
-		m.ID, m.Revision, state == "cancelled" || state == "superseded")
+		m.ID, m.Revision, state == "cancelled" || state == "superseded" || state == "archived")
 	t.exec(`UPDATE isa.decisions SET data=data || '{"state":"superseded"}'::jsonb WHERE mission=$1 AND data->>'state'='pending'`, m.ID)
 	t.exec(`UPDATE isa.effects SET data=data || '{"state":"unknown"}'::jsonb WHERE mission=$1 AND data->>'state'='dispatching'`, m.ID)
 	t.putMission(m)

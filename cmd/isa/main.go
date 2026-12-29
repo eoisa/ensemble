@@ -51,10 +51,14 @@ func run(ctx context.Context, args []string) error {
 	if args[0] == "capacity" {
 		return measure(args[1:], os.Stdout)
 	}
-	if args[0] != "sync" && args[0] != "worker" && args[0] != "serve" && args[0] != "init" && args[0] != "migrate" {
+	restoring := args[0] == "recover" || args[0] == "clear-restore"
+	if restoring && (len(args) != 2 || os.Getenv("ISA_CONFIG") == "") {
+		return errors.New("set ISA_CONFIG and provide a recovery case or review file")
+	}
+	if !restoring && args[0] != "sync" && args[0] != "worker" && args[0] != "serve" && args[0] != "init" && args[0] != "migrate" {
 		return client(ctx, path, args)
 	}
-	if args[0] == "sync" || args[0] == "init" || args[0] == "migrate" {
+	if restoring || args[0] == "sync" || args[0] == "init" || args[0] == "migrate" {
 		admin := os.Getenv("ISA_ADMIN_URL")
 		if admin == "" {
 			return errors.New("set ISA_ADMIN_URL for migration")
@@ -85,6 +89,9 @@ func run(ctx context.Context, args []string) error {
 	}
 	defer store.Pool.Close()
 	deployments := cfg.Installation()
+	if restoring {
+		return restore(ctx, store, deployments, args)
+	}
 	if args[0] == "init" || args[0] == "sync" {
 		for _, d := range deployments {
 			if err := store.Configure(ctx, d, args[0] == "sync"); err != nil {

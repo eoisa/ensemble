@@ -241,4 +241,4 @@ export function errorText(error: unknown) {
   return error instanceof Error ? error.message : 'Please try again.'
 }
 export const running = (m: Mission) => ['running', 'publishing'].includes(m.state)
-export const finished = (m: Mission) => ['delivered', 'failed', 'cancelled'].includes(m.state)
+export const finished = (m: Mission) => ['delivered', 'failed', 'cancelled', 'archived'].includes(m.state)

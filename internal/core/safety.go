@@ -58,7 +58,7 @@ func (t *Tx) Safety(c SafetyChange) (Receipt, error) {
 			return Receipt{ID: t.Space, State: "frozen"}, nil
 		}
 		t.Workspace.Frozen = true
-		for _, m := range list[Mission](t, `SELECT data FROM isa.missions WHERE data->>'state' NOT IN ('cancelled','delivered','failed')`) {
+		for _, m := range list[Mission](t, `SELECT data FROM isa.missions WHERE data->>'state' NOT IN ('cancelled','delivered','failed','archived')`) {
 			t.invalidate(&m, "paused", "Workspace admission suspended")
 		}
 	case "reopen":
@@ -126,7 +126,7 @@ func (t *Tx) revokeAuthority(user string) {
 		t.save("reviews", grant.ID, grant)
 		t.notifyViewer(grant.Reviewer)
 	}
-	for _, m := range list[Mission](t, `SELECT data FROM isa.missions WHERE data->>'owner'=$1 AND data->>'state' NOT IN ('cancelled','delivered','failed')`, user) {
+	for _, m := range list[Mission](t, `SELECT data FROM isa.missions WHERE data->>'owner'=$1 AND data->>'state' NOT IN ('cancelled','delivered','failed','archived')`, user) {
 		t.invalidate(&m, "paused", "Mission owner's access changed")
 	}
 }
