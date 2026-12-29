@@ -1,0 +1,318 @@
+package core
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/eoisa/isa-harness/internal/fixture"
+	"github.com/eoisa/isa-harness/internal/project"
+)
+
+func validText(s string, limit int) bool {
+	return strings.TrimSpace(s) != "" && project.SafeText(s, limit)
+}
+func (t *Tx) Snapshot(id string) (project.Snapshot, error) {
+	if id == fixture.Source().ID {
+		return fixture.Source(), nil
+	}
+	var s project.Snapshot
+	if !t.get("snapshots", id, &s) {
+		return s, ErrMissing
+	}
+	return s, nil
+}
+
+type Source struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	Base string `json:"base"`
+}
+
+func (t *Tx) Sources() []Source {
+	f := fixture.Source()
+	return append([]Source{{f.ID, f.Name, f.Base}}, list[Source](t, `SELECT data-'files'-'brief' FROM isa.snapshots ORDER BY id`)...)
+}
+func (t *Tx) Import(s project.Snapshot) (Receipt, error) {
+	if !t.Actor.Admin() {
+		return Receipt{}, ErrDenied
+	}
+	if err := s.Validate(); err != nil {
+		return Receipt{}, invalid(err.Error())
+	}
+	s.ID = ID("src")
+	t.save("snapshots", s.ID, s)
+	t.Event("", "source.imported", s.Name+" · "+s.Hash())
+	return Receipt{ID: s.ID}, nil
+}
+func (t *Tx) Missions() []Mission {
+	return list[Mission](t, "SELECT data FROM isa.missions ORDER BY (data->>'updated')::timestamptz DESC LIMIT 200")
+}
+func (t *Tx) Mission(id string) (Mission, error) {
+	var m Mission
+	if !t.get("missions", id, &m) {
+		return m, ErrMissing
+	}
+	return m, nil
+}
+func (t *Tx) tasks(id string) []Task {
+	return list[Task](t, "SELECT data FROM isa.tasks WHERE mission=$1 ORDER BY (data->>'created')::timestamptz,id", id)
+}
+func (t *Tx) artifacts(id string) []Artifact {
+	return list[Artifact](t, "SELECT data FROM isa.artifacts WHERE mission=$1 ORDER BY (data->>'created')::timestamptz", id)
+}
+func (t *Tx) messages(id string) []Message {
+	return list[Message](t, "SELECT data FROM isa.messages WHERE mission=$1 ORDER BY (data->>'at')::timestamptz,id", id)
+}
+func (t *Tx) effects(id string) []Effect {
+	return list[Effect](t, "SELECT data FROM isa.effects WHERE mission=$1 ORDER BY (data->>'target')", id)
+}
+func (t *Tx) Detail(id string) (Detail, error) {
+	m, err := t.Mission(id)
+	if err != nil {
+		return Detail{}, err
+	}
+	d := Detail{Mission: m, Tasks: t.tasks(id), Messages: t.messages(id), Artifacts: t.artifacts(id), Events: t.Events(id, 0, 1000), Effects: t.effects(id)}
+	d.Expenses = list[Expense](t, "SELECT data FROM isa.expenses WHERE mission=$1 ORDER BY (data->>'at')::timestamptz", id)
+	d.Decisions = list[Decision](t, "SELECT data FROM isa.decisions WHERE mission=$1 ORDER BY data->>'expires'", id)
+	return d, t.failure
+}
+func (t *Tx) putMission(m *Mission) { m.Updated = t.Now; t.save("missions", m.ID, m) }
+func (t *Tx) putTask(task *Task)    { t.save("tasks", task.ID, task, task.Mission) }
+func (t *Tx) say(m Mission, author, kind, value string) {
+	x := Message{ID: ID("msg"), Mission: m.ID, Author: author, Text: value, Kind: kind, At: t.Now}
+	t.save("messages", x.ID, x, m.ID)
+	t.Event(m.ID, "conversation."+kind, author)
+}
+func grant(role string, forum bool) Grant {
+	g := Grant{Read: true, Forum: forum}
+	switch role {
+	case "lead", "coordinator":
+		g.Plan = true
+		g.Delegate = []string{"analyst", "researcher", "builder", "coordinator", "reviewer"}
+	case "builder":
+		g.Edit = true
+	case "verifier":
+		g.Verify = true
+		g.Forum = false
+	case "reviewer":
+		g.Forum = false
+	}
+	return g
+}
+func (t *Tx) spawn(m Mission, parent Task, a Assignment) (Task, error) {
+	if parent.ID != "" && (!parent.Grant.Plan || !slices.Contains(parent.Grant.Delegate, a.Role) || parent.Depth >= MaxDepth || parent.Mission != m.ID || parent.Revision != m.Revision) {
+		return Task{}, ErrDenied
+	}
+	if !validText(a.Goal, 5000) || !validText(a.Name, 96) {
+		return Task{}, ErrInvalid
+	}
+	task := Task{ID: ID("task"), Mission: m.ID, Revision: m.Revision, Parent: parent.ID, Role: a.Role, Goal: a.Goal, Name: a.Name, Depth: parent.Depth + 1, Grant: grant(a.Role, m.Forum && (parent.ID == "" || parent.Grant.Forum)), State: "ready", Created: t.Now, ReadyAt: t.Now}
+	t.putTask(&task)
+	t.record(Event{Mission: m.ID, Kind: "task.created", Detail: task.Name, Subject: task.ID, Actor: parent.ID})
+	return task, nil
+}
+func (t *Tx) Create(in NewMission) (Receipt, error) {
+	in.Goal = strings.TrimSpace(in.Goal)
+	if !validText(in.Goal, 4000) {
+		return Receipt{}, invalid("enter a goal without credentials")
+	}
+	if in.Mode == "" {
+		in.Mode = Local
+	}
+	if in.Snapshot == "" {
+		in.Snapshot = fixture.Source().ID
+	}
+	if in.Budget == 0 {
+		in.Budget = min(t.Workspace.Budget, 5*Micro)
+	}
+	if in.Budget < 1 || in.Budget > t.Workspace.Budget || in.Mode != Local && in.Mode != Connected {
+		return Receipt{}, ErrInvalid
+	}
+	if _, err := t.Snapshot(in.Snapshot); err != nil {
+		return Receipt{}, err
+	}
+	if in.Publish && in.Mode != Connected {
+		return Receipt{}, invalid("external writes are disabled in local mode")
+	}
+	if in.Mode == Connected && !t.Actor.Admin() {
+		return Receipt{}, ErrDenied
+	}
+	slots := min(t.Workspace.MaxWorkers, 16)
+	m := Mission{ID: ID("mission"), Owner: t.Actor.ID, Goal: in.Goal, Revision: 1, Generation: 1, Slots: slots, Mode: in.Mode, Snapshot: in.Snapshot, State: "running", Created: t.Now, Expires: t.Now.Add(24 * time.Hour), Budget: in.Budget, Forum: in.Forum, Publish: in.Publish}
+	t.putMission(&m)
+	t.Event(m.ID, "mission.created", m.Goal)
+	t.say(m, t.Actor.ID, "goal", m.Goal)
+	if _, err := t.spawn(m, Task{}, Assignment{"Mission lead", "lead", m.Goal}); err != nil {
+		return Receipt{}, err
+	}
+	return Receipt{ID: m.ID, State: m.State}, nil
+}
+func (t *Tx) canControl(m Mission) bool { return t.Actor.Admin() || t.Actor.ID == m.Owner }
+func (t *Tx) invalidate(m *Mission, state, reason string) {
+	m.Generation++
+	m.State = state
+	m.Result = reason
+	for _, task := range t.tasks(m.ID) {
+		if task.Revision != m.Revision || task.State == "accepted" || task.State == "cancelled" {
+			continue
+		}
+		if task.State == "running" {
+			t.markUnknown(task.Attempt)
+			task.Epoch++
+			task.State = "ready"
+			task.Until = time.Time{}
+		}
+		if state == "cancelled" || state == "superseded" {
+			task.State = "cancelled"
+		}
+		t.putTask(&task)
+	}
+	for _, d := range list[Decision](t, "SELECT data FROM isa.decisions WHERE mission=$1 AND data->>'state'='pending'", m.ID) {
+		d.State = "superseded"
+		t.save("decisions", d.ID, d, d.Mission)
+	}
+	for _, e := range t.effects(m.ID) {
+		if e.State == "dispatching" {
+			e.State = "unknown"
+			t.save("effects", e.ID, e, m.ID)
+		}
+	}
+	t.putMission(m)
+	t.Event(m.ID, "mission."+state, reason)
+}
+func (t *Tx) CommandMission(id string, c Control) (Receipt, error) {
+	m, err := t.Mission(id)
+	if err != nil {
+		return Receipt{}, err
+	}
+	stop := c.Action == "pause" || c.Action == "stop"
+	if !t.canControl(m) && !(stop && t.Actor.Security()) {
+		return Receipt{}, ErrDenied
+	}
+	if m.Terminal() {
+		return Receipt{}, ErrConflict
+	}
+	if !stop && (m.Revision != c.Revision || m.Generation != c.Generation) {
+		return Receipt{}, ErrConflict
+	}
+	switch c.Action {
+	case "pause", "stop":
+		state := "paused"
+		if c.Action == "stop" {
+			state = "cancelled"
+		}
+		t.invalidate(&m, state, "Admission closed by "+t.Actor.Name)
+	case "resume":
+		if m.State != "paused" && m.State != "blocked" && m.State != "partial" {
+			return Receipt{}, ErrConflict
+		}
+		if !t.Now.Before(m.Expires) || !t.sourcesClear(m) || t.openIncident(id) {
+			return Receipt{}, ErrDenied
+		}
+		if t.unsettled(id) {
+			return Receipt{}, invalid("resolve pending external calls before resuming")
+		}
+		if m.Held+m.Spent >= m.Budget {
+			return Receipt{}, ErrLimit
+		}
+		if len(t.effects(id)) != 0 {
+			m.State = "publishing"
+		} else {
+			m.State = "running"
+		}
+		m.Generation++
+		m.Result = ""
+		t.putMission(&m)
+		t.Event(id, "mission.resumed", "Live grants rechecked")
+	case "steer":
+		if !validText(c.Text, 4000) {
+			return Receipt{}, ErrInvalid
+		}
+		if len(t.effects(id)) > 0 || t.openIncident(id) {
+			return Receipt{}, ErrConflict
+		}
+		t.invalidate(&m, "superseded", "Owner revised the objective")
+		m.Revision++
+		m.Goal = c.Text
+		m.Result = ""
+		m.State = "running"
+		m.Context = nil
+		t.putMission(&m)
+		t.say(m, t.Actor.ID, "steer", c.Text)
+		_, err = t.spawn(m, Task{}, Assignment{"Mission lead", "lead", m.Goal})
+		if err != nil {
+			return Receipt{}, err
+		}
+	case "scale", "budget":
+		return t.propose(m, c)
+	default:
+		return Receipt{}, ErrInvalid
+	}
+	return Receipt{ID: m.ID, State: m.State}, nil
+}
+func (t *Tx) propose(m Mission, c Control) (Receipt, error) {
+	if c.Proposed < 1 || !validText(c.Text, 1000) {
+		return Receipt{}, ErrInvalid
+	}
+	if c.Action == "scale" {
+		ceiling := t.Workspace.MaxWorkers
+		for _, n := range []int{16, 100, 1000, 5000, 10000, 25000, 35000} {
+			if n > m.Slots {
+				ceiling = min(ceiling, n)
+				break
+			}
+		}
+		if c.Proposed <= int64(m.Slots) || c.Proposed > int64(ceiling) {
+			return Receipt{}, ErrLimit
+		}
+		if c.Proposed > 1000 && (!t.Workspace.AllowLarge || !c.OptIn) {
+			return Receipt{}, ErrDenied
+		}
+	} else if c.Proposed <= m.Budget || c.Proposed > t.Workspace.Budget {
+		return Receipt{}, ErrLimit
+	}
+	d := Decision{ID: ID("decision"), Mission: m.ID, Revision: m.Revision, Generation: m.Generation, Requester: t.Actor.ID, Kind: c.Action, State: "pending", Proposed: c.Proposed, Rationale: c.Text, Expires: t.Now.Add(15 * time.Minute)}
+	d.Digest = fingerprint([]any{d, m.Budget, m.Slots, m.Owner, m.Snapshot, m.Publish, t.Workspace.Budget, t.Workspace.MaxWorkers, t.Workspace.AllowLarge})
+	t.save("decisions", d.ID, d, m.ID)
+	t.Event(m.ID, "decision.requested", fmt.Sprintf("%s · %d", d.Kind, d.Proposed))
+	return Receipt{ID: d.ID, State: d.State}, nil
+}
+func (t *Tx) Respond(id string, response Response) (Receipt, error) {
+	var d Decision
+	if !t.get("decisions", id, &d) {
+		return Receipt{}, ErrMissing
+	}
+	m, err := t.Mission(d.Mission)
+	if err != nil {
+		return Receipt{}, err
+	}
+	if t.Actor.Role == "service" || !t.canControl(m) {
+		return Receipt{}, ErrDenied
+	}
+	expected := d.Digest
+	d.Digest = ""
+	live := fingerprint([]any{d, m.Budget, m.Slots, m.Owner, m.Snapshot, m.Publish, t.Workspace.Budget, t.Workspace.MaxWorkers, t.Workspace.AllowLarge})
+	d.Digest = expected
+	if d.State != "pending" || m.Terminal() || !t.Now.Before(d.Expires) || d.Generation != m.Generation || d.Revision != m.Revision || live != expected || response.Digest != expected {
+		return Receipt{}, ErrConflict
+	}
+	if _, ok := t.member(m.Owner); !ok {
+		return Receipt{}, ErrDenied
+	}
+	d.State = "rejected"
+	d.Responder = t.Actor.ID
+	if response.Accept {
+		if d.Kind == "budget" {
+			m.Budget = d.Proposed
+		} else {
+			m.Slots = int(d.Proposed)
+		}
+		d.State = "approved"
+		t.putMission(&m)
+	}
+	t.save("decisions", d.ID, d, d.Mission)
+	t.Event(m.ID, "decision."+d.State, d.Kind+" · "+d.ID)
+	return Receipt{ID: d.ID, State: d.State}, nil
+}

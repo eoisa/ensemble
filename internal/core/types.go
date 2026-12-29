@@ -1,0 +1,201 @@
+package core
+
+import (
+	"github.com/eoisa/isa-harness/internal/project"
+	"time"
+)
+
+const (
+	Local           = "local"
+	Connected       = "connected"
+	Micro     int64 = 1_000_000
+	MaxDepth        = 6
+	MaxTurn         = 32
+)
+
+type Mission struct {
+	ID         string    `json:"id"`
+	Owner      string    `json:"owner"`
+	Goal       string    `json:"goal"`
+	Mode       string    `json:"mode"`
+	Snapshot   string    `json:"snapshot"`
+	State      string    `json:"state"`
+	Revision   int       `json:"revision"`
+	Generation int       `json:"generation"`
+	Slots      int       `json:"slots"`
+	Budget     int64     `json:"budget"`
+	Held       int64     `json:"held"`
+	Spent      int64     `json:"spent"`
+	Forum      bool      `json:"forum"`
+	Publish    bool      `json:"publish"`
+	Context    []string  `json:"context,omitempty"`
+	Result     string    `json:"result,omitempty"`
+	Created    time.Time `json:"created"`
+	Updated    time.Time `json:"updated"`
+	Expires    time.Time `json:"expires"`
+}
+
+func (m Mission) Terminal() bool {
+	return m.State == "delivered" || m.State == "cancelled" || m.State == "failed"
+}
+
+type Message struct {
+	ID      string    `json:"id"`
+	Mission string    `json:"mission"`
+	Author  string    `json:"author"`
+	Text    string    `json:"text"`
+	At      time.Time `json:"at"`
+	Kind    string    `json:"kind"`
+}
+type Grant struct {
+	Read     bool     `json:"read"`
+	Plan     bool     `json:"plan"`
+	Edit     bool     `json:"edit"`
+	Forum    bool     `json:"forum"`
+	Verify   bool     `json:"verify"`
+	Delegate []string `json:"delegate,omitempty"`
+}
+type Task struct {
+	ID       string    `json:"id"`
+	Mission  string    `json:"mission"`
+	Parent   string    `json:"parent,omitempty"`
+	Revision int       `json:"revision"`
+	Role     string    `json:"role"`
+	Name     string    `json:"name"`
+	Goal     string    `json:"goal"`
+	Depth    int       `json:"depth"`
+	Grant    Grant     `json:"grant"`
+	State    string    `json:"state"`
+	Provider string    `json:"provider,omitempty"`
+	Attempt  string    `json:"attempt,omitempty"`
+	Epoch    int       `json:"epoch"`
+	Turn     int       `json:"turn"`
+	Failures int       `json:"failures"`
+	Until    time.Time `json:"until"`
+	ReadyAt  time.Time `json:"readyAt"`
+	Created  time.Time `json:"created"`
+	Output   string    `json:"output,omitempty"`
+	History  []string  `json:"history,omitempty"`
+	Artifact string    `json:"artifact,omitempty"`
+}
+type Artifact struct {
+	ID       string         `json:"id"`
+	Mission  string         `json:"mission"`
+	Revision int            `json:"revision"`
+	Task     string         `json:"task"`
+	Author   string         `json:"author"`
+	Kind     string         `json:"kind"`
+	Title    string         `json:"title"`
+	Body     string         `json:"body"`
+	Edits    []project.Edit `json:"edits,omitempty"`
+	Hash     string         `json:"hash"`
+	Base     string         `json:"base"`
+	Verifies string         `json:"verifies,omitempty"`
+	Passed   bool           `json:"passed,omitempty"`
+	Created  time.Time      `json:"created"`
+}
+type Expense struct {
+	ID        string    `json:"id"`
+	Mission   string    `json:"mission"`
+	Task      string    `json:"task"`
+	Attempt   string    `json:"attempt"`
+	Provider  string    `json:"provider"`
+	State     string    `json:"state"`
+	Reserved  int64     `json:"reserved"`
+	Charged   int64     `json:"charged"`
+	Reference string    `json:"reference,omitempty"`
+	At        time.Time `json:"at"`
+}
+type Decision struct {
+	ID         string    `json:"id"`
+	Mission    string    `json:"mission"`
+	Revision   int       `json:"revision"`
+	Generation int       `json:"generation"`
+	Requester  string    `json:"requester"`
+	Responder  string    `json:"responder,omitempty"`
+	Kind       string    `json:"kind"`
+	State      string    `json:"state"`
+	Proposed   int64     `json:"proposed"`
+	Rationale  string    `json:"rationale"`
+	Digest     string    `json:"digest"`
+	Expires    time.Time `json:"expires"`
+}
+type Effect struct {
+	ID         string    `json:"id"`
+	Mission    string    `json:"mission"`
+	Revision   int       `json:"revision"`
+	Target     string    `json:"target"`
+	State      string    `json:"state"`
+	Artifact   string    `json:"artifact"`
+	Verdict    string    `json:"verdict"`
+	Generation int       `json:"generation"`
+	Reference  string    `json:"reference,omitempty"`
+	Head       string    `json:"head,omitempty"`
+	Attempt    string    `json:"attempt,omitempty"`
+	Until      time.Time `json:"until"`
+	Detail     string    `json:"detail,omitempty"`
+}
+type Detail struct {
+	Mission   Mission    `json:"mission"`
+	Tasks     []Task     `json:"tasks"`
+	Messages  []Message  `json:"messages"`
+	Artifacts []Artifact `json:"artifacts"`
+	Decisions []Decision `json:"decisions"`
+	Expenses  []Expense  `json:"expenses"`
+	Effects   []Effect   `json:"effects"`
+	Events    []Event    `json:"events"`
+}
+type NewMission struct {
+	Goal     string `json:"goal"`
+	Mode     string `json:"mode"`
+	Snapshot string `json:"snapshot"`
+	Budget   int64  `json:"budget"`
+	Forum    bool   `json:"forum"`
+	Publish  bool   `json:"publish"`
+}
+type Control struct {
+	Action     string `json:"action"`
+	Revision   int    `json:"revision"`
+	Generation int    `json:"generation"`
+	Text       string `json:"text"`
+	Proposed   int64  `json:"proposed"`
+	OptIn      bool   `json:"optIn"`
+}
+type Response struct {
+	Accept bool   `json:"accept"`
+	Digest string `json:"digest"`
+}
+type Assignment struct {
+	Name string `json:"name"`
+	Role string `json:"role"`
+	Goal string `json:"goal"`
+}
+type Action struct {
+	Kind     string         `json:"kind"`
+	Text     string         `json:"text,omitempty"`
+	Team     []Assignment   `json:"team,omitempty"`
+	Path     string         `json:"path,omitempty"`
+	Edits    []project.Edit `json:"edits,omitempty"`
+	Artifact string         `json:"artifact,omitempty"`
+	Thread   string         `json:"thread,omitempty"`
+}
+type Job struct {
+	Scope       Scope
+	Mission     Mission
+	Task        Task
+	Children    []Task
+	Snapshot    project.Snapshot
+	Artifacts   []Artifact
+	Posts       []Post
+	Messages    []Message
+	Reservation int64
+}
+type Outcome struct {
+	Action    Action
+	Charge    int64
+	Reference string
+	Uncertain bool
+	Failure   string
+	Retryable bool
+	Verified  bool
+}

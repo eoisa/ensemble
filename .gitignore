@@ -1,0 +1,15 @@
+.local/
+.env
+.env.*
+!.env.example
+*.log
+.DS_Store
+node_modules/
+coverage/
+dist/
+test-results/
+playwright-report/
+*.test
+*.prof
+*.pem
+*.key

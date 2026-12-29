@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# Install the Go SDK inside this checkout, using the official download manifest.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+export PATH="$PWD/.local/tools/go/bin:$PATH"
+if command -v go >/dev/null && go version |grep -Eq 'go1\.(2[6-9]|[3-9][0-9])\.'; then exit; fi
+mkdir -p .local/tools
+python3 - <<'PY'
+import hashlib, json, pathlib, platform, urllib.request, shutil, tarfile
+sysname = platform.system().lower()
+arch = {'arm64':'arm64','aarch64':'arm64','x86_64':'amd64'}[platform.machine()]
+root = pathlib.Path('.local/tools')
+with urllib.request.urlopen('https://go.dev/dl/?mode=json') as r:
+    files = json.load(r)[0]['files']
+meta = next(f for f in files if f['kind']=='archive' and f['os']==sysname and f['arch']==arch)
+name = meta['filename']
+print("Fetching", name)
+archive = root/'sdk.tgz'
+with urllib.request.urlopen('https://go.dev/dl/'+name) as r, archive.open('wb') as f:
+    shutil.copyfileobj(r,f)
+if hashlib.sha256(archive.read_bytes()).hexdigest()!=meta['sha256']:
+    raise SystemExit('Go download checksum mismatch')
+with tarfile.open(archive) as t:
+    t.extractall(root, filter='data')
+archive.unlink()
+PY

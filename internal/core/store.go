@@ -1,0 +1,354 @@
+// Package core owns authorization, transaction boundaries and mission state.
+// A Scope is derived from the authenticated identity, never from a model or a request body.
+package core
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	_ "embed"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"regexp"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+//go:embed schema.sql
+var schema string
+
+var (
+	ErrDenied   = errors.New("operation outside current grant")
+	ErrMissing  = errors.New("resource not found")
+	ErrConflict = errors.New("stale revision or conflicting operation")
+	ErrInvalid  = errors.New("invalid request")
+	ErrLimit    = errors.New("capacity or budget exhausted")
+	ErrStale    = errors.New("attempt no longer authorized")
+	ErrIdle     = errors.New("no ready work")
+)
+
+func invalid(reason string) error { return fmt.Errorf("%w: %s", ErrInvalid, reason) }
+func ID(prefix string) string     { return prefix + "_" + strings.ToLower(rand.Text()) }
+func Digest(b []byte) string      { sum := sha256.Sum256(b); return hex.EncodeToString(sum[:]) }
+func fingerprint(v any) string {
+	b, err := json.Marshal(v)
+	if err != nil {
+		panic(err)
+	}
+	return Digest(b)
+}
+
+var identifier = regexp.MustCompile("^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,95}$")
+
+func ValidID(id string) bool { return identifier.MatchString(id) }
+
+type Scope struct {
+	Tenant string `json:"tenant"`
+	Space  string `json:"space"`
+}
+
+func (s Scope) Valid() bool { return ValidID(s.Tenant) && ValidID(s.Space) }
+
+type Principal struct {
+	Scope
+	User string `json:"user"`
+}
+type Member struct {
+	ID       string `json:"id"`
+	Name     string `json:"name"`
+	Role     string `json:"role"`
+	Disabled bool   `json:"disabled"`
+}
+
+func (m Member) Admin() bool    { return m.Role == "admin" }
+func (m Member) Security() bool { return m.Admin() || m.Role == "security" }
+
+type Workspace struct {
+	ID         string `json:"id"`
+	Name       string `json:"name"`
+	Budget     int64  `json:"budget"`
+	Spent      int64  `json:"spent"`
+	Held       int64  `json:"held"`
+	MaxWorkers int    `json:"maxWorkers"`
+	AllowLarge bool   `json:"allowLarge"`
+}
+type Event struct {
+	Seq     int64     `json:"seq"`
+	Mission string    `json:"mission,omitempty"`
+	Actor   string    `json:"actor"`
+	Kind    string    `json:"kind"`
+	Detail  string    `json:"detail"`
+	At      time.Time `json:"at"`
+	Private bool      `json:"private,omitempty"`
+	Subject string    `json:"subject,omitempty"`
+}
+type Store struct {
+	Pool *pgxpool.Pool
+	Wake func(Scope)
+}
+
+func Migrate(ctx context.Context, url string) error {
+	conn, err := pgx.Connect(ctx, url)
+	if err != nil {
+		return err
+	}
+	defer conn.Close(ctx)
+	return pgx.BeginFunc(ctx, conn, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(5830101)"); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx, schema)
+		return err
+	})
+}
+func Open(ctx context.Context, url string) (*Store, error) {
+	config, err := pgxpool.ParseConfig(url)
+	if err != nil {
+		return nil, err
+	}
+	config.ConnConfig.RuntimeParams["statement_timeout"] = "15000"
+	config.ConnConfig.RuntimeParams["idle_in_transaction_session_timeout"] = "15000"
+	config.ConnConfig.RuntimeParams["application_name"] = "isa-harness"
+	p, err := pgxpool.NewWithConfig(ctx, config)
+	if err != nil {
+		return nil, err
+	}
+	var safe bool
+	err = p.QueryRow(ctx, `SELECT NOT (rolsuper OR rolbypassrls) AND row_security_active('isa.workspaces'::regclass)
+ FROM pg_roles WHERE rolname=current_user`).Scan(&safe)
+	if err != nil || !safe {
+		p.Close()
+		if err != nil {
+			return nil, err
+		}
+		return nil, errors.New("the runtime database role must be subject to row security")
+	}
+	return &Store{Pool: p}, nil
+}
+
+// Tx keeps the first database failure. All writes including pending receipts
+// roll back together. No external calls may be made inside a transaction.
+type Tx struct {
+	ctx context.Context
+	db  pgx.Tx
+	Scope
+	Actor     Member
+	Workspace Workspace
+	Now       time.Time
+	failure   error
+	dirty     bool
+}
+
+func (t *Tx) fail(err error) {
+	if err != nil && t.failure == nil {
+		t.failure = err
+	}
+}
+func (t *Tx) exec(q string, args ...any) {
+	if t.failure == nil {
+		_, err := t.db.Exec(t.ctx, q, args...)
+		t.fail(err)
+	}
+}
+func (t *Tx) read(q string, dest any, args ...any) bool {
+	if t.failure != nil {
+		return false
+	}
+	err := t.db.QueryRow(t.ctx, q, args...).Scan(dest)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false
+	}
+	t.fail(err)
+	return err == nil
+}
+func list[T any](t *Tx, q string, args ...any) []T {
+	out := []T{}
+	if t.failure != nil {
+		return out
+	}
+	rows, err := t.db.Query(t.ctx, q, args...)
+	if err != nil {
+		t.fail(err)
+		return out
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var v T
+		if err = rows.Scan(&v); err != nil {
+			t.fail(err)
+			break
+		}
+		out = append(out, v)
+	}
+	t.fail(rows.Err())
+	return out
+}
+
+// table names are constants in the service, never accepted from a caller.
+func (t *Tx) get(table, id string, dest any) bool {
+	return t.read("SELECT data FROM isa."+table+" WHERE id=$1", dest, id)
+}
+func (t *Tx) save(table, id string, v any, mission ...string) {
+	cols, vals := "", ""
+	args := []any{t.Tenant, t.Space, id, v}
+	if len(mission) == 1 {
+		cols = ",mission"
+		vals = ",$5"
+		args = append(args, mission[0])
+	}
+	tail := " ON CONFLICT(tenant,space,id) DO UPDATE SET data=excluded.data"
+	switch table {
+	case "messages", "artifacts", "snapshots", "exposures":
+		tail = ""
+	}
+	t.exec("INSERT INTO isa."+table+"(tenant,space,id,data"+cols+") VALUES ($1,$2,$3,$4"+vals+")"+tail, args...)
+}
+func (t *Tx) Event(mission, kind, detail string) {
+	t.record(Event{Mission: mission, Kind: kind, Detail: detail})
+}
+func (t *Tx) record(e Event) {
+	if e.Actor == "" {
+		e.Actor = t.Actor.ID
+	}
+	e.At = t.Now
+	t.read("UPDATE isa.workspaces SET cursor=cursor+1 RETURNING cursor", &e.Seq)
+	t.exec("INSERT INTO isa.events(tenant,space,seq,mission,data) VALUES ($1,$2,$3,$4,$5)", t.Tenant, t.Space, e.Seq, e.Mission, e)
+	t.exec("INSERT INTO isa.outbox(tenant,space,seq) VALUES ($1,$2,$3)", t.Tenant, t.Space, e.Seq)
+	t.dirty = true
+}
+func (t *Tx) Events(mission string, after int64, limit int) []Event {
+	return list[Event](t, `SELECT data FROM isa.events WHERE seq>$1 AND ($2='' OR mission=$2)
+ AND (NOT (data ? 'private') OR $3) ORDER BY seq LIMIT $4`, after, mission, t.Actor.Security(), limit)
+}
+func (t *Tx) Head() int64 { var n int64; t.read("SELECT cursor FROM isa.workspaces", &n); return n }
+func (t *Tx) Members() []Member {
+	return list[Member](t, "SELECT data FROM isa.members WHERE (data->>'disabled')='false' ORDER BY id")
+}
+func (t *Tx) member(id string) (Member, bool) {
+	var m Member
+	ok := t.get("members", id, &m)
+	return m, ok && !m.Disabled
+}
+
+func (s *Store) run(ctx context.Context, p Principal, write, setup bool, fn func(*Tx) error) error {
+	if !p.Scope.Valid() {
+		return ErrDenied
+	}
+	opts := pgx.TxOptions{}
+	if !write {
+		opts.AccessMode = pgx.ReadOnly
+		opts.IsoLevel = pgx.RepeatableRead
+	}
+	t := &Tx{ctx: ctx, Scope: p.Scope}
+	err := pgx.BeginTxFunc(ctx, s.Pool, opts, func(db pgx.Tx) error {
+		t.db = db
+		t.exec("SELECT set_config('isa.tenant',$1,true),set_config('isa.space',$2,true)", p.Tenant, p.Space)
+		q := "SELECT data FROM isa.workspaces"
+		if write {
+			q += " FOR UPDATE"
+		}
+		ok := t.read(q, &t.Workspace)
+		if t.failure != nil {
+			return t.failure
+		}
+		if !setup && !ok {
+			return ErrDenied
+		}
+		if p.User == "" {
+			t.Actor = Member{ID: "isa-system", Role: "system"}
+		} else {
+			var active bool
+			t.Actor, active = t.member(p.User)
+			if t.failure != nil {
+				return t.failure
+			}
+			if !active {
+				return ErrDenied
+			}
+		}
+		t.read("SELECT clock_timestamp()", &t.Now)
+		before := t.Workspace
+		err := fn(t)
+		if t.failure != nil {
+			return t.failure
+		}
+		if err != nil {
+			return err
+		}
+		if t.Workspace != before && !setup {
+			t.exec("UPDATE isa.workspaces SET data=$1", t.Workspace)
+		}
+		return t.failure
+	})
+	if err == nil && t.dirty && s.Wake != nil {
+		s.Wake(p.Scope)
+	}
+	return err
+}
+func (s *Store) View(ctx context.Context, p Principal, fn func(*Tx) error) error {
+	if p.User == "" {
+		return ErrDenied
+	}
+	return s.run(ctx, p, false, false, fn)
+}
+func (s *Store) Write(ctx context.Context, p Principal, fn func(*Tx) error) error {
+	if p.User == "" {
+		return ErrDenied
+	}
+	return s.run(ctx, p, true, false, fn)
+}
+func (s *Store) system(ctx context.Context, scope Scope, fn func(*Tx) error) error {
+	return s.run(ctx, Principal{Scope: scope}, true, false, fn)
+}
+func (s *Store) Provision(ctx context.Context, scope Scope, w Workspace, members []Member) error {
+	if w.ID != scope.Space || w.Budget <= 0 || w.MaxWorkers < 1 || w.Spent != 0 || w.Held != 0 {
+		return ErrInvalid
+	}
+	return s.run(ctx, Principal{Scope: scope}, true, true, func(t *Tx) error {
+		t.exec("INSERT INTO isa.workspaces(tenant,space,data) VALUES($1,$2,$3) ON CONFLICT DO NOTHING", scope.Tenant, scope.Space, w)
+		for _, m := range members {
+			if !ValidID(m.ID) || m.ID == "isa-system" || !(m.Admin() || m.Role == "member" || m.Role == "security" || m.Role == "service") {
+				return ErrInvalid
+			}
+			t.exec("INSERT INTO isa.members(tenant,space,id,data) VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING", scope.Tenant, scope.Space, m.ID, m)
+		}
+		return nil
+	})
+}
+
+// Command returns an opaque reference only. Replayed responses must never
+// contain a cached private body after the viewer has lost access.
+type Receipt struct {
+	ID    string `json:"id"`
+	State string `json:"state,omitempty"`
+}
+
+func (t *Tx) Command(key, operation string, payload any, fn func() (Receipt, error)) (Receipt, error) {
+	var r Receipt
+	if !ValidID(key) {
+		return r, invalid("supply a unique Idempotency-Key")
+	}
+	digest := fingerprint([]any{operation, payload})
+	var prev string
+	if t.read("SELECT digest FROM isa.receipts WHERE actor=$1 AND key=$2", &prev, t.Actor.ID, key) {
+		if prev != digest {
+			return r, ErrConflict
+		}
+		t.read("SELECT result FROM isa.receipts WHERE actor=$1 AND key=$2", &r, t.Actor.ID, key)
+		return r, t.failure
+	}
+	if t.failure != nil {
+		return r, t.failure
+	}
+	r, err := fn()
+	if err != nil {
+		return r, err
+	}
+	t.exec("INSERT INTO isa.receipts(tenant,space,actor,key,digest,result) VALUES($1,$2,$3,$4,$5,$6)", t.Tenant, t.Space, t.Actor.ID, key, digest, r)
+	return r, t.failure
+}
