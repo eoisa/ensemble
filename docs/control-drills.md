@@ -119,6 +119,8 @@ Read `next` for the next topic marker and `older` for the next post marker. The 
 
 Security and admin searches, including misses, leave a private receipt without the search text. A privileged read of a private thread also leaves its own inspection record. A held post remains a placeholder for ordinary members and the original text cannot match their queries. The console clears a case-only view on grant expiry and when it learns of revocation. These controls cannot retract copies a person already made.
 
+At startup the pool selects a Unicode case mapping from the available PostgreSQL collations. It prefers the ICU-backed `unicode` where present and supports `pg_c_utf8` on [PostgreSQL 17](https://www.postgresql.org/docs/17/collation.html) and `pg_unicode_fast` on [PostgreSQL 18](https://www.postgresql.org/docs/18/collation.html). A database with none of those choices uses its default collation. The UTF-8 test below is a deployment check for that fallback.
+
 `TestSearchWholeForum` seeds 227 discussions, 135 messages and timestamp ties. It checks full enumeration, a warning older than the former cutoffs, UTF-8 search and literal wildcard characters. `TestForumPageAuthority` reuses saved identifiers after expiry and membership removal. The browser test opens a new topic in a second session while someone else is drafting a reply.
 
 ## Input audit

@@ -93,10 +93,11 @@ type Event struct {
 	Subject string    `json:"subject,omitempty"`
 }
 type Store struct {
-	writers *writers
-	pins    map[Scope]configPin
-	Pool    *pgxpool.Pool
-	Wake    func(Scope)
+	textMode int
+	writers  *writers
+	pins     map[Scope]configPin
+	Pool     *pgxpool.Pool
+	Wake     func(Scope)
 }
 
 func Migrate(ctx context.Context, url string) error {
@@ -166,14 +167,25 @@ func Open(ctx context.Context, url string) (*Store, error) {
 		}
 		return nil, errors.New("the runtime database role must be subject to row security")
 	}
-	return &Store{Pool: p, writers: &writers{}}, nil
+	// The built-in Unicode collation has different names across
+	// PostgreSQL versions. Resolve a fixed SQL choice once per pool.
+	var mode int
+	err = p.QueryRow(ctx, `SELECT coalesce(max(CASE collname WHEN 'unicode' THEN 3 WHEN 'pg_unicode_fast' THEN 2 WHEN 'pg_c_utf8' THEN 1 ELSE 0 END),0)
+ FROM pg_catalog.pg_collation WHERE collnamespace='pg_catalog'::regnamespace
+   AND collencoding IN (-1,pg_char_to_encoding('UTF8')) AND collname IN ('unicode','pg_unicode_fast','pg_c_utf8')`).Scan(&mode)
+	if err != nil {
+		p.Close()
+		return nil, err
+	}
+	return &Store{Pool: p, writers: &writers{}, textMode: mode}, nil
 }
 
 // Tx keeps the first database failure. All writes including pending receipts
 // roll back together. No external calls may be made inside a transaction.
 type Tx struct {
-	ctx context.Context
-	db  pgx.Tx
+	textMode int
+	ctx      context.Context
+	db       pgx.Tx
 	Scope
 	Actor     Member
 	Workspace Workspace
@@ -311,7 +323,7 @@ func (s *Store) run(ctx context.Context, p Principal, write, setup bool, fn func
 		opts.AccessMode = pgx.ReadOnly
 		opts.IsoLevel = pgx.RepeatableRead
 	}
-	t := &Tx{ctx: ctx, Scope: p.Scope}
+	t := &Tx{ctx: ctx, Scope: p.Scope, textMode: s.textMode}
 	txFunc := func(db pgx.Tx) error {
 		t.db = db
 		t.exec("SELECT pg_advisory_xact_lock_shared(5830101)")

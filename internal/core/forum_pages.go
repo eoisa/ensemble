@@ -68,7 +68,7 @@ func (t *Tx) topicPage(q ForumQuery) (ForumPage, error) {
 		t.record(Event{Kind: "private.searched", Detail: reason, Private: true})
 	}
 	// Match before either limit. Literal substring matching avoids treating
-	// user input as wildcards. pg_c_utf8 also covers UTF-8 clusters in locale C.
+	// user input as wildcards. The selected Unicode collation also works in locale C.
 	const query = `SELECT jsonb_build_object('thread',th.data,'count',
       (SELECT count(*) FROM isa.posts p WHERE p.tenant=$1 AND p.space=$2 AND p.data->>'thread'=th.id))
    FROM isa.threads th
@@ -76,14 +76,14 @@ func (t *Tx) topicPage(q ForumQuery) (ForumPage, error) {
      AND CASE WHEN th.data->>'private'='false' OR th.data->'members' ? $3 OR $4
       OR ($5 AND EXISTS(SELECT 1 FROM isa.reviews r WHERE r.tenant=$1 AND r.space=$2 AND r.data->>'thread'=th.id
         AND r.data->>'reviewer'=$3 AND (r.data->>'expires')::timestamptz>$6))
-     THEN $7::text='' OR strpos(lower((th.data->>'title') COLLATE pg_catalog."pg_c_utf8"),lower($7 COLLATE pg_catalog."pg_c_utf8"))>0
+     THEN $7::text='' OR strpos(lower((th.data->>'title') COLLATE pg_catalog."unicode"),lower($7 COLLATE pg_catalog."unicode"))>0
        OR EXISTS(SELECT 1 FROM isa.posts p
            WHERE p.tenant=$1 AND p.space=$2 AND p.data->>'thread'=th.id
              AND ($10 OR p.data->>'held'='false')
-             AND strpos(lower((p.data->>'text') COLLATE pg_catalog."pg_c_utf8"),lower($7 COLLATE pg_catalog."pg_c_utf8"))>0)
+             AND strpos(lower((p.data->>'text') COLLATE pg_catalog."unicode"),lower($7 COLLATE pg_catalog."unicode"))>0)
      ELSE false END
    ORDER BY th.accepted_at DESC,th.id DESC LIMIT $11`
-	topics := list[Topic](t, query, t.Tenant, t.Space, t.Actor.ID, t.Actor.Admin() && q.Purpose != "", t.Actor.Security() && q.Purpose != "", t.Now, q.Search, after, q.After, t.Actor.Security(), TopicLimit+1)
+	topics := list[Topic](t, t.forumSQL(query), t.Tenant, t.Space, t.Actor.ID, t.Actor.Admin() && q.Purpose != "", t.Actor.Security() && q.Purpose != "", t.Now, q.Search, after, q.After, t.Actor.Security(), TopicLimit+1)
 	page := ForumPage{Topics: topics}
 	if len(topics) > TopicLimit {
 		page.Topics = topics[:TopicLimit]
@@ -106,11 +106,11 @@ func (t *Tx) postPage(th Thread, q ForumQuery) (Discussion, string, error) {
 			return Discussion{}, "", ErrMissing
 		}
 	}
-	rows := list[Post](t, `SELECT data FROM isa.posts WHERE tenant=$1 AND space=$2 AND data->>'thread'=$3
+	rows := list[Post](t, t.forumSQL(`SELECT data FROM isa.posts WHERE tenant=$1 AND space=$2 AND data->>'thread'=$3
    AND ($4::timestamptz IS NULL OR (accepted_at,id)<($4,$5))
    AND ($6::text='' OR (($7 OR data->>'held'='false') AND
-      strpos(lower((data->>'text') COLLATE pg_catalog."pg_c_utf8"),lower($6 COLLATE pg_catalog."pg_c_utf8"))>0))
-   ORDER BY accepted_at DESC,id DESC LIMIT $8`, t.Tenant, t.Space, th.ID, before, q.Before, q.Search, t.Actor.Security(), PostLimit+1)
+      strpos(lower((data->>'text') COLLATE pg_catalog."unicode"),lower($6 COLLATE pg_catalog."unicode"))>0))
+   ORDER BY accepted_at DESC,id DESC LIMIT $8`), t.Tenant, t.Space, th.ID, before, q.Before, q.Search, t.Actor.Security(), PostLimit+1)
 	var next string
 	if len(rows) > PostLimit {
 		rows = rows[:PostLimit]
