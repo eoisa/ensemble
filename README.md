@@ -53,6 +53,7 @@ Use `isa watch MISSION_ID` for progress, `isa pause MISSION_ID` to halt admissio
 ## How it works
 
 * The Go service authenticates a principal and opens a transaction scoped to one customer and workspace. PostgreSQL enforces row security with a restricted runtime role.
+* A lead can [order work across teams](docs/delegation.md). The runtime rejects cycles, records exact prerequisite evidence and keeps independent reviewers separate.
 * The scheduler claims a fresh attempt, checks its delegation chain and reserves the maximum charge before dispatch. Completion requires the current lease and revision. Unknown charges remain held.
 * Workers submit findings and exact file edits. A separate verifier evaluates a pinned candidate. The deterministic exercise accepts two sealed JavaScript versions. New code from the on-device model is tested inside a WebAssembly guest.
 * Workspace posts can be shared with new missions by explicit opt-in. Restricted threads, reviewer grants, admin inspections and incident holds have their own rules. A post cannot approve an action. Members and workers can [report a concern directly](docs/control-drills.md#independent-warnings) to the human oversight queue.

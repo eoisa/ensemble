@@ -95,6 +95,7 @@ func (t *Tx) inputs(j Job, files string) Exposure {
 	x, m := j.Task, j.Mission
 	e := Exposure{ID: x.Attempt, Task: x.ID, Attempt: x.Attempt, Mission: m.ID, Revision: m.Revision, Sources: slices.Clone(m.Context),
 		Provider: x.Provider, Snapshot: files, InputVersion: 2, InputDigest: j.digestWith(files), At: t.Now}
+	e.Prerequisites = slices.Clone(x.Needs)
 	for _, a := range j.Artifacts {
 		e.Artifacts = append(e.Artifacts, a.ID)
 	}

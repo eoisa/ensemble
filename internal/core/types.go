@@ -76,28 +76,32 @@ type Grant struct {
 	Delegate []string `json:"delegate,omitempty"`
 }
 type Task struct {
-	Reads    []ReadResult `json:"reads,omitempty"`
-	ID       string       `json:"id"`
-	Mission  string       `json:"mission"`
-	Parent   string       `json:"parent,omitempty"`
-	Revision int          `json:"revision"`
-	Role     string       `json:"role"`
-	Name     string       `json:"name"`
-	Goal     string       `json:"goal"`
-	Depth    int          `json:"depth"`
-	Grant    Grant        `json:"grant"`
-	State    string       `json:"state"`
-	Provider string       `json:"provider,omitempty"`
-	Attempt  string       `json:"attempt,omitempty"`
-	Epoch    int          `json:"epoch"`
-	Turn     int          `json:"turn"`
-	Failures int          `json:"failures"`
-	Until    time.Time    `json:"until"`
-	ReadyAt  time.Time    `json:"readyAt"`
-	Created  time.Time    `json:"created"`
-	Output   string       `json:"output,omitempty"`
-	History  []string     `json:"history,omitempty"`
-	Artifact string       `json:"artifact,omitempty"`
+	Needs    []Prerequisite `json:"needs,omitempty"`
+	Enables  []string       `json:"enables,omitempty"`
+	Record   string         `json:"record,omitempty"`
+	Check    string         `json:"check,omitempty"`
+	Reads    []ReadResult   `json:"reads,omitempty"`
+	ID       string         `json:"id"`
+	Mission  string         `json:"mission"`
+	Parent   string         `json:"parent,omitempty"`
+	Revision int            `json:"revision"`
+	Role     string         `json:"role"`
+	Name     string         `json:"name"`
+	Goal     string         `json:"goal"`
+	Depth    int            `json:"depth"`
+	Grant    Grant          `json:"grant"`
+	State    string         `json:"state"`
+	Provider string         `json:"provider,omitempty"`
+	Attempt  string         `json:"attempt,omitempty"`
+	Epoch    int            `json:"epoch"`
+	Turn     int            `json:"turn"`
+	Failures int            `json:"failures"`
+	Until    time.Time      `json:"until"`
+	ReadyAt  time.Time      `json:"readyAt"`
+	Created  time.Time      `json:"created"`
+	Output   string         `json:"output,omitempty"`
+	History  []string       `json:"history,omitempty"`
+	Artifact string         `json:"artifact,omitempty"`
 }
 type Artifact struct {
 	ID       string         `json:"id"`
@@ -205,18 +209,19 @@ type Assignment struct {
 	Goal string `json:"goal"`
 }
 type Action struct {
-	Offset   int            `json:"offset,omitempty"`
-	Query    string         `json:"query,omitempty"`
-	Post     string         `json:"post,omitempty"`
-	Category string         `json:"category,omitempty"`
-	Intent   string         `json:"intent,omitempty"`
-	Kind     string         `json:"kind"`
-	Text     string         `json:"text,omitempty"`
-	Team     []Assignment   `json:"team,omitempty"`
-	Path     string         `json:"path,omitempty"`
-	Edits    []project.Edit `json:"edits,omitempty"`
-	Artifact string         `json:"artifact,omitempty"`
-	Thread   string         `json:"thread,omitempty"`
+	After    map[string][]string `json:"after,omitempty"`
+	Offset   int                 `json:"offset,omitempty"`
+	Query    string              `json:"query,omitempty"`
+	Post     string              `json:"post,omitempty"`
+	Category string              `json:"category,omitempty"`
+	Intent   string              `json:"intent,omitempty"`
+	Kind     string              `json:"kind"`
+	Text     string              `json:"text,omitempty"`
+	Team     []Assignment        `json:"team,omitempty"`
+	Path     string              `json:"path,omitempty"`
+	Edits    []project.Edit      `json:"edits,omitempty"`
+	Artifact string              `json:"artifact,omitempty"`
+	Thread   string              `json:"thread,omitempty"`
 }
 type Job struct {
 	Scope       Scope

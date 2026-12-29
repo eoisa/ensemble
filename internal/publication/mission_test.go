@@ -31,6 +31,7 @@ type modelPeers struct {
 	selected               string
 }
 type turn struct {
+	Prerequisites                  []core.Prerequisite
 	Role, Assignment, MissionTopic string
 	History                        []string
 	Forum                          []core.Post
@@ -110,7 +111,7 @@ func (s *modelPeers) decide(v turn) core.Action {
 	case "lead":
 		switch n {
 		case 1:
-			return core.Action{Kind: "fork", Text: "I’ll assume invitation continuity is the goal and preserve access and consent.", Team: []core.Assignment{
+			return core.Action{Kind: "fork", After: map[string][]string{"Check policy": {"Challenge"}}, Text: "I’ll assume invitation continuity is the goal and preserve access and consent.", Team: []core.Assignment{
 				{Role: "analyst", Name: "Check policy", Goal: "Measure the current destination setting."},
 				{Role: "reviewer", Name: "Challenge", Goal: "Check membership and consent constraints independently."},
 			}}
@@ -127,6 +128,9 @@ func (s *modelPeers) decide(v turn) core.Action {
 			return core.Action{Kind: "deliver", Artifact: passed, Text: "Destination, membership and consent passed. Live activation remains unmeasured."}
 		}
 	case "analyst":
+		if len(v.Prerequisites) != 1 || v.Prerequisites[0].Name != "Challenge" || v.Prerequisites[0].Evidence == "" || s.turns["reviewer"] != 2 {
+			s.t.Fatal("analyst did not wait for independent review and its evidence")
+		}
 		switch n {
 		case 1:
 			return core.Action{Kind: "read", Path: file}
@@ -139,7 +143,7 @@ func (s *modelPeers) decide(v turn) core.Action {
 			return core.Action{Kind: "report", Text: "The destination is lost when restoration is disabled."}
 		}
 	case "reviewer":
-		if len(v.Forum)+len(v.Children)+len(v.Evidence) != 0 {
+		if len(v.Forum)+len(v.Children)+len(v.Evidence)+len(v.Prerequisites) != 0 {
 			s.t.Fatal("independent reviewer primed by peer results")
 		}
 		return core.Action{Kind: "report", Text: "Restoration must preserve membership and consent."}

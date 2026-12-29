@@ -128,7 +128,7 @@ func (t *Tx) startLead(m Mission) error {
 	return t.failure
 }
 
-func (t *Tx) spawn(m Mission, parent Task, team []Assignment) error {
+func (t *Tx) spawn(m Mission, parent Task, team []Assignment, after map[string][]string) error {
 	if parent.ID == "" || !parent.Grant.Plan {
 		return ErrDenied
 	}
@@ -153,8 +153,10 @@ func (t *Tx) spawn(m Mission, parent Task, team []Assignment) error {
 		tasks[i] = task
 		events[i] = Event{Mission: m.ID, Kind: "task.created", Detail: task.Name, Subject: task.ID, Actor: parent.ID}
 	}
-	// New identities must be unique. Refuse any collision rather than
-	// entering the upsert path used to advance a known assignment.
+	if err := linkTeam(tasks, after); err != nil {
+		return err
+	}
+	// New identities must be unique. Only existing assignments use upsert.
 	t.exec(`INSERT INTO isa.tasks(tenant,space,id,mission,data)
     SELECT $1,$2,value->>'id',$3,value FROM jsonb_array_elements($4::jsonb)`, t.Tenant, t.Space, m.ID, tasks)
 	t.batchEvents(m.ID, events)

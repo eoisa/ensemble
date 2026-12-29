@@ -41,12 +41,15 @@ func (j Job) matches(m Mission, x Task) bool {
 	return j.Mission.ID == m.ID && j.Mission.Generation == m.Generation && j.Mission.Revision == m.Revision &&
 		x.ID == j.Task.ID && x.Attempt == j.Task.Attempt && x.Epoch == j.Task.Epoch && x.Turn == j.Task.Turn &&
 		x.Parent == j.Task.Parent && x.Role == j.Task.Role && x.Provider == j.Task.Provider &&
-		x.Goal == j.Task.Goal && x.Depth == j.Task.Depth && fingerprint(x.Grant) == fingerprint(j.Task.Grant)
+		x.Goal == j.Task.Goal && x.Depth == j.Task.Depth && slices.Equal(x.Needs, j.Task.Needs) && slices.Equal(x.Enables, j.Task.Enables) && fingerprint(x.Grant) == fingerprint(j.Task.Grant)
 }
 
 // Reuse a parent only inside one locked transaction before any changes to the tree.
 func (t *Tx) inChain(m Mission, task Task, cache map[string]Task) bool {
 	for i := 0; i <= MaxDepth; i++ {
+		if needs, ok := t.prerequisites(task, cache); !ok || !slices.Equal(needs, task.Needs) {
+			return false
+		}
 		if task.Parent == "" {
 			return task.Role == "lead" && task.Depth == 1
 		}
@@ -308,6 +311,7 @@ func (t *Tx) accept(m Mission, x *Task, report string) {
 	e := x.accept(report)
 	t.putTask(x)
 	t.record(e)
+	t.unlock(m, []Task{*x})
 	if x.Parent == "" {
 		return
 	}
@@ -326,14 +330,14 @@ func (t *Tx) accept(m Mission, x *Task, report string) {
 }
 func (t *Tx) apply(m *Mission, x *Task, out Outcome) error {
 	a := out.Action
-	if !project.SafeText(a.Text, 8000) {
+	if !project.SafeText(a.Text, 8000) || a.Kind != "fork" && len(a.After) > 0 {
 		return ErrInvalid
 	}
 	x.ReadyAt = t.Now
 	x.State = "ready"
 	switch a.Kind {
 	case "fork":
-		if err := t.spawn(*m, *x, a.Team); err != nil {
+		if err := t.spawn(*m, *x, a.Team, a.After); err != nil {
 			return err
 		}
 		x.State = "waiting"
@@ -343,7 +347,7 @@ func (t *Tx) apply(m *Mission, x *Task, out Outcome) error {
 				t.say(*m, "lead", "plan", a.Text)
 			}
 		}
-	case "read", "files", "find", "brief", "evidence", "catalog":
+	case "read", "files", "find", "brief", "evidence", "catalog", "prerequisites":
 		if m.Mode == Connected {
 			if err := t.retrieve(*m, x, a); err != nil {
 				return err
@@ -407,7 +411,10 @@ func (t *Tx) apply(m *Mission, x *Task, out Outcome) error {
 		if !canReport(*x, a.Text) {
 			return ErrInvalid
 		}
-		t.artifact(*m, *x, Artifact{Kind: "finding", Title: x.Name, Body: a.Text})
+		result := t.artifact(*m, *x, Artifact{Kind: "finding", Title: x.Name, Body: a.Text})
+		if len(x.Enables) > 0 {
+			x.Record = result.ID
+		}
 		t.accept(*m, x, a.Text)
 		return nil
 	case "patch":
@@ -453,9 +460,12 @@ func (t *Tx) apply(m *Mission, x *Task, out Outcome) error {
 		}
 		patch := t.artifact(*m, *x, Artifact{Kind: "patch", Title: x.Name, Body: diff, Edits: a.Edits, Base: snap.Hash(), Hash: next.Hash()})
 		x.Artifact = patch.ID
+		if len(x.Enables) > 0 {
+			x.Record = patch.ID
+		}
 		// Only the runtime can appoint an independent verifier. The builder is
 		// unable to select its reviewer, grading inputs, or verification result.
-		check := Task{ID: ID("task"), Mission: m.ID, Parent: x.Parent, Revision: m.Revision, Role: "verifier", Name: "Protected checks", Goal: "Test the exact candidate against the original criteria.", Depth: x.Depth, Grant: grant("verifier", false), State: "ready", Artifact: patch.ID, Created: t.Now, ReadyAt: t.Now}
+		check := Task{Enables: slices.Clone(x.Enables), ID: ID("task"), Mission: m.ID, Parent: x.Parent, Revision: m.Revision, Role: "verifier", Name: "Protected checks", Goal: "Test the exact candidate against the original criteria.", Depth: x.Depth, Grant: grant("verifier", false), State: "ready", Artifact: patch.ID, Created: t.Now, ReadyAt: t.Now}
 		t.putTask(&check)
 		t.accept(*m, x, a.Text)
 		return nil
@@ -467,7 +477,15 @@ func (t *Tx) apply(m *Mission, x *Task, out Outcome) error {
 		if !t.get("artifacts", x.Artifact, &src) || src.Kind != "patch" || src.Mission != m.ID || src.Revision != m.Revision || src.Author == x.Attempt {
 			return ErrDenied
 		}
-		t.artifact(*m, *x, Artifact{Kind: "verdict", Title: "Independent verification", Body: a.Text, Verifies: src.ID, Passed: out.Verified, Hash: src.Hash, Base: src.Base})
+		var producer Task
+		if len(x.Enables) > 0 && (!t.get("tasks", src.Task, &producer) || producer.Artifact != src.ID || producer.Check != "" || producer.Parent != x.Parent || producer.State != "accepted" || producer.Mission != m.ID || producer.Revision != m.Revision || producer.Role != "builder" || !slices.Equal(producer.Enables, x.Enables)) {
+			return ErrConflict
+		}
+		proof := t.artifact(*m, *x, Artifact{Kind: "verdict", Title: "Independent verification", Body: a.Text, Verifies: src.ID, Passed: out.Verified, Hash: src.Hash, Base: src.Base})
+		if len(x.Enables) > 0 {
+			producer.Check = proof.ID
+			t.putTask(&producer)
+		}
 		t.accept(*m, x, a.Text)
 		return nil
 	case "deliver":

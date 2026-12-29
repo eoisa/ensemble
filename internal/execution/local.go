@@ -86,9 +86,11 @@ func Local(ctx context.Context, j core.Job) core.Outcome {
 		return step("report", "Keep membership, email and invitation state checks. No change to consent, tracking or access grants.")
 	case "coordinator":
 		if len(j.Children) == 0 {
-			return fork("One builder owns the route. A separate reviewer checks access boundaries.",
+			work := fork("Review access boundaries before editing the route.",
 				core.Assignment{Name: "Preserve invite destination", Role: "builder", Goal: "Remove the redundant default workspace branch."},
 				core.Assignment{Name: "Access review", Role: "reviewer", Goal: "Check access and consent invariants."})
+			work.Action.After = map[string][]string{"Preserve invite destination": {"Access review"}}
+			return work
 		}
 		for _, a := range j.Artifacts {
 			if a.Kind == "verdict" && a.Passed {

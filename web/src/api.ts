@@ -60,7 +60,10 @@ export type Entry = {
   subject?: string
   mission?: string
 }
+type Prerequisite = { id: string; name: string; evidence?: string; check?: string }
 export type Task = {
+  needs?: Prerequisite[]
+  enables?: string[]
   id: string
   mission: string
   parent?: string
@@ -86,6 +89,7 @@ export type Task = {
   }
 }
 export type Exposure = {
+  prerequisites?: Prerequisite[]
   attempt: string
   task: string
   revision: number

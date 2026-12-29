@@ -86,7 +86,7 @@ func (t *Tx) answer(m Mission, text string) (string, []string) {
 		if m.State == "cancelled" || m.State == "archived" {
 			waiting = 0
 		}
-		sections = append(sections, fmt.Sprintf("Of %d assignments, %d are accepted, %d hold a lease, %d are ready and %d are waiting for children. The ceiling is %d slots. A lease alone cannot prove active execution.", n.Total, n.Accepted, n.Leased, n.Ready, waiting, m.Slots))
+		sections = append(sections, fmt.Sprintf("Of %d assignments, %d are accepted, %d hold a lease, %d are ready and %d are waiting for prerequisites or children. The ceiling is %d slots. A lease alone cannot prove active execution.", n.Total, n.Accepted, n.Leased, n.Ready, waiting, m.Slots))
 	}
 	if mentions("publish published publication github issue issues pr pull request deploy deployed merged merge tracker branch") {
 		all := t.effects(m.ID)

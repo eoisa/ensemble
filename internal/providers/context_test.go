@@ -16,6 +16,8 @@ import (
 )
 
 type framedTurn struct {
+	Prerequisites                      []core.Prerequisite
+	PrerequisiteCount                  int
 	Objective, Assignment, Role, Brief string
 	Permissions                        core.Grant
 	Files, Editable, History           []string
@@ -168,5 +170,37 @@ func TestSmallRouteAndReviewerIsolation(t *testing.T) {
 	f = unpack(t, b, r)
 	if len(f.Forum)+len(f.Evidence)+len(f.Children) != 0 || f.Permissions.Forum || f.Permissions.Plan || strings.Contains(string(b), "peer suggestion") {
 		t.Fatal("reviewer saw peer inputs")
+	}
+}
+
+func TestBoundedPrerequisiteInputs(t *testing.T) {
+	w := &configs(t).Workspaces[0]
+	j := largeJob()
+	j.Task.History = nil
+	for i := range 39 {
+		j.Task.Needs = append(j.Task.Needs, core.Prerequisite{Name: fmt.Sprintf("Confidential-%02d", i), ID: core.ID("task"), Evidence: core.ID("artifact"), Check: core.ID("artifact")})
+	}
+	for _, role := range []string{"lead", "builder"} {
+		for _, size := range []int{6000, 120000} {
+			r := w.Routes[role]
+			r.MaxInput = size
+			b, err := connectedRequest(j, w, r)
+			if err != nil {
+				t.Fatal(err)
+			}
+			v := unpack(t, b, r)
+			if v.PrerequisiteCount != 39 || len(v.Prerequisites) == 0 || !slices.Equal(v.Prerequisites, j.Task.Needs[:len(v.Prerequisites)]) {
+				t.Fatal("incorrect prerequisite count or order", len(v.Prerequisites))
+			}
+			if (len(v.Prerequisites) == 39) != (size == 120000) {
+				t.Fatal("wrong budget", size, len(v.Prerequisites))
+			}
+		}
+	}
+	j.Task.Role = "reviewer"
+	r := w.Routes["reviewer"]
+	b, err := connectedRequest(j, w, r)
+	if err != nil || strings.Contains(string(b), "Confidential-") || strings.Contains(string(b), "prerequisite") {
+		t.Fatal("peer metadata crossed the independent review boundary", err)
 	}
 }

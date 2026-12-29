@@ -69,7 +69,7 @@ func (s *Store) returns(ctx context.Context, jobs []Job, out []Outcome, sample *
 		attempts[i] = j.Task.Attempt
 		if out != nil {
 			r := out[i]
-			if r.Action.Kind != "report" || r.Failure != "" || r.Uncertain || !canReport(j.Task, r.Action.Text) {
+			if r.Action.Kind != "report" || len(r.Action.After) > 0 || r.Failure != "" || r.Uncertain || !canReport(j.Task, r.Action.Text) {
 				return ErrInvalid
 			}
 		}
@@ -158,6 +158,9 @@ func (t *Tx) reports(m Mission, selected []leaseRow, out []Outcome) error {
 		x.ReadyAt = t.Now
 		x.Turn++
 		a, event := t.stamp(m, x, Artifact{Kind: "finding", Title: x.Name, Body: r.Action.Text})
+		if len(x.Enables) > 0 {
+			x.Record = a.ID
+		}
 		events = append(events, event, x.accept(r.Action.Text))
 		charges[i], tasks[i], artifacts[i] = e, x, a
 		parents = append(parents, x.Parent)
@@ -176,6 +179,7 @@ func (t *Tx) reports(m Mission, selected []leaseRow, out []Outcome) error {
     AND NOT EXISTS(SELECT 1 FROM isa.tasks x WHERE x.tenant=$5 AND x.space=$6 AND x.mission=p.mission
       AND x.parent_id=p.id AND x.worker_state<>'accepted')`, m.ID, parents, t.Now.Format(time.RFC3339Nano), m.Revision, t.Tenant, t.Space)
 	t.batchEvents(m.ID, events)
+	t.unlock(m, tasks)
 	t.putMission(&m)
 	return t.failure
 }

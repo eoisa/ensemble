@@ -40,7 +40,7 @@ func (t *Tx) counts(m Mission) Counts {
 // A marker is an object ID, never a trusted query or a grant. Resolve it in
 // the same authorized snapshot and recheck mission and revision at every read.
 func (t *Tx) Tasks(m Mission, after, state string) (Page[Task], error) {
-	if !slices.Contains([]string{"", "ready", "running", "waiting", "accepted", "cancelled"}, state) {
+	if !slices.Contains([]string{"", "ready", "running", "waiting", "pending", "accepted", "cancelled"}, state) {
 		return Page[Task]{}, ErrInvalid
 	}
 	if m.Withheld >= m.Revision {

@@ -33,6 +33,7 @@ import { useRecords } from './pages'
 // A completed check can reject a candidate. Keep workflow completion
 // distinct from the evaluation of a particular patch.
 function taskResult(t: Task, d: Detail) {
+  if (t.state === 'pending') return 'waiting'
   if (t.state === 'running') return 'leased'
   if (t.state !== 'accepted' || !t.artifact) return t.state
   if (t.artifact === d.mission.candidate) return t.role === 'verifier' ? 'passed' : 'selected'
@@ -103,7 +104,8 @@ function Teams({ d, inspect }: { d: Detail; inspect: boolean }) {
             <option value="">All states</option>
             <option value="running">Leased</option>
             <option value="ready">Ready</option>
-            <option value="waiting">Waiting</option>
+            <option value="pending">Awaiting prerequisites</option>
+            <option value="waiting">Awaiting children</option>
             <option value="accepted">Accepted</option>
             <option value="cancelled">Cancelled</option>
           </select>
@@ -119,6 +121,7 @@ function Teams({ d, inspect }: { d: Detail; inspect: boolean }) {
           <TaskInfo
             key={task.attempt || task.id}
             t={task}
+            d={d}
             inspect={inspect}
             outcome={taskResult(task, d)}
           />
@@ -127,7 +130,18 @@ function Teams({ d, inspect }: { d: Detail; inspect: boolean }) {
     </div>
   )
 }
-function TaskInfo({ t, inspect, outcome }: { t: Task; inspect: boolean; outcome: string }) {
+function TaskInfo({
+  t,
+  d,
+  inspect,
+  outcome,
+}: {
+  t: Task
+  d: Detail
+  inspect: boolean
+  outcome: string
+}) {
+  const [selected, expand] = useState('')
   const [inputs, show] = useState<Exposure>()
   const [error, fail] = useState('')
   const [pending, busy] = useState(false)
@@ -146,6 +160,35 @@ function TaskInfo({ t, inspect, outcome }: { t: Task; inspect: boolean; outcome:
       <Mark state={outcome} />
       <p>{t.goal}</p>
       {t.output && <blockquote>{t.output}</blockquote>}
+      {!!t.needs?.length && (
+        <section aria-label="Prerequisites">
+          <h3>Prerequisites</h3>
+          {t.state === 'pending' && (
+            <p>This assignment can start once all prerequisites have finished.</p>
+          )}
+          {t.needs.map((item) => {
+            const open = selected === item.id
+            return (
+              <div key={item.id}>
+                {item.evidence ? (
+                  <button
+                    className="plain"
+                    aria-expanded={open}
+                    onClick={() => expand(open ? '' : item.id)}
+                  >
+                    {open ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+                    {item.name}
+                  </button>
+                ) : (
+                  <p>{item.name}</p>
+                )}
+                {open && item.evidence && <Citation key={item.evidence} d={d} id={item.evidence} />}
+                {open && item.check && <Citation key={item.check} d={d} id={item.check} />}
+              </div>
+            )
+          })}
+        </section>
+      )}
       <div className="kv">
         <span>Role</span>
         <strong>{human(t.role)}</strong>
@@ -199,6 +242,17 @@ function TaskInfo({ t, inspect, outcome }: { t: Task; inspect: boolean; outcome:
             <code>{inputs.artifacts?.length ?? 0}</code>
             <span>Child reports</span>
             <code>{inputs.children?.length ?? 0}</code>
+            {!!inputs.prerequisites?.length && (
+              <>
+                <span>Prerequisite records</span>
+                <code>
+                  {inputs.prerequisites
+                    .flatMap((p) => [p.evidence, p.check])
+                    .filter(Boolean)
+                    .join(', ')}
+                </code>
+              </>
+            )}
             <span>History entries</span>
             <code>{inputs.history?.length ?? 0}</code>
           </div>

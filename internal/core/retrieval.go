@@ -1,6 +1,7 @@
 package core
 
 import (
+	"encoding/json"
 	"fmt"
 	"slices"
 	"strings"
@@ -43,6 +44,18 @@ func (t *Tx) retrieve(m Mission, x *Task, a Action) error {
 	r := ReadResult{ReadReceipt: ReadReceipt{Kind: a.Kind, Turn: x.Turn, Offset: a.Offset}}
 	var value string
 	switch a.Kind {
+	case "prerequisites":
+		if x.Role == "reviewer" || m.Withheld >= m.Revision || !t.sourcesClear(m) {
+			return ErrDenied
+		}
+		if len(x.Needs) == 0 {
+			return invalid("no prerequisites on this assignment")
+		}
+		encoded, err := json.Marshal(x.Needs)
+		if err != nil {
+			return err
+		}
+		value = string(encoded)
 	case "evidence", "catalog":
 		if x.Role == "reviewer" || m.Withheld >= m.Revision || !t.sourcesClear(m) {
 			return ErrDenied
