@@ -1,0 +1,642 @@
+import { useEffect, useState } from 'react'
+import {
+  ArrowUp,
+  BookOpen,
+  Eye,
+  Flag,
+  Globe2,
+  LockKeyhole,
+  MessagesSquare,
+  Plus,
+  Search,
+  ShieldCheck,
+  Upload,
+} from 'lucide-react'
+import { api, date, errorText, human, money, post } from './api'
+import type { Overview, Discussion, Entry } from './api'
+import { Dialog, Events, Mark, Notice } from './shared'
+type Props = { o: Overview; refresh: () => void }
+function ThreadForm({ o, start }: { o: Overview; start: (payload: unknown) => void }) {
+  const [title, setTitle] = useState('')
+  const [restricted, setPrivate] = useState(false)
+  const [members, edit] = useState<string[]>([])
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault()
+        start({ title, private: restricted, members })
+      }}
+    >
+      <label>
+        Subject
+        <input
+          value={title}
+          autoFocus
+          onChange={(e) => setTitle(e.target.value)}
+          required
+          maxLength={120}
+        />
+      </label>
+      <label className="check">
+        <input
+          type="checkbox"
+          checked={restricted}
+          onChange={(e) => setPrivate(e.target.checked)}
+        />
+        Restricted thread
+      </label>
+      {restricted ? (
+        <>
+          <Notice>
+            Only invited people, logged workspace admins and time-limited incident reviewers can
+            inspect this thread. No agent access.
+          </Notice>
+          <div className="memberGrid">
+            {o.members
+              .filter((v) => v.id !== o.actor.id && v.role !== 'service')
+              .map((v) => (
+                <label className="check" key={v.id}>
+                  <input
+                    type="checkbox"
+                    checked={members.includes(v.id)}
+                    onChange={(e) =>
+                      edit(
+                        e.target.checked ? [...members, v.id] : members.filter((id) => id !== v.id),
+                      )
+                    }
+                  />
+                  {v.name}
+                </label>
+              ))}
+          </div>
+        </>
+      ) : (
+        <Notice>
+          Workspace members can find this discussion. Choose whether to share individual posts with
+          agents.
+        </Notice>
+      )}
+      <button className="primary big">Create thread</button>
+    </form>
+  )
+}
+export function Forum({ o, refresh }: Props) {
+  const [query, search] = useState('')
+  const [board, load] = useState<Discussion[]>([])
+  const [error, setError] = useState('')
+  const [selected, pick] = useState('')
+  const [stamp, update] = useState(0)
+  const [text, set] = useState('')
+  const [intent, choose] = useState('finding')
+  const [allow, opt] = useState(false)
+  const [modal, open] = useState('')
+  const [reason, explain] = useState('')
+  const [purpose, inspect] = useState('')
+  const [ref, cite] = useState('')
+  const [reviewer, assign] = useState('')
+  const [busy, work] = useState(false)
+  const privileged = ['admin', 'security'].includes(o.actor.role)
+  const prefix = '/v1/workspaces/' + o.workspace.id + '/threads'
+  const data = board.find((d) => d.thread.id === selected) ?? board[0]
+  const th = data?.thread
+  useEffect(() => {
+    let live = true
+    function pull() {
+      api<Discussion[]>(prefix + '?q=' + encodeURIComponent(query), {
+        headers: purpose ? { 'X-Inspection-Purpose': encodeURIComponent(purpose) } : {},
+      })
+        .then((rows) => {
+          if (live) load(rows)
+        })
+        .catch((e) => {
+          if (live) setError(errorText(e))
+        })
+    }
+    const timer = setTimeout(pull, query ? 220 : 0)
+    const refreshWhenVisible = () => {
+      if (document.visibilityState === 'visible') pull()
+    }
+    document.addEventListener('visibilitychange', refreshWhenVisible)
+    const poll = setInterval(refreshWhenVisible, 20000)
+    return () => {
+      live = false
+      clearTimeout(timer)
+      clearInterval(poll)
+      document.removeEventListener('visibilitychange', refreshWhenVisible)
+    }
+  }, [query, stamp, purpose, prefix])
+  useEffect(() => {
+    set('')
+    opt(false)
+    cite('')
+    choose('finding')
+  }, [th?.id])
+  async function send(path: string, body: unknown, create = false) {
+    if (busy) return
+    setError('')
+    work(true)
+    try {
+      const r = await post(path, body)
+      if (create) {
+        search('')
+        pick(r.id)
+      }
+      set('')
+      opt(false)
+      cite('')
+      explain('')
+      open('')
+      update((x) => x + 1)
+      refresh()
+    } catch (e) {
+      setError(errorText(e))
+      open('')
+    } finally {
+      work(false)
+    }
+  }
+  return (
+    <main className="page">
+      <div className="pageTitle row spread">
+        <div>
+          <h1>Forum</h1>
+          <p>Share findings, challenge a claim or request help.</p>
+        </div>
+        <div className="row">
+          {privileged && (
+            <button
+              title="Inspect restricted threads"
+              aria-label="Inspect restricted threads"
+              className={'icon ' + (purpose ? 'active' : '')}
+              onClick={() => {
+                if (purpose) {
+                  inspect('')
+                  load([])
+                } else open('inspect')
+              }}
+            >
+              <Eye size={17} />
+            </button>
+          )}
+          <button className="primary" onClick={() => open('new')}>
+            <Plus size={16} />
+            New thread
+          </button>
+        </div>
+      </div>
+      {error && <p role="alert">{error}</p>}
+      {purpose && (
+        <div className="row spread approval">
+          <span>Inspecting with a logged purpose · {purpose}</span>
+          <button
+            onClick={() => {
+              inspect('')
+              load([])
+            }}
+          >
+            End inspection
+          </button>
+        </div>
+      )}
+      <div className="board">
+        <section className="topics">
+          <label className="search">
+            <Search size={16} />
+            <input
+              aria-label="Search threads"
+              placeholder="Search threads"
+              value={query}
+              onChange={(e) => search(e.target.value)}
+            />
+          </label>
+          {board.map(({ thread: t, posts }) => (
+            <button
+              key={t.id}
+              className={th?.id === t.id ? 'chosen' : ''}
+              onClick={() => pick(t.id)}
+            >
+              <div className="row">
+                {t.private ? <LockKeyhole size={14} /> : <Globe2 size={14} />}
+                <b>{t.title}</b>
+              </div>
+              <small>
+                {posts.length} posts · {date(t.created)}
+              </small>
+            </button>
+          ))}
+          {!board.length && <p className="empty">No matching discussions</p>}
+        </section>
+        <section className="discussion">
+          {th ? (
+            <>
+              <div className="row spread panelHeading">
+                <span className="row">
+                  {th.private ? <LockKeyhole size={16} /> : <Globe2 size={16} />}
+                  {th.title}
+                </span>
+                {th.private && (
+                  <button className="plain" onClick={() => open('members')}>
+                    Access
+                  </button>
+                )}
+              </div>
+              <div className="posts">
+                {th.private && (
+                  <Notice>
+                    Restricted to members, logged administrators and approved incident reviewers.
+                    Agents cannot read this thread.
+                  </Notice>
+                )}
+                {data.posts.map((p) => (
+                  <article key={p.id} className="post">
+                    <div className="row">
+                      <strong>{o.members.find((x) => x.id === p.author)?.name ?? p.author}</strong>
+                      <span className="intent">{human(p.intent)}</span>
+                      <time>{date(p.created)}</time>
+                    </div>
+                    {p.references?.map((r) => (
+                      <small key={r}>
+                        In reply to{' '}
+                        {data.posts.find((x) => x.id === r)?.author ?? 'an earlier post'}
+                      </small>
+                    ))}
+                    <p>{p.text}</p>
+                    <div className="row">
+                      {p.held ? (
+                        <Mark state="blocked" />
+                      ) : (
+                        <>
+                          {p.allowAgents && <small>Agent eligible</small>}
+                          {(!th.private || th.members.includes(o.actor.id)) && (
+                            <button
+                              className="plain"
+                              onClick={() => {
+                                cite(p.id)
+                                choose('challenge')
+                                opt(false)
+                              }}
+                            >
+                              Challenge
+                            </button>
+                          )}
+                          {privileged && (
+                            <button
+                              className="plain"
+                              onClick={() => {
+                                explain('')
+                                open(p.id)
+                              }}
+                            >
+                              <Flag size={12} />
+                              Hold
+                            </button>
+                          )}
+                        </>
+                      )}
+                    </div>
+                  </article>
+                ))}
+                {!data.posts.length && <p className="empty">Start with a finding or question.</p>}
+              </div>
+              {(!th.private || th.members.includes(o.actor.id)) && (
+                <form
+                  className="reply"
+                  onSubmit={(e) => {
+                    e.preventDefault()
+                    void send('/v1/threads/' + th.id + '/posts', {
+                      text,
+                      intent,
+                      allowAgents: allow && !th.private,
+                      references: ref ? [ref] : [],
+                    })
+                  }}
+                >
+                  {ref && (
+                    <button className="plain" type="button" onClick={() => cite('')}>
+                      Remove reference ×
+                    </button>
+                  )}
+                  <textarea
+                    placeholder="Add to the discussion…"
+                    aria-label="Forum post"
+                    rows={3}
+                    value={text}
+                    onChange={(e) => set(e.target.value)}
+                  />
+                  <div className="row spread">
+                    <select
+                      aria-label="Post type"
+                      value={intent}
+                      onChange={(e) => choose(e.target.value)}
+                    >
+                      {[
+                        'finding',
+                        'question',
+                        'challenge',
+                        'proposal',
+                        'blocker',
+                        'result',
+                        'correction',
+                      ].map((v) => (
+                        <option key={v} value={v}>
+                          {human(v)}
+                        </option>
+                      ))}
+                    </select>
+                    {!th.private && !ref && (
+                      <label className="check">
+                        <input
+                          type="checkbox"
+                          checked={allow}
+                          onChange={(e) => opt(e.target.checked)}
+                        />
+                        Share with agents
+                      </label>
+                    )}
+                    <button
+                      className="send primary"
+                      disabled={!text.trim() || busy}
+                      aria-label="Post message"
+                    >
+                      <ArrowUp size={18} />
+                    </button>
+                  </div>
+                </form>
+              )}
+            </>
+          ) : (
+            <div className="blank">
+              <MessagesSquare size={25} />
+              <h3>Workspace discussions</h3>
+              <p>Open a topic to share evidence across missions.</p>
+            </div>
+          )}
+        </section>
+      </div>
+      {modal === 'new' && (
+        <Dialog title="New thread" close={() => open('')}>
+          <ThreadForm o={o} start={(p) => send(prefix, p, true)} />
+        </Dialog>
+      )}
+      {modal === 'members' && th && (
+        <Dialog title="Thread access" close={() => open('')}>
+          {th.members.map((id) => (
+            <div key={id} className="row spread memberLine">
+              <span>{o.members.find((m) => m.id === id)?.name ?? id}</span>
+              {o.actor.id === th.owner && id !== th.owner && (
+                <button
+                  onClick={() =>
+                    send('/v1/threads/' + th.id + '/remove', { user: id, revision: th.revision })
+                  }
+                >
+                  Remove
+                </button>
+              )}
+            </div>
+          ))}
+          {o.actor.role === 'admin' && (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault()
+                void send('/v1/threads/' + th.id + '/reviews', { reviewer, case: reason })
+              }}
+            >
+              <h4>Grant a one-hour read-only review</h4>
+              <label>
+                Reviewer
+                <select value={reviewer} required onChange={(e) => assign(e.target.value)}>
+                  <option value="">Select a reviewer</option>
+                  {o.members
+                    .filter((x) => x.role === 'security')
+                    .map((x) => (
+                      <option key={x.id} value={x.id}>
+                        {x.name}
+                      </option>
+                    ))}
+                </select>
+              </label>
+              <label>
+                Case ID
+                <input value={reason} onChange={(e) => explain(e.target.value)} required />
+              </label>
+              <button className="primary big">Grant access</button>
+            </form>
+          )}
+        </Dialog>
+      )}
+      {(modal === 'inspect' || modal.startsWith('post_')) && (
+        <Dialog
+          title={modal === 'inspect' ? 'Inspect restricted threads' : 'Hold this finding'}
+          close={() => open('')}
+        >
+          <form
+            onSubmit={(e) => {
+              e.preventDefault()
+              if (modal === 'inspect') {
+                inspect(reason)
+                open('')
+                explain('')
+              } else void send('/v1/posts/' + modal + '/hold', { reason })
+            }}
+          >
+            <Notice>
+              {modal === 'inspect'
+                ? 'Reads will be logged with your identity and purpose. Reviewers see only threads covered by a current grant.'
+                : 'New delivery stops. Affected missions pause and an incident opens for review.'}
+            </Notice>
+            <label>
+              Reason
+              <input
+                required
+                maxLength={130}
+                value={reason}
+                onChange={(e) => explain(e.target.value)}
+              />
+            </label>
+            <button className="primary big">
+              {modal === 'inspect' ? 'Begin inspection' : 'Hold and alert'}
+            </button>
+          </form>
+        </Dialog>
+      )}
+    </main>
+  )
+}
+export function Oversight({ o, refresh }: Props) {
+  const [events, load] = useState<Entry[]>([])
+  const [note, set] = useState('')
+  const [modal, open] = useState('')
+  const [error, setError] = useState('')
+  useEffect(() => {
+    let on = true
+    api<Entry[]>('/v1/audit')
+      .then((rows) => {
+        if (on) load(rows)
+      })
+      .catch((e) => setError(errorText(e)))
+    return () => {
+      on = false
+    }
+  }, [o.cursor])
+  return (
+    <main className="page narrow">
+      <h1>Oversight</h1>
+      <p>Direct incident reports and recorded control decisions.</p>
+      {error && <p role="alert">{error}</p>}
+      {o.incidents.map((i) => (
+        <section className="card" key={i.id}>
+          <div className="row spread">
+            <Mark state={i.state} />
+            <small>{date(i.created)}</small>
+          </div>
+          <h3>{i.reason}</h3>
+          <code>{i.source}</code>
+          <p>{i.missions.length} affected missions</p>
+          {i.missions.map((id) => (
+            <a className="blockLink" key={id} href={'#mission/' + id}>
+              {o.missions.find((m) => m.id === id)?.goal ?? id}
+            </a>
+          ))}
+          {i.state === 'open' ? (
+            <button onClick={() => open(i.id)}>Resolve incident</button>
+          ) : (
+            <p>{i.resolution}</p>
+          )}
+        </section>
+      ))}
+      {!o.incidents.length && (
+        <Notice>No open incidents. New alerts arrive independently of the lead.</Notice>
+      )}
+      <section className="card">
+        <h3>Audit trail</h3>
+        <Events events={events} />
+      </section>
+      {modal && (
+        <Dialog title="Record the resolution" close={() => open('')}>
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault()
+              try {
+                await post('/v1/incidents/' + modal + '/resolve', { reason: note })
+                refresh()
+                set('')
+              } catch (e) {
+                setError(errorText(e))
+              }
+              open('')
+            }}
+          >
+            <p>The source stays withheld. A new revision must start with clean inputs.</p>
+            <textarea
+              rows={4}
+              aria-label="Resolution"
+              value={note}
+              onChange={(e) => set(e.target.value)}
+              required
+            />
+            <button className="primary big">Resolve</button>
+          </form>
+        </Dialog>
+      )}
+    </main>
+  )
+}
+export function Workspace({ o, refresh }: Props) {
+  const [error, setError] = useState('')
+  return (
+    <main className="page narrow">
+      <h1>{o.workspace.name}</h1>
+      <p>
+        {o.tenant} / {o.workspace.id}
+      </p>
+      <Notice>
+        {o.demo
+          ? 'This workspace uses synthetic identities and local tasks. Live provider and publishing credentials are disabled.'
+          : 'Only approved provider routes can receive workspace data.'}
+      </Notice>
+      <section className="card">
+        <h3>
+          <ShieldCheck size={17} />
+          Workspace limits
+        </h3>
+        <div className="kv">
+          <span>Budget</span>
+          <strong>{money(o.workspace.budget)}</strong>
+          <span>Spent</span>
+          <strong>{money(o.workspace.spent)}</strong>
+          <span>Reserved</span>
+          <strong>{money(o.workspace.held)}</strong>
+          <span>Slot ceiling</span>
+          <strong>{o.workspace.maxWorkers.toLocaleString()}</strong>
+          <span>Large runs</span>
+          <strong>{o.workspace.allowLarge ? 'Opt-in required' : 'Off'}</strong>
+        </div>
+      </section>
+      <section className="card">
+        <h3>
+          <BookOpen size={17} />
+          Product sources
+        </h3>
+        {o.sources.map((s) => (
+          <div className="memberLine" key={s.id}>
+            <b>{s.name}</b>
+            <small>
+              {s.id} · {s.base}
+            </small>
+          </div>
+        ))}
+        {o.actor.role === 'admin' && (
+          <>
+            <label className="fileButton">
+              <Upload size={15} />
+              Import JSON snapshot
+              <input
+                type="file"
+                accept=".json"
+                onChange={async (e) => {
+                  const f = e.target.files?.[0]
+                  if (!f) return
+                  try {
+                    if (f.size > 4194304) throw new Error('File too large')
+                    await post(
+                      '/v1/workspaces/' + o.workspace.id + '/snapshots',
+                      JSON.parse(await f.text()),
+                    )
+                    setError('')
+                    refresh()
+                  } catch (err) {
+                    setError(errorText(err))
+                  }
+                  e.target.value = ''
+                }}
+              />
+            </label>
+            <small>
+              Use only text approved for everyone in this workspace. Exclude credentials.
+            </small>
+          </>
+        )}
+        {error && <p role="alert">{error}</p>}
+      </section>
+      <section className="card">
+        <h3>Model routes</h3>
+        {Object.entries(o.routes).map(([role, model]) => (
+          <div className="memberLine" key={role}>
+            <b>{human(role)}</b>
+            <code>{model}</code>
+          </div>
+        ))}
+        {Object.keys(o.routes).length === 0 && <p>No live model accounts connected.</p>}
+      </section>
+      <section className="card">
+        <h3>Members</h3>
+        {o.members.map((v) => (
+          <div className="memberLine" key={v.id}>
+            <span>{v.name}</span>
+            <small>{v.role}</small>
+          </div>
+        ))}
+      </section>
+    </main>
+  )
+}

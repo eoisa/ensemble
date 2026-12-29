@@ -23,6 +23,7 @@ CREATE TABLE IF NOT EXISTS isa.missions (
     (data->>'spent')::bigint+(data->>'held')::bigint <= (data->>'budget')::bigint)
 );
 CREATE INDEX IF NOT EXISTS runnable ON isa.missions(tenant,space,(data->>'state'),(data->>'updated'));
+ALTER TABLE isa.workspaces ADD COLUMN IF NOT EXISTS public_cursor bigint NOT NULL DEFAULT 0;
 CREATE TABLE IF NOT EXISTS isa.events (
   tenant text NOT NULL, space text NOT NULL, seq bigint NOT NULL, mission text NOT NULL,
   data jsonb NOT NULL, PRIMARY KEY (tenant,space,seq),

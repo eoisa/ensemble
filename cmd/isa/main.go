@@ -1,0 +1,140 @@
+// Command isa starts the control service or talks to it as an authenticated client.
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net"
+	"net/http"
+	"net/url"
+	"os"
+	"os/signal"
+	"strconv"
+	"syscall"
+	"time"
+
+	"github.com/eoisa/isa-harness/internal/config"
+	"github.com/eoisa/isa-harness/internal/core"
+	"github.com/eoisa/isa-harness/internal/execution"
+	"github.com/eoisa/isa-harness/internal/httpapi"
+	"github.com/eoisa/isa-harness/internal/ui"
+)
+
+func env(key, defaultValue string) string {
+	if v := os.Getenv(key); v != "" {
+		return v
+	}
+	return defaultValue
+}
+func main() {
+	ctx, done := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer done()
+	if err := run(ctx, os.Args[1:]); err != nil && !errors.Is(err, context.Canceled) {
+		fmt.Fprintln(os.Stderr, "isa:", err)
+		os.Exit(1)
+	}
+}
+func run(ctx context.Context, args []string) error {
+	path := env("ISA_CONFIG", ".local/config.json")
+	if len(args) == 0 || args[0] == "--help" || args[0] == "help" {
+		fmt.Print(help)
+		return nil
+	}
+	if args[0] != "serve" && args[0] != "init" && args[0] != "migrate" {
+		return client(ctx, path, args)
+	}
+	if args[0] == "init" || args[0] == "migrate" {
+		admin := os.Getenv("ISA_ADMIN_URL")
+		if admin == "" {
+			return errors.New("set ISA_ADMIN_URL for migration")
+		}
+		if err := core.Migrate(ctx, admin); err != nil {
+			return err
+		}
+		if args[0] == "migrate" {
+			return nil
+		}
+		if err := config.InitDemo(path, env("ISA_ORIGIN", "http://127.0.0.1:7310")); err != nil {
+			return err
+		}
+	}
+	cfg, err := config.Read(path)
+	if err != nil {
+		return err
+	}
+	conn := os.Getenv("ISA_DATABASE_URL")
+	if conn == "" {
+		return errors.New("ISA_DATABASE_URL is required")
+	}
+	store, err := core.Open(ctx, conn)
+	if err != nil {
+		return err
+	}
+	defer store.Pool.Close()
+	if args[0] == "init" {
+		for _, w := range cfg.Workspaces {
+			members := []core.Member{}
+			for _, a := range w.Accounts {
+				members = append(members, a.Member)
+			}
+			if err = store.Provision(ctx, w.Scope, w.Policy, members); err != nil {
+				return err
+			}
+		}
+		fmt.Printf("Provisioned %d workspaces.\n", len(cfg.Workspaces))
+		return nil
+	}
+	return serve(ctx, cfg, store)
+}
+func serve(ctx context.Context, cfg *config.Config, store *core.Store) error {
+	appCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	slots, err := strconv.Atoi(env("ISA_WORKERS", "8"))
+	if err != nil || slots < 1 || slots > 512 {
+		return errors.New("choose 1 to 512 worker slots per process")
+	}
+	engine := &execution.Engine{Store: store, Scopes: cfg.Scopes(), Slots: slots, Signal: make(chan struct{}, 1)}
+	if cfg.Demo {
+		engine.Delay, err = time.ParseDuration(env("ISA_DEMO_DELAY", "1050ms"))
+		if err != nil || engine.Delay < 0 || engine.Delay > 5*time.Second {
+			return errors.New("invalid demo delay")
+		}
+	}
+	store.Wake = func(core.Scope) { engine.Wake() }
+	api := &httpapi.Server{Store: store, Config: cfg, Console: ui.Console()}
+	handler, err := api.Handler(appCtx)
+	if err != nil {
+		return err
+	}
+	u, _ := url.Parse(cfg.Origin)
+	addr := env("ISA_LISTEN", "127.0.0.1:7310")
+	if cfg.Demo {
+		addr = u.Host
+	}
+	listener, err := net.Listen("tcp", addr)
+	if err != nil {
+		return err
+	}
+	srv := http.Server{Handler: handler, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, IdleTimeout: 45 * time.Second, WriteTimeout: 130 * time.Second, MaxHeaderBytes: 32768, BaseContext: func(net.Listener) context.Context { return appCtx }}
+	finished := make(chan struct{})
+	go func() { defer close(finished); engine.Run(appCtx) }()
+	failed := make(chan error, 1)
+	go func() { failed <- srv.Serve(listener) }()
+	slog.Info("isa-harness ready", "url", cfg.Origin, "demo", cfg.Demo, "workers", slots)
+	select {
+	case <-ctx.Done():
+	case err = <-failed:
+		cancel()
+	}
+	cancel()
+	stop, done := context.WithTimeout(context.Background(), 10*time.Second)
+	defer done()
+	if e := srv.Shutdown(stop); e != nil {
+		_ = srv.Close()
+		err = e
+	}
+	<-finished
+	return err
+}

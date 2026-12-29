@@ -13,3 +13,8 @@ playwright-report/
 *.prof
 *.pem
 *.key
+
+!internal/ui/dist/
+internal/ui/dist/*
+!internal/ui/dist/.keep
+*.tsbuildinfo

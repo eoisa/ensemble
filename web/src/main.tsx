@@ -1,0 +1,601 @@
+import { createRoot } from 'react-dom/client'
+import { useEffect, useCallback, useState, useRef } from 'react'
+import {
+  Activity,
+  ArrowRight,
+  ArrowUp,
+  ChevronDown,
+  ChevronRight,
+  CircleDot,
+  FolderKanban,
+  GitBranch,
+  Layers,
+  ListFilter,
+  LogOut,
+  Menu,
+  MessageSquareText,
+  Plus,
+  Search,
+  Settings2,
+  ShieldCheck,
+  X,
+  Zap,
+} from 'lucide-react'
+import '@fontsource-variable/inter'
+import '@fontsource-variable/jetbrains-mono'
+import './styles.css'
+import './panels.css'
+import { api, ApiError, date, errorText, money, post, running } from './api'
+import type { Overview, Options, Mission } from './api'
+import { Dialog, Logo, Mark, Notice } from './shared'
+import { Forum, Oversight, Workspace } from './workspace'
+import { MissionPage } from './mission'
+import { Dictation } from './voice'
+
+function SignIn({ reload }: { reload: () => void }) {
+  const [opts, setOpts] = useState<Options>()
+  const [error, setError] = useState('')
+  const [choice, choose] = useState(0)
+  const [tenant, setTenant] = useState('')
+  const [space, setSpace] = useState('')
+  const [busy, setBusy] = useState(false)
+  useEffect(() => {
+    api<Options>('/auth/options')
+      .then(setOpts)
+      .catch((e) => setError(errorText(e)))
+  }, [])
+  async function login() {
+    setBusy(true)
+    setError('')
+    const who = opts?.accounts?.[choice]
+    try {
+      const r = await post<{ location?: string }>(
+        '/auth/login',
+        who ? { tenant: who.tenant, space: who.space, user: who.user } : { tenant, space },
+      )
+      if (r.location) location.assign(r.location)
+      else {
+        location.hash = ''
+        reload()
+      }
+    } catch (e) {
+      setError(errorText(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <div className="signin">
+      <header>
+        <Logo />
+      </header>
+      <main>
+        <div className="signinCard">
+          <div className="loginGlyph">
+            <GitBranch size={25} />
+          </div>
+          <h1>Open your workspace</h1>
+          <p>
+            {opts?.demo
+              ? 'Explore a local mission as a team member, administrator or security reviewer.'
+              : 'Use your organization’s identity to continue.'}
+          </p>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault()
+              void login()
+            }}
+          >
+            {opts?.demo ? (
+              <label>
+                Demo identity
+                <select value={choice} onChange={(e) => choose(Number(e.target.value))}>
+                  {opts.accounts?.map((a, i) => (
+                    <option key={i} value={i}>
+                      {a.workspace} · {a.name} · {a.role}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ) : opts?.oidc ? (
+              <>
+                <label>
+                  Organization
+                  <input value={tenant} required onChange={(e) => setTenant(e.target.value)} />
+                </label>
+                <label>
+                  Workspace
+                  <input value={space} required onChange={(e) => setSpace(e.target.value)} />
+                </label>
+              </>
+            ) : null}
+            <button className="primary big" disabled={busy || !opts || (!opts.demo && !opts.oidc)}>
+              Continue <ArrowRight size={17} />
+            </button>
+            {error && <p role="alert">{error}</p>}
+          </form>
+          {opts?.demo && (
+            <Notice>Local demo. No provider keys, paid calls or external writes.</Notice>
+          )}
+        </div>
+      </main>
+      <footer>
+        Isa Harness &nbsp; / &nbsp; {opts?.demo ? 'Local environment' : 'Workspace sign-in'}
+      </footer>
+    </div>
+  )
+}
+function Composer({ o, refresh, close }: { o: Overview; refresh: () => void; close?: () => void }) {
+  const [text, set] = useState('')
+  const [opts, toggle] = useState(false)
+  const [mode, select] = useState('local')
+  const [source, pick] = useState(o.sources[0].id)
+  const [budget, amount] = useState(Math.min(5, o.workspace.budget / 1e6))
+  const [forum, opt] = useState(false)
+  const [publish, releases] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const field = useRef<HTMLTextAreaElement>(null)
+  const request = useRef(crypto.randomUUID())
+  const update = (s: string) => {
+    request.current = crypto.randomUUID()
+    set(s)
+  }
+  const suggest = (s: string) => {
+    update(s)
+    field.current?.focus()
+  }
+  async function start() {
+    if (!text.trim() || busy) return
+    setBusy(true)
+    setError('')
+    try {
+      const result = await post(
+        '/v1/workspaces/' + o.workspace.id + '/missions',
+        {
+          goal: text.trim(),
+          budget: Math.round(budget * 1e6),
+          snapshot: source,
+          mode,
+          forum,
+          publish: mode === 'connected' && publish,
+        },
+        request.current,
+      )
+      update('')
+      location.hash = 'mission/' + result.id
+      refresh()
+      close?.()
+    } catch (e) {
+      setError(errorText(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <>
+      <div className="composer">
+        <textarea
+          ref={field}
+          rows={3}
+          value={text}
+          placeholder="What should the team accomplish?"
+          aria-label="Mission goal"
+          maxLength={4000}
+          onChange={(e) => update(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+              e.preventDefault()
+              void start()
+            }
+          }}
+        />
+        <div className="row spread tools">
+          <button className="plain" aria-expanded={opts} onClick={() => toggle(!opts)}>
+            <Settings2 size={16} />
+            {mode === 'local' ? 'Local run' : 'Connected run'}
+            <ChevronDown size={13} />
+          </button>
+          <div className="row">
+            <Dictation enabled={!!o.voice} accept={(s) => update([text, s].join(' ').trim())} />
+            <button
+              className="primary send"
+              disabled={!text.trim() || busy}
+              onClick={start}
+              aria-label="Start mission"
+            >
+              <ArrowUp size={19} />
+            </button>
+          </div>
+        </div>
+        {opts && (
+          <div
+            className="opts"
+            onChange={() => {
+              request.current = crypto.randomUUID()
+            }}
+          >
+            <label>
+              Product source
+              <select value={source} onChange={(e) => pick(e.target.value)}>
+                {o.sources.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <div className="cols">
+              <label>
+                Execution
+                <select value={mode} onChange={(e) => select(e.target.value)}>
+                  <option value="local">Local</option>
+                  {o.actor.role === 'admin' && Object.keys(o.routes).length > 0 && (
+                    <option value="connected">Connected</option>
+                  )}
+                </select>
+              </label>
+              <label>
+                Limit in USD
+                <input
+                  type="number"
+                  step=".01"
+                  min=".01"
+                  max={o.workspace.budget / 1e6}
+                  value={budget}
+                  onChange={(e) => amount(Number(e.target.value))}
+                />
+              </label>
+            </div>
+            <label className="check">
+              <input type="checkbox" checked={forum} onChange={(e) => opt(e.target.checked)} />
+              Include recent forum posts cleared for agents
+            </label>
+            {mode === 'connected' && o.publishing && (
+              <label className="check">
+                <input
+                  type="checkbox"
+                  checked={publish}
+                  onChange={(e) => releases(e.target.checked)}
+                />
+                Open a GitHub pull request and update the approved issue
+              </label>
+            )}
+            {mode === 'connected' && (
+              <Notice>
+                This sends the selected source to configured providers and may incur costs.
+              </Notice>
+            )}
+          </div>
+        )}
+      </div>
+      {error && <p role="alert">{error}</p>}
+      <div className="row examples">
+        <button onClick={() => suggest('Make onboarding better.')}>
+          <Zap size={14} />
+          Make onboarding better
+        </button>
+        <button onClick={() => suggest('Inventory the source files.')}>
+          <Layers size={14} />
+          Inventory files
+        </button>
+      </div>
+    </>
+  )
+}
+function ProjectList({ o }: { o: Overview }) {
+  const [query, setQuery] = useState('')
+  const [active, filter] = useState(false)
+  const visible = o.missions.filter(
+    (m) => m.goal.toLowerCase().includes(query.toLowerCase()) && (!active || running(m)),
+  )
+  return (
+    <section className="recents">
+      <div className="row spread">
+        <h3>Recent missions</h3>
+        <div className="row">
+          <label className="search">
+            <Search size={15} />
+            <input
+              aria-label="Search missions"
+              placeholder="Search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+            />
+          </label>
+          <button
+            className={'icon ' + (active ? 'active' : '')}
+            aria-label="Only running missions"
+            aria-pressed={active}
+            onClick={() => filter(!active)}
+          >
+            <ListFilter size={17} />
+          </button>
+        </div>
+      </div>
+      {visible.map((m) => (
+        <a className="missionRow" key={m.id} href={'#mission/' + m.id}>
+          <div className={'missionGlyph ' + (running(m) ? 'on' : '')}>
+            <GitBranch size={17} />
+          </div>
+          <div>
+            <b>{m.goal}</b>
+            <small>
+              {o.members.find((a) => a.id === m.owner)?.name ?? m.owner} · {date(m.updated)}
+            </small>
+          </div>
+          <Mark state={m.state} />
+          <span className="tabular">{money(m.spent)}</span>
+          <ChevronRight size={16} />
+        </a>
+      ))}
+      {!visible.length && (
+        <p className="empty">
+          {o.missions.length
+            ? 'No matching missions.'
+            : 'Start a mission above. Your work will appear here.'}
+        </p>
+      )}
+    </section>
+  )
+}
+function Home({ o, refresh }: { o: Overview; refresh: () => void }) {
+  return (
+    <main className="home">
+      <div className="start">
+        <div className="eyebrow">
+          <span className="dot" /> Mission lead
+        </div>
+        <h1>What should we take on?</h1>
+        <Composer o={o} refresh={refresh} />
+      </div>
+      <ProjectList o={o} />
+    </main>
+  )
+}
+const destinations = [
+  { id: 'home', name: 'Missions', Icon: FolderKanban },
+  { id: 'forum', name: 'Forum', Icon: MessageSquareText },
+  { id: 'oversight', name: 'Oversight', Icon: ShieldCheck },
+  { id: 'workspace', name: 'Workspace', Icon: Settings2 },
+]
+function Side({
+  o,
+  page,
+  selected,
+  start,
+  logout,
+  close,
+}: {
+  o: Overview
+  page: string
+  selected?: string
+  start: () => void
+  logout: () => void
+  close: () => void
+}) {
+  const alerts = o.incidents.filter((x) => x.state === 'open').length
+  return (
+    <aside className="side">
+      <div className="row spread sideTitle">
+        <a href="#home" onClick={close}>
+          <Logo />
+        </a>
+        <button onClick={close} className="icon mobile" aria-label="Close menu">
+          <X size={18} />
+        </button>
+      </div>
+      <button
+        className="newMission"
+        onClick={() => {
+          close()
+          start()
+        }}
+      >
+        <Plus size={16} />
+        New mission<kbd>⌘ K</kbd>
+      </button>
+      <nav>
+        {destinations
+          .filter((d) => d.id !== 'oversight' || ['admin', 'security'].includes(o.actor.role))
+          .map(({ id, name, Icon }) => (
+            <a
+              href={'#' + id}
+              key={id}
+              onClick={close}
+              className={page === id || (page === 'mission' && id === 'home') ? 'selected' : ''}
+            >
+              <Icon size={17} />
+              {name}
+              {id === 'oversight' && alerts > 0 && <span className="alertCount">{alerts}</span>}
+            </a>
+          ))}
+      </nav>
+      <div className="recentLinks">
+        <div className="label">Recent</div>
+        {o.missions.slice(0, 12).map((m) => (
+          <a
+            key={m.id}
+            href={'#mission/' + m.id}
+            onClick={close}
+            className={selected === m.id ? 'selected' : ''}
+          >
+            <CircleDot size={13} className={running(m) ? 'purple' : ''} />
+            <span>{m.goal}</span>
+          </a>
+        ))}
+      </div>
+      <div className="userBlock">
+        <a href="#workspace" className="workspaceMini" onClick={close}>
+          <div className="row spread">
+            <span className="row">
+              <Activity size={14} />
+              Workspace use
+            </span>
+            <strong>{money(o.workspace.spent + o.workspace.held)}</strong>
+          </div>
+          <progress max={o.workspace.budget} value={o.workspace.spent + o.workspace.held} />
+          <small>
+            {o.demo ? 'Local demo' : 'Account limits'} · {money(o.workspace.budget)} limit
+          </small>
+        </a>
+        <div className="row">
+          <span className="avatar">
+            {o.actor.name
+              .split(' ')
+              .map((w) => w[0])
+              .join('')
+              .slice(0, 2)}
+          </span>
+          <div className="accountName">
+            <b>{o.actor.name}</b>
+            <small>{o.actor.role}</small>
+          </div>
+          <button className="icon" title="Sign out" aria-label="Sign out" onClick={logout}>
+            <LogOut size={16} />
+          </button>
+        </div>
+      </div>
+    </aside>
+  )
+}
+function App() {
+  const [o, set] = useState<Overview | null>()
+  const [error, setError] = useState('')
+  const [route, go] = useState(location.hash.slice(1) || 'home')
+  const [modal, open] = useState(false)
+  const [mobile, slide] = useState(false)
+  const [online, connect] = useState(false)
+  const serial = useRef(0)
+  const refresh = useCallback(async () => {
+    const n = ++serial.current
+    try {
+      const data = await api<Overview>('/v1/overview')
+      if (n === serial.current) {
+        set(data)
+        setError('')
+      }
+    } catch (e) {
+      if (n !== serial.current) return
+      if (e instanceof ApiError && e.status === 401) set(null)
+      else setError(errorText(e))
+    }
+  }, [])
+  useEffect(() => {
+    const hash = () => {
+      go(location.hash.slice(1) || 'home')
+      open(false)
+      slide(false)
+    }
+    window.addEventListener('hashchange', hash)
+    void refresh()
+    return () => window.removeEventListener('hashchange', hash)
+  }, [refresh])
+  const scope = o ? o.tenant + o.workspace.id + o.actor.id : ''
+  useEffect(() => {
+    if (!o) return
+    const stream = new EventSource('/v1/events?after=' + o.cursor)
+    stream.onopen = () => connect(true)
+    stream.onerror = () => {
+      connect(false)
+      void refresh()
+    }
+    stream.addEventListener('change', refresh)
+    const keys = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key === 'k') {
+        e.preventDefault()
+        open(true)
+      }
+      if (e.key === 'Escape') slide(false)
+    }
+    window.addEventListener('keydown', keys)
+    const focus = () => {
+      void refresh()
+    }
+    window.addEventListener('focus', focus)
+    return () => {
+      stream.close()
+      window.removeEventListener('keydown', keys)
+      window.removeEventListener('focus', focus)
+    }
+  }, [scope, refresh])
+  async function logout() {
+    await post('/auth/logout')
+    serial.current++
+    set(null)
+    location.hash = ''
+    slide(false)
+    open(false)
+  }
+  if (o === null) return <SignIn reload={refresh} />
+  if (!o)
+    return (
+      <div className="loading">
+        <Logo />
+        {error ? (
+          <>
+            <p role="alert">{error}</p>
+            <button onClick={refresh}>Retry</button>
+          </>
+        ) : (
+          <span>Opening workspace…</span>
+        )}
+      </div>
+    )
+  const [page, id] = route.split('/')
+  const m: Mission | undefined = o.missions.find((v) => v.id === id)
+  return (
+    <div key={scope} className={'shell ' + (mobile ? 'drawer' : '')}>
+      {mobile && (
+        <button className="scrim" aria-label="Dismiss menu" onClick={() => slide(false)} />
+      )}
+      <Side
+        o={o}
+        page={page}
+        selected={id}
+        close={() => slide(false)}
+        start={() => open(true)}
+        logout={logout}
+      />
+      <div className="content">
+        <header className="top">
+          <div className="row">
+            <button className="icon mobile" aria-label="Menu" onClick={() => slide(true)}>
+              <Menu size={19} />
+            </button>
+            <a href="#home" className="row">
+              <span className="workspaceSymbol">{o.workspace.name[0]}</span>
+              {o.workspace.name}
+            </a>
+            <ChevronRight size={14} />
+            <span className="crumb">
+              {m?.goal ?? destinations.find((d) => d.id === page)?.name ?? 'Missions'}
+            </span>
+          </div>
+          <span className="live">
+            <i className={'dot ' + (online ? '' : 'offline')} />
+            {online ? 'Live' : 'Connecting'}
+          </span>
+        </header>
+        {error && <p role="alert">{error}</p>}
+        {page === 'mission' && id ? (
+          <MissionPage key={id} id={id} o={o} refresh={refresh} />
+        ) : page === 'forum' ? (
+          <Forum o={o} refresh={refresh} />
+        ) : page === 'workspace' ? (
+          <Workspace o={o} refresh={refresh} />
+        ) : page === 'oversight' ? (
+          <Oversight o={o} refresh={refresh} />
+        ) : (
+          <Home o={o} refresh={refresh} />
+        )}
+      </div>
+      {modal && (
+        <Dialog close={() => open(false)} title="New mission">
+          <Composer o={o} refresh={refresh} close={() => open(false)} />
+        </Dialog>
+      )}
+    </div>
+  )
+}
+createRoot(document.getElementById('root')!).render(<App />)

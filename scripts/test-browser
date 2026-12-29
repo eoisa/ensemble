@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+run="$(mktemp -d "$PWD/.local/browser-XXXXXX")"
+export ISA_CONFIG="$run/config.json" ISA_ORIGIN=http://127.0.0.1:7312 ISA_DEMO_DELAY=330ms
+export ISA_TEST_NAMESPACE="ui-$(basename "$run")-"
+export PATH="$PWD/.local/bin:$PATH"
+isa init
+unset ISA_ADMIN_URL
+exec isa serve

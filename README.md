@@ -1,0 +1,57 @@
+# Isa Harness
+
+One person gives a lead agent a goal. The lead can form teams, give a sublead its own workers and return a verified result. A separate service owns identity, budgets, pause, publication and review. A forum lets teams share findings without turning a message into an authorization.
+
+**Development build.** The default configuration works offline after setup. It uses synthetic workspaces, deterministic agent policies, real PostgreSQL transactions, a small JavaScript application and simulated publication. The 25,000-worker objective is a capacity target. No production capacity claim is made.
+
+## Run locally
+
+Use macOS or Linux, PostgreSQL 17 or newer with its server binaries on PATH, Node 22.12 or newer, npm, make and Python 3.12 or newer. The bootstrap script uses Go 1.26+ if available or fetches a verified SDK into the checkout. Run under a regular user account.
+
+```sh
+git clone https://github.com/eoisa/isa-harness.git
+cd isa-harness
+make dev
+```
+
+Open [127.0.0.1:7310](http://127.0.0.1:7310), choose **Continue**, then **Make onboarding better** and the send button. Watch the team, inspect the patch under **Evidence**, and compare its protected checks with the original behavior. A second example, **Inventory files**, works with imported source snapshots.
+
+The launcher creates an isolated socket-only database cluster and credentials under `.local/`. It never uses the default database. To restart after setup use `make start`. Stop the foreground server with Ctrl+C, then `make stop` to stop the private database. The default login switcher is for synthetic data on this computer only. Never expose the demo server to a network, proxy or tunnel. Never import sensitive material into it.
+
+## Try the CLI
+
+In a second terminal at the project root, run the following commands.
+
+```sh
+export PATH="$PWD/.local/bin:$PATH"
+isa run "Make onboarding better."
+isa status
+isa help
+```
+
+Use `isa watch MISSION_ID` for progress, `isa pause MISSION_ID` to halt admission, and `isa resume MISSION_ID` to continue. Try `ISA_PROFILE=juniper/alex isa status` to see a separate customer. CLI credentials stay outside Git.
+
+## How it works
+
+* The Go service authenticates a principal and opens a transaction scoped to one customer and workspace. PostgreSQL enforces row security with a restricted runtime role.
+* The scheduler claims a fresh attempt, checks its delegation chain and reserves the maximum charge before dispatch. Completion requires the current lease and revision. Unknown charges remain held.
+* Workers submit findings and exact file edits. A separate verifier evaluates a pinned candidate. The embedded JavaScript runner accepts only the two sealed fixture versions.
+* Workspace posts can be shared with new missions by explicit opt-in. Restricted threads, reviewer grants, admin inspections and incident holds have their own rules. A post cannot approve an action.
+* The web console and CLI use the same commands. Every mutation has a scoped retry key. Repeated external writes are fenced by a second, logical target.
+
+## Verify
+
+```sh
+make check
+make test
+cd web && npx playwright install chromium && cd ..
+make e2e
+```
+
+`make test` uses the Go race detector and the isolated PostgreSQL instance. `make e2e` starts a separate browser test service on loopback port 7312 with synthetic tenants. `make unit` runs tests without PostgreSQL.
+
+## Design and scope
+
+Read the [original design brief](docs/design/output/pdf/isa-harness-brief.pdf), [runtime contracts](docs/design/architecture.md), [governance model](docs/design/governance.md), [capacity requirements](docs/design/capacity.md) and [validation plan](docs/design/validation.md). They describe the target system, including features that still require implementation and operational validation.
+
+This is an experimental control service. Keep it out of production until its deployment boundaries, cost limits, provider policies, repository permissions and incident response have been independently reviewed. A passing fixture demonstrates a corrected journey in the example product. It cannot establish a change in real activation.

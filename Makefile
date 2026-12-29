@@ -1,0 +1,31 @@
+SHELL := /bin/bash
+export PATH := $(CURDIR)/.local/tools/go/bin:$(CURDIR)/.local/bin:$(PATH)
+export GOBIN := $(CURDIR)/.local/bin
+.PHONY: dev start setup bootstrap build db stop test unit check web e2e clean-ui
+bootstrap:
+	scripts/toolchain
+	go mod download
+	npm --prefix web ci --ignore-scripts --no-fund --no-audit
+db:
+	scripts/db start
+web:
+	npm --prefix web run build
+build: web
+	go build -trimpath -o .local/bin/isa ./cmd/isa
+setup: db build
+	eval "$$(scripts/db env)" && isa init
+start: setup
+	eval "$$(scripts/db env)" && unset ISA_ADMIN_URL && isa serve
+dev: bootstrap start
+stop:
+	scripts/db stop
+unit:
+	go test -short ./...
+test: db
+	eval "$$(scripts/db env)" && go run ./cmd/isa migrate && go test -count=1 -race ./...
+check:
+	go vet ./...
+	test -z "$$(gofmt -l cmd internal)"
+	npm --prefix web run check
+e2e: setup
+	eval "$$(scripts/db env)" && cd web && npm test

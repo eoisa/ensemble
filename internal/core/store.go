@@ -6,7 +6,7 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
-	_ "embed"
+	"embed"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -19,8 +19,8 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-//go:embed schema.sql
-var schema string
+//go:embed migrations/*.sql
+var migrations embed.FS
 
 var (
 	ErrDenied   = errors.New("operation outside current grant")
@@ -102,8 +102,39 @@ func Migrate(ctx context.Context, url string) error {
 		if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(5830101)"); err != nil {
 			return err
 		}
-		_, err := tx.Exec(ctx, schema)
-		return err
+		if _, err := tx.Exec(ctx, `CREATE SCHEMA IF NOT EXISTS isa;
+    CREATE TABLE IF NOT EXISTS isa.migrations (name text PRIMARY KEY, digest text NOT NULL, applied timestamptz NOT NULL DEFAULT now())`); err != nil {
+			return err
+		}
+		files, err := migrations.ReadDir("migrations")
+		if err != nil {
+			return err
+		}
+		for _, file := range files {
+			contents, err := migrations.ReadFile("migrations/" + file.Name())
+			if err != nil {
+				return err
+			}
+			digest := Digest(contents)
+			var applied string
+			err = tx.QueryRow(ctx, "SELECT digest FROM isa.migrations WHERE name=$1", file.Name()).Scan(&applied)
+			if err == nil {
+				if applied != digest {
+					return fmt.Errorf("applied migration %s changed", file.Name())
+				}
+				continue
+			}
+			if !errors.Is(err, pgx.ErrNoRows) {
+				return err
+			}
+			if _, err = tx.Exec(ctx, string(contents)); err != nil {
+				return fmt.Errorf("applying %s: %w", file.Name(), err)
+			}
+			if _, err = tx.Exec(ctx, "INSERT INTO isa.migrations(name,digest) VALUES ($1,$2)", file.Name(), digest); err != nil {
+				return err
+			}
+		}
+		return nil
 	})
 }
 func Open(ctx context.Context, url string) (*Store, error) {
@@ -216,16 +247,27 @@ func (t *Tx) record(e Event) {
 		e.Actor = t.Actor.ID
 	}
 	e.At = t.Now
-	t.read("UPDATE isa.workspaces SET cursor=cursor+1 RETURNING cursor", &e.Seq)
+	t.read("UPDATE isa.workspaces SET cursor=cursor+1,public_cursor=public_cursor+($1::boolean::int) RETURNING cursor", &e.Seq, !e.Private)
 	t.exec("INSERT INTO isa.events(tenant,space,seq,mission,data) VALUES ($1,$2,$3,$4,$5)", t.Tenant, t.Space, e.Seq, e.Mission, e)
 	t.exec("INSERT INTO isa.outbox(tenant,space,seq) VALUES ($1,$2,$3)", t.Tenant, t.Space, e.Seq)
 	t.dirty = true
 }
 func (t *Tx) Events(mission string, after int64, limit int) []Event {
-	return list[Event](t, `SELECT data FROM isa.events WHERE seq>$1 AND ($2='' OR mission=$2)
- AND (NOT (data ? 'private') OR $3) ORDER BY seq LIMIT $4`, after, mission, t.Actor.Security(), limit)
+	if t.Actor.Admin() {
+		return list[Event](t, `SELECT data FROM isa.events WHERE seq>$1 AND ($2='' OR mission=$2) ORDER BY seq LIMIT $3`, after, mission, limit)
+	}
+	// Renumber the projection so even a sequence gap cannot reveal a hidden discussion.
+	return list[Event](t, `WITH visible AS (
+    SELECT data,row_number() OVER (ORDER BY seq) AS ordinal FROM isa.events
+    WHERE ($2='' OR mission=$2) AND (NOT (data ? 'private') OR ($3 AND data->>'actor'=$4))
+   ) SELECT jsonb_set(data,'{seq}',to_jsonb(ordinal)) FROM visible WHERE ordinal>$1 ORDER BY ordinal LIMIT $5`,
+		after, mission, t.Actor.Security(), t.Actor.ID, limit)
 }
-func (t *Tx) Head() int64 { var n int64; t.read("SELECT cursor FROM isa.workspaces", &n); return n }
+func (t *Tx) Head() int64 {
+	var n int64
+	t.read("SELECT CASE WHEN $1 THEN cursor ELSE public_cursor END FROM isa.workspaces", &n, t.Actor.Admin())
+	return n
+}
 func (t *Tx) Members() []Member {
 	return list[Member](t, "SELECT data FROM isa.members WHERE (data->>'disabled')='false' ORDER BY id")
 }
@@ -247,6 +289,7 @@ func (s *Store) run(ctx context.Context, p Principal, write, setup bool, fn func
 	t := &Tx{ctx: ctx, Scope: p.Scope}
 	err := pgx.BeginTxFunc(ctx, s.Pool, opts, func(db pgx.Tx) error {
 		t.db = db
+		t.exec("SELECT pg_advisory_xact_lock_shared(5830101)")
 		t.exec("SELECT set_config('isa.tenant',$1,true),set_config('isa.space',$2,true)", p.Tenant, p.Space)
 		q := "SELECT data FROM isa.workspaces"
 		if write {
@@ -351,4 +394,8 @@ func (t *Tx) Command(key, operation string, payload any, fn func() (Receipt, err
 	}
 	t.exec("INSERT INTO isa.receipts(tenant,space,actor,key,digest,result) VALUES($1,$2,$3,$4,$5,$6)", t.Tenant, t.Space, t.Actor.ID, key, digest, r)
 	return r, t.failure
+}
+
+func (t *Tx) Denial(operation string) {
+	t.record(Event{Kind: "access.denied", Detail: operation, Private: true})
 }

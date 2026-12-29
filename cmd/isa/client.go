@@ -1,0 +1,213 @@
+package main
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"os"
+	"strings"
+	"time"
+
+	"github.com/eoisa/isa-harness/internal/config"
+	"github.com/eoisa/isa-harness/internal/core"
+	"github.com/eoisa/isa-harness/internal/project"
+)
+
+const help = `isa · mission control
+
+  isa init | migrate | serve               Set up or start the control service
+  isa run "Make onboarding better."         Start a local mission
+  isa status [MISSION]                      Inspect workspace or a single mission
+  isa watch MISSION                         Follow status through delivery
+  isa events                                Stream change cursors
+  isa pause|resume|stop MISSION             Control work
+  isa steer MISSION "Updated goal"          Start a fresh revision
+  isa forum [SEARCH]                        Search accessible threads
+  isa thread "Subject"                      Open a workspace discussion
+  isa reply THREAD "Finding"                Reply to a thread
+  isa import SNAPSHOT.json                  Import a bounded source snapshot
+  isa audit                                 Show recent authorized audit records
+
+Use ISA_PROFILE=northstar/alex for demo identities. A remote API client
+requires ISA_ORIGIN, ISA_SPACE and ISA_TOKEN. No tokens on the command line.
+`
+
+type apiClient struct {
+	origin, space, token string
+}
+
+func (c apiClient) request(ctx context.Context, method, path string, payload any) (*http.Response, error) {
+	b, err := json.Marshal(payload)
+	if err != nil {
+		return nil, err
+	}
+	req, err := http.NewRequestWithContext(ctx, method, c.origin+path, bytes.NewReader(b))
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Authorization", "Bearer "+c.token)
+	if method == "POST" {
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Idempotency-Key", env("ISA_REQUEST_ID", core.ID("cli")))
+	}
+	cl := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	res, err := cl.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	if res.StatusCode >= 300 {
+		defer res.Body.Close()
+		message, _ := io.ReadAll(io.LimitReader(res.Body, 800))
+		return nil, fmt.Errorf("%s %s", res.Status, strings.TrimSpace(string(message)))
+	}
+	return res, nil
+}
+func (c apiClient) call(ctx context.Context, path string, payload, dst any) error {
+	ctx, cancel := context.WithTimeout(ctx, 25*time.Second)
+	defer cancel()
+	method := "GET"
+	if payload != nil {
+		method = "POST"
+	}
+	res, err := c.request(ctx, method, path, payload)
+	if err != nil {
+		return err
+	}
+	defer res.Body.Close()
+	return json.NewDecoder(res.Body).Decode(dst)
+}
+func client(ctx context.Context, file string, args []string) error {
+	c := apiClient{os.Getenv("ISA_ORIGIN"), os.Getenv("ISA_SPACE"), os.Getenv("ISA_TOKEN")}
+	if c.token == "" {
+		cfg, err := config.Read(file)
+		if err != nil {
+			return err
+		}
+		if !cfg.Demo {
+			return errors.New("use a service account token")
+		}
+		content, err := os.ReadFile(config.TokenPath(file))
+		if err != nil {
+			return err
+		}
+		keys := map[string]string{}
+		if err = json.Unmarshal(content, &keys); err != nil {
+			return err
+		}
+		c.token = keys[env("ISA_PROFILE", "northstar/alex")]
+		c.origin = cfg.Origin
+		c.space = "product"
+	}
+	u, err := url.Parse(c.origin)
+	if err != nil || u.Host == "" || u.Path != "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || (u.Scheme != "https" && !(u.Scheme == "http" && u.Hostname() == "127.0.0.1")) || !core.ValidID(c.space) || c.token == "" {
+		return errors.New("invalid API configuration or profile")
+	}
+	path := "/v1/overview"
+	var payload any
+	ws := "/v1/workspaces/" + c.space
+	var id string
+	if len(args) > 1 {
+		id = args[1]
+	}
+	goal := strings.Join(args[1:], " ")
+	switch args[0] {
+	case "status", "watch", "pause", "resume", "stop", "steer":
+		if args[0] == "status" && id == "" {
+			break
+		}
+		if !core.ValidID(id) {
+			return errors.New("provide a mission ID")
+		}
+		path = "/v1/missions/" + id
+		switch args[0] {
+		case "watch":
+			for {
+				var d core.Detail
+				if err := c.call(ctx, path, nil, &d); err != nil {
+					return err
+				}
+				fmt.Printf("%s · %d tasks · %d events\n", d.Mission.State, len(d.Tasks), len(d.Events))
+				if d.Mission.State != "running" && d.Mission.State != "publishing" {
+					fmt.Println(d.Mission.Result)
+					if d.Mission.State != "delivered" {
+						return errors.New("mission did not reach delivery")
+					}
+					return nil
+				}
+				select {
+				case <-ctx.Done():
+					return ctx.Err()
+				case <-time.After(750 * time.Millisecond):
+				}
+			}
+		case "pause", "resume", "stop", "steer":
+			var d core.Detail
+			if args[0] == "resume" || args[0] == "steer" {
+				if err := c.call(ctx, path, nil, &d); err != nil {
+					return err
+				}
+			}
+			path += "/commands"
+			payload = core.Control{Action: args[0], Revision: d.Mission.Revision, Generation: d.Mission.Generation, Text: strings.Join(args[2:], " ")}
+		}
+	case "events":
+		r, err := c.request(ctx, "GET", "/v1/events", nil)
+		if err != nil {
+			return err
+		}
+		defer r.Body.Close()
+		scan := bufio.NewScanner(r.Body)
+		for scan.Scan() {
+			if strings.HasPrefix(scan.Text(), "data: ") {
+				fmt.Println(scan.Text()[6:])
+			}
+		}
+		return scan.Err()
+	case "run":
+		path = ws + "/missions"
+		payload = core.NewMission{Goal: goal, Snapshot: os.Getenv("ISA_SNAPSHOT")}
+	case "forum":
+		path = ws + "/threads?q=" + url.QueryEscape(goal)
+	case "audit":
+		path = "/v1/audit"
+	case "thread":
+		path = ws + "/threads"
+		payload = core.NewThread{Title: goal}
+	case "reply":
+		if !core.ValidID(id) {
+			return errors.New("provide a thread ID")
+		}
+		path = "/v1/threads/" + id + "/posts"
+		payload = core.NewPost{Intent: "finding", Text: strings.Join(args[2:], " ")}
+	case "import":
+		f, err := os.Open(id)
+		if err != nil {
+			return err
+		}
+		defer f.Close()
+		var snapshot project.Snapshot
+		if err = json.NewDecoder(io.LimitReader(f, 4<<20)).Decode(&snapshot); err != nil {
+			return err
+		}
+		if err = snapshot.Validate(); err != nil {
+			return err
+		}
+		path = ws + "/snapshots"
+		payload = snapshot
+	default:
+		return errors.New("unknown command · see isa help")
+	}
+	var result any
+	if err := c.call(ctx, path, payload, &result); err != nil {
+		return err
+	}
+	enc := json.NewEncoder(os.Stdout)
+	enc.SetIndent("", "  ")
+	return enc.Encode(result)
+}

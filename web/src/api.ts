@@ -1,0 +1,198 @@
+export type Account = {
+  tenant: string
+  space: string
+  user: string
+  name: string
+  role: string
+  workspace: string
+}
+export type Member = { id: string; name: string; role: string }
+export type Workspace = {
+  id: string
+  name: string
+  budget: number
+  spent: number
+  held: number
+  maxWorkers: number
+  allowLarge: boolean
+}
+export type Mission = {
+  id: string
+  owner: string
+  goal: string
+  mode: string
+  snapshot: string
+  state: string
+  revision: number
+  generation: number
+  slots: number
+  budget: number
+  spent: number
+  held: number
+  forum: boolean
+  publish: boolean
+  context?: string[]
+  result?: string
+  created: string
+  updated: string
+  expires: string
+}
+export type Entry = {
+  seq: number
+  actor: string
+  kind: string
+  detail: string
+  at: string
+  subject?: string
+  mission?: string
+}
+export type Task = {
+  id: string
+  mission: string
+  parent?: string
+  role: string
+  name: string
+  goal: string
+  state: string
+  depth: number
+  provider?: string
+  attempt?: string
+  turn: number
+  epoch: number
+  revision: number
+  output?: string
+  artifact?: string
+  grant: {
+    read: boolean
+    edit: boolean
+    plan: boolean
+    verify: boolean
+    forum: boolean
+    delegate?: string[]
+  }
+}
+export type Artifact = {
+  id: string
+  title: string
+  kind: string
+  body: string
+  author: string
+  hash: string
+  verifies?: string
+  passed?: boolean
+  revision: number
+}
+export type Decision = {
+  id: string
+  mission: string
+  digest: string
+  requester: string
+  kind: string
+  state: string
+  proposed: number
+  rationale: string
+  expires: string
+}
+export type Detail = {
+  mission: Mission
+  tasks: Task[]
+  artifacts: Artifact[]
+  events: Entry[]
+  messages: { id: string; author: string; kind: string; text: string; at: string }[]
+  effects: {
+    id: string
+    target: string
+    state: string
+    detail?: string
+    reference?: string
+    head?: string
+  }[]
+  decisions: Decision[]
+  expenses: { id: string; provider: string; state: string; charged: number; reserved: number }[]
+}
+export type Incident = {
+  id: string
+  source: string
+  reason: string
+  actor: string
+  missions: string[]
+  state: string
+  created: string
+  resolution?: string
+}
+export type Overview = {
+  actor: Member
+  workspace: Workspace
+  tenant: string
+  members: Member[]
+  demo: boolean
+  missions: Mission[]
+  sources: { id: string; name: string; base: string }[]
+  cursor: number
+  incidents: Incident[]
+  routes: Record<string, string>
+  publishing: boolean
+  voice?: boolean
+}
+export type Thread = {
+  id: string
+  owner: string
+  title: string
+  private: boolean
+  members: string[]
+  revision: number
+  created: string
+}
+export type Post = {
+  id: string
+  thread: string
+  author: string
+  intent: string
+  text: string
+  held: boolean
+  created: string
+  allowAgents: boolean
+  references?: string[]
+}
+export type Discussion = { thread: Thread; posts: Post[] }
+export type Receipt = { id: string; state?: string }
+export type Options = { demo: boolean; accounts: Account[] | null; oidc: boolean }
+export class ApiError extends Error {
+  status: number
+  constructor(status: number, msg: string) {
+    super(msg)
+    this.status = status
+  }
+}
+export async function api<T>(url: string, options: RequestInit = {}): Promise<T> {
+  const res = await fetch(url, { ...options, cache: 'no-store', credentials: 'same-origin' })
+  const data = await res.json().catch(() => ({}))
+  if (!res.ok) throw new ApiError(res.status, data.error ?? 'Unable to reach the service')
+  return data as T
+}
+export function post<T = Receipt>(url: string, body: unknown = {}, key = crypto.randomUUID()) {
+  return api<T>(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'Idempotency-Key': key },
+    body: JSON.stringify(body),
+  })
+}
+export const money = (v: number) =>
+  new Intl.NumberFormat('en-US', {
+    style: 'currency',
+    currency: 'USD',
+    minimumFractionDigits: 2,
+    maximumFractionDigits: v < 10000 && v > 0 ? 6 : 2,
+  }).format(v / 1e6)
+export const time = (v: string) =>
+  new Date(v).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+export const date = (v: string) =>
+  new Date(v).toLocaleDateString([], { day: 'numeric', month: 'short' }) + ' · ' + time(v)
+export const human = (s: string) =>
+  s.replaceAll(/[._-]/g, ' ').replace(/^./, (x) => x.toUpperCase())
+export const short = (s: string) => (s.length > 16 ? s.slice(0, 12) + '…' + s.slice(-4) : s)
+export function errorText(error: unknown) {
+  return error instanceof Error ? error.message : 'Please try again.'
+}
+export const running = (m: Mission) => ['running', 'publishing'].includes(m.state)
+export const finished = (m: Mission) => ['delivered', 'failed', 'cancelled'].includes(m.state)

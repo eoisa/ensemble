@@ -227,7 +227,10 @@ func (t *Tx) Incidents() []Incident {
 	if !t.Actor.Security() {
 		return []Incident{}
 	}
-	return list[Incident](t, "SELECT data FROM isa.incidents ORDER BY data->>'created' DESC LIMIT 200")
+	return list[Incident](t, `SELECT i.data FROM isa.incidents i JOIN isa.posts p ON p.id=i.data->>'source'
+ JOIN isa.threads th ON th.id=p.data->>'thread' WHERE $1 OR th.data->>'private'='false' OR th.data->'members' ? $2 OR
+ EXISTS (SELECT 1 FROM isa.reviews r WHERE r.data->>'thread'=th.id AND r.data->>'reviewer'=$2 AND (r.data->>'expires')::timestamptz>$3)
+ ORDER BY i.data->>'created' DESC LIMIT 200`, t.Actor.Admin(), t.Actor.ID, t.Now)
 }
 func (t *Tx) openIncident(id string) bool {
 	var yes bool
@@ -278,6 +281,11 @@ func (t *Tx) Resolve(id, resolution string) (Receipt, error) {
 	}
 	var i Incident
 	if !t.get("incidents", id, &i) {
+		return Receipt{}, ErrMissing
+	}
+	var source Post
+	var th Thread
+	if !t.get("posts", i.Source, &source) || !t.get("threads", source.Thread, &th) || !t.access(th, "Resolve "+id) {
 		return Receipt{}, ErrMissing
 	}
 	if i.State != "open" {

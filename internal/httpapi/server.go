@@ -1,0 +1,282 @@
+// Package httpapi provides the same commands and projections to the console,
+// the CLI and service accounts. No endpoint accepts a workspace claim as proof.
+package httpapi
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/eoisa/isa-harness/internal/config"
+	"github.com/eoisa/isa-harness/internal/core"
+	"github.com/eoisa/isa-harness/internal/project"
+)
+
+type Server struct {
+	Store   *core.Store
+	Config  *config.Config
+	Console http.Handler
+	auth    *identities
+}
+type viewer struct {
+	p     core.Principal
+	fresh bool
+}
+type endpoint func(*core.Tx, *http.Request) (any, error)
+
+func send(w http.ResponseWriter, code int, v any) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(code)
+	_ = json.NewEncoder(w).Encode(v)
+}
+func fail(w http.ResponseWriter, err error) {
+	code := 500
+	msg := "service error"
+	switch {
+	case errors.Is(err, core.ErrInvalid):
+		code = 400
+		msg = err.Error()
+	case errors.Is(err, core.ErrDenied):
+		code = 403
+		msg = "Permission denied"
+	case errors.Is(err, core.ErrMissing):
+		code = 404
+		msg = "Not found"
+	case errors.Is(err, core.ErrConflict), errors.Is(err, core.ErrStale):
+		code = 409
+		msg = "State changed. Refresh and retry."
+	case errors.Is(err, core.ErrLimit):
+		code = 429
+		msg = "Limit reached"
+	case errors.Is(err, context.Canceled):
+		return
+	default:
+		slog.Error("request failed", "error", err)
+	}
+	send(w, code, map[string]string{"error": msg})
+}
+func decode(w http.ResponseWriter, r *http.Request, dst any) bool {
+	if strings.TrimSpace(strings.Split(r.Header.Get("Content-Type"), ";")[0]) != "application/json" {
+		fail(w, core.ErrInvalid)
+		return false
+	}
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<20))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(dst); err != nil || dec.Decode(new(any)) != io.EOF {
+		fail(w, core.ErrInvalid)
+		return false
+	}
+	return true
+}
+func (s *Server) Handler(ctx context.Context) (http.Handler, error) {
+	if err := s.Config.Validate(); err != nil {
+		return nil, err
+	}
+	var err error
+	s.auth, err = newAuth(ctx, s.Config)
+	if err != nil {
+		return nil, err
+	}
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
+		if err := s.Store.Pool.Ping(r.Context()); err != nil {
+			send(w, 503, map[string]bool{"ok": false})
+			return
+		}
+		send(w, 200, map[string]bool{"ok": true})
+	})
+	mux.HandleFunc("GET /auth/options", s.auth.options)
+	mux.HandleFunc("POST /auth/login", s.auth.signin)
+	mux.HandleFunc("GET /auth/callback", s.auth.callback)
+	mux.HandleFunc("POST /auth/logout", s.auth.logout)
+	mux.HandleFunc("GET /v1/events", s.stream)
+	mux.HandleFunc("GET /v1/overview", s.query(false, func(t *core.Tx, r *http.Request) (any, error) {
+		c := s.Config.Workspace(t.Scope)
+		routes := map[string]string{}
+		for role, v := range c.Routes {
+			routes[role] = v.Provider + "/" + v.Model
+		}
+		return map[string]any{"demo": s.Config.Demo, "tenant": t.Tenant, "workspace": t.Workspace, "actor": t.Actor, "members": t.Members(), "missions": t.Missions(), "sources": t.Sources(), "cursor": t.Head(), "routes": routes, "publishing": c.GitHub != nil, "incidents": t.Incidents()}, nil
+	}))
+	mux.HandleFunc("GET /v1/missions/{id}", s.query(false, func(t *core.Tx, r *http.Request) (any, error) { return t.Detail(r.PathValue("id")) }))
+	mux.HandleFunc("GET /v1/audit", s.query(false, func(t *core.Tx, r *http.Request) (any, error) {
+		if !t.Actor.Security() {
+			return nil, core.ErrDenied
+		}
+		after, _ := strconv.ParseInt(r.URL.Query().Get("after"), 10, 64)
+		return t.Events(r.URL.Query().Get("mission"), after, 500), nil
+	}))
+	mux.HandleFunc("GET /v1/workspaces/{space}/threads", s.query(true, func(t *core.Tx, r *http.Request) (any, error) {
+		return t.Board(r.URL.Query().Get("q"), r.Header.Get("X-Inspection-Purpose"))
+	}))
+	mux.HandleFunc("POST /v1/workspaces/{space}/snapshots", command(s, true, func(t *core.Tx, _ string, in project.Snapshot) (core.Receipt, error) { return t.Import(in) }))
+	mux.HandleFunc("POST /v1/workspaces/{space}/missions", command(s, false, func(t *core.Tx, _ string, in core.NewMission) (core.Receipt, error) {
+		c := s.Config.Workspace(t.Scope)
+		if in.Mode == core.Connected {
+			if len(c.Routes) == 0 || in.Budget <= 0 {
+				return core.Receipt{}, core.ErrDenied
+			}
+			if in.Publish && (c.GitHub == nil || !c.GitHub.TrustedCI || c.GitHub.Snapshot != in.Snapshot) {
+				return core.Receipt{}, core.ErrDenied
+			}
+		}
+		return t.Create(in)
+	}))
+	mux.HandleFunc("POST /v1/missions/{id}/commands", command(s, false, func(t *core.Tx, id string, in core.Control) (core.Receipt, error) { return t.CommandMission(id, in) }))
+	mux.HandleFunc("POST /v1/decisions/{id}/responses", command(s, true, func(t *core.Tx, id string, in core.Response) (core.Receipt, error) { return t.Respond(id, in) }))
+	mux.HandleFunc("POST /v1/workspaces/{space}/threads", command(s, false, func(t *core.Tx, _ string, in core.NewThread) (core.Receipt, error) { return t.CreateThread(in) }))
+	mux.HandleFunc("POST /v1/threads/{id}/posts", command(s, false, func(t *core.Tx, id string, in core.NewPost) (core.Receipt, error) { return t.Post(id, in) }))
+	type remove struct {
+		User     string `json:"user"`
+		Revision int    `json:"revision"`
+	}
+	mux.HandleFunc("POST /v1/threads/{id}/remove", command(s, false, func(t *core.Tx, id string, in remove) (core.Receipt, error) {
+		return t.Restrict(id, in.User, in.Revision)
+	}))
+	type review struct {
+		Reviewer string `json:"reviewer"`
+		Case     string `json:"case"`
+	}
+	mux.HandleFunc("POST /v1/threads/{id}/reviews", command(s, true, func(t *core.Tx, id string, in review) (core.Receipt, error) {
+		return t.GrantReview(id, in.Reviewer, in.Case)
+	}))
+	type note struct {
+		Reason string `json:"reason"`
+	}
+	mux.HandleFunc("POST /v1/posts/{id}/hold", command(s, false, func(t *core.Tx, id string, in note) (core.Receipt, error) { return t.Hold(id, in.Reason) }))
+	mux.HandleFunc("POST /v1/incidents/{id}/resolve", command(s, true, func(t *core.Tx, id string, in note) (core.Receipt, error) { return t.Resolve(id, in.Reason) }))
+	mux.HandleFunc("POST /v1/expenses/{id}/reconcile", command(s, true, func(t *core.Tx, id string, in note) (core.Receipt, error) { return t.ReconcileExpense(id, in.Reason) }))
+	mux.HandleFunc("POST /v1/effects/{id}/reconcile", command(s, true, func(t *core.Tx, id string, _ struct{}) (core.Receipt, error) { return t.RetryReadback(id) }))
+	if s.Console != nil {
+		mux.Handle("GET /", s.Console)
+	}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "private, no-store")
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("Referrer-Policy", "no-referrer")
+		w.Header().Set("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'; object-src 'none'; font-src 'self' data:; img-src 'self' data:")
+		w.Header().Set("Permissions-Policy", "camera=(),geolocation=(),microphone=(self)")
+		if !s.auth.boundary(w, r) {
+			fail(w, core.ErrDenied)
+			return
+		}
+		mux.ServeHTTP(w, r)
+	}), nil
+}
+func (s *Server) principal(w http.ResponseWriter, r *http.Request) (viewer, bool) {
+	p, ok, fresh := s.auth.authenticate(r)
+	if !ok {
+		send(w, 401, map[string]string{"error": "Sign in to continue"})
+		return viewer{}, false
+	}
+	if id := r.PathValue("space"); id != "" && id != p.Space {
+		fail(w, core.ErrMissing)
+		return viewer{}, false
+	}
+	return viewer{p, fresh}, true
+}
+func (s *Server) query(audited bool, fn endpoint) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		v, ok := s.principal(w, r)
+		if !ok {
+			return
+		}
+		run := s.Store.View
+		if audited {
+			run = s.Store.Write
+		}
+		var data any
+		err := run(r.Context(), v.p, func(t *core.Tx) error { var err error; data, err = fn(t, r); return err })
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		send(w, 200, data)
+	}
+}
+func command[T any](s *Server, stepUp bool, fn func(*core.Tx, string, T) (core.Receipt, error)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		viewer, ok := s.principal(w, r)
+		if !ok {
+			return
+		}
+		var in T
+		if !decode(w, r, &in) {
+			return
+		}
+		if m, ok := any(in).(core.NewMission); ok && m.Mode == core.Connected && !viewer.fresh {
+			fail(w, core.ErrDenied)
+			return
+		}
+		if stepUp && !viewer.fresh {
+			send(w, 403, map[string]string{"error": "Sign in again to confirm this decision"})
+			return
+		}
+		var result core.Receipt
+		err := s.Store.Write(r.Context(), viewer.p, func(t *core.Tx) error {
+			var err error
+			result, err = t.Command(r.Header.Get("Idempotency-Key"), r.URL.Path, in, func() (core.Receipt, error) { return fn(t, r.PathValue("id"), in) })
+			return err
+		})
+		if err != nil {
+			if errors.Is(err, core.ErrDenied) {
+				_ = s.Store.Write(r.Context(), viewer.p, func(t *core.Tx) error { t.Denial(r.Pattern); return nil })
+			}
+			fail(w, err)
+			return
+		}
+		send(w, 200, result)
+	}
+}
+
+// The stream is an invalidation hint. Data must be fetched through current
+// permissions. An old cursor can never authorize a cached response.
+func (s *Server) stream(w http.ResponseWriter, r *http.Request) {
+	v, ok := s.principal(w, r)
+	if !ok {
+		return
+	}
+	after := r.Header.Get("Last-Event-ID")
+	if after == "" {
+		after = r.URL.Query().Get("after")
+	}
+	cursor, _ := strconv.ParseInt(after, 10, 64)
+	w.Header().Set("Content-Type", "text/event-stream")
+	w.Header().Set("X-Accel-Buffering", "no")
+	f, ok := w.(http.Flusher)
+	if !ok {
+		return
+	}
+	tick := time.NewTicker(900 * time.Millisecond)
+	defer tick.Stop()
+	for i := 0; i < 120; i++ {
+		p, ok, _ := s.auth.authenticate(r)
+		if !ok || p != v.p {
+			return
+		}
+		var head int64
+		err := s.Store.View(r.Context(), v.p, func(t *core.Tx) error { head = t.Head(); return nil })
+		if err != nil {
+			return
+		}
+		if head > cursor {
+			fmt.Fprintf(w, "id: %d\nevent: change\ndata: %d\n\n", head, head)
+			cursor = head
+		} else if i%15 == 0 {
+			fmt.Fprint(w, ": live\n\n")
+		}
+		f.Flush()
+		select {
+		case <-r.Context().Done():
+			return
+		case <-tick.C:
+		}
+	}
+}
