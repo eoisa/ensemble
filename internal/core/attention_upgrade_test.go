@@ -72,14 +72,20 @@ func TestAttentionUpgrade(t *testing.T) {
       'until',now()+interval '20 seconds','readyAt',now(),'created',now())
     FROM isa.missions`)
 		}
-		if strings.HasPrefix(f.Name(), "046_") {
-			break
-		}
 	}
 	if err = verifyBoundaries(ctx, tx); err != nil {
 		t.Fatal(err)
 	}
+	// Verify the complete installed schema, including tables added after
+	// the historical fixtures. An earlier pause is not a witnessed stop.
 	var ok bool
+	err = tx.QueryRow(ctx, `SELECT NOT EXISTS(SELECT FROM isa.recalls)
+    AND NOT EXISTS(SELECT FROM isa.recall_pages)
+    AND NOT EXISTS(SELECT FROM isa.recalled_work)
+    AND NOT EXISTS(SELECT FROM isa.missions WHERE data?'lastRecall')`).Scan(&ok)
+	if err != nil || !ok {
+		t.Fatal("upgrade fabricated a stop receipt", err)
+	}
 	err = tx.QueryRow(ctx, `SELECT count(*)=2 AND bool_and(id='worker' AND epoch=7
     AND attempt=tenant||'_attempt' AND partial=96 AND lease_end=now()+interval '20 seconds') FROM isa.live_leases`).Scan(&ok)
 	if err != nil || !ok {
