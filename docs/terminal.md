@@ -30,7 +30,7 @@ A terminal operates under the member's current account and workflow permissions.
 
 | Connection | Actions |
 | --- | --- |
-| Read only | Read accessible missions, decisions, activity, forum pages, audit records, task inputs and exports. Access to restricted conversations still requires the appropriate membership or audited oversight procedure. |
+| Read only | Read accessible missions, decisions, activity, forum pages, audit records, task inputs and exports. Admins and security reviewers can [inspect authorized incident records](incident-trace.md#inspect-a-case-from-the-terminal). Access to restricted conversations still requires the appropriate membership or audited oversight procedure. |
 | Read and control | Also ask questions, open discussions, post messages for people, pause or stop authorized missions, and start, revise or resume deterministic local work. |
 | Browser required | Start a connected mission or protected evaluation, authorize publication, steer or resume paid work, change limits, grant access, upload sources, promote posts, approve releases, resolve incidents, reconcile charges and approve further clients. |
 

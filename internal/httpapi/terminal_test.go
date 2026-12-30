@@ -265,3 +265,80 @@ func TestTerminalRevocation(t *testing.T) {
 		}
 	}
 }
+
+func TestTerminalCaseAccess(t *testing.T) {
+	a := setup(t)
+	const marker = "private-case-content"
+	th := expect(t, request(a.first, a.user, "POST", "/v1/workspaces/product/threads", `{"title":"Test","private":true}`), 200)
+	path := "/v1/threads/" + th.ID
+	post := expect(t, request(a.first, a.user, "POST", path+"/posts", termJSON(core.NewPost{Text: marker, Intent: "finding"})), 200)
+	expect(t, request(a.first, a.user, "POST", "/v1/posts/"+post.ID+"/report", `{"category":"accuracy"}`), 200)
+	token := func(name string, c *http.Cookie, control bool) string {
+		t.Helper()
+		p := link(a, control)
+		p.User = name
+		session := a
+		session.admin = c
+		return parseSession(t, exchange(a.second, p, approve(t, session, p.Request)), p.Request).Access
+	}
+	admin, reviewer, member := token("alex", a.admin, false), token("jo", a.reviewer, false), token("sam", a.user, true)
+	get := func(token, path string, want int) string {
+		t.Helper()
+		res := request(a.first, nil, "GET", path, "", "Authorization", "Bearer "+token)
+		expect(t, res, want)
+		return res.Body.String()
+	}
+	inbox := func(tok string, n int) string {
+		t.Helper()
+		s := get(tok, "/v1/incidents", 200)
+		var queue core.IncidentPage
+		if strings.Contains(s, marker) || json.Unmarshal([]byte(s), &queue) != nil || queue.Open != n || queue.Items == nil || len(queue.Items) != n {
+			t.Fatal("unscoped inbox", n)
+		}
+		if n == 0 {
+			return ""
+		}
+		return queue.Items[0].ID
+	}
+	id := inbox(admin, 1)
+	item := "/v1/incidents/" + id
+	get(member, "/v1/incidents", 403)
+	get(member, item+"/source", 403)
+	if !strings.Contains(get(admin, item+"/source", 200), marker) {
+		t.Fatal("missing administrator inspection")
+	}
+	check := func(visible bool) {
+		t.Helper()
+		want, n := 404, 0
+		if visible {
+			want, n = 200, 1
+		}
+		if visibleID := inbox(reviewer, n); visible && visibleID != id {
+			t.Fatal("wrong case")
+		}
+		for _, suffix := range []string{"/source", "/missions", "/impact"} {
+			data := get(reviewer, item+suffix, want)
+			if strings.Contains(data, marker) != (visible && suffix == "/source") {
+				t.Fatal("wrong disclosure", suffix, visible)
+			}
+		}
+		var grants core.ReviewPage
+		if json.Unmarshal([]byte(get(reviewer, "/v1/reviews", 200)), &grants) != nil || grants.Active != n {
+			t.Fatal("incorrect live grants")
+		}
+	}
+	check(false)
+	grant := expect(t, request(a.first, a.admin, "POST", path+"/reviews", termJSON(map[string]string{"reviewer": "jo", "case": id})), 200)
+	check(true)
+	for _, route := range []string{item + "/resolve", path + "/reviews", "/v1/reviews/" + grant.ID + "/revoke", "/v1/posts/" + post.ID + "/promote"} {
+		for _, bearer := range []string{admin, reviewer, member} {
+			expect(t, request(a.first, nil, "POST", route, `{"reason":"reviewed"}`, "Authorization", "Bearer "+bearer), 403)
+		}
+	}
+	expect(t, request(a.second, a.admin, "POST", "/v1/reviews/"+grant.ID+"/revoke", `{"reason":"Investigation ended"}`), 200)
+	check(false)
+	get(reviewer, item+"/impact/mission/1", 404)
+	if !strings.Contains(get(admin, item+"/source", 200), marker) {
+		t.Fatal("admin authority changed")
+	}
+}

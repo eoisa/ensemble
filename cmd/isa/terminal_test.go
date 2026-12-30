@@ -204,6 +204,28 @@ func TestBrowserTerminal(t *testing.T) {
 	if err = client.call(ctx, "/v1/overview", nil, &data); err != nil || data.Tenant != p.Tenant || data.Actor.ID != p.User {
 		t.Fatal("bad identity")
 	}
+	if data.Actor.Security() {
+		for _, cmd := range []string{"incidents", "review-access"} {
+			endpoint, e := inspectionPath([]string{cmd})
+			var records map[string]any
+			if e != nil {
+				t.Fatal("invalid inspection path")
+			}
+			if err := client.call(ctx, endpoint, nil, &records); err != nil {
+				// Expose the status only, never the URL, credential or response.
+				status := "transport"
+				for _, prefix := range []string{"400", "401", "403", "404", "500", "503"} {
+					if strings.HasPrefix(err.Error(), prefix+" ") {
+						status = prefix
+					}
+				}
+				t.Fatal("inspection failed", cmd, status)
+			}
+			if records["items"] == nil {
+				t.Fatal("missing inspection page", cmd)
+			}
+		}
+	}
 	var history core.HistoryPage
 	if err = client.call(ctx, "/v1/workspaces/"+p.Space+"/history", core.HistoryQuery{Mine: true}, &history); err != nil {
 		t.Fatal("unable to read own history", err)

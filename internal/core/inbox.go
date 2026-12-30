@@ -43,7 +43,7 @@ const caseList = ` FROM isa.incidents i JOIN isa.threads th
  WHERE i.tenant=$1 AND i.space=$2 AND (actor.direct OR grant_scope.expiry IS NOT NULL) AND i.state=$6 `
 
 func (t *Tx) Cases(state, after string) (IncidentPage, error) {
-	out := IncidentPage{Items: []CaseSummary{}}
+	var out IncidentPage
 	if !t.Actor.Security() {
 		return out, ErrDenied
 	}
@@ -66,6 +66,9 @@ func (t *Tx) Cases(state, after string) (IncidentPage, error) {
 		return IncidentPage{}, ErrMissing
 	}
 	if state == "open" && out.Open == 0 || state == "closed" && out.Closed == 0 {
+		// The count query decodes a JSON object with no items field.
+		// Preserve the same array shape as a populated page.
+		out.Items = []CaseSummary{}
 		return out, t.failure
 	}
 	// Resolve every marker against the same snapshot. A case that closed

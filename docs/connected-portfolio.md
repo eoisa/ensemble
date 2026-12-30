@@ -91,11 +91,13 @@ Splitting does not inspect arbitrary source or prose for secrets. It removes the
 
 ## Bind the workspace
 
-Use a [connected deployment](connected.md) with an authenticated admin, separate worker credentials and approved model routes. Import **only** the reviewed source through the console or a [terminal grant](terminal.md).
+Use a [connected deployment](connected.md) with an authenticated admin, separate worker credentials and approved model routes. Sign into the console as that administrator and choose **Workspace → Import JSON snapshot**. Select **only** `split/source.json`. Under **Review product source**, check the customer, workspace, commit and paths. Paste the following value into **Expected SHA-256**, verify the match and choose **Import to workspace**.
 
 ```sh
-isa import --sha256 "$(jq -er .sourceSHA256 "$work/receipt.json")" "$work/split/source.json"
+jq -er .sourceSHA256 "$work/receipt.json"
 ```
+
+A [linked terminal](terminal.md) cannot upload sources. The browser approval keeps that action with the signed-in workspace administrator.
 
 Mount the exact checker and detached suite read-only on the authorized worker. Put the returned import ID in `snapshot`. The following prints the workspace's sandbox configuration without test data. Replace the illustrative mount paths if needed. [Staged workers](staging.md) require both files directly under `/run/isa/checks`.
 

@@ -87,6 +87,13 @@ const help = `isa · mission control
   isa activity [--planned] MISSION          Count observed work in the chosen window
   isa intervals [--planned] MISSION > work.ndjson
                                            Export a terminal mission for recount
+  isa incidents [--closed] [AFTER]          List visible alerts without post text
+  isa review-access [AFTER]                  List active reviewer grants in scope
+  isa incident ID source                     Inspect the reported post (logged)
+  isa incident ID affected [AFTER]           List missions held at withdrawal
+  isa incident ID impact [AFTER]             Trace linked mission revisions
+  isa incident ID deliveries MISSION REV [AFTER]
+                                           Show requests, output and charges for a revision
   isa inputs ATTEMPT                        Inspect sources for a single attempt
   isa mismatches MISSION [AFTER]            Inspect jobs with unexpected results
   isa ask MISSION "What passed?"           Ask about the current mission records
@@ -444,6 +451,12 @@ func client(ctx context.Context, file string, args []string) error {
 		if len(args) == 3 {
 			path += "?after=" + url.QueryEscape(args[2])
 		}
+	case "incidents", "incident", "review-access":
+		query, err := inspectionPath(args)
+		if err != nil {
+			return err
+		}
+		path = query
 	case "inputs":
 		if !core.ValidID(id) {
 			return errors.New("provide an attempt ID")

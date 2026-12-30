@@ -81,6 +81,8 @@ export function PairTerminal({ route, o }: { route: string; o: Overview }) {
         <p>
           The terminal can read the missions, forum, records and downloads you can access, including
           restricted material.
+          {(o.actor.role === 'admin' || o.actor.role === 'security') &&
+            ' It can inspect reported posts and trace their use within your current permissions.'}
         </p>
         {req.control && (
           <p>

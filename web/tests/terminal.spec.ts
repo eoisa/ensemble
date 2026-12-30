@@ -47,6 +47,7 @@ for (const control of [false, true]) {
         await expect(
           page.getByRole('heading', { name: control ? 'Read and control' : 'Read only' }),
         ).toBeVisible()
+        await expect(page.getByText(/inspect reported posts and trace their use/)).toBeVisible()
         const field = page.getByLabel('Code from your terminal')
         const approve = page.getByRole('button', { name: 'Allow terminal access' })
         await expect(approve).toBeDisabled()
@@ -59,7 +60,24 @@ for (const control of [false, true]) {
         await field.fill(match.toLowerCase())
         await approve.click()
         await page.getByText('Approval received.', { exact: false }).waitFor()
-        await expect.poll(() => log.includes('Terminal authenticated through the API')).toBeTruthy()
+        // Report the failed stage without including a login URL or credentials.
+        await expect
+          .poll(() => {
+            if (log.includes('Terminal authenticated through the API')) return 'ready'
+            const failed = /inspection failed (incidents|review-access) (transport|\d{3})/.exec(log)
+            if (failed) return failed[0]
+            for (const stage of [
+              'bad identity',
+              'missing inspection page',
+              'invalid inspection path',
+              'unable to read own history',
+              'mission outside filter',
+            ]) {
+              if (log.includes(stage)) return stage
+            }
+            return proc.exitCode === null ? 'linking' : 'client exited before verification'
+          })
+          .toBe('ready')
         if (control) {
           await page.goto('/#workspace')
           const grants = page.getByRole('region', { name: 'Your terminals' })

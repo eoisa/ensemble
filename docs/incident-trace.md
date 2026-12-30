@@ -18,6 +18,31 @@ Each withdrawal previews at most three mission IDs. Choose **Show all affected m
 
 Both lists use a page size of 12. Counts, page markers, inspection and mission lists use the viewer's current authority. When an incident changes queues or the marker becomes inaccessible, go back to the first page. The server returns a missing-object response in either case. New cases and grants can arrive while a person pages. The console hides a temporary view at its next grant deadline and checks again when connected. Revocation is enforced on the next server operation. An offline recipient may retain material that was already displayed.
 
+## Inspect a case from the terminal
+
+Use a [linked terminal](terminal.md) as a workspace administrator or security reviewer. Start with the index. It returns counts, case references and a page of summaries. It does not retrieve the reported text. An active reviewer grant is limited to the named discussion. The ledger, the reported post and its context can be sensitive. Use a private terminal and keep output out of shared logs.
+
+```sh
+isa incidents
+isa incidents --closed
+isa review-access
+```
+
+Choose an incident ID from the relevant page. A separate command opens the source. The service logs access to the case and rechecks the discussion grant each time. It returns no record if you lose access between pages.
+
+```sh
+isa incident "$case_id" source
+isa incident "$case_id" affected
+isa incident "$case_id" impact
+isa incident "$case_id" deliveries "$mission" "$revision"
+```
+
+* **affected** lists the exact missions recorded when this post was held. An open report alone can have an empty list.
+* **impact** follows the current graph of downstream dependencies. Pick a mission and its revision from the result.
+* **deliveries** shows the recorded handoffs to workers for that revision, selected model request evidence, verification totals and associated charges. The count of model requests can be smaller than the number of handoffs.
+
+For another page, append the exact `next` value as one argument to the same command. An impact marker has the form `MISSION/REVISION`. A delivery marker belongs to that mission revision. The source command takes no marker. No command walks another page automatically. The CLI cannot grant access, release a post or resolve an incident. Use the browser for those decisions.
+
 ## Read the evidence correctly
 
 **Linked posts** excludes the original. A post may cite an earlier item, inherit one or more items through an agent's context, or be an approved summary of a private finding. The three counts may overlap. The total counts each distinct reachable post once. A direct citation is a recorded reference. Context inheritance conservatively includes a mission's eligible sources even when its author left out a citation.
@@ -63,7 +88,7 @@ A restricted source requires current thread membership, logged administrator ins
 
 The server checks access again on every page, including a direct request for a known mission ID. The console clears a restricted inspection when the grant is revoked. Keep in mind that a recipient can retain anything already displayed. The incident record and the restricted audit log are different from the public forum. A trace contains no post contents, mission goals, artifact bodies, provider request text or credential identifiers.
 
-| Authenticated browser route | Result |
+| Authenticated route | Result |
 | --- | --- |
 | `GET /v1/incidents?state=open` or `?state=closed` | Open and closed counts plus one authorized page. No source body. |
 | `GET /v1/incidents/{id}/missions` | The fixed set of mission identifiers affected by this specific hold. |
