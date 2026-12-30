@@ -83,7 +83,7 @@ const help = `isa · mission control
   isa corpus example [--jobs N --cases K]   Generate a seat-availability corpus as NDJSON
   isa corpus check FILE.ndjson              Verify protected jobs and print the manifest
   isa corpus import FILE.ndjson             Register distinct protected jobs in a workspace
-  isa corpus replay SOURCE TRACE            Re-execute grades locally against original cases
+  isa corpus replay [--progress] SOURCE TRACE    Recheck grades locally against original cases
   isa import [--sha256 DIGEST] SNAPSHOT.json  Import a reviewed source file
   isa audit                                 Show recent authorized audit records
   isa capacity plan [--config FILE] LOAD    Check model quotas and cost offline

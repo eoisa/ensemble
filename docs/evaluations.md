@@ -29,7 +29,7 @@ Record the plan ID from `mission.measurement.id` and keep the original file sepa
 
 ```sh
 isa capacity recount --plan-id PLAN_ID --corpus .local/invitations.ndjson .local/trace.ndjson
-isa corpus replay --plan-id PLAN_ID .local/invitations.ndjson .local/trace.ndjson
+isa corpus replay --progress --plan-id PLAN_ID .local/invitations.ndjson .local/trace.ndjson
 ```
 
 Recount checks the ordered corpus, identity, assignment count, one receipt per completed group, checker identity in the plan, tally and overlap. Replay also runs the exact program and examples using your own copy of the checker and compares **each group's pass count**. A mismatch fails the command. The default `--workers 4` can be set from 1 to 16. Use `--module PATH` for another trusted local copy of the pinned module. The trace cannot select a file on your machine.

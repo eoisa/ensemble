@@ -22,10 +22,16 @@ isa watch MISSION_ID
 isa mismatches MISSION_ID
 isa intervals MISSION_ID > .local/invitations.trace
 isa capacity recount --corpus "$source_file" .local/invitations.trace
-isa corpus replay --matrix-id MANIFEST_DIGEST "$source_file" .local/invitations.trace
+isa corpus replay --progress --matrix-id MANIFEST_DIGEST "$source_file" .local/invitations.trace
 ```
 
 The API uses the [same endpoints](evaluations.md#controls-and-receipts) and adds `matrixId` to the launch body. Neither a checker digest, a program digest nor the hash of the input rules alone starts a run. Replacing the product source in the console clears the confirmation. The terminal pairing flow cannot authorize this work. For a predeclared measurement use `--planned` on the export and `--plan-id PLAN_ID` on recount and replay.
+
+### Following an offline replay
+
+Use `--progress` to write an initial record, updates every 30 seconds and a final record to standard error. Redirect standard output separately to save the replay result. Each diagnostic gives `comparedJobs` and `comparedCases` for groups whose complete grade matched the export. `unfinished` maps job numbers to the count of inputs in completed non-final pages. A diagnostic can disappear with its process. It cannot grant a grade, resume a job or establish when a worker was active.
+
+A failed matrix group now distinguishes cancellation, the caller's deadline, the job's own time budget, one page reaching its six-second checker limit and an incomplete verification. Only aggregate progress and a fixed error category leave the checker. A group that stops early earns no grade. Require the command to exit successfully and compare the final result with the intended plan.
 
 ## Define the expected outcomes
 

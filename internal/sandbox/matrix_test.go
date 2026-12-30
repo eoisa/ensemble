@@ -2,7 +2,9 @@ package sandbox
 
 import (
 	"context"
+	"errors"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -98,10 +100,30 @@ func TestIsolatedMatrixChecker(t *testing.T) {
 	defer cancel()
 	j := newJob(1)
 	out := runner.Run(ctx, j, func(*core.ModelRequest) error { cancel(); return nil })
-	if out.Failure == "" || out.Grade != nil || !out.Tests[0].Empty() {
-		t.Fatal("interrupted work counted")
+	if !strings.Contains(out.Failure, "caller cancelled") || out.Grade != nil || !out.Tests[0].Empty() {
+		t.Fatal("interrupted work counted or misreported")
 	}
 	if again, err := runner.Replay(t.Context(), set, 1); err != nil || again != 374 {
 		t.Fatal(again, err)
+	}
+}
+
+func TestMatrixFailure(t *testing.T) {
+	private := errors.New("private guest content")
+	for _, row := range []struct {
+		parent, window, page error
+		reason               string
+	}{
+		{context.Canceled, context.Canceled, private, "caller cancelled"},
+		{context.DeadlineExceeded, context.DeadlineExceeded, errPageTimeout, "caller's deadline"},
+		{nil, context.DeadlineExceeded, private, "job reached"},
+		{nil, nil, errPageTimeout, "one page reached"},
+		{nil, nil, private, "page could not be verified"},
+		{nil, nil, nil, "input ended early"},
+	} {
+		failure := matrixFailure(row.parent, row.window, row.page, 384, 1000).Error()
+		if !strings.Contains(failure, row.reason) || !strings.Contains(failure, "384 of 1000") || strings.Contains(failure, private.Error()) || !strings.HasSuffix(failure, "No grade issued.") {
+			t.Fatal(failure)
+		}
 	}
 }

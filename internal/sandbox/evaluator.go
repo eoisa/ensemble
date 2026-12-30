@@ -3,6 +3,7 @@ package sandbox
 import (
 	"context"
 	"errors"
+	"fmt"
 	"time"
 
 	"github.com/eoisa/isa-harness/internal/config"
@@ -89,6 +90,9 @@ func (e *Evaluator) check(ctx context.Context, source project.Snapshot, checks *
 	var s suite
 	grade, err := invoke(context.WithValue(ctx, progressKey{}, &s), e.runtime, e.module, source, checks)
 	progress := s.finish(len(checks.Cases))
+	if errors.Is(err, errPageTimeout) {
+		return 0, observed.Capture{}, errPageTimeout
+	}
 	if err != nil || grade.Checks != len(checks.Cases) || progress.Empty() {
 		return 0, observed.Capture{}, errors.New("a protected evaluation could not verify every check in this job")
 	}
@@ -139,10 +143,29 @@ func (e *Evaluator) series(ctx context.Context, source project.Snapshot, table *
 		return deadline.Err()
 	})
 	if err != nil || total != entry.Count || deadline.Err() != nil {
-		return 0, observed.Capture{}, errors.New("a protected matrix job was interrupted, incomplete or exceeded its time limit")
+		return 0, observed.Capture{}, matrixFailure(ctx.Err(), deadline.Err(), err, total, entry.Count)
 	}
 	if progress.Empty() {
 		return 0, observed.Capture{}, errors.New("incomplete matrix timing records")
 	}
 	return passed, progress, nil
+}
+
+// Only return counters and a known category. A guest exception or input
+// validation error can contain source material. No partial grade escapes.
+func matrixFailure(parent, window, page error, completed, count int) error {
+	reason := "a page could not be verified"
+	switch {
+	case errors.Is(parent, context.Canceled):
+		reason = "the caller cancelled the job"
+	case errors.Is(parent, context.DeadlineExceeded):
+		reason = "the caller's deadline elapsed"
+	case errors.Is(window, context.DeadlineExceeded):
+		reason = "the job reached its time limit"
+	case errors.Is(page, errPageTimeout):
+		reason = "one page reached its six-second checker limit"
+	case page == nil:
+		reason = "the input ended early"
+	}
+	return fmt.Errorf("Protected matrix job stopped after %d of %d checks because %s. No grade issued.", completed, count, reason)
 }

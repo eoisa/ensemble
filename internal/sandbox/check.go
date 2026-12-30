@@ -59,6 +59,9 @@ func Validate(c config.Sandbox) error {
 	_, err := readModule(c)
 	return err
 }
+
+var errPageTimeout = errors.New("checker exceeded its six-second limit")
+
 func invoke(ctx context.Context, r wazero.Runtime, m wazero.CompiledModule, s project.Snapshot, checks *project.FunctionChecks) (result, error) {
 	var grade result
 	if err := s.Validate(); err != nil {
@@ -85,6 +88,9 @@ func invoke(ctx context.Context, r wazero.Runtime, m wazero.CompiledModule, s pr
 	instance, err := r.InstantiateModule(deadline, m, config)
 	if instance != nil {
 		_ = instance.Close(ctx)
+	}
+	if errors.Is(deadline.Err(), context.DeadlineExceeded) && ctx.Err() == nil {
+		return grade, errPageTimeout
 	}
 	if err != nil {
 		return grade, err

@@ -22,12 +22,13 @@ func replay(ctx context.Context, args []string, out io.Writer) error {
 	module := f.String("module", env("ISA_EVALUATOR", env("ISA_DEVICE_CHECKER", ".local/inference/invitecheck.wasm")), "trusted local checker file")
 	planID := f.String("plan-id", "", "require a separately saved plan digest")
 	matrix := f.String("matrix-id", "", "approve the exact manifest digest and local execution time")
+	progress := f.Bool("progress", false, "write comparison progress to standard error every 30 seconds")
 	workers := f.Int("workers", 4, "parallel local rechecks (1–16)")
 	if err := f.Parse(args); err != nil {
 		return err
 	}
 	if f.NArg() != 2 || *workers < 1 || *workers > 16 {
-		return errors.New("use isa corpus replay [--module FILE] [--workers N] [--plan-id DIGEST] [--matrix-id DIGEST] CORPUS.ndjson TRACE.ndjson")
+		return errors.New("use isa corpus replay [--module FILE] [--workers N] [--progress] [--plan-id DIGEST] [--matrix-id DIGEST] CORPUS.ndjson TRACE.ndjson")
 	}
 	source, err := os.Open(f.Arg(0))
 	if err != nil {
@@ -61,10 +62,14 @@ func replay(ctx context.Context, args []string, out io.Writer) error {
 	defer cancel(nil)
 	var wg sync.WaitGroup
 	width := min(*workers, set.Manifest().Jobs)
+	var monitor *replayProgress
+	if *progress {
+		monitor = startReplayProgress(os.Stderr, set.Manifest().Jobs, set.Manifest().Cases)
+	}
 	for slot := range width {
 		wg.Go(func() {
 			for n := slot + 1; n <= set.Manifest().Jobs && ctx.Err() == nil; n += width {
-				pass, err := e.Replay(ctx, set, n)
+				pass, err := e.Replay(monitor.begin(ctx, n), set, n)
 				if err != nil {
 					cancel(fmt.Errorf("could not recheck job %d: %w", n, err))
 					return
@@ -73,11 +78,17 @@ func replay(ctx context.Context, args []string, out io.Writer) error {
 					cancel(fmt.Errorf("replayed grade differs for job %d", n))
 					return
 				}
+				if monitor != nil {
+					entry, _ := set.Entry(n)
+					monitor.match(n, entry.Count)
+				}
 			}
 		})
 	}
 	wg.Wait()
-	if err := context.Cause(ctx); err != nil {
+	err = context.Cause(ctx)
+	monitor.finish(err)
+	if err != nil {
 		return err
 	}
 	return json.NewEncoder(out).Encode(measurement{Source: "replayed_grades_unverified_timing", Result: summary})
