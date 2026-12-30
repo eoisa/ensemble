@@ -49,7 +49,7 @@ isa status
 isa help
 ```
 
-Use `isa ask MISSION_ID "What changed and which checks passed?"` to ask about the current plan, assignments, spend or evidence. The console and CLI use the same read-only record lookup. Questions and answers appear in the mission conversation. Only **Change objective** revises the task.
+Use `isa ask MISSION_ID "What changed and which checks passed?"` to ask about the current plan, assignments, spend or evidence. The console and CLI use the same [read-only record lookup](docs/questions.md) for questions about approvals, CI failures, capacity, measured concurrency and provisional checks. Questions and answers appear in the mission conversation. Only **Change objective** revises the task.
 
 To check remaining spend, worker slots and shared provider limits, choose **Mission information → View ledger → Check capacity** or run `isa forecast MISSION_ID`. Each proposed increase includes its own [capacity estimate](docs/control-drills.md#preview-an-increase).
 

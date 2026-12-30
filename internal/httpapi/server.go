@@ -473,6 +473,18 @@ func (s *Server) read(w http.ResponseWriter, r *http.Request, v viewer, audited 
 	}
 	send(w, 200, data)
 }
+func (s *Server) commandError(w http.ResponseWriter, r *http.Request, v viewer, err error) {
+	if errors.Is(err, core.ErrDenied) {
+		_ = s.Store.Write(r.Context(), v.p, func(t *core.Tx) error {
+			if err := v.check(t, false); err != nil {
+				return err
+			}
+			t.Denial(r.Pattern)
+			return nil
+		})
+	}
+	fail(w, err)
+}
 func command[T any](s *Server, stepUp bool, fn func(*core.Tx, string, T) (core.Receipt, error)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		viewer, ok := s.principal(w, r)
@@ -486,6 +498,18 @@ func command[T any](s *Server, stepUp bool, fn func(*core.Tx, string, T) (core.R
 		if viewer.terminal != "" && !viewer.terminalCommand(in) {
 			fail(w, core.ErrDenied)
 			return
+		}
+		if q, ok := any(&in).(*core.Question); ok && q.NeedsSnapshot() {
+			err := s.Store.View(r.Context(), viewer.p, func(t *core.Tx) error {
+				if err := viewer.check(t, false); err != nil {
+					return err
+				}
+				return t.PrepareQuestion(r.Header.Get("Idempotency-Key"), r.PathValue("id"), q)
+			})
+			if err != nil {
+				s.commandError(w, r, viewer, err)
+				return
+			}
 		}
 		needsFresh := stepUp
 		if m, ok := any(in).(core.NewMission); ok && (m.Mode == core.Connected || m.Mode == core.Evaluation || m.Measurement != nil) {
@@ -515,16 +539,7 @@ func command[T any](s *Server, stepUp bool, fn func(*core.Tx, string, T) (core.R
 			return err
 		})
 		if err != nil {
-			if errors.Is(err, core.ErrDenied) {
-				_ = s.Store.Write(r.Context(), viewer.p, func(t *core.Tx) error {
-					if err := viewer.check(t, false); err != nil {
-						return err
-					}
-					t.Denial(r.Pattern)
-					return nil
-				})
-			}
-			fail(w, err)
+			s.commandError(w, r, viewer, err)
 			return
 		}
 		send(w, 200, result)

@@ -544,7 +544,7 @@ func (t *Tx) propose(m Mission, c Control) (Receipt, error) {
 		return Receipt{}, err
 	}
 	d.Forecast = &estimate
-	d.Digest = fingerprint([]any{d, m.Budget, m.Slots, m.Owner, m.Snapshot, m.Publish, t.Workspace.Budget, t.Workspace.MaxWorkers, t.Workspace.AllowLarge})
+	d.Digest = t.decisionDigest(m, d)
 	t.save("decisions", d.ID, d, m.ID)
 	t.Event(m.ID, "decision.requested", fmt.Sprintf("%s · %d", d.Kind, d.Proposed))
 	return Receipt{ID: d.ID, State: d.State}, nil
@@ -562,9 +562,7 @@ func (t *Tx) Respond(id string, response Response) (Receipt, error) {
 		return Receipt{}, ErrDenied
 	}
 	expected := d.Digest
-	d.Digest = ""
-	live := fingerprint([]any{d, m.Budget, m.Slots, m.Owner, m.Snapshot, m.Publish, t.Workspace.Budget, t.Workspace.MaxWorkers, t.Workspace.AllowLarge})
-	d.Digest = expected
+	live := t.decisionDigest(m, d)
 	if d.State != "pending" || m.Terminal() || !t.Now.Before(m.Expires) || t.openIncident(m.ID) || !t.sourcesClear(m) || !t.Now.Before(d.Expires) || d.Generation != m.Generation || d.Revision != m.Revision || live != expected || response.Digest != expected {
 		return Receipt{}, ErrConflict
 	}

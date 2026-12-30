@@ -5,7 +5,6 @@ import (
 	"slices"
 	"strings"
 	"time"
-	"unicode"
 
 	"github.com/eoisa/isa-harness/internal/fixture"
 )
@@ -13,35 +12,44 @@ import (
 // Question is an informational turn. No text on this path is interpreted as a
 // command, assigned to a worker, or transmitted to a model.
 type Question struct {
+	snapshot *questionSnapshot
 	Text     string `json:"text"`
 	Revision int    `json:"revision"`
 }
 
-func (t *Tx) Ask(id string, q Question) (Receipt, error) {
+func (t *Tx) checkQuestion(id string, q Question) (Mission, error) {
 	m, err := t.Mission(id)
 	if err != nil {
-		return Receipt{}, err
+		return Mission{}, err
 	}
 	if !t.canControl(m) || t.Actor.Role == "service" {
-		return Receipt{}, ErrDenied
+		return Mission{}, ErrDenied
 	}
 	q.Text = strings.TrimSpace(q.Text)
 	if !validText(q.Text, 2000) {
-		return Receipt{}, ErrInvalid
+		return Mission{}, ErrInvalid
 	}
 	if q.Revision != m.Revision {
-		return Receipt{}, ErrConflict
+		return Mission{}, ErrConflict
 	}
 	if m.Withheld >= m.Revision || !t.sourcesClear(m) {
-		return Receipt{}, ErrDenied
+		return Mission{}, ErrDenied
 	}
 	var count int
 	t.read(`SELECT count(*) FROM isa.messages WHERE mission=$1 AND data->>'kind'='question'
  AND logged_at>$2`, &count, id, t.Now.Add(-time.Minute))
 	if count >= 20 {
-		return Receipt{}, ErrLimit
+		return Mission{}, ErrLimit
 	}
-	reply, refs := t.answer(m, q.Text)
+	return m, t.failure
+}
+func (t *Tx) Ask(id string, q Question) (Receipt, error) {
+	m, err := t.checkQuestion(id, q)
+	if err != nil {
+		return Receipt{}, err
+	}
+	q.Text = strings.TrimSpace(q.Text)
+	reply, refs := t.explain(m, q.Text, q.snapshot)
 	t.say(m, t.Actor.ID, "question", q.Text)
 	answer := Message{Revision: m.Revision, ID: ID("msg"), Mission: id, Author: "lead", Kind: "answer", Text: reply, At: t.Now, Evidence: refs}
 	t.save("messages", answer.ID, answer, id)
@@ -69,16 +77,15 @@ func excerpt(s string, size int) string {
 // The local record reader uses a small set of explicit question types. Facts
 // are selected from the current revision, including original source IDs.
 func (t *Tx) answer(m Mission, text string) (string, []string) {
-	words := strings.FieldsFunc(strings.ToLower(text), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) })
-	mentions := func(keys string) bool {
-		for _, w := range strings.Fields(keys) {
-			if slices.Contains(words, w) {
-				return true
-			}
-		}
-		return false
-	}
+	return t.explain(m, text, nil)
+}
+func (t *Tx) explain(m Mission, text string, snapshot *questionSnapshot) (string, []string) {
+	words := terms(text)
+	mentions := words.mentions
 	var sections, refs []string
+	if words.activity() || words.capacity() {
+		sections = append(sections, t.snapshotAnswer(m, text, snapshot))
+	}
 	if mentions("cost costs costing spent spend spending price budget left reserved balance bill billed expensive money charge charges dollars") {
 		sections = append(sections, fmt.Sprintf("Spent %s. Reserved %s. The remaining mission budget is %s of %s.", moneyText(m.Spent), moneyText(m.Held), moneyText(max(0, m.Budget-m.Spent-m.Held)), moneyText(m.Budget)))
 	}
@@ -90,21 +97,14 @@ func (t *Tx) answer(m Mission, text string) (string, []string) {
 		}
 		sections = append(sections, fmt.Sprintf("Of %d assignments, %d are accepted, %d hold a lease, %d are ready and %d are waiting for prerequisites or children. The ceiling is %d slots. A lease alone cannot prove active execution.", n.Total, n.Accepted, n.Leased, n.Ready, waiting, m.Slots))
 	}
-	if mentions("publish published publication github issue issues pr pull request deploy deployed merged merge tracker branch") {
-		all := t.effects(m.ID)
-		summary := "No publication has been recorded."
-		if len(all) > 0 {
-			steps := []string{}
-			for _, step := range all {
-				label := strings.ReplaceAll(strings.TrimLeft(step.Target, "0123456789-"), "-", " ")
-				steps = append(steps, label+" "+step.State)
-			}
-			summary = "GitHub publication · " + strings.Join(steps, ", ") + "."
-			if m.Mode == Local {
-				summary = "Local simulation · " + strings.Join(steps, ", ") + ". No GitHub writes were sent."
-			}
-		}
-		sections = append(sections, summary+" The harness cannot merge or deploy.")
+	if mentions("approvals approval approve approved permission permissions increase increases decision decisions pending consent authorization authorized scale need attention") {
+		sections = append(sections, t.decisionAnswer(m))
+	}
+	if mentions("publish published publication github issue issues pr pull deploy deployed merged merge tracker branch ci repository correction corrections repair commit") ||
+		(m.Publish && mentions("checks failed failing failure failures tests test passed green status outcome outcomes blocked")) {
+		publication, evidence := t.publicationAnswer(m)
+		sections = append(sections, publication)
+		refs = append(refs, evidence...)
 	}
 	if mentions("assumption assumptions plan planning why approach rationale strategy") {
 		plans := list[string](t, `SELECT data->>'text' FROM isa.messages WHERE mission=$1 AND
@@ -182,6 +182,9 @@ func (t *Tx) answer(m Mission, text string) (string, []string) {
 					}
 				}
 				if kind == "verdict" {
+					if m.Repairing {
+						label = "Previous change · " + label
+					}
 					if a.Passed {
 						label += " · passed"
 					} else {
@@ -218,5 +221,5 @@ func (t *Tx) answer(m Mission, text string) (string, []string) {
 		}
 		sections = append([]string{status}, sections...)
 	}
-	return excerpt(strings.Join(sections, "\n\n"), 6000), refs
+	return excerpt(strings.Join(sections, "\n\n"), 6000), uniqueReferences(refs)
 }

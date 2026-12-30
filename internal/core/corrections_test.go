@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/eoisa/isa-harness/internal/project"
@@ -69,6 +70,11 @@ func TestCorrectOnSamePull(t *testing.T) {
 			m := d.Mission
 			if m.State != "running" || !m.Repairing || len(m.Repairs) != round || m.Candidate != prior || m.Repairs[round-1].Check.Artifact != prior || m.Repairs[round-1].Check.FailedChecks[0].Name != "flow" {
 				t.Fatal("did not return to lead", m.State, m.Result, m.Repairing)
+			}
+			answer := questionAnswer(t, s, p, mid, Question{Text: "Did CI pass? Which checks failed?", Revision: m.Revision})
+			if !strings.Contains(answer.Text, "Required GitHub CI failed") || !strings.Contains(answer.Text, fmt.Sprintf("flow (run %d)", 16+round)) ||
+				!strings.Contains(answer.Text, "only to the previous patch") || !slices.Equal(answer.Evidence, []string{prior, m.Repairs[round-1].Check.Verdict}) {
+				t.Fatal("incorrect repair answer", answer)
 			}
 			if _, err := s.NextEffect(ctx, p.Scope); !errors.Is(err, ErrIdle) {
 				t.Fatal("publication while fixing", err)
@@ -142,6 +148,10 @@ func TestCorrectOnSamePull(t *testing.T) {
 	d := inspect(t, s, p, mid)
 	if d.Mission.State != "delivered" || d.Mission.Candidate != prior || d.Mission.Held != 0 || d.Mission.Spent != 17 || d.Mission.Repairing || len(d.Effects) != 4 || len(d.Mission.Repairs) != 2 || d.Counts.Total != d.Counts.Accepted {
 		t.Fatal(d.Mission, d.Counts)
+	}
+	final := questionAnswer(t, s, p, mid, Question{Text: "Which CI checks failed? What was published?", Revision: 1})
+	if !strings.Contains(final.Text, "checks were confirmed for commit") || !strings.Contains(final.Text, "2 of 2") || !strings.Contains(final.Text, "flow (run 17)") || !strings.Contains(final.Text, "flow (run 18)") || strings.Contains(final.Text, "previous patch") {
+		t.Fatal(final)
 	}
 	for i, e := range d.Effects {
 		if e.Round != 2 || e.ID != ids[i] || e.Artifact != prior || e.State != "confirmed" || e.Head != fmt.Sprintf("%040x", 3) {
