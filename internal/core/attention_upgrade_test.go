@@ -72,7 +72,7 @@ func TestAttentionUpgrade(t *testing.T) {
       'until',now()+interval '20 seconds','readyAt',now(),'created',now())
     FROM isa.missions`)
 		}
-		if strings.HasPrefix(f.Name(), "044_") {
+		if strings.HasPrefix(f.Name(), "045_") {
 			break
 		}
 	}

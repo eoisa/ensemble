@@ -315,6 +315,7 @@ func TestLoginPolicies(t *testing.T) {
 		"ALTER FUNCTION isa.task_lease_change() SECURITY DEFINER",
 		"ALTER FUNCTION isa.task_clock(text,text,text,text,text,integer) SECURITY DEFINER",
 		"ALTER FUNCTION isa.fence_work(text,text,text,integer,boolean) RESET search_path",
+		"ALTER FUNCTION isa.record_model_starts(text,text,text[],timestamptz) SECURITY DEFINER",
 		"DROP POLICY executor_pool ON isa.exposures",
 		"ALTER TABLE isa.reviews NO FORCE ROW LEVEL SECURITY",
 		"CREATE TABLE isa.new_work(tenant text,space text,id text)",

@@ -81,3 +81,24 @@ Running the lease and pause drills before the activity and history drills expose
 The [page reader](../internal/core/pages.go) asks the planner for an ordered index range and restores all three previous settings even on early return. The [connection test](../internal/core/page_settings_test.go) checks the eight combinations, nested reads and a missing marker. A full export still reads the whole authorized range.
 
 A separate [prepared statement test](../internal/core/skew_test.go) measures **database page visits**, including repeat buffer hits. It prepares a lookup with one customer and executes it after changing customers. A single worker still took 1,278 visits after the page changes alone. [Migration 044](../internal/core/migrations/044_task_clock.sql) gives each live deadline lookup its own caller-rights query with the full tenant, workspace and task key. The attempt, epoch and mission must match. In a repeat run the single lookup took eight visits and the 32-worker batch took 512. The service checks that the view and all three lease functions still run with caller rights. Test an upgrade with reused customer-local IDs via `make scale` and check rejection of unsafe permission changes via `make isolation`.
+
+## Checking the same operation on PostgreSQL 16 and 17
+
+The [first Linux run](https://github.com/eoisa/isa-harness/actions/runs/52732937422) on PostgreSQL 16.16 failed the one-job pause test. The same 72,415 and 72,414 row reads reproduced on a local build of 16.16. The inner queries found the target IDs. In the update, only the workspace prefix of the key became an index condition. PostgreSQL filtered the ID array after reading the rest of the workspace. A join still read 37,400 other expense rows. Individual keyed updates inside one server function reduced the counts to 14 and 13, with one application round trip for the function.
+
+Adding 2,400 accepted tasks on the target mission exposed a further 2,400 reads with a generic plan. [Migration 045](../internal/core/migrations/045_scope_pause.sql) adds a partial index for unfinished tasks, selects running work separately for a pause and checks the full key and state on every update. The database still holds the same transaction and writer lock. The new index adds write cost on task transitions.
+
+Both local PostgreSQL 16.16 and 17.12 runs returned these counts with [the extended fixture](../internal/core/fence_paths_test.go). Each test keeps 35,000 running jobs in the other mission and 2,400 settled expenses and accepted tasks in the target mission.
+
+| Operation | Custom plan | Generic plan | Required state |
+| --- | ---: | ---: | --- |
+| Pause one with 2,400 waiting in the queue | 15 | 14 | All 2,401 are ready |
+| Stop one with one waiting in the queue | 20 | 20 | Both are cancelled |
+
+The test rechecks both missions after every control. The original owner can restart a paused mission. A stop is terminal. Low lookup counts do not establish the response time to freeze all 35,000 at once.
+
+### Dispatch before a statistics refresh
+
+One local run of the raw SQL preflight test on 17.12 read 1,124,752 expense rows to insert 32 dispatch records. That drill bypassed the worker's transaction settings. It exposed a bad plan for the foreign key check without demonstrating that a real dispatch had incurred the same cost.
+
+The [worker](../internal/core/provider_pauses.go) now invokes a caller-rights statement for the two immediate foreign keys. Planner preferences end with the function. The [preflight test](../internal/core/skew_test.go) uses the worker method including account pauses, attempts the identical batch twice, requires the second call to fail as stale, verifies the recorded count and measures the triggers through transaction-local counters. It runs both on a separate connection and inside the preceding burst with changes invisible to the statistics collector. In the latter test on both local versions, 32 starts fetched 32 expenses and 32 exposure records by index with zero sequential reads. The test validates these operations without contacting a model provider.

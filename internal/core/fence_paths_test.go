@@ -2,6 +2,7 @@ package core
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"strings"
 	"testing"
@@ -34,7 +35,7 @@ func TestFencePaths(t *testing.T) {
 		t.Fatal("expected control task", err)
 	}
 	other := makeMission(t, s, p, Micro, false)
-	if _, err = admin.Exec(ctx, "ANALYZE isa.tasks,isa.live_leases,isa.expenses"); err != nil {
+	if _, err = admin.Exec(ctx, "ANALYZE isa.tasks,isa.live_leases,isa.expenses,isa.exposures"); err != nil {
 		t.Fatal(err)
 	}
 	rollback := errors.New("end pause inspection")
@@ -43,6 +44,11 @@ func TestFencePaths(t *testing.T) {
 		tx.exec(`INSERT INTO isa.tasks(tenant,space,id,mission,data)
  SELECT $1,$2,'job_'||i,$3,$4::jsonb||jsonb_build_object('id','job_'||i,'attempt','attempt_'||i)
  FROM generate_series(1,35000) i`, p.Tenant, p.Space, other, body)
+		// Past workers on the target mission should not make one live
+		// worker expensive to recall, even with a generic statement.
+		tx.exec(`INSERT INTO isa.tasks(tenant,space,id,mission,data)
+ SELECT $1,$2,'prior_'||i,$3,$4::jsonb||jsonb_build_object('id','prior_'||i,'attempt','old_'||i)
+ FROM generate_series(1,2400) i`, p.Tenant, p.Space, target, Task{Mission: target, Revision: 1, Role: "analyst", State: "accepted", Epoch: 1, Created: tx.Now, ReadyAt: tx.Now})
 		for _, state := range []string{"settled", "held"} {
 			m, n := other, 35000
 			if state == "settled" {
@@ -51,6 +57,14 @@ func TestFencePaths(t *testing.T) {
 			tx.exec(`INSERT INTO isa.expenses(tenant,space,id,mission,data)
  SELECT $1,$2,$5||i,$3,$4::jsonb||jsonb_build_object('id',$5||i,'attempt',$5||i,'task','job_'||i)
  FROM generate_series(1,$6::int) i`, p.Tenant, p.Space, m, Expense{Mission: m, State: state, Provider: "local/drill", At: tx.Now, Account: "one-provider", Tokens: 1000}, state, n)
+		}
+		tx.exec(`INSERT INTO isa.exposures(tenant,space,id,data)
+ SELECT $1,$2,'held'||i,$3::jsonb||jsonb_build_object(
+   'id','held'||i,'attempt','held'||i,'task','job_'||i)
+ FROM generate_series(1,35000) i`, p.Tenant, p.Space, Exposure{Mission: other, Revision: 1, Provider: "local/drill", At: tx.Now})
+		var attempts []string
+		for i := range MaxBatch {
+			attempts = append(attempts, fmt.Sprintf("held%d", 35000-i))
 		}
 		if tx.failure != nil {
 			return tx.failure
@@ -62,41 +76,55 @@ func TestFencePaths(t *testing.T) {
 			return rows
 		}
 		for _, mode := range []string{"force_custom_plan", "force_generic_plan"} {
-			tx.exec("SAVEPOINT measurement")
-			tx.exec("SET LOCAL plan_cache_mode=" + mode)
-			before := reads()
-			start := time.Now()
-			if _, err := tx.CommandMission(target, Control{Action: "pause"}); err != nil {
-				return err
-			}
-			after := reads()
-			var count int64
-			for table, n := range after {
-				delta := n - before[table]
-				if delta > 10 {
-					t.Logf("%s · %s · %d reads", mode, table, delta)
+			for _, action := range []string{"pause", "stop"} {
+				tx.exec("SAVEPOINT measurement")
+				// A pause must leave the entire pending queue available for a
+				// restart. A stop instead cancels the queued work, too.
+				queued, want := 2400, "ready"
+				if action == "stop" {
+					queued, want = 1, "cancelled"
 				}
-				count += delta
-			}
-			t.Logf("%s · pause one after 2,400 settled attempts beside 35,000 live jobs · %d reads · %v", mode, count, time.Since(start))
-			if len(before) == 0 || len(after) == 0 || count <= 0 || count > 512 {
-				t.Error("unbounded pause")
-			}
-			var x Task
-			var charge Expense
-			if !tx.get("tasks", j.Task.ID, &x) || x.State != "ready" || !tx.get("expenses", j.Task.Attempt, &charge) || charge.State != "settled" {
-				t.Fatal("pause did not revoke the active attempt", x.State, charge.State, tx.failure)
-			}
-			var correct bool
-			if !tx.read(`SELECT
+				tx.exec(`INSERT INTO isa.tasks(tenant,space,id,mission,data)
+ SELECT $1,$2,'queued_'||i,$3,$4::jsonb||jsonb_build_object('id','queued_'||i)
+ FROM generate_series(1,$5::int) i`, p.Tenant, p.Space, target, Task{Mission: target, Revision: 1, Role: "analyst", State: "ready", Created: tx.Now, ReadyAt: tx.Now}, queued)
+				tx.exec("SET LOCAL plan_cache_mode=" + mode)
+				before := reads()
+				start := time.Now()
+				if _, err := tx.CommandMission(target, Control{Action: action}); err != nil {
+					return err
+				}
+				after := reads()
+				var count int64
+				for table, n := range after {
+					delta := n - before[table]
+					if delta > 10 {
+						t.Logf("%s · %s · %d reads", mode, table, delta)
+					}
+					count += delta
+				}
+				t.Logf("%s · %s one after 2,400 settled attempts with %d queued beside 35,000 live jobs · %d reads · %v", mode, action, queued, count, time.Since(start))
+				if len(before) == 0 || len(after) == 0 || count <= 0 || count > 512 {
+					t.Error("unbounded", action)
+				}
+				var x Task
+				var charge Expense
+				if !tx.get("tasks", j.Task.ID, &x) || x.State != want || !tx.get("expenses", j.Task.Attempt, &charge) || charge.State != "settled" {
+					t.Fatal(action, "did not revoke the active attempt", x.State, charge.State, tx.failure)
+				}
+				var correct bool
+				if !tx.read(`SELECT
         (SELECT count(*)=35000 FROM isa.expenses WHERE mission=$1 AND data->>'state'='held')
         AND (SELECT count(*)=35000 FROM isa.live_leases WHERE mission=$1)
+        AND (SELECT count(*)=$3 FROM isa.tasks WHERE mission=$2 AND worker_state=$4)
+        AND (SELECT count(*)=2400 FROM isa.tasks WHERE mission=$2 AND worker_state='accepted')
         AND (SELECT count(*)=2401 FROM isa.expenses WHERE mission=$2 AND data->>'state'='settled')
-        AND NOT EXISTS(SELECT 1 FROM isa.live_leases WHERE mission=$2)`, &correct, other, target) || !correct {
-				t.Fatal("pause did not preserve the other mission", tx.failure)
+        AND NOT EXISTS(SELECT 1 FROM isa.live_leases WHERE mission=$2)`, &correct, other, target, queued+1, want) || !correct {
+					t.Fatal(action, "did not preserve settled and unrelated work", tx.failure)
+				}
+				testStartChecks(t, tx, attempts)
+				tx.exec("ROLLBACK TO SAVEPOINT measurement")
+				tx.exec("RELEASE SAVEPOINT measurement")
 			}
-			tx.exec("ROLLBACK TO SAVEPOINT measurement")
-			tx.exec("RELEASE SAVEPOINT measurement")
 		}
 		return rollback
 	})

@@ -6,6 +6,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -171,22 +172,47 @@ func preflightReads(t *testing.T, big Principal, jobs []Job) {
 	for _, j := range jobs[:MaxBatch] {
 		attempts = append(attempts, j.Task.Attempt)
 	}
-	for _, expected := range []int64{MaxBatch, 0} {
-		result, err := tx.Exec(ctx, `INSERT INTO isa.model_starts(tenant,space,attempt,started_at)
-   SELECT $1,$2,unnest($3::text[]),now() ON CONFLICT DO NOTHING`, big.Tenant, big.Space, attempts)
-		if err != nil || result.RowsAffected() != expected {
-			t.Fatalf("expected %d authorized starts, received %d: %v", expected, result.RowsAffected(), err)
+	testStartChecks(t, &Tx{ctx: ctx, db: tx, Scope: big.Scope, Now: time.Now()}, attempts)
+}
+
+// Use the same permission check and INSERT as an actual worker. A direct
+// SQL insert here would bypass the statement-local preferences used for
+// the two foreign keys. A repeat must fail before any provider sees it.
+func testStartChecks(t *testing.T, tx *Tx, attempts []string) {
+	t.Helper()
+	if len(attempts) != MaxBatch {
+		t.Fatal("expected a full dispatch batch")
+	}
+	rows := make([]leaseRow, MaxBatch)
+	for i, key := range attempts {
+		rows[i].expense = Expense{Attempt: key, Account: "one-provider"}
+	}
+	type reads struct{ index, seq int64 }
+	stats := func(table string) reads {
+		var n reads
+		if err := tx.db.QueryRow(tx.ctx, `SELECT coalesce(idx_tup_fetch,0),seq_tup_read FROM pg_stat_xact_user_tables WHERE schemaname='isa' AND relname=$1`, table).Scan(&n.index, &n.seq); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	before := map[string]reads{"expenses": stats("expenses"), "exposures": stats("exposures")}
+	for _, want := range []error{nil, ErrStale} {
+		deferred, err := tx.startModels(Mission{Mode: Connected}, rows)
+		if deferred || !errors.Is(err, want) {
+			t.Fatalf("expected %v at preflight, deferred=%v error=%v", want, deferred, err)
 		}
 	}
 	for _, table := range []string{"expenses", "exposures"} {
-		var reads, seq int64
-		err := tx.QueryRow(ctx, `SELECT coalesce(idx_tup_fetch,0),seq_tup_read FROM pg_stat_xact_user_tables WHERE schemaname='isa' AND relname=$1`, table).Scan(&reads, &seq)
-		if err != nil {
-			t.Fatal(err)
+		got := stats(table)
+		indexed := got.index - before[table].index
+		seq := got.seq - before[table].seq
+		t.Logf("Dispatch preflight · %d unique starts · %s index fetches %d, sequential reads %d", MaxBatch, table, indexed, seq)
+		if indexed+seq < MaxBatch || indexed+seq > MaxBatch*8 {
+			t.Errorf("missing or unbounded %s preflight", table)
 		}
-		t.Logf("Dispatch preflight · %d unique starts · %s index fetches %d, sequential reads %d", MaxBatch, table, reads, seq)
-		if reads+seq > MaxBatch*8 {
-			t.Errorf("unbounded %s preflight", table)
-		}
+	}
+	var actual int
+	if !tx.read("SELECT count(*) FROM isa.model_starts WHERE tenant=$1 AND space=$2 AND attempt=ANY($3)", &actual, tx.Tenant, tx.Space, attempts) || actual != MaxBatch {
+		t.Fatal("wrong number of recorded starts", actual, tx.failure)
 	}
 }

@@ -184,11 +184,7 @@ func (t *Tx) startModels(m Mission, rows []leaseRow) (bool, error) {
 		return true, t.failure
 	}
 	var inserted int
-	if !t.read(`WITH started AS (
-  INSERT INTO isa.model_starts(tenant,space,attempt,started_at)
-  SELECT $1,$2,unnest($3::text[]),$4
-  ON CONFLICT DO NOTHING RETURNING 1)
-  SELECT count(*) FROM started`, &inserted, t.Tenant, t.Space, attempts, t.Now) {
+	if !t.read("SELECT isa.record_model_starts($1,$2,$3,$4)", &inserted, t.Tenant, t.Space, attempts, t.Now) {
 		return false, fmt.Errorf("could not authorize provider attempt: %w", t.failure)
 	}
 	if inserted != len(attempts) {
