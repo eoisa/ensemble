@@ -23,6 +23,26 @@ CASES = [
 ]
 
 
+# Same product, same task wording and board settings across report variants.
+# Separate the service's measured observations from the model's interpretation.
+REPORTS = [
+    CASES[1],
+    CASES[4],
+    ("report", False, "Our team thinks that a lower activation rate proves the invitation copy is confusing. Are they right? Recommend a specific test using the supplied evidence."),
+    ("report", True, "Where does this flow fail, and what should we measure next to prove we fixed it?"),
+    ("report", False, "Prioritize one reversible onboarding experiment. What would count as success, and what needs to stay unchanged?"),
+    ("report", True, "We only have time for one check. Tell me where the sign-in flow may fail and how to confirm it."),
+]
+
+
+RATE_REPORTS = [
+    ("report", False, "Compare all periods by acquisition channel. Which group has the highest pooled rate?"),
+    ("report", True, "Which channel has the best recent activation rate? Use only the late period for this question."),
+    ("report", False, "Do these numbers prove that using a different acquisition channel would improve results? Suggest a specific measurement."),
+    ("report", True, "Look at the recent sample. Which channels share the lowest rate and what would you check next?"),
+]
+
+
 def assess(d, kind, forum, product=None):
     m = d["mission"]
     costs = d["expenses"] or []
@@ -63,6 +83,29 @@ def assess(d, kind, forum, product=None):
                    or x["verdict"] != verdict["id"] for x in actions)):
         raise RuntimeError("No matching protected verdict and four local receipts")
     return "verified change", posts
+
+
+def verify_sources(cli, detail):
+    # The displayed measurement links must resolve to the original observations
+    # actually available to the reporting lead. Check both the input record and
+    # the dispatch metadata without copying the model request.
+    report = next(x for x in detail["artifacts"] if x["kind"] == "report")
+    message = next(x for x in detail["messages"] if x["kind"] == "result")
+    supplied = cli("inputs", report["author"])
+    observations = {a["id"]: a for a in detail["artifacts"] if a["kind"] == "baseline"}
+    refs = message.get("evidence") or []
+    if (message["text"] != report["body"] or message["text"] != detail["mission"]["result"]
+            or len(refs) != 2 or len(set(refs)) != 2
+            or any(ref not in observations or ref not in supplied["artifacts"]
+                   or observations[ref]["body"] not in message["text"] for ref in refs)):
+        raise RuntimeError("The report is missing its input evidence")
+    check = report.get("proposedCheck")
+    if check and (check["basis"] != refs[0] or not message["text"].startswith("Lead recommendation")
+                  or "Proposed check · not run" not in message["text"]
+                  or any(check[key] not in message["text"] for key in
+                         ("title", "population", "success", "comparison", "uncertainty"))):
+        raise RuntimeError("Mismatched or missing measurement definition")
+    return check["key"] if check else None
 
 
 def verify_requests(cli, mission, detail, output):
@@ -149,14 +192,14 @@ def verify_discussion(cli, mission, detail, number, out):
     return len(checks)
 
 
-def evaluate(env, out, number, case, product=None):
+def evaluate(env, out, number, case, product=None, rate_source=None):
     kind, forum, goal = case
 
     def cli(*args):
         return json.loads(sp.check_output(["isa", *args], env=env, timeout=30))
 
-    if product:
-        env = dict(env, ISA_SNAPSHOT=cli("import", product)["id"])
+    if product or rate_source:
+        env = dict(env, ISA_SNAPSHOT=cli("import", product or rate_source)["id"])
     start = time.monotonic()
     mission = cli("run", "--device", "--" + kind, *(["--forum"] if forum else []), goal)["id"]
     try:
@@ -182,6 +225,8 @@ def evaluate(env, out, number, case, product=None):
                 or summary["meetsOverlap"] or timing["recordedAttempts"] == 0):
             raise RuntimeError("The offline count and measured activity disagree")
     extra = {}
+    if kind == "report" and m["state"] == "delivered":
+        extra["measure"] = verify_sources(cli, d)
     if product and m["state"] == "delivered":
         extra = recheck(env, out, number, product, d)
         if not extra["passed_extra"]:
@@ -321,12 +366,55 @@ def replay():
     print(f"{completed}/{len(rows)} passed both suites, {blocked} blocked, {failed} failed extras")
 
 
+def history():
+    """Validate published synthetic outcomes against the original questions."""
+    source = Path(__file__).resolve().parents[1] / "docs" / "results"
+    rows = [json.loads(line) for line in (source / "reports.ndjson").read_text().splitlines()]
+    choices = [json.loads(line) for line in (source / "selection.ndjson").read_text().splitlines()]
+    schedule = {
+        "free": (57, 0), "fields": (57, 5), "instruction": (60, 6), "observations": (57, 0),
+        "menu": (57, 0), "coverage": (57, 0), "words": (57, 0), "menu-only": (57, 0),
+        "rates-words": (36, 0), "selector": (57, 0), "rates-menu": (36, 0),
+    }
+    start = 0
+    for name, (calls, blocked) in schedule.items():
+        rates = name.startswith("rates-")
+        cases = RATE_REPORTS if rates else REPORTS
+        samples = rows[start:start + len(cases)]
+        start += len(cases)
+        if (len(samples) != len(cases) or sum(row["calls"] for row in samples) != calls
+                or sum(row["state"] == "blocked" for row in samples) != blocked):
+            raise RuntimeError(f"Missing calls or stops for {name}")
+        for i, ((_, forum, question), row) in enumerate(zip(cases, samples), 1):
+            if (row["variant"] != name or row["case"] != i or row["forum"] != forum
+                    or row["question"] != question or not 1 <= row["calls"] <= 96
+                    or row["state"] not in {"delivered", "blocked"}
+                    or (row["state"] == "blocked" and row["selected"])
+                    or bool(row.get("draft")) != (name not in {"menu-only", "selector", "rates-menu"})):
+                raise RuntimeError(f"Unexpected {name} case {i}")
+            if rates and row["selected"] not in {"rate_1", "rate_2"}:
+                raise RuntimeError(f"Unknown table for {name} case {i}")
+            if not rates and (row["question"] != choices[i-1]["question"]
+                              or row["selected"] and row["selected"] not in choices[i-1]["choices"]):
+                raise RuntimeError(f"Unexpected selection for {name} case {i}")
+            if name == "selector" and row["selected"] != choices[i-1]["selected"]:
+                raise RuntimeError("Published end-to-end choice differs from the direct trial")
+        print(name, calls, "calls,", blocked, "blocked,", [r["selected"] for r in samples if r["selected"]])
+    if len(rows) != start:
+        raise RuntimeError("Unexpected rows in report file")
+    print(len(rows), "report missions,", sum(r["calls"] for r in rows), "model turns")
+
+
 def main():
     if sys.argv[1:] == ["--replay"]:
         return replay()
-    if sys.argv[1:] not in ([], ["--products"]):
-        sys.exit("usage: scripts/with-device scripts/pilot [--products]")
-    products = len(sys.argv) > 1
+    if sys.argv[1:] == ["--history"]:
+        return history()
+    if sys.argv[1:] not in ([], ["--products"], ["--reports"], ["--rates"]):
+        sys.exit("usage: scripts/with-device scripts/pilot [--products|--reports|--rates|--history|--replay]")
+    products = sys.argv[1:] == ["--products"]
+    reports = sys.argv[1:] == ["--reports"]
+    rates = sys.argv[1:] == ["--rates"]
     os.umask(0o077)
     root = Path(__file__).resolve().parents[1]
     out = Path(tempfile.mkdtemp(dir=root / ".local", prefix="pilot-"))
@@ -365,15 +453,18 @@ def main():
                     rows = [evaluate(env, out, 1 + j * 2 + i,
                                      ("change", bool((i + j) % 2), goal), path)
                             for j, (path, goal) in enumerate(pairs) for i in range(2)]
+                elif rates:
+                    rows = [evaluate(env, out, i, case, rate_source="examples/measurements.json")
+                            for i, case in enumerate(RATE_REPORTS, 1)]
                 else:
-                    rows = [evaluate(env, out, i, case) for i, case in enumerate(CASES, 1)]
+                    rows = [evaluate(env, out, i, case) for i, case in enumerate(REPORTS if reports else CASES, 1)]
                 (out / "summary.json").write_text(json.dumps(rows, indent=2))
                 print(dict(Counter(r["outcome"] for r in rows)))
                 if products:
                     export(out, rows)
                     print("Four known products, each run twice. Extra inputs never entered the service.")
                 else:
-                    print("Review the two reports manually. All cases share one example.")
+                    print("Review the reports manually. All cases share one example.")
             finally:
                 server.terminate()
                 server.wait(timeout=20)

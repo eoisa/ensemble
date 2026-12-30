@@ -358,6 +358,9 @@ func (t *Tx) apply(m *Mission, x *Task, out Outcome) error {
 		return ErrDenied
 	}
 	a := out.Action
+	if out.Measure != "" && (m.Mode != Local || m.LocalModel != DeviceModel || m.Deliverable != "report" || x.Role != "lead" || a.Kind != "deliver") {
+		return ErrInvalid
+	}
 	if !project.SafeText(a.Text, 8000) || a.Kind != "fork" && len(a.After) > 0 {
 		return ErrInvalid
 	}
@@ -577,11 +580,18 @@ func (t *Tx) apply(m *Mission, x *Task, out Outcome) error {
 		if (m.Publish || m.Deliverable == "change") && patch.ID == "" {
 			return invalid("the requested outcome requires a verified patch")
 		}
+		var evidence []string
+		var proposal *ProposedCheck
 		if patch.ID == "" {
 			if m.LocalModel != "" {
-				a.Text = t.deviceReport(*m, a.Text)
+				a.Text, evidence, proposal, err = t.deviceReport(*m, *x, a.Text, out.Measure)
+				if err != nil {
+					return err
+				}
 			}
-			t.artifact(*m, *x, Artifact{Kind: "report", Title: "Lead report", Body: a.Text})
+			t.artifact(*m, *x, Artifact{Kind: "report", Title: "Lead report", Body: a.Text, Proposal: proposal})
+		} else {
+			evidence = []string{patch.ID, verified.ID}
 		}
 		// Test measurements are server evidence. A lead can choose the
 		// passing candidate, but cannot rewrite its measurements.
@@ -605,7 +615,7 @@ func (t *Tx) apply(m *Mission, x *Task, out Outcome) error {
 			t.Event(m.ID, "publication.requested", "Verified candidate "+patch.Hash)
 		} else {
 			m.State = "delivered"
-			t.say(*m, "lead", "result", m.Result)
+			t.say(*m, "lead", "result", m.Result, evidence...)
 			t.Event(m.ID, "mission.delivered", "Workspace output recorded")
 		}
 		return nil
@@ -646,25 +656,4 @@ func adjacentDuplicate(source string, e project.Edit) bool {
 	// also adds a branch without changing the selected destination.
 	_, branch, found := strings.Cut(change, ") return ")
 	return strings.HasPrefix(change, "if (") && found && strings.HasPrefix(trim(right), "return "+branch)
-}
-
-// Keep measured observations separate from the model's interpretation.
-func (t *Tx) deviceReport(m Mission, answer string) string {
-	measured := list[Artifact](t, `SELECT DISTINCT ON (data->>'title') data FROM isa.artifacts
-      WHERE mission=$1 AND (data->>'revision')::int=$2 AND data->>'kind'='baseline'
-      ORDER BY data->>'title',logged_at,id LIMIT 4`, m.ID, m.Revision)
-	lines := []string{}
-	if len(measured) > 0 {
-		if m.Snapshot == fixture.Source().ID {
-			lines = append(lines, "Measured on the supplied example")
-		} else {
-			lines = append(lines, "Measured on workspace data")
-		}
-		for _, a := range measured {
-			lines = append(lines, a.RankedMeasurement())
-		}
-		lines = append(lines, "")
-	}
-	lines = append(lines, "Model interpretation · verify before relying on it", answer)
-	return strings.Join(lines, "\n")
 }

@@ -287,12 +287,42 @@ func devicePrompt(j core.Job) ([]byte, []schema, error) {
 	if x.Role == "coordinator" && len(j.Children) == 0 && m.Deliverable == "change" {
 		guidance = append(guidance, "To carry out an implementation, include a builder on your team.")
 	}
+	options := core.CheckOptions(m, j.Artifacts)
+	finalReport := x.Role == "lead" && m.Deliverable == "report" && len(j.Children) > 0 && !measure && len(options) > 0
 	if x.Role == "lead" {
 		if len(approved) > 0 {
 			guidance = append(guidance, "The protected checker verified an actual change. The before/after counts in the passing verdict are authoritative. Peer opinions may be outdated. A corrected failing journey is a useful outcome. An unmeasured business effect is expected. Submit the verified patch for review if it improves the measured behavior. This never merges or deploys.")
 			add("deliver", "Select the passing patch ID. Return a concise result with the observed before and after counts and remaining uncertainty. Never claim deployment or live uplift.", []string{"artifact", "text"}, schema{"artifact": pick(approved), "text": text})
 		} else if m.Deliverable == "report" && len(j.Children) > 0 && !measure {
-			simple("deliver", "Answer the question directly with measured counts, limitations and a specific recommendation. Prefer a reproduced failing path over a general usability idea. Compare behavior observed in the source with the affected group. Use the existing observations. Never recommend looking at a file you already received. Never attribute a group difference to a cause without a controlled comparison. A report only needs evidence. Further investigation or a possible code change is a recommendation, not a blocker.")
+			if finalReport {
+				if j.Snapshot.ID == fixture.Source().ID {
+					return measurementPrompt(m.Goal, j.Artifacts, options)
+				}
+				// A report with direct measurements separates observed behavior
+				// from the experiment the lead would recommend next.
+				var measured, drafts []schema
+				for _, item := range evidence {
+					if item["kind"] == "baseline" {
+						measured = append(measured, item)
+					} else {
+						drafts = append(drafts, item)
+					}
+				}
+				evidence = drafts
+				input["teamEvidence"] = drafts
+				input["verifiedMeasurements"] = measured
+				var keys []string
+				var definitions []schema
+				for _, option := range options {
+					keys = append(keys, option.Key)
+					definitions = append(definitions, schema{"measure": option.Key, "title": option.Title})
+				}
+				input["possibleChecks"] = definitions
+				add("deliver", "Choose one measure that best answers the goal. The service will quote the measured results and the exact eligibility, success, comparison and limitation for your selection. Choose the most direct behavioral check for a failing path. Choose a controlled comparison to test a specific causal claim.", []string{"measure"}, schema{"measure": pick(keys)})
+				simple("deliver", "For a non-measurement request only, such as a source review, provide a report in text with specific evidence and limitations.")
+			} else {
+				simple("deliver", "Answer the question directly with evidence, limitations and a specific recommendation. A report only needs evidence. Further investigation or a possible code change is a recommendation, not a blocker.")
+			}
 		} else if m.Deliverable == "change" && len(j.Children) > 0 {
 			guidance = append(guidance, "The observed failure is the reason to do this work. Your team has permission to edit, test and submit a local change. Now use fork with ONE builder or one implementation coordinator.")
 		}
@@ -305,7 +335,11 @@ func devicePrompt(j core.Job) ([]byte, []schema, error) {
 	if x.Role == "lead" || len(actions) == 0 {
 		add("block", "Stop only when you cannot make progress. Pick a hard constraint and identify exactly what is missing or irreversible. A failing test or an unanswered research question is a reason to delegate, never a hard constraint.", []string{"category", "text"}, schema{"category": pick([]string{"irreversible", "outside_scope", "missing_input", "safety"}), "text": text})
 	}
-	guidance = append(guidance, "Select the smallest useful next action. Do not wait for a person when you can make reversible progress.")
+	if finalReport {
+		guidance = append(guidance, "You are writing a read-only report. Use deliver now when you have observations. This action only proposes a test. You will never perform it. Treat missing future data as a limitation. The results in verifiedMeasurements are current. Prefer a directly observed problem over any team theory. Use block only if writing a report itself is outside your authority or unsafe.")
+	} else {
+		guidance = append(guidance, "Select the smallest useful next action. Do not wait for a person when you can make reversible progress.")
+	}
 	shape := schema{"oneOf": actions}
 	for {
 		data, err := json.Marshal(input)
@@ -313,9 +347,7 @@ func devicePrompt(j core.Job) ([]byte, []schema, error) {
 			return nil, nil, err
 		}
 		if len(data)+len(strings.Join(guidance, "\n")) <= 13900 {
-			body, err := json.Marshal(schema{"model": core.DeviceModel, "temperature": 0.18, "top_k": 20, "top_p": 0.85, "seed": 29 + x.Turn,
-				"max_tokens": 768, "stream": true, "stream_options": schema{"include_usage": true}, "chat_template_kwargs": schema{"enable_thinking": false}, "response_format": schema{"type": "json_schema", "schema": shape},
-				"messages": []schema{{"role": "system", "content": strings.Join(guidance, "\n")}, {"role": "user", "content": string(data)}}})
+			body, err := deviceRequest(strings.Join(guidance, "\n"), data, shape, 29+x.Turn, 768)
 			return body, actions, err
 		}
 		switch {
@@ -324,7 +356,7 @@ func devicePrompt(j core.Job) ([]byte, []schema, error) {
 			n := len(originals) - 1
 			originals[n]()
 			originals = originals[:n]
-		case len(evidence) > 2:
+		case len(evidence) > 2 || finalReport && len(evidence) > 0:
 			i := slices.IndexFunc(evidence, func(e schema) bool { return e["kind"] == "finding" })
 			if i < 0 {
 				i = 0
@@ -332,7 +364,14 @@ func devicePrompt(j core.Job) ([]byte, []schema, error) {
 			evidence = slices.Delete(evidence, i, i+1)
 			input["teamEvidence"] = evidence
 			input["someEvidenceOmitted"] = true
-		case len(history) > 1:
+		case finalReport && len(files) > 0:
+			files = nil
+			input["files"] = files
+			input["filesOmitted"] = len(paths)
+		case finalReport && len(posts) > 0:
+			posts = posts[1:]
+			input["forum"] = posts
+		case len(history) > 1 || finalReport && len(history) > 0:
 			history = history[1:]
 			input["observations"] = history
 			input["someHistoryOmitted"] = true

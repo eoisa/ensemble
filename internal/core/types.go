@@ -121,6 +121,7 @@ type Task struct {
 	Artifact      string         `json:"artifact,omitempty"`
 }
 type Artifact struct {
+	Proposal *ProposedCheck    `json:"proposedCheck,omitempty"`
 	Baseline *project.Baseline `json:"baseline,omitempty"`
 	ID       string            `json:"id"`
 	Mission  string            `json:"mission"`
@@ -263,6 +264,7 @@ type Job struct {
 	Reservation int64
 }
 type Outcome struct {
+	Measure     string              `json:"-"`
 	Grade       *workset.Grade      `json:"-"`
 	Tests       [2]observed.Capture `json:"-"`
 	Throttle    *Throttle           `json:"-"`

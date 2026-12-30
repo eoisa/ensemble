@@ -53,7 +53,7 @@ pools: db
 	go build -o .local/bin/isa ./cmd/isa
 	eval "$$(scripts/db env)" && ISA_POOLS_TEST=yes go test ./cmd/isa -run '^TestIndependentWorkerPools$$' -count=1 -timeout 2m -v
 
-.PHONY: checker device start-device pilot start-full pilot-products
+.PHONY: checker device start-device pilot start-full pilot-products pilot-reports pilot-rates pilot-choices
 .local/inference/invitecheck.wasm: $(wildcard examples/invitecheck/*.go) $(wildcard internal/project/*.go) go.mod go.sum
 	mkdir -p .local/inference
 	GOOS=wasip1 GOARCH=wasm CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o $@ ./examples/invitecheck
@@ -64,6 +64,12 @@ device: .local/inference/invitecheck.wasm
 	scripts/fetch-device
 pilot: db build device
 	scripts/with-device scripts/pilot
+pilot-choices: device
+	scripts/with-device env ISA_SELECTIONS_LIVE=yes go test ./internal/providers -run '^TestMeasureChoices$$' -count=1 -v
+pilot-reports: db build device
+	scripts/with-device scripts/pilot --reports
+pilot-rates: db build device
+	scripts/with-device scripts/pilot --rates
 pilot-products: db build device
 	scripts/with-device scripts/pilot --products
 .PHONY: start-checks
@@ -126,6 +132,7 @@ compare: db device
 
 .PHONY: comparison-report
 comparison-report:
-	go test ./internal/providers -run '^TestPublishedDecisions$$' -count=1 -v
+	go test ./internal/providers -run '^TestPublished(Decisions|Selections)$$' -count=1 -v
 	set -o pipefail; scripts/summarize-comparison docs/results/{decisions,measured,visible-stop,ranges,assessment,scope}.ndjson | diff -u docs/results/tables.md -
+	scripts/pilot --history
 	cat docs/results/tables.md

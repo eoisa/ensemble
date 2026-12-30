@@ -30,6 +30,8 @@ The default for `isa run --device` is a read-only report. A change requires `--c
 * Short responses use [llama.cpp grammar constraints](https://github.com/ggml-org/llama.cpp/blob/master/grammars/README.md) with limits on the names, descriptions and output text. The adapter independently rechecks bounds and tightens the text allowance after a failed action.
 * A small input window constrains this demonstration. It lists up to 80 paths within 3,600 path bytes, excerpts file observations at about 4,200 bytes, and reduces older context as needed. Do not rely on complete coverage of a large import. Use the independent inventory exercise for file coverage.
 
+The [report guide](recommendations.md) explains how final recommendations cite their measurements and why you should check the proposed population. It includes the complete pilot history for the report variants.
+
 ## Repeat the pilot
 
 `make checker` exercises the protected checker without a model download. It accepts two working changes and rejects the original behavior, invalid syntax and a weakened permission check.

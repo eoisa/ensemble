@@ -98,8 +98,8 @@ func (t *Tx) effects(id string) []Effect {
 }
 func (t *Tx) putMission(m *Mission) { m.Updated = t.Now; t.save("missions", m.ID, m) }
 func (t *Tx) putTask(task *Task)    { t.save("tasks", task.ID, task, task.Mission) }
-func (t *Tx) say(m Mission, author, kind, value string) {
-	x := Message{Revision: m.Revision, ID: ID("msg"), Mission: m.ID, Author: author, Text: value, Kind: kind, At: t.Now}
+func (t *Tx) say(m Mission, author, kind, value string, evidence ...string) {
+	x := Message{Evidence: evidence, Revision: m.Revision, ID: ID("msg"), Mission: m.ID, Author: author, Text: value, Kind: kind, At: t.Now}
 	t.save("messages", x.ID, x, m.ID)
 	t.Event(m.ID, "conversation."+kind, author)
 }

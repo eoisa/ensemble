@@ -180,20 +180,42 @@ func TestReportGrounding(t *testing.T) {
 	j.Mission.Deliverable = "report"
 	j.Task = core.Task{Role: "lead", Grant: core.Grant{Plan: true, Read: true}, Turn: 5}
 	j.Children = []core.Task{{Role: "analyst", State: "accepted"}}
-	j.Artifacts = []core.Artifact{{Kind: "baseline", Title: "Measured baseline · events.csv"}}
+	j.Artifacts = []core.Artifact{{Kind: "baseline", Title: "Measured baseline · events.csv", Body: fixture.Observe(j.Snapshot, "events.csv")}}
 	_, opts, err := devicePrompt(j)
 	if err != nil {
 		t.Fatal(err)
 	}
 	read := `{"kind":"read","path":"src/invite.js"}`
-	finish := `{"kind":"deliver","text":"Here is the report"}`
+	finish := `{"measure":"destination"}`
 	if !allowedAction(opts, read) || allowedAction(opts, finish) {
 		t.Fatal("missing source was skipped")
 	}
-	j.Artifacts = append(j.Artifacts, core.Artifact{Kind: "baseline", Title: "Measured baseline · " + fixture.File})
+	j.Artifacts = append(j.Artifacts, core.Artifact{Kind: "baseline", Title: "Measured baseline · " + fixture.File, Body: fixture.Observe(j.Snapshot, fixture.File)})
 	_, opts, err = devicePrompt(j)
 	if err != nil || allowedAction(opts, read) || !allowedAction(opts, finish) {
 		t.Fatal("report cannot finish after observations", err)
+	}
+	if allowedAction(opts, `{"kind":"deliver","text":"Read the same file again"}`) {
+		t.Fatal("missing measure passed")
+	}
+	choice := deviceChoice{Reason: "stop"}
+	choice.Message.Content = finish
+	v := deviceReply{Model: core.DeviceModel, ID: core.ID("response"), Usage: deviceUsage{100, 10, 110}, Choices: []deviceChoice{choice}}
+	out := deviceResult(j, v, opts)
+	if out.Failure != "" || out.Measure != "destination" || !strings.Contains(out.Action.Text, "right workspace") {
+		t.Fatal("missing proposal", out.Failure, out.Measure)
+	}
+	v.Choices[0].Message.Content = `{"measure":"stop"}`
+	out = deviceResult(j, v, opts)
+	if out.Failure != "" || out.Measure != "" || out.Action.Kind != "block" {
+		t.Fatal("missing safe stop", out.Failure)
+	}
+	for _, other := range []string{"Eligible visits", "", "Proposed\\nmeasurement", strings.Repeat("x", 221)} {
+		v.Choices[0].Message.Content = strings.Replace(finish, `"destination"`, `"`+other+`"`, 1)
+		out = deviceResult(j, v, opts)
+		if out.Failure == "" || out.Measure != "" {
+			t.Fatal("bad check", other)
+		}
 	}
 }
 
@@ -387,5 +409,52 @@ func TestDeviceFirstObservation(t *testing.T) {
 	_, options, err = devicePrompt(j)
 	if err != nil || len(options) != 1 || !allowedAction(options, `{"kind":"report","text":"A small sample."}`) {
 		t.Fatal("debate loop", options, err)
+	}
+}
+
+func TestFullDeviceMeasurements(t *testing.T) {
+	j := deviceJob()
+	j.Mission.Deliverable = "report"
+	j.Mission.Snapshot = "src_measured"
+	j.Snapshot.ID = j.Mission.Snapshot
+	j.Task = core.Task{Role: "lead", Grant: core.Grant{Plan: true, Read: true, Forum: true}, History: []string{"File source.md\n" + strings.Repeat("x", 4200)}}
+	j.Children = []core.Task{{Role: "analyst", State: "accepted"}}
+	j.Snapshot.Files = map[string]string{}
+	for i := range 80 {
+		j.Snapshot.Files[fmt.Sprintf("src/%s%d.js", strings.Repeat("x", 40), i)] = "x"
+	}
+	j.Snapshot.Brief = strings.Repeat("x", 1800)
+	j.Artifacts = nil
+	for i := range 4 {
+		raw := project.Measurement{Name: fmt.Sprintf("Series %d", i), Group: "route", Successes: "activated", Trials: "eligible", CSV: "route,activated,eligible\n"}
+		for k := range 12 {
+			raw.CSV += fmt.Sprintf("%d-%d-%s,%d,1000\n", i, k, strings.Repeat("x", 40), k)
+		}
+		sub := project.Submission{Snapshot: j.Snapshot, Measurements: []project.Measurement{raw}}
+		rates, err := sub.Prepare()
+		if err != nil {
+			t.Fatal(err)
+		}
+		j.Artifacts = append(j.Artifacts, core.Artifact{Title: raw.Name, Author: "isa-system", Base: rates[0].Digest, Body: rates[0].Summary(), Baseline: &rates[0], Kind: "baseline", ID: fmt.Sprint("measure_", i)})
+	}
+	for range 8 {
+		j.Artifacts = append(j.Artifacts, core.Artifact{Kind: "finding", Body: strings.Repeat("x", 550)})
+	}
+	body, opts, err := devicePrompt(j)
+	if err != nil || !allowedAction(opts, `{"kind":"deliver","measure":"rate_4"}`) || allowedAction(opts, `{"kind":"deliver","measure":"rate_5"}`) {
+		t.Fatal("missing or unexpected table", err)
+	}
+	var req struct{ Messages []struct{ Content string } }
+	if err := json.Unmarshal(body, &req); err != nil || len(req.Messages) != 2 {
+		t.Fatal("invalid request", err)
+	}
+	var input struct{ VerifiedMeasurements []struct{ Body string } }
+	if err := json.Unmarshal([]byte(req.Messages[1].Content), &input); err != nil || len(input.VerifiedMeasurements) != 4 {
+		t.Fatal("missing tables", err)
+	}
+	for i, item := range input.VerifiedMeasurements {
+		if item.Body != j.Artifacts[i].Body && item.Body != j.Artifacts[i].RankedMeasurement() {
+			t.Fatal("partial table", i)
+		}
 	}
 }

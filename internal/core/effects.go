@@ -282,7 +282,7 @@ func (t *Tx) finishPublication(m *Mission) bool {
 	} else {
 		m.Result += " Verified the pull request and issue update."
 	}
-	t.say(*m, "lead", "result", m.Result)
+	t.say(*m, "lead", "result", m.Result, steps[0].Artifact, steps[0].Verdict)
 	t.Event(m.ID, "mission.delivered", "All publication receipts confirmed")
 	return true
 }

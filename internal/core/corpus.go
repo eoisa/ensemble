@@ -187,8 +187,8 @@ func (t *Tx) applyCorpus(m *Mission, x *Task, out Outcome) error {
 		m.Tally = &sum
 		m.State = "delivered"
 		m.Result = text
-		t.artifact(*m, *x, Artifact{Kind: "report", Title: "Protected evaluation", Body: text + "\nCorpus " + m.Corpus.Digest + "\nChecker " + m.Corpus.Checker})
-		t.say(*m, "lead", "result", text)
+		report := t.artifact(*m, *x, Artifact{Kind: "report", Title: "Protected evaluation", Body: text + "\nCorpus " + m.Corpus.Digest + "\nChecker " + m.Corpus.Checker})
+		t.say(*m, "lead", "result", text, report.ID)
 		t.Event(m.ID, "mission.delivered", "All registered jobs accounted for")
 	}
 	return t.failure

@@ -1035,7 +1035,9 @@ function Conversation({ d, o, select }: { d: Detail; o: Overview; select: (tab: 
     )
   })
   const latest = entries.at(-1)?.id
-  const cited = entries.find((v) => v.id === modal && v.kind === 'answer')?.evidence
+  const cited = entries.find(
+    (v) => v.id === modal && (v.kind === 'answer' || v.kind === 'result'),
+  )?.evidence
   useEffect(() => {
     if (feed.current && latest) feed.current.scrollTop = feed.current.scrollHeight
   }, [latest, page.after])
@@ -1084,6 +1086,14 @@ function Conversation({ d, o, select }: { d: Detail; o: Overview; select: (tab: 
                 <button className="plain link" onClick={() => select('evidence')}>
                   Review evidence <ArrowUpRight size={14} />
                 </button>
+                {!!entry.evidence?.length && (
+                  <button className="plain link" onClick={() => open(entry.id)}>
+                    {entry.evidence.length === 1
+                      ? 'View source'
+                      : 'View ' + entry.evidence.length + ' sources'}{' '}
+                    <ArrowUpRight size={14} />
+                  </button>
+                )}
                 <Speak text={entry.text} />
               </div>
             )}

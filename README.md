@@ -6,7 +6,7 @@ One person gives a lead agent a goal. The lead can form teams, give a sublead it
 
 ![A local onboarding mission with the lead conversation, four specialists and an independent checker](docs/screenshots/mission.png)
 
-In this [on-device run](docs/on-device.md), the team found a sign-in redirect that dropped a valid invitation. The independently tested change brought the fixture from 78/84 to 84/84 checks. The PR and issue update were simulated. Production conversion is unmeasured.
+In this [on-device run](docs/on-device.md), the team found a sign-in redirect that dropped a valid invitation. The independently tested change brought the fixture from 78/84 to 84/84 checks. The PR and issue update were simulated. Production conversion is unmeasured. Try a [read-only report](docs/recommendations.md) to see how the lead chooses a next measurement and how often that choice changes with the order of the options.
 
 ## Run locally
 

@@ -261,6 +261,7 @@ func (d *Device) perform(ctx context.Context, j core.Job, approve core.DispatchG
 
 type proposal struct {
 	core.Action
+	Measure     string `json:"measure,omitempty"`
 	Option      int    `json:"option"`
 	Line        int    `json:"line"`
 	Replacement string `json:"replacement"`
@@ -287,6 +288,30 @@ func deviceResult(j core.Job, v deviceReply, options []schema) core.Outcome {
 	}
 	if !allowedAction(options, text) {
 		return invalid("The selected fields or values were outside the offered choices.")
+	}
+	if p.Measure != "" && p.Kind == "" && j.Task.Role == "lead" && j.Mission.Deliverable == "report" && j.Snapshot.ID == fixture.Source().ID {
+		if p.Measure == "stop" {
+			p.Action = core.Action{Kind: "block", Text: "The lead declined to recommend a check from the available observations."}
+			p.Measure = ""
+		} else {
+			p.Kind = "deliver"
+		}
+	}
+	if p.Measure != "" {
+		if p.Kind != "deliver" || j.Task.Role != "lead" || j.Mission.Deliverable != "report" {
+			return invalid("Only a report can recommend a check.")
+		}
+		out.Measure = p.Measure
+		// The adapter and the transaction independently resolve the key.
+		for _, option := range core.CheckOptions(j.Mission, j.Artifacts) {
+			if option.Key == p.Measure {
+				p.Action.Text = option.Title
+				break
+			}
+		}
+		if p.Action.Text == "" {
+			return invalid("Unknown measurement.")
+		}
 	}
 	if p.Kind == "post" && j.Task.FirstObservation(j.Mission) && (p.Intent != "finding" || len(j.Task.Reads) == 0) {
 		return invalid("Inspect a source before sharing a finding.")
