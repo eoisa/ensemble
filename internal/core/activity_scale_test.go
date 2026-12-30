@@ -2,10 +2,12 @@ package core
 
 import (
 	"errors"
-	"github.com/eoisa/isa-harness/internal/capacity"
+	"fmt"
 	"os"
 	"testing"
 	"time"
+
+	"github.com/eoisa/isa-harness/internal/capacity"
 )
 
 // Read a full revision with cold statistics and a generic plan. Exercise
@@ -25,26 +27,52 @@ func TestReceiptBurst(t *testing.T) {
 		alt := m
 		alt.ID = "other"
 		tx.putMission(&alt)
-		tx.exec(`INSERT INTO isa.exposures(tenant,space,id,data)
-    SELECT $1,$2,'attempt_'||n,$3::jsonb||jsonb_build_object(
+		// Build the fixture in the same bounded groups a worker store can
+		// supply. A single insert of 35,000 observations also runs 140,000
+		// foreign key checks in one statement. Keep the ordinary timeout,
+		// the transaction, cold statistics and forced generic plans.
+		fill := func(table string, end int, q string, body ...any) error {
+			start := time.Now()
+			for lo := 1; lo <= end; lo += MaxBatch {
+				hi := min(end, lo+MaxBatch-1)
+				tx.exec(q, append([]any{p.Tenant, p.Space, lo, hi}, body...)...)
+				if tx.failure != nil {
+					return fmt.Errorf("loading %s %d..%d: %w", table, lo, hi, tx.failure)
+				}
+			}
+			var n int64
+			tx.read(`SELECT sum(coalesce(idx_tup_fetch,0)+seq_tup_read)::bigint FROM pg_stat_xact_user_tables WHERE schemaname='isa'`, &n)
+			t.Logf("loaded %s in %v · cumulative rows read %d", table, time.Since(start), n)
+			if n > 350000 {
+				return fmt.Errorf("excessive fixture reads after loading %s: %d", table, n)
+			}
+			return tx.failure
+		}
+		if err := fill("exposures", 35005, `INSERT INTO isa.exposures(tenant,space,id,data)
+    SELECT $1,$2,'attempt_'||n,$5::jsonb||jsonb_build_object(
       'task','worker_'||n,'id','attempt_'||n,'attempt','attempt_'||n,
       'revision',CASE WHEN n=35001 THEN 1 ELSE 2 END,
       'mission',CASE WHEN n=35002 THEN 'other' ELSE 'recount' END)
-    FROM generate_series(1,35005) n`, p.Tenant, p.Space, Exposure{At: tx.Now, Executor: "process", Provider: "local/drill"})
-		tx.exec(`INSERT INTO isa.expenses(tenant,space,id,mission,data)
-    SELECT $1,$2,'attempt_'||n,'recount',$3::jsonb||jsonb_build_object(
+    FROM generate_series($3::int,$4::int) n`, Exposure{At: tx.Now, Executor: "process", Provider: "local/drill"}); err != nil {
+			return err
+		}
+		if err := fill("expenses", 35006, `INSERT INTO isa.expenses(tenant,space,id,mission,data)
+    SELECT $1,$2,'attempt_'||n,'recount',$5::jsonb||jsonb_build_object(
       'task','worker_'||n,'id','attempt_'||n,'attempt','attempt_'||n,
       'state',CASE WHEN n=35003 THEN 'held' WHEN n=35004 THEN 'unknown' ELSE 'settled' END)
-    FROM generate_series(1,35006) n WHERE n<>35005`, p.Tenant, p.Space, Expense{Mission: m.ID, Provider: "local/drill", At: tx.Now})
-		tx.exec(`INSERT INTO isa.tasks(tenant,space,id,mission,data)
-    SELECT $1,$2,'worker_'||n,'recount',$3::jsonb||jsonb_build_object('id','worker_'||n,'attempt','attempt_'||n,'epoch',1)
-    FROM generate_series(1,35000) n`, p.Tenant, p.Space, Task{Mission: m.ID, State: "accepted", Role: "analyst", Revision: 2, Created: tx.Now, ReadyAt: tx.Now})
-		tx.exec(`INSERT INTO isa.observations(tenant,space,mission,revision,task,attempt,epoch,receipt,data)
+    FROM generate_series($3::int,$4::int) n WHERE n<>35005`, Expense{Mission: m.ID, Provider: "local/drill", At: tx.Now}); err != nil {
+			return err
+		}
+		if err := fill("tasks", 35000, `INSERT INTO isa.tasks(tenant,space,id,mission,data)
+    SELECT $1,$2,'worker_'||n,'recount',$5::jsonb||jsonb_build_object('id','worker_'||n,'attempt','attempt_'||n,'epoch',1)
+    FROM generate_series($3::int,$4::int) n`, Task{Mission: m.ID, State: "accepted", Role: "analyst", Revision: 2, Created: tx.Now, ReadyAt: tx.Now}); err != nil {
+			return err
+		}
+		if err := fill("observations", 35000, `INSERT INTO isa.observations(tenant,space,mission,revision,task,attempt,epoch,receipt,data)
     SELECT $1,$2,'recount',2,'worker_'||n,'attempt_'||n,1,'receipt_'||n,
       jsonb_build_object('worker','worker_'||n,'role','worker','generation',1,'grantedNs',1,'untilNs',2,'spans','[]'::jsonb)
-    FROM generate_series(1,35000) n`, p.Tenant, p.Space)
-		if tx.failure != nil {
-			return tx.failure
+    FROM generate_series($3::int,$4::int) n`); err != nil {
+			return err
 		}
 		reads := func() int64 {
 			var n int64
