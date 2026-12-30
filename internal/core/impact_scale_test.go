@@ -1,0 +1,83 @@
+package core
+
+import (
+	"os"
+	"strings"
+	"testing"
+
+	"github.com/jackc/pgx/v5"
+)
+
+// A sample consisting of a single popular source makes a repeated full
+// scan look cheap when a long tail of unrelated leaves arrives immediately
+// afterwards. Exercise both settings and ensure the caller's choice survives.
+func TestImpactSkew(t *testing.T) {
+	if os.Getenv("ISA_SCALE_TEST") != "yes" {
+		t.Skip("make scale")
+	}
+	s := database(t)
+	p := seed(t, s)
+	ctx := t.Context()
+	admin, err := pgx.Connect(ctx, os.Getenv("ISA_ADMIN_URL"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer admin.Close(ctx)
+	if !strings.HasPrefix(admin.Config().Database, "isa_drill_") {
+		t.Fatal("requires the disposable scale database")
+	}
+	var root, thread string
+	add := func(tx *Tx, first, last int) {
+		tx.exec(`INSERT INTO isa.posts(tenant,space,id,data)
+    SELECT $1,$2,'stat_'||i,$3::jsonb||jsonb_build_object(
+      'id','stat_'||i,'references',jsonb_build_array(CASE WHEN i<=32 THEN $4::text ELSE 'stat_'||(i-32) END))
+    FROM generate_series($5::int,$6::int) i`, p.Tenant, p.Space, Post{Thread: thread, Text: "Example", Intent: "result", Created: tx.Now}, root, first, last)
+	}
+	mustWrite(t, s, p, func(tx *Tx) error {
+		th, err := tx.CreateThread(NewThread{Title: "Sample"})
+		if err != nil {
+			return err
+		}
+		thread = th.ID
+		root = citePost(t, tx, th.ID, "finding", "Source")
+		add(tx, 1, 32)
+		return tx.failure
+	})
+	id := impactAlert(t, s, p, root)
+	if _, err := admin.Exec(ctx, "ANALYZE isa.post_links"); err != nil {
+		t.Fatal(err)
+	}
+	mustWrite(t, s, p, func(tx *Tx) error {
+		// New links are visible only inside this transaction. No automatic
+		// statistics refresh can see them before we query the graph.
+		add(tx, 33, 512)
+		tx.exec("SET LOCAL plan_cache_mode=force_generic_plan")
+		reads := func() int {
+			var v int
+			tx.read(`SELECT coalesce(idx_tup_fetch,0)+seq_tup_read FROM pg_stat_xact_user_tables WHERE schemaname='isa' AND relname='post_links'`, &v)
+			return v
+		}
+		for _, setting := range []string{"on", "off", "on"} {
+			tx.exec("SET LOCAL enable_seqscan=" + setting)
+			pre := reads()
+			g, err := tx.InspectImpact(id, "")
+			if err != nil {
+				return err
+			}
+			delta := reads() - pre
+			var mode string
+			tx.read("SHOW enable_seqscan", &mode)
+			if mode != setting || g.Citations != 512 || g.Posts != 513 || g.Contexts != 0 || g.Releases != 0 || delta > 513*8 {
+				t.Fatalf("mode %s became %s, %d links, %d reads", setting, mode, g.Citations, delta)
+			}
+			t.Logf("Single-source statistics · %d links · %d reads · original planner setting %s preserved", g.Citations, delta, mode)
+		}
+		return tx.failure
+	})
+	// Collect statistics without any of the following workspace's posts.
+	// TestTopicBurst then inserts that workspace and queries in one transaction.
+	if _, err := admin.Exec(ctx, "ANALYZE isa.posts; ANALYZE isa.threads"); err != nil {
+		t.Fatal(err)
+	}
+	t.Run("DifferentWorkspace", TestTopicBurst)
+}

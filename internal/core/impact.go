@@ -10,22 +10,35 @@ import (
 // A post can cite another post in the same discussion, inherit a workspace
 // agent's context, or be an approved release. Never traverse an inbound
 // edge. Never enter an unrelated restricted discussion, even if an old link
-// was misclassified. UNION visits each reachable post at most once.
-// Keep each step a bound lookup. Flattening the lateral subqueries can
-// produce a nested loop over every link for every reachable post before
-// statistics are available. The caller has already authorized the root.
-const impactGraph = `WITH RECURSIVE affected(id) AS (
-  SELECT $3::text
-  UNION SELECT l.child FROM affected a CROSS JOIN LATERAL (
-    SELECT child FROM isa.post_links e WHERE e.tenant=$1 AND e.space=$2 AND e.source=a.id
+// was misclassified. Deduplicate (post, arrival type) during traversal for
+// the three cause counts. Collapse the result before joining to consumers.
+// This avoids doing a second lookup for every node, including leaves.
+const impactGraph = `WITH RECURSIVE reach(id,kind) AS (
+  SELECT $3::text,NULL::text
+  UNION SELECT l.child,l.kind FROM reach a CROSS JOIN LATERAL (
+    SELECT child,kind FROM isa.post_links e WHERE e.tenant=$1 AND e.space=$2 AND e.source=a.id
     AND (e.topic=$4 OR EXISTS(SELECT 1 FROM isa.threads th WHERE th.tenant=$1 AND th.space=$2
       AND th.id=e.topic AND th.data->>'private'='false')) OFFSET 0
    ) l
- ), touched AS (
+ ), affected AS (SELECT DISTINCT id FROM reach), touched AS (
    SELECT a.id AS source,c.mission,c.revision FROM affected a CROSS JOIN LATERAL (
      SELECT mission,revision FROM isa.post_consumers WHERE tenant=$1 AND space=$2 AND source=a.id OFFSET 0
     ) c
  )`
+
+// A recently analyzed hot source can make the planner estimate hundreds of
+// children for every source, including every leaf. Keep this preference
+// local to a single traversal. A failed SQL statement rolls back the setting.
+func (t *Tx) traceGraph(tail string, dest any, args ...any) bool {
+	var mode string
+	changed := t.read(`SELECT set_config('enable_seqscan','off',true)
+  WHERE current_setting('enable_seqscan')='on'`, &mode)
+	ok := t.read(impactGraph+tail, dest, args...)
+	if changed {
+		t.exec("SET LOCAL enable_seqscan=on")
+	}
+	return ok
+}
 
 const ImpactPageSize = 12
 const DeliveryPageSize = 24
@@ -78,21 +91,17 @@ func (t *Tx) InspectImpact(id, after string) (Impact, error) {
 	}
 	// Page by distinct mission revision, not edge. Effects and decisions are
 	// associated by revision, never presented as proof of causation.
-	t.read(impactGraph+`, groups AS (
+	t.traceGraph(`, groups AS (
    SELECT mission,revision,count(*) AS causes FROM touched GROUP BY mission,revision
  ), selected AS (
    SELECT * FROM groups WHERE (mission,revision)>($5::text,$6::int)
     ORDER BY mission,revision LIMIT $7
- ), edges AS (
-   SELECT l.child,l.kind FROM affected a CROSS JOIN LATERAL (
-     SELECT child,kind FROM isa.post_links WHERE tenant=$1 AND space=$2 AND source=a.id OFFSET 0
-    ) l WHERE l.child IN (SELECT id FROM affected)
  )
  SELECT jsonb_build_object(
    'posts',(SELECT count(*) FROM affected),
-   'citations',(SELECT count(DISTINCT child) FROM edges WHERE kind='citation'),
-   'contexts',(SELECT count(DISTINCT child) FROM edges WHERE kind='context'),
-   'releases',(SELECT count(DISTINCT child) FROM edges WHERE kind='release'),
+   'citations',(SELECT count(*) FROM reach WHERE kind='citation'),
+   'contexts',(SELECT count(*) FROM reach WHERE kind='context'),
+   'releases',(SELECT count(*) FROM reach WHERE kind='release'),
    'missions',(SELECT count(DISTINCT mission) FROM groups),
    'revisions',(SELECT count(*) FROM groups),
    'items',coalesce((SELECT jsonb_agg(jsonb_build_object(
@@ -167,7 +176,7 @@ func (t *Tx) ImpactDeliveries(id, mission string, revision int, after string) (I
 	// Resolve every drill-down against the currently authorized graph. A
 	// mission ID or page cursor is never evidence of authority.
 	var sources []string
-	if !t.read(impactGraph+` SELECT array_agg(source) FROM touched WHERE mission=$5 AND revision=$6 HAVING count(*)>0`,
+	if !t.traceGraph(` SELECT array_agg(source) FROM touched WHERE mission=$5 AND revision=$6 HAVING count(*)>0`,
 		&sources, t.Tenant, t.Space, p.ID, p.Thread, mission, revision) {
 		return out, ErrMissing
 	}

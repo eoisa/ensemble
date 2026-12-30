@@ -37,4 +37,5 @@ if [[ "${1:-}" == "wave" ]]; then
   export ISA_FULL_WAVE=yes
 fi
 export ISA_SCALE_TEST=yes
+go test ./internal/core -run '^TestImpactSkew$' -count=1 -timeout 90s -v
 go test ./internal/core -run '^Test(BurstLookups|ChallengeBurst|OversightBurst|TopicBurst|ScaleFixture)$' -count=1 -timeout 3m -v

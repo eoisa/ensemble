@@ -302,7 +302,7 @@ func (t *Tx) Hold(id, reason string) (Receipt, error) {
 			Revision int     `json:"revision"`
 		} `json:"hits"`
 	}
-	t.read(impactGraph+`, changed AS (
+	t.traceGraph(`, changed AS (
     UPDATE isa.posts SET data=jsonb_set(data,'{held}','true')
     WHERE tenant=$1 AND space=$2 AND id IN (SELECT id FROM affected)
       AND data->>'held'='false' RETURNING topic_id AS topic
