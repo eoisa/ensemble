@@ -154,7 +154,7 @@ func TestTerminalRights(t *testing.T) {
 		call("GET", "/auth/session", "", 401)
 		call("GET", "/v1/terminals", "", 403)
 		ws := "/v1/workspaces/" + a.workspace.Space
-		for _, route := range []string{"/v1/decisions/id/responses", "/v1/voice", "/v1/terminals/id/revoke", ws + "/freeze", ws + "/snapshots", ws + "/provider-review", "/v1/releases/id/responses", "/v1/members/alex/access"} {
+		for _, route := range []string{"/v1/decisions/id/responses", "/v1/voice", "/v1/terminals/id/revoke", ws + "/freeze", ws + "/retirement", ws + "/snapshots", ws + "/provider-review", "/v1/releases/id/responses", "/v1/members/alex/access"} {
 			call("POST", route, "{}", 403)
 		}
 		for _, args := range []string{`"mode":"connected"`, `"mode":"local","publish":true`, `"measurement":{"target":1,"durationSeconds":3}`, `"localModel":"device"`, `"reviewSlots":100`, `"reviewSlots":1500,"reviewLarge":true`} {

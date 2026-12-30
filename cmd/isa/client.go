@@ -36,6 +36,10 @@ const help = `isa · mission control
   isa db-access show LOGIN                  Inspect a dedicated database login
   isa db-access allow|revoke LOGIN CASE     Bind or retire a dedicated login offline
   isa sync                                  Apply changed policies and pause affected workspaces
+  isa retirement inventory TENANT SPACE      Inspect offline counts and blockers
+  isa retirement plan REVIEW.json            Recheck the request and preview removal
+  isa retirement apply REVIEW.json --approve DIGEST   Remove the approved workspace offline
+  isa retirement verify TENANT SPACE --proof DIGEST   Test a database against a saved receipt
   isa recover CASE                          Quarantine a restored offline database
   isa clear-restore REVIEWS.json             Accept recovery evidence and keep work frozen
   isa worker                                Start a worker pool without an API listener

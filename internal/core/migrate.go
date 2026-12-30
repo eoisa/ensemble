@@ -46,18 +46,26 @@ func pending(ctx context.Context, tx pgx.Tx, all []migration) ([]migration, erro
 	return remaining(all, history)
 }
 
-func Migrate(ctx context.Context, url string) error {
+func migrationSet() ([]migration, error) {
 	files, err := migrations.ReadDir("migrations")
 	if err != nil {
-		return err
+		return nil, err
 	}
 	var all []migration
 	for _, file := range files {
 		contents, err := migrations.ReadFile("migrations/" + file.Name())
 		if err != nil {
-			return err
+			return nil, err
 		}
 		all = append(all, migration{file.Name(), Digest(contents), string(contents)})
+	}
+	return all, nil
+}
+
+func Migrate(ctx context.Context, url string) error {
+	all, err := migrationSet()
+	if err != nil {
+		return err
 	}
 	conn, err := pgx.Connect(ctx, url)
 	if err != nil {

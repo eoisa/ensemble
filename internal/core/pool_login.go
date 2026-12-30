@@ -215,6 +215,18 @@ func verifyBoundaries(ctx context.Context, db interface {
 	err := db.QueryRow(ctx, `SELECT
    EXISTS(SELECT 1 FROM pg_catalog.pg_class WHERE oid='isa.pool_logins'::regclass
       AND relrowsecurity AND NOT pg_catalog.has_table_privilege('isa_runtime',oid,'INSERT,UPDATE,DELETE,TRUNCATE,TRIGGER'))
+   AND EXISTS(SELECT 1 FROM pg_catalog.pg_class c WHERE c.oid='isa.retired_ids'::regclass
+      AND c.relrowsecurity AND NOT c.relforcerowsecurity
+      AND NOT pg_catalog.has_table_privilege('isa_runtime',c.oid,'DELETE,TRUNCATE,TRIGGER')
+      AND NOT pg_catalog.has_any_column_privilege('isa_runtime',c.oid,'SELECT,INSERT,UPDATE,REFERENCES')
+      AND NOT EXISTS(SELECT FROM pg_catalog.pg_policy p WHERE p.polrelid=c.oid))
+   AND EXISTS(SELECT 1 FROM pg_catalog.pg_proc p WHERE oid='isa.reject_retired()'::regprocedure
+      AND p.prosecdef AND p.proconfig @> ARRAY['search_path=pg_catalog, pg_temp']
+      AND NOT pg_catalog.has_function_privilege('isa_runtime',p.oid,'EXECUTE'))
+   AND (SELECT count(*)=4 FROM pg_catalog.pg_trigger WHERE tgrelid IN
+      ('isa.workspaces'::regclass,'isa.pool_logins'::regclass,'isa.provider_keys'::regclass,'isa.provider_accounts'::regclass)
+      AND tgname='reject_retired' AND tgenabled IN ('O','A')
+      AND tgfoid='isa.reject_retired()'::regprocedure AND tgtype=23)
    AND EXISTS(SELECT 1 FROM pg_catalog.pg_class WHERE oid='isa.live_tasks'::regclass
       AND relkind='v' AND reloptions @> ARRAY['security_invoker=true']
       AND NOT pg_catalog.has_table_privilege('isa_runtime',oid,'INSERT,UPDATE,DELETE'))
@@ -239,7 +251,7 @@ func verifyBoundaries(ctx context.Context, db interface {
       AND p.polwithcheck IS NOT NULL AND 'isa_runtime'::regrole::oid=ANY(p.polroles))
    AND NOT EXISTS(
    SELECT 1 FROM pg_catalog.pg_class c WHERE c.relnamespace='isa'::regnamespace
-    AND c.relkind IN ('r','p') AND c.relname NOT IN ('migrations','pool_logins') AND NOT (
+    AND c.relkind IN ('r','p') AND c.relname NOT IN ('migrations','pool_logins','retired_ids') AND NOT (
       c.relrowsecurity AND c.relforcerowsecurity AND
       EXISTS(SELECT 1 FROM pg_catalog.pg_policy p WHERE p.polrelid=c.oid AND p.polname='workspace_boundary'
         AND p.polpermissive AND p.polcmd='*' AND p.polqual IS NOT NULL AND p.polwithcheck IS NOT NULL)

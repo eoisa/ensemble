@@ -17,6 +17,7 @@ import { Dialog, Mark, Notice, PostAuthor, HumanOnly } from './shared'
 import { SnapshotChoice, SnapshotLabel, currentSnapshot } from './agent-snapshot'
 import { destinationName, destinations, publicationNotice } from './audience'
 import { CountRequestCard } from './repeat-check'
+import { Retirement } from './retirement'
 import { WorkerCheckins } from './worker-checkins'
 import { ImportSource } from './import-source'
 import { CorpusImport } from './corpus'
@@ -1037,6 +1038,13 @@ export function Workspace({ o, refresh }: Props) {
           </div>
         ))}
       </section>
+      {o.workspace.frozen && o.actor.role === 'admin' && (
+        <Retirement
+          key={[o.tenant, o.workspace.id, o.actor.id, o.workspace.revision].join('/')}
+          o={o}
+          refresh={refresh}
+        />
+      )}
       {change && (
         <Dialog close={close} title={human(change.action) + ' ' + change.name + '?'}>
           <form

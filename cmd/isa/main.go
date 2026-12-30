@@ -81,6 +81,9 @@ func runWithListener(ctx context.Context, args []string, listen func(string, str
 		}
 		return keyDigest(os.Stdin, os.Stdout)
 	}
+	if args[0] == "retirement" {
+		return retirement(ctx, args[1:], os.Stdout)
+	}
 	if args[0] == "db-access" {
 		return databaseAccess(ctx, args[1:], os.Stdout)
 	}

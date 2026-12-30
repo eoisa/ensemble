@@ -302,6 +302,10 @@ func (s *Server) Handler(ctx context.Context) (http.Handler, error) {
 		}
 		return t.Safety(in)
 	}))
+	mux.HandleFunc("GET /v1/workspaces/{space}/retirement", s.query(false, func(t *core.Tx, _ *http.Request) (any, error) { return t.Retirement() }))
+	mux.HandleFunc("POST /v1/workspaces/{space}/retirement", command(s, true, func(t *core.Tx, _ string, in core.RetirementChange) (core.Receipt, error) {
+		return t.ChangeRetirement(in)
+	}))
 	mux.HandleFunc("POST /v1/workspaces/{space}/reopen", command(s, true, func(t *core.Tx, _ string, in core.SafetyChange) (core.Receipt, error) {
 		if in.Action != "reopen" {
 			return core.Receipt{}, core.ErrInvalid

@@ -48,7 +48,7 @@ func TestStageCommand(t *testing.T) {
 	}
 	t.Setenv("ISA_CONFIG", policy)
 	t.Setenv(staging.Environment, "SYNTHETIC")
-	for _, cmd := range []string{"stage", "init", "db-access", "migrate", "sync", "serve", "worker", "probe"} {
+	for _, cmd := range []string{"stage", "init", "db-access", "retirement", "migrate", "sync", "serve", "worker", "probe"} {
 		if err := run(t.Context(), []string{cmd}); err == nil || !strings.Contains(err.Error(), "staged") || strings.Contains(err.Error(), "SYNTHETIC") {
 			t.Fatal("invalid stage reached command", cmd, err)
 		}

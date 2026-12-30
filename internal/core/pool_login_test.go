@@ -319,7 +319,7 @@ func TestLoginPolicies(t *testing.T) {
    AND EXISTS(SELECT 1 FROM pg_policy p WHERE p.polrelid=c.oid AND p.polname='workspace_boundary' AND p.polpermissive)
    AND EXISTS(SELECT 1 FROM pg_policy p WHERE p.polrelid=c.oid AND p.polname='pool_boundary' AND NOT p.polpermissive AND p.polwithcheck IS NOT NULL))
    FROM pg_class c WHERE c.relnamespace='isa'::regnamespace AND c.relkind IN ('r','p')
-     AND c.relname NOT IN ('migrations','pool_logins')`).Scan(&total, &covered); err != nil || total < 35 || total != covered {
+     AND c.relname NOT IN ('migrations','pool_logins','retired_ids')`).Scan(&total, &covered); err != nil || total < 35 || total != covered {
 		t.Fatal("policy coverage", total, covered, err)
 	}
 	t.Logf("Independent workspace and authenticated login policies on %d data tables", total)
@@ -345,6 +345,9 @@ func TestLoginPolicies(t *testing.T) {
 		"CREATE TABLE isa.new_work(tenant text,space text,id text)",
 		"ALTER TABLE isa.pool_logins DISABLE ROW LEVEL SECURITY",
 		"GRANT UPDATE ON isa.pool_logins TO isa_runtime",
+		"GRANT SELECT(value) ON isa.retired_ids TO isa_runtime",
+		"GRANT EXECUTE ON FUNCTION isa.reject_retired() TO isa_runtime",
+		"ALTER TABLE isa.workspaces DISABLE TRIGGER reject_retired",
 	} {
 		trial, err := conn.Begin(ctx)
 		if err != nil {

@@ -65,6 +65,9 @@ jobs:
       - name: Restore a backup without replaying work
         if: matrix.suite == 'application'
         run: make recovery
+      - name: Retire one workspace and verify two backup generations
+        if: matrix.suite == 'application'
+        run: make retirement
       - name: Exercise dedicated worker identities
         if: matrix.suite == 'application'
         run: make isolation

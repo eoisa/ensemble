@@ -1,0 +1,145 @@
+#!/usr/bin/env bash
+# All deletion and recovery tests use generated records in disposable databases.
+set -euo pipefail
+umask 077
+cd "$(dirname "$0")/.."
+scripts/db start
+eval "$(scripts/db env)"
+prefix="isa_retirement_$$_$RANDOM"
+src="${prefix}_source"
+old="${prefix}_before"
+clean="${prefix}_after"
+dir="$(mktemp -d "$PWD/.local/retirement-XXXXXX")"
+pg=( -h "$PWD/.local/pg" -p 55439 -U isa_setup )
+owner="${prefix}_owner"
+owned_role=false
+owned_src=false
+owned_old=false
+owned_clean=false
+cleanup(){
+ if $owned_src; then dropdb "${pg[@]}" --if-exists "$src"; fi
+ if $owned_old; then dropdb "${pg[@]}" --if-exists "$old"; fi
+ if $owned_clean; then dropdb "${pg[@]}" --if-exists "$clean"; fi
+ if $owned_role; then dropuser "${pg[@]}" --if-exists "$owner"; fi
+ rm -rf -- "$dir"
+}
+trap cleanup EXIT
+# Exercise the exact migration owner without superuser or row-security bypass.
+createuser "${pg[@]}" --login --no-superuser --no-createdb --no-createrole --no-replication --no-bypassrls "$owner"; owned_role=true
+createdb "${pg[@]}" -O "$owner" "$src"; owned_src=true
+createdb "${pg[@]}" "$old"; owned_old=true
+createdb "${pg[@]}" "$clean"; owned_clean=true
+export ISA_CONFIG="$dir/config.json" ISA_TEST_NAMESPACE=retirement- ISA_ORIGIN=http://127.0.0.1:7310
+export ISA_DATABASE_URL="${ISA_DATABASE_URL/dbname=isa/dbname=$src}"
+export ISA_ADMIN_URL="${ISA_ADMIN_URL/dbname=isa/dbname=$src}"
+export ISA_ADMIN_URL="${ISA_ADMIN_URL/user=isa_setup/user=$owner}"
+[[ $ISA_ADMIN_URL == *"user=$owner"* && $ISA_ADMIN_URL == *"dbname=$src"* && $ISA_DATABASE_URL == *"dbname=$src"* ]]
+go build -o "$dir/isa" ./cmd/isa
+"$dir/isa" init
+ISA_RETIREMENT_STEP=seed go test ./internal/core -run '^TestRetirementFixture$' -count=1 -timeout 2m -v
+export PATH="$dir:$PATH"
+target=(retirement-northstar product)
+readback() { isa retirement inventory "${target[@]}"; }
+sql() { psql -X -v ON_ERROR_STOP=1 -qAt "${pg[@]}" "$src" -c "$1"; }
+reject() {
+ if "$@" >"$dir/rejected" 2>&1; then
+    echo "expected refusal at $1" >&2
+    exit 1
+ fi
+}
+readback >"$dir/blocked.json"
+python3 - "$dir" <<'PY'
+from pathlib import Path
+import json,sys
+d=Path(sys.argv[1])
+p=json.loads((d/"blocked.json").read_bytes())
+assert p["blockers"]==["active_pool"],p["blockers"]
+assert p["authorization"]["state"]=="pending"
+assert "retirement-fixture-private-sample" not in json.dumps(p)
+assert len(p["collections"])==44 and p["rows"]==sum(v["rows"] for v in p["collections"])
+present={v["table"] for v in p["collections"] if v["rows"]}
+assert {"events","recalls","recall_pages","recalled_work","reviews","threads","posts","incidents",
+        "members","sessions","expenses","artifacts","effects","provider_keys","tasks","missions",
+        "provider_accounts","pool_logins","receipts","outbox"}<=present,present
+r=dict(tenant=p["tenant"],space=p["space"],request=p["authorization"]["request"],case=p["authorization"]["case"],
+       customerAuthorizationVerified=True,retentionAndHoldsCleared=True,remoteReceiptsReconciled=True,
+       credentialsDisabled=True,backupsAndCopiesCovered=True,evidence="operator-review-52")
+(d/"review.json").write_text(json.dumps(r))
+(d/"incomplete.json").write_text(json.dumps(dict(r,retentionAndHoldsCleared=False)))
+(d/"wrong.json").write_text(json.dumps(dict(r,evidence="other-case-52")))
+print(f'{p["rows"]} staged records in {len(present)} populated collections. Active worker binding blocks removal.')
+PY
+
+review="$dir/review.json"
+reject isa retirement plan "$review"
+isa db-access revoke isa_pool_fixture retirement-review >"$dir/revoked.json"
+reject isa retirement plan "$dir/incomplete.json"
+reject env ISA_ADMIN_URL="$ISA_DATABASE_URL" isa retirement plan "$review"
+isa retirement plan "$review" >"$dir/plan.json"
+field(){ python3 -c "import json; print(json.load(open('$dir/plan.json'))$1)"; }
+approval="$(field "['approval']")"
+proof="$(field "['expectedReceipt']['proof']")"
+check() { isa retirement verify "${target[@]}" --proof "$proof"; }
+remove() { isa retirement apply "$review" --approve "$approval"; }
+reject check
+reject isa retirement apply "$dir/wrong.json" --approve "$approval"
+reject isa retirement apply "$review" --approve "$proof"
+isa retirement inventory retirement-juniper product >"$dir/peer.json"
+isa retirement inventory retirement-northstar finance >"$dir/sibling.json"
+pg_dump "${pg[@]}" --format=custom --file="$dir/pre.pg" "$src"
+# Drift with no change in count. Disallow the request and all erasure.
+sql "UPDATE isa.workspaces SET data=jsonb_set(data,'{name}',to_jsonb((data->>'name')||'!')) WHERE tenant='retirement-northstar' AND space='product'"
+reject remove
+grep -q 'does not match' "$dir/rejected"
+sql "UPDATE isa.workspaces SET data=jsonb_set(data,'{name}',to_jsonb(left(data->>'name',-1))) WHERE tenant='retirement-northstar' AND space='product'"
+sql "CREATE TABLE isa.new_private_data(id text)"
+reject remove
+sql "DROP TABLE isa.new_private_data"
+# Force a constraint failure during a delete trigger. The already-removed
+# rows and the reserved identities must all roll back in the same commit.
+sql "ALTER TABLE isa.threads ADD CONSTRAINT test_rollback CHECK(post_count>0) NOT VALID"
+reject remove
+grep -q 'offline database operation failed' "$dir/rejected"
+[[ $(sql 'SELECT count(*) FROM isa.retired_ids') == 0 ]]
+sql "ALTER TABLE isa.threads DROP CONSTRAINT test_rollback"
+isa retirement plan "$review" >"$dir/repeated.json"
+cmp "$dir/plan.json" "$dir/repeated.json"
+remove >"$dir/removed.json"
+check >"$dir/verified.json"
+cmp "$dir/removed.json" "$dir/verified.json"
+reject remove
+reject readback
+reject isa retirement verify retirement-northstar finance --proof "$proof"
+isa retirement inventory retirement-juniper product >"$dir/peerafter.json"
+isa retirement inventory retirement-northstar finance >"$dir/siblingafter.json"
+cmp "$dir/peer.json" "$dir/peerafter.json"
+cmp "$dir/sibling.json" "$dir/siblingafter.json"
+python3 - "$dir" <<'PY'
+from pathlib import Path
+import json,sys
+d=Path(sys.argv[1])
+receipt=json.loads((d/"removed.json").read_text())
+assert receipt==json.loads((d/"plan.json").read_text())["expectedReceipt"]
+assert receipt["guards"]==4
+print("Recounted all 44 collections. Peer and sibling inventories are unchanged. Verified rollback and the four identity guards.")
+PY
+reject sql "INSERT INTO isa.workspaces(tenant,space,data) SELECT 'retirement-northstar',space,data FROM isa.workspaces WHERE tenant='retirement-juniper' AND space='product'"
+grep -q 'retired identifier' "$dir/rejected"
+reject sql "INSERT INTO isa.pool_logins(principal,principal_oid,database_oid,tenant,space,version,digest,incarnation,approval) VALUES('isa_pool_fixture',0,0,'retirement-juniper','product',1,repeat('c',64),'','replay')"
+grep -q 'retired identifier' "$dir/rejected"
+reject sql "INSERT INTO isa.provider_accounts VALUES('retirement-juniper','product',repeat('a',64))"
+grep -q 'retired identifier' "$dir/rejected"
+sql "BEGIN;INSERT INTO isa.provider_accounts VALUES('retirement-juniper','product',repeat('c',64));ROLLBACK"
+reject sql "BEGIN;INSERT INTO isa.provider_accounts VALUES('retirement-juniper','product',repeat('c',64));INSERT INTO isa.provider_keys VALUES('retirement-juniper','product',repeat('c',64),repeat('b',64));ROLLBACK"
+grep -q 'retired identifier' "$dir/rejected"
+pg_dump "${pg[@]}" --format=custom --file="$dir/post.pg" "$src"
+pg_restore "${pg[@]}" --exit-on-error --single-transaction --dbname="$old" "$dir/pre.pg"
+pg_restore "${pg[@]}" --exit-on-error --single-transaction --dbname="$clean" "$dir/post.pg"
+ISA_ADMIN_URL="${ISA_ADMIN_URL/$src/$old}" reject check
+grep -q 'Keep it isolated' "$dir/rejected"
+ISA_ADMIN_URL="${ISA_ADMIN_URL/$src/$clean}" check >"$dir/restored.json"
+cmp "$dir/verified.json" "$dir/restored.json"
+psql -X -v ON_ERROR_STOP=1 -qAt "${pg[@]}" "$clean" -c "DELETE FROM isa.retired_ids WHERE kind='login'"
+ISA_ADMIN_URL="${ISA_ADMIN_URL/$src/$clean}" reject check
+grep -q 'Keep it isolated' "$dir/rejected"
+echo "The prior backup failed verification. The later backup passed until a single guard was removed."

@@ -35,7 +35,10 @@ check:
 e2e: build .local/inference/invitecheck.wasm
 	scripts/scale e2e
 
-.PHONY: recovery
+.PHONY: recovery retirement
+retirement:
+	scripts/retirement
+
 recovery:
 	scripts/recovery
 
@@ -224,6 +227,7 @@ verify:
 	$(MAKE) corpus-report
 	$(MAKE) comparison-report
 	$(MAKE) recovery
+	$(MAKE) retirement
 	$(MAKE) isolation
 	$(MAKE) hosted
 	$(MAKE) stage-smoke
