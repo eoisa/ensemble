@@ -168,6 +168,7 @@ func TestScaleFixture(t *testing.T) {
 	t.Logf("SYNTHETIC PostgreSQL drill · 35,000 resident leases / 1,436 coordinators / 0 model calls")
 	t.Logf("seed=%v first_tenant_freeze=%v second_tenant_pause=%v", seedTime, result.Elapsed, smallPause)
 	t.Logf("second_tenant_reads=%d per cohort, isolated_p95=%v concurrent_p95=%v ratio=%.3f", samples, baseline, parallel, float64(parallel)/float64(baseline))
+	impactDrill(t, s, p, id)
 }
 
 func assertBoundedProjection(t *testing.T, s *Store, p Principal, id string) {

@@ -15,6 +15,7 @@ import {
 import { api, date, errorText, human, money, post, NeedsRenewal } from './api'
 import type { Overview, ForumPage, Entry, ProviderNotice } from './api'
 import { Dialog, Events, Mark, Notice } from './shared'
+import { ImpactTrace } from './impact'
 import { Terminals } from './terminal'
 import { Releases } from './releases'
 type Props = { o: Overview; refresh: () => void }
@@ -829,6 +830,12 @@ export function Oversight({ o, refresh }: Props) {
               </button>
             )
           )}
+          <ImpactTrace
+            key={active.id}
+            incident={active.id}
+            close={() => showSource(undefined)}
+            onHeld={() => showSource({ ...inspection, held: true })}
+          />
         </Dialog>
       )}
       {revoke && (

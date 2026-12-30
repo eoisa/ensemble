@@ -54,13 +54,9 @@ func (t *Tx) alert(p Post, th Thread, category, actor string) (Receipt, error) {
 // InspectIncident releases only the source of the chosen alert. Membership
 // and temporary reviewer access are checked at the moment of inspection.
 func (t *Tx) InspectIncident(id string) (Post, error) {
-	var i Incident
-	var p Post
-	var th Thread
-	if !t.Actor.Security() || !t.get("incidents", id, &i) ||
-		!t.get("posts", i.Source, &p) || !t.get("threads", p.Thread, &th) ||
-		!t.access(th, "Inspect incident "+id) {
-		return Post{}, ErrMissing
+	p, err := t.caseSource(id, "Inspect incident ")
+	if err != nil {
+		return Post{}, err
 	}
 	t.record(Event{Kind: "incident.inspected", Subject: id, Detail: "Viewed reported source", Private: true})
 	p.Derived = nil
@@ -73,4 +69,16 @@ func (t *Tx) notifyReviewers(th Thread) {
     AND (NOT $1 OR id=ANY($2) OR id IN (
        SELECT data->>'reviewer' FROM isa.reviews WHERE data->>'thread'=$3 AND (data->>'expires')::timestamptz>$4))`,
 		th.Private, th.Members, th.ID, t.Now)
+}
+
+func (t *Tx) caseSource(id, purpose string) (Post, error) {
+	var i Incident
+	var p Post
+	var th Thread
+	if !t.Actor.Security() || !t.get("incidents", id, &i) ||
+		!t.get("posts", i.Source, &p) || !t.get("threads", p.Thread, &th) ||
+		!t.access(th, purpose+id) {
+		return Post{}, ErrMissing
+	}
+	return p, nil
 }

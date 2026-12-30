@@ -262,45 +262,37 @@ func (t *Tx) Hold(id, reason string) (Receipt, error) {
 	}
 	var p Post
 	var th Thread
-	if !t.get("posts", id, &p) || !t.get("threads", p.Thread, &th) || !t.access(th, reason[:min(180, len(reason))]) {
+	if !t.get("posts", id, &p) || !t.get("threads", p.Thread, &th) || !t.access(th, "Review hold on "+id) {
 		return Receipt{}, ErrMissing
 	}
 	if p.Held {
 		return Receipt{}, ErrConflict
 	}
 	i := Incident{ID: ID("incident"), Source: id, Reason: reason, Actor: t.Actor.ID, Created: t.Now, State: "open", Missions: []string{}}
-	// Propagate withdrawal transitively through cited posts and known agent contexts.
-	var publicChanged bool
-	t.read(`WITH RECURSIVE affected(id) AS (
-   SELECT id FROM isa.posts WHERE id=$1
-   UNION SELECT p.id FROM isa.posts p LEFT JOIN isa.releases r
-     ON (p.tenant,p.space,p.id)=(r.tenant,r.space,r.output_id)
-   JOIN affected a ON (p.data->'references' ? a.id OR p.data->'derived' ? a.id OR r.source_id=a.id)
- ), changed AS (
-   UPDATE isa.posts SET data=jsonb_set(data,'{held}','true') WHERE id IN (SELECT id FROM affected)
-     AND data->>'held'='false' RETURNING data->>'thread' AS topic
- ) SELECT EXISTS(SELECT 1 FROM changed c JOIN isa.threads th ON th.id=c.topic WHERE th.data->>'private'='false')`, &publicChanged, id)
-	// A private source can have an approved, public descendant. Invalidate
-	// its cached workspace view without disclosing the source identifier.
-	if th.Private && publicChanged {
+	// Use precisely the descendants of this source. An unrelated old hold
+	// must never contribute newly exposed mission IDs to this incident.
+	var changes struct {
+		Public bool `json:"public"`
+		Hits   []struct {
+			Mission  Mission `json:"mission"`
+			Revision int     `json:"revision"`
+		} `json:"hits"`
+	}
+	t.read(impactGraph+`, changed AS (
+    UPDATE isa.posts SET data=jsonb_set(data,'{held}','true')
+    WHERE tenant=$1 AND space=$2 AND id IN (SELECT id FROM affected)
+      AND data->>'held'='false' RETURNING data->>'thread' AS topic
+  ), hits AS (
+    SELECT mission,max(revision) AS revision FROM touched GROUP BY mission
+  ) SELECT jsonb_build_object(
+    'public', EXISTS(SELECT 1 FROM changed c JOIN isa.threads th ON th.tenant=$1 AND th.space=$2 AND th.id=c.topic WHERE th.data->>'private'='false'),
+    'hits',(SELECT jsonb_agg(jsonb_build_object('mission',m.data,'revision',h.revision) ORDER BY h.mission)
+      FROM hits h JOIN isa.missions m ON m.tenant=$1 AND m.space=$2 AND m.id=h.mission))`,
+		&changes, t.Tenant, t.Space, id, th.ID)
+	if th.Private && changes.Public {
 		t.notifyThread(Thread{})
 	}
-	// A revised mission may have a clean current context while its earlier
-	// outputs are still visible. Recover those dependencies from immutable
-	// delivery records, including rows written before revision was explicit.
-	type affected struct {
-		Mission  Mission `json:"mission"`
-		Revision int     `json:"revision"`
-	}
-	for _, hit := range list[affected](t, `WITH touched AS (
-      SELECT m.id,(m.data->>'revision')::int AS revision FROM isa.missions m
-       WHERE EXISTS(SELECT 1 FROM isa.posts p WHERE p.data->>'held'='true' AND m.data->'context' ? p.id)
-      UNION ALL
-      SELECT ex.data->>'mission',coalesce((ex.data->>'revision')::int,(x.data->>'revision')::int)
-        FROM isa.exposures ex LEFT JOIN isa.tasks x ON x.id=ex.data->>'task'
-        WHERE EXISTS(SELECT 1 FROM isa.posts p WHERE p.data->>'held'='true' AND ex.data->'sources' ? p.id)
-    ) SELECT jsonb_build_object('mission',m.data,'revision',max(touched.revision))
-       FROM touched JOIN isa.missions m ON m.id=touched.id GROUP BY m.tenant,m.space,m.id`) {
+	for _, hit := range changes.Hits {
 		m := hit.Mission
 		if hit.Revision <= m.Withheld {
 			continue

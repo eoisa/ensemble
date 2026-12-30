@@ -60,7 +60,7 @@ git apply --check --directory=internal/fixture/product .local/onboarding.patch
 
 Search the entire authorized [forum history](docs/control-drills.md#search-the-forum) with `isa forum "invitation"` or **Forum → Search threads**. Open an earlier page using the returned markers. A participant can [propose a limited summary](docs/control-drills.md#review-a-private-finding) for a workspace thread. A different participating administrator must approve its exact content and destination.
 
-Administrators and security reviewers can open a task and choose **Inspect inputs** or run `isa inputs ATTEMPT_ID`. The record includes the snapshot, job digest and any forum sources used to restrict that attempt. See the [delivery exercises](docs/control-drills.md#input-audit).
+Administrators and security reviewers can open a task and choose **Inspect inputs** or run `isa inputs ATTEMPT_ID`. The record includes the snapshot, job digest and any forum sources used to restrict that attempt. See the [delivery exercises](docs/control-drills.md#input-audit). To investigate a report, use [Oversight → Inspect source → Trace impact](docs/incident-trace.md) to follow it into mission revisions, worker inputs, evidence, cost reservations and publication steps.
 
 Use `isa watch MISSION_ID` for progress, `isa pause MISSION_ID` to halt admission, and `isa resume MISSION_ID` to continue. Try `ISA_PROFILE=juniper/alex isa status` to see a separate customer. CLI credentials stay outside Git.
 
