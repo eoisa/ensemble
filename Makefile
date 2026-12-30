@@ -70,7 +70,7 @@ pools:
 	GOOS=wasip1 GOARCH=wasm CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o $@ ./examples/invitecheck
 checker: .local/inference/invitecheck.wasm
 	ISA_TEST_INVITE_MODULE="$(CURDIR)/$<" go test ./internal/sandbox -run '^TestIsolated(Invitation|Function|Joint|Corpus|Matrix)Checker$$' -count=1 -v
-	ISA_TEST_INVITE_MODULE="$(CURDIR)/$<" go test ./cmd/isa -run '^TestEvaluateFunction$$' -count=1 -v
+	ISA_TEST_INVITE_MODULE="$(CURDIR)/$<" go test ./cmd/isa -run '^Test(EvaluateFunction|ReviewFunction)$$' -count=1 -v
 device: .local/inference/invitecheck.wasm
 	scripts/fetch-device
 pilot: db build device

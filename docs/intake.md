@@ -53,6 +53,45 @@ isa patch MISSION_ID > .local/review.patch
 git -C /path/to/checkout apply --check "$PWD/.local/review.patch"
 ```
 
+## Review a delivered Git commit
+
+Use `isa review` for an on-device [function change](function-checks.md) made from a real `isa snapshot` selection. The original, unchanged selection and the full local Git commit are required. A plain text patch remains available for other verified changes. The example below assumes a checkout outside the harness and a running service. Run it at the harness root with the approved selection digest from the original review.
+
+```sh
+make checker
+umask 077
+mkdir -p .local/reviews
+isa review --repo /path/to/checkout --snapshot .local/selection.json \
+  --sha256 REVIEWED_DIGEST --out .local/reviews/change.bundle MISSION_ID \
+  > .local/reviews/receipt.json
+```
+
+1. The CLI checks the exact local SHA-256 before contacting the service. It requests the mission's selected patch using the current login. It sends no files, repository paths, test cases or Git credentials. A second authenticated read after all checks must return the same selection, including its verdict. A withdrawal after that last read cannot recall an exported file.
+2. The service and CLI independently compute a review digest over the name, brief, base commit, all selected files, protected suite identity and measurements, including source CSV digests. The imported source ID is assigned by the service. It is checked separately. Two checkouts can have the same selected files and different histories.
+3. The CLI reconstructs the permitted edits, checks both file digests, then runs the protected WASI checker built in this checkout. At least one baseline check must fail and the candidate must pass all checks. This is a repeatable regression result. Live conversion impact, review of unrelated files and production readiness remain open.
+4. Two disposable bare repositories build and independently import the [incremental Git bundle](https://git-scm.com/docs/git-bundle). The original checkout, index, refs and objects stay untouched. The only commit has the selected commit as its parent. The import must change exactly the approved paths and reproduce the selected file bytes. A new private output file is created only after the final permission check.
+
+**Keep the bundle private.** It contains the new commit and changed files. Like other Git commits it also needs the trees above those files. Those trees reveal sibling filenames, modes and object IDs, including unselected names. The [pack writer](../internal/intake/bundle.go) includes only the explicitly listed objects and omits the original commit message, prior history and unrelated file bodies. Both receipt and bundle may be sensitive. Use a private destination outside the checkout and its Git directory. Existing files are refused. The local Git operation allows 45 seconds, 8 MiB of directory listings and a 16 MiB pack. The checkout must be trusted, complete and use SHA-1 object names. No network Git protocol, clean or smudge filter, checkout hook, signing key or customer author identity is used.
+
+To inspect the one-commit branch in a throwaway local copy, first compare the bundle SHA-256 with `bundleSHA256` in the receipt. The following commands need `jq` and do not check out any files. They use a trusted source repository and a private empty destination.
+
+```sh
+set -eu
+receipt="$PWD/.local/reviews/receipt.json"
+bundle="$PWD/.local/reviews/change.bundle"
+test "$(shasum -a 256 "$bundle" | cut -d' ' -f1)" = "$(jq -er .bundleSHA256 "$receipt")"
+review_dir="$(mktemp -d)"
+git clone --no-hardlinks --no-checkout /path/to/checkout "$review_dir/copy"
+cd "$review_dir/copy"
+git bundle verify "$bundle"
+git fetch --no-tags "$bundle" "$(jq -er .ref "$receipt")"
+test "$(git rev-parse FETCH_HEAD)" = "$(jq -er .commit "$receipt")"
+test "$(git rev-parse FETCH_HEAD^)" = "$(jq -er .parent "$receipt")"
+git diff --no-ext-diff --no-textconv FETCH_HEAD^ FETCH_HEAD
+```
+
+The receipt is a local integrity check. Anyone able to replace both files could change the pair. Keep it through a trusted channel. The bundle does not authorize a push, open a pull request or modify an issue.
+
 ## Identity and upgrades
 
 The browser sends `X-Isa-View` with the rendered tenant, space, actor and role on workspace operations. If another tab changes the active cookie, a stale draft cannot silently transfer to a different customer with the same username and space. A valid but different account receives `409 view_changed` before the handler reads the request body and the console discards the old view. This header can narrow a request only. Authentication, session checks, role checks and fresh sign-in requirements still apply to the transaction. Existing API clients may omit the header. Reverse proxies must preserve it and avoid logging bodies and sensitive headers.

@@ -1,6 +1,13 @@
 package core
 
+import (
+	"slices"
+
+	"github.com/eoisa/isa-harness/internal/project"
+)
+
 type PatchExport struct {
+	ReviewHash    string `json:"reviewHash,omitempty"`
 	Mission       string `json:"mission"`
 	Revision      int    `json:"revision"`
 	Snapshot      string `json:"snapshot"`
@@ -27,7 +34,7 @@ func (t *Tx) SelectedPatch(id string) (PatchExport, error) {
 	if err != nil {
 		return PatchExport{}, ErrConflict
 	}
-	base, err := t.Snapshot(m.Snapshot)
+	base, err := t.sourceRecord(m.Snapshot)
 	if err != nil || base.Hash() != a.Base {
 		return PatchExport{}, ErrConflict
 	}
@@ -35,5 +42,13 @@ func (t *Tx) SelectedPatch(id string) (PatchExport, error) {
 	if err != nil || diff == "" || next.Hash() != a.Hash {
 		return PatchExport{}, ErrConflict
 	}
-	return PatchExport{Mission: id, Revision: m.Revision, Snapshot: m.Snapshot, Candidate: a.ID, Verdict: v.ID, BaseHash: a.Base, CandidateHash: a.Hash, Digest: Digest([]byte(diff)), Diff: diff}, nil
+	var review string
+	if m.Checks != nil {
+		info, err := base.Checks.Inspect(base.Snapshot)
+		if err != nil || info != *m.Checks || !slices.Equal(base.Checks.Helpers, m.Helpers) {
+			return PatchExport{}, ErrConflict
+		}
+		review = project.ReviewHash(base.Snapshot, info, base.Baselines)
+	}
+	return PatchExport{ReviewHash: review, Mission: id, Revision: m.Revision, Snapshot: m.Snapshot, Candidate: a.ID, Verdict: v.ID, BaseHash: a.Base, CandidateHash: a.Hash, Digest: Digest([]byte(diff)), Diff: diff}, nil
 }

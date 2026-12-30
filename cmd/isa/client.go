@@ -55,6 +55,8 @@ const help = `isa · mission control
                                            Preview or write selected committed files
   isa snapshot check [--repo DIR] [--commit FULL_ID] PLAN.json SNAPSHOT.json
                                            Rebuild and compare without any upload
+  isa review --repo DIR --snapshot SOURCE.json --sha256 DIGEST --out NEW.bundle MISSION
+                                          Recheck a delivered function patch and build a private Git bundle
   isa evaluate SOURCE.json CANDIDATE.patch  Recheck a local function patch offline
   isa watch MISSION                         Follow status through delivery
   isa attention [--paused] [AFTER]          Review your decisions, blockers and unsettled calls
@@ -187,6 +189,8 @@ func client(ctx context.Context, file string, args []string) error {
 	}
 	goal := strings.Join(args[1:], " ")
 	switch args[0] {
+	case "review":
+		return c.review(ctx, args[1:], os.Stdout)
 	case "status", "watch", "open", "decisions", "forecast", "activity", "intervals", "patch", "ask", "pause", "resume", "stop", "steer":
 		if args[0] == "status" && id == "" {
 			break

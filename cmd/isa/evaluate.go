@@ -48,28 +48,61 @@ func evaluate(ctx context.Context, args []string, out io.Writer) error {
 	if err = strictjson.Decode(bytes.NewReader(b), &sub, 4<<20); err != nil {
 		return err
 	}
-	if _, err = sub.Prepare(); err != nil {
-		return err
-	}
-	info, err := sub.Checks.Inspect(sub.Snapshot)
-	if err != nil {
-		return err
-	}
 	diff, err := boundedFile(args[1], 128<<10)
 	if err != nil {
 		return err
 	}
-	edits, next, err := info.ReadFiles(sub.Snapshot, sub.Checks.Helpers, string(diff))
+	receipt, _, err := recheck(ctx, sub, string(diff))
 	if err != nil {
 		return err
+	}
+	if err = json.NewEncoder(out).Encode(receipt); err != nil {
+		return err
+	}
+	return receipt.requirePass()
+}
+
+type checkReceipt struct {
+	Mode       string            `json:"mode"`
+	Verified   bool              `json:"verified"`
+	Summary    string            `json:"summary"`
+	Checker    string            `json:"checker"`
+	Checks     project.CheckInfo `json:"checks"`
+	Candidate  string            `json:"candidate"`
+	Base       string            `json:"base"`
+	Patch      string            `json:"patch"`
+	ReviewHash string            `json:"reviewHash"`
+}
+
+func (r checkReceipt) requirePass() error {
+	if !r.Verified {
+		return errors.New("the change did not correct a failing baseline and pass every check")
+	}
+	return nil
+}
+
+// Reconstruct the canonical edit set before running the independent
+// checker. A failing grade is still a valid result for isa evaluate.
+func recheck(ctx context.Context, sub project.Submission, diff string) (checkReceipt, []project.Edit, error) {
+	values, err := sub.Prepare()
+	if err != nil {
+		return checkReceipt{}, nil, err
+	}
+	info, err := sub.Checks.Inspect(sub.Snapshot)
+	if err != nil {
+		return checkReceipt{}, nil, err
+	}
+	edits, next, err := info.ReadFiles(sub.Snapshot, sub.Checks.Helpers, diff)
+	if err != nil {
+		return checkReceipt{}, nil, err
 	}
 	module, err := filepath.Abs(".local/inference/invitecheck.wasm")
 	if err != nil {
-		return err
+		return checkReceipt{}, nil, err
 	}
 	wasm, err := boundedFile(module, 32<<20)
 	if err != nil {
-		return errors.New("build the protected guest with make checker from the repository root")
+		return checkReceipt{}, nil, errors.New("build the protected guest with make checker from the repository root")
 	}
 	sub.ID = "offline"
 	profile := config.Sandbox{Module: module, TestProgress: true, Digest: core.Digest(wasm), Snapshot: sub.ID}
@@ -81,16 +114,8 @@ func evaluate(ctx context.Context, args []string, out io.Writer) error {
 	}
 	r := sandbox.Verify(ctx, profile, j)
 	if r.Failure != "" {
-		return errors.New(r.Failure)
+		return checkReceipt{}, nil, errors.New(r.Failure)
 	}
-	if err = json.NewEncoder(out).Encode(map[string]any{
-		"mode": "offline", "verified": r.Verified, "summary": r.Action.Text, "checker": profile.Digest, "checks": info,
-		"candidate": next.Hash(), "base": sub.Hash(), "patch": core.Digest(diff),
-	}); err != nil {
-		return err
-	}
-	if !r.Verified {
-		return errors.New("the change did not correct a failing baseline and pass every check")
-	}
-	return nil
+	return checkReceipt{Mode: "offline", Verified: r.Verified, Summary: r.Action.Text, Checker: profile.Digest, Checks: info,
+		Candidate: next.Hash(), Base: sub.Hash(), Patch: core.Digest([]byte(diff)), ReviewHash: project.ReviewHash(sub.Snapshot, info, values)}, edits, nil
 }

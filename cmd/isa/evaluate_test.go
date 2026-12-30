@@ -12,7 +12,8 @@ import (
 	"github.com/eoisa/isa-harness/internal/project"
 )
 
-func TestEvaluateFunction(t *testing.T) {
+func prepareFunctionChecker(t *testing.T) (string, string) {
+	t.Helper()
 	module := os.Getenv("ISA_TEST_INVITE_MODULE")
 	if module == "" || testing.Short() {
 		t.Skip("use make checker")
@@ -32,6 +33,11 @@ func TestEvaluateFunction(t *testing.T) {
 	if err = os.WriteFile(".local/inference/invitecheck.wasm", wasm, 0600); err != nil {
 		t.Fatal(err)
 	}
+	return root, core.Digest(wasm)
+}
+
+func TestEvaluateFunction(t *testing.T) {
+	root, checker := prepareFunctionChecker(t)
 	for _, tt := range []struct{ source, old, fix string }{
 		{"setup", "completed <= required", "completed < required"},
 		{"product-checks/progress", "Math.round(done / total)", "Math.round(100 * done / total)"},
@@ -76,7 +82,7 @@ func TestEvaluateFunction(t *testing.T) {
 				Checks                          project.CheckInfo
 			}
 			if err := json.Unmarshal(output.Bytes(), &row); err != nil || !row.Verified || row.Base != in.Hash() || row.Candidate != next.Hash() ||
-				row.Patch != core.Digest([]byte(diff)) || row.Checker != core.Digest(wasm) || row.Checks.Count != len(in.Checks.Cases) {
+				row.Patch != core.Digest([]byte(diff)) || row.Checker != checker || row.Checks.Count != len(in.Checks.Cases) {
 				t.Fatal(err, row)
 			}
 			if err := check(diff + diff); err == nil || output.Len() != 0 {

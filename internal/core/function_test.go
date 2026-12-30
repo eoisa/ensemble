@@ -123,6 +123,10 @@ func TestProtectedFunctionFlow(t *testing.T) {
 			return err
 		}
 		clean(export)
+		values, err := in.Prepare()
+		if err != nil || export.ReviewHash == "" || export.ReviewHash != project.ReviewHash(in.Snapshot, info, values) {
+			t.Fatal("patch is detached from the reviewed submission", err)
+		}
 		for _, table := range []string{"missions", "tasks", "exposures", "messages", "artifacts", "expenses", "posts", "events"} {
 			var leaked bool
 			if !tx.read("SELECT EXISTS(SELECT 1 FROM isa."+table+" WHERE strpos(data::text,$1)>0)", &leaked, marker) || leaked {

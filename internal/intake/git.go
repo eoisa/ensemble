@@ -1,5 +1,5 @@
 // Package intake reads a human-selected subset of a local Git commit. It is
-// used by the offline CLI only. Neither a server nor a worker invokes Git.
+// used by the operator CLI only. Neither a server nor a worker invokes Git.
 package intake
 
 import (
@@ -37,6 +37,7 @@ func (o *limitOutput) Write(p []byte) (int, error) {
 
 type reader struct {
 	binary, tmp, gitDir, objects string
+	root                         string
 }
 
 // Drop caller-provided Git overrides, credentials and tracing. No shell,
@@ -44,7 +45,7 @@ type reader struct {
 func (r reader) run(ctx context.Context, dir string, stdin io.Reader, limit int, args ...string) ([]byte, error) {
 	opts := []string{"--no-pager", "--no-replace-objects", "--literal-pathspecs", "-c", "core.fsmonitor=false", "-c", "protocol.allow=never", "-c", "core.hooksPath=" + os.DevNull}
 	cmd := exec.CommandContext(ctx, r.binary, append(opts, args...)...)
-	cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "LC_ALL=C", "HOME=" + r.tmp, "XDG_CONFIG_HOME=" + r.tmp,
+	cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "LC_ALL=C", "TZ=UTC", "HOME=" + r.tmp, "XDG_CONFIG_HOME=" + r.tmp,
 		"GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=" + os.DevNull, "GIT_TERMINAL_PROMPT=0", "GIT_OPTIONAL_LOCKS=0",
 		"GIT_NO_LAZY_FETCH=1", "GIT_ALLOW_PROTOCOL=", "GIT_PROTOCOL_FROM_USER=0", "GIT_CEILING_DIRECTORIES=" + filepath.Dir(dir)}
 	if r.gitDir != "" {
@@ -131,6 +132,12 @@ func readBlobs(raw []byte, entries []entry) (map[string]string, error) {
 }
 
 func load(ctx context.Context, dir, commit string, paths []string) (string, map[string]string, error) {
+	return loadWith(ctx, dir, commit, paths, nil)
+}
+
+// after runs while the private read repository exists. The original object
+// directory is for reads only. All writes require a separate scratch reader.
+func loadWith(ctx context.Context, dir, commit string, paths []string, after func(context.Context, reader, map[string]string) error) (string, map[string]string, error) {
 	if commit != "" && !objectID.MatchString(commit) {
 		return "", nil, errors.New("use a full lowercase 40-character commit ID")
 	}
@@ -150,7 +157,7 @@ func load(ctx context.Context, dir, commit string, paths []string) (string, map[
 		return "", nil, errors.New("could not create private scratch directory")
 	}
 	defer os.RemoveAll(tmp)
-	r := reader{binary: binary, tmp: tmp}
+	r := reader{binary: binary, tmp: tmp, root: root}
 	ctx, cancel := context.WithTimeout(ctx, 45*time.Second)
 	defer cancel()
 	// Discovery uses only local worktree metadata. In particular, do not
@@ -189,13 +196,25 @@ func load(ctx context.Context, dir, commit string, paths []string) (string, map[
 	if string(kind) != "commit\n" {
 		return "", nil, errors.New("the selected Git object is not a commit")
 	}
-	raw, err := r.run(ctx, tmp, nil, 192<<10, append([]string{"ls-tree", "-l", "-z", "--full-tree", commit, "--"}, paths...)...)
+	files, err := r.selected(ctx, commit, paths)
+	if err == nil && after != nil {
+		err = after(ctx, r, files)
+	}
 	if err != nil {
 		return "", nil, err
 	}
+	return commit, files, nil
+}
+
+func (r reader) selected(ctx context.Context, commit string, paths []string) (map[string]string, error) {
+	tmp := r.tmp
+	raw, err := r.run(ctx, tmp, nil, 192<<10, append([]string{"ls-tree", "-l", "-z", "--full-tree", commit, "--"}, paths...)...)
+	if err != nil {
+		return nil, err
+	}
 	entries, err := parseTree(raw, paths)
 	if err != nil {
-		return "", nil, err
+		return nil, err
 	}
 	var input strings.Builder
 	for _, e := range entries {
@@ -204,11 +223,7 @@ func load(ctx context.Context, dir, commit string, paths []string) (string, map[
 	}
 	raw, err = r.run(ctx, tmp, strings.NewReader(input.String()), (2<<20)+64*len(entries), "cat-file", "--batch")
 	if err != nil {
-		return "", nil, err
+		return nil, err
 	}
-	files, err := readBlobs(raw, entries)
-	if err != nil {
-		return "", nil, err
-	}
-	return commit, files, nil
+	return readBlobs(raw, entries)
 }

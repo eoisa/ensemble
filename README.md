@@ -66,6 +66,8 @@ isa patch MISSION_ID > .local/onboarding.patch
 git apply --check --directory=internal/fixture/product .local/onboarding.patch
 ```
 
+For a delivered function change based on a Git snapshot, [recheck it and export one commit](docs/intake.md#review-a-delivered-git-commit) with `isa review`. This leaves your checkout unchanged. Keep the bundle private because Git trees include neighboring filenames.
+
 Choose the discussions a team can read under **Local run → Open a team thread → Discussions to include**. Use `isa run --team-only "Make onboarding better."` to keep other discussions out, or `isa run --follow THREAD_ID "Make onboarding better."` for [live updates from selected topics](docs/control-drills.md#choose-what-reaches-the-team).
 
 Use [Source history](docs/claims.md) on a finding to trace citations, check objections and record a response. Two replies quoting the same original count as one source. A dispute can block a new promotion without stopping reversible work.

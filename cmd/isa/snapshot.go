@@ -97,7 +97,7 @@ func writeSubmission(name string, data []byte) error {
 	}
 	if err != nil {
 		_ = os.Remove(name)
-		return errors.New("could not finish the snapshot file")
+		return errors.New("could not finish writing the output file")
 	}
 	return nil
 }

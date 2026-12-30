@@ -134,3 +134,19 @@ func patchLines(s string) []string {
 	lines[last] += "\n\\ No newline at end of file\n"
 	return lines
 }
+
+// ReviewHash binds a locally reviewed function submission to its record
+// after import. Only the server-assigned ID changes. The suite digest
+// includes helper declarations, exact arguments and expected answers.
+// Aggregate records bind the original CSV bytes without retaining them.
+func ReviewHash(s Snapshot, checks CheckInfo, values []Baseline) string {
+	s.ID = ""
+	b, _ := json.Marshal(struct {
+		Version   string     `json:"version"`
+		Snapshot  Snapshot   `json:"snapshot"`
+		Checks    CheckInfo  `json:"checks"`
+		Baselines []Baseline `json:"baselines,omitempty"`
+	}{"isa-review-v1", s, checks, values})
+	h := sha256.Sum256(b)
+	return hex.EncodeToString(h[:])
+}
