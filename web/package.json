@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
+    "pretest": "cd .. && go test -trimpath -c -o .local/bin/terminal.test ./cmd/isa",
     "test": "playwright test",
     "check": "tsc -b",
     "format": "prettier --write src"

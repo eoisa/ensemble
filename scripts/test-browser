@@ -5,13 +5,19 @@ run="$(mktemp -d "$PWD/.local/browser-XXXXXX")"
 export ISA_CONFIG="$run/config.json" ISA_ORIGIN=http://127.0.0.1:7312 ISA_DEMO_DELAY=330ms
 export ISA_TEST_NAMESPACE="ui-$(basename "$run")-"
 export PATH="$PWD/.local/bin:$PATH"
-go test -c -o "$PWD/.local/bin/terminal.test" ./cmd/isa
+# npm test builds the terminal client before Playwright starts its
+# HTTP readiness clock. Retain the direct Playwright invocation path.
+if [[ "${npm_lifecycle_event:-}" != test || ! -x .local/bin/terminal.test ]]; then
+  npm --prefix web run pretest
+fi
 if [[ ! -s .local/inference/invitecheck.wasm ]]; then
   echo "Build the checker with make .local/inference/invitecheck.wasm before starting the browser tests." >&2
   exit 1
 fi
 export ISA_EVALUATOR="$PWD/.local/inference/invitecheck.wasm"
+echo "Initializing a fresh browser database after ${SECONDS}s" >&2
 isa init
 unset ISA_ADMIN_URL
+echo "Starting the server and WASI evaluator after ${SECONDS}s" >&2
 export ISA_VOICE_BIN="$PWD/scripts/test-transcriber" ISA_VOICE_MODEL="$PWD/scripts/test-transcriber"
 exec isa serve

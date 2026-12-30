@@ -8,7 +8,9 @@ export default defineConfig({
   webServer: {
     command: '../scripts/test-browser',
     url: 'http://127.0.0.1:7312/healthz',
-    timeout: 30000,
+    // The test server migrates a fresh database and compiles the WASI
+    // evaluator on its first start. Keep individual tests at 30 seconds.
+    timeout: 120000,
     reuseExistingServer: false,
   },
 })
