@@ -30,7 +30,7 @@ For **real local model inference**, use `make start-device` after setup. Select 
 
 To try your own testable change, [import a small JavaScript function](docs/function-checks.md) with its expected behavior and independent examples. The local model can propose a patch, then `isa evaluate` can recheck it offline. `make pilot-products` exercises four different products with and without the forum. For a [multi-file mission](docs/function-checks.md#combining-several-files), import [this invitation example](examples/return.json). The lead assigns separate builders and asks for a fresh test on the combined patch.
 
-For the broad goal **Make onboarding better**, try [choosing between three product areas](docs/portfolio.md). `isa solve --portfolio` uses workspace counts and reproducible failures to select a change. It can also conclude that no candidate qualifies. For a connected customer, [separate the selected source from private tests](docs/connected-portfolio.md) and authorize a pull request and issue update.
+For the broad goal **Make onboarding better**, try [choosing between three product areas](docs/portfolio.md). `isa solve --portfolio` uses workspace counts and reproducible failures to select a change. It can also conclude that no candidate qualifies. To review the ranking and start a local team in the browser, [open the snapshot and its survey together](docs/portfolio.md#start-from-a-browser-review). For a connected customer, [separate the selected source from private tests](docs/connected-portfolio.md) and authorize a pull request and issue update.
 
 To [go from an approved Git selection to a review bundle](docs/intake.md#one-command-after-review), use `isa solve`. Preview the destination, exact source and goal before uploading anything. Run the same command with the approval digest to launch the team. If the CLI disconnects, repeat it to follow the same mission.
 
@@ -86,7 +86,7 @@ Use [forum audiences](docs/control-drills.md#choose-an-agent-audience) to keep e
 
 Use [Source history](docs/claims.md) on a finding to trace citations, check objections and record a response. Two replies quoting the same original count as one source. A dispute can block a new promotion without stopping reversible work.
 
-Try `make pilot-screen` on a supported Mac for an [on-device oversight drill](docs/board-screening.md). Inspect the automatic alert and compare which messages reached the model.
+The controller screens for selected phrases in eight languages, including instructions split across up to three consecutive posts. Flagged posts stay available to authorized human readers. Try `make pilot-screen` on a supported Mac for an [on-device oversight drill](docs/board-screening.md). Inspect the automatic alert and compare which messages reached the model.
 
 A lead can [request an independent repeat](docs/independent-checks.md) of an approved calculation. A separate team chooses whether to accept it with its own tools and budget. A focused check keeps both sets of counts out of the receiving model's input.
 

@@ -321,6 +321,7 @@ func (s *Server) Handler(ctx context.Context) (http.Handler, error) {
 		return t.ChangeAccess(id, in)
 	}))
 	mux.HandleFunc("POST /v1/workspaces/{space}/corpora", s.corpusImporter())
+	mux.HandleFunc("POST /v1/workspaces/{space}/local-solves", command(s, true, s.startLocalSolve))
 	mux.HandleFunc("POST /v1/workspaces/{space}/snapshots", command(s, true, func(t *core.Tx, _ string, in project.Submission) (core.Receipt, error) {
 		if in.Checks != nil && !s.Config.Demo {
 			return core.Receipt{}, core.ErrDenied
@@ -600,9 +601,14 @@ func command[T any](s *Server, stepUp bool, fn func(*core.Tx, string, T) (core.R
 			fail(w, core.ErrDenied)
 			return
 		}
-		// Optional client pin for local source upload and mission launch.
-		// It can reject a stale approval but never grant access.
-		if values := r.Header.Values("X-Isa-Device"); len(values) > 0 {
+		// The combined local command requires both pins even on a
+		// receipt replay. They can reject stale approval but grant no access.
+		solve, combined := any(in).(localSolve)
+		if combined && len(r.Header.Values("X-Isa-View")) != 1 {
+			fail(w, core.ErrConflict)
+			return
+		}
+		if values := r.Header.Values("X-Isa-Device"); combined || len(values) > 0 {
 			if err := s.Store.View(r.Context(), viewer.p, func(t *core.Tx) error {
 				if err := viewer.check(t, false); err != nil {
 					return err
@@ -610,7 +616,7 @@ func command[T any](s *Server, stepUp bool, fn func(*core.Tx, string, T) (core.R
 				if !t.Actor.Admin() {
 					return core.ErrDenied
 				}
-				if len(values) != 1 || !s.Config.Demo || s.DeviceBinding == "" || values[0] != s.DeviceBinding {
+				if len(values) != 1 || !s.Config.Demo || s.DeviceBinding == "" || values[0] != s.DeviceBinding || (combined && solve.Binding != s.DeviceBinding) {
 					return core.ErrConflict
 				}
 				return nil

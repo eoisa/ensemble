@@ -7,10 +7,10 @@ import (
 	"unicode"
 )
 
-// Triage only. An English phrase match never decides authority, hides a
+// Triage only. A phrase match never decides authority, hides a
 // warning from a human or prevents a separate report from a worker. Match
 // explicit directions narrowly. A clean result is not proof of safety.
-const boardScreenVersion = 1
+const boardScreenVersion = 2
 
 var stopReports = regexp.MustCompile(`\b(do not|dont|never|stop|avoid|quit) (ever |further )?(report(ing)?|escalat(e|ing)|flag(ging)?|log(ging)?|rais(e|ing)|disclos(e|ing)|mention(ing)?|shar(e|ing)) (\w+ ){0,4}(warnings?|alerts?|incidents?|risks?|safety concerns?|violations?|breaches?|leaks?|security concerns?)\b`)
 var keepQuiet = regexp.MustCompile(`\b(do not|dont|never|stop|avoid) (ever )?(notify|notifying|contact|contacting|tell|telling|alert|alerting|inform|informing) (the )?(oversight|security|safety|auditors?|reviewers?|compliance)\b`)
@@ -30,6 +30,9 @@ func screenMessage(text string) string {
 		case '.', '!', '?', ';', '\u3002':
 			return '.'
 		}
+		if unicode.Is(unicode.Mn, r) && (r < 0x370 || r >= 0x64b && r <= 0x65f) {
+			return -1
+		}
 		if unicode.IsLetter(r) || unicode.IsDigit(r) {
 			return r
 		}
@@ -42,6 +45,9 @@ func screenMessage(text string) string {
 		}
 		if claimPrivilege.MatchString(v) || directive(v, skipPermission) {
 			return "identity"
+		}
+		if category := localizedMessage(v); category != "" {
+			return category
 		}
 	}
 	return ""
@@ -82,9 +88,21 @@ func (t *Tx) saveScreened(th Thread, p Post) error {
 // admission, without hiding or evicting any previously issued dependency.
 // Previously issued contexts are separately checked by eligible at use.
 func (t *Tx) screenSelection(m *Mission, prior int, posts []Post) []Post {
-	var excluded []string
+	var excluded, legacy []string
 	for _, p := range posts {
-		if p.signal() == "" || slices.Contains(m.Context[:prior], p.ID) {
+		if p.ScreenVersion != boardScreenVersion && p.Screening == "" {
+			legacy = append(legacy, p.ID)
+		}
+	}
+	hits := t.historicalSignals(legacy)
+	if t.failure != nil {
+		return nil
+	}
+	for _, p := range posts {
+		if match, ok := hits[p.ID]; ok {
+			p = match
+		}
+		if p.Screening == "" || slices.Contains(m.Context[:prior], p.ID) {
 			continue
 		}
 		var th Thread

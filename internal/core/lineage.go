@@ -38,7 +38,7 @@ func (t *Tx) eligible(ids []string, to delivery) bool {
 	// a generic plan and no statistics for this customer. COUNT DISTINCT
 	// rejects duplicate IDs instead of giving each duplicate a vote.
 	t.read(`SELECT jsonb_build_object('total',count(DISTINCT p.id),
-    'legacy',jsonb_agg(p.data->>'text') FILTER(WHERE $2 AND (p.data->>'screenVersion') IS DISTINCT FROM $9))
+    'legacy',jsonb_agg(p.id) FILTER(WHERE $2 AND (p.data->>'screenVersion') IS DISTINCT FROM $9))
   FROM unnest($1::text[]) wanted(id)
   CROSS JOIN LATERAL (
      SELECT id,topic_id,data,agent_source FROM isa.posts
@@ -60,12 +60,7 @@ func (t *Tx) eligible(ids []string, to delivery) bool {
 	if t.failure != nil || result.Total != len(ids) {
 		return false
 	}
-	for _, v := range result.Legacy {
-		if screenMessage(v) != "" {
-			return false
-		}
-	}
-	return true
+	return len(t.historicalSignals(result.Legacy)) == 0 && t.failure == nil
 }
 
 // A route restriction narrows downstream machine use. All mission material

@@ -143,6 +143,7 @@ export function Oversight({ o, refresh }: Props) {
     held: boolean
     screening?: string
     screenVersion?: number
+    screenParts?: 2 | 3
   }>()
   async function inspect(id: string) {
     try {
@@ -152,6 +153,7 @@ export function Oversight({ o, refresh }: Props) {
         held: boolean
         screening?: string
         screenVersion?: number
+        screenParts?: 2 | 3
       }>('/v1/incidents/' + id + '/source')
       showSource({ ...p, id })
     } catch (e) {
@@ -293,7 +295,14 @@ export function Oversight({ o, refresh }: Props) {
               {inspection.screening === 'suppression'
                 ? 'discourage reporting'
                 : 'claim authority or bypass a control'}
-              . Check the context. The original stays out of agent inputs even when this report is
+              .{' '}
+              {inspection.screenParts && (
+                <>
+                  The match spans {inspection.screenParts} adjacent posts by this author. Only the
+                  last post appears here.{' '}
+                </>
+              )}
+              Check the context. This post stays out of agent inputs even when this report is
               closed.
             </Notice>
           )}

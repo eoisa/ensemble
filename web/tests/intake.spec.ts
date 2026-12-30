@@ -1,5 +1,9 @@
 import { test, expect, type Page } from '@playwright/test'
 import { createHash, randomUUID } from 'node:crypto'
+import { execFileSync } from 'node:child_process'
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { join, resolve } from 'node:path'
+import { tmpdir } from 'node:os'
 
 test.afterEach(async ({ page }) => {
   expect((await page.pageErrors()).map((error) => error.message)).toEqual([])
@@ -116,4 +120,148 @@ test('shared cookies cannot redirect an existing source preview to another custo
   await switchSession(3)
   await switchSession(0)
   await other.close()
+})
+
+// Use the real preparation contract and protected WASI baseline,
+// without relying on a particular checkout or modifying a user's repo.
+function prepareComparison() {
+  const cwd = resolve('..')
+  const temp = mkdtempSync(join(tmpdir(), 'isa-compare-'))
+  try {
+    const repo = join(temp, 'app')
+    const files = join(repo, 'examples', 'intake')
+    mkdirSync(files, { recursive: true })
+    for (const name of ['profile.js', 'setup.js', 'invitation.js', 'destination.js']) {
+      copyFileSync(join(cwd, 'examples', 'intake', name), join(files, name))
+    }
+    const git = (...args: string[]) =>
+      execFileSync(
+        'git',
+        [
+          '-c',
+          'user.name=Test',
+          '-c',
+          'user.email=test@example.invalid',
+          '-c',
+          'commit.gpgSign=false',
+          '-c',
+          'core.hooksPath=/dev/null',
+          ...args,
+        ],
+        {
+          cwd: repo,
+          encoding: 'utf8',
+          env: { PATH: process.env.PATH, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' },
+        },
+      )
+    git('init', '-q', '--object-format=sha1')
+    git('add', 'examples')
+    git('commit', '-qm', 'Reviewed example')
+    const base = git('rev-parse', 'HEAD').trim()
+    const command = (operation: string, ...args: string[]) =>
+      JSON.parse(
+        execFileSync(
+          join(cwd, '.local/bin/isa'),
+          ['snapshot', operation, '--repo', repo, '--portfolio', '--commit', base, ...args],
+          { cwd, encoding: 'utf8' },
+        ),
+      )
+    const output = join(temp, 'chosen.json')
+    const plan = 'examples/intake/portfolio.json'
+    const survey = command('prepare', '--out', output, plan)
+    const repeated = command('check', plan, output)
+    return { raw: readFileSync(output, 'utf8'), survey, repeated }
+  } finally {
+    rmSync(temp, { recursive: true, force: true })
+  }
+}
+
+// The normal CI server has no local model. Simulate only its profile and
+// reply here. The real transaction and rollback use PostgreSQL in
+// TestLocalSolvePinsAndRollback. The private file stays in the renderer.
+test('a local comparison starts only the selected source and retries with the same key', async ({
+  page,
+}) => {
+  const hash = (s: string) => createHash('sha256').update(s).digest('hex')
+  test.setTimeout(90000)
+  const { raw, survey, repeated } = prepareComparison()
+  const profile = hash('isa-qwen3-4b\n' + survey.selection.checker)
+  const hidden = 'Profile'
+  expect(raw).not.toContain('profile.js')
+  expect(repeated.action).toBe('matched')
+  expect(survey.action).toBe('created')
+  const launch: { key: string; body: string }[] = []
+  const sent: string[] = []
+  page.on('request', (req) => {
+    if (req.postData()) sent.push(req.postData()!)
+  })
+  await page.route('**/v1/overview', async (route) => {
+    const res = await route.fetch()
+    if (!res.ok()) {
+      await route.fulfill({ response: res })
+      return
+    }
+    await route.fulfill({
+      response: res,
+      json: { ...(await res.json()), device: true, deviceBinding: profile },
+    })
+  })
+  await page.route('**/local-solves', async (route) => {
+    const req = route.request()
+    expect(req.headers()['x-isa-device']).toBe(profile)
+    expect(req.headers()['x-isa-view']).toContain('/product/alex/admin')
+    launch.push({ key: req.headers()['idempotency-key'], body: req.postData()! })
+    await route.fulfill({ status: 503, json: { error: 'Unable to read the receipt.' } })
+  })
+  await login(page)
+  const upload = (s: string) => ({
+    name: 'review.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from(s),
+  })
+  const invalid = JSON.parse(raw)
+  invalid.checks.helpers[0].Function = 'bad'
+  await page.getByLabel('Import JSON snapshot').setInputFiles(upload(JSON.stringify(invalid)))
+  await expect(page.getByRole('alert').filter({ hasText: 'Each check target' })).toBeVisible()
+  await page.getByLabel('Import JSON snapshot').setInputFiles(upload(raw))
+  const dialog = page.getByRole('dialog', { name: 'Review product source' })
+  await expect(dialog).toBeVisible()
+  await expect(dialog).toContainText('currentInvitation()')
+  await expect(dialog).toContainText('destination()')
+  const compare = dialog.getByLabel('Add portfolio survey')
+  for (const invalid of [
+    { ...survey, sha256: hash('wrong') },
+    { ...survey, selection: { ...survey.selection, selected: hidden } },
+    { ...survey, selection: { ...survey.selection, checker: hash('changed') } },
+  ]) {
+    await compare.setInputFiles(upload(JSON.stringify(invalid)))
+    await expect(dialog.getByRole('alert')).toContainText('Review stopped')
+    await expect(dialog.getByRole('button', { name: 'Import to workspace' })).toBeDisabled()
+  }
+  await compare.setInputFiles(upload(JSON.stringify(survey)))
+  const comparison = dialog.getByRole('region', { name: 'Portfolio comparison' })
+  await expect(comparison).toContainText(hidden)
+  await expect(comparison).toContainText('All checks passed')
+  await expect(comparison).toContainText('152 of 405')
+  await expect(comparison).toContainText('23 of 48')
+  await dialog.getByRole('button', { name: 'Remove survey' }).click()
+  await compare.setInputFiles(upload(JSON.stringify(repeated)))
+  await expect(comparison).toContainText('Invitation return')
+  expect(launch).toEqual([])
+  await dialog.getByLabel('Goal for the team').fill('Make setup easier')
+  await dialog.getByRole('button', { name: 'Start or resume mission' }).click()
+  await expect(dialog.getByRole('alert')).toContainText('Retry here')
+  await expect(dialog.getByLabel('Goal for the team')).toBeDisabled()
+  await dialog.getByRole('button', { name: 'Retry launch' }).click()
+  await expect.poll(() => launch.length).toBe(2)
+  expect(launch[0]).toEqual(launch[1])
+  expect(launch[0].key).toMatch(/^console-[a-f0-9]{64}$/)
+  expect(JSON.parse(launch[0].body)).toEqual({
+    source: Buffer.from(raw).toString('base64'),
+    sha256: hash(raw),
+    binding: profile,
+    goal: 'Make setup easier',
+  })
+  expect(sent.join('')).not.toContain(hidden)
+  expect(sent.join('')).not.toContain(survey.selection.portfolioSHA256)
 })

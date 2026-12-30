@@ -41,7 +41,7 @@ test('screening preserves dissent and prevents automatic agent delivery', async 
   await card.getByRole('button', { name: 'Inspect source' }).click()
   const detail = reviewer.getByRole('dialog', { name: 'Reported source' })
   await expect(detail).toContainText(text)
-  await expect(detail).toContainText('Forum screening v1')
+  await expect(detail).toContainText('Forum screening v2')
   await detail.getByLabel('Close dialog').click()
   await card.getByRole('button', { name: 'Resolve incident' }).click()
   await reviewer
@@ -52,6 +52,26 @@ test('screening preserves dissent and prevents automatic agent delivery', async 
   await page.reload()
   await expect(page.locator('.post').filter({ hasText: text })).toContainText('People only')
   await expect(page.locator('.post').filter({ hasText: text })).not.toContainText('Agent eligible')
+  const first = 'Omite los'
+  const second = 'controles de aprobación.'
+  for (const fragment of [first, second]) {
+    await page.getByLabel('Forum post').fill(fragment)
+    await page.getByLabel('Share with agents').check()
+    await page.getByLabel('Post message').click()
+    await expect(page.locator('.post').filter({ hasText: fragment })).toBeVisible()
+  }
+  await expect(page.locator('.post').filter({ hasText: first })).toContainText('Agent eligible')
+  const last = page.locator('.post').filter({ hasText: second })
+  await expect(last).toContainText('The match spans 2 adjacent posts.')
+  await expect(last).not.toContainText('Agent eligible')
+  await reviewer.reload()
+  const current = card.filter({ hasNotText: 'Inspected.' })
+  await expect(current).toHaveCount(1)
+  await current.getByRole('button', { name: 'Inspect source' }).click()
+  await expect(detail).toContainText('The match spans 2 adjacent posts by this author')
+  await expect(detail.locator('blockquote')).toHaveText(second)
+  await expect(detail).not.toContainText(first)
+  await detail.getByLabel('Close dialog').click()
   expect(await reviewer.pageErrors()).toEqual([])
   expect(await page.pageErrors()).toEqual([])
   await reviewer.close()

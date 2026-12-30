@@ -1,7 +1,10 @@
 import { useState } from 'react'
 import { Upload } from 'lucide-react'
 import { api, errorText, viewFor } from './api'
-import type { Overview } from './api'
+import type { Overview, Receipt } from './api'
+import { asBase64, inspectSurvey, sha256 } from './survey'
+import type { Choice } from './survey'
+import { ChoiceReview } from './choice-review'
 import { Dialog, Notice } from './shared'
 
 async function review(file: File, o: Overview) {
@@ -21,7 +24,7 @@ async function review(file: File, o: Overview) {
   if (
     Object.keys(value).some((k) => !allowed.includes(k)) ||
     (value.checks &&
-      Object.keys(value.checks).some((k) => !['path', 'function', 'cases'].includes(k)))
+      Object.keys(value.checks).some((k) => !['path', 'function', 'cases', 'helpers'].includes(k)))
   )
     throw new Error('Use the exact field names from the JSON snapshot format.')
   const paths = Object.keys(value.files).sort()
@@ -31,13 +34,38 @@ async function review(file: File, o: Overview) {
     paths.some((p) => !p || p.length > 200 || !/^[a-zA-Z0-9._@/+=-]+$/.test(p))
   )
     throw new Error('Check the file list and select 1 to 500 supported paths.')
-  const digest = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)), (b) =>
-    b.toString(16).padStart(2, '0'),
-  ).join('')
+  const targets = new Map<string, string>()
+  if (value.checks) {
+    const helpers = value.checks.helpers === undefined ? [] : value.checks.helpers
+    if (!Array.isArray(helpers) || helpers.length > 3)
+      throw new Error('Use up to three helper functions.')
+    const used = new Set<string>()
+    const names = new Set<string>()
+    for (const [index, target] of [value.checks, ...helpers].entries()) {
+      if (
+        !target ||
+        typeof target.path !== 'string' ||
+        !paths.includes(target.path) ||
+        !target.path.endsWith('.js') ||
+        typeof target.function !== 'string' ||
+        !/^[A-Za-z_$][0-9A-Za-z_$]{0,63}$/.test(target.function) ||
+        (index !== 0 && Object.keys(target).some((k) => !['path', 'function'].includes(k))) ||
+        used.has(target.path.toLowerCase()) ||
+        names.has(target.function)
+      )
+        throw new Error('Each check target needs its own JavaScript path and function name.')
+      names.add(target.function)
+      used.add(target.path.toLowerCase())
+      targets.set(target.path, target.function)
+    }
+  }
+  const digest = await sha256(bytes)
   return {
     view: viewFor(o),
+    binding: o.demo && o.device ? o.deviceBinding : undefined,
     bytes,
     paths,
+    targets,
     digest,
     key: crypto.randomUUID(),
     base:
@@ -54,7 +82,89 @@ export function ImportSource({ o, refresh }: { o: Overview; refresh: () => void 
   const [error, warn] = useState('')
   const [sending, send] = useState(false)
   const matches = !expected.trim() || file?.digest === expected.trim().toLowerCase()
+  const [comparison, choose] = useState<Choice>()
+  const [reviewError, setReviewError] = useState('')
+  const [reading, read] = useState(false)
+  const [goal, describe] = useState('Make onboarding better.')
+  const [locked, lock] = useState(false)
+  const allowChoice = !!(
+    file &&
+    file.base &&
+    file.checks &&
+    file.bytes.byteLength <= 3_140_000 &&
+    o.demo &&
+    file.binding
+  )
+  function discardSurvey() {
+    choose(undefined)
+    setReviewError('')
+    describe('Make onboarding better.')
+    warn('')
+    lock(false)
+  }
+  async function attach(f: File) {
+    if (!file?.binding || !allowChoice || reading || sending) return
+    discardSurvey()
+    read(true)
+    try {
+      choose(await inspectSurvey(f, file, file.binding))
+    } catch (e) {
+      setReviewError(
+        e instanceof Error && e.message.startsWith('Review stopped.')
+          ? e.message
+          : 'Choose the survey JSON from the portfolio command. This file could not be matched.',
+      )
+    } finally {
+      read(false)
+    }
+  }
+  async function start() {
+    if (
+      !comparison ||
+      !file?.binding ||
+      !matches ||
+      sending ||
+      reading ||
+      file.view !== viewFor(o) ||
+      !goal.trim() ||
+      file.binding !== o.deviceBinding
+    )
+      return
+    send(true)
+    lock(true)
+    warn('')
+    try {
+      const target = goal.trim()
+      const key =
+        'console-' + (await sha256(JSON.stringify([file.view, file.binding, file.digest, target])))
+      const result = await api<Receipt>('/v1/workspaces/' + o.workspace.id + '/local-solves', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Idempotency-Key': key,
+          'X-Isa-View': file.view,
+          'X-Isa-Device': file.binding,
+        },
+        body: JSON.stringify({
+          goal: target,
+          binding: file.binding,
+          sha256: file.digest,
+          source: asBase64(file.bytes),
+        }),
+      })
+      if (!/^mission_[a-z0-9_]{1,80}$/.test(result?.id))
+        throw new Error('No mission receipt received.')
+      clear()
+      location.hash = 'mission/' + result.id
+      refresh()
+    } catch (e) {
+      warn(errorText(e) + ' Retry here with the same goal to recover the original receipt.')
+    } finally {
+      send(false)
+    }
+  }
   function clear() {
+    discardSurvey()
     select(undefined)
     warn('')
     compare('')
@@ -117,7 +227,7 @@ export function ImportSource({ o, refresh }: { o: Overview; refresh: () => void 
         <Dialog
           title="Review product source"
           close={() => {
-            if (!sending) clear()
+            if (!sending && !reading) clear()
           }}
         >
           <p>Review locally before you share this snapshot.</p>
@@ -148,7 +258,10 @@ export function ImportSource({ o, refresh }: { o: Overview; refresh: () => void 
             <summary>Selected files</summary>
             <div>
               {file.paths.map((p) => (
-                <code key={p}>{p}</code>
+                <code key={p}>
+                  {p}
+                  {file.targets.has(p) && <strong> · {file.targets.get(p)}()</strong>}
+                </code>
               ))}
             </div>
           </details>
@@ -168,21 +281,99 @@ export function ImportSource({ o, refresh }: { o: Overview; refresh: () => void 
           ) : (
             !!expected.trim() && <small role="status">Digest matches the selected snapshot.</small>
           )}
-          <Notice>
-            Workspace members and approved models may see files, the brief and aggregate results.
-          </Notice>
+          {allowChoice && !comparison && (
+            <div className="attachSurvey">
+              <label className="fileButton">
+                <Upload size={15} />
+                {reading ? 'Checking…' : 'Add portfolio survey'}
+                <input
+                  type="file"
+                  accept=".json"
+                  disabled={sending || reading}
+                  onChange={(e) => {
+                    const f = e.target.files?.[0]
+                    e.target.value = ''
+                    if (f) void attach(f)
+                  }}
+                />
+              </label>
+              <small>
+                Optional. Compare the original options locally and start a Qwen team with this
+                source.
+              </small>
+            </div>
+          )}
+          {reviewError && (
+            <>
+              <p role="alert">{reviewError}</p>
+              <button type="button" className="outline" onClick={discardSurvey}>
+                Remove survey
+              </button>
+            </>
+          )}
+          {comparison ? (
+            <>
+              <ChoiceReview choice={comparison} />
+              <label>
+                Goal for the team
+                <textarea
+                  aria-label="Goal for the team"
+                  maxLength={4000}
+                  value={goal}
+                  onChange={(e) => describe(e.target.value)}
+                  disabled={sending || locked}
+                />
+              </label>
+              <Notice>
+                The workspace will see your goal, selected source and team thread. Qwen3 4B runs on
+                this computer with up to 96 calls. The team can propose a change and test it
+                locally. No other threads or external writes.
+              </Notice>
+              <small>
+                Repeating this selection and goal with the same account and checker opens the
+                original mission.
+              </small>
+              {file.binding !== o.deviceBinding && (
+                <p role="alert">Checker changed. Reopen this review with the current profile.</p>
+              )}
+              {!locked && (
+                <button type="button" className="outline" onClick={discardSurvey}>
+                  Remove survey
+                </button>
+              )}
+            </>
+          ) : (
+            <Notice>
+              Workspace members and approved models may see files, the brief and aggregate results.
+            </Notice>
+          )}
           {error && <p role="alert">{error}</p>}
           <div className="row spread">
-            <button type="button" className="outline" disabled={sending} onClick={clear}>
+            <button type="button" className="outline" disabled={sending || reading} onClick={clear}>
               Cancel
             </button>
             <button
               type="button"
               className="primary"
-              disabled={!matches || sending || file.view !== viewFor(o)}
-              onClick={upload}
+              disabled={
+                !matches ||
+                sending ||
+                reading ||
+                !!reviewError ||
+                file.view !== viewFor(o) ||
+                (!!comparison && (!goal.trim() || file.binding !== o.deviceBinding))
+              }
+              onClick={comparison ? start : upload}
             >
-              {sending ? 'Importing…' : 'Import to workspace'}
+              {comparison
+                ? sending
+                  ? 'Opening…'
+                  : locked
+                    ? 'Retry launch'
+                    : 'Start or resume mission'
+                : sending
+                  ? 'Importing…'
+                  : 'Import to workspace'}
             </button>
           </div>
         </Dialog>

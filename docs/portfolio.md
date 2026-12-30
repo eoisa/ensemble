@@ -62,6 +62,16 @@ isa snapshot check --portfolio --commit "$revision" \
 
 An all-clear survey produces `action: "no_change"` and leaves the output file absent. In that case stop after reading the survey. For a selected change, `snapshot check` runs the survey again and compares the exact prepared upload. Compare the two `selection` objects too if reviewing all losing areas and the original input digest. `solve` binds both to its approval. A regular [reviewed import](intake.md#import-and-use) still needs an authorized destination and receipt digest. The local selection confers no right to send work to a hosted model.
 
+## Start from a browser review
+
+On an administrator account in the local [Qwen console](on-device.md), open **Workspace** and choose **Import JSON snapshot**. Select `chosen.json` from the two-file comparison above. Use **Add portfolio survey** in the preview to attach `survey.json`. A no-change survey has no selected source to launch.
+
+The browser checks that the survey names the same commit, source digest, byte length, selected file paths, file hashes, check count and local checker. It recalculates the order using the supplied counts, baseline results and the tie rules below. A mismatch stops the review. The comparison and unselected areas stay in the tab. A consistent survey is still a claim by the preparer. Use `isa snapshot check --portfolio` on the trusted checkout to reproduce it.
+
+Review the selected brief and goal, then choose **Start or resume mission**. The browser sends the goal, the exact selected JSON bytes, their digest and the device profile. The [local endpoint](../internal/httpapi/local_solve.go) requires a fresh administrator in the displayed account. It rechecks the model binding, imports the source, starts one team-only mission and records its receipt in a single transaction. Losing the response is recoverable. Repeat the same review, goal and account on the same checker to reopen that mission. The team can make up to 96 local model calls and must pass protected verification. It cannot publish a change.
+
+The combined command takes a selected snapshot up to 3,140,000 bytes to leave room for base64 and the goal within the 4 MiB HTTP limit. The regular snapshot import retains its usual limit. Use `isa solve` for a local Git review bundle or for a distinct run with a new run ID. A [connected portfolio](connected-portfolio.md) uses a separate review process with private checks held by the verifier.
+
 ## Supply a portfolio
 
 * Give `name`, one `outcome` using the [aggregate measurement format](measurements.md), and 2–12 `areas`. Use comparable, mutually exclusive groups over the same observation period and exposure definition. The owner is responsible for those assumptions. The supplied counts alone cannot detect overlap, missing records or confounding.

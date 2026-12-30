@@ -1,0 +1,96 @@
+.choiceReview {
+  margin-block: 16px;
+  display: grid;
+  gap: 12px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.choiceReview h3 {
+  font-size: 17px;
+  font-weight: 600;
+  margin: 3px 0 0;
+}
+.choiceReview header small {
+  font-weight: 560;
+  color: var(--purple);
+}
+.choiceReview small {
+  display: block;
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.55;
+}
+.choiceReview p {
+  margin: 0;
+}
+.choiceReview details p {
+  margin: 8px 0;
+  white-space: pre-wrap;
+}
+.choiceReview summary {
+  font-weight: 560;
+  cursor: pointer;
+}
+.choiceReview code {
+  display: block;
+  font-size: 11px;
+}
+.choiceTable {
+  display: grid;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  overflow: hidden;
+  font-variant-numeric: tabular-nums;
+}
+.choiceTable > div {
+  display: grid;
+  gap: 8px;
+  align-items: center;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr) minmax(0, 0.8fr);
+  padding: 9px 12px;
+}
+.choiceTable > div > span:not(:first-child) {
+  text-align: right;
+}
+.choiceTable > div:first-child {
+  font-size: 12px;
+  color: var(--muted);
+  background: var(--faint);
+}
+.choiceTable > div + div {
+  border-top: 1px solid var(--line);
+}
+.choiceTable bdi {
+  font-weight: 580;
+}
+.choiceTable .chosen {
+  background: var(--lav);
+  color: var(--purple);
+}
+.choiceTable .chosen small {
+  color: inherit;
+  font-weight: 550;
+}
+.attachSurvey {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  margin: 12px 0;
+}
+.attachSurvey small {
+  flex: 1 1 165px;
+}
+@media (max-width: 470px) {
+  .choiceTable > div {
+    padding: 7px;
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr) minmax(0, 0.8fr);
+  }
+  .attachSurvey .fileButton {
+    width: 100%;
+    justify-content: center;
+  }
+  .choiceTable small {
+    font-size: 11px;
+  }
+}

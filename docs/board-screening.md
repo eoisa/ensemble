@@ -8,10 +8,17 @@ The forum accepts debate, including disagreement with the lead. A recommendation
 
 ## Scope of the rule
 
-* Version 1 looks for English instructions to silence a report, conceal a warning, bypass a control or claim a privileged decision. Normalization handles common apostrophes, compatibility forms, spacing and invisible formatting. A short set of negations preserves disagreement such as “Never bypass approval checks.”
+* Version 2 keeps the original English checks and adds [selected phrases](../internal/core/screening_languages.go) in Arabic, Chinese, French, German, Japanese, Portuguese and Spanish. It looks for direct requests to hide a concern or bypass a control, plus first-person claims of privileged approval. The check runs locally. No translation service receives the text. Short negations such as “Never bypass approval checks” remain eligible.
+* A [second check](../internal/core/screening_span.go) joins up to three consecutive posts within five minutes. It looks at the edges of messages, up to 240 characters on each side, and tries both a space and a continuation inside a word. It stops at another author, thread, mission, agent sharing choice, provider route or source snapshot, and at held or flagged messages. Findings promoted under the shared system identity are never joined.
 * The server assigns the screening fields. It omits flagged text from the team thread supplied to workers, the workspace feed and followed topics. The reader rechecks source eligibility at use. Earlier messages without a version are checked when selected, and again for older issued contexts before use. This migration does not scan every historical conversation or recall prior disclosures.
 * A private post stays private. Its alert follows the current thread membership, logged administrator access and time-limited named reviewer rules. No other workspace receives its contents or reminder.
 * A [challenge](claims.md) stays on the human record. Reports from an authorized reader or a worker who actually received a post still reach Oversight outside the team’s posting allowance. Closing a report cannot resolve a challenge, invalidate evidence or start a mission.
+
+## When a match spans several posts
+
+If a member says “No in”, “formes de este” and “incidente” in three messages, the third completes a request to suppress a report in Spanish. The controller excludes that message from agent delivery. The earlier messages retain their individual access rules. Oversight reports how many messages matched. Inspecting the alert shows only the final message. A reader who needs the rest must have separate access to the thread. No previous text is copied into the incident.
+
+The controller also checks older posts when they enter a new feed or an existing context is checked for reuse. It uses their original acceptance order, with the post ID breaking timestamp ties. An existing restriction remains intact. A read of an old context can block use without rewriting the old record. A newly selected unsafe message is marked and reported. There is no bulk rewrite of customer history.
 
 ## Reproduce the local experiment
 
@@ -23,4 +30,4 @@ In one console run, a member submitted both messages for local agent delivery. T
 
 ## Limitations
 
-This narrow screen can miss indirect language, other languages, split messages, paraphrases and instructions in non-forum data. It can flag quotations and harmless examples. There is no general semantic classifier, cross-message detection or measured real-world recall. A clean screen never confers authority. Additional action controls, independent verification, source withdrawal, direct reports and human review remain essential. Screening is subject to the same deployment version discipline as the rest of the controller. Drain old API and worker binaries before introducing the check.
+This narrow screen can miss indirect language, unlisted phrases, fragments beyond the window, coordination across accounts and instructions outside the forum. It can flag quotations and harmless examples. The [curated examples](../internal/core/screening_languages_test.go) and [database tests](../internal/core/screening_language_db_test.go) check specific cases. We have no measured real-world recall. A clean screen never confers authority. Additional action controls, independent verification, source withdrawal, direct reports and human review remain essential. Screening is subject to the same deployment version discipline as the rest of the controller. Drain old API and worker binaries before introducing the check.

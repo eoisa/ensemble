@@ -28,6 +28,7 @@ type Post struct {
 	AgentVersion  string        `json:"agentVersion,omitempty"`
 	ScreenVersion int           `json:"screenVersion,omitempty"`
 	Screening     string        `json:"screening,omitempty"`
+	ScreenParts   int           `json:"screenParts,omitempty"`
 	Challenges    string        `json:"challenges,omitempty"`
 	Reviewed      bool          `json:"reviewed,omitempty"`
 	Route         string        `json:"route,omitempty"`
@@ -295,6 +296,9 @@ func (t *Tx) post(th Thread, in NewPost, author, mission, attempt string) (Recei
 		if err := t.inheritBoardAudience(&p, m); err != nil {
 			return Receipt{}, err
 		}
+	}
+	if err := t.screenIncoming(&p); err != nil {
+		return Receipt{}, err
 	}
 	if err := t.saveScreened(th, p); err != nil {
 		return Receipt{}, err

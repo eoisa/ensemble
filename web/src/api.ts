@@ -401,6 +401,7 @@ export type Overview = {
   incidentNext?: string
   providerNotices?: ProviderNotice[] | null
   device?: boolean
+  deviceBinding?: string
   evaluator?: boolean
   evaluationEngine?: '' | 'cel-v1'
   boardHead: number
@@ -448,6 +449,7 @@ export type Post = {
   agentSnapshot?: string
   agentVersion?: string
   screenVersion?: number
+  screenParts?: 2 | 3
   screening?: 'suppression' | 'identity'
   challenges?: 'open' | 'limited' | 'answered'
   reviewed?: boolean

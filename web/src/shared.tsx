@@ -185,7 +185,9 @@ export function HumanOnly({ p }: { p: Post }) {
   if (!p.screening || p.held) return null
   return (
     <small className="screenNote">
-      People only · Flagged for review. This post stays out of agent inputs.
+      People only · Flagged for review.{' '}
+      {p.screenParts && <>The match spans {p.screenParts} adjacent posts. </>}
+      This post stays out of agent inputs.
     </small>
   )
 }
