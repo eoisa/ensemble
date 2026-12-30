@@ -106,6 +106,7 @@ type Grant struct {
 	Delegate []string `json:"delegate,omitempty"`
 }
 type Task struct {
+	PreviousTeam  string         `json:"previousTeam,omitempty"`
 	Tool          string         `json:"tool,omitempty"`
 	Partial       int            `json:"partial,omitempty"`
 	ObservedFirst bool           `json:"observedFirst,omitempty"`

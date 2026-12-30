@@ -48,7 +48,10 @@ stage-check:
 stage-smoke: build
 	ISA_STAGE_TEST=yes go test -count=1 -race -v -timeout=3m ./cmd/isa -run '^TestStagedProcesses$$'
 
-.PHONY: hosted
+.PHONY: hosted hosted-model
+hosted-model: device
+	scripts/with-device scripts/scale hosted-model
+
 hosted:
 	scripts/scale hosted
 

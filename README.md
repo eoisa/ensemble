@@ -141,6 +141,7 @@ The [control drills](docs/control-drills.md) exercise 94 event orders, session r
 | Can one lead finish 35,000 journey comparisons? | `make cascade` | [Nested planning with 256 slots](docs/control-drills.md#one-lead-and-35000-journey-comparisons) |
 | Will Kubernetes admit the sample and refuse extra privileges? | `make stage-check stage-admission` | [Disposable Kubernetes API server](docs/staging.md#local-kubernetes-admission) |
 | Do staged API and worker credentials stay separate over TLS? | `make stage-smoke` | [Isolated database and OIDC rehearsal](docs/staging.md#try-the-example) |
+| Can a local model make the decisions through both provider formats? | `make hosted-model` (optional model download) | [Five fresh customer rehearsals](docs/model-rehearsal.md) |
 | Can a signed-in customer deliver a checked patch through a dedicated worker? | `make hosted` | [Two customers with simulated provider and GitHub responses](docs/connected.md#rehearse-without-credentials) |
 | Could a restore accidentally repeat outstanding work? | `make recovery` | [Backup and restore drill](docs/restore.md) |
 

@@ -26,7 +26,16 @@ import (
 // Rehearse a deployment with a dedicated database login in a disposable
 // database. All HTTPS endpoints are local. Only the outbound model and
 // repository responses and the person's identity are fixtures.
-func TestHostedDelivery(t *testing.T) {
+func TestHostedDelivery(t *testing.T) { hostedTrial(t, "hosted") }
+
+func TestHostedInference(t *testing.T) {
+	if os.Getenv("ISA_HOSTED_INFERENCE") != "yes" {
+		t.Skip("make hosted-model")
+	}
+	hostedTrial(t, "inference")
+}
+
+func hostedTrial(t *testing.T, scenario string) {
 	if testing.Short() || os.Getenv("ISA_HOSTED_DRILL") != "yes" {
 		t.Skip("make hosted")
 	}
@@ -43,7 +52,7 @@ func TestHostedDelivery(t *testing.T) {
 	if err = core.Migrate(t.Context(), os.Getenv("ISA_ADMIN_URL")); err != nil {
 		t.Fatal(err)
 	}
-	runConnectedMission(t, "hosted")
+	runConnectedMission(t, scenario)
 }
 
 type apiPair struct {
@@ -314,7 +323,7 @@ func hostedLaunch(t *testing.T, setup *core.Store, cfg *config.Config, src proje
 			t.Fatal("missing executor receipts")
 		}
 		ledger := usage.Items[0]
-		if ledger.PoolTag != tag || tag == "" || tag == "shared" || ledger.Settled != ledger.Issued || ledger.Issued < 15 ||
+		if ledger.PoolTag != tag || tag == "" || tag == "shared" || ledger.Settled != ledger.Issued || ledger.Issued != len(want.Expenses) || ledger.Issued < 2 ||
 			ledger.Reserved != 0 || ledger.Charged != want.Mission.Spent || ledger.Unknown+ledger.Outstanding+ledger.Expired != 0 {
 			t.Fatal("wrong assignment attribution or unsettled charges", ledger.Issued, ledger.Settled, ledger.Charged)
 		}

@@ -452,9 +452,17 @@ func (t *Tx) apply(m *Mission, x *Task, out Outcome) error {
 			return err
 		}
 	case "fork":
+		var key string
+		if m.Mode == Connected {
+			key = teamAttempt(*m, a)
+			if key == x.PreviousTeam {
+				return invalid("this team already completed those assignments. Review its evidence, select a verified patch or set a different goal")
+			}
+		}
 		if err := t.spawn(*m, *x, a.Team, a.After, a.Targets); err != nil {
 			return err
 		}
+		x.PreviousTeam = key
 		x.State = "waiting"
 		if a.Text != "" {
 			x.History = append(x.History, a.Text)
@@ -500,6 +508,13 @@ func (t *Tx) apply(m *Mission, x *Task, out Outcome) error {
 	case "note":
 		if !validText(a.Text, 4000) {
 			return ErrInvalid
+		}
+		if m.Mode == Connected {
+			same := func(s string) string { return strings.Join(strings.Fields(s), " ") }
+			normalized := same(a.Text)
+			if slices.ContainsFunc(x.History, func(h string) bool { return strings.EqualFold(same(h), normalized) }) {
+				return invalid("this update repeats your history. Take a new action based on the evidence")
+			}
 		}
 		x.History = append(x.History, a.Text)
 		if x.Role == "lead" {
@@ -772,4 +787,11 @@ func adjacentDuplicate(source string, e project.Edit) bool {
 	// also adds a branch without changing the selected destination.
 	_, branch, found := strings.Cut(change, ") return ")
 	return strings.HasPrefix(change, "if (") && found && strings.HasPrefix(trim(right), "return "+branch)
+}
+
+// Compare the last successful delegation by this parent. Rewording its
+// progress note cannot authorize another team. A revised objective, resume
+// or independently observed CI failure can require the same work again.
+func teamAttempt(m Mission, a Action) string {
+	return fingerprint([]any{m.Revision, m.Generation, len(m.Repairs), Action{Kind: "fork", Team: a.Team, After: a.After, Targets: a.Targets}})
 }

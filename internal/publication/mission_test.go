@@ -26,6 +26,7 @@ import (
 // model transports and the remote repository are substituted. The engine,
 // ledger, worker messages, protected WASI checks and broker all run normally.
 type modelPeers struct {
+	local                  *localPeer
 	joint, repair          bool
 	prior                  []string
 	inspect                func([]byte, turn)
@@ -49,10 +50,11 @@ type turn struct {
 func (s *modelPeers) RoundTrip(req *http.Request) (*http.Response, error) {
 	s.requests++
 	var in struct {
-		Input    string
-		Model    string
-		Messages []struct{ Content string }
-		Store    *bool
+		System, Instructions string
+		Input                string
+		Model                string
+		Messages             []struct{ Content string }
+		Store                *bool
 	}
 	rawInput, err := io.ReadAll(req.Body)
 	if err != nil {
@@ -90,12 +92,21 @@ func (s *modelPeers) RoundTrip(req *http.Request) (*http.Response, error) {
 	}
 	s.inspect(rawInput, inTurn)
 	s.turns[inTurn.Role]++
-	if inTurn.Role == "reviewer" && s.turns["reviewer"] == 1 {
+	if s.local == nil && inTurn.Role == "reviewer" && s.turns["reviewer"] == 1 {
 		return &http.Response{StatusCode: 429, Header: make(http.Header), Body: io.NopCloser(strings.NewReader("{}"))}, nil
 	}
-	action := s.decide(inTurn)
-	b, _ := json.Marshal(action)
-	reply := obj{"model": in.Model, "id": fmt.Sprintf("response_%d", s.requests), "usage": obj{"input_tokens": 1000, "output_tokens": 100}}
+	var b []byte
+	inTokens, outTokens := 1000, 100
+	if s.local == nil {
+		b, _ = json.Marshal(s.decide(inTurn))
+	} else {
+		b, inTokens, outTokens = s.local.infer(req.Context(), s.t, in.System+in.Instructions, prompt, inTurn.Role)
+		var proposal core.Action
+		if json.Unmarshal(b, &proposal) == nil && proposal.Kind == "deliver" {
+			s.selected = proposal.Artifact
+		}
+	}
+	reply := obj{"model": in.Model, "id": fmt.Sprintf("response_%d", s.requests), "usage": obj{"input_tokens": inTokens, "output_tokens": outTokens}}
 	if in.Input == "" {
 		reply["stop_reason"] = "end_turn"
 		reply["content"] = []obj{{"type": "text", "text": string(b)}}
@@ -252,7 +263,7 @@ func runConnectedMission(t *testing.T, scenario string) {
 	p := core.Principal{Scope: w.Scope, User: "owner"}
 	var audience testkit.Audience
 	var verifyHTTP func(core.Detail)
-	if scenario == "hosted" {
+	if scenario == "hosted" || scenario == "inference" {
 		s, remote.mission, verifyHTTP = hostedLaunch(t, s, broker.Config, src, config.Sandbox{Module: path, Digest: core.Digest(mod)}, files)
 	} else {
 		if err = s.Provision(t.Context(), p.Scope, core.Workspace{ID: w.Space, Name: "Pilot", Budget: 5_000_000, MaxWorkers: 32}, testkit.AudienceMembers(p)); err != nil {
@@ -339,6 +350,10 @@ func runConnectedMission(t *testing.T, scenario string) {
 	g := providers.Gateway{Config: broker.Config, Transport: peers}
 	engine := execution.Engine{Store: s, Pricing: g.Price, Dispatch: g.Dispatch, Publish: broker.Publish}
 	deadline := time.Now().Add(45 * time.Second)
+	if scenario == "inference" {
+		peers.local = newLocalPeer(t)
+		deadline = time.Now().Add(4 * time.Minute)
+	}
 	var d core.Detail
 	for time.Now().Before(deadline) {
 		err = engine.Step(t.Context(), p.Scope)
@@ -370,8 +385,20 @@ func runConnectedMission(t *testing.T, scenario string) {
 		assignments, writes, head = 13, 7, roundID(2)
 		privileges = []string{"contents", "pull_requests", "", "contents", "", "", "", "contents", "", "", "issues", ""}
 	}
+	expectedCharge := int64(3000 * (peers.requests - retryCount))
+	if peers.local != nil {
+		assignments = d.Counts.Total
+		peers.local.checkResult(t, &peers.selected, d)
+		expectedCharge = int64(peers.local.input*2 + peers.local.output*10)
+		if d.Mission.State != "delivered" {
+			t.Logf("Local trial stopped with %d attempts. Last decision: %s", peers.requests, d.Mission.Result)
+			for _, x := range d.Tasks {
+				t.Logf("Task %s (%s): %s after %d turns", x.Role, x.Name, x.State, x.Turn)
+			}
+		}
+	}
 	if d.Mission.State != "delivered" || d.Mission.Candidate != peers.selected || peers.selected == "" ||
-		d.Mission.Held != 0 || d.Mission.Spent != int64(3000*(peers.requests-retryCount)) || d.Counts.Total != assignments || d.Counts.Accepted != assignments || len(d.Effects) != 4 {
+		d.Mission.Held != 0 || d.Mission.Spent != expectedCharge || d.Counts.Total != assignments || d.Counts.Accepted != assignments || len(d.Effects) != 4 {
 		t.Fatalf("incomplete mission %+v %+v turns %v", d.Mission, d.Counts, peers.turns)
 	}
 	observed := remote.posts
@@ -416,6 +443,13 @@ func runConnectedMission(t *testing.T, scenario string) {
 	}
 	if verifyHTTP != nil {
 		verifyHTTP(d)
+	}
+	if peers.local != nil {
+		if unknown != 1 || peers.open == 0 || peers.claude == 0 || peers.turns["builder"] == 0 || peers.turns["lead"] < 2 || assignments < 3 {
+			t.Fatal("missing local turns or effect audit")
+		}
+		t.Logf("Local model · %d requests (%d via Responses envelope and %d via Messages envelope), %d input and %d output tokens, %d accepted assignments, %d simulated writes and %d authorization checks", peers.requests, peers.open, peers.claude, peers.local.input, peers.local.output, assignments, observed, remote.gates)
+		return
 	}
 	if repair {
 		if retry != 1 || unknown != 2 || peers.open != 13 || peers.claude != 11 {

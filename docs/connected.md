@@ -254,6 +254,8 @@ If the response to a write is lost, the scheduler first tries to confirm the sam
 
 ### Rehearse without credentials
 
+Use `make hosted` for reproducible scripted decisions. Use [the optional model rehearsal](model-rehearsal.md) for a live local model making the decisions through both provider request formats. Both substitute GitHub responses. Neither requires external accounts.
+
 Run `make hosted` after local setup. It uses a disposable database in the harness's socket-only local cluster and a temporary worker login. The [exercise](../internal/publication/hosted_test.go) sends real HTTPS requests to a loopback service alternating between two API instances. Each has a separate connection pool. A [local issuer](../internal/testkit/identity.go) supplies the synthetic person's sign-in response. The service performs OIDC discovery, a one-use code exchange with PKCE and signature verification. The two customers share a username and workspace name but have distinct tenants and subject identifiers.
 
 1. An administrator imports the sample over HTTPS. The client repeats the same request against the other API instance. Both must return the same receipt. Before explicit configuration, a request to publish is rejected.

@@ -39,6 +39,10 @@ case "${1:-}" in
     go test ./internal/core ./internal/sandbox ./internal/providers -run '^Test(ToolChild|ToolHardBounds|ToolAuthority|StrictCounts|IsolatedAnalysis|AnalysisWorkflow|IndependentCounts|IndependentRun|IndependentConsent|FocusedRun|RequiredRequest|DeviceRepeatPrompt|RequiredPrompt)$' -count=1 -race -v -timeout 120s
     exit
     ;;
+  hosted-model)
+    ISA_HOSTED_INFERENCE=yes ISA_HOSTED_DRILL=yes go test ./internal/publication -run '^TestHostedInference$' -count=1 -v -timeout 6m
+    exit
+    ;;
   hosted)
     ISA_HOSTED_DRILL=yes go test ./internal/publication -run '^TestHostedDelivery$' -count=1 -race -v -timeout 120s
     exit
