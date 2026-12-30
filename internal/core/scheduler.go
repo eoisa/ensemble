@@ -171,8 +171,7 @@ func (t *Tx) available(m Mission) int {
 	return max(0, min(t.Workspace.MaxWorkers-used.All, m.Slots-used.Mine, max(used.Limit, m.Slots)-used.Owner))
 }
 func (t *Tx) expire(m *Mission) {
-	expired := list[Task](t, `SELECT data FROM isa.tasks WHERE mission=$1 AND worker_state='running'
- AND lease_end<=$2 ORDER BY lease_end LIMIT 8`, m.ID, t.Now)
+	expired := list[Task](t, `SELECT * FROM isa.expired_tasks($1,$2,$3,$4)`, t.Tenant, t.Space, m.ID, t.Now)
 	for _, x := range expired {
 		var charge Expense
 		if !t.get("expenses", x.Attempt, &charge) || charge.Mission != m.ID || charge.State != "held" {
@@ -347,9 +346,7 @@ func (x *Task) accept(report string) Event {
 }
 
 // Preserve the child index order while looking for one unfinished sibling.
-const pendingSibling = `SELECT coalesce((SELECT true FROM isa.tasks
- WHERE tenant=$3 AND space=$4 AND mission=$1 AND parent_id=$2 AND worker_state<>'accepted'
- ORDER BY assigned_at DESC,id LIMIT 1),false)`
+const pendingSibling = `SELECT isa.pending_child($3,$4,$1,$2)`
 
 func (t *Tx) accept(m Mission, x *Task, report string) {
 	e := x.accept(report)

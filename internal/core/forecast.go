@@ -110,7 +110,7 @@ func (t *Tx) preview(m Mission) (Forecast, error) {
 	}
 	// Use exactly the admission order, excluding attempts whose retry time has
 	// not arrived. Bound work to the first free-slot window, up to 35,000 roles.
-	candidates := list[string](t, `SELECT data->>'role' FROM isa.tasks
+	candidates := orderedPage[string](t, `SELECT data->>'role' FROM isa.tasks
   WHERE tenant=$1 AND space=$2 AND mission=$3 AND task_revision=$4 AND worker_state='ready' AND ready_at<=$5
   ORDER BY verifier DESC,ready_at,id LIMIT $6`, t.Tenant, t.Space, m.ID, m.Revision, t.Now, min(f.Free, totals.Ready, 35000))
 	f.Considered = len(candidates)

@@ -108,11 +108,8 @@ func (t *Tx) partition(m Mission, x *Task) error {
 // A partition has at most 40 children. Read that parent in index order
 // before sorting by range. Sorting the JSON directly on a cold plan can
 // examine every assignment in the revision for each supervisor.
-const corpusChildren = `WITH siblings AS MATERIALIZED (
- SELECT data FROM isa.tasks WHERE tenant=$1 AND space=$2 AND mission=$3
-   AND parent_id=$4 AND task_revision=1 ORDER BY assigned_at DESC,id LIMIT 41
- )
- SELECT data FROM siblings ORDER BY ((data->'partition'->>'first')::int)`
+const corpusChildren = `SELECT child FROM isa.child_tasks($1,$2,$3,$4,1,41) AS s(child)
+ ORDER BY ((child->'partition'->>'first')::int)`
 
 // Recompute every parent summary from accepted children inside the same
 // transaction. A leaf without a matching durable grade cannot contribute.

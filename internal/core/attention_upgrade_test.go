@@ -65,7 +65,7 @@ func TestAttentionUpgrade(t *testing.T) {
     SELECT tenant,space,'write',id,jsonb_build_object('id','write','mission',id,'state','unknown','target','1-change')
     FROM isa.missions WHERE tenant='beta'`)
 		}
-		if strings.HasPrefix(f.Name(), "038_") {
+		if strings.HasPrefix(f.Name(), "040_") {
 			break
 		}
 	}

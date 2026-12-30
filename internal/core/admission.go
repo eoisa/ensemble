@@ -13,9 +13,7 @@ import (
 // that one pool can take before other missions and control commands get a turn.
 const MaxBatch = 32
 
-const readyBatch = `SELECT data FROM isa.tasks WHERE tenant=$5 AND space=$6 AND mission=$1 AND worker_state='ready'
-         AND task_revision=$2 AND ready_at<=$3
-         ORDER BY verifier DESC,ready_at,id LIMIT $4`
+const readyBatch = `SELECT * FROM isa.next_tasks($1,$2,$3,$4,$5,$6)`
 
 type accountUse struct {
 	Requests int64
@@ -28,16 +26,12 @@ func (t *Tx) usage(account string) accountUse {
 	var used accountUse
 	t.read(`WITH complete AS (
     SELECT coalesce(sum(requests),0) AS r,coalesce(sum(tokens),0) AS t
-    FROM isa.account_seconds WHERE account=$1 AND bucket>date_trunc('second',$2::timestamptz)
- ), edge AS (
-    SELECT count(*) AS r,coalesce(sum((data->>'tokens')::bigint),0) AS t
-    FROM isa.expenses WHERE quota_account=$1 AND reserved_at>$2
-      AND reserved_at<date_trunc('second',$2::timestamptz)+interval '1 second'
- )
+    FROM isa.account_seconds WHERE tenant=$3 AND space=$4 AND account=$1 AND bucket>date_trunc('second',$2::timestamptz)
+ ), edge AS (SELECT * FROM isa.window_edge($3,$4,$1,$2))
  SELECT jsonb_build_object('Requests',complete.r+edge.r,'Tokens',complete.t+edge.t,
      'Active',coalesce((SELECT active FROM isa.account_load WHERE account=$1),0),
  'Pause',(SELECT data FROM isa.provider_pauses WHERE id=$1))
- FROM complete,edge`, &used, account, t.Now.Add(-time.Minute))
+ FROM complete,edge`, &used, account, t.Now.Add(-time.Minute), t.Tenant, t.Space)
 	if used.Pause != nil && !used.Pause.active(t.Now) {
 		used.Pause = nil
 	}
@@ -311,8 +305,7 @@ func (t *Tx) admit(m Mission, ready []Task, pricing Pricing) ([]Job, error) {
 					j.Artifacts = slices.DeleteFunc(j.Artifacts, func(a Artifact) bool { return a.Baseline == nil || a.Author != "isa-system" })
 				}
 				if x.Grant.Plan {
-					j.Children = list[Task](t, `SELECT data-'history'-'reads' FROM isa.tasks WHERE tenant=$4 AND space=$5 AND mission=$1 AND parent_id=$2
-          AND task_revision=$3 ORDER BY assigned_at DESC,id LIMIT 80`, m.ID, x.ID, m.Revision, t.Tenant, t.Space)
+					j.Children = list[Task](t, `SELECT child-'history'-'reads' FROM isa.child_tasks($4,$5,$1,$2,$3,80) AS s(child)`, m.ID, x.ID, m.Revision, t.Tenant, t.Space)
 				}
 			}
 		}

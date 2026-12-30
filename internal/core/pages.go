@@ -63,7 +63,7 @@ func (t *Tx) Tasks(m Mission, after, state string) (Page[Task], error) {
 		args = append(args, state)
 		q += " AND worker_state=$" + strconv.Itoa(len(args))
 	}
-	rows := list[Task](t, q+" ORDER BY assigned_at,id LIMIT "+strconv.Itoa(PageSize+1), args...)
+	rows := orderedPage[Task](t, q+" ORDER BY assigned_at,id LIMIT "+strconv.Itoa(PageSize+1), args...)
 	return page(rows, PageSize, m.Revision, func(v Task) string { return v.ID }), t.failure
 }
 func (t *Tx) ArtifactFor(m Mission, id string) (Artifact, error) {
@@ -94,6 +94,21 @@ func (t *Tx) Evidence(m Mission, after string) (Page[Artifact], error) {
 	rows := list[Artifact](t, q+" ORDER BY logged_at DESC,id DESC LIMIT "+strconv.Itoa(EvidencePageSize+1), args...)
 	return page(rows, EvidencePageSize, m.Revision, func(v Artifact) string { return v.ID }), t.failure
 }
+
+// A stale generic plan may choose a narrower scope-only index and
+// sort the whole mission. Prefer the already ordered range for this
+// read, without changing planning for later statements in the session.
+func orderedPage[T any](t *Tx, query string, args ...any) []T {
+	var mode string
+	changed := t.read(`SELECT set_config('enable_sort','off',true)
+  WHERE current_setting('enable_sort')='on'`, &mode)
+	rows := list[T](t, query, args...)
+	if changed {
+		t.exec("SET LOCAL enable_sort=on")
+	}
+	return rows
+}
+
 func (t *Tx) Expenses(m Mission, after string) (Page[Expense], error) {
 	q := `SELECT data-'account' FROM isa.expenses WHERE tenant=$1 AND space=$2 AND mission=$3`
 	args := []any{t.Tenant, t.Space, m.ID}
@@ -105,7 +120,7 @@ func (t *Tx) Expenses(m Mission, after string) (Page[Expense], error) {
 		q += " AND (unresolved,reserved_at,id)<($4,$5,$6)"
 		args = append(args, e.State == "unknown", e.At, e.ID)
 	}
-	rows := list[Expense](t, q+" ORDER BY unresolved DESC,reserved_at DESC,id DESC LIMIT "+strconv.Itoa(PageSize+1), args...)
+	rows := orderedPage[Expense](t, q+" ORDER BY unresolved DESC,reserved_at DESC,id DESC LIMIT "+strconv.Itoa(PageSize+1), args...)
 	return page(rows, PageSize, m.Revision, func(v Expense) string { return v.ID }), t.failure
 }
 func (t *Tx) Conversation(m Mission, after string) (Page[Message], error) {

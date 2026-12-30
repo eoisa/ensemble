@@ -243,8 +243,7 @@ func (t *Tx) reports(m Mission, selected []leaseRow, out []Outcome) error {
 	// outstanding assignment or a different revision cannot be made ready.
 	t.exec(`UPDATE isa.tasks p SET data=p.data || jsonb_build_object('state','ready','readyAt',$3::text)
    WHERE p.tenant=$5 AND p.space=$6 AND p.mission=$1 AND p.id=ANY($2) AND p.worker_state='waiting' AND p.task_revision=$4
-    AND NOT EXISTS(SELECT 1 FROM isa.tasks x WHERE x.tenant=$5 AND x.space=$6 AND x.mission=p.mission
-      AND x.parent_id=p.id AND x.worker_state<>'accepted')`, m.ID, parents, t.Now.Format(time.RFC3339Nano), m.Revision, t.Tenant, t.Space)
+    AND NOT isa.pending_child($5,$6,p.mission,p.id)`, m.ID, parents, t.Now.Format(time.RFC3339Nano), m.Revision, t.Tenant, t.Space)
 	t.batchEvents(m.ID, events)
 	t.unlock(m, tasks)
 	t.putMission(&m)
