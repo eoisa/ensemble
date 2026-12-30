@@ -25,14 +25,14 @@ stop:
 	scripts/db stop
 unit:
 	go test -short ./...
-test: db
-	eval "$$(scripts/db env)" && go run ./cmd/isa migrate && go test -count=1 -race ./...
+test:
+	scripts/scale test
 check:
 	go vet ./...
 	test -z "$$(gofmt -l cmd internal examples)"
 	npm --prefix web run check
-e2e: setup .local/inference/invitecheck.wasm
-	eval "$$(scripts/db env)" && cd web && npm test
+e2e: build .local/inference/invitecheck.wasm
+	scripts/scale e2e
 
 .PHONY: recovery
 recovery:
@@ -59,10 +59,10 @@ residents residents-window:
 	scripts/residents $(if $(filter residents-window,$@),window,quick)
 
 .PHONY: pools
-pools: db
+pools:
 	command -v nats-server >/dev/null || go install github.com/nats-io/nats-server/v2@v2.15.4
 	go build -o .local/bin/isa ./cmd/isa
-	eval "$$(scripts/db env)" && ISA_POOLS_TEST=yes go test ./cmd/isa -run '^TestIndependentWorkerPools$$' -count=1 -timeout 2m -v
+	scripts/scale pools
 
 .PHONY: checker device start-device pilot start-full pilot-products pilot-reports pilot-rates pilot-choices
 .local/inference/invitecheck.wasm: $(wildcard examples/invitecheck/*.go) $(wildcard internal/project/*.go) go.mod go.sum

@@ -11,6 +11,23 @@ cleanup() { dropdb "${pg[@]}" "$name"; }
 trap cleanup EXIT
 export ISA_DATABASE_URL="${ISA_DATABASE_URL/dbname=isa/dbname=$name}"
 export ISA_ADMIN_URL="${ISA_ADMIN_URL/dbname=isa/dbname=$name}"
+# Keep even the routine suites out of a developer's demo history.
+# Each process receives only the explicitly created database above.
+case "${1:-}" in
+  test)
+    go run ./cmd/isa migrate
+    go test -count=1 -race ./...
+    exit
+    ;;
+  e2e)
+    (cd web && npm test)
+    exit
+    ;;
+  pools)
+    ISA_POOLS_TEST=yes go test ./cmd/isa -run '^TestIndependentWorkerPools$' -count=1 -timeout 2m -v
+    exit
+    ;;
+esac
 if [[ "${1:-}" == "isolation" ]]; then
   ISA_LOGIN_DRILL=yes go test ./internal/core -run '^TestLogin(Boundaries|Retirement|Policies)$' -race -v -count=1 -timeout 90s
   scripts/isolation
