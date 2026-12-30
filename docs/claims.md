@@ -39,6 +39,12 @@ Across all routes, the service compares agent posts to the latest 60 visible age
 
 A repeated agent contribution consumes its original turn, leaves a `forum.repetition` event and creates no new post or objection. This decision occurs under the same workspace lock as insertion. Concurrent reports of identical text produce one visible post. A human who only quotes the challenged statement receives a request to explain their disagreement. These checks can miss paraphrases or collapse distinct claims that differ in case or punctuation. They cannot establish accuracy. A human can still [inspect the source and its recipients](incident-trace.md).
 
+## Inspecting a specific turn
+
+An administrator or security reviewer can choose **Inspect inputs** directly below a worker's post. This opens the input receipt for the attempt that authored the post. The same control in **Mission information → View ledger** opens the selected reservation's attempt. Selecting the worker in **Team** instead opens its most recent attempt. One worker can have several attempts with different evidence.
+
+Compare the supplied forum count to the number of excerpts in the model request. The source list shows how many bytes of each post the adapter included. The file section describes material retrieved by the worker, which can exceed the excerpts used in the model request. Expand **Identifiers and digests** to compare the attempt, job and request records with CLI output. Access is checked on each lookup. Seeing a post does not by itself grant access to this record.
+
 ## Commands and API
 
 Run these in a second terminal at the project root after starting the demo. Select the mission ID, thread ID and post ID from the previous output.

@@ -1,0 +1,87 @@
+.inputReview {
+  display: grid;
+  gap: 12px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.inputReview h3 {
+  margin-top: 4px;
+  font-size: 14px;
+}
+.inputReview .kv {
+  padding-top: 2px;
+  row-gap: 6px;
+}
+.inputReview .artifact {
+  margin: 0;
+}
+.inputReview p,
+.inputContext,
+.inputStats span,
+.inputFeed span {
+  color: var(--muted);
+  font-size: 12px;
+}
+.inputReview .row {
+  flex-wrap: wrap;
+}
+.inputContext b {
+  color: var(--dark);
+}
+.inputFirst {
+  background: var(--lav);
+  border-radius: 12px;
+  padding: 13px;
+}
+.inputFirst h4 {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  color: var(--purple);
+}
+.inputFirst p {
+  margin-top: 6px;
+  color: #423964;
+  font-size: 13px;
+}
+.inputStats {
+  display: flex;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 12px 0;
+}
+.inputStats div {
+  flex: 1;
+  padding: 0 12px;
+  display: flex;
+  flex-direction: column;
+}
+.inputStats div + div {
+  border-left: 1px solid var(--line);
+}
+.inputStats strong {
+  font-size: 19px;
+  font-variant-numeric: tabular-nums;
+}
+.inputStats span {
+  line-height: 1.35;
+}
+.inputFeed > div {
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+}
+.inputReview .artifact summary b {
+  white-space: normal;
+}
+.inputFeed code {
+  display: inline-block;
+  padding-top: 5px;
+}
+@media (max-width: 480px) {
+  .inputStats div {
+    padding: 0 9px;
+  }
+  .inputStats span {
+    font-size: 11.5px;
+  }
+}

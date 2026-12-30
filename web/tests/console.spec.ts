@@ -102,6 +102,11 @@ test('mission from request to verified result, and a distinct tenant', async ({
   await visitor.close()
   const other = await browser.newPage()
   await login(other, 3)
+  // This workspace can contain its own onboarding run. Search for the
+  // exact other tenant's mission, independent of fixture order.
+  await other.getByRole('link', { name: 'Missions', exact: true }).click()
+  await expect(other.locator('.missionRow[href="#mission/' + id + '"]')).toHaveCount(0)
+  await other.getByLabel('Search missions').fill(id!)
   await expect(other.locator('.missionRow')).toHaveCount(0)
   expect((await other.request.get('/v1/missions/' + id)).status()).toBe(404)
   expect((await other.request.get('/v1/missions/' + id + '/patch')).status()).toBe(404)

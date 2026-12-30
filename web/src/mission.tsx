@@ -35,13 +35,14 @@ import {
   short,
   time,
 } from './api'
-import type { Artifact, Baseline, Detail, Exposure, Mission, Overview, Task } from './api'
+import type { Artifact, Baseline, Detail, Mission, Overview, Task } from './api'
 import { Dialog, Events, Mark, Notice, SafeLink } from './shared'
 import { Dictation, Speak } from './voice'
 
 import { CapacityCheck, CapacityPreview } from './forecast'
 import { CorpusEvidence } from './corpus'
 import { Observations } from './observations'
+import { AttemptInputs } from './attempt-inputs'
 import { useRecords } from './pages'
 
 // A completed check can reject a candidate. Keep workflow completion
@@ -158,19 +159,6 @@ function TaskInfo({
   outcome: string
 }) {
   const [selected, expand] = useState('')
-  const [inputs, show] = useState<Exposure>()
-  const [error, fail] = useState('')
-  const [pending, busy] = useState(false)
-  async function load() {
-    busy(true)
-    try {
-      show(await api<Exposure>('/v1/attempts/' + t.attempt + '/inputs'))
-    } catch {
-      fail('This attempt has no available input record.')
-    } finally {
-      busy(false)
-    }
-  }
   return (
     <>
       <Mark state={outcome} />
@@ -244,127 +232,14 @@ function TaskInfo({
         <span>Turns</span>
         <code>{t.turn}</code>
       </div>
-      {inspect && t.attempt && !inputs && !error && (
-        <button className="outline" type="button" disabled={pending} onClick={load}>
-          Inspect inputs
-        </button>
-      )}
-      {error && <Notice>{error}</Notice>}
-      {inputs && (
-        <>
-          <h3>Inputs for this attempt</h3>
-          <div className="kv">
-            <span>Source snapshot</span>
-            <code>{inputs.snapshot}</code>
-            <span>Input digest</span>
-            <code>{inputs.inputDigest}</code>
-            {inputs.request && (
-              <>
-                <span>Model request</span>
-                <code>{inputs.request.bytes.toLocaleString()} bytes · approved for dispatch</code>
-                <span>Request SHA-256</span>
-                <code>{inputs.request.digest}</code>
-                <span>Forum excerpts</span>
-                <div>
-                  {inputs.request.forum.length === 0
-                    ? 'None'
-                    : inputs.request.forum.map((p) => (
-                        <div key={p.id}>
-                          <code>{p.id}</code>
-                          <br />
-                          <small>
-                            {p.bytes} of {p.total} source bytes
-                          </small>
-                        </div>
-                      ))}
-                </div>
-              </>
-            )}
-            {inputs.firstObservation && (
-              <>
-                <span>First observation</span>
-                <code>
-                  Peer posts, reports and messages excluded. Parent instructions can still reflect
-                  earlier discussion.
-                </code>
-              </>
-            )}
-            <span>Forum posts supplied</span>
-            {inputs.forumInputs?.length ? (
-              <div>
-                {inputs.forumInputs.map((item) => (
-                  <div key={item.id}>
-                    <a className="link" href={'#forum/' + item.thread}>
-                      {item.reason === 'team'
-                        ? 'Team thread'
-                        : item.reason === 'followed'
-                          ? 'Followed topic · ' + (d.topicNames?.[item.thread] || item.thread)
-                          : 'Recent post'}
-                    </a>
-                    <br />
-                    <code>{item.id}</code>
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <code>{inputs.direct?.join(', ') || 'None'}</code>
-            )}
-            <span>All source restrictions</span>
-            <code>{inputs.sources?.join(', ') || 'None'}</code>
-            <span>Messages</span>
-            <code>{inputs.messages?.length ?? 0}</code>
-            <span>Artifacts</span>
-            <code>{inputs.artifacts?.length ?? 0}</code>
-            <span>Child reports</span>
-            <code>{inputs.children?.length ?? 0}</code>
-            {!!inputs.prerequisites?.length && (
-              <>
-                <span>Prerequisite records</span>
-                <code>
-                  {inputs.prerequisites
-                    .flatMap((p) => [p.evidence, p.check])
-                    .filter(Boolean)
-                    .join(', ')}
-                </code>
-              </>
-            )}
-            <span>History entries</span>
-            <code>{inputs.history?.length ?? 0}</code>
-          </div>
-          {!!inputs.reads?.length && (
-            <>
-              <h3>Retrieved material</h3>
-              <p>
-                These are the pages available to the worker. A model may receive a shorter excerpt.
-              </p>
-              {inputs.reads.map((r) => (
-                <details className="artifact" key={r.turn}>
-                  <summary>
-                    <ChevronDown size={15} />
-                    <b>
-                      {human(r.kind)} · {r.path || r.artifact || 'Turn ' + r.turn}
-                    </b>
-                    <small>{r.bytes.toLocaleString()} bytes</small>
-                  </summary>
-                  <div className="kv">
-                    <span>Turn</span>
-                    <code>{r.turn}</code>
-                    <span>{r.kind === 'catalog' ? 'First record' : 'Byte offset'}</span>
-                    <code>{r.offset.toLocaleString()}</code>
-                    {r.listed?.length ? (
-                      <>
-                        <span>Records</span>
-                        <code>{r.listed.join(', ')}</code>
-                      </>
-                    ) : null}
-                    <span>Page digest</span>
-                    <code>{r.digest}</code>
-                  </div>
-                </details>
-              ))}
-            </>
-          )}
-        </>
+      {inspect && t.attempt && (
+        <AttemptInputs
+          attempt={t.attempt}
+          task={t.id}
+          mission={t.mission}
+          names={d.topicNames}
+          mode="task"
+        />
       )}
     </>
   )
@@ -1022,6 +897,7 @@ export function MissionPage({ id, o, refresh }: { id: string; o: Overview; refre
       {modal === 'ledger' && (
         <Dialog close={() => open('')} title="Mission ledger">
           <Ledger
+            canAudit={['admin', 'security'].includes(o.actor.role)}
             key={scope}
             inspect={
               (canEdit || o.actor.role === 'security') && (m.withheldThrough ?? 0) < m.revision
@@ -1267,12 +1143,14 @@ function Citation({ id, d }: { id: string; d: Detail }) {
 }
 
 function Ledger({
+  canAudit,
   d,
   inspect,
   admin,
   busy,
   submit,
 }: {
+  canAudit: boolean
   d: Detail
   admin: boolean
   inspect: boolean
@@ -1329,6 +1207,16 @@ function Ledger({
                 ? money(e.charged) + ' charged'
                 : money(e.reserved) + ' reserved'}
             </span>
+            {canAudit && (
+              <AttemptInputs
+                key={e.attempt + '-' + (d.mission.withheldThrough ?? 0)}
+                attempt={e.attempt}
+                task={e.task}
+                mission={d.mission.id}
+                names={d.topicNames}
+                mode="ledger"
+              />
+            )}
             {admin && e.state === 'unknown' && (
               <button onClick={() => open(e.id)}>Reconcile</button>
             )}

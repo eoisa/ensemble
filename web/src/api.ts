@@ -119,6 +119,8 @@ export type Task = {
   }
 }
 export type Exposure = {
+  mission: string
+  at: string
   firstObservation?: boolean
   forumInputs?: { id: string; thread: string; reason: 'team' | 'recent' | 'followed' }[]
   request?: { digest: string; bytes: number; forum: { id: string; bytes: number; total: number }[] }
@@ -250,7 +252,15 @@ export type Detail = {
     head?: string
   }[]
   decisions: Decision[]
-  expenses: { id: string; provider: string; state: string; charged: number; reserved: number }[]
+  expenses: {
+    id: string
+    attempt: string
+    task: string
+    provider: string
+    state: string
+    charged: number
+    reserved: number
+  }[]
 }
 export type Incident = {
   accessUntil?: string

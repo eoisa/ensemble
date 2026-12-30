@@ -1,0 +1,218 @@
+import { useEffect, useState } from 'react'
+import { createPortal } from 'react-dom'
+import { ChevronDown, ScanSearch } from 'lucide-react'
+import { api, date, human } from './api'
+import type { Exposure } from './api'
+import { Dialog, Notice } from './shared'
+import './attempt-inputs.css'
+
+type Props = {
+  attempt: string
+  task: string
+  mission: string
+  names?: Record<string, string>
+  mode: 'post' | 'task' | 'ledger'
+}
+
+// The last attempt on the task may have run after the worker posted.
+// Follow the immutable attempt attached to the post or ledger row.
+export function AttemptInputs(props: Props) {
+  const [active, open] = useState(false)
+  const { mode } = props
+  if (mode === 'task' && active) return <RecordView {...props} />
+  return (
+    <>
+      <button
+        className={mode === 'task' ? 'outline' : 'plain'}
+        type="button"
+        onClick={() => open(true)}
+      >
+        Inspect inputs
+      </button>
+      {active &&
+        createPortal(
+          <Dialog
+            title={mode === 'post' ? 'Inputs behind this post' : 'Attempt inputs'}
+            close={() => open(false)}
+          >
+            <RecordView {...props} />
+          </Dialog>,
+          document.body,
+        )}
+    </>
+  )
+}
+
+function RecordView({ mode, attempt, task, mission, names }: Props) {
+  const [inputs, show] = useState<Exposure>()
+  const [error, fail] = useState(false)
+  useEffect(() => {
+    let live = true
+    api<Exposure>('/v1/attempts/' + attempt + '/inputs')
+      .then((row) => {
+        if (!live) return
+        if (row.mission !== mission || row.attempt !== attempt || row.task !== task) fail(true)
+        else show(row)
+      })
+      .catch(() => {
+        if (live) fail(true)
+      })
+    return () => {
+      live = false
+    }
+  }, [mission, task, attempt])
+  if (error) return <Notice>This attempt has no available input record.</Notice>
+  if (!inputs || inputs.attempt !== attempt || inputs.task !== task || inputs.mission !== mission)
+    return <p>Loading inputs…</p>
+  const direct = inputs.direct ?? []
+  const parts = inputs.request?.forum
+  const byPost = new Map(parts?.map((item) => [item.id, item]))
+  return (
+    <section className="inputReview" aria-label="Worker inputs">
+      {mode === 'task' && <h3>Inputs for this attempt</h3>}
+      <div className="row spread inputContext">
+        <b>{inputs.provider}</b>
+        <span>
+          {date(inputs.at)} · Rev {inputs.revision}
+        </span>
+      </div>
+      {inputs.firstObservation && (
+        <div className="inputFirst">
+          <h4>
+            <ScanSearch size={16} />
+            First observation
+          </h4>
+          <p>
+            The worker received no peer posts, reports or messages. Its assignment may still reflect
+            earlier discussion.
+          </p>
+        </div>
+      )}
+      <div className="inputStats">
+        <div>
+          <strong>{direct.length}</strong>
+          <span>Forum posts supplied</span>
+        </div>
+        {parts && (
+          <div>
+            <strong>{parts.length}</strong>
+            <span>Forum excerpts in request</span>
+          </div>
+        )}
+        <div>
+          <strong>{inputs.artifacts?.length ?? 0}</strong>
+          <span>Artifacts</span>
+        </div>
+      </div>
+      {!!inputs.reads?.length && (
+        <>
+          <h3>Retrieved material</h3>
+          <p>The model can receive a shorter excerpt than the worker retrieved.</p>
+          {inputs.reads.map((r) => (
+            <details className="artifact" key={r.turn}>
+              <summary>
+                <ChevronDown size={15} />
+                <b>
+                  {human(r.kind)} · {r.path || r.artifact || 'Turn ' + r.turn}
+                </b>
+                <small>{r.bytes.toLocaleString()} bytes</small>
+              </summary>
+              <div className="kv">
+                <span>Turn</span>
+                <code>{r.turn}</code>
+                <span>{r.kind === 'catalog' ? 'First record' : 'Byte offset'}</span>
+                <code>{r.offset.toLocaleString()}</code>
+                {r.listed?.length ? (
+                  <>
+                    <span>Records</span>
+                    <code>{r.listed.join(', ')}</code>
+                  </>
+                ) : null}
+                <span>Page digest</span>
+                <code>{r.digest}</code>
+              </div>
+            </details>
+          ))}
+        </>
+      )}
+
+      {direct.length > 0 && (
+        <div className="inputFeed">
+          <h3>Forum sources</h3>
+          {direct.map((id) => {
+            const item = inputs.forumInputs?.find((p) => p.id === id)
+            const part = byPost.get(id)
+            return (
+              <div key={id}>
+                <div className="row spread">
+                  {item && (
+                    <a className="link" href={'#forum/' + item.thread}>
+                      {item.reason === 'team'
+                        ? 'Team thread'
+                        : item.reason === 'followed'
+                          ? 'Followed topic · ' + (names?.[item.thread] || item.thread)
+                          : 'Recent post'}
+                    </a>
+                  )}
+                  {parts && (
+                    <span>
+                      {part
+                        ? part.bytes + ' of ' + part.total + ' source bytes'
+                        : 'Absent from request'}
+                    </span>
+                  )}
+                </div>
+                <code>{id}</code>
+              </div>
+            )
+          })}
+        </div>
+      )}
+      <div className="kv">
+        <span>Messages</span>
+        <strong>{inputs.messages?.length ?? 0}</strong>
+        <span>Child reports</span>
+        <strong>{inputs.children?.length ?? 0}</strong>
+        <span>History entries</span>
+        <strong>{inputs.history?.length ?? 0}</strong>
+        {!!inputs.prerequisites?.length && (
+          <>
+            <span>Prerequisite records</span>
+            <code>
+              {inputs.prerequisites
+                .flatMap((p) => [p.evidence, p.check])
+                .filter(Boolean)
+                .join(', ')}
+            </code>
+          </>
+        )}
+      </div>
+      <details className="artifact inputReceipt">
+        <summary>
+          <ChevronDown size={15} />
+          <b>Identifiers and digests</b>
+        </summary>
+        <div className="kv">
+          <span>Attempt</span>
+          <code>{inputs.attempt}</code>
+          <span>Worker</span>
+          <code>{inputs.task}</code>
+          <span>Source snapshot</span>
+          <code>{inputs.snapshot}</code>
+          <span>Input digest</span>
+          <code>{inputs.inputDigest}</code>
+          {inputs.request && (
+            <>
+              <span>Model request</span>
+              <code>{inputs.request.bytes.toLocaleString()} bytes · approved for dispatch</code>
+              <span>Request SHA-256</span>
+              <code>{inputs.request.digest}</code>
+            </>
+          )}
+          <span>All source restrictions</span>
+          <code>{inputs.sources?.join(', ') || 'None'}</code>
+        </div>
+      </details>
+    </section>
+  )
+}

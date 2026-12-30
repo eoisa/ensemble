@@ -17,6 +17,7 @@ import { Dialog, Mark, Notice } from './shared'
 import { ImportSource } from './import-source'
 import { CorpusImport } from './corpus'
 import { Terminals } from './terminal'
+import { AttemptInputs } from './attempt-inputs'
 import { ClaimDialog, ClaimStatus } from './claims'
 import { Releases } from './releases'
 type Props = { o: Overview; refresh: () => void }
@@ -423,6 +424,14 @@ export function Forum({ o, refresh }: Props) {
                       ) : (
                         <>
                           <ClaimStatus source={p} open={reviewClaim} />
+                          {privileged && p.mission && p.attempt && (
+                            <AttemptInputs
+                              attempt={p.attempt}
+                              task={p.author}
+                              mission={p.mission}
+                              mode="post"
+                            />
+                          )}
                           {p.allowAgents && (
                             <small>
                               Agent eligible ·{' '}

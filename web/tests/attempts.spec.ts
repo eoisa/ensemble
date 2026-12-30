@@ -1,0 +1,66 @@
+import { test, expect, type Page } from '@playwright/test'
+
+async function login(page: Page, identity: number) {
+  await page.goto('/')
+  await page.getByLabel('Demo identity').selectOption(String(identity))
+  await page.getByRole('button', { name: 'Continue' }).click()
+  await expect(page.getByText('Recent missions')).toBeVisible()
+}
+
+test('inspect the original attempt from a post and a ledger, excluding ordinary members', async ({
+  page,
+  browser,
+}) => {
+  await login(page, 3)
+  const r = await page.request.post('/v1/workspaces/product/missions', {
+    data: { goal: 'Make onboarding better.', forum: true, teamOnly: true },
+    headers: { 'Idempotency-Key': crypto.randomUUID(), Origin: 'http://127.0.0.1:7312' },
+  })
+  expect(r.status()).toBe(200)
+  const id = (await r.json()).id
+  await page.goto('/#mission/' + id)
+  await expect(page.getByText('Local run complete')).toBeVisible({ timeout: 15000 })
+  const detail = await (await page.request.get('/v1/missions/' + id)).json()
+  await page.getByRole('link', { name: 'Team thread' }).click()
+  const post = page.locator('.post').filter({ hasText: 'Activation baseline' }).first()
+  const earlier = await post.getByText('Activation baseline', { exact: true }).getAttribute('title')
+  expect(earlier).toMatch(/^attempt_/)
+  const worker = detail.tasks.find((t: { name: string }) => t.name === 'Activation baseline')
+  expect(worker.attempt).not.toEqual(earlier)
+  const path = '/v1/attempts/' + earlier + '/inputs'
+  const input = await (await page.request.get(path)).json()
+  expect(input.task).toBe(worker.id)
+  await page.setViewportSize({ width: 375, height: 720 })
+  await post.getByRole('button', { name: 'Inspect inputs' }).click()
+  const view = page.getByRole('dialog', { name: 'Inputs behind this post' })
+  await expect(view.getByText('Forum posts supplied')).toBeVisible()
+  await view.getByText('Identifiers and digests').click()
+  await expect(view.getByText(input.inputDigest, { exact: true })).toBeVisible()
+  await expect(view).toContainText(input.attempt)
+  await expect(view).not.toContainText(worker.attempt)
+  expect(await view.evaluate((v) => v.scrollWidth <= v.clientWidth + 1)).toBe(true)
+  await page.keyboard.press('Escape')
+  await expect(view).toHaveCount(0)
+  const member = await browser.newPage()
+  await login(member, 4)
+  await member.goto('/#forum/' + detail.mission.topic)
+  await expect(member.locator('.post').first()).toBeVisible()
+  await expect(member.getByRole('button', { name: 'Inspect inputs' })).toHaveCount(0)
+  expect((await member.request.get(path)).status()).toBe(403)
+  await member.close()
+  await page.goto('/#mission/' + id)
+  await page.getByLabel('Mission information').click()
+  await page.getByRole('button', { name: 'View ledger' }).click()
+  const row = page.locator('.ledgerRow').filter({ hasText: input.attempt })
+  await row.getByRole('button', { name: 'Inspect inputs' }).click()
+  const ledger = page.getByRole('dialog', { name: 'Attempt inputs' })
+  await ledger.getByText('Identifiers and digests').click()
+  await expect(ledger.getByText(input.inputDigest, { exact: true })).toBeVisible()
+  await ledger.getByLabel('Close dialog').click()
+  await expect(row).toBeVisible()
+  await page.route('**' + path, (r) => r.fulfill({ json: { ...input, mission: 'wrong_mission' } }))
+  await row.getByRole('button', { name: 'Inspect inputs' }).click()
+  await expect(ledger).toContainText('no available input record')
+  await expect(ledger).not.toContainText(input.inputDigest)
+  expect(await page.pageErrors()).toEqual([])
+})
