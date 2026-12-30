@@ -64,6 +64,15 @@ func (s Scope) writerLane() (int32, int32) {
 	return int32(binary.BigEndian.Uint32(key[:4])), int32(binary.BigEndian.Uint32(key[4:8]))
 }
 
+// At most four new claims per workspace can queue on the cross-process
+// writer lane. A busy process can then lend its connection to renewals.
+// The negative bigint space is disjoint from both migration and writer
+// locks. A collision delays claims and never grants authority.
+func (s Scope) claimLane() int64 {
+	key := sha256.Sum256([]byte("isa.claim\x00" + s.Tenant + "\x00" + s.Space))
+	return (int64(binary.BigEndian.Uint64(key[:8])) | (-1 << 63)) &^ 3
+}
+
 type Principal struct {
 	Scope
 	User string `json:"user"`
@@ -304,6 +313,7 @@ const (
 	txRead txMode = iota
 	txSetup
 	txWorker
+	txClaim
 	txCommand
 	txIntervention
 )
@@ -323,6 +333,16 @@ func (s *Store) run(ctx context.Context, p Principal, mode txMode, fn func(*Tx) 
 	txFunc := func(db pgx.Tx) error {
 		t.db = db
 		t.exec("SELECT pg_advisory_xact_lock_shared(5830101)")
+		if mode == txClaim {
+			var granted bool
+			t.read(claimRoom, &granted, p.Scope.claimLane())
+			if t.failure != nil {
+				return t.failure
+			}
+			if !granted {
+				return errAdmissionBusy
+			}
+		}
 		const setScope = "SELECT set_config('isa.tenant',$1,true),set_config('isa.space',$2,true)"
 		if write {
 			a, b := p.Scope.writerLane()

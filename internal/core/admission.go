@@ -2,7 +2,9 @@ package core
 
 import (
 	"context"
+	"errors"
 	"maps"
+	"math/rand/v2"
 	"slices"
 	"time"
 
@@ -12,6 +14,16 @@ import (
 // A bounded batch keeps the workspace lock short and caps the amount of work
 // that one pool can take before other missions and control commands get a turn.
 const MaxBatch = 32
+
+// Try a few queue places in order. Never sleep while holding a slot
+// in the local writer queue or a connection needed by an existing lease.
+const claimRoom = `SELECT CASE
+ WHEN pg_try_advisory_xact_lock($1::bigint) THEN true
+ WHEN pg_try_advisory_xact_lock($1::bigint+1) THEN true
+ WHEN pg_try_advisory_xact_lock($1::bigint+2) THEN true
+ ELSE pg_try_advisory_xact_lock($1::bigint+3) END`
+
+var errAdmissionBusy = errors.New("admission queue full")
 
 const readyBatch = `SELECT * FROM isa.next_tasks($1,$2,$3,$4,$5,$6)`
 
@@ -64,8 +76,33 @@ func (s *Store) ClaimBatch(ctx context.Context, scope Scope, pricing Pricing, li
 	if limit < 1 || limit > MaxBatch || pricing == nil {
 		return nil, ErrInvalid
 	}
+	// Contention is detected before looking at any task, pricing a
+	// request or changing a reservation. Retry only that specific result.
+	// The scheduler has independent pickers per tenant. Return an empty
+	// poll after prolonged pressure so it can redistribute reserved slots.
+	started := time.Now()
+	for attempt := 0; ; attempt++ {
+		jobs, err := s.tryClaim(ctx, scope, pricing, limit)
+		if err != errAdmissionBusy {
+			return jobs, err
+		}
+		if time.Since(started) >= time.Minute {
+			return nil, ErrIdle
+		}
+		interval := min(150, 10<<min(attempt, 4))
+		delay := time.NewTimer(time.Duration(interval+rand.IntN(interval)) * time.Millisecond)
+		select {
+		case <-ctx.Done():
+			delay.Stop()
+			return nil, ctx.Err()
+		case <-delay.C:
+		}
+	}
+}
+
+func (s *Store) tryClaim(ctx context.Context, scope Scope, pricing Pricing, limit int) ([]Job, error) {
 	var jobs []Job
-	err := s.system(ctx, scope, func(t *Tx) error {
+	err := s.run(ctx, Principal{Scope: scope}, txClaim, func(t *Tx) error {
 		if t.Workspace.Frozen {
 			return nil
 		}

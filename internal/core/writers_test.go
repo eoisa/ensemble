@@ -7,6 +7,7 @@ import (
 	"sync/atomic"
 	"testing"
 	"testing/synctest"
+	"time"
 )
 
 func TestWriteQueueFairness(t *testing.T) {
@@ -174,4 +175,74 @@ func TestInterventionFairness(t *testing.T) {
 			t.Fatal("writer leak")
 		}
 	})
+}
+
+func TestClaimPressure(t *testing.T) {
+	ctx := t.Context()
+	s, other := database(t), database(t)
+	p, q := seed(t, s), seed(t, s)
+	id := makeMission(t, s, p, 10000, false)
+	next := makeMission(t, s, q, 10000, false)
+	lane := p.Scope.claimLane()
+	if lane >= 0 || lane&3 != 0 || lane == q.Scope.claimLane() || lane == (Scope{p.Tenant, "second"}).claimLane() {
+		t.Fatal("invalid lane allocation")
+	}
+	tx, err := other.Pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(ctx)
+	lock := func(i int64) {
+		t.Helper()
+		if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock($1::bigint)", lane+i); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for i := range int64(3) {
+		lock(i)
+	}
+	// The final permit works and is returned at commit. Then block all four.
+	j := take(t, s, p, 10)
+	if j.Mission.ID != id {
+		t.Fatal("wrong mission")
+	}
+	lock(3)
+	candidate := makeMission(t, s, p, 10000, false)
+	var calls atomic.Int32
+	price := func(a Scope, b Mission, c Task) (Quote, error) {
+		calls.Add(1)
+		return quote(10)(a, b, c)
+	}
+	if jobs, err := s.tryClaim(ctx, p.Scope, price, MaxBatch); !errors.Is(err, errAdmissionBusy) || len(jobs) != 0 || calls.Load() != 0 {
+		t.Fatal("failed admission reached pricing or reserved work", err)
+	}
+	// A different customer can still admit work. A renewal, pause and
+	// cancellation can all finish before any of the four permits return.
+	if take(t, s, q, 10).Mission.ID != next {
+		t.Fatal("peer workspace blocked")
+	}
+	if err := s.Renew(ctx, j); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Intervene(ctx, p, func(t *Tx) error { _, err := t.CommandMission(id, Control{Action: "pause"}); return err }); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Renew(ctx, j); !errors.Is(err, ErrStale) {
+		t.Fatal(err)
+	}
+	call, cancel := context.WithTimeout(ctx, 150*time.Millisecond)
+	defer cancel()
+	if _, err := s.ClaimBatch(call, p.Scope, price, 1); !errors.Is(err, context.DeadlineExceeded) || calls.Load() != 0 {
+		t.Fatal("ignored cancellation", err)
+	}
+	if d := inspect(t, s, p, candidate); d.Mission.Held != 0 || d.Counts.Ready != 1 {
+		t.Fatal("partial admission")
+	}
+	if err := tx.Rollback(ctx); err != nil {
+		t.Fatal(err)
+	}
+	jobs, err := s.ClaimBatch(ctx, p.Scope, price, MaxBatch)
+	if err != nil || len(jobs) != 1 || jobs[0].Mission.ID != candidate || calls.Load() != 1 || inspect(t, s, p, candidate).Mission.Held != 10 {
+		t.Fatal("failed to resume", err)
+	}
 }
