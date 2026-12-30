@@ -322,6 +322,15 @@ func impactDrill(t *testing.T, s *Store, p Principal, mission string) {
       'direct',CASE WHEN i%10<7 THEN jsonb_build_array($4::text,$5::text)
        WHEN i%10<9 THEN jsonb_build_array($5::text) ELSE '[]'::jsonb END)
     FROM generate_series(1,35000) i`, p.Tenant, p.Space, Exposure{Mission: mission, Provider: "local/drill", At: tx.Now, Revision: 1, Sources: []string{source, leaf}}, source, leaf)
+		// Fill all three receipt tables. No models run and no provider
+		// attests to these fabricated request records.
+		tx.exec(`INSERT INTO isa.model_starts(tenant,space,attempt,started_at)
+    SELECT $1,$2,'attempt_worker'||i,now() FROM generate_series(1,35000) i`, p.Tenant, p.Space)
+		tx.exec(`INSERT INTO isa.model_requests(tenant,space,id,approved_at,data)
+    SELECT $1,$2,'attempt_worker'||i,now(),jsonb_build_object('bytes',100,'digest',repeat('0',64),
+    'forum', CASE WHEN i%10<7 THEN jsonb_build_array(jsonb_build_object('id',$3::text))
+        WHEN i%10<9 THEN jsonb_build_array(jsonb_build_object('id',$4::text)) ELSE '[]'::jsonb END)
+    FROM generate_series(1,35000) i`, p.Tenant, p.Space, source, leaf)
 		tx.exec(`INSERT INTO isa.artifacts(tenant,space,id,mission,data)
     SELECT $1,$2,'record_'||i,$3,$4::jsonb||jsonb_build_object(
       'task','worker'||i,'id','record_'||i,'author','attempt_worker'||i)
@@ -351,6 +360,7 @@ func impactDrill(t *testing.T, s *Store, p Principal, mission string) {
 	start = time.Now()
 	var size int
 	mustWrite(t, s, p, func(tx *Tx) error {
+		tx.exec("SET LOCAL plan_cache_mode=force_generic_plan")
 		rows, err := tx.ImpactDeliveries(id, mission, 1, "")
 		if err != nil {
 			return err
@@ -360,6 +370,16 @@ func impactDrill(t *testing.T, s *Store, p Principal, mission string) {
 		if err != nil || size > 24000 || rows.Total != 35000 || rows.Direct != 24500 || rows.Descendant != 7000 || rows.Context != 3500 || rows.Outputs != 8750 || rows.Next == "" || len(rows.Items) != DeliveryPageSize {
 			t.Fatal("unbounded or incorrect trace", err, size, rows.Total, rows.Outputs)
 		}
+		if rows.Gates != 35000 || rows.Requests != 35000 || rows.SourceRequests != 24500 || rows.LinkedRequests != 7000 || rows.Usage != 0 {
+			t.Fatal("request attribution", rows.Gates, rows.Requests, rows.SourceRequests, rows.LinkedRequests, rows.Usage)
+		}
+		var reads int
+		tx.read(`SELECT sum(coalesce(idx_tup_fetch,0)+seq_tup_read)::bigint FROM pg_stat_xact_user_tables
+    WHERE schemaname='isa' AND relname IN ('model_requests','model_starts','expenses','exposures','artifacts','tasks')`, &reads)
+		if reads > 35000*9 {
+			t.Fatal("unbounded receipt reads", reads)
+		}
+		t.Logf("Generic plan across 35,000 synthetic dispatches · %d row fetches", reads)
 		return nil
 	})
 	ledgerTime := time.Since(start)

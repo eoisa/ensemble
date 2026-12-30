@@ -183,6 +183,10 @@ func (t *Tx) ImpactDeliveries(id, mission string, revision int, after string) (I
 	// A direct input was handed to an adapter. Providers may receive fewer
 	// posts under their own input limits. A paid dispatch authorization still
 	// says nothing about whether the provider accepted or used the request.
+	// Stale estimates can turn an IN subquery into one complete linked
+	// scan per artifact. Group the two streams by attempt once. Keep
+	// every artifact for included attempts, including repeated kinds.
+	// Limit the remaining receipt probes to one exact primary key each.
 	t.read(`WITH linked AS (
    SELECT e.id,e.data->>'task' AS task,e.data->>'at' AS at,
      CASE WHEN e.data->'direct' ? $5 THEN 'direct'
@@ -203,13 +207,25 @@ func (t *Tx) ImpactDeliveries(id, mission string, revision int, after string) (I
      req.id IS NOT NULL AND coalesce((c.data->>'input')::int,0)>0 AND c.data->>'state'='settled' AS usage,
      coalesce((c.data->>'charged')::bigint,0) AS charged,
      CASE WHEN c.data->>'state' IN ('held','unknown') THEN (c.data->>'reserved')::bigint ELSE 0 END AS reserved
-   FROM linked l LEFT JOIN isa.expenses c ON c.tenant=$1 AND c.space=$2 AND c.id=l.id AND c.mission=$3
-    LEFT JOIN isa.model_starts s ON s.tenant=$1 AND s.space=$2 AND s.attempt=l.id
-    LEFT JOIN isa.model_requests req ON req.tenant=$1 AND req.space=$2 AND req.id=l.id
+   FROM linked l
+   LEFT JOIN LATERAL (
+     SELECT mission,data FROM isa.expenses WHERE tenant=$1 AND space=$2 AND id=l.id OFFSET 0
+   ) c ON c.mission=$3
+   LEFT JOIN LATERAL (
+     SELECT attempt FROM isa.model_starts WHERE tenant=$1 AND space=$2 AND attempt=l.id OFFSET 0
+   ) s ON true
+   LEFT JOIN LATERAL (
+     SELECT id,data FROM isa.model_requests WHERE tenant=$1 AND space=$2 AND id=l.id OFFSET 0
+   ) req ON true
+ ), facts AS (
+   SELECT id AS attempt,true AS received,NULL::text AS kind,false AS passed FROM linked
+   UNION ALL
+   SELECT data->>'author',false,data->>'kind',coalesce((data->>'passed')::boolean,false)
+   FROM isa.artifacts WHERE tenant=$1 AND space=$2 AND mission=$3 AND evidence_revision=$4
  ), outputs AS (
-   SELECT a.data->>'author' AS attempt,a.data->>'kind' AS kind,coalesce((a.data->>'passed')::boolean,false) AS passed
-   FROM isa.artifacts a WHERE a.tenant=$1 AND a.space=$2 AND a.mission=$3 AND a.evidence_revision=$4
-    AND a.data->>'author' IN (SELECT id FROM linked)
+   SELECT attempt,kind,passed FROM (
+     SELECT *,bool_or(received) OVER (PARTITION BY attempt) AS included FROM facts
+   ) scored WHERE included AND NOT received
  ), selected AS (
    SELECT * FROM affected WHERE id>$7 ORDER BY id LIMIT $8
  )
