@@ -160,20 +160,30 @@ func (t *Tx) ReconcileExpense(attempt, reason string) (Receipt, error) {
 	return Receipt{ID: attempt, State: "settled"}, nil
 }
 func (t *Tx) slots(m Mission) bool { return t.available(m) > 0 }
+
+// For every ceiling k, missions of this owner authorized for at most k
+// workers must collectively fit under k. Otherwise ending the larger
+// missions could leave a group with more workers than anyone approved.
+// A new lease counts against its ceiling and all higher ones. Include the
+// candidate even if idle, and substitute the proposed limit during review.
 func (t *Tx) available(m Mission) int {
-	var used struct {
-		All   int `json:"all"`
-		Owner int `json:"owner"`
-		Mine  int `json:"mine"`
-		Limit int `json:"limit"`
-	}
-	t.read(`SELECT jsonb_build_object('all',coalesce(sum(a.leased),0),'mine',coalesce(sum(a.leased) FILTER(WHERE a.mission=$1),0),
-   'owner',coalesce(sum(a.leased) FILTER(WHERE b.data->>'owner'=$2),0),
-   'limit',coalesce(max((b.data->>'slots')::int) FILTER(WHERE b.data->>'owner'=$2),0))
-   FROM isa.task_counts a JOIN isa.missions b ON b.tenant=a.tenant AND b.space=a.space AND a.mission=b.id
-   WHERE a.leased>0`, &used, m.ID, m.Owner)
-	return max(0, min(t.Workspace.MaxWorkers-used.All, m.Slots-used.Mine, max(used.Limit, m.Slots)-used.Owner))
+	var free int
+	t.read(`WITH active AS MATERIALIZED (
+   SELECT a.leased, b.data->>'owner' = $2 AS mine,
+     CASE WHEN b.id = $1 THEN $3::int ELSE (b.data->>'slots')::int END AS cap
+   FROM isa.task_counts a JOIN isa.missions b
+     ON (b.tenant,b.space,b.id) = (a.tenant,a.space,a.mission)
+   WHERE a.tenant=$5 AND a.space=$6 AND a.leased>0
+ ), bands AS (
+   SELECT cap, sum(sum(leased)) OVER (ORDER BY cap) AS used
+   FROM (SELECT cap,leased FROM active WHERE mine UNION ALL SELECT $3::int,0) personal
+   GROUP BY cap
+ )
+ SELECT least($4::int - (SELECT coalesce(sum(leased),0) FROM active),min(cap-used))::int
+ FROM bands WHERE cap >= $3`, &free, m.ID, m.Owner, m.Slots, t.Workspace.MaxWorkers, t.Tenant, t.Space)
+	return max(0, free)
 }
+
 func (t *Tx) expire(m *Mission) {
 	expired := list[Task](t, `SELECT * FROM isa.expired_tasks($1,$2,$3,$4)`, t.Tenant, t.Space, m.ID, t.Now)
 	for _, x := range expired {

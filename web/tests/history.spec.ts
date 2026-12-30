@@ -70,7 +70,9 @@ test('search the workspace beyond the recent list and keep the new goal draft', 
   await expect(items).toHaveCount(1)
   await items.click()
   await expect(page).toHaveURL(new RegExp(ids[0] + '$'))
-  await expect(page.getByText(prefix + ' · journey 0', { exact: true }).first()).toBeVisible()
+  await expect(
+    page.getByRole('heading', { level: 1, name: prefix + ' · journey 0', exact: true }),
+  ).toBeVisible()
   expect(await page.pageErrors()).toEqual([])
   await peer.close()
   await member.close()

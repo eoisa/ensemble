@@ -28,10 +28,26 @@ The scheduler checks a full backlog at most once every ten seconds per mission. 
 
 A rejected, cancelled, expired or superseded suggestion cannot restart itself. The sequence also ends on a pause, objective change, an approved separate increase, reaching the chosen ceiling or leaving the running state. An expired request can remain visible as an ended suggestion until dismissed. No path adds budget, raises provider limits, creates worker processes, changes publication rights, extends deadlines or changes a [measurement commitment](capacity.md).
 
+## Sharing one person's limit across missions
+
+A larger grant belongs to the reviewed mission. For each distinct ceiling, count the owner's live leases in all missions at or below that ceiling in this workspace. The total must fit under the ceiling. Each new job uses space at its own level and every higher level. This keeps the remaining work within its approvals even if any combination of other missions ends. Other people share the workspace and account limits and have their own reviews.
+
+For example, one person runs the following three missions.
+
+| Approved slots | Live leases | Leases at this limit or below | Space at this limit |
+| ---: | ---: | ---: | ---: |
+| 16 | 10 | 10 | 6 |
+| 24 | 12 | 22 | 2 |
+| 100 | 5 | 27 | 73 |
+
+Only **two** more jobs can start across the 16- and 24-slot missions combined. Starting six in the first would leave 28 running under a maximum grant of 24 if the largest mission paused. A new default mission shares those two slots. The 100-slot mission can use its remaining allowance subject to the same live accounting.
+
+The forecast uses the same calculation with the proposed ceiling. Admission repeats it under the workspace lock before assigning a batch. Upgrading a running installation leaves existing leases alone. Pause and review active missions first if they were launched together under an earlier version.
+
 ## Repeat the checks
 
 * `make review-bands` exercises all six increases through 35,000 in a disposable database. It uses synthetic ready assignments, check-ins and owner responses. This counts admission decisions only.
 * `make fleet` uses three real worker processes with eight slots each. At 16 leases, the service proposes 24. A separate test owner checks the digest and accepts. The [process-loss drill](processes.md) then kills one worker, checks tenant isolation and replays each grade.
-* `make test` covers competing workers, denied requests, stale decisions and matrix retries. `make e2e` covers explicit opt-in, changing the requested ceiling, cancelling and phone layout.
+* `make test` includes `TestOwnerRemainingSubsets`, which independently computes the limit after every possible combination of withdrawals in a mixed workload. It also covers competing workers, denied requests, stale decisions and matrix retries. `make e2e` covers explicit opt-in, changing the requested ceiling, cancelling and phone layout.
 
 The [active-worker target](capacity.md) requires observed model or tool work. Neither a high limit nor a full set of leases proves it.
