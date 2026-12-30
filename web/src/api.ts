@@ -152,6 +152,8 @@ export type Exposure = {
   request?: {
     digest: string
     bytes: number
+    measurements?:
+      { artifact: string; turn?: number; ranked?: boolean; digest: string; bytes: number }[] | null
     files?: { turn: number; bytes: number; digest: string }[] | null
     forum: { id: string; bytes: number; total: number }[]
   }

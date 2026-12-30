@@ -84,7 +84,8 @@ test('inspect the original attempt from a post and a ledger, excluding ordinary 
     request: {
       forum: [],
       digest: 'd'.repeat(64),
-      bytes: 250,
+      bytes: 750,
+      measurements: [{ artifact: 'record_12', ranked: true, bytes: 208, digest: '8'.repeat(64) }],
       files: [{ turn: 2, bytes: 12, digest: 'c'.repeat(64) }],
     },
   }
@@ -95,6 +96,9 @@ test('inspect the original attempt from a post and a ledger, excluding ordinary 
   await expect(ledger.getByText('c'.repeat(64))).toBeVisible()
   await ledger.getByText('32 bytes · 0 in request').click()
   await expect(ledger.getByText('No file bytes from this read')).toBeVisible()
+  await ledger.getByText('Full table and ranking').click()
+  await expect(ledger.getByText('record_12')).toBeVisible()
+  await expect(ledger.getByText('8'.repeat(64))).toBeVisible()
   expect(await ledger.evaluate((v) => v.scrollWidth <= v.clientWidth + 1)).toBe(true)
   await ledger.getByLabel('Close dialog').click()
   await page.route('**' + path, (r) => r.fulfill({ json: { ...input, mission: 'wrong_mission' } }))

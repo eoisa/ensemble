@@ -164,6 +164,8 @@ Use the returned next offset on the same action. It counts bytes for text and ro
 
 The input record covers the whole authorized job, including retrieved pages that may be shortened or omitted from a given prompt. **Inspect inputs** shows offsets, lengths, file and artifact references, and a digest of each page. The receipt excludes raw text and search strings. The full source snapshot, bounded read results, model history and evidence are sensitive workspace data in the database. Avoid storing secrets in any of them.
 
+[Connected reports](measurements.md#sources-behind-a-connected-report) require a source excerpt or a complete server measurement in the final request. The service labels the lead’s interpretation separately.
+
 ### What a builder can edit
 
 A builder can retrieve 8,192 bytes but have room for just a few hundred in the final request. When that happens the remaining bytes cannot justify an edit. Each protected builder needs gapless coverage of the exact original text it proposes to replace. It can cover the text in several reads and in any order. If a hosted builder misses part, the service returns the first missing byte offset so it can request that page. Other assignments, prior generations, file lists, forum quotes and model notes confer no coverage. The deterministic exercise has no model inputs and retains its separate fixed edit rules.

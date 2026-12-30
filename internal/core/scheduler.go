@@ -619,9 +619,11 @@ func (t *Tx) apply(m *Mission, x *Task, out Outcome) error {
 		if patch.ID == "" {
 			if m.LocalModel != "" {
 				a.Text, evidence, proposal, err = t.deviceReport(*m, *x, a.Text, out.Measure)
-				if err != nil {
-					return err
-				}
+			} else if m.Mode == Connected {
+				a.Text, evidence, err = t.connectedReport(*m, *x, a.Text)
+			}
+			if err != nil {
+				return err
 			}
 			t.artifact(*m, *x, Artifact{Kind: "report", Title: "Lead report", Body: a.Text, Proposal: proposal})
 		} else {

@@ -175,6 +175,32 @@ function RecordView({ mode, attempt, task, mission, names }: Props) {
         </>
       )}
 
+      {!!inputs.request?.measurements?.length && (
+        <>
+          <h3>Workspace measurements in request</h3>
+          <p>
+            These complete tables were included in the approved request. Approval alone cannot show
+            how the model used them.
+          </p>
+          {inputs.request.measurements.map((part) => (
+            <details className="artifact" key={part.artifact}>
+              <summary>
+                <b>{part.ranked ? 'Full table and ranking' : 'Full table'}</b>
+                <small>{part.bytes.toLocaleString()} bytes</small>
+              </summary>
+              <div className="kv">
+                <span>Record</span>
+                <code>{part.artifact}</code>
+                <span>Source</span>
+                <code>{part.turn ? 'Read on turn ' + part.turn : 'Evidence list'}</code>
+                <span>Table digest</span>
+                <code>{part.digest}</code>
+              </div>
+            </details>
+          ))}
+        </>
+      )}
+
       {direct.length > 0 && (
         <div className="inputFeed">
           <h3>Forum sources</h3>

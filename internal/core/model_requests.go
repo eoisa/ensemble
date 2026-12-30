@@ -17,8 +17,9 @@ type ModelRequest struct {
 	Digest string `json:"digest"`
 	Bytes  int    `json:"bytes"`
 	// nil means a legacy adapter, [] means a measured empty set.
-	Files []FileRange `json:"files"`
-	Forum []PostRange `json:"forum"`
+	Measurements []MeasurementInput `json:"measurements"`
+	Files        []FileRange        `json:"files"`
+	Forum        []PostRange        `json:"forum"`
 }
 
 type PostRange struct {
@@ -45,6 +46,11 @@ func (r ModelRequest) valid(j Job, in Exposure) bool {
 	if !ok {
 		return false
 	}
+	measured, ok := r.validMeasurements(j, in)
+	if !ok {
+		return false
+	}
+	size += measured
 	for _, part := range r.Forum {
 		if !j.Task.Grant.Forum || j.Task.Role == "reviewer" || seen[part.ID] || !slices.Contains(in.Direct, part.ID) {
 			return false

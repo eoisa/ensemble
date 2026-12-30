@@ -48,6 +48,7 @@ func approveBody(j core.Job, body []byte, approve core.DispatchGate) bool {
 		return false
 	}
 	var payload struct {
+		Evidence     []evidenceEntry   `json:"evidence"`
 		History      []string          `json:"history"`
 		Observations []json.RawMessage `json:"observations"`
 		Forum        []struct {
@@ -59,6 +60,7 @@ func approveBody(j core.Job, body []byte, approve core.DispatchGate) bool {
 		return false
 	}
 	r := core.ModelRequest{Digest: core.Digest(body), Bytes: len(body), Forum: []core.PostRange{}, Files: fileRanges(j, payload.History, payload.Observations)}
+	r.Measurements = measurementInputs(j, payload.Evidence, payload.History)
 	if len(payload.Forum) > 0 {
 		if !j.Task.Grant.Forum || j.Task.Role == "reviewer" || j.Task.Role == "verifier" {
 			return false

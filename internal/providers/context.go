@@ -66,7 +66,7 @@ func instructionsFor(role string, g core.Grant) string {
 		lines = append(lines, `{"kind":"patch","text":"change summary","edits":[{"path":"file","before":"exact unique source excerpt","after":"replacement"}]} ends the assignment. Read original files first. The exact before text must be covered by your file excerpts. Retrieve omitted bytes before editing. Use one edit per existing permitted file, at most 12. Do not edit tests, scripts, configuration or protected paths. The checker runs independently.`)
 	}
 	if role == "lead" {
-		lines = append(lines, `{"kind":"deliver","artifact":"ID of the passing patch","text":"measured outcome, limitations and remaining work"}. A change needs a verified patch. A report needs evidence and no artifact field. A correction in tests cannot establish live impact. Publication is handled separately.`)
+		lines = append(lines, `{"kind":"deliver","artifact":"ID of the passing patch","text":"measured outcome, limitations and remaining work"}. A change needs a verified patch. A report omits artifact. Its final input needs a complete workspace measurement or a source excerpt. Read a relevant file before delivering if neither is visible. A correction in tests cannot establish live impact. Publication is handled separately.`)
 	} else {
 		lines = append(lines, `{"kind":"report","text":"finding, evidence and limitations"} completes your assignment.`)
 	}
