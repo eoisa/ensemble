@@ -268,6 +268,9 @@ func list[T any](t *Tx, q string, args ...any) []T {
 // for a tiny workspace can otherwise scan every row in the next workspace.
 // Table names are fixed service constants. Row security stays in force.
 func lookup(table string) string {
+	if table == "tasks" {
+		table = "live_tasks"
+	}
 	return "SELECT data FROM isa." + table + " WHERE tenant=$2 AND space=$3 AND id=$1"
 }
 func (t *Tx) get(table, id string, dest any) bool {

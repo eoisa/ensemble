@@ -173,5 +173,6 @@ comparison-report:
 	python3 scripts/fleet.py
 	python3 scripts/control.py
 	python3 scripts/stagger.py
+	python3 scripts/check_storage.py
 	$(MAKE) matrix-audit
 	cat docs/results/tables.md

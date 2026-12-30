@@ -65,7 +65,14 @@ func TestAttentionUpgrade(t *testing.T) {
     SELECT tenant,space,'write',id,jsonb_build_object('id','write','mission',id,'state','unknown','target','1-change')
     FROM isa.missions WHERE tenant='beta'`)
 		}
-		if strings.HasPrefix(f.Name(), "040_") {
+		if strings.HasPrefix(f.Name(), "041_") {
+			exec(`INSERT INTO isa.tasks(tenant,space,id,mission,data)
+    SELECT tenant,space,'worker',id,jsonb_build_object('id','worker','mission',id,'revision',1,
+      'role','analyst','attempt',tenant||'_attempt','state','running','epoch',7,'partial',96,
+      'until',now()+interval '20 seconds','readyAt',now(),'created',now())
+    FROM isa.missions`)
+		}
+		if strings.HasPrefix(f.Name(), "042_") {
 			break
 		}
 	}
@@ -73,6 +80,11 @@ func TestAttentionUpgrade(t *testing.T) {
 		t.Fatal(err)
 	}
 	var ok bool
+	err = tx.QueryRow(ctx, `SELECT count(*)=2 AND bool_and(id='worker' AND epoch=7
+    AND attempt=tenant||'_attempt' AND partial=96 AND lease_end=now()+interval '20 seconds') FROM isa.live_leases`).Scan(&ok)
+	if err != nil || !ok {
+		t.Fatal("live lease backfill lost or crossed workspaces", err)
+	}
 	err = tx.QueryRow(ctx, `SELECT count(*)=2 AND bool_and(touched_at=now()) FROM isa.missions`).Scan(&ok)
 	if err != nil || !ok {
 		t.Fatal("mission date backfill", err)

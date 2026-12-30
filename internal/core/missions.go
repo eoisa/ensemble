@@ -92,7 +92,7 @@ func (t *Tx) Mission(id string) (Mission, error) {
 	return m, nil
 }
 func (t *Tx) tasks(id string) []Task {
-	return list[Task](t, "SELECT data FROM isa.tasks WHERE mission=$1 ORDER BY (data->>'created')::timestamptz,id", id)
+	return list[Task](t, "SELECT data FROM isa.live_tasks WHERE mission=$1 ORDER BY (data->>'created')::timestamptz,id", id)
 }
 func (t *Tx) messages(id string) []Message {
 	return list[Message](t, "SELECT data FROM isa.messages WHERE mission=$1 ORDER BY (data->>'at')::timestamptz,(data->>'kind'='answer'),id", id)

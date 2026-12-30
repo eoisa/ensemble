@@ -166,6 +166,29 @@ func TestStaggeredControl(t *testing.T) {
 		_, err := probe(time.Now())
 		check(err)
 	}
+	// Each run owns a fresh database cluster. Sample the whole cluster's
+	// WAL insertion position outside the measured commands. This includes
+	// background work. The end reading follows the final renewal response.
+	meter := open()
+	type storageSample struct {
+		Label      string `json:"phase"`
+		Position   int64  `json:"position"`
+		TaskBytes  int64  `json:"taskBytes"`
+		LeaseBytes int64  `json:"leaseBytes"`
+		Requested  int64  `json:"requested"`
+		Timed      int64  `json:"timed"`
+	}
+	var storage []storageSample
+	sample := func(label string) {
+		x := storageSample{Label: label}
+		check(meter.Pool.QueryRow(ctx, `SELECT pg_wal_lsn_diff(pg_current_wal_insert_lsn(),'0/0')::bigint,
+     pg_total_relation_size('isa.tasks'::regclass),
+     coalesce(pg_total_relation_size(to_regclass('isa.live_leases')),0),
+     num_requested,num_timed FROM pg_stat_checkpointer`).Scan(&x.Position, &x.TaskBytes, &x.LeaseBytes, &x.Requested, &x.Timed))
+		storage = append(storage, x)
+		t.Logf("storage %s: position=%d task=%d leases=%d", x.Label, x.Position, x.TaskBytes, x.LeaseBytes)
+	}
+	sample("quiet")
 	probes := func(run context.Context, start time.Time) ([]controlPair, error) {
 		data := make([]controlPair, rounds*int(staggerPeriod/probePeriod))
 		for i := range data {
@@ -184,6 +207,7 @@ func TestStaggeredControl(t *testing.T) {
 	}
 	baseline, err := probes(ctx, time.Now())
 	check(err)
+	sample("admission")
 	t.Logf("quiet customer control cycles: %d", len(baseline))
 	clients := make([]staggerClient, staggerStores)
 	for i := range clients {
@@ -228,6 +252,7 @@ func TestStaggeredControl(t *testing.T) {
 	for i := range delays {
 		delays[i] = make([]time.Duration, journeys)
 	}
+	sample("renewals")
 	start := time.Now().Add(250 * time.Millisecond)
 	for k := range clients {
 		c := &clients[k]
@@ -260,6 +285,7 @@ func TestStaggeredControl(t *testing.T) {
 	}
 	wg.Wait()
 	check(context.Cause(run))
+	sample("freeze")
 	if d := detail(); d.Counts.Leased != journeys || d.Mission.Held != journeys || d.Mission.Spent != 0 {
 		t.Fatal("control lease lost", d.Counts)
 	}
@@ -269,6 +295,7 @@ func TestStaggeredControl(t *testing.T) {
 		return err
 	}))
 	stopped := time.Since(at)
+	sample("refusals")
 	// Make every heartbeat due again at once. Count the rejection returned
 	// by the scheduler to each caller, including a partial final batch.
 	var refused, grouped atomic.Int64
@@ -291,6 +318,7 @@ func TestStaggeredControl(t *testing.T) {
 	}
 	wg.Wait()
 	rejectedIn := time.Since(at)
+	sample("end")
 	check(context.Cause(run))
 	if refused.Load() != journeys || grouped.Load() < journeys-staggerStores {
 		t.Fatalf("post-freeze rejections: %d in groups of %d total", grouped.Load(), refused.Load())
@@ -313,6 +341,7 @@ func TestStaggeredControl(t *testing.T) {
 	}
 	t.Log("pause p95", show(baseline), "with renewals", show(peer), "longest heartbeat from scheduled time", time.Duration(slices.Max(maxima)), "freeze", stopped)
 	record, err := json.Marshal(map[string]any{
+		"storage": storage,
 		"refused": refused.Load(), "grouped": grouped.Load(), "rejectedNs": rejectedIn.Nanoseconds(),
 		"kind": "synthetic-staggered-renewals", "clients": len(clients), "perClient": staggerSlots, "rounds": rounds, "maxBatch": core.MaxBatch, "leaseNs": core.Lease.Nanoseconds(),
 		"renewals": rounds * journeys, "probePeriodNs": probePeriod.Nanoseconds(), "periodNs": staggerPeriod.Nanoseconds(), "start": start.UTC(), "fillNs": filled.Nanoseconds(), "freezeNs": stopped.Nanoseconds(), "maxNs": maxima, "baseline": baseline, "withRenewals": peer,

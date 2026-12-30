@@ -8,6 +8,8 @@ import (
 
 	"github.com/eoisa/isa-harness/internal/observed"
 	"github.com/eoisa/isa-harness/internal/workset"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 // RenewBatch is a single preflight or heartbeat pass for independently
@@ -54,7 +56,7 @@ func canReport(x Task, text string) bool {
 }
 
 const leaseRows = `SELECT
-   coalesce((SELECT data FROM isa.tasks WHERE tenant=$3 AND space=$4 AND id=b.task),'{}'::jsonb),
+   coalesce((SELECT data FROM isa.live_tasks WHERE tenant=$3 AND space=$4 AND id=b.task),'{}'::jsonb),
    coalesce((SELECT data FROM isa.exposures WHERE tenant=$3 AND space=$4 AND id=b.attempt),'{}'::jsonb),
    coalesce((SELECT data FROM isa.expenses WHERE tenant=$3 AND space=$4 AND id=b.attempt),'{}'::jsonb)
    FROM unnest($1::text[],$2::text[]) AS b(task,attempt)`
@@ -166,15 +168,13 @@ func (s *Store) returns(ctx context.Context, jobs []Job, out []Outcome, sample *
 			tasks := make([]Task, len(jobs))
 			for i, row := range selected {
 				tasks[i] = row.task
-				tasks[i].Until = t.Now.Add(Lease)
 			}
 			if sample == nil {
 				if err := t.sampleProgress(&m, tasks, jobs); err != nil {
 					return err
 				}
 			}
-			t.putTasks(m.ID, tasks)
-			return t.failure
+			return t.extendLeases(tasks)
 		}
 		return t.reports(m, selected, out)
 	})
@@ -255,4 +255,28 @@ func (t *Tx) reports(m Mission, selected []leaseRow, out []Outcome) error {
 	t.unlock(m, tasks)
 	t.putMission(&m)
 	return t.failure
+}
+
+// Update just the clock and measured progress. All inputs were validated
+// in the same locked transaction. Require one live row per job before a
+// dispatch can begin or a heartbeat can report success.
+func (t *Tx) extendLeases(tasks []Task) error {
+	if t.failure != nil {
+		return t.failure
+	}
+	// A multi-row UPDATE with unnest can scan every clock for each
+	// group on a new workspace. Pipeline bounded primary-key updates
+	// in one database round trip under the existing transaction.
+	batch := &pgx.Batch{}
+	for _, x := range tasks {
+		batch.Queue(`UPDATE isa.live_leases SET lease_end=$1,partial=$2
+   WHERE tenant=$3 AND space=$4 AND id=$5 AND attempt=$6 AND epoch=$7
+    AND lease_end>$8 AND partial<=$2`, t.Now.Add(Lease), x.Partial, t.Tenant, t.Space, x.ID, x.Attempt, x.Epoch, t.Now).Exec(func(tag pgconn.CommandTag) error {
+			if tag.RowsAffected() != 1 {
+				return ErrStale
+			}
+			return nil
+		})
+	}
+	return t.db.SendBatch(t.ctx, batch).Close()
 }

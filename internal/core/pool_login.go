@@ -211,6 +211,12 @@ func verifyBoundaries(ctx context.Context, db interface {
 	err := db.QueryRow(ctx, `SELECT
    EXISTS(SELECT 1 FROM pg_catalog.pg_class WHERE oid='isa.pool_logins'::regclass
       AND relrowsecurity AND NOT pg_catalog.has_table_privilege('isa_runtime',oid,'INSERT,UPDATE,DELETE,TRUNCATE,TRIGGER'))
+   AND EXISTS(SELECT 1 FROM pg_catalog.pg_class WHERE oid='isa.live_tasks'::regclass
+      AND relkind='v' AND reloptions @> ARRAY['security_invoker=true']
+      AND NOT pg_catalog.has_table_privilege('isa_runtime',oid,'INSERT,UPDATE,DELETE'))
+   AND (SELECT count(*)=2 FROM pg_catalog.pg_trigger WHERE tgrelid='isa.tasks'::regclass
+      AND tgname IN ('task_lease_insert','task_lease_update') AND tgenabled IN ('O','A')
+      AND tgfoid='isa.task_lease_change()'::regprocedure)
    AND EXISTS(SELECT 1 FROM pg_catalog.pg_policy p WHERE p.polrelid='isa.exposures'::regclass
       AND p.polname='executor_pool' AND NOT p.polpermissive AND p.polcmd='a'
       AND p.polwithcheck IS NOT NULL AND 'isa_runtime'::regrole::oid=ANY(p.polroles))

@@ -128,7 +128,7 @@ func TestResidentControl(t *testing.T) {
            coalesce((extract(epoch from (min(lease_end)-clock_timestamp()))*1e9)::bigint,0),
            'held',(SELECT count(*) FROM isa.expenses WHERE mission=$1 AND data->>'state'='held'),
            'unknown',(SELECT count(*) FROM isa.expenses WHERE mission=$1 AND data->>'state'='unknown'))
-           FROM isa.tasks WHERE mission=$1 AND data->>'state'='running'`, &totals, id)
+           FROM isa.live_leases WHERE mission=$1`, &totals, id)
 			if tx.failure != nil {
 				return tx.failure
 			}

@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+# Keep the original plans even when later releases change the same queries.
+# A full clean-checkout run takes about 18 minutes on the reference laptop.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+umask 077
+export GOMAXPROCS=3
+first=74be860d02ee4017b27d08c1b1287ac9bc78f227
+second=$(git log -1 --diff-filter=A --format=%H -- internal/core/migrations/042_live_leases.sql)
+if ! git cat-file -e "$first^{commit}" 2>/dev/null || [[ -z "$second" ]]; then
+  echo 'Use a clone with history through the introduction of migration 042' >&2
+  exit 1
+fi
+mkdir -p .local
+folder=$(mktemp -d "$PWD/.local/renewal-io.XXXXXXXX")
+echo "Logs and test sources in $folder"
+for variant in a b; do
+  rev=$first
+  if [[ "$variant" == b ]]; then rev=$second; fi
+  mkdir "$folder/$variant"
+  git archive "$rev" | tar -xf - -C "$folder/$variant"
+done
+cp "$folder/b/internal/execution/stagger_test.go" "$folder/a/internal/execution/stagger_test.go"
+for key in a1 b1 b2 a2; do
+  echo "Starting $key"
+  file="$folder/$key.log"
+  if ! (cd "$folder/${key:0:1}" && nice -n 8 scripts/residents steady) > "$file" 2>&1; then
+    tail -n 15 "$file"
+    exit 1
+  fi
+  python3 scripts/stagger.py --log "$file"
+done
+python3 scripts/check_storage.py --logs "$folder"/{a1,b1,b2,a2}.log

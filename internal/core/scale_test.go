@@ -256,7 +256,7 @@ func drillRenewals(t *testing.T, s *Store, p Principal, id string, jobs []Job) {
 		}
 		if err := s.View(t.Context(), p, func(tx *Tx) error {
 			var refreshed int
-			tx.read(`SELECT count(*) FROM isa.tasks WHERE mission=$1 AND id=ANY($2) AND data->>'state'='running' AND lease_end>=$3`, &refreshed, id, ids, floor)
+			tx.read(`SELECT count(*) FROM isa.live_leases WHERE mission=$1 AND id=ANY($2) AND lease_end>=$3`, &refreshed, id, ids, floor)
 			if refreshed != len(jobs) {
 				return fmt.Errorf("renewed %d of %d", refreshed, len(jobs))
 			}
@@ -279,7 +279,7 @@ func assertDeepPaging(t *testing.T, s *Store, p Principal, id string) {
 		}
 		reads := func() int64 {
 			var n int64
-			tx.read(`SELECT sum(coalesce(idx_tup_fetch,0)+seq_tup_read)::bigint FROM pg_stat_xact_user_tables WHERE schemaname='isa' AND relname IN ('tasks','expenses')`, &n)
+			tx.read(`SELECT sum(coalesce(idx_tup_fetch,0)+seq_tup_read)::bigint FROM pg_stat_xact_user_tables WHERE schemaname='isa' AND relname IN ('tasks','expenses','live_leases')`, &n)
 			return n
 		}
 		for _, state := range []string{"", "running", "charges"} {

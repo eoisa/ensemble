@@ -25,11 +25,32 @@ def percentile(values, p):
     return sorted(values)[(len(values) * p - 1) // 100]
 
 
+def check_storage(samples):
+    phases = ["quiet", "admission", "renewals", "freeze", "refusals", "end"]
+    require([s.get("phase") for s in samples] == phases, "unexpected storage boundaries")
+    counters = {"position", "taskBytes", "leaseBytes", "requested", "timed"}
+    for i, sample in enumerate(samples):
+        require(set(sample) == counters | {"phase"}
+                and all(type(sample[k]) is int and sample[k] >= 0 for k in counters)
+                and sample["taskBytes"] and sample["position"]
+                and bool(sample["leaseBytes"]) == bool(samples[0]["leaseBytes"]),
+                "unexpected storage sample")
+        if i:
+            prev = samples[i - 1]
+            require(sample["position"] > prev["position"]
+                    and sample["requested"] >= prev["requested"] and sample["timed"] >= prev["timed"],
+                    "storage samples out of order")
+
+
 def check(data, full):
     fixed = dict(clients=70, perClient=500, maxBatch=32, periodNs=10**10,
                  probePeriodNs=10**8, leaseNs=3 * 10**10, refused=35000)
     measurements = {"rounds", "renewals", "grouped", "rejectedNs", "freezeNs", "fillNs"}
     keys = set(fixed) | measurements | {"kind", "start", "maxNs", "baseline", "withRenewals"}
+    # The initial archived run predates storage sampling.
+    if "storage" in data:
+        keys.add("storage")
+        check_storage(data["storage"])
     require(set(data) == keys and data["kind"] == "synthetic-staggered-renewals",
             "unexpected experiment")
     require(all(type(data[k]) is int and data[k] == v for k, v in fixed.items())

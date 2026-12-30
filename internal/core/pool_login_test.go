@@ -308,6 +308,10 @@ func TestLoginPolicies(t *testing.T) {
 	t.Logf("Independent workspace and authenticated login policies on %d data tables", total)
 	for _, stmt := range []string{
 		"DROP POLICY pool_boundary ON isa.posts",
+		"DROP POLICY pool_boundary ON isa.live_leases",
+		"ALTER VIEW isa.live_tasks SET (security_invoker=false)",
+		"GRANT UPDATE ON isa.live_tasks TO isa_runtime",
+		"ALTER TABLE isa.tasks DISABLE TRIGGER task_lease_update",
 		"DROP POLICY executor_pool ON isa.exposures",
 		"ALTER TABLE isa.reviews NO FORCE ROW LEVEL SECURITY",
 		"CREATE TABLE isa.new_work(tenant text,space text,id text)",

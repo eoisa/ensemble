@@ -1,0 +1,54 @@
+# Keeping 35,000 deadlines current
+
+One goal can split into thousands of assignments. While a worker is busy, the scheduler extends its 30-second lease every ten seconds. An assignment can contain instructions, permissions, dependencies and history. Rewriting all of that every ten seconds made renewal expensive.
+
+The [staggered drill](staggered-renewals.md) supplies 35,000 synthetic assignments to 70 independent engine clients for one owner. It charges **zero** active worker credit. One other customer issues a control sequence ten times per second, including pausing its own mission, rejecting its old lease and attempting a forbidden read. There are 20 warmups and 1,200 cycles in each condition. All run on one database.
+
+## What moved
+
+* [Migration 042](../internal/core/migrations/042_live_leases.sql) adds a short row for each running task. A trigger inserts the deadline on assignment and removes it when work leaves the running state. The original task document keeps the terms at issuance. The current deadline and provisional count come from `isa.live_tasks`, a [caller-rights view](https://www.postgresql.org/docs/17/sql-createview.html) over the two tables. Both tables enforce workspace and process boundaries. Follow the [upgrade procedure](connected.md#change-an-existing-deployment) before using this version.
+* The [heartbeat transaction](../internal/core/returns.go) still checks authorization, source access, generation, ancestry, assignment, inputs and billing. It pipelines at most 32 keyed updates under the same lock. Every update must match a live, unexpired attempt. One missing match rolls the group back. The normal retry path can then evaluate each caller separately.
+* A missing or mismatched clock confers no authority. The [lease tests](../internal/core/leases_test.go) cover that failure, transaction rollback, pause, cross-tenant access and expiry at the exact renewed deadline. Treat clock corruption as an incident. Freeze the affected workspace and reconcile its holds before recovery. The scheduler cannot infer a missing deadline.
+* Provisional evaluator counts are still observations. An interrupted attempt contributes no grade or verified interval. The completed check and final ledger entry decide what counts.
+
+## Comparing the two representations
+
+The order was **A1, B1, B2, A2**, with a fresh socket-only cluster each time. A uses the [prior implementation](https://github.com/eoisa/isa-harness/tree/74be860d02ee4017b27d08c1b1287ac9bc78f227) with the same measurement code as B. B uses the first version with separate lease rows. Each measurement used PostgreSQL 17 on one Apple M5 Max, `GOMAXPROCS=3` in the test process and the same continuous local evaluation replay in a separate process.
+
+The [meter](../internal/execution/stagger_test.go) samples PostgreSQL's [write-ahead log insertion position and total relation size](https://www.postgresql.org/docs/17/functions-admin.html) through a separate connection. Differences in log position are **cluster-wide** and include the second customer and background work. They do not measure physical device writes. Storage sizes include the indexes on tasks and clocks. Sizes use decimal MB. The counters for requested and timed checkpoints are included in each file.
+
+The quiet interval starts after warmups. Admission includes connecting 70 more clients, assigning 35,000 jobs through ordinary claims and verifying their identities. Renewal includes 420,000 individual calls scheduled over 120 seconds and ends after the last response. Freeze includes a final read of the held budget and the freeze transaction. The refusal phase attempts all 35,000 heartbeats again. The reported elapsed freeze time measures only the command.
+
+| Raw samples | Admission WAL | Renewal WAL | Freeze WAL | Whole trial WAL | Task + clock space before → after renewal |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| [A1](results/renewal-io/a1.json) | 231.375 | 1,011.970 | 164.348 | 1,430.186 | 127.074 → 265.200 |
+| [B1](results/renewal-io/b1.json) | 240.264 | 223.352 | 223.449 | 711.532 | 139.403 → 152.551 |
+| [B2](results/renewal-io/b2.json) | 240.362 | 223.555 | 223.318 | 711.735 | 139.354 → 153.051 |
+| [A2](results/renewal-io/a2.json) | 231.191 | 1,012.584 | 164.683 | 1,430.970 | 127.123 → 264.839 |
+
+Compared with the mean of the two A runs, the mean of the two B runs used **77.93% less log space during renewal**, 50.26% less across the trial and 90.27% less additional table and index space during renewal. Admission took 16.65% longer and the freeze command took 19.24% longer. The trials used fresh clusters. They do not measure storage reuse in a steady deployment.
+
+| Run | Admission | Slowest renewal from due time | Freeze | Other customer's quiet → busy pause p95 | Busy / quiet |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| A1 | 9.307 s | 1.049 s | 2.291 s | 1.815 → 2.069 ms | 1.140 |
+| B1 | 10.942 s | 0.871 s | 2.728 s | 1.746 → 4.632 ms | 2.653 |
+| B2 | 11.023 s | 0.884 s | 2.863 s | 1.734 → 4.713 ms | 2.718 |
+| A2 | 9.523 s | 0.899 s | 2.397 s | 1.835 → 2.030 ms | 1.106 |
+
+**Both separate-table runs missed the proposed 20% margin for the other customer's pause.** All 1,680,000 individual heartbeats succeeded and 140,000 calls after the four freezes were rejected. Both facts matter to a shared service. A lower log volume alone does not establish improved tenant isolation. The quiet condition always ran first and each cycle added history. The tests cannot separate time trends within a run from contention.
+
+## Reproduce the comparison
+
+```sh
+python3 scripts/check_storage.py
+# With complete Git history and the same developer tools as make steady
+scripts/repeat-storage
+```
+
+The first command audits the archived samples with no database. The second reconstructs the two source trees under `.local/`, runs the database trials and checks the new logs. Allow about 18 minutes on a similar host. The audit requires both conditions in every run, positive durations, all deadline checks, every post-freeze rejection, storage samples in order, the expected schema in each run and distinct measurement windows. Keep failed logs, including early exits. Raw samples are sufficient to recalculate the summaries. They cannot establish operator identity or prove an unmeasured service level.
+
+## Development failures and controls
+
+The first separate-table prototype missed its deadline while running the long drill. With statistics describing a tiny workspace, fetching 32 clocks visited 1,120,000 rows. A single set-based update visited 35,000. The corrected [skew drill](../internal/core/lease_paths_test.go) inserts 35,000 leases into an uncommitted transaction after analyzing a small workspace. It forces custom and generic plans and checks transaction-local row reads. Both plans read 32 rows for retrieval, 32 for updates and 16 for eight expirations in the local retest. Run `make scale` to repeat this check.
+
+The [earlier control test](results/staggered.json) is retained separately. The repeated trials here exercise a smaller scope than the [capacity acceptance test](design/capacity.md#what-a-capacity-test-report-must-include). Real model or tool work, dispatch and settlement at scale, worker failure, network hops, managed storage and production tenant boundaries need their own evidence.

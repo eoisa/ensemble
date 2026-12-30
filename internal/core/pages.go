@@ -49,7 +49,7 @@ func (t *Tx) Tasks(m Mission, after, state string) (Page[Task], error) {
 		}
 		return Page[Task]{Items: []Task{}, Revision: m.Revision}, nil
 	}
-	q := `SELECT data-'history'-'reads' FROM isa.tasks WHERE tenant=$1 AND space=$2 AND mission=$3 AND task_revision=$4`
+	q := `SELECT data-'history'-'reads' FROM isa.live_tasks WHERE tenant=$1 AND space=$2 AND mission=$3 AND task_revision=$4`
 	args := []any{t.Tenant, t.Space, m.ID, m.Revision}
 	if after != "" {
 		var marker Task

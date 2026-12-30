@@ -30,6 +30,8 @@ A virtual-clock test feeds 500 evenly spaced calls through the collector and req
 
 ## Measured result on one machine
 
+The original run below used deadlines stored inside each assignment. A [follow-up experiment](lease-storage.md) kept the load the same and changed where the deadlines are stored.
+
 The [archived run](results/staggered.json) used PostgreSQL 17 on one Apple M5 Max. The test process had `GOMAXPROCS=3`. A separate local evaluation was also in progress. The scheduler admitted all assignments in 14.526 s. All 420,000 individual heartbeat calls completed before the next period. The longest delay from a scheduled start to a successful renewal was 2.612 s. A freeze took 2.386 s to commit. The next 35,000 calls all received a refusal in 0.985 s, with no individual retries. The two measurements have separate start times.
 
 Each condition below contains 1,200 cycles. Times are nearest-rank percentiles. The baseline ran first on the same workspace, with the same observer and a different database session from every worker client.
