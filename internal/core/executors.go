@@ -40,24 +40,42 @@ func (t *Tx) Executors(m Mission, after string) (Page[ExecutorUsage], error) {
 			return Page[ExecutorUsage]{}, ErrMissing
 		}
 	}
-	rows := list[ExecutorUsage](t, `WITH grouped AS (
-   SELECT coalesce(x.data->>'executor','legacy') AS executor,
-     coalesce(x.data->>'poolTag','legacy') AS pool,
-     min(e.reserved_at) AS first_at, max(e.reserved_at) AS last_at, count(*) AS issued,
-     count(*) FILTER(WHERE e.data->>'state'='settled') AS settled,
-     count(*) FILTER(WHERE e.data->>'state'='held') AS outstanding,
-     count(*) FILTER(WHERE e.data->>'state'='unknown') AS unknown_calls,
-     count(*) FILTER(WHERE e.data->>'expired'='true') AS expired,
-     count(g.attempt) AS graded, count(o.attempt) AS recorded,
-     sum((e.data->>'charged')::bigint) AS charged,
-     sum(CASE WHEN e.data->>'state'='settled' THEN 0 ELSE (e.data->>'reserved')::bigint END) AS reserved
-   FROM isa.exposures x
-    JOIN isa.expenses e ON e.tenant=$1 AND e.space=$2 AND e.mission=$3 AND e.id=x.id
-    LEFT JOIN isa.corpus_grades g ON g.tenant=$1 AND g.space=$2 AND g.mission=$3 AND g.attempt=x.id
-    LEFT JOIN isa.observations o ON o.tenant=$1 AND o.space=$2 AND o.mission=$3 AND o.revision=$4 AND o.attempt=x.id
-   WHERE x.tenant=$1 AND x.space=$2 AND x.for_mission=$3 AND x.for_revision=$4
-     AND coalesce(x.data->>'executor','legacy')>$5
-   GROUP BY 1,2
+	// Each scoped stream has at most one row per attempt. Fold those
+	// immutable identities before grouping by process. This avoids
+	// repeated full scans of cold, unanalysed tables under row security.
+	rows := list[ExecutorUsage](t, `WITH parts AS (
+   SELECT id,coalesce(data->>'executor','legacy') AS executor,
+     coalesce(data->>'poolTag','legacy') AS pool,
+     NULL::timestamptz AS at, NULL::text AS state, NULL::boolean AS expired,
+     NULL::bigint AS charged, NULL::bigint AS reserved, false AS graded, false AS observed
+   FROM isa.exposures
+   WHERE tenant=$1 AND space=$2 AND for_mission=$3 AND for_revision=$4
+     AND coalesce(data->>'executor','legacy')>$5
+   UNION ALL
+   SELECT id,NULL,NULL,reserved_at,data->>'state',data->>'expired'='true',
+     (data->>'charged')::bigint,(data->>'reserved')::bigint,false,false
+   FROM isa.expenses WHERE tenant=$1 AND space=$2 AND mission=$3
+   UNION ALL
+   SELECT attempt,NULL,NULL,NULL,NULL,NULL,NULL,NULL,true,false
+   FROM isa.corpus_grades WHERE tenant=$1 AND space=$2 AND mission=$3
+   UNION ALL
+   SELECT attempt,NULL,NULL,NULL,NULL,NULL,NULL,NULL,false,true
+   FROM isa.observations WHERE tenant=$1 AND space=$2 AND mission=$3 AND revision=$4
+ ), matched AS (
+   SELECT id,max(executor) AS executor,max(pool) AS pool,max(at) AS at,
+     max(state) AS state,bool_or(expired) AS expired,max(charged) AS charged,
+     max(reserved) AS reserved,bool_or(graded) AS graded,bool_or(observed) AS observed
+   FROM parts GROUP BY id HAVING count(executor)=1 AND count(at)=1
+ ), grouped AS (
+   SELECT executor,pool,min(at) AS first_at,max(at) AS last_at,count(*) AS issued,
+     count(*) FILTER(WHERE state='settled') AS settled,
+     count(*) FILTER(WHERE state='held') AS outstanding,
+     count(*) FILTER(WHERE state='unknown') AS unknown_calls,
+     count(*) FILTER(WHERE expired) AS expired,
+     count(*) FILTER(WHERE graded) AS graded, count(*) FILTER(WHERE observed) AS recorded,
+     sum(charged) AS charged,
+     sum(CASE WHEN state='settled' THEN 0 ELSE reserved END) AS reserved
+   FROM matched GROUP BY 1,2
  )
  SELECT jsonb_build_object('executor',executor,'poolTag',pool,'first',first_at,'last',last_at,
      'issued',issued,'settled',settled,'outstanding',outstanding,'unknown',unknown_calls,

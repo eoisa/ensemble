@@ -141,12 +141,19 @@ func (t *Tx) eachAssignment(m Mission, w capacity.Window, after string, limit in
 	if m.Corpus != nil {
 		return t.evaluations(m, w, after, limit, add)
 	}
-	rows, err := t.db.Query(t.ctx, `WITH selected AS (
+	// Bound both scans by the requested page. A row with NULL epoch is the
+	// assignment itself, so no orphan observation can add a new worker.
+	rows, err := t.db.Query(t.ctx, `WITH selected AS MATERIALIZED (
    SELECT id FROM isa.tasks WHERE tenant=$5 AND space=$6 AND mission=$1 AND task_revision=$2 AND id>$3 ORDER BY id LIMIT $4
+  ), evidence AS (
+    SELECT id,NULL::int AS epoch,NULL::jsonb AS data FROM selected
+    UNION ALL
+    SELECT task,epoch,data FROM isa.observations
+    WHERE tenant=$5 AND space=$6 AND mission=$1 AND revision=$2
+      AND task>$3 AND task<=(SELECT max(id) FROM selected)
   )
-  SELECT s.id,coalesce(jsonb_agg(o.data ORDER BY o.epoch) FILTER (WHERE o.epoch IS NOT NULL),'[]'::jsonb)
-  FROM selected s LEFT JOIN isa.observations o ON o.tenant=$5 AND o.space=$6 AND o.mission=$1 AND o.revision=$2 AND o.task=s.id
-  GROUP BY s.id ORDER BY s.id`, m.ID, m.Revision, after, limit, t.Tenant, t.Space)
+  SELECT id,coalesce(jsonb_agg(data ORDER BY epoch) FILTER (WHERE epoch IS NOT NULL),'[]'::jsonb)
+  FROM evidence GROUP BY id HAVING bool_or(epoch IS NULL) ORDER BY id`, m.ID, m.Revision, after, limit, t.Tenant, t.Space)
 	if err != nil {
 		return err
 	}
@@ -164,6 +171,19 @@ func (t *Tx) eachAssignment(m Mission, w capacity.Window, after string, limit in
 		}
 	}
 	return rows.Err()
+}
+
+// Each ledger uses (tenant,space,id) as its primary key. Intersect the
+// two scoped sets once. With cold estimates a nested-loop plan for the
+// join can reread every exposure for each individual receipt.
+func (t *Tx) settledAttempts(m Mission) int {
+	var n int
+	t.read(`SELECT count(*) FROM (
+   SELECT id FROM isa.expenses WHERE tenant=$1 AND space=$2 AND mission=$3 AND data->>'state'='settled'
+   INTERSECT
+   SELECT id FROM isa.exposures WHERE tenant=$1 AND space=$2 AND for_mission=$3 AND for_revision=$4
+ ) AS verified`, &n, t.Tenant, t.Space, m.ID, m.Revision)
+	return n
 }
 
 func (t *Tx) Activity(m Mission) (Activity, error) {
@@ -187,8 +207,7 @@ func (t *Tx) measureActivity(m Mission, planned bool) (Activity, error) {
 	}
 	result.Status = "observed_streams_only"
 	result.Revision = m.Revision
-	t.read(`SELECT count(*) FROM isa.expenses e JOIN isa.exposures x ON x.tenant=e.tenant AND x.space=e.space AND x.id=e.id
-  WHERE e.tenant=$3 AND e.space=$4 AND e.mission=$1 AND (x.data->>'revision')::int=$2 AND e.data->>'state'='settled'`, &result.Settled, m.ID, m.Revision, t.Tenant, t.Space)
+	result.Settled = t.settledAttempts(m)
 	if t.failure != nil {
 		return result, t.failure
 	}
