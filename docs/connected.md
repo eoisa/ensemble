@@ -58,6 +58,8 @@ The [OpenAI Responses API](https://developers.openai.com/api/docs/guides/text) a
 
 To supply aggregate product counts separately from the repository, use [workspace measurements](measurements.md). Declare grouping, numerator, denominator and the exact population filter at import.
 
+Use [a dedicated database login](database-identity.md) for a worker or API that serves just one workspace. Include login replacement in the rollout plan for changed policies.
+
 ## Model accounts and key rotation
 
 Each route needs an operator-verified `accountId`, `secretEnv` and `keyDigest`. The provider and account ID together identify a billing and rate-limit pool. Use one stable ID for the entire pool, including when two roles use different credentials from the same project. Record that mapping in your private deployment inventory. The harness cannot discover that two different keys on two differently named accounts share a vendor-side quota. Verify ownership and limits directly with the customer.

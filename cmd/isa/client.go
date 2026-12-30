@@ -31,6 +31,8 @@ const help = `isa · mission control
   isa init | migrate | serve                Set up or start the control service
   isa key-digest                            Read a model key from a pipe and print its digest
   isa validate [--worker]                   Check configuration locally without network access
+  isa db-access show LOGIN                  Inspect a dedicated database login
+  isa db-access allow|revoke LOGIN CASE     Bind or retire a dedicated login offline
   isa sync                                  Apply changed policies and pause affected workspaces
   isa recover CASE                          Quarantine a restored offline database
   isa clear-restore REVIEWS.json             Accept recovery evidence and keep work frozen

@@ -142,7 +142,7 @@ func Migrate(ctx context.Context, url string) error {
 				return err
 			}
 		}
-		return nil
+		return verifyBoundaries(ctx, tx)
 	})
 }
 func Open(ctx context.Context, url string) (*Store, error) {
@@ -153,19 +153,14 @@ func Open(ctx context.Context, url string) (*Store, error) {
 	config.ConnConfig.RuntimeParams["statement_timeout"] = "15000"
 	config.ConnConfig.RuntimeParams["idle_in_transaction_session_timeout"] = "15000"
 	config.ConnConfig.RuntimeParams["application_name"] = "isa-harness"
+	config.AfterConnect = checkConnection
 	p, err := pgxpool.NewWithConfig(ctx, config)
 	if err != nil {
 		return nil, err
 	}
-	var safe bool
-	err = p.QueryRow(ctx, `SELECT NOT (rolsuper OR rolbypassrls) AND row_security_active('isa.workspaces'::regclass)
- FROM pg_roles WHERE rolname=current_user`).Scan(&safe)
-	if err != nil || !safe {
+	if err := verifyBoundaries(ctx, p); err != nil {
 		p.Close()
-		if err != nil {
-			return nil, err
-		}
-		return nil, errors.New("the runtime database role must be subject to row security")
+		return nil, err
 	}
 	// The built-in Unicode collation has different names across
 	// PostgreSQL versions. Resolve a fixed SQL choice once per pool.

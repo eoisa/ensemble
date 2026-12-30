@@ -2,6 +2,8 @@
 
 `make recovery` exercises real `pg_dump` and `pg_restore` commands on two disposable databases inside the project’s private PostgreSQL cluster. It does not back up or restore the development workspaces. It never starts a broker, external publisher, model provider or API.
 
+[Dedicated database logins](database-identity.md) are retired when a workspace enters quarantine. Bring reviewed workspaces back with new credentials and login names. Keep the old login paths disabled, independent of the backup's registry.
+
 ## Procedure for a managed installation
 
 The commands below change durable state. Use an isolated copy of the database with no external network egress. Keep the original and the copy fenced. Ensure no clients, web servers or workers can reconnect automatically. Restore only trusted archives. The PostgreSQL documentation explains how [pg_dump](https://www.postgresql.org/docs/17/app-pgdump.html) handles backups and why [pg_restore](https://www.postgresql.org/docs/17/app-pgrestore.html) can execute code supplied by the source.

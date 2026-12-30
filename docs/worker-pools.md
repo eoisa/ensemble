@@ -2,6 +2,8 @@
 
 `isa serve` starts the API with in-process workers by default. An API-only process can accept, pause and inspect missions while every worker is offline. Execute work separately with `isa worker`. All processes share a PostgreSQL database and the same approved workspace definitions. Give each pool only the workspaces and credentials it is approved to handle.
 
+For a dedicated process, follow [Bind a process to one workspace](database-identity.md). Set `ISA_POOL_LOGIN` to the approved database login and use a single-workspace configuration. Run `make isolation` to test two separate logins, retirement and replacement.
+
 ## Local exercise
 
 Run `make setup` first. In the first terminal, start an API without a worker. Stop any previous listener on this checkout's port first.

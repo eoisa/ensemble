@@ -38,6 +38,11 @@ e2e: setup .local/inference/invitecheck.wasm
 recovery:
 	scripts/recovery
 
+.PHONY: isolation
+isolation:
+	go build -trimpath -o .local/bin/isa ./cmd/isa
+	scripts/scale isolation
+
 .PHONY: scale
 scale:
 	scripts/scale
@@ -90,6 +95,7 @@ verify:
 	$(MAKE) corpus-report
 	$(MAKE) comparison-report
 	$(MAKE) recovery
+	$(MAKE) isolation
 	$(MAKE) scale
 	$(MAKE) lifecycle
 	$(MAKE) cascade

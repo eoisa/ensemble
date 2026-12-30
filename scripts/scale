@@ -11,6 +11,11 @@ cleanup() { dropdb "${pg[@]}" "$name"; }
 trap cleanup EXIT
 export ISA_DATABASE_URL="${ISA_DATABASE_URL/dbname=isa/dbname=$name}"
 export ISA_ADMIN_URL="${ISA_ADMIN_URL/dbname=isa/dbname=$name}"
+if [[ "${1:-}" == "isolation" ]]; then
+  ISA_LOGIN_DRILL=yes go test ./internal/core -run '^TestLogin(Boundaries|Retirement|Policies)$' -race -v -count=1 -timeout 90s
+  scripts/isolation
+  exit
+fi
 if [[ "${1:-}" == "corpus" ]]; then
   shift
   scripts/corpus "$@"

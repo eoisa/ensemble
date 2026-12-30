@@ -47,6 +47,8 @@ jobs:
           make comparison-report
       - name: Restore a backup without replaying work
         run: make recovery
+      - name: Exercise dedicated worker identities
+        run: make isolation
       - name: Exercise large synthetic workspace pause
         run: make scale
       - name: Complete two customer workflows under concurrent load

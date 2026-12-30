@@ -58,6 +58,9 @@ func run(ctx context.Context, args []string) error {
 		}
 		return keyDigest(os.Stdin, os.Stdout)
 	}
+	if args[0] == "db-access" {
+		return databaseAccess(ctx, args[1:], os.Stdout)
+	}
 	if args[0] == "validate" {
 		return validateDeployment(path, args[1:], os.Stdout)
 	}
@@ -115,6 +118,9 @@ func run(ctx context.Context, args []string) error {
 	}
 	defer store.Pool.Close()
 	deployments := cfg.Installation()
+	if err := store.CheckPool(ctx, os.Getenv("ISA_POOL_LOGIN"), deployments, args[0] == "serve" || args[0] == "worker"); err != nil {
+		return err
+	}
 	if restoring {
 		return restore(ctx, store, deployments, args)
 	}
@@ -214,6 +220,25 @@ func serve(ctx context.Context, cfg *config.Config, store *core.Store, workerOnl
 	if workerOnly {
 		start()
 		slog.Info("isa worker ready", "slots", slots, "demo", cfg.Demo)
+		if os.Getenv("ISA_POOL_LOGIN") != "" {
+			// Row policies are immediate for new statements. This liveness
+			// check also drains a fenced worker instead of leaving it idle.
+			ticker := time.NewTicker(time.Second)
+			defer ticker.Stop()
+			for {
+				select {
+				case <-ctx.Done():
+					return nil
+				case <-ticker.C:
+					poll, stop := context.WithTimeout(ctx, 3*time.Second)
+					err := store.Ready(poll)
+					stop()
+					if errors.Is(err, core.ErrConfiguration) || errors.Is(err, core.ErrPoolLogin) {
+						return core.ErrPoolLogin
+					}
+				}
+			}
+		}
 		<-ctx.Done()
 		return nil
 	}
