@@ -157,6 +157,8 @@ func repairOptions(j core.Job) []trial {
 		return nil
 	}
 	lines := strings.SplitAfter(code, "\n")
+	_, _, complete := numberedFile(code)
+	lines = lines[:min(len(lines), complete)]
 	var args, factors []string
 	var options []trial
 	var size int

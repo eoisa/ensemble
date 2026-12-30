@@ -27,6 +27,12 @@ func deviceJob() core.Job {
 	}
 }
 
+func supplyRead(j *core.Job, path string, body string) {
+	j.Task.Turn = 1
+	j.Task.History = []string{"File " + path + "\n" + body}
+	j.Task.Reads = []core.ReadResult{{ReadReceipt: core.ReadReceipt{Turn: 1, Kind: "read", Path: path, Size: len(body), Bytes: len(body), Digest: core.Digest([]byte(body))}}}
+}
+
 func TestDeviceUsesPrivateSocketOnly(t *testing.T) {
 	dir, err := os.MkdirTemp("/tmp", "isa-")
 	if err != nil {
@@ -133,7 +139,7 @@ func TestDeviceActionAndReviewContext(t *testing.T) {
 	if decode(patch).Failure == "" {
 		t.Fatal("edited unread source")
 	}
-	j.Task.History = []string{"File " + fixture.File + "\n" + j.Snapshot.Files[fixture.File]}
+	supplyRead(&j, fixture.File, j.Snapshot.Files[fixture.File])
 	got := decode(patch)
 	if got.Failure != "" || len(got.Action.Edits) != 1 || got.Action.Edits[0] != fixture.Patch()[0] {
 		t.Fatal(got)
@@ -160,7 +166,7 @@ func TestDeviceActionAndReviewContext(t *testing.T) {
 
 func TestDeviceRepairPrunesFailedDeletions(t *testing.T) {
 	j := deviceJob()
-	j.Task.History = []string{"File " + fixture.File + "\n" + j.Snapshot.Files[fixture.File]}
+	supplyRead(&j, fixture.File, j.Snapshot.Files[fixture.File])
 	j.Artifacts = []core.Artifact{
 		{Kind: "patch", ID: "attempt_1", Edits: []project.Edit{{Path: fixture.File, Before: "  if (!invite) return user.defaultWorkspace;\n"}}},
 		{Kind: "verdict", Verifies: "attempt_1", Passed: false},
@@ -269,7 +275,7 @@ func TestBoundedRepair(t *testing.T) {
 		const path = "src/code.js"
 		old := "  " + test.before + "\n"
 		code := "function entry(n) {\n" + old + "  return true;\n}\n"
-		j.Task.History = []string{"File " + path + "\n" + code}
+		supplyRead(&j, path, code)
 		j.Snapshot.Files = map[string]string{path: code}
 		j.Mission.Checks = &project.CheckInfo{Count: 3, Function: "entry", Path: path}
 		j.Artifacts = []core.Artifact{{ID: "first", Kind: "patch", Edits: []project.Edit{{Path: path, Before: old, After: "  return 3;\n"}}}}
@@ -298,7 +304,7 @@ func TestTypedRepairChoice(t *testing.T) {
 	j.Mission.Snapshot, j.Snapshot.ID = "src_billing", "src_billing"
 	j.Mission.Checks = &project.CheckInfo{Count: 6, Path: path, Function: "rate", Digest: "opaque"}
 	j.Snapshot.Files = map[string]string{path: src}
-	j.Task.History = []string{"File " + path + "\n" + src}
+	supplyRead(&j, path, src)
 	if len(repairOptions(j)) != 0 {
 		t.Fatal("repair on first turn")
 	}
@@ -330,6 +336,15 @@ func TestTypedRepairChoice(t *testing.T) {
 			result.Action.Edits[0].After != "  "+o.Replacement+"\n" || result.Action.Edits[0].Before != strings.SplitAfter(src, "\n")[o.Line-1] {
 			t.Fatal(result)
 		}
+	}
+	// The underlying source can fit while adding line numbers pushes
+	// the last statement past the model's limit.
+	padded := strings.Replace(src, "  return Math.round", strings.Repeat("\n", 1000)+"  return Math.round", 1)
+	clipped := j
+	clipped.Snapshot.Files = map[string]string{path: padded}
+	supplyRead(&clipped, path, padded)
+	if visible := repairOptions(clipped); len(visible) != 1 || visible[0].Replacement != expected[0] {
+		t.Fatal("repair refers to a clipped line", visible)
 	}
 	j.Artifacts = []core.Artifact{{Kind: "patch", Edits: decode(2).Action.Edits}}
 	if next := repairOptions(j); len(next) != 3 || next[1].Replacement != expected[2] {
@@ -386,8 +401,7 @@ func TestDeviceFirstObservation(t *testing.T) {
 		t.Fatal("trace implementation first", options, err)
 	}
 	j.Task.Turn = 1
-	j.Task.History = []string{"File " + fixture.File + "\ncode"}
-	j.Task.Reads = []core.ReadResult{{ReadReceipt: core.ReadReceipt{Kind: "read", Path: fixture.File}}}
+	supplyRead(&j, fixture.File, j.Snapshot.Files[fixture.File])
 	_, options, err = devicePrompt(j)
 	if err != nil || len(options) != 1 || !allowedAction(options, `{"kind":"post","intent":"finding","text":"Three cases fail."}`) || allowedAction(options, `{"kind":"post","intent":"challenge","text":"Three cases fail."}`) {
 		t.Fatal("first turn after reading", options, err)

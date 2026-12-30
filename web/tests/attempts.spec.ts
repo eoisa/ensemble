@@ -73,6 +73,30 @@ test('inspect the original attempt from a post and a ledger, excluding ordinary 
   await expect(ledger.getByText(input.inputDigest, { exact: true })).toBeVisible()
   await ledger.getByLabel('Close dialog').click()
   await expect(row).toBeVisible()
+  // A page handed to the adapter may only partly fit in the final request.
+  const read = { kind: 'read', path: 'src/queue.js', size: 403, bytes: 32, digest: 'b'.repeat(64) }
+  const sample = {
+    ...input,
+    reads: [
+      { ...read, turn: 2, offset: 65 },
+      { ...read, turn: 3, offset: 97 },
+    ],
+    request: {
+      forum: [],
+      digest: 'd'.repeat(64),
+      bytes: 250,
+      files: [{ turn: 2, bytes: 12, digest: 'c'.repeat(64) }],
+    },
+  }
+  await page.route('**' + path, (r) => r.fulfill({ json: sample }), { times: 1 })
+  await row.getByRole('button', { name: 'Inspect inputs' }).click()
+  await ledger.getByText('32 bytes · 12 in request').click()
+  await expect(ledger.getByText('Bytes 65–76 of 403 (zero-based)')).toBeVisible()
+  await expect(ledger.getByText('c'.repeat(64))).toBeVisible()
+  await ledger.getByText('32 bytes · 0 in request').click()
+  await expect(ledger.getByText('No file bytes from this read')).toBeVisible()
+  expect(await ledger.evaluate((v) => v.scrollWidth <= v.clientWidth + 1)).toBe(true)
+  await ledger.getByLabel('Close dialog').click()
   await page.route('**' + path, (r) => r.fulfill({ json: { ...input, mission: 'wrong_mission' } }))
   await row.getByRole('button', { name: 'Inspect inputs' }).click()
   await expect(ledger).toContainText('no available input record')

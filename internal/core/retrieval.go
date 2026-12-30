@@ -25,9 +25,12 @@ type ReadReceipt struct {
 }
 type ReadResult struct {
 	ReadReceipt
-	Query string `json:"query,omitempty"`
-	Body  string `json:"body"`
-	More  bool   `json:"more,omitempty"`
+	// Prior settled model inputs for this task only. Omitted from the public read receipt.
+	Submitted  int    `json:"submitted,omitempty"`
+	Generation int    `json:"generation,omitempty"`
+	Query      string `json:"query,omitempty"`
+	Body       string `json:"body"`
+	More       bool   `json:"more,omitempty"`
 }
 
 const readBytes = 8192

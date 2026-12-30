@@ -149,7 +149,12 @@ export type Exposure = {
   at: string
   firstObservation?: boolean
   forumInputs?: { id: string; thread: string; reason: 'team' | 'recent' | 'followed' }[]
-  request?: { digest: string; bytes: number; forum: { id: string; bytes: number; total: number }[] }
+  request?: {
+    digest: string
+    bytes: number
+    files?: { turn: number; bytes: number; digest: string }[] | null
+    forum: { id: string; bytes: number; total: number }[]
+  }
   prerequisites?: Prerequisite[]
   attempt: string
   task: string

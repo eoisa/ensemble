@@ -391,6 +391,7 @@ func (t *Tx) apply(m *Mission, x *Task, out Outcome) error {
 	}
 	x.ReadyAt = t.Now
 	x.State = "ready"
+	checkInputs := t.recordFileRanges(*m, x)
 	switch a.Kind {
 	case "fork":
 		if err := t.spawn(*m, *x, a.Team, a.After, a.Targets); err != nil {
@@ -537,6 +538,11 @@ func (t *Tx) apply(m *Mission, x *Task, out Outcome) error {
 		snap, err := t.Snapshot(m.Snapshot)
 		if err != nil {
 			return err
+		}
+		if checkInputs {
+			if err := checkEditRanges(*m, *x, snap, a.Edits); err != nil {
+				return err
+			}
 		}
 		if m.Checks != nil {
 			info, ok := m.BuilderCheck(*x)

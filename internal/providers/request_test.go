@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/eoisa/isa-harness/internal/core"
+	"github.com/eoisa/isa-harness/internal/fixture"
 )
 
 func TestLocalModelRequestRanges(t *testing.T) {
@@ -87,5 +88,73 @@ func TestGatewayDeniedBeforeSend(t *testing.T) {
 	}
 	if calls != 1 {
 		t.Fatal(calls)
+	}
+}
+
+func TestNumberedFileReceipt(t *testing.T) {
+	j := deviceJob()
+	j.Task.History = []string{"File " + fixture.File + "\n" + j.Snapshot.Files[fixture.File]}
+	// Identical model notes have no retrieval receipt.
+	if hasRead(j.Task, fixture.File) {
+		t.Fatal("note became a read")
+	}
+	body, opts, err := devicePrompt(j)
+	if err != nil || strings.Contains(string(body), "numberedLines") || !allowedAction(opts, `{"kind":"read","path":"src/invite.js"}`) {
+		t.Fatal("fabricated observation", err)
+	}
+	cases := []struct {
+		source          string
+		bytes, complete int
+	}{
+		{"abc", 3, 1}, {"a\r\nb\n", 5, 3}, {"one\ntwo\nthree", 13, 3},
+		{strings.Repeat("x", 4197) + "🌗\n", 4197, 0},
+		{strings.Repeat("x", 4197) + "\nz\n", 4198, 1},
+		{strings.Repeat("x", 4198) + "\n", 4198, 0},
+		{"|123|x\n💡", 11, 2},
+	}
+	for _, tc := range cases {
+		_, shown, full := numberedFile(tc.source)
+		if shown != tc.bytes || full != tc.complete {
+			t.Fatal("line boundaries", len(tc.source), shown, full)
+		}
+	}
+	code := strings.Repeat("x", 4197) + "🌗\n"
+	j.Snapshot.Files[fixture.File] = code
+	supplyRead(&j, fixture.File, code)
+	numbered, n, _ := numberedFile(code)
+	observation, _ := json.Marshal(schema{"file": fixture.File, "numberedLines": numbered})
+	parts := fileRanges(j, nil, []json.RawMessage{observation})
+	if len(parts) != 1 || parts[0].Bytes != 4197 || parts[0].Digest != core.Digest([]byte(code[:n])) {
+		t.Fatal("numbered source coverage", parts)
+	}
+	if len(fileRanges(j, nil, nil)) != 0 {
+		t.Fatal("omitted file counted")
+	}
+	j.Task.Reads[0].Digest = core.Digest(nil)
+	if hasRead(j.Task, fixture.File) || len(fileRanges(j, nil, []json.RawMessage{observation})) != 0 {
+		t.Fatal("receipt mismatch")
+	}
+	j = deviceJob()
+	supplyRead(&j, fixture.File, j.Snapshot.Files[fixture.File])
+	body, _, err = devicePrompt(j)
+	var record *core.ModelRequest
+	if err != nil || !approveBody(j, body, func(r *core.ModelRequest) error { record = r; return nil }) || len(record.Files) != 1 || record.Files[0].Bytes != len(j.Snapshot.Files[fixture.File]) {
+		t.Fatal("request did not include complete small source", record, err)
+	}
+}
+
+func TestDuplicateAndOmittedFilePages(t *testing.T) {
+	j := largeJob()
+	raw := "internal source bytes 💡"
+	r := core.ReadResult{ReadReceipt: core.ReadReceipt{Turn: 1, Kind: "read", Path: "x", Bytes: len(raw), Size: len(raw), Digest: core.Digest([]byte(raw))}, Body: raw}
+	j.Task.Reads = []core.ReadResult{r, r}
+	j.Task.Reads[1].Turn = 2
+	line := fileObservation(r, raw[:8])
+	if len(fileRanges(j, []string{"x", raw, strings.Replace(line, "internal", "external", 1)}, nil)) != 0 {
+		t.Fatal("malformed history")
+	}
+	parts := fileRanges(j, []string{line}, nil)
+	if len(parts) != 1 || parts[0].Turn != 2 || parts[0].Bytes != 8 {
+		t.Fatal("counted one page twice", parts)
 	}
 }

@@ -362,15 +362,6 @@ func deviceResult(j core.Job, v deviceReply, options []schema) core.Outcome {
 	return out
 }
 
-func hasRead(t core.Task, path string) bool {
-	for _, s := range t.History {
-		if strings.HasPrefix(s, "File "+path+"\n") {
-			return true
-		}
-	}
-	return false
-}
-
 // Preserve the input's indentation and end of line before computing the
 // candidate digest. Only restore quotes on an identical, simple return value.
 // The checker always runs on exactly the bytes available for export.

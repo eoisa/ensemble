@@ -81,7 +81,7 @@ func TestBoundedConnectedInput(t *testing.T) {
 	body := strings.Repeat("π👥\n<>&\t\"x\\", 400)
 	path := j.Snapshot.Paths()[499]
 	j.Snapshot.Files[path] = body
-	j.Task.Reads = []core.ReadResult{{ReadReceipt: core.ReadReceipt{Turn: 12, Kind: "read", Path: path, Size: len(body), Bytes: len(body)}, Body: body}}
+	j.Task.Reads = []core.ReadResult{{ReadReceipt: core.ReadReceipt{Turn: 12, Kind: "read", Path: path, Size: len(body), Bytes: len(body), Digest: core.Digest([]byte(body))}, Body: body}}
 	for _, role := range []string{"lead", "builder"} {
 		for _, limit := range []int{6000, 7400, 16000, 32000, 120000} {
 			r := w.Routes[role]
@@ -109,6 +109,9 @@ func TestBoundedConnectedInput(t *testing.T) {
 				header, got, ok := strings.Cut(f.History[0], "\n")
 				if !ok || got == "" || !strings.HasPrefix(body, got) || !strings.Contains(header, path) || !utf8.ValidString(got) {
 					t.Fatal("corrupt read", header)
+				}
+				if len(record.Files) != 1 || record.Files[0].Turn != 12 || record.Files[0].Bytes != len(got) || record.Files[0].Digest != core.Digest([]byte(got)) {
+					t.Fatal("file excerpt did not match request", record.Files, len(got))
 				}
 				if len(got) != len(body) && !strings.HasSuffix(header, fmt.Sprintf("next offset %d", len(got))) {
 					t.Fatal("bad continuation", header)

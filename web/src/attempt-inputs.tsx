@@ -66,6 +66,8 @@ function RecordView({ mode, attempt, task, mission, names }: Props) {
     return <p>Loading inputs…</p>
   const direct = inputs.direct ?? []
   const parts = inputs.request?.forum
+  const files = inputs.request?.files
+  const byRead = new Map(files?.map((item) => [item.turn, item]))
   const byPost = new Map(parts?.map((item) => [item.id, item]))
   return (
     <section className="inputReview" aria-label="Worker inputs">
@@ -107,7 +109,17 @@ function RecordView({ mode, attempt, task, mission, names }: Props) {
       {!!inputs.reads?.length && (
         <>
           <h3>Retrieved material</h3>
-          <p>The model can receive a shorter excerpt than the worker retrieved.</p>
+          {files ? (
+            <p>
+              File ranges count original bytes in this approved request. Numbering, labels and
+              truncation markers are excluded. Dispatch approval cannot prove the model used a file.
+            </p>
+          ) : (
+            <p>
+              The model can receive a shorter excerpt than the worker retrieved. File ranges are
+              unavailable for this attempt.
+            </p>
+          )}
           {inputs.reads.map((r) => (
             <details className="artifact" key={r.turn}>
               <summary>
@@ -115,7 +127,12 @@ function RecordView({ mode, attempt, task, mission, names }: Props) {
                 <b>
                   {human(r.kind)} · {r.path || r.artifact || 'Turn ' + r.turn}
                 </b>
-                <small>{r.bytes.toLocaleString()} bytes</small>
+                <small>
+                  {r.bytes.toLocaleString()} bytes
+                  {files && r.kind === 'read'
+                    ? ' · ' + (byRead.get(r.turn)?.bytes ?? 0).toLocaleString() + ' in request'
+                    : ''}
+                </small>
               </summary>
               <div className="kv">
                 <span>Turn</span>
@@ -128,6 +145,28 @@ function RecordView({ mode, attempt, task, mission, names }: Props) {
                     <code>{r.listed.join(', ')}</code>
                   </>
                 ) : null}
+                {files && r.kind === 'read' && (
+                  <>
+                    <span>In request</span>
+                    <code>
+                      {byRead.has(r.turn)
+                        ? 'Bytes ' +
+                          r.offset.toLocaleString() +
+                          '–' +
+                          (r.offset + byRead.get(r.turn)!.bytes - 1).toLocaleString() +
+                          ' of ' +
+                          r.size.toLocaleString() +
+                          ' (zero-based)'
+                        : 'No file bytes from this read'}
+                    </code>
+                    {byRead.has(r.turn) && (
+                      <>
+                        <span>Excerpt digest</span>
+                        <code>{byRead.get(r.turn)!.digest}</code>
+                      </>
+                    )}
+                  </>
+                )}
                 <span>Page digest</span>
                 <code>{r.digest}</code>
               </div>

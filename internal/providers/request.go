@@ -48,7 +48,9 @@ func approveBody(j core.Job, body []byte, approve core.DispatchGate) bool {
 		return false
 	}
 	var payload struct {
-		Forum []struct {
+		History      []string          `json:"history"`
+		Observations []json.RawMessage `json:"observations"`
+		Forum        []struct {
 			ID   string `json:"id"`
 			Text string `json:"text"`
 		} `json:"forum"`
@@ -56,7 +58,7 @@ func approveBody(j core.Job, body []byte, approve core.DispatchGate) bool {
 	if json.Unmarshal([]byte(input), &payload) != nil || len(payload.Forum) > 32 {
 		return false
 	}
-	r := core.ModelRequest{Digest: core.Digest(body), Bytes: len(body), Forum: []core.PostRange{}}
+	r := core.ModelRequest{Digest: core.Digest(body), Bytes: len(body), Forum: []core.PostRange{}, Files: fileRanges(j, payload.History, payload.Observations)}
 	if len(payload.Forum) > 0 {
 		if !j.Task.Grant.Forum || j.Task.Role == "reviewer" || j.Task.Role == "verifier" {
 			return false

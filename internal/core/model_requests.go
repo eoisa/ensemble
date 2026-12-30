@@ -14,9 +14,11 @@ const ExcerptSuffix = "… [truncated]"
 // trusted adapter requests dispatch approval. Source bytes refer to the
 // unescaped UTF-8 prefix, excluding any truncation marker.
 type ModelRequest struct {
-	Digest string      `json:"digest"`
-	Bytes  int         `json:"bytes"`
-	Forum  []PostRange `json:"forum"`
+	Digest string `json:"digest"`
+	Bytes  int    `json:"bytes"`
+	// nil means a legacy adapter, [] means a measured empty set.
+	Files []FileRange `json:"files"`
+	Forum []PostRange `json:"forum"`
 }
 
 type PostRange struct {
@@ -39,7 +41,10 @@ func (r ModelRequest) valid(j Job, in Exposure) bool {
 		return false
 	}
 	seen := make(map[string]bool, len(r.Forum))
-	size := 0
+	size, ok := r.validFiles(j, in)
+	if !ok {
+		return false
+	}
 	for _, part := range r.Forum {
 		if !j.Task.Grant.Forum || j.Task.Role == "reviewer" || seen[part.ID] || !slices.Contains(in.Direct, part.ID) {
 			return false

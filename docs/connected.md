@@ -164,6 +164,18 @@ Use the returned next offset on the same action. It counts bytes for text and ro
 
 The input record covers the whole authorized job, including retrieved pages that may be shortened or omitted from a given prompt. **Inspect inputs** shows offsets, lengths, file and artifact references, and a digest of each page. The receipt excludes raw text and search strings. The full source snapshot, bounded read results, model history and evidence are sensitive workspace data in the database. Avoid storing secrets in any of them.
 
+### What a builder can edit
+
+A builder can retrieve 8,192 bytes but have room for just a few hundred in the final request. When that happens the remaining bytes cannot justify an edit. Each protected builder needs gapless coverage of the exact original text it proposes to replace. It can cover the text in several reads and in any order. If a hosted builder misses part, the service returns the first missing byte offset so it can request that page. Other assignments, prior generations, file lists, forum quotes and model notes confer no coverage. The deterministic exercise has no model inputs and retains its separate fixed edit rules.
+
+**Inspect inputs** or `isa inputs ATTEMPT_ID` shows a list in `request.files` when measured. Each entry points at a specific typed read by `turn`. The file path and byte offset come from that read. Count `bytes` from its offset, starting at zero, and compare the SHA-256 `digest` with those original UTF-8 bytes. Excerpts exclude JSON escapes, line numbers, continuation labels, truncation markers and any added final newline. An empty list means no source bytes attributed to typed file reads in this request. A missing or null list means unavailable.
+
+The trusted adapter checks the final serialized request after truncation. It can credit only a matching file excerpt and the service verifies the read, snapshot, digest, length, permission and UTF-8 boundary. One excerpt cannot credit two repeated reads. The receipt is written at dispatch authorization. A rejected request or lost provider response cannot prove use. Only the live builder’s settled responses with no provider error update the stored coverage for edits. An invalid action can be retried under the existing limits. Independent checking of the resulting candidate is still required.
+
+These receipts measure the structured file observations and forum entries. A model can also see other material, including a brief, summaries and earlier messages. The ranges cannot establish that the model understood the text or that the change solves the human’s goal.
+
+`TestRecordedBuilderExcerpts` rejects an attempted edit beyond the first excerpt, accepts a second read of the missing bytes and admits the revised proposal for verification. `TestBoundedConnectedInput` compares exact excerpts on both hosted protocols. `TestNumberedFileReceipt` covers multibyte boundaries and the local adapter’s presentation. `TestEditCoverage` exercises overlap, gaps, reordering and generation changes.
+
 ## Source and verification
 
 An administrator can [prepare a selection from a Git commit](intake.md) or import [this example](../examples/snapshot.json) under **Workspace → Import JSON snapshot**. Review the destination, file list and SHA-256, then choose **Import to workspace**. The service accepts a UTF-8 map of at most 500 files, 128 KiB per file, 2 MiB in total, plus approved metadata. Imports are visible to the workspace. The path and secret filters are defense in depth. The operator is responsible for minimizing data before upload. Never include a credentials directory, tokens or customer-identifying records.

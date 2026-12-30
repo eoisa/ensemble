@@ -3,7 +3,6 @@ package providers
 import (
 	"encoding/json"
 	"errors"
-	"fmt"
 	"slices"
 	"strings"
 	"unicode/utf8"
@@ -85,11 +84,9 @@ func devicePrompt(j core.Job) ([]byte, []schema, error) {
 		if strings.HasPrefix(line, "Posted ") || strings.HasPrefix(line, "Forum budget exhausted.") || strings.HasPrefix(line, "Reported to oversight.") {
 			written = true
 		}
-		if strings.HasPrefix(line, "File ") {
-			name, body, _ := strings.Cut(strings.TrimPrefix(line, "File "), "\n")
-			var b strings.Builder
-			for i, v := range strings.Split(body, "\n") {
-				fmt.Fprintf(&b, "%d|%s\n", i+1, v)
+		if name, body, actual := observedFile(x, line); actual {
+			numbered, _, complete := numberedFile(body)
+			for i, v := range strings.Split(body, "\n")[:complete] {
 				// Never propose replacing just the tail of a multi-line
 				// statement in this bounded, single-statement exercise.
 				clean := strings.TrimSpace(v)
@@ -97,11 +94,8 @@ func devicePrompt(j core.Job) ([]byte, []schema, error) {
 				if x.Grant.Edit && (fixtureLine || m.Checks != nil && name == m.Checks.Path && project.LocalStatement(v)) {
 					candidates = append(candidates, i+1)
 				}
-				if b.Len() > 4200 {
-					break
-				}
 			}
-			history = append(history, schema{"file": name, "numberedLines": excerpt(b.String(), 4200)})
+			history = append(history, schema{"file": name, "numberedLines": numbered})
 		} else {
 			history = append(history, schema{"previous": excerpt(line, 550)})
 		}
