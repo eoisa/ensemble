@@ -18,7 +18,14 @@ The CLI prints the answer ID with its text. On the [HTTP endpoint](#api-behavior
 
 * **Whose history** follows the exact customer, workspace, person, mission and revision. An owner and an administrator share the visible conversation and have independent checkpoints. A new revision starts fresh. A specific missing or ineligible answer ID returns the same error. A source hold removes affected answers and prevents further comparisons until a clean revision is available.
 * **What changed** includes mission state, accepted and scheduled assignments, limits, charges, reservations, local model turns, graded cases, provisional work, shared retries and delivery receipts when applicable. A new latest evidence record carries a link. A leased worker can still be idle. An unfinished test can lose its provisional count.
+* **Which changes failed** shows recent independent verdicts when evidence changes. Ask “Which attempts failed?” to see the sequence again. The reader selects up to four verdicts from the latest sixteen patch or verdict records on this revision and links them in chronological order. Each verdict concerns the candidate that was tested. A component can fail alone and pass in an integrated change. Repository CI remains separate.
 * **What stays internal** is a compact copy of the counters, a delivery fingerprint, the latest evidence ID and an operator-specific sequence. The API returns the answer and its citations. The sequence orders concurrent questions even with matching wall times. Identical retries using the original idempotency key return the same answer without moving the checkpoint again.
+
+### A failed fix and its replacement
+
+In one on-device Qwen3 trial, the owner asked “Make onboarding better.” The first change still sent returning invitees to their default workspace. An independent checker caught all six failures. The team removed that branch and submitted another change. The replacement passed all 84 checks. The mission used 16 local model turns and eight accepted assignments. No one had to redirect the team.
+
+The owner asked for a plan just after launch, then [compared the two verdicts](screenshots/checks.png) by asking which attempts failed and whether the team opened a real PR. The answer distinguished the local GitHub simulation from publication. It linked the failed and successful verdicts in order. The question path spent no model turns. This is one run against the synthetic invitation exercise. It demonstrates recovery on that input and says nothing about a live activation rate.
 
 ### Storage and upgrade
 

@@ -99,7 +99,9 @@ func (t *Tx) explain(m Mission, text string, snapshot *questionSnapshot) (string
 	if mentions("cost costs costing spent spend spending price budget left reserved balance bill billed expensive money charge charges dollars") {
 		sections = append(sections, fmt.Sprintf("Spent %s. Reserved %s. The remaining mission budget is %s of %s.", moneyText(m.Spent), moneyText(m.Held), moneyText(max(0, m.Budget-m.Spent-m.Held)), moneyText(m.Budget)))
 	}
-	if mentions("team agents agent workers assigned assignments task tasks roles delegated working slots") || !tools && mentions("who") {
+	if mentions("agents agent workers assigned assignments task tasks roles delegated working slots roster") ||
+		mentions("team") && (!words.publicationTopic() || mentions("size members many")) ||
+		!tools && mentions("who") && !words.decisions() && !words.publicationTopic() {
 		n := t.counts(m)
 		waiting := n.Total - n.Accepted - n.Leased - n.Ready
 		if m.State == "cancelled" || m.State == "archived" {
@@ -107,11 +109,10 @@ func (t *Tx) explain(m Mission, text string, snapshot *questionSnapshot) (string
 		}
 		sections = append(sections, fmt.Sprintf("Of %d assignments, %d are accepted, %d hold a lease, %d are ready and %d are waiting for prerequisites or children. The ceiling is %d slots. A lease alone cannot prove active execution.", n.Total, n.Accepted, n.Leased, n.Ready, waiting, m.Slots))
 	}
-	if mentions("approvals approval approve approved permission permissions increase increases decision decisions pending consent authorization authorized scale need attention") {
+	if words.decisions() {
 		sections = append(sections, t.decisionAnswer(m))
 	}
-	if mentions("publish published publication github issue issues pr pull deploy deployed merged merge tracker branch ci repository correction corrections repair commit") ||
-		(m.Publish && mentions("checks failed failing failure failures tests test passed green status outcome outcomes blocked")) {
+	if words.delivery(m) {
 		publication, evidence := t.publicationAnswer(m)
 		sections = append(sections, publication)
 		refs = append(refs, evidence...)
@@ -127,10 +128,11 @@ func (t *Tx) explain(m Mission, text string, snapshot *questionSnapshot) (string
 			sections = append(sections, "The lead has not recorded a plan yet.")
 		}
 	}
-	checks := mentions("test tests pass passed passing checks verify verified validation verifier evidence regression proof outcome outcomes") || !tools && mentions("result results")
+	checks := words.verdicts() || mentions("test tests pass passed passing checks verify verified validation verifier evidence regression proof outcome outcomes") || !tools && mentions("result results")
 	change := mentions("changed changes change edit edits fix fixed patch diff implementation files")
 	extremes := mentions("highest lowest smallest largest maximum minimum best worst")
-	measure := extremes || !tools && mentions("activation") || mentions("impact better improved improvement improve real live data baseline rate rates percentage cohort cohorts metric metrics hypothesis measure measured onboarding why")
+	measure := extremes || !tools && mentions("activation") || mentions("impact better improved improvement improve data baseline rate rates percentage cohort cohorts metric metrics hypothesis measure measured onboarding why") ||
+		mentions("real live") && !words.publicationTopic()
 	if m.Mode == Evaluation && m.Corpus != nil && (checks || change || measure || mentions("jobs mismatch mismatches failure failures failed fail examples progress cases checked")) {
 		summary := fmt.Sprintf("%d distinct jobs cover %d protected examples.", m.Corpus.Jobs, m.Corpus.Cases)
 		if m.Tally != nil {
@@ -237,4 +239,51 @@ func (t *Tx) explain(m Mission, text string, snapshot *questionSnapshot) (string
 		sections = append([]string{status}, sections...)
 	}
 	return excerpt(strings.Join(sections, "\n\n"), 6000), uniqueReferences(refs)
+}
+
+func (q questionWords) decisions() bool {
+	return q.mentions("approvals approval approve approved permission permissions increase increases decision decisions pending consent authorization authorized scale need attention")
+}
+func (q questionWords) publicationTopic() bool {
+	return q.mentions("publish published publication github issue issues pr pull deploy deployed merged merge tracker branch ci repository correction corrections repair commit")
+}
+func (q questionWords) delivery(m Mission) bool {
+	return q.publicationTopic() || m.Publish && q.mentions("checks failed failing failure failures tests test passed green status outcome outcomes blocked")
+}
+func (q questionWords) verdicts() bool {
+	return q.mentions("retry retries retried attempts attempt verdicts rejected discarded failures") || q.mentions("failed earlier previous") && q.mentions("change changes checks check tests test fix fixes patches patch")
+}
+
+// Show the sequence of protected checks, including failed attempts. Read
+// the last sixteen patch/verdict records before filtering so a long gap in
+// verdicts never turns this lookup into a scan of all evidence. Repository
+// CI, agent comments and reports cannot manufacture a checker result.
+func (t *Tx) recentVerdicts(m Mission) (string, []string) {
+	type record struct {
+		ID, Verifies string
+		Passed       bool
+	}
+	records := orderedPage[record](t, `SELECT jsonb_build_object('id',id,'passed',data->'passed','verifies',data->'verifies')
+ FROM (
+   SELECT id,data,logged_at FROM isa.artifacts
+   WHERE tenant=$1 AND space=$2 AND mission=$3 AND evidence_revision=$4 AND is_proof
+   ORDER BY logged_at DESC,id LIMIT 16
+ ) recent WHERE data->>'kind'='verdict' ORDER BY logged_at DESC,id LIMIT 4`, t.Tenant, t.Space, m.ID, m.Revision)
+	if len(records) < 2 {
+		return "", nil
+	}
+	slices.Reverse(records)
+	var outcomes, refs []string
+	for _, r := range records {
+		label := "Failed"
+		if r.Passed {
+			label = "Passed"
+		}
+		if m.Candidate != "" && r.Verifies == m.Candidate && !m.Repairing {
+			label += " (selected change)"
+		}
+		outcomes = append(outcomes, label)
+		refs = append(refs, r.ID)
+	}
+	return fmt.Sprintf("Recent independent checks on revision %d, oldest first\n%s", m.Revision, strings.Join(outcomes, " → ")), refs
 }

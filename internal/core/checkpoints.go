@@ -56,18 +56,27 @@ func (t *Tx) respond(m Mission, q Question) (recordedAnswer, error) {
 		Message:    Message{Revision: m.Revision, ID: ID("msg"), Mission: m.ID, Author: "lead", Kind: "answer", At: t.Now, AskedBy: t.Actor.ID},
 		Checkpoint: current,
 	}
+	var lookup questionWords
 	if !compare || !only {
+		lookup = terms(q.Text)
 		answer.Text, answer.Evidence = t.explain(m, q.Text, q.snapshot)
+	}
+	if m.Corpus == nil && (lookup.verdicts() || compare && current.Latest != "" && current.Latest != before.Checkpoint.Latest) {
+		if history, refs := t.recentVerdicts(m); history != "" {
+			answer.Text = strings.TrimSpace(history + "\n\n" + answer.Text)
+			answer.Evidence = uniqueReferences(append(refs, answer.Evidence...))
+		}
 	}
 	if compare {
 		answer.Since = before.ID
-		text, refs := t.compareReadings(m, before, current, kind)
+		text, refs := t.compareReadings(m, before, current, kind, lookup)
 		if answer.Text != "" {
 			text += "\n\n" + answer.Text
 		}
-		answer.Text = excerpt(text, 6000)
-		answer.Evidence = uniqueReferences(append(refs, answer.Evidence...))
+		answer.Text = text
+		answer.Evidence = uniqueReferences(append(answer.Evidence, refs...))
 	}
+	answer.Text = excerpt(answer.Text, 6000)
 	return answer, t.failure
 }
 
@@ -115,7 +124,7 @@ func (t *Tx) takeReading(m Mission, position int64) (reading, string) {
 	return r, item.Kind
 }
 
-func (t *Tx) compareReadings(m Mission, before recordedAnswer, now reading, kind string) (string, []string) {
+func (t *Tx) compareReadings(m Mission, before recordedAnswer, now reading, kind string, lookup questionWords) (string, []string) {
 	old, first := before.Checkpoint, before.ID == ""
 	var rows, refs []string
 	add := func(format string, args ...any) { rows = append(rows, fmt.Sprintf(format, args...)) }
@@ -182,15 +191,15 @@ func (t *Tx) compareReadings(m Mission, before recordedAnswer, now reading, kind
 		add("The latest evidence is %s.", label)
 		refs = append(refs, now.Latest)
 	}
-	if now.Delivery != old.Delivery || m.State == "partial" && now.Delivery != "" {
+	if !lookup.delivery(m) && (now.Delivery != old.Delivery || m.State == "partial" && now.Delivery != "") {
 		summary, ids := t.publicationAnswer(m)
 		rows = append(rows, summary)
 		refs = append(refs, ids...)
 	}
-	if len(rows) == 1 {
+	if len(rows) == 1 && now.Delivery == old.Delivery {
 		add("The mission is %s. The tracked totals and latest evidence are unchanged.", now.State)
 	}
-	if m.State == "blocked" || m.ScaleReview != nil {
+	if !lookup.decisions() && (m.State == "blocked" || m.ScaleReview != nil) {
 		rows = append(rows, t.decisionAnswer(m))
 	}
 	return strings.Join(rows, "\n"), refs

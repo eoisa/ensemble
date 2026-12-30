@@ -164,7 +164,7 @@ func TestCheckInGrading(t *testing.T) {
 		now.Grades = workset.Tally{Jobs: 1, Cases: 384, Passed: 374}
 		now.Retries = 1
 		now.Provisional = 96
-		body, refs := tx.compareReadings(m, before, now, "")
+		body, refs := tx.compareReadings(m, before, now, "", nil)
 		for _, text := range []string{"1 of 4 jobs graded", "374 of 384 graded cases", "96 provisional", "1 of 1 shared retries"} {
 			if !strings.Contains(body, text) || len(refs) != 0 {
 				t.Fatal(body)
@@ -246,5 +246,57 @@ func TestCheckInPath(t *testing.T) {
 			}
 			return tx.failure
 		})
+	}
+}
+
+func TestCheckInRecovery(t *testing.T) {
+	s := database(t)
+	p := seed(t, s)
+	id := makeMission(t, s, p, 5*Micro, false)
+	first := questionAnswer(t, s, p, id, Question{Revision: 1, Text: "Plan?"})
+	var verdicts []string
+	for n := range 6 {
+		mustWrite(t, s, p, func(tx *Tx) error {
+			m, err := tx.Mission(id)
+			if err != nil {
+				return err
+			}
+			patch := ID("artifact")
+			record := ID("artifact")
+			tx.save("artifacts", record, Artifact{ID: record, Mission: id, Revision: 1, Created: tx.Now, Kind: "verdict", Body: fmt.Sprintf("Checker record %d", n), Passed: n == 5, Verifies: patch}, id)
+			verdicts = append(verdicts, record)
+			if n == 5 {
+				m.Candidate = patch
+				tID := ID("effect")
+				tx.save("effects", tID, Effect{ID: tID, Mission: id, Revision: 1, Target: "2-pull-request", State: "confirmed"}, id)
+				tID = ID("artifact")
+				tx.save("artifacts", tID, Artifact{ID: tID, Mission: id, Revision: 2, Created: tx.Now, Kind: "verdict", Body: "future revision", Passed: true, Verifies: patch}, id)
+				tx.putMission(&m)
+			}
+			return tx.failure
+		})
+	}
+	q := Question{Revision: 1, Text: "Which checks passed? Is there a PR?", Since: first.ID}
+	updated := questionAnswer(t, s, p, id, q)
+	for _, answer := range []Message{updated, questionAnswer(t, s, p, id, Question{Revision: 1, Text: "Which attempts failed?"})} {
+		if !strings.Contains(answer.Text, "Failed → Failed → Failed → Passed (selected change)") ||
+			!slices.Equal(answer.Evidence, verdicts[2:]) || strings.Contains(answer.Text, "future revision") {
+			t.Fatal(answer)
+		}
+	}
+	combined := questionAnswer(t, s, p, id, Question{Revision: 1, Text: "Which attempts failed? Did the team open a real PR?", Since: first.ID})
+	if !slices.Equal(combined.Evidence, verdicts[2:]) || strings.Count(combined.Text, "No GitHub writes were sent.") != 1 || strings.Contains(combined.Text, "real activation") || strings.Contains(combined.Text, "waiting for prerequisites") {
+		t.Fatal(combined)
+	}
+	mixed := questionAnswer(t, s, p, id, Question{Revision: 1, Text: "How many workers are on the team? What’s the real impact? Any GitHub activity?"})
+	if !strings.Contains(mixed.Text, "waiting for prerequisites") || !strings.Contains(mixed.Text, "real activation") || !strings.Contains(mixed.Text, "No GitHub writes were sent.") {
+		t.Fatal(mixed)
+	}
+	if strings.Count(updated.Text, "No GitHub writes were sent.") != 1 || !strings.Contains(updated.Text, "Checker record 5") {
+		t.Fatal(updated)
+	}
+	again := questionAnswer(t, s, p, id, Question{Revision: 1, Text: "Catch me up"})
+	if strings.Contains(again.Text, "Failed →") || len(again.Evidence) != 0 {
+		t.Fatal("stale comparison", again)
 	}
 }
