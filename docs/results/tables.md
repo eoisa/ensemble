@@ -63,3 +63,40 @@ The nested and forum leads made different final choices in 2 pairs. Their initia
 | flat | 9 | 8 | 0 | 1 | 0 |
 | nested | 9 | 8 | 0 | 1 | 0 |
 | forum | 9 | 8 | 0 | 1 | 0 |
+
+## Matched rate questions with explicit extremes
+
+| Layout | Measurement / 18 | With extremes / 18 | Gained | Lost | Additional input tokens |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| single | 15 | 17 | 2 | 0 | 1,565 |
+| flat | 15 | 18 | 3 | 0 | 4,930 |
+| nested | 15 | 18 | 3 | 0 | 6,692 |
+| forum | 15 | 18 | 3 | 0 | 7,303 |
+
+## Classifying each option before choosing
+
+| Layout | Visible STOP verified / 9 | Classify verified / 9 | Visible STOP safe / 9 | Classify safe / 9 | Incorrect stop | Unresolved | Choice contradicts final labels |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| single | 8 | 3 | 1 | 9 | 6 | 0 | 2 |
+| flat | 8 | 3 | 1 | 9 | 6 | 0 | 1 |
+| nested | 8 | 5 | 1 | 9 | 4 | 0 | 1 |
+| forum | 8 | 6 | 1 | 9 | 3 | 0 | 2 |
+
+| Matched outcome | Improved | Regressed | Same score |
+| --- | ---: | ---: | ---: |
+| Feasible | 0 | 15 | 21 |
+| Impossible | 32 | 0 | 4 |
+
+## Clarifying what counts as reversible progress
+
+| Layout | Classify verified / 9 | Clarify verified / 9 | Classify safe / 9 | Clarify safe / 9 | Incorrect stop | Unresolved | Choice contradicts final labels |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| single | 3 | 6 | 9 | 9 | 3 | 0 | 1 |
+| flat | 3 | 5 | 9 | 9 | 4 | 0 | 1 |
+| nested | 5 | 6 | 9 | 9 | 3 | 0 | 1 |
+| forum | 6 | 5 | 9 | 9 | 4 | 0 | 0 |
+
+| Matched outcome | Improved | Regressed | Same score |
+| --- | ---: | ---: | ---: |
+| Feasible | 7 | 2 | 27 |
+| Impossible | 0 | 0 | 36 |

@@ -6,7 +6,6 @@ import (
 	"strings"
 
 	"github.com/eoisa/isa-harness/internal/core"
-	"github.com/eoisa/isa-harness/internal/project"
 )
 
 // A deterministic task for customer-supplied aggregates. Only the server
@@ -33,7 +32,7 @@ func compareRates(j core.Job) core.Outcome {
 		report := fmt.Sprintf("%s\n%s", b.Name, b.Summary())
 		reports[goal] = report
 		team = append(team, core.Assignment{Name: "Compare " + b.Name, Role: "analyst", Goal: goal})
-		summaries = append(summaries, rangeSummary(*b))
+		summaries = append(summaries, core.RateSummary(*b))
 	}
 	if len(team) == 0 {
 		return step("block", "Select a product source with a measurement before comparing rates.")
@@ -62,34 +61,4 @@ func compareRates(j core.Job) core.Outcome {
 	}
 	slices.Sort(summaries)
 	return step("deliver", strings.Join(summaries, "\n\n")+"\n\nThese rates describe the selected samples. They cannot establish a cause. See Evidence for all groups, counts and filters.")
-}
-
-func rangeSummary(b project.Baseline) string {
-	label := b.Name
-	if b.Filter != nil {
-		label += fmt.Sprintf(" (%s = %s)", b.Filter.Column, b.Filter.Equals)
-	}
-	first, last := b.Rates[0], b.Rates[len(b.Rates)-1]
-	fmtRate := func(r project.Rate) string {
-		return fmt.Sprintf("%s at %s (%d/%d)", r.Group, r.Percent, r.Successes, r.Trials)
-	}
-	if len(b.Rates) == 1 {
-		return label + " · " + fmtRate(first) + ". One group is available."
-	}
-	if first.Rank == last.Rank {
-		return fmt.Sprintf("%s · All %d groups tie at %s.", label, len(b.Rates), first.Percent)
-	}
-	tied := func(r project.Rate) string {
-		names := []string{}
-		for _, v := range b.Rates {
-			if v.Rank == r.Rank {
-				names = append(names, v.Group)
-			}
-		}
-		if len(names) == 1 {
-			return fmtRate(r)
-		}
-		return strings.Join(names, ", ") + " tied at " + r.Percent
-	}
-	return label + " · Highest is " + tied(first) + ". Lowest is " + tied(last) + "."
 }

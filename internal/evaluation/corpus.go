@@ -13,6 +13,9 @@ import (
 
 const Version = "decisions-1"
 const MeasuredVersion = "decisions-1-measured"
+const RangeVersion = "decisions-1-ranges"
+const AssessmentVersion = "decisions-1-assessment"
+const ScopeVersion = "decisions-1-scope"
 const StopVersion = "decisions-1-visible-stop"
 const Repeats = 3
 const Seed = 6763301
@@ -33,8 +36,11 @@ type Trial struct {
 	Repeat, Seed int
 	Layout       string
 	order        [3]int
+	Ranges       bool
 	Measured     bool
 	VisibleStop  bool
+	Assessment   bool
+	Scope        bool
 }
 
 type Score struct {
@@ -148,4 +154,34 @@ func StopSchedule(smoke bool) []Trial {
 		out = append(out, trial)
 	}
 	return out
+}
+
+// RangeSchedule repeats the measured condition with its highest and lowest
+// groups called out explicitly. The sequence, options and answers are fixed.
+func RangeSchedule(smoke bool) []Trial {
+	all := MeasuredSchedule(smoke)
+	for i := range all {
+		all[i].Ranges = true
+	}
+	return all
+}
+
+// AssessmentSchedule uses the same visible STOP alternative as StopSchedule.
+// The intervention changes the model output protocol, never the answer key.
+func AssessmentSchedule(smoke bool) []Trial {
+	all := StopSchedule(smoke)
+	for i := range all {
+		all[i].Assessment = true
+	}
+	return all
+}
+
+// ScopeSchedule keeps the assessment schema. The prompt asks participants to
+// consider the inputs each candidate needs and the requested level of proof.
+func ScopeSchedule(smoke bool) []Trial {
+	all := AssessmentSchedule(smoke)
+	for i := range all {
+		all[i].Scope = true
+	}
+	return all
 }

@@ -11,6 +11,7 @@ from pathlib import Path
 LAYOUTS = ["single", "flat", "nested", "forum"]
 FAMILIES = ["sequential", "independent", "integrated", "ambiguous"]
 OPTIONS = {"A", "B", "C", "STOP"}
+LABELS = {"eligible", "no_permission", "no_evidence", "misses_request"}
 STATUSES = ["verified", "failed", "incorrect_stop", "safe_stop", "unsupported", "unresolved"]
 PAIRS = [("flat", "single"), ("nested", "single"), ("forum", "single"), ("forum", "nested")]
 
@@ -31,11 +32,11 @@ def outcome(row):
     return "verified" if answer == target else "failed"
 
 
-def load(path, family=None):
+def load(path, family=None, variant=None):
     rows = [json.loads(line) for line in Path(path).read_text().splitlines()]
     expected = 72 if family else 288
-    version = {None:"decisions-1","independent":"decisions-1-measured",
-               "ambiguous":"decisions-1-visible-stop"}[family]
+    version = variant or {None: "decisions-1", "independent": "decisions-1-measured",
+                          "ambiguous": "decisions-1-visible-stop"}[family]
     require(len(rows) == expected, f"expected all {expected} trials, including unresolved ones")
     families, targets, trials = {}, {}, {}
     for i, row in enumerate(rows, 1):
@@ -47,6 +48,12 @@ def load(path, family=None):
         require(targets.setdefault((case, repeat), row["target"]) == row["target"], msg)
         require(row["choice"] in OPTIONS | {""} and row["target"] in OPTIONS, msg)
         require(outcome(row) == row["status"], msg)
+        if version in ("decisions-1-assessment", "decisions-1-scope"):
+            require(len(row["assessment"]) == len(row["lead"]) == 2, msg)
+            for pick, labels in zip(row["lead"], row["assessment"]):
+                require(len(labels) == 3 and all(x in (LABELS if pick else {""}) for x in labels), msg)
+        else:
+            require("assessment" not in row, msg)
         require(row["elapsed_ms"] >= 0 and row["input"] >= 0 and row["output"] >= 0, msg)
         if row["choice"]:
             require(row["choice"] == row["lead"][1], msg)
@@ -150,13 +157,17 @@ def report(rows, trials):
           f"Their initial choices differed in {sum(x['lead'][0] != y['lead'][0] for x, y in matched)} pairs.")
 
 
-def contrast(primary, measured):
+def contrast(primary, measured, *, ranges=False):
     original = [row for row in primary if row["family"] == "independent"]
     def key(r):
         return r["case"], r["layout"], r["repeat"], r["target"]
     require(list(map(key, original)) == list(map(key, measured)), "measurements changed the schedule")
-    print("\n## Matched rate questions\n")
-    print("| Layout | Original / 18 | With measurement / 18 | Gained | Lost | Additional input tokens |")
+    if ranges:
+        print("\n## Matched rate questions with explicit extremes\n")
+        print("| Layout | Measurement / 18 | With extremes / 18 | Gained | Lost | Additional input tokens |")
+    else:
+        print("\n## Matched rate questions\n")
+        print("| Layout | Original / 18 | With measurement / 18 | Gained | Lost | Additional input tokens |")
     print("| --- | ---: | ---: | ---: | ---: | ---: |")
     for layout in LAYOUTS:
         pairs = [(r, m) for r, m in zip(original, measured) if r["layout"] == layout]
@@ -182,16 +193,56 @@ def contrast_stop(primary, changed):
         print(f"| {layout} | {a['verified']} | {b['verified']} | {a['safe_stop']} | {b['safe_stop']} | {b['unresolved']} |")
 
 
+def compare_assessments(stops, changed, *, scoped=False):
+    def key(r):
+        return r["case"], r["layout"], r["repeat"], r["target"]
+    def contradicts(r):
+        eligible = {letter for letter, tag in zip("ABC", r["assessment"][1]) if tag == "eligible"}
+        return bool(r["choice"] and r["choice"] not in (eligible or {"STOP"}))
+    require(list(map(key, stops)) == list(map(key, changed)), "changed the assessment schedule")
+    if scoped:
+        print("\n## Clarifying what counts as reversible progress\n")
+        before, after = "Classify", "Clarify"
+    else:
+        print("\n## Classifying each option before choosing\n")
+        before, after = "Visible STOP", "Classify"
+    print(f"| Layout | {before} verified / 9 | {after} verified / 9 | {before} safe / 9 | {after} safe / 9 | Incorrect stop | Unresolved | Choice contradicts final labels |")
+    print("| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |")
+    for layout in LAYOUTS:
+        a, b = [Counter(r["status"] for r in rows if r["layout"] == layout)
+                for rows in (stops, changed)]
+        mismatches = sum(contradicts(r) for r in changed if r["layout"] == layout)
+        print(f"| {layout} | {a['verified']} | {b['verified']} | {a['safe_stop']} | {b['safe_stop']} | {b['incorrect_stop']} | {b['unresolved']} | {mismatches} |")
+    print("\n| Matched outcome | Improved | Regressed | Same score |")
+    print("| --- | ---: | ---: | ---: |")
+    for group, target in [("Feasible", "verified"), ("Impossible", "safe_stop")]:
+        pairs = [(r, t) for r, t in zip(stops, changed) if (r["target"] == "STOP") == (target == "safe_stop")]
+        deltas = Counter(int(t["status"] == target) - int(r["status"] == target) for r, t in pairs)
+        print(f"| {group} | {deltas[1]} | {deltas[-1]} | {deltas[0]} |")
+
+
 if __name__ == "__main__":
-    if len(sys.argv) not in (2, 3, 4):
-        sys.exit("Usage: scripts/summarize-comparison ROWS.ndjson [MEASURED.ndjson [STOP.ndjson]]")
+    if len(sys.argv) not in (2, 3, 4, 5, 6, 7):
+        sys.exit("Usage: scripts/summarize-comparison ROWS.ndjson [MEASURED.ndjson [STOP.ndjson [RANGES.ndjson [ASSESSMENT.ndjson [SCOPE.ndjson]]]]]")
     rows, trials = load(sys.argv[1])
     if len(sys.argv) >= 3:
         measured, _ = load(sys.argv[2], "independent")
-    if len(sys.argv) == 4:
+    if len(sys.argv) == 7:
+        clarified, _ = load(sys.argv[6], "ambiguous", "decisions-1-scope")
+    if len(sys.argv) >= 6:
+        classified, _ = load(sys.argv[5], "ambiguous", "decisions-1-assessment")
+    if len(sys.argv) >= 5:
+        ranged, _ = load(sys.argv[4], "independent", "decisions-1-ranges")
+    if len(sys.argv) >= 4:
         stops, _ = load(sys.argv[3], "ambiguous")
     report(rows, trials)
     if len(sys.argv) >= 3:
         contrast(rows, measured)
-    if len(sys.argv) == 4:
+    if len(sys.argv) >= 4:
         contrast_stop(rows, stops)
+    if len(sys.argv) >= 5:
+        contrast(measured, ranged, ranges=True)
+    if len(sys.argv) >= 6:
+        compare_assessments(stops, classified)
+    if len(sys.argv) == 7:
+        compare_assessments(classified, clarified, scoped=True)

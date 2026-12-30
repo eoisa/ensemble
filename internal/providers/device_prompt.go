@@ -43,6 +43,7 @@ func devicePrompt(j core.Job) ([]byte, []schema, error) {
 	x, m := j.Task, j.Mission
 	var files, readable, editable, approved []string
 	var history, posts, evidence []schema
+	var originals []func()
 	var candidates []int
 	seenBaseline := map[string]bool{}
 	var written, failed bool
@@ -120,7 +121,10 @@ func devicePrompt(j core.Job) ([]byte, []schema, error) {
 			}
 			e := schema{"kind": a.Kind, "title": a.Title, "body": excerpt(a.Body, 550)}
 			if a.Baseline != nil {
-				e["body"] = a.Body
+				e["body"] = a.RankedMeasurement()
+				if e["body"] != a.Body {
+					originals = append(originals, func() { e["body"] = a.Body })
+				}
 			}
 			if a.Kind == "patch" {
 				e["id"] = a.ID
@@ -292,6 +296,11 @@ func devicePrompt(j core.Job) ([]byte, []schema, error) {
 			return body, actions, err
 		}
 		switch {
+		case len(originals) > 0:
+			// Retain every original table before using space for a derived range.
+			n := len(originals) - 1
+			originals[n]()
+			originals = originals[:n]
 		case len(evidence) > 2:
 			i := slices.IndexFunc(evidence, func(e schema) bool { return e["kind"] == "finding" })
 			if i < 0 {

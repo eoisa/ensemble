@@ -228,7 +228,7 @@ func TestMeasurementCannotPresentPartialRanking(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	a := core.Artifact{ID: "pooled", Title: m.Name, Kind: "baseline", Body: b[0].Summary(), Baseline: &b[0]}
+	a := core.Artifact{ID: "pooled", Author: "isa-system", Base: b[0].Digest, Title: m.Name, Kind: "baseline", Body: b[0].Summary(), Baseline: &b[0]}
 	j.Artifacts = append([]core.Artifact{a}, j.Artifacts...)
 	for _, limit := range []int{6000, 10000, 50000} {
 		r := w.Routes["lead"]
@@ -243,8 +243,18 @@ func TestMeasurementCannotPresentPartialRanking(t *testing.T) {
 			t.Fatal("no way to inspect rates", limit)
 		}
 		body := result.Evidence[i].Body
-		if body != a.Body && (!strings.Contains(body, "evidence by ID") || limit == 50000) {
+		if (body != a.Body && body != a.RankedMeasurement() && !strings.Contains(body, "evidence by ID")) || limit == 50000 && !strings.Contains(body, "Lowest is ") {
 			t.Fatal("incomplete measurement", body)
 		}
+	}
+	small := core.Job{Mission: core.Mission{Mode: core.Local, Goal: "Compare rates.", Deliverable: "report"}, Task: core.Task{Role: "lead", Grant: core.Grant{Plan: true}}, Artifacts: []core.Artifact{a}}
+	raw, _, err := devicePrompt(small)
+	if err != nil || !strings.Contains(string(raw), "Highest is ") || !strings.Contains(string(raw), "Lowest is ") || !strings.Contains(string(raw), "0/100 = 0.00%") {
+		t.Fatal("device missing measurement", err)
+	}
+	small.Task.Role = "reviewer"
+	raw, _, err = devicePrompt(small)
+	if err != nil || strings.Contains(string(raw), "Highest is ") || strings.Contains(string(raw), "0/100 = 0.00%") {
+		t.Fatal("independent reviewer received measurement", err)
 	}
 }

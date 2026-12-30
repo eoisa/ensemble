@@ -297,7 +297,16 @@ func connectedRequest(j core.Job, w *config.Workspace, r config.Route) ([]byte, 
 			// A partial ranking can reverse the answer to a lowest-rate
 			// question. Offer the whole table, or its ID for paged retrieval.
 			record := map[string]any{"id": a.ID, "kind": "baseline", "title": a.Title, "body": a.Body}
-			if f.add("evidence", record, max(350, f.left/2)) {
+			limit := max(350, f.left/2)
+			if enriched := a.RankedMeasurement(); enriched != a.Body {
+				record["body"] = enriched
+				if f.add("evidence", record, limit) {
+					used[a.ID] = true
+					continue
+				}
+				record["body"] = a.Body
+			}
+			if f.add("evidence", record, limit) {
 				used[a.ID] = true
 				continue
 			}

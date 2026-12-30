@@ -70,6 +70,15 @@ func TestMeasurementIsolation(t *testing.T) {
 		t.Fatal(answer)
 	}
 	mustWrite(t, s, p, func(tx *Tx) error {
+		_, err := tx.Ask(mission, Question{Revision: 1, Text: "Which is the lowest?"})
+		return err
+	})
+	d = inspect(t, s, p, mission)
+	answer = d.Messages[len(d.Messages)-1]
+	if answer.Kind != "answer" || !strings.Contains(answer.Text, "Highest is Search at 67.00% (67/100). Lowest is Direct at 44.00% (44/100).") || len(answer.Evidence) != 1 {
+		t.Fatal(answer)
+	}
+	mustWrite(t, s, p, func(tx *Tx) error {
 		_, err := tx.CommandMission(mission, Control{Action: "steer", Revision: 1, Generation: 1, Text: "Compare the best and worst performing channels."})
 		return err
 	})
@@ -119,5 +128,34 @@ func TestPinnedMeasurementAfterManyReports(t *testing.T) {
 	j := take(t, s, p, 1)
 	if len(j.Artifacts) != 33 || j.Artifacts[32].ID != first.Artifacts[0].ID {
 		t.Fatal("lost pinned evidence", len(j.Artifacts))
+	}
+}
+
+func TestRankedMeasurement(t *testing.T) {
+	for _, tc := range []struct{ csv, expected string }{
+		{"A,1,3", "A at 33.33% (1/3). One group is available."},
+		{"A,1,3\nB,2,6", "All 2 groups tie at 33.33%."},
+		{"A,999999,1000000\nB,1,1", "Highest is B at 100.00% (1/1). Lowest is A at 100.00% (999999/1000000)."},
+		{"A,1,2\nB,0,1\nC,2,4\nD,0,3\nE,1,5", "Highest is A, C tied at 50.00%. Lowest is B, D tied at 0.00%."},
+	} {
+		sub := project.Submission{Snapshot: project.Snapshot{Name: "Example", Files: map[string]string{"a.md": "Example"}}, Measurements: []project.Measurement{{Name: "Signup", Group: "g", Trials: "n", Successes: "k", CSV: "g,k,n\n" + tc.csv + "\n"}}}
+		out, err := sub.Prepare()
+		if err != nil {
+			t.Fatal(err)
+		}
+		b := out[0]
+		a := Artifact{Kind: "baseline", Base: b.Digest, Author: "isa-system", Baseline: &b, Body: b.Summary()}
+		if got := a.RankedMeasurement(); !strings.HasPrefix(got, a.Body+"\n") || !strings.Contains(got, tc.expected) {
+			t.Fatal(got)
+		}
+		for _, change := range []func(*Artifact){
+			func(x *Artifact) { x.Kind = "finding" }, func(x *Artifact) { x.Author = "agent" }, func(x *Artifact) { x.Body = "fabricated" }, func(x *Artifact) { x.Base = "other" }, func(x *Artifact) { x.Baseline = nil },
+		} {
+			copy := a
+			change(&copy)
+			if copy.RankedMeasurement() != copy.Body {
+				t.Fatal("enriched inconsistent evidence")
+			}
+		}
 	}
 }

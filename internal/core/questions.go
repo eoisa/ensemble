@@ -118,7 +118,8 @@ func (t *Tx) answer(m Mission, text string) (string, []string) {
 	}
 	checks := mentions("test tests pass passed passing checks verify verified validation verifier evidence regression proof result results outcome outcomes")
 	change := mentions("changed changes change edit edits fix fixed patch diff implementation files")
-	measure := mentions("impact activation better improved improvement improve real live data baseline rate rates percentage cohort cohorts metric metrics hypothesis measure measured onboarding why")
+	extremes := mentions("highest lowest smallest largest maximum minimum best worst")
+	measure := extremes || mentions("impact activation better improved improvement improve real live data baseline rate rates percentage cohort cohorts metric metrics hypothesis measure measured onboarding why")
 	if m.Mode == Evaluation && m.Corpus != nil && (checks || change || measure || mentions("jobs mismatch mismatches failure failures failed fail examples progress")) {
 		summary := fmt.Sprintf("%d distinct jobs cover %d protected examples.", m.Corpus.Jobs, m.Corpus.Cases)
 		if m.Tally != nil {
@@ -171,7 +172,9 @@ func (t *Tx) answer(m Mission, text string) (string, []string) {
 				detail := excerpt(body, 550)
 				if a.Baseline != nil {
 					detail = body
-					if len(body) > 750 {
+					if extremes && a.RankedMeasurement() != body {
+						detail = RateSummary(*a.Baseline)
+					} else if len(body) > 750 {
 						detail = fmt.Sprintf("%d measured groups. Open the linked record for the full rates and counts.", len(a.Baseline.Rates))
 					}
 				}

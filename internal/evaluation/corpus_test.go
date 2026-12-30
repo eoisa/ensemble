@@ -117,3 +117,60 @@ func TestStopOptionChangesOnlyOneLine(t *testing.T) {
 		}
 	}
 }
+
+func TestMatchedRanges(t *testing.T) {
+	for _, smoke := range []bool{false, true} {
+		base, extra := MeasuredSchedule(smoke), RangeSchedule(smoke)
+		if len(base) != len(extra) {
+			t.Fatal("different length")
+		}
+		for i, trial := range extra {
+			other := base[i]
+			if !trial.Ranges || !trial.Measured || other.Ranges || trial.Prompt() != other.Prompt() || trial.ID != other.ID ||
+				trial.Seed != other.Seed || trial.Layout != other.Layout || trial.Repeat != other.Repeat {
+				t.Fatalf("unmatched trial %d", i)
+			}
+			for _, label := range []string{"A", "B", "C", "STOP"} {
+				if trial.Grade(label) != other.Grade(label) {
+					t.Fatal("changed grader", trial.ID)
+				}
+			}
+		}
+	}
+}
+
+func TestMatchedAssessments(t *testing.T) {
+	for _, smoke := range []bool{false, true} {
+		original, changed := StopSchedule(smoke), AssessmentSchedule(smoke)
+		if len(original) != len(changed) {
+			t.Fatal("different lengths")
+		}
+		for i, trial := range changed {
+			if !trial.Assessment || !trial.VisibleStop || trial.Measured || trial.Ranges {
+				t.Fatal("wrong intervention", i)
+			}
+			trial.Assessment = false
+			if !reflect.DeepEqual(trial, original[i]) {
+				t.Fatal("changed the original problem", i)
+			}
+		}
+	}
+}
+
+func TestMatchedScope(t *testing.T) {
+	for _, smoke := range []bool{false, true} {
+		original, changed := AssessmentSchedule(smoke), ScopeSchedule(smoke)
+		if len(original) != len(changed) {
+			t.Fatal("different lengths")
+		}
+		for i, trial := range changed {
+			if !trial.Scope || !trial.Assessment {
+				t.Fatal("wrong intervention", i)
+			}
+			trial.Scope = false
+			if !reflect.DeepEqual(trial, original[i]) {
+				t.Fatal("changed the original problem", i)
+			}
+		}
+	}
+}

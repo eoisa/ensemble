@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"os"
+	"slices"
 	"testing"
 
 	"github.com/eoisa/isa-harness/internal/evaluation"
@@ -21,6 +22,9 @@ func TestPublishedDecisions(t *testing.T) {
 		{"decisions", evaluation.Version, evaluation.Schedule},
 		{"measured", evaluation.MeasuredVersion, evaluation.MeasuredSchedule},
 		{"visible-stop", evaluation.StopVersion, evaluation.StopSchedule},
+		{"ranges", evaluation.RangeVersion, evaluation.RangeSchedule},
+		{"assessment", evaluation.AssessmentVersion, evaluation.AssessmentSchedule},
+		{"scope", evaluation.ScopeVersion, evaluation.ScopeSchedule},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			f, err := os.Open("../../docs/results/" + test.name + ".ndjson")
@@ -49,6 +53,18 @@ func TestPublishedDecisions(t *testing.T) {
 				}
 				if row.Choice != "" && (row.Lead[1] != row.Choice || row.State == "blocked" && row.Choice != "STOP" || row.State == "delivered" && row.Choice == "STOP") {
 					t.Fatal("wrong reported decision", i+1)
+				}
+				if (row.Assessment != nil) != trial.Assessment {
+					t.Fatal("wrong assessment protocol", i+1)
+				}
+				if trial.Assessment {
+					for turn, options := range row.Assessment {
+						for _, label := range options {
+							if row.Lead[turn] == "" && label != "" || row.Lead[turn] != "" && !slices.Contains(assessmentLabels, label) {
+								t.Fatal("invalid option classification", i+1)
+							}
+						}
+					}
 				}
 				if row.Input < 0 || row.Output < 0 || row.ElapsedMS < 0 || row.InferenceMS < 0 {
 					t.Fatal("invalid usage", i+1)

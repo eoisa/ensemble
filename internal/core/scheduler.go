@@ -634,7 +634,7 @@ func (t *Tx) deviceReport(m Mission, answer string) string {
 			lines = append(lines, "Measured on workspace data")
 		}
 		for _, a := range measured {
-			lines = append(lines, a.Body)
+			lines = append(lines, a.RankedMeasurement())
 		}
 		lines = append(lines, "")
 	}

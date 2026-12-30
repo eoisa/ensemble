@@ -127,5 +127,5 @@ compare: db device
 .PHONY: comparison-report
 comparison-report:
 	go test ./internal/providers -run '^TestPublishedDecisions$$' -count=1 -v
-	set -o pipefail; scripts/summarize-comparison docs/results/{decisions,measured,visible-stop}.ndjson | diff -u docs/results/tables.md -
+	set -o pipefail; scripts/summarize-comparison docs/results/{decisions,measured,visible-stop,ranges,assessment,scope}.ndjson | diff -u docs/results/tables.md -
 	cat docs/results/tables.md
