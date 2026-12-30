@@ -10,11 +10,12 @@ import (
 )
 
 type Engine struct {
-	batch   collector
-	Store   *core.Store
-	Scopes  []core.Scope
-	Slots   int
-	Pricing core.Pricing
+	batch         collector
+	Store         *core.Store
+	Scopes        []core.Scope
+	Slots         int
+	ReportWorkers bool
+	Pricing       core.Pricing
 	// Dispatch prepares the exact request, then calls the one-use gate
 	// immediately before the model or isolated checker. Perform is for
 	// fixed local policies and test workloads with no model transport.
@@ -57,7 +58,23 @@ func (e *Engine) Run(ctx context.Context) {
 	if slots < 1 {
 		slots = 4
 	}
-	runPool(ctx, e.Scopes, slots, e.Signal, e.Hints, e.pick)
+	if !e.ReportWorkers {
+		runPool(ctx, e.Scopes, slots, e.Signal, e.Hints, e.pick)
+		return
+	}
+	samples := make(chan processSample, 1)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for sample := range samples {
+			if ctx.Err() == nil {
+				e.reportWorkers(ctx, slots, sample)
+			}
+		}
+	}()
+	runWithSamples(ctx, e.Scopes, slots, e.Signal, e.Hints, e.pick, samples)
+	close(samples)
+	<-done
 }
 func (e *Engine) pick(ctx context.Context, scope core.Scope, limit int) ([]func() error, error) {
 	d, err := e.Store.NextEffect(ctx, scope)

@@ -109,7 +109,12 @@ def exercise(root, tmp):
         worker = launch("worker", one)
         complete(north, first)
         queued(south, second)
-        print("First worker delivered only its own workspace. The second mission remains unclaimed.")
+        checkins = cli("fleet", settings=north)
+        tag = cli("db-access", "show", one["ISA_POOL_LOGIN"], settings=ops)["poolTag"]
+        require(checkins["recent"] == 1 and checkins["exclusiveSlots"] == 8
+                and checkins["items"][0]["poolTag"] == tag
+                and cli("fleet", settings=south)["items"] == [], "pool check-in mismatch")
+        print("First worker delivered and checked in only for its own workspace. The second mission remains unclaimed.")
         receipt = cli("db-access", "revoke", one["ISA_POOL_LOGIN"], "ROTATION", settings=ops)
         require(receipt["retirement"] == "ROTATION" and worker.wait(timeout=10) != 0, "worker not drained")
         cli("worker", settings=one, expect_error="database login")

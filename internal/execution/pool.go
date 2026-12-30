@@ -13,11 +13,13 @@ import (
 type picker func(context.Context, core.Scope, int) ([]func() error, error)
 type lane struct {
 	scope                  core.Scope
+	assigned               int
 	queued, picking, again bool
 }
 type update struct {
 	lane   *lane
 	free   int
+	start  int
 	picked bool
 	more   bool
 }
@@ -73,6 +75,9 @@ func (p *places) release(tenant string, n int) {
 // bounded share of the process slots before entering the database. Return
 // unused reservations at once and recycle each busy slot independently.
 func runPool(ctx context.Context, scopes []core.Scope, slots int, signal <-chan struct{}, hints <-chan core.Scope, pick picker) {
+	runWithSamples(ctx, scopes, slots, signal, hints, pick, nil)
+}
+func runWithSamples(ctx context.Context, scopes []core.Scope, slots int, signal <-chan struct{}, hints <-chan core.Scope, pick picker, reports chan<- processSample) {
 	if len(scopes) == 0 || slots <= 0 {
 		return
 	}
@@ -114,7 +119,29 @@ func runPool(ctx context.Context, scopes []core.Scope, slots int, signal <-chan 
 	defer poll.Stop()
 	workers := newPlaces(slots, len(tenants))
 	pickers := newPlaces(maxPickers, len(tenants))
+	var nextReport time.Time
+	sample := func() {
+		if reports == nil {
+			return
+		}
+		now := time.Now()
+		if now.Before(nextReport) {
+			return
+		}
+		// Keep the receiver off the scheduling path. Never deliver a backlog
+		// of old capacity reports after a stall.
+		current := processSample{at: now, assigned: make(map[core.Scope]int, len(lanes))}
+		for scope, l := range lanes {
+			current.assigned[scope] = l.assigned
+		}
+		select {
+		case reports <- current:
+			nextReport = now.Add(8 * time.Second)
+		default:
+		}
+	}
 	scan()
+	sample()
 	for ctx.Err() == nil {
 		for workers.free > 0 && len(queue) > 0 && pickers.free > 0 && ctx.Err() == nil {
 			// Leave saturated tenants in place. A later eligible workspace can use
@@ -147,7 +174,7 @@ func runPool(ctx context.Context, scopes []core.Scope, slots int, signal <-chan 
 				if err != nil && !errors.Is(err, core.ErrIdle) && ctx.Err() == nil {
 					slog.Error("scheduler failed", "error", err)
 				}
-				send(update{lane: l, free: n - len(work), picked: true, more: len(work) > 0})
+				send(update{lane: l, free: n - len(work), start: len(work), picked: true, more: len(work) > 0})
 				for _, launch := range work {
 					wg.Go(func() {
 						if err := launch(); err != nil && !errors.Is(err, core.ErrStale) && ctx.Err() == nil {
@@ -167,14 +194,18 @@ func runPool(ctx context.Context, scopes []core.Scope, slots int, signal <-chan 
 			schedule(lanes[scope])
 		case <-poll.C:
 			scan()
+			sample()
 		case u := <-updates:
 			tenant := u.lane.scope.Tenant
 			workers.release(tenant, u.free)
 			if u.picked {
+				u.lane.assigned += u.start
 				u.lane.picking = false
 				pickers.release(tenant, 1)
 				u.more = u.more || u.lane.again
 				u.lane.again = false
+			} else {
+				u.lane.assigned -= u.free
 			}
 			if u.more {
 				schedule(u.lane)

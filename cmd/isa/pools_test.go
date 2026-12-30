@@ -146,6 +146,16 @@ func TestIndependentWorkerPools(t *testing.T) {
 		}
 		return d
 	}
+	readFleet := func() core.Fleet {
+		var f core.Fleet
+		if err := client.call(ctx, "/v1/fleet", nil, &f); err != nil {
+			t.Fatal(err)
+		}
+		return f
+	}
+	if f := readFleet(); len(f.Items) != 0 || f.Recent != 0 {
+		t.Fatal("API advertised workers", f)
+	}
 	first := newMission()
 	if d := detail(first); len(d.Expenses) != 0 || len(d.Tasks) != 1 {
 		t.Fatal("API-only process took work")
@@ -196,6 +206,10 @@ func TestIndependentWorkerPools(t *testing.T) {
 			return true
 		})
 	}
+	eventually(t, "both worker processes visible in API", func() bool {
+		f := readFleet()
+		return f.Recent == 2 && len(f.Items) == 2 && f.ExclusiveSlots+f.SharedSlots == 4 && f.Items[0].Executor != f.Items[1].Executor
+	})
 	check(first)
 	stopBroker()
 	stopWorker()

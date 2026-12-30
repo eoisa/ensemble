@@ -14,6 +14,7 @@ import {
 import { api, date, errorText, human, money, post, NeedsRenewal } from './api'
 import type { Overview, ForumPage, ProviderNotice } from './api'
 import { Dialog, Mark, Notice, PostAuthor, HumanOnly } from './shared'
+import { WorkerCheckins } from './worker-checkins'
 import { ImportSource } from './import-source'
 import { CorpusImport } from './corpus'
 import { Terminals } from './terminal'
@@ -915,6 +916,9 @@ export function Workspace({ o, refresh }: Props) {
         )}
         {error && <p role="alert">{error}</p>}
       </section>
+      {['admin', 'security'].includes(o.actor.role) && (
+        <WorkerCheckins key={[o.tenant, o.workspace.id, o.actor.id, o.actor.role].join('/')} />
+      )}
       <section className="card">
         <h3>
           <BookOpen size={17} />

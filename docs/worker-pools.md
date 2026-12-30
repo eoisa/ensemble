@@ -6,6 +6,26 @@ For a dedicated process, follow [Bind a process to one workspace](database-ident
 
 Each worker process gets its own [workspace-specific ID](processes.md). Run `make fleet` to interrupt a dedicated worker mid-evaluation, retire its login and verify the replacement's grades with an independent replay.
 
+## Check the worker processes
+
+In **Workspace → Worker check-ins**, administrators and security reviewers can check which processes reported to this workspace recently. Use **Inspect check-ins** to match a process ID to the [attempt ledger](processes.md). The API is `GET /v1/fleet?after=EXECUTOR_ID`. Run `isa fleet` for the first 16 entries, then `isa fleet EXECUTOR_ID` using `next`. Every page includes the totals for the full workspace at the time of that read. Refresh the first page to see newly started processes.
+
+| Field | What it counts |
+| --- | --- |
+| `recent` | Processes that reported within 30 seconds in the current deployment |
+| `quiet` | Processes last heard from 30 seconds to ten minutes ago |
+| `exclusiveSlots` | Configured slots in recent processes bound to only this workspace |
+| `sharedSlots` | Configured slots in recent processes that can also serve other workspaces |
+| `assigned` | Dispatch callbacks assigned here in those samples, including planning, waiting for a model, verification and publication |
+
+A process may share a database login while serving one workspace. Conversely a process serving several workspaces can count its configured capacity in each. Avoid summing shared slots across workspaces. Only this workspace’s assignments appear in its reports. An API-only replica contributes no slots.
+
+A zero count can indicate no workers, a lost database connection or a blocked scheduler. A check-in can still appear for 30 seconds after a crash or revocation. A change to deployment version or restore incarnation excludes the previous samples immediately. Work authorization always uses current permissions. These counts cannot establish availability, billable usage or simultaneous useful work. Use [activity and the interval ledger](capacity.md) for observed overlap.
+
+The scheduler takes an initial sample and then one roughly every nine seconds, including while its slots are occupied. A bounded background queue drops old samples. Writes have a three-second deadline and use a database timestamp. A missed check-in cannot authorize a task or wake workers. The browser refreshes while the workspace is visible and clears old details on failed reads. Processes remove up to 16 expired records per new report. A workspace without workers can retain expired rows until another process reports.
+
+[Migration 041](../internal/core/migrations/041_worker_checkins.sql) applies PostgreSQL [row policies](https://www.postgresql.org/docs/17/sql-createpolicy.html) and [column permissions](https://www.postgresql.org/docs/17/sql-grant.html) to the samples. A dedicated login can only report against its own active pool tag. The service derives a different process ID for each workspace. The public readiness probe, model inputs and event feed receive no process reports.
+
 ## Local exercise
 
 Run `make setup` first. In the first terminal, start an API without a worker. Stop any previous listener on this checkout's port first.

@@ -1897,3 +1897,35 @@ summary::-webkit-details-marker {
     overflow-wrap: anywhere;
   }
 }
+
+.fleet > .row {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.fleet > .row > h3 {
+  margin: 0;
+}
+.checkinMetrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+  margin: 19px 0 16px;
+}
+.checkinMetrics strong {
+  display: block;
+  font-size: 21px;
+  line-height: 1.35;
+  font-weight: 550;
+  font-variant-numeric: tabular-nums;
+}
+.fleet > p {
+  font-size: 13px;
+}
+.fleet > p[role='status'] {
+  color: #8d4917;
+}
+@media (max-width: 660px) {
+  .checkinMetrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

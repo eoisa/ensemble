@@ -121,6 +121,9 @@ func TestLoginBoundaries(t *testing.T) {
 	if _, err := pool.Bind(ctx, []Deployment{b}); err == nil {
 		t.Fatal("wrong binding")
 	}
+	if err := bound.ReportWorker(ctx, a.Scope, 4, 0); err != nil {
+		t.Fatal(err)
+	}
 	p := Principal{a.Scope, "member"}
 	id := makeMission(t, bound, p, 2500, false)
 	if d := inspect(t, bound, p, id); d.Mission.ID != id {
@@ -159,6 +162,16 @@ func TestLoginBoundaries(t *testing.T) {
 		_, err := raw.Exec(ctx, `INSERT INTO isa.exposures(tenant,space,id,data)
          VALUES($1,$2,'x',jsonb_build_object('poolTag',$3::text))`, a.Tenant, a.Space, label)
 		expectSQLDenied(t, err)
+		_, err = raw.Exec(ctx, `INSERT INTO isa.worker_checkins(tenant,space,executor,pool_tag,config_version,incarnation,slots,shared,assigned)
+  VALUES($1,$2,'executor_00000000000000000000000000000000',$3,1,'',4,false,0)`, a.Tenant, a.Space, label)
+		expectSQLDenied(t, err)
+	}
+	for _, sql := range []string{"UPDATE isa.worker_checkins SET pool_tag='shared'", "UPDATE isa.worker_checkins SET seen_at=clock_timestamp()+interval '1 hour'"} {
+		_, err := raw.Exec(ctx, sql)
+		expectSQLDenied(t, err)
+	}
+	if tag, err := raw.Exec(ctx, "DELETE FROM isa.worker_checkins"); err != nil || tag.RowsAffected() != 0 {
+		t.Fatal("erased recent worker", tag, err)
 	}
 	for _, sql := range []string{"SET ROLE isa_runtime", "SELECT approval FROM isa.pool_logins", "DELETE FROM isa.pool_logins",
 		"UPDATE isa.pool_logins SET retired_at=NULL"} {
@@ -170,6 +183,9 @@ func TestLoginBoundaries(t *testing.T) {
 		if err != nil || rec.RetiredAt == nil || rec.Retirement == nil || *rec.Retirement != "CASE-2" {
 			t.Fatal(rec, err)
 		}
+	}
+	if err := bound.ReportWorker(ctx, a.Scope, 4, 1); err == nil {
+		t.Fatal("retired worker could still report")
 	}
 	if err := bound.Ready(ctx); err == nil {
 		t.Fatal("retired login ready")

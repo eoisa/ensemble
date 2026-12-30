@@ -58,6 +58,7 @@ const help = `isa · mission control
   isa attention [--paused] [AFTER]          Review your decisions, blockers and unsettled calls
   isa tasks|expenses|messages|artifacts MISSION [AFTER]
                                            Read the next page of mission records
+  isa fleet [AFTER]                         Read recent worker process check-ins
   isa executors MISSION [AFTER]             Inspect process, pool, lease and settlement totals
   isa forecast MISSION                      Inspect slot, account and spending headroom
   isa activity [--planned] MISSION          Count observed work in the chosen window
@@ -323,6 +324,14 @@ func client(ctx context.Context, file string, args []string) error {
 			return core.ErrInvalid
 		}
 		payload = q
+	case "fleet":
+		if len(args) > 2 {
+			return errors.New("use isa fleet [AFTER]")
+		}
+		path = "/v1/fleet"
+		if len(args) == 2 {
+			path += "?after=" + url.QueryEscape(args[1])
+		}
 	case "attention":
 		kind, markers := "required", args[1:]
 		if len(markers) > 0 && markers[0] == "--paused" {

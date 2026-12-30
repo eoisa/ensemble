@@ -170,3 +170,46 @@ func TestCustomerReserve(t *testing.T) {
 		})
 	}
 }
+
+func TestWorkerSamples(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ctx, stop := context.WithCancel(t.Context())
+		defer stop()
+		a := core.Scope{Tenant: "a", Space: "space"}
+		b := core.Scope{Tenant: "b", Space: "space"}
+		samples := make(chan processSample, 1)
+		release := make(chan struct{})
+		var first atomic.Bool
+		var polls atomic.Int32
+		go runWithSamples(ctx, []core.Scope{a, b}, 4, nil, nil, func(_ context.Context, s core.Scope, n int) ([]func() error, error) {
+			if s == b {
+				polls.Add(1)
+			}
+			if s != a || !first.CompareAndSwap(false, true) {
+				return nil, core.ErrIdle
+			}
+			return []func() error{func() error { <-release; return nil }}, nil
+		}, samples)
+		synctest.Wait()
+		initial := <-samples
+		if initial.assigned[a] != 0 || initial.assigned[b] != 0 {
+			t.Fatal("wrong startup", initial)
+		}
+		// Leave one process sample uncollected. Healthy pickers must keep
+		// polling and must not report database reservations as active work.
+		time.Sleep(23 * time.Second)
+		synctest.Wait()
+		during := <-samples
+		if during.assigned[a] != 1 || during.assigned[b] != 0 || polls.Load() < 15 {
+			t.Fatal("blocked scheduler or wrong scope", during, polls.Load())
+		}
+		close(release)
+		synctest.Wait()
+		time.Sleep(3 * time.Second)
+		synctest.Wait()
+		end := <-samples
+		if end.assigned[a] != 0 || end.assigned[b] != 0 || !end.at.After(during.at) {
+			t.Fatal("stale worker", end)
+		}
+	})
+}

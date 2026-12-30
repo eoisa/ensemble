@@ -323,6 +323,14 @@ func (t *Tx) member(id string) (Member, bool) {
 	return m, ok && !m.Disabled && !m.Suspended
 }
 
+func (s *Store) executorFor(scope Scope) string {
+	if s.instance == "" {
+		return ""
+	}
+	// Never expose the same identifier to two workspaces on a shared host.
+	return "executor_" + fingerprint([]string{s.instance, scope.Tenant, scope.Space})[:32]
+}
+
 func (s *Store) run(ctx context.Context, p Principal, write, setup bool, fn func(*Tx) error) error {
 	if !p.Scope.Valid() {
 		return ErrDenied
@@ -333,10 +341,7 @@ func (s *Store) run(ctx context.Context, p Principal, write, setup bool, fn func
 		opts.IsoLevel = pgx.RepeatableRead
 	}
 	t := &Tx{ctx: ctx, Scope: p.Scope, textMode: s.textMode, poolTag: s.poolTag}
-	if s.instance != "" {
-		// Never expose the same identifier to two workspaces on a shared host.
-		t.executor = "executor_" + fingerprint([]string{s.instance, p.Tenant, p.Space})[:32]
-	}
+	t.executor = s.executorFor(p.Scope)
 	txFunc := func(db pgx.Tx) error {
 		t.db = db
 		t.exec("SELECT pg_advisory_xact_lock_shared(5830101)")
