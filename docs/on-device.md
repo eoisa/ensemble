@@ -36,6 +36,8 @@ The [report guide](recommendations.md) explains how final recommendations cite t
 
 ## Repeat the pilot
 
+The [local launcher](../scripts/with-device) gives each server a private read-only copy of its checker. Rebuilding the guest in a second terminal cannot replace the file underneath a live mission. Its digest is part of the device binding. Finish or stop outstanding work before restarting with a different build. The launcher removes its copy at shutdown.
+
 `make checker` exercises the protected checker without a model download. It accepts two working changes and rejects the original behavior, invalid syntax and a weakened permission check.
 
 `make pilot` runs the [six requests](../scripts/pilot) in a disposable local database with new demo credentials and a private model process. It saves outcomes and bounded evidence under `.local/pilot-*/` and removes the database and credentials. It stops on a broken execution boundary. A blocked model outcome stays in the results. The script checks selected candidate identity, independent protected evidence, every simulated receipt and the absence of external spend. It leaves report usefulness for human review.

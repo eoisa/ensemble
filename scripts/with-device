@@ -6,7 +6,7 @@ umask 077
 root="$PWD/.local/inference"
 runtime="$(mktemp -d /tmp/isa-model.XXXXXXXX)"
 export ISA_DEVICE_SOCKET="$runtime/inference.sock"
-export ISA_DEVICE_CHECKER="$root/invitecheck.wasm"
+export ISA_DEVICE_CHECKER="$runtime/invitecheck.wasm"
 runner="" child=""
 cleanup() {
   trap - EXIT INT TERM
@@ -17,6 +17,10 @@ cleanup() {
 trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
+# Freeze the verifier for this process. A subsequent local build can replace
+# the workspace binary without changing the guest for an active mission.
+cp "$root/invitecheck.wasm" "$ISA_DEVICE_CHECKER"
+chmod 400 "$ISA_DEVICE_CHECKER"
 env -i HOME="$runtime" PATH="/usr/bin:/bin" TMPDIR="$runtime" \
   "$root/verified-b13806/llama-server" --model "$root/qwen.gguf" --offline \
   --host "$ISA_DEVICE_SOCKET" --alias isa-qwen3-4b --no-agent --no-ui --no-slots \
