@@ -262,4 +262,57 @@ func TestMatrixPartitionPressure(t *testing.T) {
 			t.Fatal("missing leaf")
 		}
 	}
+	id := leaves[0].Mission.ID
+	approveWorkers(t, s, p, id, 100)
+	approveWorkers(t, s, p, id, 200)
+	for len(leaves) < MaxClockBatch+1 {
+		batch, err := s.ClaimBatch(ctx, p.Scope, evaluationPrice, min(MaxBatch, MaxClockBatch+1-len(leaves)))
+		if err != nil || len(batch) == 0 {
+			t.Fatal("more leaf work", err)
+		}
+		leaves = append(leaves, batch...)
+	}
+	if err := s.RenewBatch(ctx, leaves); !errors.Is(err, ErrInvalid) {
+		t.Fatal("wide clock limit", err)
+	}
+	group := leaves[:MaxClockBatch]
+	if _, err := s.CheckIn(ctx, group); !errors.Is(err, ErrInvalid) {
+		t.Fatal("preflight limit", err)
+	}
+	if err := s.RenewBatch(ctx, group); err != nil {
+		t.Fatal(err)
+	}
+	last := group[len(group)-1]
+	for _, breakRule := range []func(*Job){
+		func(j *Job) { j.Reservation = 1 }, func(j *Job) { j.Request = &ModelRequest{} },
+		func(j *Job) { j.Task.Pack = nil }, func(j *Job) { j.Matrix = nil }, func(j *Job) { j.Mission.Mode = Connected },
+	} {
+		changed := last
+		breakRule(&changed)
+		group[len(group)-1] = changed
+		if err := s.RenewBatch(ctx, group); !errors.Is(err, ErrInvalid) {
+			t.Fatal("mixed clock group", err)
+		}
+	}
+	group[len(group)-1] = last
+	group[len(group)-1].Task.Grant.Target = "unauthorized.js"
+	if err := s.RenewBatch(ctx, group); !errors.Is(err, ErrStale) {
+		t.Fatal("modified grant", err)
+	}
+	group[len(group)-1] = last
+	if err := s.RenewBatch(ctx, group); err != nil {
+		t.Fatal("valid repeat", err)
+	}
+	mustWrite(t, s, p, func(tx *Tx) error {
+		var parent Task
+		if !tx.get("tasks", last.Task.Parent, &parent) || parent.State != "waiting" {
+			t.Fatal("missing parent")
+		}
+		parent.Grant.Delegate = nil
+		tx.putTask(&parent)
+		return tx.failure
+	})
+	if err := s.RenewBatch(ctx, group); !errors.Is(err, ErrStale) {
+		t.Fatal("withdrawn parent permission", err)
+	}
 }

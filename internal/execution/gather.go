@@ -21,6 +21,7 @@ type gatherKey struct {
 	preflight   bool
 	matrixGrade bool
 	matrixStart bool
+	largeClock  bool
 }
 
 type gathering struct {
@@ -52,7 +53,11 @@ func (c *collector) join(key gatherKey, j core.Job, r *core.Outcome) (*gathering
 	if r != nil {
 		group.outcomes = append(group.outcomes, *r)
 	}
-	if len(group.jobs) == core.MaxBatch {
+	limit := core.MaxBatch
+	if key.largeClock && !key.reporting && !key.preflight {
+		limit = core.MaxClockBatch
+	}
+	if len(group.jobs) == limit {
 		delete(c.groups, key)
 		close(group.full)
 	}
@@ -161,7 +166,8 @@ func (e *Engine) persist(ctx context.Context, j core.Job, r *core.Outcome, sampl
 		return single()
 	}
 	k := gatherKey{scope: j.Scope, mission: j.Mission.ID, generation: j.Mission.Generation, reporting: r != nil, preflight: sample != nil,
-		matrixStart: sample != nil && r == nil && j.Mission.Mode == core.Evaluation && j.Matrix != nil && j.Task.Pack != nil && j.Reservation == 0 && j.Request == nil,
+		matrixStart: sample != nil && r == nil && j.MatrixClock(),
+		largeClock:  sample == nil && r == nil && j.MatrixClock() && e.Slots >= core.MaxClockBatch,
 		matrixGrade: graded && j.Matrix != nil && j.Reservation == 0 && r.Charge == 0 && r.Throttle == nil}
 	g, first := e.batch.join(k, j, r)
 	if first {

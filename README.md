@@ -131,6 +131,7 @@ The [control drills](docs/control-drills.md) exercise 94 event orders, session r
 
 | Question | Command | Evidence |
 | --- | --- | --- |
+| Do completed jobs renew and respond to a stop while waiting to submit? | `make grade-backlog` | [Saturated grade queue](docs/lease-storage.md#keeping-grades-out-of-the-renewal-queue) |
 | Can one owner hold and renew 35,000 synthetic leases? | `make scale` and `make wave` | [Admission](docs/control-drills.md#admission-under-load) and [full batches](docs/control-drills.md#renewing-the-whole-fleet) |
 | What if 70 clients share one quota? | `make residents` and `make steady` | [30 minutes of renewals](docs/control-drills.md#thirty-minutes-of-reservations) and [staggered arrivals](docs/staggered-renewals.md) |
 | How much storage does that use? | `python3 scripts/check_storage.py` | [Four measured trials](docs/lease-storage.md) |

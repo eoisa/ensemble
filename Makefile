@@ -71,6 +71,10 @@ isolation:
 	go build -trimpath -o .local/bin/isa ./cmd/isa
 	scripts/scale isolation
 
+.PHONY: grade-backlog
+grade-backlog:
+	scripts/scale grade-backlog
+
 .PHONY: scale review-bands
 scale:
 	scripts/scale growth
@@ -260,6 +264,7 @@ verify:
 	$(MAKE) hosted-portfolio
 	$(MAKE) stage-smoke
 	$(MAKE) fleet
+	$(MAKE) grade-backlog
 	$(MAKE) scale
 	$(MAKE) lifecycle
 	$(MAKE) cascade

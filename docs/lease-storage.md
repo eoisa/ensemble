@@ -159,3 +159,12 @@ Each heartbeat validates the full input, delegation, permission and live expense
 A large checker pool groups initial permission checks for up to 20 ms, or until a batch of 32 fills. No observation time starts during collection. A paid call continues to use the ordinary collection window. An empty publication queue can be detected under a read-only snapshot. A positive hint always requires a second, exclusive transaction before dispatch. A publication that arrives during a negative check waits for a new poll.
 
 The [tests](../internal/core/parallel_clocks_test.go) hold one transaction open while a second pool renews, check exclusion of a workspace writer, reject an impersonating process, issue a pause, race four independent reporters and replay the same four assignments in reverse order. A duplicate may be stale or may repeat a checkpoint without adding to the total. Run them with a private test database using `make test`.
+
+## Keeping grades out of the renewal queue
+
+Finishing thousands of checks in a burst can delay lease renewals. Two separate controls address the problem.
+
+* A pool can renew up to 128 **existing free matrix checks** together. It still waits at most 750 ms to collect them. A bounded query follows their parent IDs in this workspace and retrieves the current records. Each worker still needs its own valid grant chain. One stale member rolls the group back. New claims, dispatch permission, receipts and paid calls keep their 32-item maximum.
+* A large pool admits at most 64 successful matrix grades per workspace into the ordinary return path. These are two batches of 32 per process. Other customers have separate queues. Workers stop recording execution time before they enter the queue. While waiting, they still renew and listen for revocation. A permit conveys no authority. The ordinary receipt transaction still checks the assignment and commits the grade. Timeouts and the 30-second lease have not changed.
+
+Run `make grade-backlog` with the local toolchain. The [test](../internal/execution/grade_backlog_test.go) holds all submission permits, finishes 96 jobs against 512,000 cases, then waits at least eight seconds and checks each lease advanced. It requires the checker’s recorded intervals to exclude that wait. It then admits the results and verifies the totals. A second run pauses with all permits held. The test requires all 96 returns, no recorded grades and no outstanding liabilities before releasing any permits. This deliberate queue is a correctness test. It does not contribute to any capacity result.

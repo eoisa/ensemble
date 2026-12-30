@@ -373,6 +373,8 @@ def check_capacity_stops(results):
                                      5000, 125, 21330753, "the lease renewal timed out"),
         "policy-linux-gates": ("2c9f3b04eaa9369799dd228075b402f63a5408107f7afd89c7b0b217b46fd87a", 18578, 76,
                                      25000, 187, 31910810, "the lease renewal timed out"),
+        "policy-linux-returns": ("68412b68b5989f0ab1bdaaf227b34bc1e79e68e81fdbbef2ebd4776c8140d761", 200, 30,
+                                     26000, 5847, 997767362, "the lease renewal timed out"),
     }
     attempts.update({key: row[:3] for key, row in linux.items()})
     distinct = set()
@@ -404,8 +406,13 @@ def check_capacity_stops(results):
                     and final["state"] == "blocked" and final["slots"] == band
                     and final.get("tally", {}).get("jobs", 0) == graded
                     and final.get("tally", {}).get("passed", 0) == cases
-                    and reason in final["result"] and "probe" not in item,
-                    "changed Linux failure")
+                    and reason in final["result"], "changed Linux failure")
+            if name == "policy-linux-returns":
+                require(item["peakReservation"]["leased"] == 26000 and item["peakReservation"]["after"] > 120
+                        and item["firstStops"] == {reason: 20} and not check_peer(item, plan),
+                        "changed Linux completion backlog")
+            else:
+                require("probe" not in item, "unexpected latency probe")
         elif name == "policy-admission":
             samples = [e for page in item["executorPages"] for e in page]
             require(len({e["poolTag"] for e in samples}) == 50 and sum(e["expired"] for e in samples) == 227

@@ -86,6 +86,9 @@ jobs:
       - name: Recover evaluation jobs across dedicated processes
         if: matrix.suite == 'capacity'
         run: make fleet
+      - name: Renew or recall finished jobs during a verifier backlog
+        if: matrix.suite == 'capacity'
+        run: make grade-backlog
       - name: Exercise large synthetic workspace pause
         if: matrix.suite == 'capacity'
         run: make scale

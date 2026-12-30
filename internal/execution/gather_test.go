@@ -204,3 +204,32 @@ func TestMatrixCheckInCollection(t *testing.T) {
 		t.Fatal("full batch waiting on timer")
 	}
 }
+
+func TestWideMatrixCollector(t *testing.T) {
+	var c collector
+	for _, k := range []gatherKey{
+		{largeClock: true},
+		{largeClock: true, preflight: true},
+		{largeClock: true, reporting: true},
+		{},
+	} {
+		g, first := c.join(k, core.Job{}, nil)
+		if !first {
+			t.Fatal("overlapping groups")
+		}
+		want := core.MaxBatch
+		if k.largeClock && !k.preflight && !k.reporting {
+			want = core.MaxClockBatch
+		}
+		for i := 1; i < want; i++ {
+			if other, created := c.join(k, core.Job{}, nil); created || other != g {
+				t.Fatal("early release", i)
+			}
+		}
+		select {
+		case <-g.full:
+		default:
+			t.Fatal("batch not sealed at", want)
+		}
+	}
+}

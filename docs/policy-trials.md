@@ -105,6 +105,8 @@ The window ended at +1,950 s. At roughly +2,914 s, during a burst of results, wo
 
 A [Linux guest](linux-capacity.md) ran the same 500-slot experiment with the concurrent lease renewal implementation. Its [saved trace](results/private-read-linux/receipt.json) comes from an isolated three-vCPU system. It reached all 500 assignments after 4.693 seconds, completed 262,144,000 checks in 148.380 seconds including CLI polling, and sustained all 500 through the declared minute. The longest observed comparison gap was 47.547 ms. The peer finished in 1.555 seconds. The Linux guest replayed all decisions. A separate macOS process checked the receipts and independently reconstructed the interval counts from the transferred evidence.
 
+The [larger Linux trials](linux-capacity.md#larger-runs-and-scheduling) reached progressively higher reservation bands, including all 26,000 on the fifth launch. None completed. The fifth run missed both its ramp deadline and the peer latency target. `make policy-audit` also checks those five stopped runs, including their exact owner approvals and the peer sample when present.
+
 ## Recount the records
 
 Run `make policy-audit`. The [audit](../scripts/policy_audit.py) checks the source, process identities, approvals, dispositions, partitions, archive hashes and recorded replay. It reconstructs the whole-mission clock from the declared offset and checks both views with the Go recount and a separate [Python interval sweep](../scripts/matrix.py). Each receipt includes the minimum for every second. The compressed records contain synthetic identities and measured spans.

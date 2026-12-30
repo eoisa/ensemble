@@ -13,6 +13,7 @@ import (
 type Engine struct {
 	batch         collector
 	returns       collector
+	grades        gradeWindow
 	watches       watchers
 	Store         *core.Store
 	Scopes        []core.Scope
@@ -191,6 +192,11 @@ func (e *Engine) turn(ctx context.Context, j core.Job) error {
 	} else if e.Dispatch != nil {
 		leave := e.watches.join(j.Scope, j.Mission, false, cancel, e.Store.Revoked)
 		out = e.Dispatch(call, j, authorize)
+		if gated && gateErr == nil {
+			if release := e.admitGrade(call, j, out); release != nil {
+				defer release()
+			}
+		}
 		leave()
 	} else if e.Perform != nil {
 		out = e.Perform(call, j)

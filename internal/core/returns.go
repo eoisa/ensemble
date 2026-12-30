@@ -13,6 +13,18 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 )
 
+// A dedicated checker pool can have over a thousand interleaved jobs.
+// A heartbeat on existing free checks cannot create work or spend money.
+// Every other operation (including preflight and result acceptance) keeps
+// the ordinary MaxBatch ceiling.
+const MaxClockBatch = 128
+
+// MatrixClock identifies eligible input shape only. The transaction
+// validates the stored work, actor, expense and complete delegation path.
+func (j Job) MatrixClock() bool {
+	return j.Mission.Mode == Evaluation && j.Matrix != nil && j.Task.Pack != nil && j.Reservation == 0 && j.Request == nil
+}
+
 // RenewBatch is a single preflight or heartbeat pass for independently
 // authorized workers. If one lease has changed, none are renewed.
 func (s *Store) RenewBatch(ctx context.Context, jobs []Job) error {
@@ -77,7 +89,14 @@ func (t *Tx) settlementKeys() {
 }
 
 func (s *Store) returns(ctx context.Context, jobs []Job, out []Outcome, sample *observed.Sample) error {
-	if len(jobs) < 1 || len(jobs) > MaxBatch {
+	if len(jobs) < 1 || len(jobs) > MaxClockBatch {
+		return ErrInvalid
+	}
+	mode := txWorker
+	if out == nil && !slices.ContainsFunc(jobs, func(j Job) bool { return !j.MatrixClock() }) {
+		mode = txMatrixRenew
+	}
+	if len(jobs) > MaxBatch && (mode != txMatrixRenew || sample != nil) {
 		return ErrInvalid
 	}
 	first := jobs[0]
@@ -117,12 +136,6 @@ func (s *Store) returns(ctx context.Context, jobs []Job, out []Outcome, sample *
 		}
 	}
 	wg.Wait()
-	mode := txWorker
-	if out == nil && !slices.ContainsFunc(jobs, func(j Job) bool {
-		return j.Mission.Mode != Evaluation || j.Matrix == nil || j.Task.Pack == nil || j.Reservation != 0 || j.Request != nil
-	}) {
-		mode = txMatrixRenew
-	}
 	var deferred bool
 	err := s.run(ctx, Principal{Scope: first.Scope}, mode, func(t *Tx) error {
 		t.settlementKeys()
@@ -160,6 +173,11 @@ func (s *Store) returns(ctx context.Context, jobs []Job, out []Outcome, sample *
 			return err
 		}
 		chain := map[string]Task{}
+		if mode == txMatrixRenew && len(selected) > 1 {
+			if err := t.matrixParents(selected, chain); err != nil {
+				return err
+			}
+		}
 		for i, j := range jobs {
 			row := selected[i]
 			x, h := row.task, row.expense
@@ -305,4 +323,46 @@ func (t *Tx) advanceLeases(tasks []Task, progress map[string]int) error {
 		})
 	}
 	return t.db.SendBatch(t.ctx, batch).Close()
+}
+
+// A wide batch can contain a child from every one of many coordinators.
+// Fetch each distinct parent and level by its full tenant key in one
+// round trip. A cycle cannot walk past the delegation limit. This cache
+// belongs only to the current transaction. inChain still checks every
+// delegation, dependency, role and permission for each individual child.
+func (t *Tx) matrixParents(selected []leaseRow, chain map[string]Task) error {
+	ids := make([]string, 0, len(selected))
+	for _, row := range selected {
+		if row.task.Parent != "" {
+			ids = append(ids, row.task.Parent)
+		}
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	rows, err := t.db.Query(t.ctx, `WITH RECURSIVE wanted(id,level) AS (
+  SELECT DISTINCT unnest($3::text[]),1
+  UNION
+  SELECT p.parent_id,w.level+1 FROM wanted w CROSS JOIN LATERAL (
+     SELECT parent_id FROM isa.tasks WHERE tenant=$1 AND space=$2 AND id=w.id OFFSET 0
+  ) p WHERE w.level<$4 AND p.parent_id IS NOT NULL AND p.parent_id<>''
+ )
+ SELECT w.id, coalesce((SELECT data FROM isa.live_tasks
+   WHERE tenant=$1 AND space=$2 AND id=w.id),'{}'::jsonb) FROM wanted w`, t.Tenant, t.Space, ids, MaxDepth)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var parent Task
+		var id string
+		if err := rows.Scan(&id, &parent); err != nil {
+			return err
+		}
+		if id != parent.ID || parent.State != "waiting" {
+			return ErrStale
+		}
+		chain[id] = parent
+	}
+	return rows.Err()
 }

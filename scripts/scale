@@ -27,6 +27,11 @@ case "${1:-}" in
     ISA_COLD_RECEIPTS=yes go test ./internal/core -run '^TestReceiptGrowth$' -count=1 -v -timeout 90s
     exit
     ;;
+  grade-backlog)
+    go run ./cmd/isa migrate
+    ISA_GRADE_BACKLOG=yes go test ./internal/execution -run '^TestGradeBacklog$' -count=1 -race -v -timeout 165s
+    exit
+    ;;
   matrix-recovery)
     : "${ISA_TEST_INVITE_MODULE:?use make checker}"
     go run ./cmd/isa migrate
