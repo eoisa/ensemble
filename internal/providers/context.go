@@ -224,6 +224,31 @@ func connectedRequest(j core.Job, w *config.Workspace, r config.Route) ([]byte, 
 		data["editScope"] = "Only paths in editable or marked [editable] by files. Read before editing."
 	}
 	f := frame{data: data, route: r, system: instructionsFor(x.Role, g)}
+	if m.Repairing {
+		n := len(m.Repairs)
+		if !m.Publish || m.Mode != core.Connected || n < 1 || n > m.RepairLimit || w.GitHub == nil || m.RepairLimit > w.GitHub.RepairLimit || m.RepairLimit > core.MaxCorrections {
+			return nil, errContext
+		}
+		receipt := m.Repairs[n-1].Check
+		if !core.ValidFailures(receipt.FailedChecks) || receipt.Artifact == "" || receipt.Artifact != m.Candidate {
+			return nil, errContext
+		}
+		hints := map[string]string{}
+		for _, failure := range receipt.FailedChecks {
+			if w.GitHub.Checks[failure.Name] != failure.App {
+				return nil, errContext
+			}
+			hints[failure.Name] = w.GitHub.RepairHints[failure.Name]
+		}
+		data["failedCI"] = hints
+		data["correction"] = n
+		if review {
+			f.system += "\nIndependently diagnose each failedCI requirement using the original source and operator hints. Avoid guessing CI output."
+		} else {
+			data["priorPatch"] = receipt.Artifact
+			f.system += "\nA protected pass failed required CI. failedCI maps check names to operator hints. Read priorPatch via evidence. Fix from the original source without changing tests. Only a different, newly verified patch can proceed."
+		}
+	}
 	if m.Deliverable == "change" && g.Plan && slices.Contains(g.Delegate, "builder") {
 		f.system += "\n" + `{"kind":"integrate","parts":["PATCH_ID","PATCH_ID"],"text":"why these work together"} combines 2-12 checked patches on different files, even if incomplete alone. Inspect patches and verdicts via evidence. Assign overlaps to one builder. Wait for a new passing verdict on the combined patch before delivery.`
 	}

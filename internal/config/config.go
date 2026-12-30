@@ -41,20 +41,22 @@ type Route struct {
 	Concurrency  int    `json:"concurrency"`
 }
 type GitHub struct {
-	BotID        int64            `json:"botId"`
-	App          int64            `json:"appId"`
-	Installation int64            `json:"installationId"`
-	Key          string           `json:"keyEnv"`
-	Repository   string           `json:"repository"`
-	RepoID       int64            `json:"repositoryId"`
-	Issue        int              `json:"issue"`
-	IssueID      int64            `json:"issueId"`
-	Base         string           `json:"base"`
-	Files        []string         `json:"files"`
-	Checks       map[string]int64 `json:"checks"`
-	Snapshot     string           `json:"snapshot"`
-	TrustedCI    bool             `json:"isolatedCI"`
-	Private      bool             `json:"private"`
+	RepairLimit  int               `json:"repairLimit,omitempty"`
+	RepairHints  map[string]string `json:"repairHints,omitempty"`
+	BotID        int64             `json:"botId"`
+	App          int64             `json:"appId"`
+	Installation int64             `json:"installationId"`
+	Key          string            `json:"keyEnv"`
+	Repository   string            `json:"repository"`
+	RepoID       int64             `json:"repositoryId"`
+	Issue        int               `json:"issue"`
+	IssueID      int64             `json:"issueId"`
+	Base         string            `json:"base"`
+	Files        []string          `json:"files"`
+	Checks       map[string]int64  `json:"checks"`
+	Snapshot     string            `json:"snapshot"`
+	TrustedCI    bool              `json:"isolatedCI"`
+	Private      bool              `json:"private"`
 }
 type Sandbox struct {
 	TestProgress bool   `json:"testProgress,omitempty"`

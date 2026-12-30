@@ -138,7 +138,7 @@ func (s *Server) Handler(ctx context.Context) (http.Handler, error) {
 			if c.Sandbox != nil {
 				verifiable = append(verifiable, c.Sandbox.Snapshot)
 				if gh := c.GitHub; gh != nil && gh.Snapshot == c.Sandbox.Snapshot && gh.TrustedCI {
-					destination = map[string]any{"snapshot": gh.Snapshot, "repository": gh.Repository, "base": gh.Base, "issue": gh.Issue}
+					destination = map[string]any{"snapshot": gh.Snapshot, "repository": gh.Repository, "base": gh.Base, "issue": gh.Issue, "repairLimit": gh.RepairLimit}
 				}
 			}
 		}
@@ -299,7 +299,7 @@ func (s *Server) Handler(ctx context.Context) (http.Handler, error) {
 				return core.Receipt{}, core.ErrDenied
 			}
 			if in.Publish {
-				if c.GitHub == nil || !c.GitHub.TrustedCI || c.GitHub.Snapshot != in.Snapshot || len(c.GitHub.Files) == 0 {
+				if c.GitHub == nil || in.RepairLimit > c.GitHub.RepairLimit || !c.GitHub.TrustedCI || c.GitHub.Snapshot != in.Snapshot || len(c.GitHub.Files) == 0 {
 					return core.Receipt{}, core.ErrDenied
 				}
 				in.Editable = slices.Clone(c.GitHub.Files)

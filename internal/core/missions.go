@@ -78,7 +78,7 @@ func (t *Tx) ImportSubmission(in project.Submission) (Receipt, error) {
 	return Receipt{ID: s.ID}, nil
 }
 func (t *Tx) Missions() []Mission {
-	return list[Mission](t, "SELECT data-'withheldSeq' FROM isa.missions ORDER BY (data->>'updated')::timestamptz DESC LIMIT 200")
+	return list[Mission](t, "SELECT data-'withheldSeq'-'repairs' FROM isa.missions ORDER BY (data->>'updated')::timestamptz DESC LIMIT 200")
 }
 func (t *Tx) Mission(id string) (Mission, error) {
 	var m Mission
@@ -302,6 +302,10 @@ func (t *Tx) Create(in NewMission) (Receipt, error) {
 			}
 		}
 	}
+	if in.RepairLimit < 0 || in.RepairLimit > MaxCorrections || in.RepairLimit > 0 &&
+		(!in.Publish || in.Mode != Connected || len(in.Editable) == 0 || !slices.Contains(in.Roles, "lead") || !slices.Contains(in.Roles, "builder") || in.RepairLimit > 1 && !slices.Contains(in.Roles, "reviewer")) {
+		return Receipt{}, ErrDenied
+	}
 	if in.Publish && in.Mode != Connected {
 		return Receipt{}, invalid("external writes are disabled in local mode")
 	}
@@ -316,7 +320,7 @@ func (t *Tx) Create(in NewMission) (Receipt, error) {
 		(in.Deliverable == "change" && !slices.Contains(in.Roles, "builder"))) {
 		return Receipt{}, invalid("a verified change requires a builder route and an approved checker for this snapshot")
 	}
-	m := Mission{TeamOnly: in.TeamOnly, Follow: slices.Clone(in.Follow), Corpus: corpus, Checks: checks, Helpers: helpers, Roles: slices.Clone(in.Roles), Editable: slices.Clone(in.Editable), LocalModel: in.LocalModel, Deliverable: in.Deliverable, Providers: in.Providers, Binding: in.Binding, ID: ID("mission"), Owner: t.Actor.ID, Goal: in.Goal, Revision: 1, Generation: 1, Slots: slots, Mode: in.Mode, Snapshot: in.Snapshot, State: "running", Created: t.Now, Expires: t.Now.Add(24 * time.Hour), BaseBudget: in.Budget, Budget: in.Budget, Forum: in.Forum, Publish: in.Publish}
+	m := Mission{RepairLimit: in.RepairLimit, TeamOnly: in.TeamOnly, Follow: slices.Clone(in.Follow), Corpus: corpus, Checks: checks, Helpers: helpers, Roles: slices.Clone(in.Roles), Editable: slices.Clone(in.Editable), LocalModel: in.LocalModel, Deliverable: in.Deliverable, Providers: in.Providers, Binding: in.Binding, ID: ID("mission"), Owner: t.Actor.ID, Goal: in.Goal, Revision: 1, Generation: 1, Slots: slots, Mode: in.Mode, Snapshot: in.Snapshot, State: "running", Created: t.Now, Expires: t.Now.Add(24 * time.Hour), BaseBudget: in.Budget, Budget: in.Budget, Forum: in.Forum, Publish: in.Publish}
 	if in.Measurement != nil {
 		if err := t.declareActivity(&m, *in.Measurement, source); err != nil {
 			return Receipt{}, err
@@ -333,6 +337,9 @@ func (t *Tx) Create(in NewMission) (Receipt, error) {
 	t.Event(m.ID, "mission.created", m.Goal)
 	if m.Measurement != nil {
 		t.Event(m.ID, "activity.planned", m.Measurement.ID)
+	}
+	if m.Publish {
+		t.Event(m.ID, "publication.authorized", fmt.Sprintf("One pull request and issue comment · up to %d CI corrections · deployment %s", m.RepairLimit, m.Binding))
 	}
 	t.say(m, t.Actor.ID, "goal", m.Goal)
 	if err := t.startLead(m); err != nil {
@@ -411,10 +418,10 @@ func (t *Tx) CommandMission(id string, c Control) (Receipt, error) {
 		if t.unsettled(id) {
 			return Receipt{}, invalid("resolve pending external calls before resuming")
 		}
-		if m.Held+m.Spent >= m.Budget && len(t.effects(id)) == 0 {
+		if m.Held+m.Spent >= m.Budget && (m.Repairing || len(t.effects(id)) == 0) {
 			return Receipt{}, ErrLimit
 		}
-		if len(t.effects(id)) != 0 {
+		if !m.Repairing && len(t.effects(id)) != 0 {
 			m.State = "publishing"
 		} else {
 			m.State = "running"

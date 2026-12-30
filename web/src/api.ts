@@ -45,7 +45,22 @@ export type Corpus = {
   cases: number
 }
 export type Tally = { jobs: number; passing: number; cases: number; passed: number }
+export type PublicationStep = {
+  id: string
+  target: string
+  state: string
+  detail?: string
+  reference?: string
+  head?: string
+  round?: number
+  artifact: string
+  verdict: string
+  failedChecks?: { name: string; app: number; run: number }[]
+}
 export type Mission = {
+  repairLimit?: number
+  repairing?: boolean
+  repairs?: { at: string; branch: PublicationStep; pull: PublicationStep; check: PublicationStep }[]
   teamOnly?: boolean
   follow?: string[]
   fullTopics?: string[]
@@ -262,14 +277,7 @@ export type Detail = {
     at: string
     evidence?: string[]
   }[]
-  effects: {
-    id: string
-    target: string
-    state: string
-    detail?: string
-    reference?: string
-    head?: string
-  }[]
+  effects: PublicationStep[]
   decisions: Decision[]
   expenses: {
     id: string
@@ -341,7 +349,13 @@ export type Overview = {
   routes: Record<string, string>
   publishing: boolean
   verifiable?: string[] | null
-  destination?: { snapshot: string; repository: string; base: string; issue: number } | null
+  destination?: {
+    snapshot: string
+    repository: string
+    base: string
+    issue: number
+    repairLimit?: number
+  } | null
   voice?: boolean
 }
 export type Thread = {

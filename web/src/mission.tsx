@@ -54,6 +54,8 @@ function taskResult(t: Task, d: Detail) {
   if (t.state === 'accepted' && t.tally)
     return t.tally.cases === t.tally.passed ? 'passed' : 'failed'
   if (t.state !== 'accepted' || !t.artifact) return t.state
+  if (d.mission.repairs?.some((r) => r.branch.artifact === t.artifact))
+    return t.role === 'verifier' ? 'passed' : 'CI failed'
   if (t.artifact === d.mission.candidate) return t.role === 'verifier' ? 'passed' : 'selected'
   const check = d.artifacts.find((a) => a.kind === 'verdict' && a.verifies === t.artifact)
   if (check) return check.passed ? 'passed' : t.role === 'verifier' ? 'failed' : 'rejected'
@@ -399,6 +401,76 @@ function ArtifactView({ a, d, sources = true }: { a: Artifact; d: Detail; source
     </details>
   )
 }
+function CorrectionHistory({ d }: { d: Detail }) {
+  const m = d.mission
+  const history = m.repairs || []
+  const [expanded, expand] = useState<number>()
+  if (!m.repairLimit) return null
+  const last = d.effects.find((e) => e.target === '3-checks')
+  const active = m.repairing && !finished(m)
+  return (
+    <section className="corrections" aria-label="CI corrections">
+      <div className="row spread">
+        <b>CI corrections</b>
+        <span>
+          {history.length} of {m.repairLimit} started
+        </span>
+      </div>
+      {active && (
+        <p>
+          {m.state === 'paused' ? 'Work is paused.' : 'The team is checking a new solution.'} The
+          previous commit stays in place until a different patch passes independent verification.
+        </p>
+      )}
+      {history.map(({ at, branch, pull, check }, i) => (
+        <div className="correction" key={at}>
+          <div className="row spread">
+            <b>Correction {i + 1}</b>
+            <small>{time(at)}</small>
+          </div>
+          <p>
+            {check.failedChecks?.map((c) => c.name).join(', ')} failed on{' '}
+            <code>{branch.head?.slice(0, 10)}</code>. <SafeLink href={check.reference} />
+          </p>
+          <button
+            className="plain link"
+            aria-expanded={expanded === i}
+            onClick={() => expand(expanded === i ? undefined : i)}
+          >
+            {expanded === i ? <ChevronDown size={14} /> : <ChevronRight size={14} />}{' '}
+            {expanded === i ? 'Hide prior evidence' : 'Review prior evidence'}
+          </button>
+          {expanded === i && (
+            <>
+              <p>
+                Original pull request <SafeLink href={pull.reference} />
+              </p>
+              <code>{branch.head}</code>
+              {check.failedChecks?.map((c) => (
+                <p key={c.name}>
+                  {c.name} · App {c.app} · Run {c.run}
+                </p>
+              ))}
+              {(m.withheldThrough ?? 0) < m.revision && (
+                <>
+                  <Citation d={d} id={branch.artifact} />
+                  <Citation d={d} id={branch.verdict} />
+                </>
+              )}
+            </>
+          )}
+        </div>
+      ))}
+      {!m.repairing && last?.state === 'failed' && !!last.failedChecks?.length && (
+        <p>
+          {last.failedChecks.map((f) => f.name).join(', ')} failed on{' '}
+          <code>{last.head?.slice(0, 10)}</code>. No further correction was started.
+        </p>
+      )}
+    </section>
+  )
+}
+
 function Evidence({ d }: { d: Detail }) {
   const page = useRecords(d, 'artifacts', [...d.artifacts].reverse())
   const artifacts = page.items
@@ -446,6 +518,7 @@ function Evidence({ d }: { d: Detail }) {
             <GitPullRequest size={16} />
             {d.mission.mode === 'local' ? 'Local publication simulation' : 'GitHub publication'}
           </h4>
+          <CorrectionHistory d={d} />
           {d.effects.map((e) => (
             <div key={e.id} className="row spread">
               <span className="line">
@@ -984,6 +1057,16 @@ export function MissionPage({ id, o, refresh }: { id: string; o: Overview; refre
             ))}
             <span>External writes</span>
             <span>{m.publish ? 'Approved GitHub target' : 'Disabled'}</span>
+            {m.publish && (
+              <>
+                <span>CI corrections</span>
+                <span>
+                  {m.repairLimit
+                    ? (m.repairs?.length ?? 0) + ' of ' + m.repairLimit + ' started'
+                    : 'Stop on failure'}
+                </span>
+              </>
+            )}
           </div>
           <button type="button" className="outline" onClick={() => open('ledger')}>
             View ledger

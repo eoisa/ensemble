@@ -21,6 +21,9 @@ const (
 )
 
 type Mission struct {
+	RepairLimit int                      `json:"repairLimit,omitempty"`
+	Repairing   bool                     `json:"repairing,omitempty"`
+	Repairs     []Correction             `json:"repairs,omitempty"`
 	Helpers     []project.FunctionTarget `json:"helpers,omitempty"`
 	Follow      []string                 `json:"follow,omitempty"`
 	TeamOnly    bool                     `json:"teamOnly,omitempty"`
@@ -197,20 +200,22 @@ type Decision struct {
 	Expires    time.Time `json:"expires"`
 }
 type Effect struct {
-	DispatchDigest string    `json:"dispatchDigest,omitempty"`
-	ID             string    `json:"id"`
-	Mission        string    `json:"mission"`
-	Revision       int       `json:"revision"`
-	Target         string    `json:"target"`
-	State          string    `json:"state"`
-	Artifact       string    `json:"artifact"`
-	Verdict        string    `json:"verdict"`
-	Generation     int       `json:"generation"`
-	Reference      string    `json:"reference,omitempty"`
-	Head           string    `json:"head,omitempty"`
-	Attempt        string    `json:"attempt,omitempty"`
-	Until          time.Time `json:"until"`
-	Detail         string    `json:"detail,omitempty"`
+	Round          int            `json:"round,omitempty"`
+	FailedChecks   []CheckFailure `json:"failedChecks,omitempty"`
+	DispatchDigest string         `json:"dispatchDigest,omitempty"`
+	ID             string         `json:"id"`
+	Mission        string         `json:"mission"`
+	Revision       int            `json:"revision"`
+	Target         string         `json:"target"`
+	State          string         `json:"state"`
+	Artifact       string         `json:"artifact"`
+	Verdict        string         `json:"verdict"`
+	Generation     int            `json:"generation"`
+	Reference      string         `json:"reference,omitempty"`
+	Head           string         `json:"head,omitempty"`
+	Attempt        string         `json:"attempt,omitempty"`
+	Until          time.Time      `json:"until"`
+	Detail         string         `json:"detail,omitempty"`
 }
 type Detail struct {
 	TopicNames map[string]string `json:"topicNames,omitempty"`
@@ -226,6 +231,7 @@ type Detail struct {
 	Events     []Event           `json:"events"`
 }
 type NewMission struct {
+	RepairLimit int               `json:"repairLimit,omitempty"`
 	Follow      []string          `json:"follow,omitempty"`
 	TeamOnly    bool              `json:"teamOnly,omitempty"`
 	Evaluator   string            `json:"-"`

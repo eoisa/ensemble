@@ -628,15 +628,18 @@ func (t *Tx) apply(m *Mission, x *Task, out Outcome) error {
 			checks, _, _ := strings.Cut(verified.Body, " · checker ")
 			a.Text = "Verified change to " + strings.Join(paths, ", ") + ".\n" + checks + ". Live product impact remains unmeasured."
 		}
+		publish := patch.ID != "" && (m.Publish || m.Mode == Local && m.Checks == nil)
+		if publish {
+			if err := t.stagePublication(*m, patch, verified); err != nil {
+				return err
+			}
+		}
 		t.accept(*m, x, a.Text)
 		m.Result = a.Text
 		m.Candidate = patch.ID
-		if patch.ID != "" && (m.Publish || m.Mode == Local && m.Checks == nil) {
+		if publish {
+			m.Repairing = false
 			m.State = "publishing"
-			for _, target := range []string{"1-branch", "2-pull-request", "3-checks", "4-issue"} {
-				e := Effect{ID: ID("effect"), Target: target, Mission: m.ID, Revision: m.Revision, Artifact: patch.ID, Verdict: verified.ID, State: "pending"}
-				t.save("effects", e.ID, e, m.ID)
-			}
 			t.Event(m.ID, "publication.requested", "Verified candidate "+patch.Hash)
 		} else {
 			m.State = "delivered"

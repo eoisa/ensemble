@@ -161,7 +161,7 @@ function Composer({ o, refresh, close }: { o: Overview; refresh: () => void; clo
   const [source, pick] = useState(o.sources[0].id)
   const [delivery, setDelivery] = useState('change')
   const [measurement, measure] = useState<ActivityRequest>()
-  const [publish, releases] = useState(false)
+  const [release, setRelease] = useState<{ destination: string; limit: number }>()
   const selectedSource = o.sources.find((s) => s.id === source)
   const corpus = selectedSource?.corpus
   const onDevice = mode === 'device'
@@ -179,6 +179,20 @@ function Composer({ o, refresh, close }: { o: Overview; refresh: () => void; clo
   const [forum, opt] = useState(false)
   const [feed, setFeed] = useState<Feed>({ kind: 'recent', selected: [] })
   const needsTopic = forum && !corpus && feed.kind === 'follow' && feed.selected.length === 0
+  const destination = target
+    ? JSON.stringify([
+        target.repository,
+        target.base,
+        target.issue,
+        target.snapshot,
+        target.repairLimit,
+      ])
+    : ''
+  const publish = !!destination && release?.destination === destination
+  function releases(enabled: boolean, limit = 0) {
+    setRelease(enabled && destination ? { destination, limit } : undefined)
+    request.current = crypto.randomUUID()
+  }
   function changeFeed(next: Feed) {
     setFeed(next)
     releases(false)
@@ -189,7 +203,7 @@ function Composer({ o, refresh, close }: { o: Overview; refresh: () => void; clo
   const field = useRef<HTMLTextAreaElement>(null)
   const request = useRef(crypto.randomUUID())
   const update = (s: string) => {
-    request.current = crypto.randomUUID()
+    releases(false)
     set(s)
   }
   const suggest = (s: string) => {
@@ -225,7 +239,8 @@ function Composer({ o, refresh, close }: { o: Overview; refresh: () => void; clo
           teamOnly: (!corpus && forum && feed.kind === 'team') || undefined,
           follow:
             !corpus && forum && feed.kind === 'follow' ? feed.selected.map((t) => t.id) : undefined,
-          publish: !!target && publish,
+          publish,
+          repairLimit: publish && release?.limit ? release.limit : undefined,
         },
         request.current,
       )
@@ -389,7 +404,10 @@ function Composer({ o, refresh, close }: { o: Overview; refresh: () => void; clo
                   min=".01"
                   max={o.workspace.budget / 1e6}
                   value={budget}
-                  onChange={(e) => amount(Number(e.target.value))}
+                  onChange={(e) => {
+                    amount(Number(e.target.value))
+                    releases(false)
+                  }}
                 />
               </label>
             )}
@@ -423,7 +441,13 @@ function Composer({ o, refresh, close }: { o: Overview; refresh: () => void; clo
               <TopicInputs space={o.workspace.id} value={feed} update={changeFeed} />
             )}
             {o.actor.role !== 'service' && (
-              <MeasurementFields value={measurement} update={measure} />
+              <MeasurementFields
+                value={measurement}
+                update={(next) => {
+                  measure(next)
+                  releases(false)
+                }}
+              />
             )}
             {target && (
               <label className="check">
@@ -434,6 +458,25 @@ function Composer({ o, refresh, close }: { o: Overview; refresh: () => void; clo
                 />
                 Open a pull request against {target.repository} ({target.base}) and comment on issue
                 #{target.issue}
+              </label>
+            )}
+            {target && publish && !!target.repairLimit && (
+              <label>
+                Follow-up commits after failed checks
+                <select
+                  value={release?.limit ?? 0}
+                  onChange={(e) => releases(true, Number(e.target.value))}
+                >
+                  <option value="0">Stop on failure</option>
+                  <option value="1">Allow one correction</option>
+                  {target.repairLimit >= 2 && <option value="2">Allow two corrections</option>}
+                </select>
+                {!!release?.limit && (
+                  <small>
+                    The team may push a newly verified change to this same pull request after
+                    required CI fails. The original spending limit still applies.
+                  </small>
+                )}
               </label>
             )}
             {mode === 'connected' && (

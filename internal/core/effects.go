@@ -9,6 +9,7 @@ import (
 )
 
 type Dispatch struct {
+	Previous  *Artifact `json:",omitempty"`
 	Executor  string
 	Scope     Scope
 	Mission   Mission
@@ -20,17 +21,18 @@ type Dispatch struct {
 	Reconcile bool
 }
 type Result struct {
-	Reference string
-	Head      string
-	Detail    string
-	Unknown   bool
-	Failed    bool
-	Pending   bool
+	FailedChecks []CheckFailure
+	Reference    string
+	Head         string
+	Detail       string
+	Unknown      bool
+	Failed       bool
+	Pending      bool
 }
 
 func (t *Tx) validEffect(m Mission, e Effect) (Artifact, Artifact, bool) {
 	var a, v Artifact
-	ok := !t.Workspace.Frozen && e.Mission == m.ID && e.Revision == m.Revision &&
+	ok := !t.Workspace.Frozen && !m.Repairing && e.Round == len(m.Repairs) && e.Mission == m.ID && e.Revision == m.Revision &&
 		t.get("artifacts", e.Artifact, &a) && t.get("artifacts", e.Verdict, &v) &&
 		a.Mission == m.ID && v.Mission == m.ID && a.Revision == m.Revision && v.Revision == m.Revision &&
 		a.Kind == "patch" && v.Kind == "verdict" && v.Passed && a.Author != v.Author &&
@@ -80,6 +82,13 @@ func (s *Store) NextEffect(ctx context.Context, scope Scope) (Dispatch, error) {
 				e.Until = t.Now.Add(90 * time.Second)
 				e.Generation = m.Generation
 				d = Dispatch{Executor: t.executor, Scope: scope, Mission: m, Effect: e, Candidate: a, Verdict: v, Steps: steps, Snapshot: snap, Reconcile: d.Reconcile}
+				if e.Round > 0 && e.Target == "1-branch" {
+					before, err := t.previousPublication(m)
+					if err != nil {
+						return err
+					}
+					d.Previous = &before
+				}
 				e.DispatchDigest = d.digest()
 				d.Effect = e
 				t.save("effects", e.ID, e, m.ID)
@@ -113,6 +122,14 @@ func (s *Store) Confirm(ctx context.Context, d Dispatch, r Result) error {
 		if d.Reconcile && (r.Pending || r.Failed) {
 			r = Result{Unknown: true, Detail: "Read-back inconclusive. No write was attempted."}
 		}
+		e.FailedChecks = nil
+		if len(r.FailedChecks) > 0 {
+			if d.Reconcile || e.Target != "3-checks" || !r.Failed || r.Pending || r.Unknown || !ValidFailures(r.FailedChecks) {
+				r = Result{Unknown: true, Detail: "Unable to validate failed-check receipt"}
+			} else {
+				e.FailedChecks = r.FailedChecks
+			}
+		}
 		e.DispatchDigest = ""
 		e.Detail = r.Detail
 		e.Reference = r.Reference
@@ -145,6 +162,8 @@ func (s *Store) Confirm(ctx context.Context, d Dispatch, r Result) error {
 			m.State = "paused"
 			m.Result = "Remote status checked. The mission remains paused."
 			t.Event(m.ID, "publication.checked", e.Target+" · "+e.State)
+		} else if len(e.FailedChecks) > 0 && t.Now.Before(d.Effect.Until) && t.beginCorrection(&m, e) {
+			// Previous publication receipts are now immutable mission history.
 		} else if r.Failed || d.Reconcile && r.Unknown {
 			m.State = "partial"
 			m.Result = "Publication incomplete · " + r.Detail
@@ -270,12 +289,12 @@ func (d Dispatch) matches(e Effect) bool {
 // already-confirmed mission without another external call.
 func (t *Tx) finishPublication(m *Mission) bool {
 	steps := t.effects(m.ID)
-	if len(steps) != 4 || m.Withheld >= m.Revision {
+	if len(steps) != 4 || m.Withheld >= m.Revision || m.Repairing {
 		return false
 	}
 	for i, expected := range []string{"1-branch", "2-pull-request", "3-checks", "4-issue"} {
 		v := steps[i]
-		if v.State != "confirmed" || v.Target != expected || v.Artifact != steps[0].Artifact ||
+		if v.State != "confirmed" || v.Round != len(m.Repairs) || v.Target != expected || v.Artifact != steps[0].Artifact ||
 			v.Verdict != steps[0].Verdict || v.Revision != m.Revision || v.Reference == "" ||
 			v.Head == "" || v.Head != steps[0].Head {
 			return false

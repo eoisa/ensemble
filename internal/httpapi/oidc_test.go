@@ -25,7 +25,10 @@ import (
 
 // Use HTTPS discovery, a real key set, a signed assertion and separate
 // database pools. No external identity provider or user credentials needed.
-func TestHostedSignInAcrossInstances(t *testing.T) {
+func TestHostedSignInAcrossInstances(t *testing.T) { hostedTrial(t, false) }
+func TestFollowUpConsent(t *testing.T)             { hostedTrial(t, true) }
+func hostedTrial(t *testing.T, corrections bool) {
+	t.Helper()
 	database := os.Getenv("ISA_DATABASE_URL")
 	if testing.Short() || database == "" || os.Getenv("ISA_ADMIN_URL") == "" {
 		t.Skip("requires isolated database")
@@ -109,6 +112,15 @@ func TestHostedSignInAcrossInstances(t *testing.T) {
 			Policy:   core.Workspace{ID: "product", Name: "Studio", Budget: 5000, MaxWorkers: 16},
 			Accounts: []config.Account{{Member: core.Member{ID: "operator", Name: "Operator", Role: "admin"}, Subject: "named-subject"}}}}}
 	cfg.Workspaces[0].Accounts = append(cfg.Workspaces[0].Accounts, config.Account{Member: core.Member{ID: "second", Name: "Another administrator", Role: "admin"}, Subject: "second-subject"})
+	if corrections {
+		w := &cfg.Workspaces[0]
+		w.Accounts[1].Role = "member"
+		id := core.ID("account")
+		route := config.Route{AccountID: id, KeyDigest: core.Digest([]byte(id)), Model: "local-test", Provider: "openai", Secret: "TEST_ACCOUNT", InputRate: 1, OutputRate: 1, MaxInput: 6000, MaxOutput: 500, Requests: 100, Tokens: 100000, Concurrency: 4}
+		w.Routes = map[string]config.Route{"lead": route, "reviewer": route, "builder": route}
+		w.Sandbox = &config.Sandbox{Snapshot: "studio-demo"}
+		w.GitHub = &config.GitHub{Key: "TEST_BROKER", RepairLimit: 1, Snapshot: "studio-demo", Repository: "fiction/product", Issue: 7, Base: "main", Files: []string{"welcome.json"}, TrustedCI: true, Checks: map[string]int64{"test": 53}, RepairHints: map[string]string{"test": "internal guidance"}}
+	}
 	if err = cfg.Validate(); err != nil {
 		t.Fatal(err)
 	}
@@ -139,6 +151,9 @@ func TestHostedSignInAcrossInstances(t *testing.T) {
 		}
 		if method == "POST" {
 			req.Header.Set("Origin", origin)
+			if corrections {
+				req.Header.Set("Idempotency-Key", core.ID("request"))
+			}
 			req.Header.Set("Content-Type", "application/json")
 		}
 		response := httptest.NewRecorder()
@@ -194,6 +209,18 @@ func TestHostedSignInAcrossInstances(t *testing.T) {
 		codes.Store(code, authorization{mode, q.Get("code_challenge"), q.Get("nonce")})
 		callback := "/auth/callback?state=" + q.Get("state") + "&code=" + code + "&iss=" + url.QueryEscape(issuer)
 		return callback, cookie(r, "isa_state", http.SameSiteLaxMode)
+	}
+	if corrections {
+		login := func(mode string) *http.Cookie {
+			path, state := challenge(mode)
+			first := perform(1, "GET", path, "", state)
+			expect(t, first, 303)
+			return cookie(first, "isa_session", http.SameSiteStrictMode)
+		}
+		checkConsent(t, workspace, login("valid"), login("listedWrong"), func(c *http.Cookie, method, path, body string) *httptest.ResponseRecorder {
+			return perform(0, method, path, body, c)
+		})
+		return
 	}
 	for _, mode := range []string{"nonce", "old", "wrongAudience", "additionalAudience", "wrongClient", "issuer", "expired", "other"} {
 		path, state := challenge(mode)
@@ -321,5 +348,33 @@ func TestHostedSignInAcrossInstances(t *testing.T) {
 		expect(t, native(0, "POST", "/v1/decisions/id/responses", "{}", access), 403)
 		expect(t, perform(1, "POST", "/auth/logout", "{}", owner), 200)
 		expect(t, native(0, "GET", "/v1/overview", "", access), 401)
+	}
+}
+
+func checkConsent(t *testing.T, w config.Workspace, admin, member *http.Cookie, call func(*http.Cookie, string, string, string) *httptest.ResponseRecorder) {
+	t.Helper()
+	for _, user := range []*http.Cookie{admin, member} {
+		v := call(user, "GET", "/v1/overview", "")
+		expect(t, v, 200)
+		if strings.Contains(v.Body.String(), "internal guidance") || strings.Contains(v.Body.String(), `"repairLimit":1`) != (user == admin) {
+			t.Fatal("destination disclosure")
+		}
+	}
+	const path = "/v1/workspaces/product/missions"
+	const proposal = `{"mode":"connected","goal":"Improve onboarding","budget":4000,"publish":true,"repairLimit":1}`
+	expect(t, call(member, "POST", path, proposal), 403)
+	for _, alt := range []string{"2", "-1", "3"} {
+		expect(t, call(admin, "POST", path, strings.Replace(proposal, `"repairLimit":1`, `"repairLimit":`+alt, 1)), 403)
+	}
+	expect(t, call(admin, "POST", path, strings.Replace(proposal, "true", "false", 1)), 403)
+	expect(t, call(admin, "POST", path, strings.Replace(proposal, `"repairLimit":1`, `"repairLimit":1,"repairHints":{}`, 1)), 400)
+	for i, body := range []string{strings.Replace(proposal, `,"repairLimit":1`, "", 1), proposal} {
+		r := expect(t, call(admin, "POST", path, body), 200)
+		q := call(admin, "GET", "/v1/missions/"+r.ID, "")
+		expect(t, q, 200)
+		var d core.Detail
+		if json.Unmarshal(q.Body.Bytes(), &d) != nil || d.Mission.RepairLimit != i || d.Mission.Binding != w.Binding() || d.Mission.Repairing || !d.Mission.Publish {
+			t.Fatal("follow-up consent changed at admission")
+		}
 	}
 }

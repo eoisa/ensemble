@@ -12,7 +12,7 @@ import (
 	"github.com/eoisa/isa-harness/internal/project"
 )
 
-func TestConnectedJointChange(t *testing.T) { runConnectedMission(t, true) }
+func TestConnectedJointChange(t *testing.T) { runConnectedMission(t, "joint") }
 
 // Model and GitHub replies are scripted. Choose actions using only the
 // data visible in the actual model prompts. The checker runs in WASI.

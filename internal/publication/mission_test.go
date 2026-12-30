@@ -25,7 +25,8 @@ import (
 // model transports and the remote repository are substituted. The engine,
 // ledger, worker messages, protected WASI checks and broker all run normally.
 type modelPeers struct {
-	joint                  bool
+	joint, repair          bool
+	prior                  []string
 	inspect                func([]byte, turn)
 	t                      *testing.T
 	turns                  map[string]int
@@ -33,6 +34,9 @@ type modelPeers struct {
 	selected               string
 }
 type turn struct {
+	FailedCI                       map[string]string
+	PriorPatch                     string
+	Correction                     int
 	Prerequisites                  []core.Prerequisite
 	Role, Assignment, MissionTopic string
 	History                        []string
@@ -80,6 +84,9 @@ func (s *modelPeers) RoundTrip(req *http.Request) (*http.Response, error) {
 	if (inTurn.Role == "builder" || inTurn.Role == "reviewer") != (in.Input == "") {
 		s.t.Fatal("incorrect routing", inTurn.Role)
 	}
+	if strings.Contains(prompt, "RAW-LOG-CONTENT") {
+		s.t.Fatal("CI output reached model")
+	}
 	s.inspect(rawInput, inTurn)
 	s.turns[inTurn.Role]++
 	if inTurn.Role == "reviewer" && s.turns["reviewer"] == 1 {
@@ -100,6 +107,9 @@ func (s *modelPeers) RoundTrip(req *http.Request) (*http.Response, error) {
 }
 
 func (s *modelPeers) decide(v turn) core.Action {
+	if s.repair && v.Correction > 0 {
+		return s.correct(v)
+	}
 	if s.joint {
 		return s.coordinate(v)
 	}
@@ -187,10 +197,11 @@ func (s *modelPeers) decide(v turn) core.Action {
 	return core.Action{}
 }
 
-func TestConnectedMission(t *testing.T) { runConnectedMission(t, false) }
+func TestConnectedMission(t *testing.T) { runConnectedMission(t, "standard") }
 
-func runConnectedMission(t *testing.T, joint bool) {
+func runConnectedMission(t *testing.T, scenario string) {
 	t.Helper()
+	joint, repair := scenario == "joint", scenario == "repair"
 	if testing.Short() || os.Getenv("ISA_DATABASE_URL") == "" {
 		t.Skip("use make test")
 	}
@@ -205,6 +216,10 @@ func runConnectedMission(t *testing.T, joint bool) {
 	other.KeyDigest = core.Digest([]byte("test-anthropic"))
 	other.Provider, other.Model, other.Secret = "anthropic", "demo-claude", "ISA_PILOT_ANTHROPIC"
 	w.Routes = map[string]config.Route{"lead": route, "coordinator": route, "analyst": route, "builder": other, "reviewer": other}
+	if repair {
+		w.GitHub.RepairLimit = 2
+		w.GitHub.RepairHints = map[string]string{"test": "Preserve language and time zone"}
+	}
 	path := filepath.Join(t.TempDir(), "checker.wasm")
 	checker, sourceFile, files := "checker", "snapshot.json", []string{"welcome.json"}
 	if joint {
@@ -251,7 +266,7 @@ func runConnectedMission(t *testing.T, joint bool) {
 		if err := Validate(broker.Config); err != nil {
 			return err
 		}
-		r, err := tx.Create(core.NewMission{Goal: "Make onboarding better.", Mode: core.Connected, Snapshot: source.ID, Binding: w.Binding(), Providers: []string{"anthropic", "openai"}, Editable: files, Forum: true, Publish: true, Budget: core.Micro})
+		r, err := tx.Create(core.NewMission{Goal: "Make onboarding better.", Mode: core.Connected, Roles: []string{"lead", "builder", "analyst", "coordinator", "reviewer"}, RepairLimit: w.GitHub.RepairLimit, Snapshot: source.ID, Binding: w.Binding(), Providers: []string{"anthropic", "openai"}, Editable: files, Forum: true, Publish: true, Budget: core.Micro})
 		remote.mission = r.ID
 		return err
 	}); err != nil {
@@ -265,12 +280,18 @@ func runConnectedMission(t *testing.T, joint bool) {
 	}
 	remote.before = src.Files[remote.file]
 	remote.after = strings.Replace(remote.before, "false", "true", 1)
+	if repair {
+		remote.ci = &remoteCI{drop: true, expected: []string{
+			strings.Replace(remote.after, "true,", `true, "keepLocale": true,`, 1),
+			strings.Replace(remote.after, "true,", `true, "keepLocale": true, "keepTimeZone": true,`, 1),
+		}}
+	}
 	remote.dropped = true
 	broker.Authorize = func(ctx context.Context, d core.Dispatch) error {
 		remote.gates++
 		return s.AuthorizeRelease(ctx, d)
 	}
-	peers := &modelPeers{joint: joint, t: t, turns: map[string]int{}}
+	peers := &modelPeers{joint: joint, repair: repair, t: t, turns: map[string]int{}}
 	// At the transport boundary, independently read what was approved.
 	// Even a rate-limited request must already have an immutable manifest.
 	peers.inspect = func(raw []byte, turn turn) {
@@ -331,14 +352,24 @@ func runConnectedMission(t *testing.T, joint bool) {
 	if joint {
 		retryCount = 0
 	}
+	assignments, writes, head := 8, 5, afterID
+	privileges := []string{"contents", "pull_requests", "", "issues", ""}
+	if repair {
+		assignments, writes, head = 13, 7, roundID(2)
+		privileges = []string{"contents", "pull_requests", "", "contents", "", "", "", "contents", "", "", "issues", ""}
+	}
 	if d.Mission.State != "delivered" || d.Mission.Candidate != peers.selected || peers.selected == "" ||
-		d.Mission.Held != 0 || d.Mission.Spent != int64(3000*(peers.requests-retryCount)) || d.Counts.Total != 8 || d.Counts.Accepted != 8 || len(d.Effects) != 4 {
+		d.Mission.Held != 0 || d.Mission.Spent != int64(3000*(peers.requests-retryCount)) || d.Counts.Total != assignments || d.Counts.Accepted != assignments || len(d.Effects) != 4 {
 		t.Fatalf("incomplete mission %+v %+v turns %v", d.Mission, d.Counts, peers.turns)
 	}
-	if remote.calls != remote.gates || remote.posts != 5 || len(remote.permissions) != 5 || remote.created == "" || remote.comment == "" {
+	observed := remote.posts
+	if repair {
+		observed += remote.ci.writes
+	}
+	if remote.calls != remote.gates || observed != writes || len(remote.permissions) != len(privileges) || remote.created == "" || remote.comment == "" {
 		t.Fatalf("broker calls=%d gates=%d posts=%d permissions=%v", remote.calls, remote.gates, remote.posts, remote.permissions)
 	}
-	for i, privilege := range []string{"contents", "pull_requests", "", "issues", ""} {
+	for i, privilege := range privileges {
 		perm := remote.permissions[i]
 		if len(perm) != 4 {
 			t.Fatal("missing token constraints", perm)
@@ -350,7 +381,7 @@ func runConnectedMission(t *testing.T, joint bool) {
 		}
 	}
 	for _, e := range d.Effects {
-		if e.State != "confirmed" || e.Artifact != peers.selected || e.Head != afterID {
+		if e.State != "confirmed" || e.Artifact != peers.selected || e.Head != head {
 			t.Fatal(e)
 		}
 	}
@@ -362,6 +393,13 @@ func runConnectedMission(t *testing.T, joint bool) {
 		if e.Kind == "effect.unknown" {
 			unknown++
 		}
+	}
+	if repair {
+		if retry != 1 || unknown != 2 || peers.open != 13 || peers.claude != 11 {
+			t.Fatal("missing corrective turns", retry, unknown, peers)
+		}
+		verifyCorrected(t, s, p, remote, peers, d)
+		return
 	}
 	if joint {
 		if retry != 0 || unknown != 1 || peers.open != 7 || peers.claude != 4 {

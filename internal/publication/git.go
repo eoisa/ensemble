@@ -115,7 +115,10 @@ func (c *client) prepare() (string, error) {
 		changed[p] = true
 		changes = append(changes, map[string]string{"path": p, "mode": "100644", "type": "blob", "content": after.Files[p]})
 	}
-	message := "Verified workspace change " + d.Mission.ID
+	if d.Effect.Round > 0 {
+		return c.correct(old, after, changed)
+	}
+	message := headline(d.Mission.ID, 0, d.Candidate.Hash)
 	head, err := c.branchHead()
 	if err == missing && !d.Reconcile {
 		var tree, created object
@@ -136,11 +139,14 @@ func (c *client) prepare() (string, error) {
 	} else if err != nil {
 		return "", err
 	}
+	return c.verifyCommit(head, source.Base, message, old, after, changed)
+}
+func (c *client) verifyCommit(head, parent, message string, old map[string]file, after project.Snapshot, changed map[string]bool) (string, error) {
 	var written commit
-	if err = c.get("/git/commits/"+head, &written); err != nil {
+	if err := c.get("/git/commits/"+head, &written); err != nil {
 		return "", err
 	}
-	if written.SHA != head || strings.TrimSpace(written.Message) != message || len(written.Parents) != 1 || written.Parents[0].SHA != base.SHA {
+	if written.SHA != head || strings.TrimSpace(written.Message) != message || len(written.Parents) != 1 || written.Parents[0].SHA != parent {
 		return "", invalid
 	}
 	actual, err := c.tree(written.Tree.SHA)

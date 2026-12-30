@@ -36,7 +36,7 @@ export function Mark({ state }: { state: string }) {
     ? 'done'
     : ['running', 'leased', 'publishing', 'dispatching'].includes(state)
       ? 'working'
-      : ['blocked', 'unknown', 'partial', 'open', 'failed', 'rejected'].includes(state)
+      : ['blocked', 'unknown', 'partial', 'open', 'failed', 'rejected', 'CI failed'].includes(state)
         ? 'warning'
         : 'muted'
   const Icon =

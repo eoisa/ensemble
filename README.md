@@ -87,7 +87,7 @@ The API and worker processes can also run separately. Inspect [worker processes 
 
 ## Connected execution
 
-The [operator guide](docs/connected.md) covers OIDC, role-specific OpenAI and Anthropic accounts, cost ceilings, immutable source imports, protected WebAssembly checks and optional GitHub App publishing. Live operation is opt-in. The test suite uses intercepted HTTP requests and a compiled local checker. It does not need external account access.
+The [operator guide](docs/connected.md) covers OIDC, role-specific OpenAI and Anthropic accounts, cost ceilings, immutable source imports, protected WebAssembly checks and optional GitHub App publishing. Live operation is opt-in. For required CI failures, a hosted operator can enable [up to two follow-up commits on the same PR](docs/ci-repair.md). A mission owner opts in at launch. The test suite uses intercepted HTTP requests and a compiled local checker. It does not need external account access.
 
 ## Verify
 

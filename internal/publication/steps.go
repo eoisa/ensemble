@@ -1,8 +1,10 @@
 package publication
 
 import (
+	"cmp"
 	"fmt"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -43,8 +45,11 @@ func (c *client) findPR(head, body string) (int, error) {
 }
 func (c *client) ensurePR(head string, create bool) (int, error) {
 	body := fmt.Sprintf("Verified change for issue #%d.\n\nCandidate digest: %s\n\nProtected checks passed. Please review before merging. No deployment requested.\n\n<!-- isa:%s -->", c.cfg.Issue, c.dispatch.Candidate.Hash, c.dispatch.Mission.ID)
+	if c.dispatch.Mission.RepairLimit > 0 {
+		body = fmt.Sprintf("Verified change for issue #%d. This branch may receive up to %d independently verified follow-up commits after required CI failures. Review checks on the latest head before merging. No deployment requested.\n\n<!-- isa:%s -->", c.cfg.Issue, c.dispatch.Mission.RepairLimit, c.dispatch.Mission.ID)
+	}
 	n, err := c.findPR(head, body)
-	if err != missing || !create || c.dispatch.Reconcile {
+	if err != missing || !create || c.dispatch.Reconcile || c.dispatch.Effect.Round > 0 {
 		return n, err
 	}
 	var made pull
@@ -57,10 +62,11 @@ func (c *client) ensurePR(head string, create bool) (int, error) {
 	}
 	return n, nil
 }
-func (c *client) checks(head string) (bool, error) {
+func (c *client) checks(head string) (bool, []core.CheckFailure, error) {
 	var res struct {
 		Total int `json:"total_count"`
 		Runs  []struct {
+			ID         int64  `json:"id"`
 			Name       string `json:"name"`
 			Head       string `json:"head_sha"`
 			Status     string `json:"status"`
@@ -69,29 +75,51 @@ func (c *client) checks(head string) (bool, error) {
 		} `json:"check_runs"`
 	}
 	if err := c.get("/commits/"+head+"/check-runs?per_page=100&filter=latest", &res); err != nil {
-		return false, err
+		return false, nil, err
 	}
-	if res.Total != len(res.Runs) {
-		return false, invalid
+	if res.Total != len(res.Runs) || len(res.Runs) > 100 || len(c.cfg.Checks) == 0 {
+		return false, nil, invalid
 	}
+	var failed []core.CheckFailure
+	waiting := false
 	names := map[string]bool{}
+	ids := map[int64]bool{}
 	for _, v := range res.Runs {
 		id, required := c.cfg.Checks[v.Name]
 		if !required {
 			continue
 		}
-		if v.Head != head || v.App.ID != id || names[v.Name] {
-			return false, invalid
-		}
-		if v.Status != "completed" {
-			return false, nil
-		}
-		if v.Conclusion != "success" {
-			return false, invalid
+		if v.Head != head || v.App.ID != id || names[v.Name] || v.ID < 0 || (c.dispatch.Mission.RepairLimit > 0 && v.ID == 0) || (v.ID > 0 && ids[v.ID]) {
+			return false, nil, invalid
 		}
 		names[v.Name] = true
+		ids[v.ID] = true
+		switch v.Status {
+		case "completed":
+			switch v.Conclusion {
+			case "failure":
+				failed = append(failed, core.CheckFailure{Name: v.Name, App: v.App.ID, Run: v.ID})
+			case "success":
+			default:
+				return false, nil, invalid
+			}
+		case "queued", "in_progress", "pending", "waiting", "requested":
+			if v.Conclusion != "" {
+				return false, nil, invalid
+			}
+			waiting = true
+		default:
+			return false, nil, invalid
+		}
 	}
-	return len(names) == len(c.cfg.Checks), nil
+	if waiting || len(names) != len(c.cfg.Checks) {
+		return false, nil, nil
+	}
+	if len(failed) > 0 && !core.ValidFailures(failed) {
+		return false, nil, invalid
+	}
+	slices.SortFunc(failed, func(a, b core.CheckFailure) int { return cmp.Compare(a.Name, b.Name) })
+	return true, failed, nil
 }
 
 type comment struct {
@@ -162,18 +190,27 @@ func (c *client) perform() (core.Result, error) {
 		return r, err
 	}
 	link := c.url + "/pull/" + strconv.Itoa(pr)
+	if c.dispatch.Effect.Round > 0 && link != c.dispatch.Mission.Repairs[0].Pull.Reference {
+		return r, invalid
+	}
 	if target == "2-pull-request" {
 		return core.Result{Reference: link, Head: head, Detail: "Verified open pull request"}, nil
 	}
 	if prior["2-pull-request"].Reference != link || prior["2-pull-request"].Head != head {
 		return r, invalid
 	}
-	ok, err := c.checks(head)
+	ok, failed, err := c.checks(head)
 	if err != nil {
 		return r, err
 	}
 	if !ok {
 		return core.Result{Pending: true, Detail: "Waiting for required checks on the current head"}, nil
+	}
+	if len(failed) > 0 {
+		if target != "3-checks" || c.dispatch.Mission.RepairLimit == 0 || c.dispatch.Reconcile {
+			return r, invalid
+		}
+		return core.Result{Reference: link + "/checks", Head: head, Failed: true, Detail: "Required CI failed on the confirmed pull request head", FailedChecks: failed}, nil
 	}
 	if target == "3-checks" {
 		return core.Result{Reference: link + "/checks", Head: head, Detail: "All configured checks passed"}, nil

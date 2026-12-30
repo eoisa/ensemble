@@ -258,3 +258,44 @@ func TestMeasurementCannotPresentPartialRanking(t *testing.T) {
 		t.Fatal("independent reviewer received measurement", err)
 	}
 }
+
+func TestRepairDisclosure(t *testing.T) {
+	w := &configs(t).Workspaces[0]
+	w.Sandbox = &config.Sandbox{Snapshot: "source"}
+	w.GitHub = &config.GitHub{RepairLimit: 2, Checks: map[string]int64{"restore": 53, "unrelated": 21}, RepairHints: map[string]string{"restore": "Retain locale", "unrelated": "do not include"}}
+	j := largeJob()
+	m := &j.Mission
+	m.Publish = true
+	m.RepairLimit = 2
+	m.Repairing = true
+	m.Candidate = "prior-candidate"
+	m.Repairs = []core.Correction{{Check: core.Effect{Artifact: m.Candidate, Detail: "simulation of remote log text", Reference: "private-github-url", FailedChecks: []core.CheckFailure{{Name: "restore", App: 53, Run: 12345}}}}}
+	for _, route := range []string{"lead", "builder"} {
+		r := w.Routes[route]
+		r.MaxInput = 6000
+		for _, role := range []string{"lead", "builder", "reviewer"} {
+			j.Task.Role = role
+			j.Task.Reads = []core.ReadResult{{ReadReceipt: core.ReadReceipt{Turn: 12, Kind: "read", Path: "policy.js", Size: 4, Bytes: 4}, Body: "code"}}
+			b, err := connectedRequest(j, w, r)
+			if err != nil {
+				t.Fatal(role, route, err)
+			}
+			f := unpack(t, b, r)
+			if len(f.History) != 1 || !strings.Contains(f.History[0], "code") || !strings.Contains(string(b), "Retain locale") || strings.Contains(string(b), m.Candidate) != (role != "reviewer") {
+				t.Fatal("missing or private context", role)
+			}
+			for _, bad := range []string{"do not include", "simulation of remote", "private-github-url", "12345"} {
+				if strings.Contains(string(b), bad) {
+					t.Fatal("unexpected context", role, bad)
+				}
+			}
+			if role == "reviewer" && len(f.Forum)+len(f.Evidence)+len(f.Children) != 0 {
+				t.Fatal("reviewer saw peers")
+			}
+		}
+	}
+	w.GitHub.Checks["restore"] = 54
+	if _, err := connectedRequest(j, w, w.Routes["lead"]); err == nil {
+		t.Fatal("trusted a different app")
+	}
+}

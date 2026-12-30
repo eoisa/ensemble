@@ -1684,3 +1684,33 @@ summary::-webkit-details-marker {
 .sourcePair .artifact:last-child {
   border-bottom: 0;
 }
+
+.corrections {
+  font-size: 13px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+  border-block: 1px solid var(--line);
+  padding: 12px 0;
+  margin: 0 0 6px;
+}
+.corrections > .row {
+  flex-wrap: wrap;
+}
+.correction {
+  margin-top: 12px;
+  padding-left: 12px;
+  border-left: 2px solid #d59d57;
+  min-width: 0;
+}
+.correction .row {
+  flex-wrap: wrap;
+}
+.corrections p {
+  margin: 6px 0;
+}
+.corrections .plain.link {
+  padding-left: 0;
+}
+.corrections code {
+  font-size: 12px;
+}

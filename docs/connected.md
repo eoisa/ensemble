@@ -218,6 +218,8 @@ Replace all example IDs. `botId` is the GitHub App bot user ID. Values in `check
 
 The broker verifies an exact tree, creates a new mission branch, verifies the open PR, checks the expected head and trusted check identities, and writes one bot-owned issue comment. It has no merge, force-push, deploy, customer notification, issue-closing or user-edit operation. An ambiguous response initiates read-back. If verification is inconclusive, the mission remains partial. Do not clear the hold by changing the idempotency key. [Git trees](https://docs.github.com/en/rest/git/trees) · [Pull requests](https://docs.github.com/en/rest/pulls/pulls) · [Check runs](https://docs.github.com/en/rest/checks/runs) · [Issue comments](https://docs.github.com/en/rest/issues/comments)
 
+By default, a failed check stops publication. The [CI correction guide](ci-repair.md) explains how an operator and a mission owner can opt into one or two independently verified follow-up commits to the original pull request, within the same budget.
+
 ### Interrupted publication
 
 If multiple attempts produce patches, the lead must name a single passing candidate. Selection checks the revision, immutable patch ID, base digest, candidate digest and an independent verdict from another attempt. The release service binds every outbound request to the exact dispatch, including the target, prior receipts and whether the operation is read-only. An old permission cannot be used to change the operation.

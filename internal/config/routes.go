@@ -56,6 +56,9 @@ func (c Config) ValidateRoutes() error {
 	}
 	for _, w := range c.Workspaces {
 		if w.GitHub != nil {
+			if err := w.ValidateCorrections(); err != nil {
+				return err
+			}
 			if !envPattern.MatchString(w.GitHub.Key) || secrets[w.GitHub.Key] != "" && secrets[w.GitHub.Key] != "github" {
 				return errors.New("invalid or reused GitHub secret reference")
 			}

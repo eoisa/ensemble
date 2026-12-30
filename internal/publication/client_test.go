@@ -31,6 +31,7 @@ var (
 )
 
 type fake struct {
+	ci                                    *remoteCI
 	mission, file, before, after          string
 	secondFile, secondBefore, secondAfter string
 	permissions                           []map[string]string
@@ -74,6 +75,14 @@ func (r *fake) RoundTrip(req *http.Request) (*http.Response, error) {
 	}
 	if req.Header.Get("Authorization") != "Bearer issuer-test-token" {
 		r.t.Fatal("token crossed audiences")
+	}
+	if r.ci != nil {
+		if obj, err, ok := r.ci.respond(r, req, path); ok {
+			if err != nil {
+				return nil, err
+			}
+			return respond(obj, 200)
+		}
 	}
 	if req.Method == "POST" {
 		var data map[string]any

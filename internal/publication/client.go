@@ -47,6 +47,9 @@ func Validate(c *config.Config) error {
 		if !g.TrustedCI || !repoName.MatchString(g.Repository) || !branchName.MatchString(g.Base) || g.App <= 0 || g.Installation <= 0 || g.Issue <= 0 || g.IssueID <= 0 || g.BotID <= 0 || g.RepoID <= 0 || repos[g.RepoID] || len(g.Checks) == 0 || len(g.Files) == 0 || w.Sandbox == nil || w.Sandbox.Snapshot != g.Snapshot {
 			return errors.New("publication requires a unique approved repository, protected checker, safe CI, stable numeric IDs, paths and required checks")
 		}
+		if err := w.ValidateCorrections(); err != nil {
+			return err
+		}
 		repos[g.RepoID] = true
 		for _, p := range g.Files {
 			if !project.Modifiable(p) {
@@ -80,7 +83,7 @@ func (c *client) request(method, path string, data, dest any) error {
 	if c.authorize == nil || c.authorize(c.ctx, c.dispatch) != nil {
 		return core.ErrStale
 	}
-	if method != "GET" && (c.dispatch.Reconcile || !strings.HasPrefix(path, c.prefix)) && !strings.HasPrefix(path, "/app/installations/") {
+	if method != "GET" && (method != "POST" || !c.approvedWrite(path, data)) {
 		return invalid
 	}
 	var body io.Reader
@@ -148,7 +151,9 @@ func (c *client) login() error {
 		case "1-branch":
 			permission["contents"] = "write"
 		case "2-pull-request":
-			permission["pull_requests"] = "write"
+			if c.dispatch.Effect.Round == 0 {
+				permission["pull_requests"] = "write"
+			}
 		case "4-issue":
 			permission["issues"] = "write"
 		}
@@ -214,6 +219,9 @@ func (p *Publisher) Publish(ctx context.Context, d core.Dispatch) core.Result {
 		return core.Result{Failed: true, Detail: "Publication grant or target changed"}
 	}
 	g := *w.GitHub
+	if !authorizedRound(d, g) {
+		return core.Result{Failed: true, Detail: "Follow-up publication authority or prior receipts changed"}
+	}
 	c := client{ctx: ctx, cfg: g, prefix: "/repos/" + g.Repository, branch: "isa/" + d.Mission.ID, url: "https://github.com/" + g.Repository, authorize: p.Authorize, dispatch: d, http: http.Client{Timeout: 12 * time.Second, Transport: p.Transport, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
 	var result core.Result
 	err := c.login()
