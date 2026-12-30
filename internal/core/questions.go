@@ -119,7 +119,23 @@ func (t *Tx) answer(m Mission, text string) (string, []string) {
 	checks := mentions("test tests pass passed passing checks verify verified validation verifier evidence regression proof result results outcome outcomes")
 	change := mentions("changed changes change edit edits fix fixed patch diff implementation files")
 	measure := mentions("impact activation better improved improvement improve real live data baseline rate rates percentage cohort cohorts metric metrics hypothesis measure measured onboarding why")
-	if checks || change || measure {
+	if m.Mode == Evaluation && m.Corpus != nil && (checks || change || measure || mentions("jobs mismatch mismatches failure failures failed fail examples progress")) {
+		summary := fmt.Sprintf("%d distinct jobs cover %d protected examples.", m.Corpus.Jobs, m.Corpus.Cases)
+		if m.Tally != nil {
+			summary = fmt.Sprintf("%d of %d jobs finished. %d of %d evaluated examples passed.", m.Tally.Jobs, m.Corpus.Jobs, m.Tally.Passed, m.Tally.Cases)
+			if m.Tally.Passing < m.Tally.Jobs && m.State == "delivered" {
+				page, err := t.Mismatches(m, "")
+				if err == nil && len(page.Items) > 0 {
+					first := page.Items[0]
+					summary += fmt.Sprintf(" The first mismatch is in job %d with %d of %d passing. Inspect the remaining jobs under Evidence.", first.Number, first.Passed, first.Count)
+				}
+			}
+		}
+		sections = append(sections, summary+" The test file and expected answers were fixed before this run. No product files were changed.")
+		if m.State == "delivered" {
+			refs = list[string](t, `SELECT id FROM isa.artifacts WHERE tenant=$1 AND space=$2 AND mission=$3 AND data->>'kind'='report' LIMIT 1`, t.Tenant, t.Space, m.ID)
+		}
+	} else if checks || change || measure {
 		// Bound even a large team to a handful of current, attributable records.
 		found, hasRates := false, false
 		for _, kind := range []string{"patch", "finding", "verdict"} {

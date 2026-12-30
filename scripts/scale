@@ -11,6 +11,11 @@ cleanup() { dropdb "${pg[@]}" "$name"; }
 trap cleanup EXIT
 export ISA_DATABASE_URL="${ISA_DATABASE_URL/dbname=isa/dbname=$name}"
 export ISA_ADMIN_URL="${ISA_ADMIN_URL/dbname=isa/dbname=$name}"
+if [[ "${1:-}" == "corpus" ]]; then
+  shift
+  scripts/corpus "$@"
+  exit
+fi
 if [[ "${1:-}" == "cascade" ]]; then
   ISA_CASCADE_TEST=yes go test ./internal/execution -run '^TestCascade$' -count=1 -timeout 14m -v
   exit
@@ -27,4 +32,4 @@ if [[ "${1:-}" == "wave" ]]; then
   export ISA_FULL_WAVE=yes
 fi
 export ISA_SCALE_TEST=yes
-go test ./internal/core -run '^TestScaleFixture$' -count=1 -timeout 3m -v
+go test ./internal/core -run '^Test(BurstLookups|ScaleFixture)$' -count=1 -timeout 3m -v

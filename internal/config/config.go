@@ -62,7 +62,12 @@ type Sandbox struct {
 	Digest       string `json:"sha256"`
 	Snapshot     string `json:"snapshot"`
 }
+type Evaluator struct {
+	Module string `json:"module"`
+	Digest string `json:"sha256"`
+}
 type Workspace struct {
+	Evaluator *Evaluator `json:"evaluator,omitempty"`
 	core.Scope
 	Policy   core.Workspace   `json:"policy"`
 	Accounts []Account        `json:"accounts"`
@@ -105,7 +110,11 @@ func (w Workspace) Binding() string {
 		}
 		w.Routes = routes
 	}
-	data, _ := json.Marshal([]any{w.Scope, w.Routes, w.GitHub, w.Sandbox})
+	parts := []any{w.Scope, w.Routes, w.GitHub, w.Sandbox}
+	if w.Evaluator != nil {
+		parts = append(parts, w.Evaluator)
+	}
+	data, _ := json.Marshal(parts)
 	return core.Digest(data)
 }
 func (c *Config) Scopes() []core.Scope {
@@ -140,6 +149,9 @@ func (c Config) Validate() error {
 			return errors.New("invalid or duplicate workspace")
 		}
 		seen[w.Scope] = true
+		if w.Evaluator != nil && (!filepath.IsAbs(w.Evaluator.Module) || !digestPattern.MatchString(w.Evaluator.Digest)) {
+			return errors.New("provide an absolute path and SHA-256 for the protected evaluator")
+		}
 		if c.Demo && (len(w.Routes) > 0 || w.GitHub != nil || w.Sandbox != nil) {
 			return errors.New("demo sign-in and live integrations are mutually exclusive")
 		}

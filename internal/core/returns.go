@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/eoisa/isa-harness/internal/observed"
+	"github.com/eoisa/isa-harness/internal/workset"
 )
 
 // RenewBatch is a single preflight or heartbeat pass for independently
@@ -30,6 +31,18 @@ func (s *Store) CheckIn(ctx context.Context, jobs []Job) (observed.Sample, error
 // each original pair in that case, including late receipts that must be paid.
 func (s *Store) CompleteReports(ctx context.Context, jobs []Job, out []Outcome) error {
 	if len(out) != len(jobs) {
+		return ErrInvalid
+	}
+	if len(jobs) == 0 || jobs[0].Mission.Mode == Evaluation {
+		return ErrInvalid
+	}
+	return s.returns(ctx, jobs, out, nil)
+}
+
+// CompleteGrades settles only audited single-pack evaluator results. Each
+// child and proof is validated under the same lease as a single return.
+func (s *Store) CompleteGrades(ctx context.Context, jobs []Job, out []Outcome) error {
+	if len(jobs) == 0 || len(out) != len(jobs) || jobs[0].Mission.Mode != Evaluation {
 		return ErrInvalid
 	}
 	return s.returns(ctx, jobs, out, nil)
@@ -68,7 +81,11 @@ func (s *Store) returns(ctx context.Context, jobs []Job, out []Outcome, sample *
 		attempts[i] = j.Task.Attempt
 		if out != nil {
 			r := out[i]
-			if r.Action.Kind != "report" || len(r.Action.After) > 0 || r.Failure != "" || r.Uncertain || r.Throttle != nil || !canReport(j.Task, r.Action.Text) {
+			if j.Mission.Mode == Evaluation {
+				if j.Task.Pack == nil || !j.Mission.acceptsEvaluation(j.Task, r) {
+					return ErrInvalid
+				}
+			} else if r.Grade != nil || r.Action.Kind != "report" || len(r.Action.After) > 0 || r.Failure != "" || r.Uncertain || r.Throttle != nil || !canReport(j.Task, r.Action.Text) {
 				return ErrInvalid
 			}
 		}
@@ -155,12 +172,25 @@ func (s *Store) returns(ctx context.Context, jobs []Job, out []Outcome, sample *
 func (t *Tx) reports(m Mission, selected []leaseRow, out []Outcome) error {
 	tasks := make([]Task, len(out))
 	charges := make([]Expense, len(out))
-	artifacts := make([]Artifact, len(out))
+	artifacts := make([]Artifact, 0, len(out))
+	type record struct {
+		Task    string         `json:"task"`
+		Attempt string         `json:"attempt"`
+		Grade   *workset.Grade `json:"grade"`
+	}
+	var grades []record
 	events := make([]Event, 0, 2*len(out))
 	parents := make([]string, 0, len(out))
 	for i, row := range selected {
 		x, e, r := row.task, row.expense, out[i]
-		if x.Turn >= MaxTurn || x.Parent == "" || !canReport(x, r.Action.Text) {
+		if x.Turn >= MaxTurn || x.Parent == "" {
+			return ErrInvalid
+		}
+		if m.Mode == Evaluation {
+			if x.Pack == nil || !m.acceptsEvaluation(x, r) {
+				return ErrInvalid
+			}
+		} else if !canReport(x, r.Action.Text) {
 			return ErrInvalid
 		}
 		e.Input, e.Output = r.Input, r.Output
@@ -170,20 +200,35 @@ func (t *Tx) reports(m Mission, selected []leaseRow, out []Outcome) error {
 		x.Until = time.Time{}
 		x.ReadyAt = t.Now
 		x.Turn++
-		a, event := t.stamp(m, x, Artifact{Kind: "finding", Title: x.Name, Body: r.Action.Text})
-		if len(x.Enables) > 0 {
-			x.Record = a.ID
+		if m.Mode == Evaluation {
+			sum := r.Grade.Tally()
+			x.Tally = &sum
+			m.addGrade(sum)
+			grades = append(grades, record{x.ID, x.Attempt, r.Grade})
+			events = append(events, x.accept(gradeSummary(sum)))
+		} else {
+			a, event := t.stamp(m, x, Artifact{Kind: "finding", Title: x.Name, Body: r.Action.Text})
+			if len(x.Enables) > 0 {
+				x.Record = a.ID
+			}
+			events = append(events, event, x.accept(r.Action.Text))
+			artifacts = append(artifacts, a)
 		}
-		events = append(events, event, x.accept(r.Action.Text))
-		charges[i], tasks[i], artifacts[i] = e, x, a
+		charges[i], tasks[i] = e, x
 		parents = append(parents, x.Parent)
 		t.observe(m, x, r)
 	}
 	t.exec(`INSERT INTO isa.expenses(tenant,space,id,mission,data)
    SELECT $1,$2,value->>'id',$3,value FROM jsonb_array_elements($4::jsonb)
    ON CONFLICT(tenant,space,id) DO UPDATE SET data=excluded.data`, t.Tenant, t.Space, m.ID, charges)
-	t.exec(`INSERT INTO isa.artifacts(tenant,space,id,mission,data)
+	if m.Mode == Evaluation {
+		t.exec(`INSERT INTO isa.corpus_grades(tenant,space,mission,source,ordinal,task,attempt,data)
+    SELECT $1,$2,$3,$4,(grade->>'number')::int,task,attempt,grade
+    FROM jsonb_to_recordset($5::jsonb) AS j(task text,attempt text,grade jsonb)`, t.Tenant, t.Space, m.ID, m.Snapshot, grades)
+	} else {
+		t.exec(`INSERT INTO isa.artifacts(tenant,space,id,mission,data)
    SELECT $1,$2,value->>'id',$3,value FROM jsonb_array_elements($4::jsonb)`, t.Tenant, t.Space, m.ID, artifacts)
+	}
 	t.putTasks(m.ID, tasks)
 	// Test all siblings after the batch is visible. A parent with even one
 	// outstanding assignment or a different revision cannot be made ready.

@@ -43,6 +43,7 @@ jobs:
           make test
           make checker
           make product-report
+          make corpus-report
           make comparison-report
       - name: Restore a backup without replaying work
         run: make recovery

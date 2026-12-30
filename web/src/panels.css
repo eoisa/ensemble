@@ -1335,3 +1335,75 @@ summary::-webkit-details-marker {
   flex-wrap: wrap;
   gap: 8px;
 }
+
+.corpusChoice,
+.corpusImport {
+  display: grid;
+  gap: 8px;
+  font-size: 13px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.corpusChoice {
+  padding: 12px 14px;
+  border: 1px solid #e6e3f7;
+  border-radius: 11px;
+  background: #f9f8ff;
+}
+.corpusChoice b {
+  color: var(--purple);
+}
+.corpusImport {
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px solid #eeeef4;
+}
+.corpusImport h4,
+.corpusImport p,
+.corpusEvidence .mismatches h4 {
+  margin: 0;
+}
+.corpusImport .row,
+.corpusEvidence .row {
+  flex-wrap: wrap;
+}
+.corpusImport .row a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--purple);
+  text-decoration: none;
+}
+.corpusImport .row a:hover {
+  text-decoration: underline;
+}
+.corpusImport .fileButton {
+  margin: 0;
+}
+.corpusImport small {
+  display: block;
+}
+.corpusImport button {
+  margin-top: 8px;
+}
+.corpusEvidence progress {
+  width: 100%;
+  height: 7px;
+  accent-color: var(--purple);
+  margin: 7px 0;
+}
+.corpusEvidence .row {
+  font-size: 12px;
+  gap: 4px 12px;
+}
+.corpusEvidence .mismatches {
+  padding-top: 14px;
+  margin-top: 14px;
+  border-top: 1px solid #e0dfeb;
+}
+.corpusEvidence .mismatches summary {
+  padding: 4px 0;
+}
+.corpusEvidence .mismatches .row {
+  margin-top: 10px;
+}

@@ -1,0 +1,216 @@
+import { useEffect, useState } from 'react'
+import { Upload, Download } from 'lucide-react'
+import { api, errorText } from './api'
+import type { Corpus, Mission, Overview } from './api'
+
+export function CorpusImport({ o, refresh }: { o: Overview; refresh: () => void }) {
+  const [chosen, pick] = useState<{ file: File; key: string }>()
+  const [busy, work] = useState(false)
+  const [error, warn] = useState('')
+  const [saved, record] = useState<Corpus>()
+  async function upload() {
+    if (!chosen || busy || o.workspace.frozen) return
+    work(true)
+    warn('')
+    try {
+      const result = await api<{ id: string; manifest: Corpus }>(
+        '/v1/workspaces/' + o.workspace.id + '/corpora',
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/x-ndjson', 'Idempotency-Key': chosen.key },
+          body: chosen.file,
+        },
+      )
+      pick(undefined)
+      record(result.manifest)
+      refresh()
+    } catch (e) {
+      warn(errorText(e))
+    } finally {
+      work(false)
+    }
+  }
+  return (
+    <div className="corpusImport">
+      <h4>Protected evaluations</h4>
+      <small>
+        Register a JavaScript function and distinct test groups as NDJSON, up to 32 MiB. Use only
+        material you have permission to test. Models cannot access the code or examples.
+      </small>
+      <div className="row">
+        <label className="fileButton">
+          <Upload size={15} /> Choose corpus
+          <input
+            type="file"
+            accept=".ndjson,.jsonl"
+            disabled={busy || o.workspace.frozen}
+            onChange={(e) => {
+              const file = e.target.files?.[0]
+              if (!file) return
+              e.target.value = ''
+              record(undefined)
+              if (!file.size || file.size > 32 * 1024 * 1024) {
+                pick(undefined)
+                warn('Choose a nonempty file up to 32 MiB.')
+                return
+              }
+              warn('')
+              pick({ file, key: crypto.randomUUID() })
+            }}
+          />
+        </label>
+        <a href="/seat-checks.ndjson" download="seat-checks.ndjson">
+          <Download size={14} /> Sample file
+        </a>
+      </div>
+      {chosen && (
+        <div>
+          <small>
+            {chosen.file.name} ·{' '}
+            {(chosen.file.size / 1024).toLocaleString(undefined, { maximumFractionDigits: 1 })} KiB
+          </small>
+          <button className="primary" disabled={busy || o.workspace.frozen} onClick={upload}>
+            {busy ? 'Checking examples…' : 'Register corpus'}
+          </button>
+        </div>
+      )}
+      {error && <p role="alert">{error}</p>}
+      {saved && (
+        <p role="status">
+          {saved.jobs.toLocaleString()} jobs registered. Select this product source in a new mission
+          to run the evaluation.
+        </p>
+      )}
+    </div>
+  )
+}
+
+type Mismatch = {
+  task: string
+  attempt: string
+  number: number
+  count: number
+  passed: number
+  digest: string
+  checker: string
+}
+type Batch = { mission: string; items: Mismatch[]; next?: string }
+
+function MismatchList({ m }: { m: Mission }) {
+  const [marks, move] = useState([''])
+  const [page, show] = useState<Batch>()
+  const [error, warn] = useState('')
+  const [retry, again] = useState(0)
+  const after = marks[marks.length - 1]
+  useEffect(() => {
+    const request = new AbortController()
+    show(undefined)
+    warn('')
+    api<Batch>(
+      '/v1/missions/' + m.id + '/mismatches' + (after ? '?after=' + encodeURIComponent(after) : ''),
+      { signal: request.signal },
+    )
+      .then((r) => {
+        if (request.signal.aborted) return
+        if (r.mission !== m.id || r.items.some((item) => item.checker !== m.corpus?.checker))
+          throw new Error('The evaluation profile changed.')
+        show(r)
+      })
+      .catch((e) => {
+        if (!request.signal.aborted) warn(errorText(e))
+      })
+    return () => request.abort()
+  }, [m.id, m.corpus?.checker, after, retry])
+  if (error)
+    return (
+      <>
+        <p role="alert">{error}</p>
+        <button onClick={() => again(retry + 1)}>Retry</button>
+      </>
+    )
+  if (!page) return <p>Loading mismatches…</p>
+  return (
+    <>
+      {page.items.map((item) => (
+        <details key={item.task}>
+          <summary>
+            Job {item.number.toLocaleString()} · {item.passed} of {item.count} passed
+          </summary>
+          <p>
+            Input group <code>{item.digest}</code>
+          </p>
+          <p>
+            Assignment <code>{item.task}</code>
+          </p>
+          <p>
+            Attempt <code>{item.attempt}</code>
+          </p>
+        </details>
+      ))}
+      {(marks.length > 1 || page.next) && (
+        <div className="row spread">
+          <button disabled={marks.length === 1} onClick={() => move(marks.slice(0, -1))}>
+            Previous
+          </button>
+          <small>Page {marks.length}</small>
+          <button
+            disabled={!page.next}
+            onClick={() => {
+              if (page.next) move([...marks, page.next])
+            }}
+          >
+            Next
+          </button>
+        </div>
+      )}
+    </>
+  )
+}
+
+export function CorpusEvidence({ m }: { m: Mission }) {
+  const c = m.corpus
+  const n = m.tally
+  if (!c || (m.withheldThrough ?? 0) >= m.revision) return null
+  const mismatches = n ? n.jobs - n.passing : 0
+  return (
+    <section
+      className="publication functionChecks corpusEvidence"
+      aria-label="Protected evaluation"
+    >
+      <h4>Protected evaluation</h4>
+      <p>
+        <code>{c.function}</code> in <code>{c.path}</code>
+      </p>
+      <progress aria-label="Jobs graded" value={n?.jobs ?? 0} max={c.jobs} />
+      <div className="row spread">
+        <b>
+          {(n?.jobs ?? 0).toLocaleString()} of {c.jobs.toLocaleString()} jobs graded
+        </b>
+        <span>{mismatches.toLocaleString()} with mismatches</span>
+      </div>
+      <p>
+        {(n?.passed ?? 0).toLocaleString()} of {(n?.cases ?? 0).toLocaleString()} evaluated examples
+        passed. The full set has {c.cases.toLocaleString()} examples.
+      </p>
+      <details>
+        <summary>Registered inputs and checker</summary>
+        <p>{c.provenance}</p>
+        <p>
+          Corpus <code>{c.digest}</code>
+        </p>
+        <p>
+          Program <code>{c.program}</code>
+        </p>
+        <p>
+          Checker <code>{c.checker}</code>
+        </p>
+      </details>
+      {m.state === 'delivered' && mismatches > 0 && (
+        <div className="mismatches">
+          <h4>Jobs with mismatches</h4>
+          <MismatchList m={m} />
+        </div>
+      )}
+    </section>
+  )
+}

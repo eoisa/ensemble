@@ -41,6 +41,7 @@ func (j Job) matches(m Mission, x Task) bool {
 	return j.Mission.ID == m.ID && j.Mission.Generation == m.Generation && j.Mission.Revision == m.Revision &&
 		x.ID == j.Task.ID && x.Attempt == j.Task.Attempt && x.Epoch == j.Task.Epoch && x.Turn == j.Task.Turn &&
 		x.Parent == j.Task.Parent && x.Role == j.Task.Role && x.Provider == j.Task.Provider &&
+		sameValue(j.Mission.Corpus, m.Corpus) && sameValue(x.Partition, j.Task.Partition) && sameValue(x.Pack, j.Task.Pack) && x.Divided == j.Task.Divided &&
 		x.Goal == j.Task.Goal && x.Depth == j.Task.Depth && slices.Equal(x.Needs, j.Task.Needs) && slices.Equal(x.Enables, j.Task.Enables) && fingerprint(x.Grant) == fingerprint(j.Task.Grant)
 }
 
@@ -321,6 +322,12 @@ func (x *Task) accept(report string) Event {
 	x.Output = report
 	return Event{Actor: x.Attempt, Subject: x.ID, Mission: x.Mission, Kind: "task.accepted", Detail: x.Name}
 }
+
+// Preserve the child index order while looking for one unfinished sibling.
+const pendingSibling = `SELECT coalesce((SELECT true FROM isa.tasks
+ WHERE tenant=$3 AND space=$4 AND mission=$1 AND parent_id=$2 AND worker_state<>'accepted'
+ ORDER BY assigned_at DESC,id LIMIT 1),false)`
+
 func (t *Tx) accept(m Mission, x *Task, report string) {
 	e := x.accept(report)
 	t.putTask(x)
@@ -335,7 +342,7 @@ func (t *Tx) accept(m Mission, x *Task, report string) {
 		return
 	}
 	var waiting bool
-	t.read(`SELECT EXISTS(SELECT 1 FROM isa.tasks WHERE mission=$1 AND parent_id=$2 AND worker_state<>'accepted')`, &waiting, m.ID, p.ID)
+	t.read(pendingSibling, &waiting, m.ID, p.ID, t.Tenant, t.Space)
 	if !waiting {
 		p.State = "ready"
 		p.ReadyAt = t.Now
@@ -343,6 +350,12 @@ func (t *Tx) accept(m Mission, x *Task, report string) {
 	}
 }
 func (t *Tx) apply(m *Mission, x *Task, out Outcome) error {
+	if m.Mode == Evaluation {
+		return t.applyCorpus(m, x, out)
+	}
+	if m.Corpus != nil || out.Grade != nil {
+		return ErrDenied
+	}
 	a := out.Action
 	if !project.SafeText(a.Text, 8000) || a.Kind != "fork" && len(a.After) > 0 {
 		return ErrInvalid

@@ -1,0 +1,166 @@
+#!/usr/bin/env python3
+"""Exercise the same CLI, API and worker used outside the drill in a disposable database."""
+
+from contextlib import nullcontext
+import json
+import os
+from pathlib import Path
+import signal
+import socket
+import subprocess as sp
+import sys
+import tempfile
+import time
+
+
+def require(ok, message):
+    if not ok:
+        raise RuntimeError(message)
+
+
+def exercise(env, out, large):
+    def run(*args, output=None, failure="", seconds=120, profile="northstar/alex"):
+        with (out / output).open("wb") if output else nullcontext(sp.PIPE) as stream:
+            res = sp.run(["isa", *args], env=dict(env, ISA_PROFILE=profile),
+                         stdout=stream, stderr=sp.PIPE, timeout=seconds)
+        if failure:
+            require(res.returncode != 0 and failure.encode() in res.stderr,
+                    "expected rejection of " + args[0])
+            return
+        if res.returncode:
+            raise RuntimeError(args[0] + " failed · " + res.stderr.decode()[-300:])
+        if not output:
+            return json.loads(res.stdout)
+
+    def save(name, value):
+        (out / name).write_text(json.dumps(value, indent=2) + "\n")
+        return value
+
+    def execute(filename, goal, planned=False):
+        path = str(out / filename)
+        source = run("corpus", "import", path)
+        require(source["manifest"] == run("corpus", "check", path), "registration changed")
+        window = ["--measure", "25000", "--after", "10", "--seconds", "1800"] if planned else []
+        mission = run("run", "--corpus", source["id"], *window, goal)["id"]
+        first = run("status", mission)["mission"]
+        require(first["corpus"]["digest"] == source["manifest"]["digest"], "wrong manifest")
+        if planned:
+            save("issued.json", first)
+            require(first["measurement"]["target"] == 25000 and first["slots"] == 16,
+                    "measurement altered worker authority")
+        run("status", mission, failure="404", profile="juniper/alex")
+        run("watch", mission, output=filename + ".log", seconds=1800)
+        detail = run("status", mission)
+        m = detail["mission"]
+        require(m["state"] == "delivered" and m["mode"] == "evaluation" and
+                m["spent"] == m["held"] == 0 and not m["forum"] and not m["publish"]
+                and not detail["effects"] and m["slots"] == 16, "unsafe evaluation")
+        return m, detail["counts"]
+
+    # Two equal-sized groups. Swap their per-job grades and preserve the
+    # aggregate, the number of failing jobs and every submitted digest.
+    # Structural recount is expected to pass. Re-execution must reject it.
+    run("corpus", "example", "--jobs", "2", "--cases", "4", output="negative.ndjson")
+    bad = out / "negative.ndjson"
+    rows = [json.loads(line) for line in bad.read_text().splitlines()]
+    rows[1]["cases"][0]["expect"] = -1
+    bad.write_text("".join(json.dumps(r) + "\n" for r in rows))
+    m, counts = execute(bad.name, "Find the wrong seat count")
+    failed = run("mismatches", m["id"])["items"]
+    require(len(failed) == 1 and failed[0]["number"] == 1 and failed[0]["passed"] == 3,
+            "wrong negative control")
+    run("intervals", m["id"], output="two.ndjson")
+    stream = out / "two.ndjson"
+    records = [json.loads(line) for line in stream.read_text().splitlines()]
+    groups = [v["job"] for v in records if "job" in v]
+    groups[0]["passed"], groups[1]["passed"] = groups[1]["passed"], groups[0]["passed"]
+    swapped = out / "swapped.ndjson"
+    swapped.write_text("".join(json.dumps(v) + "\n" for v in records))
+    run("capacity", "recount", "--corpus", str(bad), str(swapped))
+    run("corpus", "replay", str(bad), str(swapped), failure="replayed grade differs")
+    print("Negative control · caught switched grades with the same totals", flush=True)
+
+    jobs = 35000 if large else 128
+    cases = 8
+    filename = "waitlist.ndjson"
+    path = str(out / filename)
+    run("corpus", "example", "--waitlist", "--jobs", str(jobs), "--cases", str(cases), output=filename)
+    print(f"Starting {jobs:,} distinct tool jobs and {jobs*cases:,} invitation checks", flush=True)
+    m, counts = execute(filename, "Check the invitation waitlist", planned=True)
+    mid = m["id"]
+    want = dict(jobs=jobs, passing=jobs, cases=jobs*cases, passed=jobs*cases)
+    require(m["tally"] == want and counts["total"] == counts["accepted"]
+            and not run("mismatches", mid)["items"], "incomplete grades")
+    plan = json.loads((out / "issued.json").read_text())["measurement"]["id"]
+    require(plan == m["measurement"]["id"], "measurement plan changed")
+    for mode in ("elapsed", "planned"):
+        flags = ["--planned"] if mode == "planned" else []
+        key = ["--plan-id", plan] if flags else []
+        live = save(mode + ".json", run("activity", *flags, mid))
+        result = live["summary"]
+        trace = mode + ".ndjson"
+        run("intervals", *flags, mid, output=trace)
+        receipt = run("capacity", "recount", "--corpus", path, *key, str(out / trace))
+        require(receipt["result"] == result and result["coverage"]["finished"] == want
+                and result["coverage"]["complete"] and result["meanWorkersOnModels"] == 0
+                and result["peakActive"] <= 12 and not result["meetsOverlap"],
+                "inconsistent capacity evidence")
+        require(result["window"]["assignments"] == counts["total"], "missing assignments")
+        if flags:
+            require(result["window"]["target"] == 25000 and
+                    result["belowTargetNs"] == 1800 * 10**9, "window changed")
+        print(f"{mode} · {result['window']['durationNs']/1e9:.3f}s · "
+              f"{result['eligibleIntervals']:,} eligible intervals · "
+              f"peak {result['peakActive']} · mean {result['averageActive']:.3f} · "
+              f"minimum {result['minimumActive']}", flush=True)
+
+    print("Rechecking every grade outside the service", flush=True)
+    replay = run("corpus", "replay", "--workers", "8", "--plan-id", plan, path,
+                 str(out / "planned.ndjson"), seconds=1800)
+    require(replay["result"] == result and replay["source"] == "replayed_grades_unverified_timing",
+            "different offline grade")
+    save("replayed.json", replay)
+    print(f"{counts['total']:,} assignments accounted for · {jobs*cases:,} examples passed twice")
+
+
+def main():
+    if sys.argv[1:] not in ([], ["--large"]):
+        sys.exit("use make corpus-report or make corpus-scale")
+    os.umask(0o077)
+    root = Path(__file__).resolve().parents[1]
+    require("dbname=isa_drill_" in os.environ["ISA_DATABASE_URL"], "use scripts/scale corpus")
+    out = Path(tempfile.mkdtemp(dir=root / ".local", prefix="corpus-"))
+    print(f"Results under .local/{out.name}", flush=True)
+    env = {k: os.environ[k] for k in ("PATH", "HOME", "ISA_DATABASE_URL", "ISA_ADMIN_URL")}
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        port = sock.getsockname()[1]
+    env.update(ISA_CONFIG=str(out / "config.json"), ISA_ORIGIN=f"http://127.0.0.1:{port}",
+               ISA_TEST_NAMESPACE="evaluation-", ISA_WORKERS="12", NO_PROXY="127.0.0.1",
+               ISA_EVALUATOR=str(root / ".local/inference/invitecheck.wasm"))
+    try:
+        sp.run(["isa", "init"], env=env, check=True)
+        del env["ISA_ADMIN_URL"]
+        with (out / "service.log").open("w") as log:
+            server = sp.Popen(["isa", "serve"], env=env, stdout=log, stderr=log)
+            try:
+                for _ in range(600):
+                    require(server.poll() is None, "control service stopped")
+                    if sp.run(["isa", "status"], env=env, stdout=sp.DEVNULL,
+                              stderr=sp.DEVNULL, timeout=5).returncode == 0:
+                        break
+                    time.sleep(0.1)
+                else:
+                    raise RuntimeError("local API unavailable")
+                exercise(env, out, len(sys.argv) > 1)
+            finally:
+                server.terminate()
+                server.wait(timeout=20)
+    finally:
+        for key in ("config.json", "credentials.json"):
+            (out / key).unlink(missing_ok=True)
+
+
+if __name__ == "__main__":
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
+    main()

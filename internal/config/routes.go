@@ -45,7 +45,7 @@ func (c Config) ValidateRoutes() error {
 	accounts := map[string]accountLimits{}
 	secrets := map[string]string{}
 	credentials := map[string]string{}
-	for _, name := range []string{"ISA_DATABASE_URL", "ISA_ADMIN_URL", "ISA_NATS_URL", "ISA_NATS_CREDS", "ISA_TOKEN", "ISA_CONFIG"} {
+	for _, name := range []string{"ISA_DATABASE_URL", "ISA_ADMIN_URL", "ISA_NATS_URL", "ISA_NATS_CREDS", "ISA_TOKEN", "ISA_CONFIG", "ISA_EVALUATOR", "ISA_DEVICE_CHECKER", "ISA_DEVICE_SOCKET"} {
 		secrets[name] = "control"
 	}
 	if c.OIDC != nil {

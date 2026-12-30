@@ -6,6 +6,7 @@ import (
 
 	"github.com/eoisa/isa-harness/internal/capacity"
 	"github.com/eoisa/isa-harness/internal/observed"
+	"github.com/eoisa/isa-harness/internal/workset"
 )
 
 // Only the trusted model and checker adapters can produce progress. Neither Action nor
@@ -19,7 +20,20 @@ func (t *Tx) observe(m Mission, x Task, r Outcome) {
 	provider, _, _ := strings.Cut(x.Provider, "/")
 	role, reference := x.Role, r.Reference
 	var spans []capacity.Span
-	if role == "verifier" {
+	if m.Mode == Evaluation {
+		if role != "analyst" || x.Pack == nil || m.Corpus == nil || x.State != "accepted" || x.Provider != CorpusChecker || !x.Grant.Verify ||
+			r.Grade == nil || !r.Grade.Matches(*x.Pack, m.Corpus.Checker) || !r.Stream.Empty() || !r.Tests[1].Empty() {
+			return
+		}
+		spans = r.Tests[0].Project(m.Created, r.Clock, t.clock)
+		if len(spans) == 0 {
+			return
+		}
+		for i := range spans {
+			spans[i].Evidence = "test_progress"
+		}
+		role, provider, reference = "worker", "wasi-evaluation", m.ID+"/"+x.Pack.Digest
+	} else if role == "verifier" {
 		local := x.Provider != "" && x.Provider == m.DeviceChecker()
 		hosted := m.Mode == Connected && x.Provider == "wasi/approved-checker"
 		if !local && !hosted || !x.Grant.Verify || !ValidID(x.Artifact) || r.Action.Kind != "verdict" || !r.Stream.Empty() {
@@ -99,6 +113,15 @@ func (t *Tx) activityWindow(m Mission, planned bool) (capacity.Window, error) {
 		Owner:  t.measurementOwner(m),
 		Target: 25000, DurationNS: duration.Nanoseconds(), MaxGapNS: observed.MaxGap.Nanoseconds(), Assignments: t.counts(m).Total,
 	}
+	if m.Mode == Evaluation {
+		if m.Corpus == nil || m.State == "delivered" && m.Tally == nil {
+			return capacity.Window{}, ErrConflict
+		}
+		w.Corpus = *m.Corpus
+		if m.State == "delivered" && m.Tally != nil {
+			w.Final = *m.Tally
+		}
+	}
 	if planned {
 		if err := t.usePlan(m, &w); err != nil {
 			return capacity.Window{}, err
@@ -111,6 +134,9 @@ func (t *Tx) activityWindow(m Mission, planned bool) (capacity.Window, error) {
 // bounded to one task's attempts. A revision or an owner cannot be supplied
 // independently of the authorized mission.
 func (t *Tx) eachAssignment(m Mission, w capacity.Window, after string, limit int, add func(capacity.Assignment) error) error {
+	if m.Corpus != nil {
+		return t.evaluations(m, w, after, limit, add)
+	}
 	rows, err := t.db.Query(t.ctx, `WITH selected AS (
    SELECT id FROM isa.tasks WHERE tenant=$5 AND space=$6 AND mission=$1 AND task_revision=$2 AND id>$3 ORDER BY id LIMIT $4
   )
@@ -215,4 +241,56 @@ func (t *Tx) intervals(m Mission, after string, planned bool) (Intervals, error)
 		return nil
 	})
 	return res, err
+}
+
+// The grade is immutable. A validated completion may have no observation
+// if checks finish faster than the clock uncertainty. Emit it either way.
+func (t *Tx) evaluations(m Mission, w capacity.Window, after string, limit int, add func(capacity.Assignment) error) error {
+	rows, err := t.db.Query(t.ctx, `WITH selected AS (
+  SELECT id,data->'pack' AS pack,data->>'attempt' AS attempt,(data->>'epoch')::int AS epoch,worker_state
+  FROM isa.tasks WHERE tenant=$5 AND space=$6 AND mission=$1 AND task_revision=$2 AND id>$3 ORDER BY id LIMIT $4
+ )
+ SELECT s.id,s.pack,coalesce(s.attempt,''),s.epoch,s.worker_state='accepted',
+  (SELECT g.data FROM isa.corpus_grades g WHERE g.task=s.id AND g.tenant=$5 AND g.space=$6 AND g.mission=$1 AND g.attempt=s.attempt),
+  (SELECT o.data FROM isa.observations o WHERE o.tenant=$5 AND o.space=$6 AND o.mission=$1 AND o.revision=$2 AND o.attempt=s.attempt AND o.task=s.id)
+  FROM selected s ORDER BY s.id`, m.ID, m.Revision, after, limit, t.Tenant, t.Space)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		a := capacity.Assignment{Owner: w.Owner, Attempts: []capacity.Attempt{}}
+		var entry *workset.Entry
+		var attempt string
+		var epoch int
+		var accepted bool
+		var grade *workset.Grade
+		var span *capacity.Attempt
+		if err := rows.Scan(&a.ID, &entry, &attempt, &epoch, &accepted, &grade, &span); err != nil {
+			return err
+		}
+		if entry != nil {
+			a.Job = &capacity.Evaluation{Entry: *entry}
+		}
+		if grade != nil {
+			if !accepted || entry == nil || !grade.Matches(*entry, m.Corpus.Checker) {
+				return ErrConflict
+			}
+			a.Job.Attempt = attempt
+			a.Job.Generation = epoch
+			a.Job.Passed = &grade.Passed
+		} else if entry != nil && accepted {
+			return ErrConflict
+		}
+		if span != nil {
+			a.Attempts = append(a.Attempts, *span)
+		}
+		if w.Plan.ID != "" {
+			a.Shift(w.Plan)
+		}
+		if err := add(a); err != nil {
+			return err
+		}
+	}
+	return rows.Err()
 }

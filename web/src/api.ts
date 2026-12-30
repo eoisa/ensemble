@@ -35,7 +35,19 @@ export type ActivityPlan = ActivityRequest & {
   revision: number
   generation: number
 }
+export type Corpus = {
+  digest: string
+  program: string
+  path: string
+  function: string
+  provenance: string
+  jobs: number
+  cases: number
+}
+export type Tally = { jobs: number; passing: number; cases: number; passed: number }
 export type Mission = {
+  corpus?: Corpus & { checker: string }
+  tally?: Tally
   checks?: { path: string; function: string; count: number; digest: string }
   measurement?: ActivityPlan
   localModel?: string
@@ -75,6 +87,8 @@ export type Entry = {
 }
 type Prerequisite = { id: string; name: string; evidence?: string; check?: string }
 export type Task = {
+  tally?: Tally
+  pack?: { number: number; count: number; digest: string }
   needs?: Prerequisite[]
   enables?: string[]
   id: string
@@ -261,6 +275,7 @@ export type ProviderNotice = {
 export type Overview = {
   providerNotices?: ProviderNotice[] | null
   device?: boolean
+  evaluator?: boolean
   boardHead: number
   reviews: Review[]
   actor: Member
@@ -274,6 +289,7 @@ export type Overview = {
     name: string
     base: string
     measurements?: number
+    corpus?: Corpus
     protectedCases?: number
   }[]
   cursor: number

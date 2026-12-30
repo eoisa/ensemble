@@ -6,12 +6,14 @@ import (
 	"github.com/eoisa/isa-harness/internal/capacity"
 	"github.com/eoisa/isa-harness/internal/observed"
 	"github.com/eoisa/isa-harness/internal/project"
+	"github.com/eoisa/isa-harness/internal/workset"
 )
 
 const (
 	DeviceModel       = "isa-qwen3-4b"
 	DeviceCalls       = 96
 	Local             = "local"
+	Evaluation        = "evaluation"
 	Connected         = "connected"
 	Micro       int64 = 1_000_000
 	MaxDepth          = 6
@@ -19,6 +21,8 @@ const (
 )
 
 type Mission struct {
+	Corpus      *workset.Profile   `json:"corpus,omitempty"`
+	Tally       *workset.Tally     `json:"tally,omitempty"`
 	Checks      *project.CheckInfo `json:"checks,omitempty"`
 	Measurement *capacity.Plan     `json:"measurement,omitempty"`
 	Roles       []string           `json:"roles,omitempty"`
@@ -79,32 +83,36 @@ type Grant struct {
 	Delegate []string `json:"delegate,omitempty"`
 }
 type Task struct {
-	Needs    []Prerequisite `json:"needs,omitempty"`
-	Enables  []string       `json:"enables,omitempty"`
-	Record   string         `json:"record,omitempty"`
-	Check    string         `json:"check,omitempty"`
-	Reads    []ReadResult   `json:"reads,omitempty"`
-	ID       string         `json:"id"`
-	Mission  string         `json:"mission"`
-	Parent   string         `json:"parent,omitempty"`
-	Revision int            `json:"revision"`
-	Role     string         `json:"role"`
-	Name     string         `json:"name"`
-	Goal     string         `json:"goal"`
-	Depth    int            `json:"depth"`
-	Grant    Grant          `json:"grant"`
-	State    string         `json:"state"`
-	Provider string         `json:"provider,omitempty"`
-	Attempt  string         `json:"attempt,omitempty"`
-	Epoch    int            `json:"epoch"`
-	Turn     int            `json:"turn"`
-	Failures int            `json:"failures"`
-	Until    time.Time      `json:"until"`
-	ReadyAt  time.Time      `json:"readyAt"`
-	Created  time.Time      `json:"created"`
-	Output   string         `json:"output,omitempty"`
-	History  []string       `json:"history,omitempty"`
-	Artifact string         `json:"artifact,omitempty"`
+	Partition *workset.Range `json:"partition,omitempty"`
+	Pack      *workset.Entry `json:"pack,omitempty"`
+	Tally     *workset.Tally `json:"tally,omitempty"`
+	Divided   bool           `json:"divided,omitempty"`
+	Needs     []Prerequisite `json:"needs,omitempty"`
+	Enables   []string       `json:"enables,omitempty"`
+	Record    string         `json:"record,omitempty"`
+	Check     string         `json:"check,omitempty"`
+	Reads     []ReadResult   `json:"reads,omitempty"`
+	ID        string         `json:"id"`
+	Mission   string         `json:"mission"`
+	Parent    string         `json:"parent,omitempty"`
+	Revision  int            `json:"revision"`
+	Role      string         `json:"role"`
+	Name      string         `json:"name"`
+	Goal      string         `json:"goal"`
+	Depth     int            `json:"depth"`
+	Grant     Grant          `json:"grant"`
+	State     string         `json:"state"`
+	Provider  string         `json:"provider,omitempty"`
+	Attempt   string         `json:"attempt,omitempty"`
+	Epoch     int            `json:"epoch"`
+	Turn      int            `json:"turn"`
+	Failures  int            `json:"failures"`
+	Until     time.Time      `json:"until"`
+	ReadyAt   time.Time      `json:"readyAt"`
+	Created   time.Time      `json:"created"`
+	Output    string         `json:"output,omitempty"`
+	History   []string       `json:"history,omitempty"`
+	Artifact  string         `json:"artifact,omitempty"`
 }
 type Artifact struct {
 	Baseline *project.Baseline `json:"baseline,omitempty"`
@@ -183,6 +191,7 @@ type Detail struct {
 	Events    []Event           `json:"events"`
 }
 type NewMission struct {
+	Evaluator   string            `json:"-"`
 	Measurement *capacity.Request `json:"measurement,omitempty"`
 	Roles       []string          `json:"-"`
 	Editable    []string          `json:"-"`
@@ -245,6 +254,7 @@ type Job struct {
 	Reservation int64
 }
 type Outcome struct {
+	Grade       *workset.Grade      `json:"-"`
 	Tests       [2]observed.Capture `json:"-"`
 	Throttle    *Throttle           `json:"-"`
 	Clock       observed.Sample

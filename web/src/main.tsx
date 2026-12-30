@@ -157,6 +157,8 @@ function Composer({ o, refresh, close }: { o: Overview; refresh: () => void; clo
   const [delivery, setDelivery] = useState('change')
   const [measurement, measure] = useState<ActivityRequest>()
   const [publish, releases] = useState(false)
+  const selectedSource = o.sources.find((s) => s.id === source)
+  const corpus = selectedSource?.corpus
   const onDevice = mode === 'device'
   const connected = mode === 'connected'
   const protectedCases = o.sources.find((s) => s.id === source)?.protectedCases
@@ -196,13 +198,13 @@ function Composer({ o, refresh, close }: { o: Overview; refresh: () => void; clo
         '/v1/workspaces/' + o.workspace.id + '/missions',
         {
           goal: text.trim(),
-          budget: Math.round(budget * 1e6),
+          budget: corpus ? undefined : Math.round(budget * 1e6),
           snapshot: source,
           mode: onDevice ? 'local' : mode,
           localModel: onDevice ? 'isa-qwen3-4b' : undefined,
           deliverable: outcome,
           measurement,
-          forum,
+          forum: corpus ? false : forum,
           publish: !!target && publish,
         },
         request.current,
@@ -238,7 +240,13 @@ function Composer({ o, refresh, close }: { o: Overview; refresh: () => void; clo
         <div className="row spread tools">
           <button className="plain" aria-expanded={opts} onClick={() => toggle(!opts)}>
             <Settings2 size={16} />
-            {onDevice ? 'On-device model' : mode === 'local' ? 'Local run' : 'Connected run'}
+            {corpus
+              ? 'Protected evaluation'
+              : onDevice
+                ? 'On-device model'
+                : mode === 'local'
+                  ? 'Local run'
+                  : 'Connected run'}
             <ChevronDown size={13} />
           </button>
           <div className="row">
@@ -265,63 +273,92 @@ function Composer({ o, refresh, close }: { o: Overview; refresh: () => void; clo
               <select
                 value={source}
                 onChange={(e) => {
-                  pick(e.target.value)
+                  const chosen = o.sources.find((s) => s.id === e.target.value)
+                  if (!chosen) return
+                  const autoTitle = corpus && text === 'Evaluate ' + selectedSource?.name
+                  if (chosen.corpus) {
+                    select('evaluation')
+                    opt(false)
+                    if (!text.trim() || autoTitle) update('Evaluate ' + chosen.name)
+                  } else if (corpus) {
+                    select('local')
+                    if (autoTitle) update('')
+                  }
+                  pick(chosen.id)
                   releases(false)
                 }}
               >
-                {o.sources.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.name}
-                    {s.measurements ? ' · ' + s.measurements + ' measured' : ''}
-                  </option>
-                ))}
+                {o.sources
+                  .filter((s) => !s.corpus || o.evaluator)
+                  .map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name}
+                      {s.corpus
+                        ? ' · ' + s.corpus.jobs.toLocaleString() + ' jobs · ' + s.id.slice(-6)
+                        : ''}
+                      {s.measurements ? ' · ' + s.measurements + ' measured' : ''}
+                    </option>
+                  ))}
               </select>
             </label>
-            <div className="cols">
-              <label>
-                Execution
-                <select
-                  value={mode}
-                  onChange={(e) => {
-                    select(e.target.value)
-                    releases(false)
-                  }}
-                >
-                  <option value="local">Local</option>
-                  {o.device && <option value="device">On-device model</option>}
-                  {o.actor.role === 'admin' && Object.keys(o.routes).length > 0 && (
-                    <option value="connected">Connected</option>
-                  )}
-                </select>
-              </label>
-              {onDevice || connected ? (
+            {corpus ? (
+              <div className="corpusChoice">
+                <b>Protected evaluation</b>
+                <span>
+                  {corpus.jobs.toLocaleString()} jobs · {corpus.cases.toLocaleString()} examples
+                </span>
+                <small>
+                  The title labels this run. Every job uses the registered function and fixed
+                  examples. No model calls, forum posts or GitHub writes.
+                </small>
+              </div>
+            ) : (
+              <div className="cols">
                 <label>
-                  Deliverable
+                  Execution
                   <select
-                    value={outcome}
+                    value={mode}
                     onChange={(e) => {
-                      setDelivery(e.target.value)
+                      select(e.target.value)
                       releases(false)
                     }}
                   >
-                    {canChange && <option value="change">Verified change</option>}
-                    <option value="report">Research report</option>
+                    <option value="local">Local</option>
+                    {o.device && <option value="device">On-device model</option>}
+                    {o.actor.role === 'admin' && Object.keys(o.routes).length > 0 && (
+                      <option value="connected">Connected</option>
+                    )}
                   </select>
                 </label>
-              ) : (
-                <label>
-                  Limit in USD
-                  <input
-                    type="number"
-                    step=".01"
-                    min=".01"
-                    max={o.workspace.budget / 1e6}
-                    value={budget}
-                    onChange={(e) => amount(Number(e.target.value))}
-                  />
-                </label>
-              )}
-            </div>
+                {onDevice || connected ? (
+                  <label>
+                    Deliverable
+                    <select
+                      value={outcome}
+                      onChange={(e) => {
+                        setDelivery(e.target.value)
+                        releases(false)
+                      }}
+                    >
+                      {canChange && <option value="change">Verified change</option>}
+                      <option value="report">Research report</option>
+                    </select>
+                  </label>
+                ) : (
+                  <label>
+                    Limit in USD
+                    <input
+                      type="number"
+                      step=".01"
+                      min=".01"
+                      max={o.workspace.budget / 1e6}
+                      value={budget}
+                      onChange={(e) => amount(Number(e.target.value))}
+                    />
+                  </label>
+                )}
+              </div>
+            )}
             {connected && (
               <label>
                 Limit in USD
@@ -348,10 +385,12 @@ function Composer({ o, refresh, close }: { o: Overview; refresh: () => void; clo
                 )}
               </Notice>
             )}
-            <label className="check">
-              <input type="checkbox" checked={forum} onChange={(e) => opt(e.target.checked)} />
-              Open a team thread and include posts cleared for agents
-            </label>
+            {!corpus && (
+              <label className="check">
+                <input type="checkbox" checked={forum} onChange={(e) => opt(e.target.checked)} />
+                Open a team thread and include posts cleared for agents
+              </label>
+            )}
             {o.actor.role !== 'service' && (
               <MeasurementFields value={measurement} update={measure} />
             )}
@@ -378,44 +417,52 @@ function Composer({ o, refresh, close }: { o: Overview; refresh: () => void; clo
         )}
       </div>
       {error && <p role="alert">{error}</p>}
-      <div className="row examples">
-        <button
-          onClick={() => {
-            setDelivery('change')
-            suggest('Make onboarding better.')
-          }}
-        >
-          <Zap size={14} />
-          Make onboarding better
-        </button>
-        <button
-          onClick={() => {
-            setDelivery('report')
-            releases(false)
-            suggest('Inventory the source files.')
-          }}
-        >
-          <Layers size={14} />
-          Inventory files
-        </button>
-        {o.sources.some((s) => s.id === source && s.measurements) && (
+      {!corpus && (
+        <div className="row examples">
+          <button
+            onClick={() => {
+              setDelivery('change')
+              suggest('Make onboarding better.')
+            }}
+          >
+            <Zap size={14} />
+            Make onboarding better
+          </button>
           <button
             onClick={() => {
               setDelivery('report')
               releases(false)
-              suggest('Compare rates across the measured groups.')
+              suggest('Inventory the source files.')
             }}
           >
             <Layers size={14} />
-            Compare rates
+            Inventory files
           </button>
-        )}
-      </div>
+          {o.sources.some((s) => s.id === source && s.measurements) && (
+            <button
+              onClick={() => {
+                setDelivery('report')
+                releases(false)
+                suggest('Compare rates across the measured groups.')
+              }}
+            >
+              <Layers size={14} />
+              Compare rates
+            </button>
+          )}
+        </div>
+      )}
     </>
   )
 }
 function modeLabel(m: Mission) {
-  return m.localModel ? 'On-device' : m.mode === 'connected' ? 'Connected' : 'Local'
+  return m.corpus
+    ? 'Evaluation'
+    : m.localModel
+      ? 'On-device'
+      : m.mode === 'connected'
+        ? 'Connected'
+        : 'Local'
 }
 
 function RecentMission({ m, active, close }: { m: Mission; active: boolean; close: () => void }) {

@@ -8,6 +8,7 @@ import (
 
 	"github.com/eoisa/isa-harness/internal/fixture"
 	"github.com/eoisa/isa-harness/internal/project"
+	"github.com/eoisa/isa-harness/internal/workset"
 )
 
 func validText(s string, limit int) bool {
@@ -15,6 +16,7 @@ func validText(s string, limit int) bool {
 }
 
 type storedSource struct {
+	Corpus *workset.Manifest `json:"corpus,omitempty"`
 	project.Snapshot
 	Checks    *project.FunctionChecks `json:"checks,omitempty"`
 	Baselines []project.Baseline      `json:"baselines,omitempty"`
@@ -36,17 +38,18 @@ func (t *Tx) sourceRecord(id string) (storedSource, error) {
 }
 
 type Source struct {
-	ProtectedCases int    `json:"protectedCases,omitempty"`
-	Measurements   int    `json:"measurements,omitempty"`
-	ID             string `json:"id"`
-	Name           string `json:"name"`
-	Base           string `json:"base"`
+	Corpus         *workset.Manifest `json:"corpus,omitempty"`
+	ProtectedCases int               `json:"protectedCases,omitempty"`
+	Measurements   int               `json:"measurements,omitempty"`
+	ID             string            `json:"id"`
+	Name           string            `json:"name"`
+	Base           string            `json:"base"`
 }
 
 func (t *Tx) Sources() []Source {
 	f := fixture.Source()
 	return append([]Source{{ID: f.ID, Name: f.Name, Base: f.Base}}, list[Source](t, `SELECT jsonb_build_object(
-   'id',id,'name',data->'name','base',data->'base',
+   'id',id,'name',data->'name','base',data->'base','corpus',data->'corpus',
    'protectedCases',coalesce(jsonb_array_length(data->'checks'->'cases'),0),
    'measurements',coalesce(jsonb_array_length(data->'baselines'),0)) FROM isa.snapshots ORDER BY id`)...)
 }
@@ -126,6 +129,17 @@ func (t *Tx) assignment(m Mission, parent Task, a Assignment) (Task, error) {
 		return Task{}, ErrInvalid
 	}
 	task := Task{ID: ID("task"), Mission: m.ID, Revision: m.Revision, Parent: parent.ID, Role: a.Role, Goal: a.Goal, Name: a.Name, Depth: parent.Depth + 1, Grant: grant(a.Role, m.Forum && (parent.ID == "" || parent.Grant.Forum)), State: "ready", Created: t.Now, ReadyAt: t.Now}
+	if m.Mode == Evaluation {
+		task.Grant = Grant{}
+		switch a.Role {
+		case "lead", "coordinator":
+			task.Grant = Grant{Plan: true, Delegate: []string{"coordinator", "analyst"}}
+		case "analyst":
+			task.Grant.Verify = true
+		default:
+			return Task{}, ErrDenied
+		}
+	}
 	if m.Mode == Connected && len(m.Roles) > 0 {
 		task.Grant.Delegate = slices.DeleteFunc(task.Grant.Delegate, func(role string) bool {
 			return !slices.Contains(m.Roles, role)
@@ -147,6 +161,9 @@ func (t *Tx) startLead(m Mission) error {
 	if err != nil {
 		return err
 	}
+	if m.Corpus != nil {
+		task.Partition = &workset.Range{First: 1, Last: m.Corpus.Jobs}
+	}
 	t.putTask(&task)
 	t.record(Event{Mission: m.ID, Kind: "task.created", Detail: task.Name, Subject: task.ID})
 	if m.Snapshot != fixture.Source().ID {
@@ -164,7 +181,7 @@ func (t *Tx) startLead(m Mission) error {
 }
 
 func (t *Tx) spawn(m Mission, parent Task, team []Assignment, after map[string][]string) error {
-	if parent.ID == "" || !parent.Grant.Plan {
+	if m.Corpus != nil || parent.ID == "" || !parent.Grant.Plan {
 		return ErrDenied
 	}
 	if len(team) == 0 || len(team) > 40 || parent.Depth >= MaxDepth {
@@ -191,6 +208,9 @@ func (t *Tx) spawn(m Mission, parent Task, team []Assignment, after map[string][
 	if err := linkTeam(tasks, after); err != nil {
 		return err
 	}
+	return t.insertTeam(m, tasks, events)
+}
+func (t *Tx) insertTeam(m Mission, tasks []Task, events []Event) error {
 	// New identities must be unique. Only existing assignments use upsert.
 	t.exec(`INSERT INTO isa.tasks(tenant,space,id,mission,data)
     SELECT $1,$2,value->>'id',$3,value FROM jsonb_array_elements($4::jsonb)`, t.Tenant, t.Space, m.ID, tasks)
@@ -215,12 +235,22 @@ func (t *Tx) Create(in NewMission) (Receipt, error) {
 	if in.Budget == 0 {
 		in.Budget = min(t.Workspace.Budget, 5*Micro)
 	}
-	if in.Budget < 1 || in.Budget > t.Workspace.Budget || in.Mode != Local && in.Mode != Connected {
+	if in.Budget < 1 || in.Budget > t.Workspace.Budget || in.Mode != Local && in.Mode != Connected && in.Mode != Evaluation {
 		return Receipt{}, ErrInvalid
 	}
 	source, err := t.sourceRecord(in.Snapshot)
 	if err != nil {
 		return Receipt{}, err
+	}
+	var corpus *workset.Profile
+	if in.Mode == Evaluation {
+		if !t.Actor.Admin() || source.Corpus == nil || !workset.Fingerprint(in.Evaluator) || in.Binding == "" || (t.binding != "" && t.binding != in.Binding) ||
+			in.Forum || in.Publish || in.Deliverable != "" || in.LocalModel != "" || len(in.Roles)+len(in.Editable)+len(in.Providers) > 0 || source.Hash() != source.Corpus.Program {
+			return Receipt{}, ErrDenied
+		}
+		corpus = &workset.Profile{Manifest: *source.Corpus, Checker: in.Evaluator}
+	} else if source.Corpus != nil || in.Evaluator != "" {
+		return Receipt{}, ErrDenied
 	}
 	if in.Deliverable != "" && in.Deliverable != "change" && in.Deliverable != "report" {
 		return Receipt{}, ErrInvalid
@@ -265,7 +295,7 @@ func (t *Tx) Create(in NewMission) (Receipt, error) {
 		(in.Deliverable == "change" && !slices.Contains(in.Roles, "builder"))) {
 		return Receipt{}, invalid("a verified change requires a builder route and an approved checker for this snapshot")
 	}
-	m := Mission{Checks: checks, Roles: slices.Clone(in.Roles), Editable: slices.Clone(in.Editable), LocalModel: in.LocalModel, Deliverable: in.Deliverable, Providers: in.Providers, Binding: in.Binding, ID: ID("mission"), Owner: t.Actor.ID, Goal: in.Goal, Revision: 1, Generation: 1, Slots: slots, Mode: in.Mode, Snapshot: in.Snapshot, State: "running", Created: t.Now, Expires: t.Now.Add(24 * time.Hour), BaseBudget: in.Budget, Budget: in.Budget, Forum: in.Forum, Publish: in.Publish}
+	m := Mission{Corpus: corpus, Checks: checks, Roles: slices.Clone(in.Roles), Editable: slices.Clone(in.Editable), LocalModel: in.LocalModel, Deliverable: in.Deliverable, Providers: in.Providers, Binding: in.Binding, ID: ID("mission"), Owner: t.Actor.ID, Goal: in.Goal, Revision: 1, Generation: 1, Slots: slots, Mode: in.Mode, Snapshot: in.Snapshot, State: "running", Created: t.Now, Expires: t.Now.Add(24 * time.Hour), BaseBudget: in.Budget, Budget: in.Budget, Forum: in.Forum, Publish: in.Publish}
 	if in.Measurement != nil {
 		if err := t.declareActivity(&m, *in.Measurement, source); err != nil {
 			return Receipt{}, err
@@ -339,6 +369,9 @@ func (t *Tx) CommandMission(id string, c Control) (Receipt, error) {
 	}
 	if !stop && (m.Revision != c.Revision || m.Generation != c.Generation) {
 		return Receipt{}, ErrConflict
+	}
+	if m.Mode == Evaluation && (c.Action == "steer" || c.Action == "budget") {
+		return Receipt{}, ErrDenied
 	}
 	switch c.Action {
 	case "pause", "stop":

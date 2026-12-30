@@ -38,6 +38,7 @@ const help = `isa · mission control
   isa probe                                 Check local API readiness and embedded console
   isa run [--forum] "Make onboarding better."   Start a local mission
   isa run --device [--change] [--forum] GOAL  Use the optional on-device model
+  isa run --corpus SOURCE [GOAL]            Evaluate every registered job without model calls
   isa run --measure N --after SEC --seconds SEC GOAL
                                            Declare a clock window before starting
   isa status [MISSION]                      Inspect workspace or a single mission
@@ -51,6 +52,7 @@ const help = `isa · mission control
   isa intervals [--planned] MISSION > work.ndjson
                                            Export a terminal mission for recount
   isa inputs ATTEMPT                        Inspect sources for a single attempt
+  isa mismatches MISSION [AFTER]            Inspect jobs with unexpected results
   isa ask MISSION "What passed?"           Ask about the current mission records
   isa events                                Stream change cursors
   isa pause|resume|stop MISSION             Control work
@@ -59,6 +61,10 @@ const help = `isa · mission control
   isa forum --thread ID [--before POST]     Read a specific discussion
   isa thread "Subject"                      Open a workspace discussion
   isa reply THREAD "Finding"                Reply to a thread
+  isa corpus example [--jobs N --cases K]   Generate a seat-availability corpus as NDJSON
+  isa corpus check FILE.ndjson              Verify protected jobs and print the manifest
+  isa corpus import FILE.ndjson             Register distinct protected jobs in a workspace
+  isa corpus replay SOURCE TRACE            Re-execute grades locally against original cases
   isa import SNAPSHOT.json                  Import a bounded source snapshot
   isa audit                                 Show recent authorized audit records
   isa capacity plan [--config FILE] LOAD    Check model quotas and cost offline
@@ -78,13 +84,16 @@ func (c apiClient) request(ctx context.Context, method, path string, payload any
 	if err != nil {
 		return nil, err
 	}
+	return c.send(ctx, method, path, "application/json", b)
+}
+func (c apiClient) send(ctx context.Context, method, path, contentType string, b []byte) (*http.Response, error) {
 	req, err := http.NewRequestWithContext(ctx, method, c.origin+path, bytes.NewReader(b))
 	if err != nil {
 		return nil, err
 	}
 	req.Header.Set("Authorization", "Bearer "+c.token)
 	if method == "POST" {
-		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Content-Type", contentType)
 		req.Header.Set("Idempotency-Key", env("ISA_REQUEST_ID", core.ID("cli")))
 	}
 	cl := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
@@ -271,7 +280,7 @@ func client(ctx context.Context, file string, args []string) error {
 			path += "/commands"
 			payload = core.Control{Action: args[0], Revision: d.Mission.Revision, Generation: d.Mission.Generation, Text: strings.Join(args[2:], " ")}
 		}
-	case "tasks", "expenses", "messages", "artifacts":
+	case "tasks", "expenses", "messages", "artifacts", "mismatches":
 		if !core.ValidID(id) || len(args) > 3 || len(args) == 3 && !core.ValidID(args[2]) {
 			return errors.New("provide a mission ID and optional next marker")
 		}
@@ -343,6 +352,11 @@ func client(ctx context.Context, file string, args []string) error {
 		}
 		path = "/v1/threads/" + id + "/posts"
 		payload = core.NewPost{Intent: "finding", Text: strings.Join(args[2:], " ")}
+	case "corpus":
+		if len(args) != 3 || id != "import" {
+			return errors.New("use isa corpus import FILE.ndjson")
+		}
+		return c.importCorpus(ctx, ws+"/corpora", args[2], os.Stdout)
 	case "import":
 		f, err := os.Open(id)
 		if err != nil {
@@ -436,10 +450,12 @@ func missionRequest(args []string) (core.NewMission, error) {
 	in := core.NewMission{Snapshot: os.Getenv("ISA_SNAPSHOT")}
 	f := flag.NewFlagSet("run", flag.ContinueOnError)
 	f.BoolVar(&in.Forum, "forum", false, "open a team thread and include approved posts")
+	corpus := f.String("corpus", "", "ID of a registered evaluation corpus")
 	device := f.Bool("device", false, "use the optional on-device model")
 	change := f.Bool("change", false, "require a verified change")
 	report := f.Bool("report", false, "require a report without file edits")
 	var r capacity.Request
+	var evaluating bool
 	f.IntVar(&r.Target, "measure", 0, "declare a target count of active workers without requesting slots")
 	f.IntVar(&r.After, "after", 0, "start counting this many seconds after mission creation")
 	f.IntVar(&r.Seconds, "seconds", 1800, "length of the planned window in seconds")
@@ -448,6 +464,8 @@ func missionRequest(args []string) (core.NewMission, error) {
 	}
 	f.Visit(func(v *flag.Flag) {
 		switch v.Name {
+		case "corpus":
+			evaluating = true
 		case "measure", "after", "seconds":
 			in.Measurement = &r
 		}
@@ -470,6 +488,16 @@ func missionRequest(args []string) (core.NewMission, error) {
 		in.Deliverable = "report"
 	}
 	in.Goal = strings.Join(f.Args(), " ")
+	if evaluating {
+		if !core.ValidID(*corpus) || *device || *report || *change || in.Forum {
+			return in, errors.New("use a corpus ID without a model, forum or deliverable")
+		}
+		in.Snapshot = *corpus
+		in.Mode = core.Evaluation
+		if in.Goal == "" {
+			in.Goal = "Run all registered examples and report the mismatches."
+		}
+	}
 	if strings.TrimSpace(in.Goal) == "" {
 		return in, errors.New("provide a goal")
 	}

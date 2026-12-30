@@ -68,6 +68,9 @@ func run(ctx context.Context, args []string) error {
 		}
 		return probe(ctx, cfg, env("ISA_LISTEN", "127.0.0.1:7310"))
 	}
+	if args[0] == "corpus" && (len(args) < 2 || args[1] != "import") {
+		return corpusCommand(ctx, args[1:], os.Stdout)
+	}
 	if args[0] == "evaluate" {
 		return evaluate(ctx, args[1:], os.Stdout)
 	}
@@ -133,10 +136,14 @@ func run(ctx context.Context, args []string) error {
 func serve(ctx context.Context, cfg *config.Config, store *core.Store, workerOnly bool) error {
 	appCtx, cancel := context.WithCancel(ctx)
 	var background sync.WaitGroup
-	defer func() { cancel(); background.Wait() }()
+	var checks evaluators
+	defer func() { cancel(); background.Wait(); checks.Close() }()
 	apiOnly, err := strconv.ParseBool(env("ISA_API_ONLY", "false"))
 	if err != nil || apiOnly && workerOnly {
 		return errors.New("choose ISA_API_ONLY=true with serve, or run worker separately")
+	}
+	if err := checks.Open(ctx, cfg, apiOnly); err != nil {
+		return err
 	}
 	var device *providers.Device
 	if socket := os.Getenv("ISA_DEVICE_SOCKET"); socket != "" {
@@ -167,7 +174,7 @@ func serve(ctx context.Context, cfg *config.Config, store *core.Store, workerOnl
 		if err = providers.Validate(cfg); err != nil {
 			return err
 		}
-		gateway := &providers.Gateway{Config: cfg, Device: device}
+		gateway := &providers.Gateway{Config: cfg, Device: device, Evaluators: checks.modules}
 		engine.Pricing = gateway.Price
 		engine.Dispatch = gateway.Dispatch
 		if err = publication.Validate(cfg); err != nil {
@@ -210,7 +217,7 @@ func serve(ctx context.Context, cfg *config.Config, store *core.Store, workerOnl
 		<-ctx.Done()
 		return nil
 	}
-	api := &httpapi.Server{Store: store, Config: cfg, Console: ui.Console(), DeviceBinding: device.Binding()}
+	api := &httpapi.Server{Store: store, Config: cfg, Evaluators: checks.profiles, Console: ui.Console(), DeviceBinding: device.Binding()}
 	if bin, model := os.Getenv("ISA_VOICE_BIN"), os.Getenv("ISA_VOICE_MODEL"); bin != "" || model != "" {
 		transcribe, err := voice.LocalWhisper(bin, model)
 		if err != nil {

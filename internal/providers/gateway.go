@@ -23,9 +23,10 @@ import (
 )
 
 type Gateway struct {
-	Device    *Device
-	Config    *config.Config
-	Transport http.RoundTripper
+	Evaluators map[core.Scope]*sandbox.Evaluator
+	Device     *Device
+	Config     *config.Config
+	Transport  http.RoundTripper
 }
 
 func Validate(c *config.Config) error {
@@ -33,6 +34,11 @@ func Validate(c *config.Config) error {
 		return err
 	}
 	for _, w := range c.Workspaces {
+		if w.Evaluator != nil {
+			if err := sandbox.ValidateEvaluator(*w.Evaluator); err != nil {
+				return err
+			}
+		}
 		if w.Sandbox != nil {
 			if err := sandbox.Validate(*w.Sandbox); err != nil {
 				return err
@@ -49,6 +55,13 @@ func Validate(c *config.Config) error {
 
 func (g *Gateway) Price(scope core.Scope, m core.Mission, x core.Task) (core.Quote, error) {
 	w := g.Config.Workspace(scope)
+	if m.Mode == core.Evaluation {
+		e := g.Evaluators[scope]
+		if w == nil || m.Binding != w.Binding() || m.Corpus == nil || e == nil || e.Digest() != m.Corpus.Checker {
+			return core.Quote{}, core.ErrDenied
+		}
+		return m.CorpusQuote(x)
+	}
 	if m.LocalModel != "" {
 		if w == nil || !g.Config.Demo || g.Device == nil || g.Device.Binding() != m.Binding || m.LocalModel != core.DeviceModel || m.Mode != core.Local || m.Publish {
 			return core.Quote{}, core.ErrDenied
@@ -111,8 +124,11 @@ func (g *Gateway) Dispatch(ctx context.Context, j core.Job, approve core.Dispatc
 	}
 	w := g.Config.Workspace(j.Scope)
 	quote, err := g.Price(j.Scope, j.Mission, j.Task)
-	if err != nil || (j.Mission.Mode != core.Connected && j.Mission.LocalModel == "") || quote.Provider != j.Task.Provider || quote.MaxCost != j.Reservation {
+	if err != nil || (j.Mission.Mode != core.Connected && j.Mission.Mode != core.Evaluation && j.Mission.LocalModel == "") || quote.Provider != j.Task.Provider || quote.MaxCost != j.Reservation {
 		return core.Outcome{Failure: "Route or price changed"}
+	}
+	if j.Mission.Mode == core.Evaluation {
+		return g.Evaluators[j.Scope].Run(ctx, j, approve)
 	}
 	if j.Task.Role == "verifier" {
 		if approve(nil) != nil {

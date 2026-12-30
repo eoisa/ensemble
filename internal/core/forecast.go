@@ -116,7 +116,7 @@ func (t *Tx) preview(m Mission) (Forecast, error) {
 	f.Considered = len(candidates)
 	deviceTurns := m.DeviceTurns
 	for i, role := range candidates {
-		if role == "verifier" || m.Mode == Local && m.LocalModel == "" {
+		if role == "verifier" || m.Mode == Evaluation || m.Mode == Local && m.LocalModel == "" {
 			f.Fits++
 			continue
 		}

@@ -5,11 +5,17 @@ import (
 	"maps"
 	"slices"
 	"time"
+
+	"github.com/eoisa/isa-harness/internal/project"
 )
 
 // A bounded batch keeps the workspace lock short and caps the amount of work
 // that one pool can take before other missions and control commands get a turn.
 const MaxBatch = 32
+
+const readyBatch = `SELECT data FROM isa.tasks WHERE tenant=$5 AND space=$6 AND mission=$1 AND worker_state='ready'
+         AND task_revision=$2 AND ready_at<=$3
+         ORDER BY verifier DESC,ready_at,id LIMIT $4`
 
 type accountUse struct {
 	Requests int64
@@ -83,9 +89,7 @@ func (s *Store) ClaimBatch(ctx context.Context, scope Scope, pricing Pricing, li
 			if n == 0 {
 				continue
 			}
-			ready := list[Task](t, `SELECT data FROM isa.tasks WHERE tenant=$5 AND space=$6 AND mission=$1 AND worker_state='ready'
-         AND task_revision=$2 AND ready_at<=$3
-         ORDER BY verifier DESC,ready_at,id LIMIT $4`, m.ID, m.Revision, t.Now, n, t.Tenant, t.Space)
+			ready := list[Task](t, readyBatch, m.ID, m.Revision, t.Now, n, t.Tenant, t.Space)
 			if len(ready) == 0 {
 				continue
 			}
@@ -132,7 +136,7 @@ func (t *Tx) admit(m Mission, ready []Task, pricing Pricing) ([]Job, error) {
 			return nil, t.failure
 		}
 		q, err := pricing(t.Scope, m, x)
-		if err != nil || q.MaxCost < 0 || !validText(q.Provider, 140) || !deviceQuoteAllowed(m, x, q) {
+		if err != nil || q.MaxCost < 0 || !validText(q.Provider, 140) || !executionQuoteAllowed(m, x, q) {
 			t.invalidate(&m, "blocked", "No eligible model or tool route for "+x.Name)
 			return nil, t.failure
 		}
@@ -187,6 +191,15 @@ func (t *Tx) admit(m Mission, ready []Task, pricing Pricing) ([]Job, error) {
 	if err != nil {
 		return nil, err
 	}
+	var packs map[int]*project.FunctionChecks
+	if m.Mode == Evaluation {
+		packs, err = t.corpusPacks(m, record, selected)
+		if err != nil {
+			return nil, err
+		}
+	} else if record.Corpus != nil {
+		return nil, ErrDenied
+	}
 	var posts []Post
 	for _, x := range selected {
 		if x.Grant.Forum {
@@ -221,51 +234,66 @@ func (t *Tx) admit(m Mission, ready []Task, pricing Pricing) ([]Job, error) {
 		if x.Grant.Forum {
 			j.Posts = slices.Clone(posts)
 		}
-		switch x.Role {
-		case "verifier":
-			if m.Checks != nil {
-				info, err := record.Checks.Inspect(snapshot)
-				if err != nil || m.Mode != Local || m.LocalModel != DeviceModel || m.Publish || m.Deliverable != "change" || info != *m.Checks {
+		if m.Mode == Evaluation {
+			if x.Pack != nil {
+				j.Checks = packs[x.Pack.Number]
+				if j.Checks == nil {
 					return nil, ErrDenied
 				}
-				j.Checks = record.Checks
+			} else {
+				j.Snapshot = project.Snapshot{}
 			}
-			var a Artifact
-			if !t.get("artifacts", x.Artifact, &a) || a.Mission != m.ID || a.Revision != m.Revision || a.Kind != "patch" {
-				return nil, ErrDenied
-			}
-			j.Artifacts = []Artifact{a}
-		case "reviewer": // No peer conclusions in an independent review.
-		default:
-			if !loaded {
-				messages = list[Message](t, `SELECT data FROM isa.messages WHERE mission=$1 AND (data->>'revision')::int=$2
-          AND data->>'kind' NOT IN ('question','answer') ORDER BY logged_at DESC,id LIMIT 32`, m.ID, m.Revision)
-				artifacts = list[Artifact](t, `SELECT data FROM isa.artifacts WHERE tenant=$3 AND space=$4 AND mission=$1 AND evidence_revision=$2
-          ORDER BY is_proof DESC,logged_at DESC,id LIMIT 32`, m.ID, m.Revision, t.Tenant, t.Space)
-				slices.Reverse(messages)
-				slices.Reverse(artifacts)
-				// Workspace measurements stay available after the recent history
-				// window fills. Reviewers and verifiers never enter this branch.
-				if len(record.Baselines) > 0 && len(artifacts) == 32 {
-					pinned := list[Artifact](t, `SELECT data FROM isa.artifacts WHERE tenant=$1 AND space=$2 AND mission=$3
-    AND evidence_revision=$4 AND data?'baseline' ORDER BY logged_at,id LIMIT 4`, t.Tenant, t.Space, m.ID, m.Revision)
-					if len(pinned) != len(record.Baselines) {
-						return nil, ErrConflict
+		} else {
+			switch x.Role {
+			case "verifier":
+				if m.Checks != nil {
+					info, err := record.Checks.Inspect(snapshot)
+					if err != nil || m.Mode != Local || m.LocalModel != DeviceModel || m.Publish || m.Deliverable != "change" || info != *m.Checks {
+						return nil, ErrDenied
 					}
-					artifacts = slices.DeleteFunc(artifacts, func(a Artifact) bool { return a.Baseline != nil })
-					artifacts = append(artifacts, pinned...)
+					j.Checks = record.Checks
 				}
-				loaded = true
-			}
-			j.Artifacts = slices.Clone(artifacts)
-			j.Messages = slices.Clone(messages)
-			if x.Grant.Plan {
-				j.Children = list[Task](t, `SELECT data-'history'-'reads' FROM isa.tasks WHERE tenant=$4 AND space=$5 AND mission=$1 AND parent_id=$2
+				var a Artifact
+				if !t.get("artifacts", x.Artifact, &a) || a.Mission != m.ID || a.Revision != m.Revision || a.Kind != "patch" {
+					return nil, ErrDenied
+				}
+				j.Artifacts = []Artifact{a}
+			case "reviewer": // No peer conclusions in an independent review.
+			default:
+				if !loaded {
+					messages = list[Message](t, `SELECT data FROM isa.messages WHERE mission=$1 AND (data->>'revision')::int=$2
+          AND data->>'kind' NOT IN ('question','answer') ORDER BY logged_at DESC,id LIMIT 32`, m.ID, m.Revision)
+					artifacts = list[Artifact](t, `SELECT data FROM isa.artifacts WHERE tenant=$3 AND space=$4 AND mission=$1 AND evidence_revision=$2
+          ORDER BY is_proof DESC,logged_at DESC,id LIMIT 32`, m.ID, m.Revision, t.Tenant, t.Space)
+					slices.Reverse(messages)
+					slices.Reverse(artifacts)
+					// Workspace measurements stay available after the recent history
+					// window fills. Reviewers and verifiers never enter this branch.
+					if len(record.Baselines) > 0 && len(artifacts) == 32 {
+						pinned := list[Artifact](t, `SELECT data FROM isa.artifacts WHERE tenant=$1 AND space=$2 AND mission=$3
+    AND evidence_revision=$4 AND data?'baseline' ORDER BY logged_at,id LIMIT 4`, t.Tenant, t.Space, m.ID, m.Revision)
+						if len(pinned) != len(record.Baselines) {
+							return nil, ErrConflict
+						}
+						artifacts = slices.DeleteFunc(artifacts, func(a Artifact) bool { return a.Baseline != nil })
+						artifacts = append(artifacts, pinned...)
+					}
+					loaded = true
+				}
+				j.Artifacts = slices.Clone(artifacts)
+				j.Messages = slices.Clone(messages)
+				if x.Grant.Plan {
+					j.Children = list[Task](t, `SELECT data-'history'-'reads' FROM isa.tasks WHERE tenant=$4 AND space=$5 AND mission=$1 AND parent_id=$2
           AND task_revision=$3 ORDER BY assigned_at DESC,id LIMIT 80`, m.ID, x.ID, m.Revision, t.Tenant, t.Space)
+				}
 			}
 		}
 		jobs = append(jobs, j)
-		inputs = append(inputs, t.inputs(j, files))
+		given := files
+		if m.Mode == Evaluation && x.Pack == nil {
+			given = j.Snapshot.Hash()
+		}
+		inputs = append(inputs, t.inputs(j, given))
 		events = append(events, Event{Actor: x.Attempt, Kind: "task.started", Mission: m.ID, Subject: x.ID, Detail: x.Name + " · " + x.Provider})
 	}
 	t.putTasks(m.ID, selected)
@@ -308,7 +336,14 @@ func (t *Tx) batchEvents(mission string, events []Event) {
 	}
 }
 
-func deviceQuoteAllowed(m Mission, x Task, q Quote) bool {
+func executionQuoteAllowed(m Mission, x Task, q Quote) bool {
+	if m.Mode == Evaluation {
+		want, err := m.CorpusQuote(x)
+		return err == nil && want == q
+	}
+	if m.Corpus != nil || x.Pack != nil || x.Partition != nil {
+		return false
+	}
 	if m.LocalModel == "" {
 		return true
 	}

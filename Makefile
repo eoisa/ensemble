@@ -31,7 +31,7 @@ check:
 	go vet ./...
 	test -z "$$(gofmt -l cmd internal examples)"
 	npm --prefix web run check
-e2e: setup
+e2e: setup .local/inference/invitecheck.wasm
 	eval "$$(scripts/db env)" && cd web && npm test
 
 .PHONY: recovery
@@ -53,7 +53,7 @@ pools: db
 	mkdir -p .local/inference
 	GOOS=wasip1 GOARCH=wasm CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o $@ ./examples/invitecheck
 checker: .local/inference/invitecheck.wasm
-	ISA_TEST_INVITE_MODULE="$(CURDIR)/$<" go test ./internal/sandbox -run '^TestIsolated(Invitation|Function)Checker$$' -count=1 -v
+	ISA_TEST_INVITE_MODULE="$(CURDIR)/$<" go test ./internal/sandbox -run '^TestIsolated(Invitation|Function|Corpus)Checker$$' -count=1 -v
 	ISA_TEST_INVITE_MODULE="$(CURDIR)/$<" go test ./cmd/isa -run '^TestEvaluateFunction$$' -count=1 -v
 device: .local/inference/invitecheck.wasm
 	scripts/fetch-device
@@ -61,11 +61,20 @@ pilot: db build device
 	scripts/with-device scripts/pilot
 pilot-products: db build device
 	scripts/with-device scripts/pilot --products
+.PHONY: start-checks
+start-checks: setup .local/inference/invitecheck.wasm
+	eval "$$(scripts/db env)" && unset ISA_ADMIN_URL && ISA_EVALUATOR="$(CURDIR)/.local/inference/invitecheck.wasm" isa serve
+
 start-device: setup device
 	eval "$$(scripts/db env)" && unset ISA_ADMIN_URL && scripts/with-device isa serve
 
 start-full: setup voice device
 	eval "$$(scripts/db env)" && unset ISA_ADMIN_URL && ISA_VOICE_BIN="$(CURDIR)/.local/voice/build/bin/whisper-cli" ISA_VOICE_MODEL="$(CURDIR)/.local/voice/ggml-tiny.en.bin" scripts/with-device isa serve
+
+.PHONY: corpus-report corpus-scale
+corpus-report corpus-scale: .local/inference/invitecheck.wasm
+	go build -trimpath -o .local/bin/isa ./cmd/isa
+	scripts/scale corpus $(if $(filter corpus-scale,$@),--large,)
 
 .PHONY: product-report
 product-report: .local/inference/invitecheck.wasm
@@ -78,6 +87,7 @@ verify:
 	$(MAKE) test
 	$(MAKE) checker
 	$(MAKE) product-report
+	$(MAKE) corpus-report
 	$(MAKE) comparison-report
 	$(MAKE) recovery
 	$(MAKE) scale

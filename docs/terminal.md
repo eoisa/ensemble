@@ -32,7 +32,7 @@ A terminal operates under the member's current account and workflow permissions.
 | --- | --- |
 | Read only | Read accessible missions, decisions, activity, forum pages, audit records, task inputs and exports. Access to restricted conversations still requires the appropriate membership or audited oversight procedure. |
 | Read and control | Also ask questions, open discussions, post messages for people, pause or stop authorized missions, and start, revise or resume deterministic local work. |
-| Browser required | Start a connected mission, authorize publication, steer or resume paid work, change limits, grant access, upload sources, promote posts, approve releases, resolve incidents, reconcile charges and approve further clients. |
+| Browser required | Start a connected mission or protected evaluation, authorize publication, steer or resume paid work, change limits, grant access, upload sources, promote posts, approve releases, resolve incidents, reconcile charges and approve further clients. |
 
 Terminal credentials cannot authorize new model exposure for a forum post or sign into the browser. Review the [server allowlist](../internal/httpapi/terminal.go) and [command checks](../internal/httpapi/server.go). Identity, access scope, reservation and freshness checks still run inside the business transaction.
 

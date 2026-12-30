@@ -12,7 +12,7 @@ import (
 
 // The first caller owns this short-lived group. No background flush loop or
 // detached work survives engine shutdown. Callers keep their job immutable
-// until the pass returns. Non-report actions take the ordinary path.
+// until the pass returns. Only findings and protected grades can settle in groups.
 type gatherKey struct {
 	scope      core.Scope
 	mission    string
@@ -86,7 +86,8 @@ func (e *Engine) persist(ctx context.Context, j core.Job, r *core.Outcome, sampl
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if e.Slots < 2 || r != nil && (r.Action.Kind != "report" || r.Failure != "" || r.Uncertain) {
+	graded := j.Mission.Mode == core.Evaluation && r != nil && r.Action.Kind == "grade"
+	if e.Slots < 2 || r != nil && (!graded && r.Action.Kind != "report" || r.Failure != "" || r.Uncertain) {
 		return single()
 	}
 	k := gatherKey{j.Scope, j.Mission.ID, j.Mission.Generation, r != nil, sample != nil}
@@ -103,6 +104,8 @@ func (e *Engine) persist(ctx context.Context, j core.Job, r *core.Outcome, sampl
 				g.err = e.Store.RenewBatch(call, g.jobs)
 			} else if r == nil {
 				g.sample, g.err = e.Store.CheckIn(call, g.jobs)
+			} else if graded {
+				g.err = e.Store.CompleteGrades(call, g.jobs, g.outcomes)
 			} else {
 				g.err = e.Store.CompleteReports(call, g.jobs, g.outcomes)
 			}

@@ -24,6 +24,7 @@ import (
 )
 
 type Server struct {
+	Evaluators    map[core.Scope]string
 	DeviceBinding string
 	Store         *core.Store
 	Config        *config.Config
@@ -142,7 +143,8 @@ func (s *Server) Handler(ctx context.Context) (http.Handler, error) {
 			}
 		}
 		return map[string]any{
-			"demo": s.Config.Demo, "device": s.Config.Demo && s.DeviceBinding != "" && t.Actor.Admin(),
+			"evaluator": s.Evaluators[t.Scope] != "" && t.Actor.Admin(),
+			"demo":      s.Config.Demo, "device": s.Config.Demo && s.DeviceBinding != "" && t.Actor.Admin(),
 			"tenant": t.Tenant, "workspace": t.Workspace, "actor": t.Actor, "members": t.Members(),
 			"missions": t.Missions(), "sources": t.Sources(), "cursor": t.Head(), "routes": routes,
 			"voice":      s.Voice != nil && (s.Config.Demo || c.Voice) && t.Actor.Role != "service",
@@ -164,6 +166,8 @@ func (s *Server) Handler(ctx context.Context) (http.Handler, error) {
 		switch r.PathValue("collection") {
 		case "forecast":
 			return t.Forecast(m)
+		case "mismatches":
+			return t.Mismatches(m, after)
 		case "activity", "intervals":
 			planned := q.Has("window")
 			if planned && (len(q["window"]) != 1 || q.Get("window") != "planned") {
@@ -246,6 +250,7 @@ func (s *Server) Handler(ctx context.Context) (http.Handler, error) {
 	mux.HandleFunc("POST /v1/members/{id}/access", command(s, true, func(t *core.Tx, id string, in core.SafetyChange) (core.Receipt, error) {
 		return t.ChangeAccess(id, in)
 	}))
+	mux.HandleFunc("POST /v1/workspaces/{space}/corpora", s.corpusImporter())
 	mux.HandleFunc("POST /v1/workspaces/{space}/snapshots", command(s, true, func(t *core.Tx, _ string, in project.Submission) (core.Receipt, error) {
 		if in.Checks != nil && !s.Config.Demo {
 			return core.Receipt{}, core.ErrDenied
@@ -259,6 +264,10 @@ func (s *Server) Handler(ctx context.Context) (http.Handler, error) {
 				return core.Receipt{}, core.ErrDenied
 			}
 			in.Binding = s.DeviceBinding
+		}
+		if in.Mode == core.Evaluation {
+			in.Binding = c.Binding()
+			in.Evaluator = s.Evaluators[t.Scope]
 		}
 		if in.Mode == core.Connected {
 			in.Binding = c.Binding()
@@ -427,7 +436,7 @@ func command[T any](s *Server, stepUp bool, fn func(*core.Tx, string, T) (core.R
 			return
 		}
 		needsFresh := stepUp
-		if m, ok := any(in).(core.NewMission); ok && (m.Mode == core.Connected || m.Measurement != nil) {
+		if m, ok := any(in).(core.NewMission); ok && (m.Mode == core.Connected || m.Mode == core.Evaluation || m.Measurement != nil) {
 			needsFresh = true
 		}
 		var result core.Receipt
@@ -443,7 +452,7 @@ func command[T any](s *Server, stepUp bool, fn func(*core.Tx, string, T) (core.R
 				if viewer.terminal != "" && (m.Mode != core.Local || m.LocalModel != "") {
 					return core.ErrDenied
 				}
-				if m.Mode == core.Connected {
+				if m.Mode == core.Connected || m.Mode == core.Evaluation {
 					if err := viewer.check(t, true); err != nil {
 						return err
 					}

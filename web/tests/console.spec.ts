@@ -865,3 +865,99 @@ test('trace a shared claim into a delivered patch and end a separate restricted 
   expect(await reviewer.pageErrors()).toEqual([])
   await reviewer.close()
 })
+
+test('protected evaluation with paged mismatches, replayable job identities and fixed work', async ({
+  page,
+}) => {
+  await login(page)
+  await page.getByRole('link', { name: 'Workspace', exact: true }).click()
+  const file = page.getByLabel('Choose corpus')
+  const [sample] = await Promise.all([
+    page.waitForEvent('download'),
+    page.getByRole('link', { name: 'Sample file' }).click(),
+  ])
+  expect(sample.suggestedFilename()).toBe('seat-checks.ndjson')
+  const definition = {
+    name: 'Invitation estimate',
+    brief: 'Check seats available for invitations.',
+    files: { 'src/available.js': 'function available(limit, used) {\n  return limit > used;\n}\n' },
+    function: 'available',
+    path: 'src/available.js',
+    provenance: 'Synthetic estimates',
+    authorized: true,
+    jobs: 25,
+    cases: 50,
+  }
+  const groups = Array.from({ length: 25 }, (_, i) => ({
+    cases: [
+      { args: [i + 3, i], expect: 3 },
+      { args: [i, i], expect: 0 },
+    ],
+  }))
+  const choose = async (items: typeof groups) => {
+    const raw = [definition, ...items].map((v) => JSON.stringify(v)).join('\n')
+    await file.setInputFiles({
+      name: 'estimates.ndjson',
+      mimeType: 'application/x-ndjson',
+      buffer: Buffer.from(raw),
+    })
+    const [response] = await Promise.all([
+      page.waitForResponse((r) => r.request().method() === 'POST' && r.url().endsWith('/corpora')),
+      page.getByRole('button', { name: 'Register corpus' }).click(),
+    ])
+    return response
+  }
+  expect((await choose([...groups.slice(0, 24), groups[0]])).status()).toBe(400)
+  await expect(page.getByRole('alert')).toContainText('repeats an earlier input')
+  const res = await choose(groups)
+  expect(res.status()).toBe(200)
+  const { id, manifest } = await res.json()
+  expect(manifest.jobs).toBe(25)
+  await expect(page.locator('.memberLine').filter({ hasText: id })).toContainText(
+    '50 protected examples',
+  )
+  await page.goto('/#home')
+  await page.getByRole('button', { name: 'Local run', exact: true }).click()
+  await page.getByLabel('Open a team thread').check()
+  await page.getByLabel('Product source').selectOption({ value: id })
+  await expect(page.getByLabel('Open a team thread')).toHaveCount(0)
+  await expect(page.getByLabel('Mission goal')).toHaveValue('Evaluate Invitation estimate')
+  await expect(page.locator('.opts')).toContainText('25 jobs')
+  await page.getByLabel('Measure activity over a fixed window').check()
+  await page.getByRole('button', { name: 'Start mission' }).click()
+  await expect(page.getByText('Evaluation complete', { exact: true })).toBeVisible({
+    timeout: 20000,
+  })
+  await expect(page.locator('.chat')).toContainText('0 of 50 examples passed')
+  await expect(page.locator('.meta')).toContainText('Protected evaluation')
+  const mid = page.url().split('/').pop()
+  const raw = await (await page.request.get('/v1/missions/' + mid)).text()
+  expect(raw).not.toContain('return limit')
+  expect(raw).not.toContain('"args"')
+  const d = JSON.parse(raw)
+  expect(d.mission.forum).toBe(false)
+  expect(d.mission.publish).toBe(false)
+  expect(d.mission.tally).toEqual({ jobs: 25, passing: 0, cases: 50, passed: 0 })
+  expect(d.effects).toEqual([])
+  await page.locator('.tabs button').filter({ hasText: 'Evidence' }).click()
+  const panel = page.getByRole('region', { name: 'Protected evaluation' })
+  await expect(panel).toContainText('25 of 25 jobs graded')
+  await panel.getByText('Registered inputs and checker').click()
+  await expect(panel).toContainText(manifest.digest)
+  await expect(panel.locator('.mismatches summary')).toHaveCount(24)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await panel.getByRole('button', { name: 'Next', exact: true }).click()
+  const label = panel.getByText('Job 25 · 0 of 2 passed')
+  await label.click()
+  await expect(panel).toContainText('Input group')
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
+  await panel.getByRole('button', { name: 'Previous' }).click()
+  await expect(panel.locator('.mismatches summary')).toHaveCount(24)
+  await page.locator('.tabs button').filter({ hasText: 'Activity' }).click()
+  await expect(page.getByRole('region', { name: 'Observed worker activity' })).toContainText(
+    '25 of 25 jobs graded',
+  )
+  await page.getByLabel('Question for the lead').fill('Which jobs failed?')
+  await page.getByLabel('Question for the lead').press('Enter')
+  await expect(page.locator('.chat')).toContainText('The first mismatch is in job 1')
+})

@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"slices"
 	"time"
+
+	"github.com/eoisa/isa-harness/internal/workset"
 )
 
 type Thread struct {
@@ -68,6 +70,7 @@ type Incident struct {
 	Resolution string    `json:"resolution,omitempty"`
 }
 type Exposure struct {
+	Pack          *workset.Entry `json:"pack,omitempty"`
 	Request       *ModelRequest  `json:"request,omitempty"`
 	Prerequisites []Prerequisite `json:"prerequisites,omitempty"`
 	Reads         []ReadReceipt  `json:"reads,omitempty"`

@@ -15,6 +15,7 @@ import {
 import { api, date, errorText, human, money, post, NeedsRenewal } from './api'
 import type { Overview, ForumPage, Entry, ProviderNotice } from './api'
 import { Dialog, Events, Mark, Notice } from './shared'
+import { CorpusImport } from './corpus'
 import { ImpactTrace } from './impact'
 import { Terminals } from './terminal'
 import { Releases } from './releases'
@@ -1077,6 +1078,13 @@ export function Workspace({ o, refresh }: Props) {
                 ? ' · ' + s.measurements + (s.measurements === 1 ? ' measurement' : ' measurements')
                 : ''}
               {s.protectedCases ? ' · ' + s.protectedCases + ' protected function checks' : ''}
+              {s.corpus
+                ? ' · ' +
+                  s.corpus.jobs.toLocaleString() +
+                  ' jobs · ' +
+                  s.corpus.cases.toLocaleString() +
+                  ' protected examples'
+                : ''}
             </small>
           </div>
         ))}
@@ -1120,6 +1128,7 @@ export function Workspace({ o, refresh }: Props) {
             </small>
           </>
         )}
+        {o.evaluator && <CorpusImport o={o} refresh={refresh} />}
       </section>
       <section className="card">
         <h3>Model routes</h3>

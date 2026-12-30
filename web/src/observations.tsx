@@ -17,6 +17,11 @@ type Count = {
       target: number
       plan?: ActivityPlan
     }
+    coverage?: {
+      assigned: number
+      finished: { jobs: number; cases: number; passed: number }
+      complete: boolean
+    }
     minimumActive: number
     meetsOverlap: boolean
     belowTargetNs: number
@@ -111,6 +116,12 @@ export function Observations({ m }: { m: Mission }) {
         <WindowResult result={result} plan={stats.window.plan} />
       )}
       {pending && !result && <p>Checking settled turns…</p>}
+      {stats?.coverage && m.corpus && (
+        <p>
+          {stats.coverage.finished.jobs.toLocaleString()} of {m.corpus.jobs.toLocaleString()} jobs
+          graded across the mission. Timing covers only intervals longer than the clock uncertainty.
+        </p>
+      )}
       {result &&
         stats &&
         (stats.eligibleIntervals > 0 ? (
@@ -146,7 +157,9 @@ export function Observations({ m }: { m: Mission }) {
           </>
         ) : (
           <p>
-            No eligible worker output recorded.{' '}
+            {m.corpus
+              ? 'No eligible worker timing recorded.'
+              : 'No eligible worker output recorded.'}{' '}
             {m.mode === 'local' && !m.localModel
               ? 'This local exercise runs without a streaming model.'
               : 'Only settled turns with measured output or test progress count.'}

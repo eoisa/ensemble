@@ -29,7 +29,7 @@ func (v viewer) terminalRoute(r *http.Request) bool {
 	switch r.Pattern {
 	case "GET /v1/missions/{id}/{collection}":
 		switch r.PathValue("collection") {
-		case "forecast", "activity", "intervals", "tasks", "expenses", "messages", "artifacts", "patch":
+		case "forecast", "activity", "intervals", "mismatches", "tasks", "expenses", "messages", "artifacts", "patch":
 			return true
 		}
 		return false

@@ -13,6 +13,7 @@ import (
 	"github.com/eoisa/isa-harness/internal/config"
 	"github.com/eoisa/isa-harness/internal/planning"
 	"github.com/eoisa/isa-harness/internal/strictjson"
+	"github.com/eoisa/isa-harness/internal/workset"
 )
 
 type measurement struct {
@@ -22,7 +23,7 @@ type measurement struct {
 }
 
 func measure(args []string, out io.Writer) error {
-	usage := "usage: isa capacity plan [--config FILE] LOAD.json | simulate [--scenario all] [--residents 35000] [--target 25000] [--seconds 1800] [--trace] | recount [--trace] FILE.ndjson"
+	usage := "usage: isa capacity plan [--config FILE] LOAD.json | simulate [--scenario all] [--residents 35000] [--target 25000] [--seconds 1800] [--trace] | recount [--trace] [--corpus INPUT.ndjson] [--plan-id DIGEST] FILE.ndjson"
 	if len(args) == 0 || args[0] == "--help" {
 		fmt.Fprintln(out, usage)
 		fmt.Fprintln(out, "Scenarios: "+strings.Join(capacity.Faults, ", "))
@@ -97,6 +98,8 @@ func measure(args []string, out io.Writer) error {
 		}
 		return nil
 	case "recount":
+		source := f.String("corpus", "", "compare job numbers and check digests against this original corpus")
+		planID := f.String("plan-id", "", "require this original measurement plan")
 		if err := f.Parse(args[1:]); err != nil {
 			if err == flag.ErrHelp {
 				return nil
@@ -115,11 +118,27 @@ func measure(args []string, out io.Writer) error {
 			defer file.Close()
 			input = file
 		}
-		result, err := capacity.Recount(input, *trace)
+		var set *workset.Prepared
+		if *source != "" {
+			file, err := os.Open(*source)
+			if err != nil {
+				return err
+			}
+			defer file.Close()
+			set, err = workset.Parse(file)
+			if err != nil {
+				return err
+			}
+		}
+		result, err := capacity.RecountAgainst(input, *trace, set, *planID)
 		if err != nil {
 			return err
 		}
-		return enc.Encode(measurement{Source: "supplied_records_unverified", Result: result})
+		label := "supplied_records_unverified"
+		if set != nil {
+			label = "corpus_matched_timing_and_grades_unverified"
+		}
+		return enc.Encode(measurement{Source: label, Result: result})
 	}
 	return errors.New(usage)
 }

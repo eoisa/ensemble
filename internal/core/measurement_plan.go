@@ -20,8 +20,12 @@ func (t *Tx) declareActivity(m *Mission, r capacity.Request, source storedSource
 	}
 	// Bind an opaque checksum of the original request, source content, provider
 	// routes, permissions and starting limits. Later approvals cannot move time.
-	p, err := capacity.Declare(t.measurementOwner(*m), r, m.Created, m.Revision, m.Generation,
-		fingerprint([]any{m, fingerprint(source)}), observed.MaxGap)
+	var work capacity.Window
+	if m.Corpus != nil {
+		work.Corpus = *m.Corpus
+	}
+	p, err := capacity.DeclareWork(t.measurementOwner(*m), r, m.Created, m.Revision, m.Generation,
+		fingerprint([]any{m, fingerprint(source)}), observed.MaxGap, work.Commitment())
 	if err != nil {
 		return ErrInvalid
 	}

@@ -24,6 +24,7 @@ type Plan struct {
 	Generation int    `json:"generation"`
 	Created    string `json:"created"`
 	Context    string `json:"context"`
+	Work       string `json:"work,omitempty"`
 	MaxGapNS   int64  `json:"maxGapNs"`
 	ID         string `json:"id"`
 }
@@ -36,13 +37,16 @@ func (r Request) Validate() error {
 }
 
 func Declare(owner Owner, r Request, created time.Time, revision, generation int, context string, gap time.Duration) (Plan, error) {
+	return DeclareWork(owner, r, created, revision, generation, context, gap, "")
+}
+func DeclareWork(owner Owner, r Request, created time.Time, revision, generation int, context string, gap time.Duration, work string) (Plan, error) {
 	if err := r.Validate(); err != nil {
 		return Plan{}, err
 	}
 	if _, err := hex.DecodeString(context); err != nil || len(context) != sha256.Size*2 || created.IsZero() || revision < 1 || generation < 1 || gap <= 0 || gap > time.Second {
 		return Plan{}, errors.New("invalid measurement context")
 	}
-	p := Plan{Request: r, Revision: revision, Generation: generation, Created: created.UTC().Format(time.RFC3339Nano), Context: context, MaxGapNS: gap.Nanoseconds()}
+	p := Plan{Work: work, Request: r, Revision: revision, Generation: generation, Created: created.UTC().Format(time.RFC3339Nano), Context: context, MaxGapNS: gap.Nanoseconds()}
 	data, err := json.Marshal([]any{"isa.capacity.plan.v1", owner, p})
 	if err != nil {
 		return Plan{}, err
@@ -59,7 +63,7 @@ func (w Window) checkPlan() error {
 	}
 	created, err := time.Parse(time.RFC3339Nano, p.Created)
 	if err == nil {
-		check, e := Declare(w.Owner, p.Request, created, p.Revision, p.Generation, p.Context, time.Duration(w.MaxGapNS))
+		check, e := DeclareWork(w.Owner, p.Request, created, p.Revision, p.Generation, p.Context, time.Duration(w.MaxGapNS), w.Commitment())
 		if e == nil && check == p && w.Target == p.Target && w.DurationNS == int64(p.Seconds)*second {
 			return nil
 		}

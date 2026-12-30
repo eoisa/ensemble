@@ -40,6 +40,7 @@ import { Dialog, Events, Mark, Notice, SafeLink } from './shared'
 import { Dictation, Speak } from './voice'
 
 import { CapacityCheck, CapacityPreview } from './forecast'
+import { CorpusEvidence } from './corpus'
 import { Observations } from './observations'
 import { useRecords } from './pages'
 
@@ -48,6 +49,8 @@ import { useRecords } from './pages'
 function taskResult(t: Task, d: Detail) {
   if (t.state === 'pending') return 'waiting'
   if (t.state === 'running') return 'leased'
+  if (t.state === 'accepted' && t.tally)
+    return t.tally.cases === t.tally.passed ? 'passed' : 'failed'
   if (t.state !== 'accepted' || !t.artifact) return t.state
   if (t.artifact === d.mission.candidate) return t.role === 'verifier' ? 'passed' : 'selected'
   const check = d.artifacts.find((a) => a.kind === 'verdict' && a.verifies === t.artifact)
@@ -173,6 +176,16 @@ function TaskInfo({
       <Mark state={outcome} />
       <p>{t.goal}</p>
       {t.output && <blockquote>{t.output}</blockquote>}
+      {t.pack && (
+        <div className="functionChecks">
+          <p>
+            Protected group {t.pack.number.toLocaleString()} · {t.pack.count} examples
+          </p>
+          <p>
+            <code>{t.pack.digest}</code>
+          </p>
+        </div>
+      )}
       {!!t.needs?.length && (
         <section aria-label="Prerequisites">
           <h3>Prerequisites</h3>
@@ -486,6 +499,7 @@ function Evidence({ d }: { d: Detail }) {
           d.mission.state === 'delivered' &&
           (d.mission.withheldThrough ?? 0) < d.mission.revision && <DownloadPatch m={d.mission} />}
       </div>
+      <CorpusEvidence m={d.mission} />
       {d.mission.checks && (d.mission.withheldThrough ?? 0) < d.mission.revision && (
         <section className="publication functionChecks" aria-label="Protected function checks">
           <h4>Protected function checks</h4>
@@ -571,7 +585,9 @@ function Limits({ m, run, o }: { m: Mission; run: (v: object) => void; o: Overvi
           }}
         >
           {next > m.slots && <option value="scale">Worker slots</option>}
-          {o.workspace.budget > m.budget && <option value="budget">Mission budget in USD</option>}
+          {!m.corpus && o.workspace.budget > m.budget && (
+            <option value="budget">Mission budget in USD</option>
+          )}
         </select>
       </label>
       <label>
@@ -635,7 +651,8 @@ export function MissionPage({ id, o, refresh }: { id: string; o: Overview; refre
   const scope = [m.id, m.revision, m.withheldThrough].join('/')
   const unknown = d.expenses.filter((e) => e.state === 'unknown')
   const canEdit = o.actor.id === m.owner || o.actor.role === 'admin'
-  const canRevise = canEdit && !finished(m) && !o.workspace.frozen && d.effects.length === 0
+  const canRevise =
+    canEdit && !m.corpus && !finished(m) && !o.workspace.frozen && d.effects.length === 0
   const canAsk = canEdit && (m.withheldThrough ?? 0) < m.revision && o.actor.role !== 'service'
   const changing = canRevise && (edit || !canAsk)
   async function send(path: string, payload: object) {
@@ -676,11 +693,13 @@ export function MissionPage({ id, o, refresh }: { id: string; o: Overview; refre
             <Mark state={m.state} />
             <span>Rev {m.revision}</span>
             <span>
-              {m.localModel
-                ? 'On-device · Qwen3 4B'
-                : m.mode === 'local'
-                  ? 'Local run'
-                  : 'Connected run'}
+              {m.corpus
+                ? 'Protected evaluation'
+                : m.localModel
+                  ? 'On-device · Qwen3 4B'
+                  : m.mode === 'local'
+                    ? 'Local run'
+                    : 'Connected run'}
             </span>
           </div>
           <h1>{m.goal}</h1>
@@ -690,7 +709,7 @@ export function MissionPage({ id, o, refresh }: { id: string; o: Overview; refre
             !finished(m) &&
             !m.localModel &&
             !o.workspace.frozen &&
-            (nextBand(m, o) > m.slots || m.budget < o.workspace.budget) && (
+            (nextBand(m, o) > m.slots || (!m.corpus && m.budget < o.workspace.budget)) && (
               <button
                 className="icon"
                 title="Adjust limits"
@@ -744,9 +763,14 @@ export function MissionPage({ id, o, refresh }: { id: string; o: Overview; refre
           </strong>
         </div>
         <div>
-          <span>{m.localModel ? 'Model calls' : 'Spent'}</span>
+          <span>{m.corpus ? 'Jobs graded' : m.localModel ? 'Model calls' : 'Spent'}</span>
           <strong>
-            {m.localModel ? (
+            {m.corpus ? (
+              <>
+                {(m.tally?.jobs ?? 0).toLocaleString()}{' '}
+                <small>/ {m.corpus.jobs.toLocaleString()}</small>
+              </>
+            ) : m.localModel ? (
               <>
                 {m.deviceTurns ?? 0} <small>/ 96 calls</small>
               </>
@@ -758,9 +782,14 @@ export function MissionPage({ id, o, refresh }: { id: string; o: Overview; refre
           </strong>
         </div>
         <div>
-          <span>{m.localModel ? 'Deliverable' : 'Reserved'}</span>
+          <span>{m.corpus ? 'Mismatches' : m.localModel ? 'Deliverable' : 'Reserved'}</span>
           <strong>
-            {m.localModel ? (
+            {m.corpus ? (
+              <>
+                {((m.tally?.cases ?? 0) - (m.tally?.passed ?? 0)).toLocaleString()}{' '}
+                <small>examples</small>
+              </>
+            ) : m.localModel ? (
               <small>{m.deliverable === 'change' ? 'Verified change' : 'Research report'}</small>
             ) : (
               money(m.held)
@@ -838,7 +867,11 @@ export function MissionPage({ id, o, refresh }: { id: string; o: Overview; refre
           {m.state === 'delivered' && (
             <div className="delivered">
               <CheckCircle2 size={16} />{' '}
-              {m.mode === 'local' ? 'Local run complete' : 'Delivery confirmed'}
+              {m.corpus
+                ? 'Evaluation complete'
+                : m.mode === 'local'
+                  ? 'Local run complete'
+                  : 'Delivery confirmed'}
             </div>
           )}
           {(canAsk || canRevise) && (

@@ -148,15 +148,18 @@ func openChecker(ctx context.Context, c config.Sandbox) (wazero.Runtime, wazero.
 	if err != nil {
 		return nil, nil, errors.New("Checker identity could not be established")
 	}
-	r := wazero.NewRuntimeWithConfig(ctx, wazero.NewRuntimeConfigInterpreter().WithMemoryLimitPages(2048).WithCloseOnContextDone(true))
+	return compileChecker(ctx, b, wazero.NewRuntimeConfigInterpreter())
+}
+func compileChecker(ctx context.Context, b []byte, config wazero.RuntimeConfig) (wazero.Runtime, wazero.CompiledModule, error) {
+	r := wazero.NewRuntimeWithConfig(ctx, config.WithMemoryLimitPages(2048).WithCloseOnContextDone(true))
 	fail := func(reason string) (wazero.Runtime, wazero.CompiledModule, error) {
 		_ = r.Close(context.Background())
 		return nil, nil, errors.New(reason)
 	}
-	if err = registerProgress(ctx, r); err != nil {
+	if err := registerProgress(ctx, r); err != nil {
 		return fail("Unable to initialize the checker host")
 	}
-	if _, err = wasi_snapshot_preview1.Instantiate(ctx, r); err != nil {
+	if _, err := wasi_snapshot_preview1.Instantiate(ctx, r); err != nil {
 		return fail("Unable to initialize WASI")
 	}
 	module, err := r.CompileModule(ctx, b)

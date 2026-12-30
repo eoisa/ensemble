@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/eoisa/isa-harness/internal/strictjson"
+	"github.com/eoisa/isa-harness/internal/workset"
 )
 
 // Nanoseconds are offsets from a predeclared clock origin. The fixed window
@@ -33,18 +34,21 @@ type Owner struct {
 }
 type Window struct {
 	Owner
-	Plan       Plan  `json:"plan,omitzero"`
-	Target     int   `json:"target"`
-	DurationNS int64 `json:"durationNs"`
+	Corpus     workset.Profile `json:"corpus,omitzero"`
+	Final      workset.Tally   `json:"final,omitzero"`
+	Plan       Plan            `json:"plan,omitzero"`
+	Target     int             `json:"target"`
+	DurationNS int64           `json:"durationNs"`
 	// Reject observations without explicit uncertainty and gap measurements.
 	MaxGapNS    int64 `json:"maxGapNs"`
 	Assignments int   `json:"assignments"`
 }
 type Assignment struct {
 	Owner
-	PlanID   string    `json:"planId,omitempty"`
-	ID       string    `json:"id"`
-	Attempts []Attempt `json:"attempts"`
+	Job      *Evaluation `json:"job,omitempty"`
+	PlanID   string      `json:"planId,omitempty"`
+	ID       string      `json:"id"`
+	Attempts []Attempt   `json:"attempts"`
 }
 type Attempt struct {
 	Worker     string `json:"worker"`
@@ -65,19 +69,20 @@ type Span struct {
 }
 
 type Summary struct {
-	Window       Window  `json:"window"`
-	Population   int     `json:"distinctWorkersWithEvidence"`
-	Accepted     int     `json:"eligibleIntervals"`
-	Excluded     int     `json:"excludedIntervals"`
-	Minimum      int     `json:"minimumActive"`
-	Peak         int     `json:"peakActive"`
-	Average      float64 `json:"averageActive"`
-	ModelMean    float64 `json:"meanWorkersOnModels"`
-	ToolMean     float64 `json:"meanWorkersOnTools"`
-	BelowNS      int64   `json:"belowTargetNs"`
-	FirstDip     *int64  `json:"firstDipNs,omitempty"`
-	MeetsOverlap bool    `json:"meetsOverlap"`
-	Trace        []int   `json:"perSecondMinima,omitempty"`
+	Coverage     *Coverage `json:"coverage,omitempty"`
+	Window       Window    `json:"window"`
+	Population   int       `json:"distinctWorkersWithEvidence"`
+	Accepted     int       `json:"eligibleIntervals"`
+	Excluded     int       `json:"excludedIntervals"`
+	Minimum      int       `json:"minimumActive"`
+	Peak         int       `json:"peakActive"`
+	Average      float64   `json:"averageActive"`
+	ModelMean    float64   `json:"meanWorkersOnModels"`
+	ToolMean     float64   `json:"meanWorkersOnTools"`
+	BelowNS      int64     `json:"belowTargetNs"`
+	FirstDip     *int64    `json:"firstDipNs,omitempty"`
+	MeetsOverlap bool      `json:"meetsOverlap"`
+	Trace        []int     `json:"perSecondMinima,omitempty"`
 }
 
 // A worker can be observed through more than one tool and in overlapping
@@ -87,6 +92,10 @@ type edge struct {
 	models, tools int32
 }
 type Ledger struct {
+	verified           *workset.Prepared
+	jobs               map[int]bool
+	receipts           map[string]bool
+	coverage           Coverage
 	window             Window
 	assignments        map[string]bool
 	workers            map[string][]edge
@@ -102,7 +111,8 @@ func New(w Window) (*Ledger, error) {
 	if err := w.checkPlan(); err != nil {
 		return nil, err
 	}
-	return &Ledger{window: w, workers: map[string][]edge{}, assignments: map[string]bool{}}, nil
+	l := &Ledger{window: w, workers: map[string][]edge{}, assignments: map[string]bool{}}
+	return l, l.prepare()
 }
 
 // Add accepts all generations of a single, distinct assignment at once.
@@ -121,6 +131,9 @@ func (l *Ledger) Add(a Assignment) error {
 	}
 	if spans > maxSpans-l.accepted-l.excluded {
 		return errors.New("interval limit exceeded")
+	}
+	if err := l.credit(a); err != nil {
+		return err
 	}
 	l.assignments[a.ID] = true
 	for i, v := range a.Attempts {
@@ -174,6 +187,13 @@ func (l *Ledger) Summarize(trace bool) (Summary, error) {
 		return Summary{}, errors.New("incomplete assignment manifest")
 	}
 	result := Summary{Window: w, Population: len(l.workers), Accepted: l.accepted, Excluded: l.excluded, Minimum: math.MaxInt}
+	if l.jobs != nil {
+		coverage, err := l.finish()
+		if err != nil {
+			return Summary{}, err
+		}
+		result.Coverage = &coverage
+	}
 	if trace {
 		result.Trace = make([]int, (w.DurationNS+second-1)/second)
 		for i := range result.Trace {
@@ -256,6 +276,32 @@ func (l *Ledger) Summarize(trace bool) (Summary, error) {
 // Authorization and provenance must be established outside the input file.
 // Recounts are measurements of supplied records, never capacity attestations.
 func Recount(r io.Reader, trace bool) (Summary, error) {
+	return RecountAgainst(r, trace, nil, "")
+}
+
+// RecountAgainst additionally compares protected job digests with a
+// separately supplied corpus and optionally a previously saved plan ID.
+func RecountAgainst(r io.Reader, trace bool, corpus *workset.Prepared, planID string) (Summary, error) {
+	return recount(r, trace, corpus, planID, nil)
+}
+
+// Grades requires a delivered evaluation and a complete independently
+// matched corpus before returning any counts for a separate checker run.
+func Grades(r io.Reader, corpus *workset.Prepared, planID string) (Summary, map[int]int, error) {
+	if corpus == nil {
+		return Summary{}, nil, errors.New("supply the original corpus")
+	}
+	grades := map[int]int{}
+	result, err := recount(r, false, corpus, planID, grades)
+	if err != nil {
+		return Summary{}, nil, err
+	}
+	if result.Coverage == nil || !result.Coverage.Complete || len(grades) != corpus.Manifest().Jobs {
+		return Summary{}, nil, errors.New("replay requires one settled grade for every registered job")
+	}
+	return result, grades, nil
+}
+func recount(r io.Reader, trace bool, corpus *workset.Prepared, planID string, grades map[int]int) (Summary, error) {
 	sc := bufio.NewScanner(r)
 	sc.Buffer(make([]byte, 4096), 8<<20)
 	line := 0
@@ -272,11 +318,17 @@ func Recount(r io.Reader, trace bool) (Summary, error) {
 			var w Window
 			if err = dec.Decode(&w); err == nil {
 				l, err = New(w)
+				if err == nil {
+					err = l.compare(corpus, planID)
+				}
 			}
 		} else {
 			var a Assignment
 			if err = dec.Decode(&a); err == nil {
 				err = l.Add(a)
+				if err == nil && grades != nil && a.Job != nil && a.Job.Passed != nil {
+					grades[a.Job.Number] = *a.Job.Passed
+				}
 			}
 		}
 		if err != nil {
