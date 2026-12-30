@@ -121,3 +121,11 @@ The extended [regression test](../internal/core/fence_paths_test.go) checks the 
 | 65 | 337 | 339 |
 
 With this query a local PostgreSQL 16.16 run froze all 35,000 synthetic jobs in 7.995 seconds, under the unchanged 15-second statement limit. In two consecutive cohorts of 1,000 reads, the second workspace's p95 rose from 18.248 ms to 28.913 ms during that freeze, a ratio of 1.585. This misses the proposed 20% margin. The machine was also busy with independent checks. This single sample compares small reads during a freeze. The paired storage trials compare small pauses during steady renewals, a different workload. Run `make scale` to repeat the freeze and both groups of reads.
+
+### Ordering a terminal stop
+
+An intermittent PostgreSQL 16.16 custom plan read 2,414 rows to stop a single live assignment with one queued sibling. A trace showed an incremental sort above `task_state_page`. It discarded 2,400 accepted siblings. In the 65-worker case it discarded the same 2,400 neighbors. The existing `enable_sort` preference left [incremental sorts](https://www.postgresql.org/docs/16/runtime-config-query.html#GUC-ENABLE-INCREMENTAL-SORT) available.
+
+[Migration 047](../internal/core/migrations/047_ordered_stop.sql) turns that option off [inside the function](https://www.postgresql.org/docs/16/sql-createfunction.html) to use the full ordering of the narrower index. The test requires the caller's setting to remain on after each command, preserves the original 512-read bound and checks the states of the affected and unaffected work.
+
+After the change, five consecutive PostgreSQL 16 runs on new databases passed, as did a PostgreSQL 17 run. The two plan modes each read 339 rows in every 65-worker stop. The tests keep 2,400 accepted siblings and 35,000 unrelated active tasks in the transaction.

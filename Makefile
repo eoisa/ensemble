@@ -45,6 +45,7 @@ isolation:
 
 .PHONY: scale review-bands
 scale:
+	scripts/scale growth
 	scripts/scale
 
 review-bands:

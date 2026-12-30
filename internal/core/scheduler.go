@@ -220,6 +220,7 @@ func (s *Store) Complete(ctx context.Context, j Job, out Outcome) error {
 	var status error
 	digest := j.digest()
 	err := s.system(ctx, j.Scope, func(t *Tx) error {
+		t.settlementKeys()
 		m, x, ok := t.match(j, digest)
 		if !ok {
 			var e Exposure

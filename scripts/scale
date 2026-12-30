@@ -23,6 +23,10 @@ case "${1:-}" in
     (cd web && npm test)
     exit
     ;;
+  growth)
+    ISA_COLD_RECEIPTS=yes go test ./internal/core -run '^TestReceiptGrowth$' -count=1 -v -timeout 90s
+    exit
+    ;;
   pools)
     ISA_POOLS_TEST=yes go test ./cmd/isa -run '^TestIndependentWorkerPools$' -count=1 -timeout 2m -v
     exit

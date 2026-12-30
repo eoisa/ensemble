@@ -75,6 +75,14 @@ func TestFencePaths(t *testing.T) {
  FROM pg_stat_xact_user_tables WHERE schemaname='isa'`, &rows)
 			return rows
 		}
+		// Exercise a caller that permits incremental sorting. A cached or
+		// custom plan inside fence_work must leave that preference intact.
+		tx.exec("SET LOCAL enable_incremental_sort=on")
+		var bounded bool
+		if !tx.read(`SELECT proconfig @> ARRAY['enable_incremental_sort=off'] FROM pg_proc
+           WHERE oid='isa.fence_work(text,text,text,integer,boolean)'::regprocedure`, &bounded) || !bounded {
+			return errors.New("stop can scan the full task history")
+		}
 		for _, mode := range []string{"force_custom_plan", "force_generic_plan"} {
 			for _, action := range []string{"pause", "stop"} {
 				for _, live := range []int{1, 32, 33, 65} {
@@ -104,6 +112,10 @@ func TestFencePaths(t *testing.T) {
 						return err
 					}
 					after := reads()
+					var setting string
+					if !tx.read("SHOW enable_incremental_sort", &setting) || setting != "on" {
+						return errors.New("fence_work changed caller preferences")
+					}
 					var count int64
 					for table, n := range after {
 						delta := n - before[table]

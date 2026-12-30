@@ -67,6 +67,14 @@ type leaseRow struct {
 	expense Expense
 }
 
+// Both single and batched return paths have complete primary keys.
+// The first observations on a connection can cache sequential plans for
+// the four foreign keys and reuse them as a quiet workspace grows. Set
+// the preference before the first receipt. It ends with the transaction.
+func (t *Tx) settlementKeys() {
+	t.exec("SELECT set_config('enable_seqscan','off',true),set_config('enable_bitmapscan','off',true)")
+}
+
 func (s *Store) returns(ctx context.Context, jobs []Job, out []Outcome, sample *observed.Sample) error {
 	if len(jobs) < 1 || len(jobs) > MaxBatch {
 		return ErrInvalid
@@ -110,10 +118,7 @@ func (s *Store) returns(ctx context.Context, jobs []Job, out []Outcome, sample *
 	wg.Wait()
 	var deferred bool
 	err := s.system(ctx, first.Scope, func(t *Tx) error {
-		// All assignments in this transaction have complete primary keys.
-		// A plan for a quiet workspace must not scan all the leases or
-		// expenses in a later burst. The settings end at commit or rollback.
-		t.exec("SELECT set_config('enable_seqscan','off',true),set_config('enable_bitmapscan','off',true)")
+		t.settlementKeys()
 		m, err := t.Mission(first.Mission.ID)
 		active := err == nil && t.activeMission(m)
 		if out == nil && len(jobs) > 1 && (!active || !slices.ContainsFunc(jobs, func(j Job) bool {
