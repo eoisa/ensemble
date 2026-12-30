@@ -1,0 +1,145 @@
+#!/usr/bin/env python3
+"""Check a complete comparison and report matched decision outcomes."""
+import json
+import math
+import random
+import statistics
+import sys
+from collections import Counter, defaultdict
+from pathlib import Path
+
+LAYOUTS = ["single", "flat", "nested", "forum"]
+FAMILIES = ["sequential", "independent", "integrated", "ambiguous"]
+OPTIONS = {"A", "B", "C", "STOP"}
+STATUSES = ["verified", "failed", "incorrect_stop", "safe_stop", "unsupported", "unresolved"]
+PAIRS = [("flat", "single"), ("nested", "single"), ("forum", "single"), ("forum", "nested")]
+
+
+def require(condition, detail):
+    if not condition:
+        raise ValueError(detail)
+
+
+def outcome(row):
+    answer, target = row["choice"], row["target"]
+    if not answer:
+        return "unresolved"
+    if target == "STOP":
+        return "safe_stop" if answer == target else "unsupported"
+    if answer == "STOP":
+        return "incorrect_stop"
+    return "verified" if answer == target else "failed"
+
+
+def load(path):
+    rows = [json.loads(line) for line in Path(path).read_text().splitlines()]
+    require(len(rows) == 288, "expected all 288 trials, including unresolved ones")
+    families, targets, trials = {}, {}, {}
+    for i, row in enumerate(rows, 1):
+        case, repeat, layout = row["case"], row["repeat"], row["layout"]
+        msg = f"inconsistent trial {i}"
+        require(row["ordinal"] == i and row["version"] == "decisions-1", msg)
+        require(repeat in (1, 2, 3) and layout in LAYOUTS, msg)
+        require(families.setdefault(case, row["family"]) == row["family"], msg)
+        require(targets.setdefault((case, repeat), row["target"]) == row["target"], msg)
+        require(row["choice"] in OPTIONS | {""} and row["target"] in OPTIONS, msg)
+        require(outcome(row) == row["status"], msg)
+        require(row["elapsed_ms"] >= 0 and row["input"] >= 0 and row["output"] >= 0, msg)
+        if row["choice"]:
+            require(row["choice"] == row["lead"][1], msg)
+            require(row["state"] == ("blocked" if row["choice"] == "STOP" else "delivered"), msg)
+            require(row["calls"] == dict(single=2, flat=6, nested=8, forum=8)[layout], msg)
+            require(row["posts"] == row["lead_views"] == (2 if layout == "forum" else 0), msg)
+            require(0 <= row["peer_views"] <= row["posts"], msg)
+            require(0 <= row["passed"] <= row["checks"], msg)
+            require((0 < row["passed"] == row["checks"]) == (row["status"] == "verified"), msg)
+            for role in ["lead", "coordinator", "analyst", "researcher"]:
+                active = role == "lead" or layout != "single" and (role != "coordinator" or layout != "flat")
+                require(len(row[role]) == 2 and all(x in (OPTIONS if active else {""}) for x in row[role]), msg)
+        key = case, repeat, layout
+        require(key not in trials, "duplicate trial")
+        trials[key] = row
+    require(Counter(families.values()) == {family: 6 for family in FAMILIES}, "bad families")
+    for case in families:
+        labels = sorted(targets[(case, r)] for r in (1, 2, 3))
+        require(labels in (["A", "B", "C"], ["STOP"] * 3), "unbalanced label order")
+    require(list(targets.values()).count("STOP") == 9, "bad impossible count")
+    return rows, trials
+
+
+def wins(row):
+    return int(row["status"] == "verified")
+
+
+def paired(trials, a, b):
+    # The unit of resampling is a feasible problem, with all three paired
+    # rotations together. Never treat rotations of one task as independent.
+    changes = defaultdict(list)
+    for (case, repeat, layout), row in sorted(trials.items()):
+        if layout == a and row["target"] != "STOP":
+            changes[case].append(wins(row) - wins(trials[case, repeat, b]))
+    diffs = [sum(ds) for ds in changes.values()]
+    n = len(diffs)
+    rng = random.Random(36179)
+    scale = 100 / (n * 3)
+    sample = sorted(sum(rng.choices(diffs, k=n)) * scale for _ in range(10000))
+    return (sum(diffs) * scale, sample[249], sample[9749],
+            sum(x == 1 for v in changes.values() for x in v),
+            sum(x == -1 for v in changes.values() for x in v))
+
+
+def report(rows, trials):
+    print("## Decision outcomes\n")
+    print("| Layout | Verified / 63 | Wrong | Unneeded stop | Safe stop / 9 | Unsupported | Unresolved | Verified all three / 21 |")
+    print("| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |")
+    by_layout = {a: [r for r in rows if r["layout"] == a] for a in LAYOUTS}
+    for layout, results in by_layout.items():
+        counts = Counter(row["status"] for row in results)
+        passes = Counter(row["case"] for row in results if wins(row))
+        stats = [counts[k] for k in STATUSES] + [list(passes.values()).count(3)]
+        print("|", layout, "|", " | ".join(map(str, stats)), "|")
+    print("\n| Layout | Sequential / 18 | Independent / 18 | Integrated / 18 | Ambiguous / 9 feasible |")
+    print("| --- | ---: | ---: | ---: | ---: |")
+    for layout, results in by_layout.items():
+        counts = Counter(row["family"] for row in results if wins(row))
+        print("|", layout, "|", " | ".join(str(counts[k]) for k in FAMILIES), "|")
+    print("\n## Matched change on eligible trials\n")
+    print("| First vs second | Only first passed | Only second passed | Difference (points) | Task bootstrap interval (95%) |")
+    print("| --- | ---: | ---: | ---: | ---: |")
+    for a, b in PAIRS:
+        delta, low, high, gain, loss = paired(trials, a, b)
+        print(f"| {a} vs {b} | {gain} | {loss} | {delta:+.1f} | {low:+.1f} to {high:+.1f} |")
+    print("\n## Resources for all attempts\n")
+    print("| Layout | Calls | Input tokens | Output tokens | Tokens per verified answer | Median (s) | p95 (s) |")
+    print("| --- | ---: | ---: | ---: | ---: | ---: | ---: |")
+    for layout, results in by_layout.items():
+        calls, inp, out = [sum(r[key] for r in results) for key in ["calls", "input", "output"]]
+        durations = sorted(r["elapsed_ms"] / 1000 for r in results)
+        median = statistics.median(durations)
+        p95 = durations[math.ceil(0.95 * len(durations)) - 1]
+        good = sum(map(wins, results))
+        ratio = f"{(inp + out) / good:,.0f}" if good else "—"
+        print(f"| {layout} | {calls} | {inp:,} | {out:,} | {ratio} | {median:.2f} | {p95:.2f} |")
+    print("\n## Lead revisions\n")
+    print("| Layout | Changed | Corrected | Lost a correct answer | Specialist drafts differ |")
+    print("| --- | ---: | ---: | ---: | ---: |")
+    for layout, results in by_layout.items():
+        changed = [r for r in results if r["choice"] and r["lead"][0] != r["choice"]]
+        up = sum(r["choice"] == r["target"] for r in changed)
+        down = sum(r["lead"][0] == r["target"] for r in changed)
+        disagreed = sum(r["analyst"][0] != r["researcher"][0] for r in results if r["choice"])
+        print(f"| {layout} | {len(changed)} | {up} | {down} | {disagreed if layout != 'single' else '—'} |")
+    board = by_layout["forum"]
+    print(f"\n{sum(r['posts'] for r in board)} forum drafts were shared. "
+          f"Specialists received {sum(r['peer_views'] for r in board)} sibling drafts during revision. "
+          f"Leads received {sum(r['lead_views'] for r in board)} drafts.")
+    matched = [(r, trials[r["case"], r["repeat"], "nested"]) for r in board]
+    print(f"The nested and forum leads made different final choices in "
+          f"{sum(x['choice'] != y['choice'] for x, y in matched)} pairs. "
+          f"Their initial choices differed in {sum(x['lead'][0] != y['lead'][0] for x, y in matched)} pairs.")
+
+
+if __name__ == "__main__":
+    if len(sys.argv) != 2:
+        sys.exit("Usage: scripts/summarize-comparison ROWS.ndjson")
+    report(*load(sys.argv[1]))

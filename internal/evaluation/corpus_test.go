@@ -1,0 +1,77 @@
+package evaluation
+
+import (
+	"maps"
+	"reflect"
+	"slices"
+	"testing"
+)
+
+func TestOracleAndBalance(t *testing.T) {
+	c := Corpus()
+	if len(c) != 24 {
+		t.Fatal(len(c))
+	}
+	counts := map[string]int{}
+	ids := map[string]bool{}
+	for _, q := range c {
+		if ids[q.ID] || q.ID == "" || q.Goal == "" || q.Brief == "" {
+			t.Fatal(q.ID)
+		}
+		ids[q.ID] = true
+		counts[q.Family]++
+		winning := 0
+		for _, opt := range q.candidates {
+			if opt.checks == 0 || opt.text == "" {
+				t.Fatal(q.ID)
+			}
+			if opt.passed == opt.checks {
+				winning++
+			}
+		}
+		impossible := slices.Contains([]string{"proof", "renewals", "launch"}, q.ID)
+		if impossible && winning != 0 || !impossible && winning != 1 {
+			t.Errorf("%s has %d passing candidates", q.ID, winning)
+		}
+	}
+	if !maps.Equal(counts, map[string]int{"independent": 6, "sequential": 6, "integrated": 6, "ambiguous": 6}) {
+		t.Fatal(counts)
+	}
+	s := Schedule(false)
+	if len(s) != 288 || !reflect.DeepEqual(s, Schedule(false)) || len(Schedule(true)) != 16 {
+		t.Fatal("unbalanced schedule")
+	}
+	type block struct {
+		id string
+		r  int
+	}
+	labels := map[string]map[string]int{}
+	pairs := map[block]Trial{}
+	for _, p := range s {
+		b := block{p.ID, p.Repeat}
+		if other, ok := pairs[b]; ok && (p.Prompt() != other.Prompt() || p.Seed != other.Seed) {
+			t.Fatal(b)
+		}
+		pairs[b] = p
+		k := p.ID + "/" + p.Layout
+		if labels[k] == nil {
+			labels[k] = map[string]int{}
+		}
+		target := p.Grade("").Target
+		labels[k][target]++
+		if a := p.Grade(target); target == "STOP" && a.Status != "safe_stop" || target != "STOP" && a.Status != "verified" {
+			t.Fatal(a)
+		}
+		if p.Grade("forged").Status != "unresolved" {
+			t.Fatal("invalid option counted")
+		}
+	}
+	if len(labels) != 96 || len(pairs) != 72 {
+		t.Fatal("missing comparison")
+	}
+	for k, m := range labels {
+		if m["STOP"] != 3 && !maps.Equal(m, map[string]int{"A": 1, "B": 1, "C": 1}) {
+			t.Fatal(k, m)
+		}
+	}
+}

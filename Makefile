@@ -90,3 +90,7 @@ image-test: image
 .PHONY: cascade
 cascade:
 	scripts/scale cascade
+
+.PHONY: compare
+compare: db device
+	scripts/with-device scripts/compare
