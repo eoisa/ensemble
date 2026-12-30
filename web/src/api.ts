@@ -170,6 +170,10 @@ export type Baseline = {
   }[]
 }
 export type Artifact = {
+  mission: string
+  base: string
+  paths?: string[]
+  parts?: { patch: string; verdict: string }[]
   proposedCheck?: {
     title: string
     basis: string

@@ -1633,3 +1633,54 @@ summary::-webkit-details-marker {
   padding: 2px 0 18px;
   font-size: 12px;
 }
+
+.editPath {
+  display: block;
+  margin: 10px 0 5px;
+  color: #515966;
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+.changeSources {
+  margin-top: 12px;
+  border-left: 2px solid #dfe4ee;
+  padding-left: 12px;
+}
+.changeSources > button {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+  font-size: 13px;
+  font-weight: 550;
+  padding: 4px 0;
+}
+.changeSources > p {
+  font-size: 12px;
+  line-height: 1.55;
+  color: #616976;
+  margin: 7px 0 10px;
+}
+.partSelector {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--line);
+}
+.partSelector button.plain {
+  font-size: 12px;
+  padding: 6px 9px;
+  border-radius: 6px;
+  color: #5f6572;
+}
+.partSelector button[aria-pressed='true'] {
+  color: #3549a2;
+  background: #edf0fc;
+  font-weight: 560;
+}
+.sourcePair .artifact summary {
+  gap: 6px;
+}
+.sourcePair .artifact:last-child {
+  border-bottom: 0;
+}

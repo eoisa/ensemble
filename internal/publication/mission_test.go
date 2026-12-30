@@ -25,6 +25,7 @@ import (
 // model transports and the remote repository are substituted. The engine,
 // ledger, worker messages, protected WASI checks and broker all run normally.
 type modelPeers struct {
+	joint                  bool
 	inspect                func([]byte, turn)
 	t                      *testing.T
 	turns                  map[string]int
@@ -99,6 +100,9 @@ func (s *modelPeers) RoundTrip(req *http.Request) (*http.Response, error) {
 }
 
 func (s *modelPeers) decide(v turn) core.Action {
+	if s.joint {
+		return s.coordinate(v)
+	}
 	n := s.turns[v.Role]
 	var failed, passed string
 	for _, a := range v.Evidence {
@@ -183,7 +187,10 @@ func (s *modelPeers) decide(v turn) core.Action {
 	return core.Action{}
 }
 
-func TestConnectedMission(t *testing.T) {
+func TestConnectedMission(t *testing.T) { runConnectedMission(t, false) }
+
+func runConnectedMission(t *testing.T, joint bool) {
+	t.Helper()
 	if testing.Short() || os.Getenv("ISA_DATABASE_URL") == "" {
 		t.Skip("use make test")
 	}
@@ -199,7 +206,11 @@ func TestConnectedMission(t *testing.T) {
 	other.Provider, other.Model, other.Secret = "anthropic", "demo-claude", "ISA_PILOT_ANTHROPIC"
 	w.Routes = map[string]config.Route{"lead": route, "coordinator": route, "analyst": route, "builder": other, "reviewer": other}
 	path := filepath.Join(t.TempDir(), "checker.wasm")
-	build := exec.Command("go", "build", "-o", path, "../../examples/checker")
+	checker, sourceFile, files := "checker", "snapshot.json", []string{"welcome.json"}
+	if joint {
+		checker, sourceFile, files = "teamcheck", "team-onboarding.json", []string{"entry.json", "resume.json"}
+	}
+	build := exec.Command("go", "build", "-o", path, "../../examples/"+checker)
 	build.Env = append(os.Environ(), "GOOS=wasip1", "GOARCH=wasm", "CGO_ENABLED=0")
 	if b, err := build.CombinedOutput(); err != nil {
 		t.Fatalf("build checker %v %s", err, b)
@@ -208,7 +219,7 @@ func TestConnectedMission(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	b, err := os.ReadFile("../../examples/snapshot.json")
+	b, err := os.ReadFile("../../examples/" + sourceFile)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -232,7 +243,7 @@ func TestConnectedMission(t *testing.T) {
 			return err
 		}
 		w.GitHub.Snapshot = source.ID
-		w.GitHub.Files = []string{"welcome.json"}
+		w.GitHub.Files = files
 		w.Sandbox = &config.Sandbox{Module: path, Digest: core.Digest(mod), Snapshot: source.ID}
 		if err := providers.Validate(broker.Config); err != nil {
 			return err
@@ -240,13 +251,18 @@ func TestConnectedMission(t *testing.T) {
 		if err := Validate(broker.Config); err != nil {
 			return err
 		}
-		r, err := tx.Create(core.NewMission{Goal: "Make onboarding better.", Mode: core.Connected, Snapshot: source.ID, Binding: w.Binding(), Providers: []string{"anthropic", "openai"}, Forum: true, Publish: true, Budget: core.Micro})
+		r, err := tx.Create(core.NewMission{Goal: "Make onboarding better.", Mode: core.Connected, Snapshot: source.ID, Binding: w.Binding(), Providers: []string{"anthropic", "openai"}, Editable: files, Forum: true, Publish: true, Budget: core.Micro})
 		remote.mission = r.ID
 		return err
 	}); err != nil {
 		t.Fatal(err)
 	}
-	remote.file = "welcome.json"
+	remote.file = files[0]
+	if joint {
+		remote.secondFile = files[1]
+		remote.secondBefore = src.Files[files[1]]
+		remote.secondAfter = strings.Replace(remote.secondBefore, "false", "true", 1)
+	}
 	remote.before = src.Files[remote.file]
 	remote.after = strings.Replace(remote.before, "false", "true", 1)
 	remote.dropped = true
@@ -254,7 +270,7 @@ func TestConnectedMission(t *testing.T) {
 		remote.gates++
 		return s.AuthorizeRelease(ctx, d)
 	}
-	peers := &modelPeers{t: t, turns: map[string]int{}}
+	peers := &modelPeers{joint: joint, t: t, turns: map[string]int{}}
 	// At the transport boundary, independently read what was approved.
 	// Even a rate-limited request must already have an immutable manifest.
 	peers.inspect = func(raw []byte, turn turn) {
@@ -311,8 +327,12 @@ func TestConnectedMission(t *testing.T) {
 			time.Sleep(100 * time.Millisecond)
 		}
 	}
+	retryCount := 1
+	if joint {
+		retryCount = 0
+	}
 	if d.Mission.State != "delivered" || d.Mission.Candidate != peers.selected || peers.selected == "" ||
-		d.Mission.Held != 0 || d.Mission.Spent != int64(3000*(peers.requests-1)) || d.Counts.Total != 8 || d.Counts.Accepted != 8 || len(d.Effects) != 4 {
+		d.Mission.Held != 0 || d.Mission.Spent != int64(3000*(peers.requests-retryCount)) || d.Counts.Total != 8 || d.Counts.Accepted != 8 || len(d.Effects) != 4 {
 		t.Fatalf("incomplete mission %+v %+v turns %v", d.Mission, d.Counts, peers.turns)
 	}
 	if remote.calls != remote.gates || remote.posts != 5 || len(remote.permissions) != 5 || remote.created == "" || remote.comment == "" {
@@ -342,6 +362,13 @@ func TestConnectedMission(t *testing.T) {
 		if e.Kind == "effect.unknown" {
 			unknown++
 		}
+	}
+	if joint {
+		if retry != 0 || unknown != 1 || peers.open != 7 || peers.claude != 4 {
+			t.Fatal("missing turns", retry, unknown, peers)
+		}
+		verifyCombined(t, s, p, src, d)
+		return
 	}
 	if retry != 1 || unknown != 1 || peers.open != 9 || peers.claude != 6 {
 		t.Fatal("recovery evidence", retry, unknown, peers)

@@ -147,6 +147,8 @@ For a read-only request choose **Research report**. The runtime removes the buil
 
 The provider request preserves the objective, assignment, live role permissions and output contract. It measures the encoded request, including JSON escaping, against the approved input allowance with 1,024 units of framing headroom. It fails before making a request if the required material cannot fit. A short prompt can omit older results. The latest requested page, the most recent passing and failing verdict references, eligible filenames, peer findings, forum posts and subordinate outputs compete for the remaining space. The byte count gives a conservative bound for this text-only protocol. Actual input and output charges come from the provider receipt.
 
+When separate teams produce changes to different files, planners can [combine checked patches](delegation.md#combining-work-from-several-teams) for a new independent evaluation. The lead must select the exact passing patch it wants to deliver.
+
 Workers can request one observation per turn using the following actions. Source material and results remain untrusted. None of these actions opens a host path or accepts a shell command.
 
 | Action | Observation |
@@ -229,9 +231,11 @@ Run `make test` to include `TestConnectedMission`, or use the following command 
 ```sh
 export PATH="$PWD/.local/tools/go/bin:$PATH"
 eval "$(scripts/db env)"
-go test ./internal/publication -run '^TestConnectedMission$' -count=1 -v
+go test ./internal/publication -run '^TestConnected(Mission|JointChange)$' -count=1 -v
 ```
 
 The exercise loads a real snapshot, a compiled WASI checker and a temporary database workspace. It substitutes scripted HTTP responses for both model APIs and GitHub. An independent reviewer receives one rate limit. A coordinator receives a failing verdict for a patch that restores the invitation but removes membership validation. Its next builder corrects the patch against the original base. The checker requires all three conditions. The lead selects only the passing candidate. During publication the issue comment succeeds remotely in the fixture, but the reply is lost. Read-back must find that comment without another write.
 
 The test checks 15 model requests including the rate limit, eight accepted assignments, two protected evaluations, four confirmed publication steps, five repository mutations and no duplicate comment. Every repository request crosses the live authority gate. This tests connector behavior under a specified sequence of decisions. Real model quality, service quotas, GitHub installation permissions and CI remain separate deployment checks.
+
+`TestConnectedJointChange` runs the [two-team example](delegation.md#combining-work-from-several-teams) with eleven model requests, three protected verdicts and two files delivered in the same simulated pull request. Only the combined verdict passes. The scripted issue response is lost and recovered by read-back here too.

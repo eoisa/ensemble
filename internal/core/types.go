@@ -120,7 +120,16 @@ type Task struct {
 	History       []string       `json:"history,omitempty"`
 	Artifact      string         `json:"artifact,omitempty"`
 }
+
+// Component records the precise earlier patch and assessment used in an
+// assembly. Individual assessments do not authorize a combined release.
+type Component struct {
+	Patch   string `json:"patch"`
+	Verdict string `json:"verdict"`
+}
 type Artifact struct {
+	Paths    []string          `json:"paths,omitempty"`
+	Parts    []Component       `json:"parts,omitempty"`
 	Proposal *ProposedCheck    `json:"proposedCheck,omitempty"`
 	Baseline *project.Baseline `json:"baseline,omitempty"`
 	ID       string            `json:"id"`
@@ -235,6 +244,7 @@ type Assignment struct {
 	Goal string `json:"goal"`
 }
 type Action struct {
+	Parts    []string            `json:"parts,omitempty"`
 	After    map[string][]string `json:"after,omitempty"`
 	Offset   int                 `json:"offset,omitempty"`
 	Query    string              `json:"query,omitempty"`

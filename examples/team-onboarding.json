@@ -1,0 +1,8 @@
+{
+  "name": "Invitations across sign-in",
+  "brief": "An invited member returning from sign-in starts at the home page instead of the workspace they accepted. Keep membership and consent checks intact. The browser stores an invitation marker at entry and resolves it after sign-in.",
+  "files": {
+    "entry.json": "{\n  \"rememberInvitation\": false,\n  \"checkMembership\": true\n}\n",
+    "resume.json": "{\n  \"resumeInvitation\": false,\n  \"requireConsent\": true\n}\n"
+  }
+}

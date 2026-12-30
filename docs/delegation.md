@@ -41,3 +41,23 @@ A prerequisite means **finished**. A protected check can finish with a failure. 
 The local onboarding run makes **Access review** a prerequisite of **Preserve invite destination**. The protected verifier, final candidate and four simulated receipts remain visible in **Evidence**.
 
 `make test` includes every directed four-node graph without self-links. A transitive closure oracle recognizes 543 acyclic graphs among the 4,096 possibilities. Separate checks cover self-links, invalid names, chained teams, prerequisite order, batch returns, replay, altered references, negative verdicts, a stale result after steering and the bounded prompts sent to both provider adapters. The [connected mission rehearsal](connected.md#rehearse-without-credentials) additionally makes an analyst wait through a rate-limited independent review. The browser test opens the exact prerequisite finding and input receipt.
+
+## Combining work from several teams
+
+A connected **Verified change** mission can use several builders on separate files. A lead or coordinator with permission to delegate to a builder can select two to twelve checked patches for a combined test.
+
+```json
+{
+  "kind": "integrate",
+  "parts": ["artifact_ENTRY", "artifact_RETURN"],
+  "text": "Remember the invitation on entry and restore it after sign-in. Test both steps together."
+}
+```
+
+The planner selects existing records by ID. It cannot change code in this action. Each patch and its unique independent verdict must be present in that planning attempt's authorized inputs. Older patches may have left the 32-record window. Use `catalog` to locate them and `evidence` to retrieve both records. Listing an ID alone is insufficient. The authorized input covers more than a bounded prompt can always fit. It does not prove that the model considered every line.
+
+The service checks the mission, revision, original snapshot digest, authorized paths, original changes and resulting content hash again. Components must use different files. If two teams changed the same file, a builder must reconcile the proposals into a single edit against the original. The combined patch has at most twelve files, sorted by path. Retrying in a different order cannot create a new check on identical content.
+
+A component may have failed because another change was still missing. A previously passing component may also fail in combination. The planner waits for a new independent verifier to run against the original and the exact combined files. Only a passing verdict on that result can release it. Each prior patch keeps its own status. To inspect these records, open the combined change in **Evidence** and expand **Source patches**. The first-level sources load on demand and a mismatched verdict is withheld.
+
+The [two-team test](../internal/publication/assembly_test.go) uses the [two-file invitation example](../examples/team-onboarding.json). One coordinator owns entry and one owns resumption. Each delegates to a builder. The [protected checker](../examples/teamcheck/main.go) runs two policy checks and all eight combinations of invitation, membership and consent. The original passes 7 of 10, each individual change passes 8 and the combined edit passes 10. Only the combined candidate reaches the scripted repository. The test applies the downloaded patch with Git and compares both files against the expected result. The checker and application run locally. This test substitutes scripted HTTP responses for both model providers and GitHub.

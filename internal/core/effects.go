@@ -229,6 +229,17 @@ func (t *Tx) candidate(m Mission, id string) (Artifact, Artifact, error) {
 			return a, v, invalid("select exactly one passing patch by ID")
 		}
 	}
+	a, v, err := t.assessed(m, id)
+	if err == nil && !v.Passed {
+		err = invalid("a passing independent verdict is required")
+	}
+	return a, v, err
+}
+
+// Assessed patches can supply edits to another check. Only candidate()
+// can select a passing result for delivery.
+func (t *Tx) assessed(m Mission, id string) (Artifact, Artifact, error) {
+	var a, v Artifact
 	if !t.get("artifacts", id, &a) || a.Mission != m.ID || a.Revision != m.Revision || a.Kind != "patch" || a.Revision <= m.Withheld {
 		return a, v, invalid("select a patch from this revision")
 	}
@@ -238,8 +249,8 @@ func (t *Tx) candidate(m Mission, id string) (Artifact, Artifact, error) {
 		return a, v, invalid("expected one independent verdict for this patch")
 	}
 	v = verdicts[0]
-	if !v.Passed || v.Mission != m.ID || v.Revision != m.Revision || v.Hash != a.Hash || v.Base != a.Base || v.Author == a.Author || v.Verifies != a.ID {
-		return a, v, invalid("a passing independent verdict is required")
+	if v.Mission != m.ID || v.Revision != m.Revision || v.Hash != a.Hash || v.Base != a.Base || v.Author == a.Author || v.Verifies != a.ID {
+		return a, v, invalid("an independent verdict for this patch is required")
 	}
 	return a, v, t.failure
 }

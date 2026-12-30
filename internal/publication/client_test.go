@@ -20,31 +20,34 @@ import (
 )
 
 var (
-	baseID   = strings.Repeat("a", 40)
-	afterID  = strings.Repeat("b", 40)
-	baseTree = strings.Repeat("c", 40)
-	newTree  = strings.Repeat("d", 40)
-	original = strings.Repeat("e", 40)
-	updated  = strings.Repeat("f", 40)
+	baseID         = strings.Repeat("a", 40)
+	afterID        = strings.Repeat("b", 40)
+	baseTree       = strings.Repeat("c", 40)
+	newTree        = strings.Repeat("d", 40)
+	original       = strings.Repeat("e", 40)
+	updated        = strings.Repeat("f", 40)
+	secondOriginal = strings.Repeat("7", 40)
+	secondUpdated  = strings.Repeat("8", 40)
 )
 
 type fake struct {
-	mission, file, before, after string
-	permissions                  []map[string]string
-	movedBase                    bool
-	t                            *testing.T
-	branch                       bool
-	created                      string
-	comment                      string
-	failed                       bool
-	stale                        bool
-	wrongApp                     bool
-	dropped                      bool
-	duplicate                    bool
-	invalidTarget                bool
-	posts                        int
-	calls                        int
-	gates                        int
+	mission, file, before, after          string
+	secondFile, secondBefore, secondAfter string
+	permissions                           []map[string]string
+	movedBase                             bool
+	t                                     *testing.T
+	branch                                bool
+	created                               string
+	comment                               string
+	failed                                bool
+	stale                                 bool
+	wrongApp                              bool
+	dropped                               bool
+	duplicate                             bool
+	invalidTarget                         bool
+	posts                                 int
+	calls                                 int
+	gates                                 int
 }
 type obj = map[string]any
 
@@ -82,8 +85,19 @@ func (r *fake) RoundTrip(req *http.Request) (*http.Response, error) {
 		case "/git/trees":
 			b, _ := json.Marshal(data["tree"])
 			var entries []map[string]string
-			if json.Unmarshal(b, &entries) != nil || len(entries) != 1 || entries[0]["path"] != r.file || entries[0]["content"] != r.after {
-				r.t.Fatal("incorrect candidate")
+			want := map[string]string{r.file: r.after}
+			if r.secondFile != "" {
+				want[r.secondFile] = r.secondAfter
+			}
+			if json.Unmarshal(b, &entries) != nil || len(entries) != len(want) {
+				r.t.Fatal("incorrect file count")
+			}
+			for _, entry := range entries {
+				name := entry["path"]
+				if content, ok := want[name]; !ok || entry["content"] != content {
+					r.t.Fatal("incorrect candidate", name)
+				}
+				delete(want, name)
 			}
 			if data["base_tree"] != baseTree {
 				r.t.Fatal("wrong tree")
@@ -140,7 +154,25 @@ func (r *fake) RoundTrip(req *http.Request) (*http.Response, error) {
 			sum = updated
 			id = newTree
 		}
-		return respond(obj{"sha": id, "tree": []file{{Path: r.file, Mode: "100644", Type: "blob", SHA: sum}}}, 200)
+		tree := []file{{Path: r.file, Mode: "100644", Type: "blob", SHA: sum}}
+		if r.secondFile != "" {
+			other := secondOriginal
+			if id == newTree {
+				other = secondUpdated
+			}
+			tree = append(tree, file{Path: r.secondFile, Mode: "100644", Type: "blob", SHA: other})
+		}
+		return respond(obj{"sha": id, "tree": tree}, 200)
+	case "/git/blobs/" + secondOriginal, "/git/blobs/" + secondUpdated:
+		if r.secondFile == "" {
+			r.t.Fatal("unexpected second blob")
+		}
+		content, sum := r.secondBefore, secondOriginal
+		if strings.HasSuffix(path, secondUpdated) {
+			content = r.secondAfter
+			sum = secondUpdated
+		}
+		return respond(obj{"sha": sum, "encoding": "base64", "content": base64.StdEncoding.EncodeToString([]byte(content))}, 200)
 	case "/git/blobs/" + original, "/git/blobs/" + updated:
 		content, sum := r.before, original
 		if strings.HasSuffix(path, updated) {

@@ -329,7 +329,8 @@ function MeasuredRates({ data: b }: { data: Baseline }) {
     </section>
   )
 }
-function ArtifactView({ a, mission }: { a: Artifact; mission?: Mission }) {
+function ArtifactView({ a, d, sources = true }: { a: Artifact; d: Detail; sources?: boolean }) {
+  const mission = d.mission
   const [copied, done] = useState(false)
   const [problem, warn] = useState('')
   const selected = mission?.state === 'delivered' && mission.candidate === a.id
@@ -380,6 +381,7 @@ function ArtifactView({ a, mission }: { a: Artifact; mission?: Mission }) {
       ) : (
         <p>{a.body}</p>
       )}
+      {sources && a.kind === 'patch' && !!a.parts?.length && <ChangeSources patch={a} d={d} />}
       <div className="artifactMeta">
         <code title={a.hash}>{short(a.hash)}</code>
         <button className="plain" onClick={copyBody}>
@@ -441,7 +443,7 @@ function Evidence({ d }: { d: Detail }) {
       )}
       {page.controls}
       {artifacts.map((a) => (
-        <ArtifactView key={a.id} a={a} mission={d.mission} />
+        <ArtifactView key={a.id} a={a} d={d} />
       ))}
       {!artifacts.length && !page.loading && !page.error && (
         <p className="empty">Findings, diffs and verification results will appear here.</p>
@@ -981,13 +983,40 @@ function ListIcon() {
   return <Workflow size={17} />
 }
 
-// Show the exact lines from a small verified local patch. Keep provisional
-// plans, different revisions and unverified proposals out of the summary.
+// Only shrink an unambiguous diff. Each file in a multi-file edit must
+// have its exact, server-recorded path and its own complete hunks.
+function summaryLines(patch: Artifact) {
+  const paths = patch.paths
+  const lines = patch.body.split('\n')
+  const groups: { path: string; lines: string[] }[] = []
+  let count = 0
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i]
+    if (
+      line.startsWith('--- a/') &&
+      lines[i + 1] === '+++ b/' + line.slice(6) &&
+      lines[i + 2]?.startsWith('@@ ')
+    ) {
+      const path = line.slice(6)
+      if (!path || (paths && paths[groups.length] !== path)) return
+      groups.push({ path, lines: [] })
+      i++
+    } else if (/^[+-]/.test(line)) {
+      if (!groups.length || line.length > 200 || ++count > 8) return
+      groups[groups.length - 1].lines.push(line)
+    }
+  }
+  if (!count || groups.length !== (paths?.length ?? 1) || groups.some((g) => !g.lines.length))
+    return
+  return groups
+}
+
 function SelectedChange({ d }: { d: Detail }) {
   const m = d.mission
-  if (m.mode !== 'local' || !m.candidate || m.state !== 'delivered') return null
+  if (!m.candidate || m.state !== 'delivered' || (m.withheldThrough ?? 0) >= m.revision) return null
   const patch = d.artifacts.find(
-    (a) => a.kind === 'patch' && a.id === m.candidate && a.revision === m.revision,
+    (a) =>
+      a.kind === 'patch' && a.id === m.candidate && a.revision === m.revision && a.mission === m.id,
   )
   if (
     !patch ||
@@ -997,29 +1026,33 @@ function SelectedChange({ d }: { d: Detail }) {
         a.passed &&
         a.verifies === patch.id &&
         a.hash === patch.hash &&
+        a.base === patch.base &&
+        a.mission === m.id &&
         a.revision === m.revision,
     )
   )
     return null
-  const lines = patch.body
-    .split('\n')
-    .slice(2)
-    .filter((line) => /^[+-]/.test(line))
-  if (!lines.length || lines.length > 4 || lines.some((line) => line.length > 200)) return null
+  const groups = summaryLines(patch)
+  if (!groups) return null
   return (
     <figure className="selectedChange" aria-label="Verified edit">
       <figcaption>
         <ShieldCheck size={14} />
-        Verified edit
+        {groups.length === 1 ? 'Verified edit' : `Verified edits in ${groups.length} files`}
       </figcaption>
-      <pre>
-        {lines.map((line, i) => (
-          <span key={i} className={line.startsWith('-') ? 'minus' : 'plus'}>
-            {line}
-            {'\n'}
-          </span>
-        ))}
-      </pre>
+      {groups.map((g) => (
+        <div key={g.path}>
+          {groups.length > 1 && <code className="editPath">{g.path}</code>}
+          <pre>
+            {g.lines.map((line, i) => (
+              <span key={i} className={line.startsWith('-') ? 'minus' : 'plus'}>
+                {line}
+                {'\n'}
+              </span>
+            ))}
+          </pre>
+        </div>
+      ))}
     </figure>
   )
 }
@@ -1181,7 +1214,7 @@ function Conversation({ d, o, select }: { d: Detail; o: Overview; select: (tab: 
   )
 }
 
-function Citation({ id, d }: { id: string; d: Detail }) {
+function useArtifact(id: string, d: Detail) {
   const found = d.artifacts.find((a) => a.id === id)
   const [record, update] = useState<Artifact | null>()
   useEffect(() => {
@@ -1199,12 +1232,94 @@ function Citation({ id, d }: { id: string; d: Detail }) {
     return () => handle.abort()
   }, [d.mission.id, id, found])
   const item = found ?? record
+  if (
+    item &&
+    (item.id !== id ||
+      item.mission !== d.mission.id ||
+      item.revision <= (d.mission.withheldThrough ?? 0))
+  )
+    return null
+  return item
+}
+function Citation({ id, d }: { id: string; d: Detail }) {
+  const item = useArtifact(id, d)
   return item ? (
-    <ArtifactView a={item} mission={d.mission} />
+    <ArtifactView a={item} d={d} />
   ) : item === null ? (
     <Notice>This record is no longer available.</Notice>
   ) : (
     <p>Loading record…</p>
+  )
+}
+
+function ChangeSources({ patch, d }: { patch: Artifact; d: Detail }) {
+  const [open, show] = useState(false)
+  const [current, select] = useState(0)
+  const parts = patch.parts
+  if (!parts || parts.length < 2 || parts.length > 12 || !parts[current]) return null
+  const pair = parts[current]
+  return (
+    <section className="changeSources" aria-label="Source changes">
+      <button className="plain" aria-expanded={open} onClick={() => show(!open)}>
+        {open ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
+        {parts.length} source patches
+      </button>
+      {open && (
+        <>
+          <p>Each check below covers one earlier proposal. The combined patch has its own check.</p>
+          <div className="partSelector">
+            {parts.map((p, i) => (
+              <button
+                type="button"
+                className="plain"
+                key={p.patch}
+                aria-pressed={i === current}
+                onClick={() => select(i)}
+              >
+                Patch {i + 1}
+              </button>
+            ))}
+          </div>
+          <SourcePair key={pair.patch} patch={patch} pair={pair} d={d} />
+        </>
+      )}
+    </section>
+  )
+}
+
+function SourcePair({
+  patch,
+  pair,
+  d,
+}: {
+  patch: Artifact
+  pair: { patch: string; verdict: string }
+  d: Detail
+}) {
+  const a = useArtifact(pair.patch, d),
+    v = useArtifact(pair.verdict, d)
+  if (a === undefined || v === undefined) return <p>Loading source records…</p>
+  if (
+    !a ||
+    !v ||
+    a.kind !== 'patch' ||
+    v.kind !== 'verdict' ||
+    a.id === patch.id ||
+    a.hash === patch.hash ||
+    a.revision !== patch.revision ||
+    v.revision !== a.revision ||
+    a.base !== patch.base ||
+    v.base !== a.base ||
+    v.hash !== a.hash ||
+    v.verifies !== a.id ||
+    a.author === v.author
+  )
+    return <Notice>These source records could not be matched.</Notice>
+  return (
+    <div className="sourcePair">
+      <ArtifactView a={a} d={d} sources={false} />
+      <ArtifactView a={v} d={d} sources={false} />
+    </div>
   )
 }
 

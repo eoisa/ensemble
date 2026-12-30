@@ -314,6 +314,12 @@ func (t *Tx) stamp(m Mission, x Task, a Artifact) (Artifact, Event) {
 	a.Task = x.ID
 	a.Author = x.Attempt
 	a.Created = t.Now
+	if a.Kind == "patch" {
+		a.Paths = make([]string, 0, len(a.Edits))
+		for _, edit := range a.Edits {
+			a.Paths = append(a.Paths, edit.Path)
+		}
+	}
 	if a.Hash == "" {
 		a.Hash = fingerprint(a.Body)
 	}
@@ -368,7 +374,7 @@ func (t *Tx) apply(m *Mission, x *Task, out Outcome) error {
 	if out.Measure != "" && (m.Mode != Local || m.LocalModel != DeviceModel || m.Deliverable != "report" || x.Role != "lead" || a.Kind != "deliver") {
 		return ErrInvalid
 	}
-	if !project.SafeText(a.Text, 8000) || a.Kind != "fork" && len(a.After) > 0 {
+	if a.Kind != "integrate" && len(a.Parts) != 0 || !project.SafeText(a.Text, 8000) || a.Kind != "fork" && len(a.After) > 0 {
 		return ErrInvalid
 	}
 	x.ReadyAt = t.Now
@@ -490,6 +496,8 @@ func (t *Tx) apply(m *Mission, x *Task, out Outcome) error {
 		}
 		t.accept(*m, x, a.Text)
 		return nil
+	case "integrate":
+		return t.integrate(*m, x, a)
 	case "patch":
 		if !x.Grant.Edit || x.Parent == "" {
 			return ErrDenied
