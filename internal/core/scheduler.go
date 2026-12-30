@@ -378,6 +378,10 @@ func (x *Task) accept(report string) Event {
 const pendingSibling = `SELECT isa.pending_child($3,$4,$1,$2)`
 
 func (t *Tx) accept(m Mission, x *Task, report string) {
+	t.finishAssignment(m, x, report, false)
+}
+
+func (t *Tx) finishAssignment(m Mission, x *Task, report string, failedCheck bool) {
 	e := x.accept(report)
 	t.putTask(x)
 	t.record(e)
@@ -392,9 +396,18 @@ func (t *Tx) accept(m Mission, x *Task, report string) {
 	}
 	var waiting bool
 	t.read(pendingSibling, &waiting, m.ID, p.ID, t.Tenant, t.Space)
+	// A failed independent check is new evidence. Let this parent
+	// request a different implementation of the same assignment, even
+	// if the verifier finishes before the other siblings.
+	retry := failedCheck && x.Role == "verifier" && m.Mode == Connected && p.PreviousTeam != ""
+	if retry {
+		p.PreviousTeam = ""
+	}
 	if !waiting {
 		p.State = "ready"
 		p.ReadyAt = t.Now
+	}
+	if retry || !waiting {
 		t.putTask(&p)
 	}
 }
@@ -676,7 +689,7 @@ func (t *Tx) apply(m *Mission, x *Task, out Outcome) error {
 			producer.Check = proof.ID
 			t.putTask(&producer)
 		}
-		t.accept(*m, x, a.Text)
+		t.finishAssignment(*m, x, a.Text, !out.Verified)
 		return nil
 	case "deliver":
 		if x.Role != "lead" || x.Parent != "" || !validText(a.Text, 8000) {

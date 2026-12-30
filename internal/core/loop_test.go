@@ -98,3 +98,20 @@ func TestTwoPassingChoices(t *testing.T) {
 		}
 	}
 }
+
+func TestPreviousTeamAfterVerdict(t *testing.T) {
+	s := database(t)
+	for _, passes := range []bool{false, true} {
+		p := seed(t, s)
+		j, _ := planningTurn(t, s, p, false, passes, teamEdits)
+		if (j.Task.PreviousTeam != "") != passes {
+			t.Fatal("unexpected repeat guard", passes)
+		}
+		same := Action{Kind: "fork", Team: []Assignment{{"A", "builder", "First gate"}, {"B", "builder", "Second gate"}}}
+		complete(t, s, j, same, 1)
+		d := inspect(t, s, p, j.Mission.ID)
+		if passes && (d.Counts.Total != 5 || d.Counts.Ready != 1) || !passes && (d.Counts.Total != 7 || d.Counts.Ready != 2) {
+			t.Fatal("only a failed verdict should reopen unchanged work", passes, d.Counts)
+		}
+	}
+}
