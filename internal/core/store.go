@@ -93,6 +93,8 @@ type Event struct {
 	Subject string    `json:"subject,omitempty"`
 }
 type Store struct {
+	instance string
+	poolTag  string
 	textMode int
 	writers  *writers
 	pins     map[Scope]configPin
@@ -172,12 +174,24 @@ func Open(ctx context.Context, url string) (*Store, error) {
 		p.Close()
 		return nil, err
 	}
-	return &Store{Pool: p, writers: &writers{}, textMode: mode}, nil
+	var tag string
+	err = p.QueryRow(ctx, `SELECT CASE WHEN session_user='isa_runtime' THEN 'shared'
+      ELSE coalesce((SELECT pool_tag::text FROM isa.pool_logins WHERE principal=session_user),'') END`).Scan(&tag)
+	if err != nil || tag == "" {
+		p.Close()
+		if err != nil {
+			return nil, err
+		}
+		return nil, ErrPoolLogin
+	}
+	return &Store{Pool: p, writers: &writers{}, textMode: mode, instance: ID("process"), poolTag: tag}, nil
 }
 
 // Tx keeps the first database failure. All writes including pending receipts
 // roll back together. No external calls may be made inside a transaction.
 type Tx struct {
+	executor string
+	poolTag  string
 	textMode int
 	ctx      context.Context
 	db       pgx.Tx
@@ -318,7 +332,11 @@ func (s *Store) run(ctx context.Context, p Principal, write, setup bool, fn func
 		opts.AccessMode = pgx.ReadOnly
 		opts.IsoLevel = pgx.RepeatableRead
 	}
-	t := &Tx{ctx: ctx, Scope: p.Scope, textMode: s.textMode}
+	t := &Tx{ctx: ctx, Scope: p.Scope, textMode: s.textMode, poolTag: s.poolTag}
+	if s.instance != "" {
+		// Never expose the same identifier to two workspaces on a shared host.
+		t.executor = "executor_" + fingerprint([]string{s.instance, p.Tenant, p.Space})[:32]
+	}
 	txFunc := func(db pgx.Tx) error {
 		t.db = db
 		t.exec("SELECT pg_advisory_xact_lock_shared(5830101)")

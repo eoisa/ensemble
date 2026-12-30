@@ -18,7 +18,7 @@ def require(ok, message):
         raise RuntimeError(message)
 
 
-def exercise(env, out, large):
+def exercise(env, out, large, fleet=None):
     def run(*args, output=None, failure="", seconds=120, profile="northstar/alex"):
         with (out / output).open("wb") if output else nullcontext(sp.PIPE) as stream:
             res = sp.run(["isa", *args], env=dict(env, ISA_PROFILE=profile),
@@ -49,12 +49,14 @@ def exercise(env, out, large):
             require(first["measurement"]["target"] == 25000 and first["slots"] == 16,
                     "measurement altered worker authority")
         run("status", mission, failure="404", profile="juniper/alex")
+        if fleet and planned:
+            fleet.fail(run, first, save)
         run("watch", mission, output=filename + ".log", seconds=1800)
         detail = run("status", mission)
         m = detail["mission"]
         require(m["state"] == "delivered" and m["mode"] == "evaluation" and
                 m["spent"] == m["held"] == 0 and not m["forum"] and not m["publish"]
-                and not detail["effects"] and m["slots"] == 16, "unsafe evaluation")
+                and not detail["effects"] and m["slots"] == (fleet.limit if fleet and planned else 16), "unsafe evaluation")
         return m, detail["counts"]
 
     # Two equal-sized groups. Swap their per-job grades and preserve the
@@ -80,7 +82,7 @@ def exercise(env, out, large):
     run("corpus", "replay", str(bad), str(swapped), failure="replayed grade differs")
     print("Negative control · caught switched grades with the same totals", flush=True)
 
-    jobs = 35000 if large else 128
+    jobs = 35000 if large else 2048 if fleet else 128
     cases = 8
     filename = "waitlist.ndjson"
     path = str(out / filename)
@@ -91,6 +93,8 @@ def exercise(env, out, large):
     want = dict(jobs=jobs, passing=jobs, cases=jobs*cases, passed=jobs*cases)
     require(m["tally"] == want and counts["total"] == counts["accepted"]
             and not run("mismatches", mid)["items"], "incomplete grades")
+    if fleet:
+        fleet.check(run, mid, save, jobs)
     plan = json.loads((out / "issued.json").read_text())["measurement"]["id"]
     require(plan == m["measurement"]["id"], "measurement plan changed")
     for mode in ("elapsed", "planned"):
@@ -103,7 +107,7 @@ def exercise(env, out, large):
         receipt = run("capacity", "recount", "--corpus", path, *key, str(out / trace))
         require(receipt["result"] == result and result["coverage"]["finished"] == want
                 and result["coverage"]["complete"] and result["meanWorkersOnModels"] == 0
-                and result["peakActive"] <= 12 and not result["meetsOverlap"],
+                and result["peakActive"] <= (fleet.limit if fleet else 12) and not result["meetsOverlap"],
                 "inconsistent capacity evidence")
         require(result["window"]["assignments"] == counts["total"], "missing assignments")
         if flags:
@@ -124,8 +128,8 @@ def exercise(env, out, large):
 
 
 def main():
-    if sys.argv[1:] not in ([], ["--large"]):
-        sys.exit("use make corpus-report or make corpus-scale")
+    if sys.argv[1:] not in ([], ["--large"], ["--fleet"], ["--fleet", "--large"]):
+        sys.exit("use make corpus-report, corpus-scale, fleet or fleet-scale")
     os.umask(0o077)
     root = Path(__file__).resolve().parents[1]
     require("dbname=isa_drill_" in os.environ["ISA_DATABASE_URL"], "use scripts/scale corpus")
@@ -141,8 +145,14 @@ def main():
     try:
         sp.run(["isa", "init"], env=env, check=True)
         del env["ISA_ADMIN_URL"]
+        fleet = nullcontext()
+        if "--fleet" in sys.argv:
+            sys.dont_write_bytecode = True
+            from fleet import Fleet
+            fleet = Fleet(env, out)
         with (out / "service.log").open("w") as log:
-            server = sp.Popen(["isa", "serve"], env=env, stdout=log, stderr=log)
+            api = dict(env, ISA_API_ONLY="true" if "--fleet" in sys.argv else "false")
+            server = sp.Popen(["isa", "serve"], env=api, stdout=log, stderr=log)
             try:
                 for _ in range(600):
                     require(server.poll() is None, "control service stopped")
@@ -152,7 +162,8 @@ def main():
                     time.sleep(0.1)
                 else:
                     raise RuntimeError("local API unavailable")
-                exercise(env, out, len(sys.argv) > 1)
+                with fleet as processes:
+                    exercise(env, out, "--large" in sys.argv, processes)
             finally:
                 server.terminate()
                 server.wait(timeout=20)

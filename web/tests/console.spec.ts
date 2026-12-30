@@ -665,11 +665,19 @@ test('compare workspace rates from an aggregate-only import on desktop and phone
   await page.goto('/#home')
   await page.getByRole('button', { name: 'Local run', exact: true }).click()
   await page.getByLabel('Product source').selectOption({ value: id })
+  // A short conversation pane must open long replies at their first line.
+  await page.addStyleTag({ content: '.chat { max-height: 120px }' })
   await page.getByRole('button', { name: 'Compare rates' }).click()
   await page.getByRole('button', { name: 'Start mission' }).click()
   await expect(page.getByText('Local run complete')).toBeVisible({ timeout: 15000 })
   await expect(page.locator('.chat')).toContainText('Partners at 67.00% (67/100)')
   await expect(page.locator('.chat')).toContainText('Direct at 53.33% (32/60)')
+  const latest = page.locator('.chat .bubble').last()
+  const position = await latest.evaluate(
+    (e) => e.getBoundingClientRect().top - e.parentElement!.getBoundingClientRect().top,
+  )
+  expect(position).toBeGreaterThanOrEqual(0)
+  expect(position).toBeLessThanOrEqual(24)
   await page.getByRole('button', { name: 'Review evidence' }).click()
   const pooled = page.getByRole('table', { name: 'First project in 24 hours' })
   await expect(pooled).toBeVisible()

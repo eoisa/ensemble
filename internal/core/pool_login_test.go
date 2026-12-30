@@ -80,11 +80,13 @@ func TestLoginBoundaries(t *testing.T) {
 	if _, err := PoolAccess(ctx, admin, "allow", name, "CASE-1", &Deployment{Scope: a.Scope, Digest: b.Digest}); !errors.Is(err, ErrConfiguration) {
 		t.Fatal("wrong policy", err)
 	}
+	var tag string
 	for range 2 {
 		got, err := PoolAccess(ctx, admin, "allow", name, "CASE-1", &a)
-		if err != nil || !got.IdentityMatches || got.Login != name || got.Space != a.Space || got.Tenant != a.Tenant || got.RetiredAt != nil {
+		if err != nil || !got.IdentityMatches || got.Login != name || got.Space != a.Space || got.Tenant != a.Tenant || got.RetiredAt != nil || len(got.PoolTag) != 36 || tag != "" && tag != got.PoolTag {
 			t.Fatal(got, err)
 		}
+		tag = got.PoolTag
 	}
 	if _, err := PoolAccess(ctx, admin, "allow", name, "CASE-1", &b); !errors.Is(err, ErrConflict) {
 		t.Fatal("login was reassigned", err)
@@ -112,6 +114,9 @@ func TestLoginBoundaries(t *testing.T) {
 	bound, err := pool.Bind(ctx, []Deployment{a})
 	if err != nil {
 		t.Fatal(err)
+	}
+	if bound.poolTag != tag || bound.instance != pool.instance || s.poolTag != "shared" {
+		t.Fatal("executor identity lost or switched")
 	}
 	if _, err := pool.Bind(ctx, []Deployment{b}); err == nil {
 		t.Fatal("wrong binding")
@@ -149,6 +154,11 @@ func TestLoginBoundaries(t *testing.T) {
 				t.Fatal("cross-scope update", tag, err)
 			}
 		}
+	}
+	for _, label := range []string{"", "shared", ID("pool")} {
+		_, err := raw.Exec(ctx, `INSERT INTO isa.exposures(tenant,space,id,data)
+         VALUES($1,$2,'x',jsonb_build_object('poolTag',$3::text))`, a.Tenant, a.Space, label)
+		expectSQLDenied(t, err)
 	}
 	for _, sql := range []string{"SET ROLE isa_runtime", "SELECT approval FROM isa.pool_logins", "DELETE FROM isa.pool_logins",
 		"UPDATE isa.pool_logins SET retired_at=NULL"} {
@@ -282,6 +292,7 @@ func TestLoginPolicies(t *testing.T) {
 	t.Logf("Independent workspace and authenticated login policies on %d data tables", total)
 	for _, stmt := range []string{
 		"DROP POLICY pool_boundary ON isa.posts",
+		"DROP POLICY executor_pool ON isa.exposures",
 		"ALTER TABLE isa.reviews NO FORCE ROW LEVEL SECURITY",
 		"CREATE TABLE isa.new_work(tenant text,space text,id text)",
 		"ALTER TABLE isa.pool_logins DISABLE ROW LEVEL SECURITY",

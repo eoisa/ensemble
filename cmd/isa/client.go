@@ -53,6 +53,7 @@ const help = `isa · mission control
   isa watch MISSION                         Follow status through delivery
   isa tasks|expenses|messages|artifacts MISSION [AFTER]
                                            Read the next page of mission records
+  isa executors MISSION [AFTER]             Inspect process, pool, lease and settlement totals
   isa forecast MISSION                      Inspect slot, account and spending headroom
   isa activity [--planned] MISSION          Count observed work in the chosen window
   isa intervals [--planned] MISSION > work.ndjson
@@ -288,7 +289,7 @@ func client(ctx context.Context, file string, args []string) error {
 			path += "/commands"
 			payload = core.Control{Action: args[0], Revision: d.Mission.Revision, Generation: d.Mission.Generation, Text: strings.Join(args[2:], " ")}
 		}
-	case "tasks", "expenses", "messages", "artifacts", "mismatches":
+	case "tasks", "expenses", "messages", "artifacts", "mismatches", "executors":
 		if !core.ValidID(id) || len(args) > 3 || len(args) == 3 && !core.ValidID(args[2]) {
 			return errors.New("provide a mission ID and optional next marker")
 		}

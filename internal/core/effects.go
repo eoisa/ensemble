@@ -9,6 +9,7 @@ import (
 )
 
 type Dispatch struct {
+	Executor  string
 	Scope     Scope
 	Mission   Mission
 	Effect    Effect
@@ -78,7 +79,7 @@ func (s *Store) NextEffect(ctx context.Context, scope Scope) (Dispatch, error) {
 				e.Attempt = ID("release")
 				e.Until = t.Now.Add(90 * time.Second)
 				e.Generation = m.Generation
-				d = Dispatch{Scope: scope, Mission: m, Effect: e, Candidate: a, Verdict: v, Steps: steps, Snapshot: snap, Reconcile: d.Reconcile}
+				d = Dispatch{Executor: t.executor, Scope: scope, Mission: m, Effect: e, Candidate: a, Verdict: v, Steps: steps, Snapshot: snap, Reconcile: d.Reconcile}
 				e.DispatchDigest = d.digest()
 				d.Effect = e
 				t.save("effects", e.ID, e, m.ID)
@@ -99,7 +100,7 @@ func (s *Store) NextEffect(ctx context.Context, scope Scope) (Dispatch, error) {
 func (s *Store) Confirm(ctx context.Context, d Dispatch, r Result) error {
 	return s.system(ctx, d.Scope, func(t *Tx) error {
 		var e Effect
-		if !t.get("effects", d.Effect.ID, &e) || e.Attempt != d.Effect.Attempt || !d.matches(e) || e.State != "dispatching" && e.State != "unknown" {
+		if t.executor == "" || t.executor != d.Executor || !t.get("effects", d.Effect.ID, &e) || e.Attempt != d.Effect.Attempt || !d.matches(e) || e.State != "dispatching" && e.State != "unknown" {
 			return ErrStale
 		}
 		m, err := t.Mission(e.Mission)
@@ -200,7 +201,7 @@ func (s *Store) AuthorizeRelease(ctx context.Context, d Dispatch) error {
 			return err
 		}
 		var e Effect
-		if !t.get("effects", d.Effect.ID, &e) || m.State != "publishing" || e.State != "dispatching" || e.Attempt != d.Effect.Attempt || !d.matches(e) || !t.Now.Before(e.Until) || e.Generation != m.Generation || m.Binding != d.Mission.Binding {
+		if t.executor == "" || t.executor != d.Executor || !t.get("effects", d.Effect.ID, &e) || m.State != "publishing" || e.State != "dispatching" || e.Attempt != d.Effect.Attempt || !d.matches(e) || !t.Now.Before(e.Until) || e.Generation != m.Generation || m.Binding != d.Mission.Binding {
 			return ErrStale
 		}
 		a, v, ok := t.validEffect(m, e)

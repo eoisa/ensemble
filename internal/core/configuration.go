@@ -45,7 +45,7 @@ func (s *Store) Bind(ctx context.Context, deployments []Deployment) (*Store, err
 	if len(deployments) == 0 || s.pins != nil {
 		return nil, ErrInvalid
 	}
-	bound := &Store{Pool: s.Pool, textMode: s.textMode, writers: s.writers, pins: make(map[Scope]configPin, len(deployments))}
+	bound := &Store{Pool: s.Pool, instance: s.instance, poolTag: s.poolTag, textMode: s.textMode, writers: s.writers, pins: make(map[Scope]configPin, len(deployments))}
 	for _, d := range deployments {
 		err := s.run(ctx, Principal{Scope: d.Scope}, false, false, func(t *Tx) error {
 			pin := t.pin()

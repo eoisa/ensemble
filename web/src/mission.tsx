@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import {
   ArrowUp,
   ArrowUpRight,
@@ -42,6 +42,7 @@ import { Dictation, Speak } from './voice'
 import { CapacityCheck, CapacityPreview } from './forecast'
 import { CorpusEvidence } from './corpus'
 import { Observations } from './observations'
+import { Executors } from './executors'
 import { AttemptInputs } from './attempt-inputs'
 import { useRecords } from './pages'
 
@@ -863,6 +864,10 @@ export function MissionPage({ id, o, refresh }: { id: string; o: Overview; refre
             ) : tab === 'events' ? (
               <>
                 {(m.withheldThrough ?? 0) < m.revision && <Observations key={scope} m={m} />}
+                {(m.withheldThrough ?? 0) < m.revision &&
+                  ['admin', 'security'].includes(o.actor.role) && (
+                    <Executors key={scope + '/processes'} m={m} />
+                  )}
                 <Events events={d.events} />
               </>
             ) : (
@@ -1019,11 +1024,54 @@ function SelectedChange({ d }: { d: Detail }) {
   )
 }
 
+function ConversationText({ d, entry }: { d: Detail; entry: Detail['messages'][number] }) {
+  const check =
+    entry.kind === 'result' &&
+    d.artifacts.find(
+      (a) => a.kind === 'report' && a.revision === entry.revision && a.body === entry.text,
+    )?.proposedCheck
+  if (!check || check.basis !== entry.evidence?.[0]) return <p>{entry.text}</p>
+  // Preserve the text fallback for historical records. Only the server's
+  // typed report may present a suggestion as an authored check definition.
+  const recommendation = 'Lead recommendation · ' + check.title + '\n\n'
+  const proposal =
+    '\n\nProposed check · not run\nEligible group · ' +
+    check.population +
+    '\nSuccess · ' +
+    check.success +
+    '\nComparison · ' +
+    check.comparison +
+    '\nStill unknown · ' +
+    check.uncertainty
+  if (!entry.text.startsWith(recommendation) || !entry.text.endsWith(proposal))
+    return <p>{entry.text}</p>
+  const [basis, ...facts] = entry.text.slice(recommendation.length, -proposal.length).split('\n')
+  return (
+    <section className="recommendation" aria-label="Lead recommendation">
+      <h4>{check.title}</h4>
+      <b>{basis}</b>
+      <p>{facts.join('\n')}</p>
+      <b>Proposed check · not run</b>
+      <dl>
+        <dt>Eligible group</dt>
+        <dd>{check.population}</dd>
+        <dt>Success</dt>
+        <dd>{check.success}</dd>
+        <dt>Comparison</dt>
+        <dd>{check.comparison}</dd>
+        <dt>Still unknown</dt>
+        <dd>{check.uncertainty}</dd>
+      </dl>
+    </section>
+  )
+}
+
 function Conversation({ d, o, select }: { d: Detail; o: Overview; select: (tab: string) => void }) {
   const [modal, open] = useState('')
   const m = d.mission
   const active = d.counts.leased
   const feed = useRef<HTMLDivElement>(null)
+  const tail = useRef<HTMLElement>(null)
   const page = useRecords(d, 'messages', [...d.messages].reverse())
   const entries = [...page.items].reverse().filter((entry, i, all) => {
     const next = all[i + 1]
@@ -1038,8 +1086,15 @@ function Conversation({ d, o, select }: { d: Detail; o: Overview; select: (tab: 
   const cited = entries.find(
     (v) => v.id === modal && (v.kind === 'answer' || v.kind === 'result'),
   )?.evidence
-  useEffect(() => {
-    if (feed.current && latest) feed.current.scrollTop = feed.current.scrollHeight
+  useLayoutEffect(() => {
+    const box = feed.current
+    const message = tail.current
+    if (!box || !message) return
+    // Keep short replies at the bottom, but a long answer should open at
+    // the first line. Scroll the chat alone and leave the page in place.
+    const top =
+      message.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop
+    box.scrollTop = Math.min(box.scrollHeight, Math.max(0, top - 16))
   }, [latest, page.after])
   return (
     <>
@@ -1053,6 +1108,7 @@ function Conversation({ d, o, select }: { d: Detail; o: Overview; select: (tab: 
         {entries.map((entry) => (
           <article
             key={entry.id}
+            ref={entry.id === latest ? tail : undefined}
             className={'bubble ' + (entry.author === 'lead' ? 'lead' : 'human')}
           >
             <div className="row">
@@ -1068,7 +1124,7 @@ function Conversation({ d, o, select }: { d: Detail; o: Overview; select: (tab: 
               {entry.kind === 'plan' && <small className="proposal">Proposed plan</small>}
               {entry.kind === 'answer' && <small>From mission records</small>}
             </div>
-            <p>{entry.text}</p>
+            <ConversationText d={d} entry={entry} />
             {entry.kind === 'result' && entry.revision === m.revision && <SelectedChange d={d} />}
             {entry.kind === 'answer' && (
               <div className="row">

@@ -50,6 +50,8 @@ jobs:
         run: make recovery
       - name: Exercise dedicated worker identities
         run: make isolation
+      - name: Recover evaluation jobs across dedicated processes
+        run: make fleet
       - name: Exercise large synthetic workspace pause
         run: make scale
       - name: Complete two customer workflows under concurrent load

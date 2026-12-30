@@ -119,6 +119,8 @@ export type Task = {
   }
 }
 export type Exposure = {
+  executor?: string
+  poolTag?: string
   mission: string
   at: string
   firstObservation?: boolean
@@ -168,6 +170,15 @@ export type Baseline = {
   }[]
 }
 export type Artifact = {
+  proposedCheck?: {
+    title: string
+    basis: string
+    key: string
+    population: string
+    success: string
+    comparison: string
+    uncertainty: string
+  }
   baseline?: Baseline
   id: string
   title: string

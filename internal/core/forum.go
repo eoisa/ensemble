@@ -73,6 +73,8 @@ type Incident struct {
 	Resolution string     `json:"resolution,omitempty"`
 }
 type Exposure struct {
+	Executor         string          `json:"executor,omitempty"`
+	PoolTag          string          `json:"poolTag,omitempty"`
 	FirstObservation bool            `json:"firstObservation,omitempty"`
 	PathPolicy       int             `json:"pathPolicy,omitempty"`
 	ForumInputs      []PostSelection `json:"forumInputs,omitempty"`

@@ -4,6 +4,8 @@
 
 For a dedicated process, follow [Bind a process to one workspace](database-identity.md). Set `ISA_POOL_LOGIN` to the approved database login and use a single-workspace configuration. Run `make isolation` to test two separate logins, retirement and replacement.
 
+Each worker process gets its own [workspace-specific ID](processes.md). Run `make fleet` to interrupt a dedicated worker mid-evaluation, retire its login and verify the replacement's grades with an independent replay.
+
 ## Local exercise
 
 Run `make setup` first. In the first terminal, start an API without a worker. Stop any previous listener on this checkout's port first.

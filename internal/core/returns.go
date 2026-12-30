@@ -135,7 +135,7 @@ func (s *Store) returns(ctx context.Context, jobs []Job, out []Outcome, sample *
 		for i, j := range jobs {
 			row := selected[i]
 			x, h := row.task, row.expense
-			if !j.matches(m, x) || !t.current(m, x) || !row.input.issued(j, digests[i]) ||
+			if !j.matches(m, x) || !t.current(m, x) || !t.issued(row.input, j, digests[i]) ||
 				!t.inChain(m, x, chain) || !t.allows(row.input, j) ||
 				h.ID != x.Attempt || h.Attempt != x.Attempt || h.Task != x.ID || h.Mission != m.ID || h.State != "held" ||
 				h.Provider != x.Provider || h.Reserved != j.Reservation {

@@ -1,0 +1,295 @@
+"""Disposable, loopback-only process failure drill for scripts/corpus."""
+from http.client import HTTPConnection
+import json
+import os
+from pathlib import Path
+import re
+import secrets
+import signal
+import subprocess as sp
+import time
+from urllib.parse import urlsplit
+
+
+def require(ok, message):
+    if not ok:
+        raise RuntimeError(message)
+
+
+class Fleet:
+    # Three processes, one login per process. Two more slots belong solely
+    # to the other customer and are never included in the measured window.
+    workers = 3
+    slots = 8
+    limit = workers * slots
+
+    def __init__(self, env, out):
+        self.out = out
+        self.env = env
+        self.admin = os.environ["ISA_ADMIN_URL"]
+        self.runtime = env["ISA_DATABASE_URL"]
+        expected = f"host='{out.parent}/pg' port=55439 dbname=isa_drill_"
+        require(self.runtime.startswith(expected) and self.admin.startswith(expected)
+                and "user=isa_setup" in self.admin and "user=isa_runtime" in self.runtime,
+                "requires private scripts/scale corpus database")
+        self.boot = json.loads((out / "config.json").read_bytes())
+        self.origin = urlsplit(env["ISA_ORIGIN"])
+        require(self.boot["demo"] and self.boot["origin"] == env["ISA_ORIGIN"]
+                and self.origin.scheme == "http" and self.origin.hostname == "127.0.0.1"
+                and self.origin.port and self.origin.port != 7310, "disposable demo only")
+        self.processes = {}
+        self.paths = []
+        self.roles = []
+        self.tags = {}
+        self.affected = ""
+        self.other = None
+
+    def sql(self, stmt, admin=False):
+        db = self.admin if admin else self.runtime
+        return sp.check_output(["psql", "-XAtq", "-v", "ON_ERROR_STOP=1", db], env=self.env,
+                               input=stmt.encode(), timeout=20).decode().strip()
+
+    def access(self, action, name, case, config=None):
+        opts = dict(self.env, ISA_ADMIN_URL=self.admin)
+        if config:
+            opts["ISA_CONFIG"] = str(config)
+        return json.loads(sp.check_output(["isa", "db-access", action, name, case],
+                                          env=opts, timeout=30))
+
+    def launch(self, customer):
+        name = "isa_pool_drill_" + secrets.token_hex(10)
+        self.sql(f"CREATE ROLE {name} LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS INHERIT;", True)
+        self.roles.append(name)
+        self.sql(f"GRANT isa_runtime TO {name} WITH INHERIT TRUE, SET FALSE;", True)
+        index = len(self.roles)
+        file = self.out / f"worker-{index}.json"
+        self.paths.append(file)
+        scope = self.boot["workspaces"][customer]
+        file.write_text(json.dumps(dict(self.boot, workspaces=[scope])))
+        grant = self.access("allow", name, "RECOVERY-DRILL", file)
+        tag = grant["poolTag"]
+        require(tag not in self.tags and grant["identityMatches"], "pool identity mismatch")
+        self.tags[tag] = name
+        # The worker has no administrative connection or API credentials.
+        opts = dict(self.env, ISA_CONFIG=str(file), ISA_POOL_LOGIN=name,
+                    ISA_DATABASE_URL=self.runtime.replace("user=isa_runtime", "user="+name),
+                    ISA_WORKERS=str(self.slots if not customer else 2), ISA_DEMO_DELAY="0ms")
+        log = self.out / f"worker-{index}.log"
+        with log.open("wb") as stream:
+            self.processes[tag] = sp.Popen(["isa", "worker"], env=opts, stdout=stream, stderr=stream)
+        return tag
+
+    def __enter__(self):
+        try:
+            self.other = self.launch(1)
+            for _ in range(self.workers):
+                self.launch(0)
+            for _ in range(600):
+                require(all(p.poll() is None for p in self.processes.values()), "pool failed during startup")
+                if all("worker ready" in p.read_text() for p in self.out.glob("worker-*.log")):
+                    return self
+                time.sleep(.1)
+            raise RuntimeError("pool activation timeout")
+        except BaseException:
+            self.__exit__(None, None, None)
+            raise
+
+    def __exit__(self, *_):
+        for p in self.processes.values():
+            if p.poll() is None:
+                p.terminate()
+        for p in self.processes.values():
+            try:
+                p.wait(timeout=10)
+            except sp.TimeoutExpired:
+                p.kill()
+                p.wait(timeout=10)
+        for file in self.paths:
+            file.unlink(missing_ok=True)
+        for role in self.roles:
+            self.sql(f"DROP ROLE {role};", True)
+
+    def simulate_owner(self, route, payload):
+        # Loopback, no proxies or redirects, fresh credentials for this
+        # drill only. No path for this simulated decision in a live service.
+        token = json.loads((self.out / "credentials.json").read_bytes())["northstar/alex"]
+        conn = HTTPConnection("127.0.0.1", self.origin.port, timeout=15)
+        try:
+            conn.request("POST", "/v1/"+route, json.dumps(payload),
+                         {"Authorization": "Bearer "+token, "Content-Type": "application/json",
+                          "Idempotency-Key": secrets.token_hex(16)})
+            reply = conn.getresponse()
+            require(reply.status == 200, f"synthetic owner request failed ({reply.status})")
+            return json.loads(reply.read())
+        finally:
+            conn.close()
+
+    def increase(self, run, first):
+        mid = first["id"]
+        require(re.fullmatch(r"mission_[a-z0-9]+", mid) and first["mode"] == "evaluation"
+                and not first["publish"] and first["slots"] == 16 and first["owner"] == "alex",
+                "unrecognized mission")
+        request = self.simulate_owner(f"missions/{mid}/commands", {
+            "action": "scale", "revision": first["revision"], "generation": first["generation"],
+            "proposed": self.limit, "text": "Test recovery with three isolated local processes"})
+        detail = run("status", mid)
+        d, = detail["decisions"]
+        require(d["id"] == request["id"] and d["kind"] == "scale" and d["state"] == "pending"
+                and d["proposed"] == self.limit and detail["mission"]["slots"] == 16
+                and re.fullmatch(r"decision_[a-z0-9]+", d["id"]), "scale terms changed")
+        receipt = self.simulate_owner(f"decisions/{d['id']}/responses", {"accept": True, "digest": d["digest"]})
+        require(receipt["state"] == "approved" and run("status", mid)["mission"]["slots"] == self.limit,
+                "scale decision did not take effect")
+
+    def fail(self, run, first, save):
+        mid = first["id"]
+        self.increase(run, first)
+        stop_at = time.monotonic() + 120
+        # Kill only our own subprocess, after it has contributed a real grade.
+        # A committed grade may race the signal, so the final proof uses the
+        # ledger after the process has exited.
+        while time.monotonic() < stop_at:
+            usage = run("executors", mid)["items"]
+            require(all(row["poolTag"] in self.tags and row["poolTag"] != self.other for row in usage),
+                    "unexpected worker in first customer")
+            if (len(usage) == self.workers and all(row["graded"] for row in usage)
+                    and sum(row["graded"] for row in usage) >= 80):
+                busiest = max(usage, key=lambda r: r["outstanding"])
+                if busiest["outstanding"]:
+                    self.affected = busiest["poolTag"]
+                    p = self.processes[self.affected]
+                    p.kill()
+                    require(p.wait(timeout=10) == -signal.SIGKILL, "expected abrupt pool exit")
+                    break
+            time.sleep(.04)
+        require(self.affected, "no live worker to interrupt")
+        stopped = save("interrupted.json", run("executors", mid))["items"]
+        lost = next(r for r in stopped if r["poolTag"] == self.affected)
+        require(lost["outstanding"] > 0 and lost["graded"] > 0, "no unfinished work at crash")
+        grant = self.access("revoke", self.tags[self.affected], "POOL-LOSS")
+        require(grant["poolTag"] == self.affected and grant["retirement"] == "POOL-LOSS", "retirement failed")
+        print(f"Stopped one process with {lost['graded']} grades and {lost['outstanding']} open attempts", flush=True)
+        started = time.monotonic()
+        profile = "juniper/alex"
+        other = run("run", "Make onboarding better.", profile=profile)["id"]
+        run("watch", other, profile=profile, output="other.log", seconds=90)
+        elapsed = time.monotonic() - started
+        second = run("status", other, profile=profile)
+        pool, = run("executors", other, profile=profile)["items"]
+        require(pool["poolTag"] == self.other and second["mission"]["state"] == "delivered"
+                and len(second["effects"]) == 4 and all(e["state"] == "confirmed" for e in second["effects"]),
+                "other tenant lost its own worker")
+        run("executors", mid, profile=profile, failure="404")
+        run("status", other, failure="404")
+        now = run("status", mid)["mission"]
+        require(now["state"] == "running" and now["measurement"]["id"] == first["measurement"]["id"],
+                "mission or window changed during interruption")
+        self.peer_seconds = round(elapsed, 3)
+        print(f"Second customer delivered during recovery in {elapsed:.3f}s including CLI polling", flush=True)
+        self.replacement = self.launch(0)
+        self.lost = lost
+
+    def check(self, run, mid, save, jobs):
+        rows = save("processes.json", run("executors", mid))["items"]
+        dead = next(r for r in rows if r["poolTag"] == self.affected)
+        require(len(rows) == self.workers + 1 and len({r["executor"] for r in rows}) == len(rows)
+                and {r["poolTag"] for r in rows} == set(self.tags) - {self.other}
+                and dead["expired"] == self.lost["outstanding"] and dead["issued"] == self.lost["issued"]
+                and dead["graded"] == self.lost["graded"]
+                and sum(r["expired"] for r in rows) == dead["expired"]
+                and all(r["issued"] == r["settled"] and r["graded"] > 0 and r["outstanding"] == r["reserved"]
+                        == r["unknown"] == r["charged"] == 0 for r in rows)
+                and sum(r["graded"] for r in rows) == jobs, "missing or duplicated process receipts")
+        # Independent audit under the first customer's row policy. Require
+        # every expired input to map to a distinct accepted grade elsewhere.
+        sql = f"""
+        BEGIN READ ONLY;
+        SET LOCAL isa.tenant = 'evaluation-northstar';
+        SET LOCAL isa.space = 'product';
+        SELECT coalesce(json_agg(json_build_object('before',x.id,'after',g.attempt)),'[]')
+          FROM isa.exposures x
+          JOIN isa.expenses e ON e.id=x.id AND e.mission=x.for_mission
+          JOIN isa.corpus_grades g ON g.mission=x.for_mission AND g.task=x.data->>'task'
+          JOIN isa.exposures z ON z.id=g.attempt AND z.for_mission=x.for_mission
+         WHERE x.for_mission='{mid}' AND e.data->>'expired'='true'
+           AND x.id<>g.attempt AND x.data->'pack'=z.data->'pack'
+           AND x.data->>'executor'<>z.data->>'executor'
+           AND x.data->>'poolTag'<>z.data->>'poolTag'
+           AND x.data->>'revision'=z.data->>'revision'
+           AND NOT EXISTS(SELECT 1 FROM isa.observations WHERE attempt=x.id);
+        COMMIT;
+        """
+        pairs = json.loads(self.sql(sql))
+        require(len(pairs) == dead["expired"] and len({p["after"] for p in pairs}) == len(pairs),
+                "failed to prove reassignment of every interrupted grade")
+        for p in pairs:
+            a = run("inputs", p["before"])
+            b = run("inputs", p["after"])
+            require(a["task"] == b["task"] and a["pack"] == b["pack"] and a["poolTag"] == self.affected
+                    and b["poolTag"] in self.tags and b["poolTag"] != self.affected,
+                    "worker and pack did not match across expiry")
+        save("handoff.json", dict(interrupted=dead["expired"], recovered=len(pairs),
+                                  otherSeconds=self.peer_seconds, replacement=self.replacement, pairs=pairs))
+        print(f"Recovered {len(pairs)} expired leases with new attempts on different processes", flush=True)
+
+def history():
+    """Check that the published ledger, activity and recovery tallies agree."""
+    from statistics import median, quantiles
+
+    receipt = Path(__file__).resolve().parents[1] / "docs" / "results" / "fleet.json"
+    values = json.loads(receipt.read_bytes())
+    rows = values["processes"]["items"]
+    before = values["interrupted"]["items"]
+    handoff = values["handoff"]
+    require(values["replay"] == "replayed_grades_unverified_timing" and values["slots"] == Fleet.limit
+            and len(rows) == 4 and len(before) == 3, "missing process evidence")
+    by_tag = {r["poolTag"]: r for r in rows}
+    previous = {r["poolTag"]: r for r in before}
+    require(len(by_tag) == len({r["executor"] for r in rows}) == 4
+            and set(by_tag) - set(previous) == {handoff["replacement"]}, "repeated pool or process")
+    for tag, old in previous.items():
+        new = by_tag[tag]
+        require(old["executor"] == new["executor"] and old["graded"] <= new["graded"]
+                and old["issued"] <= new["issued"], "inconsistent process history")
+    dead, = [r for r in rows if r["expired"]]
+    lost = previous[dead["poolTag"]]
+    require(dead["issued"] == lost["issued"] and dead["graded"] == lost["graded"]
+            and dead["expired"] == lost["outstanding"] == handoff["interrupted"] == handoff["recovered"]
+            and 0 < dead["expired"] == len(handoff["pairs"]) <= Fleet.slots
+            and len({attempt for pair in handoff["pairs"] for attempt in (pair["before"], pair["after"])})
+            == 2 * dead["expired"], "inconsistent recovery")
+    require(all(r["issued"] == r["settled"] and r["graded"] >= r["recorded"]
+                and r["charged"] == r["reserved"] == r["unknown"] == r["outstanding"] == 0
+                for r in rows), "unresolved attempt or charge")
+    elapsed, planned = values["elapsed"], values["planned"]
+    require(planned["phase"] == "early_finish"
+            and elapsed["summary"]["window"]["mission"] == planned["summary"]["window"]["mission"]
+            and planned["summary"]["window"]["plan"]["target"] == 25000
+            and planned["summary"]["window"]["durationNs"] == 1800 * 10**9
+            and elapsed["summary"]["window"]["corpus"] == planned["summary"]["window"]["corpus"],
+            "window mismatch")
+    for trial in elapsed, planned:
+        stats = trial["summary"]
+        tally = stats["coverage"]["finished"]
+        require(sum(r["issued"] for r in rows) == trial["settledAttempts"]
+                and sum(r["graded"] for r in rows) == tally["passing"] == tally["jobs"] == 35000
+                and stats["coverage"]["complete"] and tally["passed"] == tally["cases"] == 280000
+                and sum(r["recorded"] for r in rows) == trial["recordedAttempts"] == trial["testAttempts"]
+                and stats["eligibleIntervals"] + stats["excludedIntervals"] == trial["testAttempts"]
+                and 0 == stats["minimumActive"] < stats["averageActive"] <= stats["peakActive"] <= Fleet.limit
+                and not stats["meetsOverlap"] and stats["belowTargetNs"] == stats["window"]["durationNs"],
+                "inconsistent activity or grades")
+        print(stats["window"]["durationNs"] / 1e9, "seconds · peak", stats["peakActive"],
+              "· mean", round(stats["averageActive"], 3), "· minimum", stats["minimumActive"])
+    samples = values["latencies"]
+    require(len(samples) == 50 and all(0 < a["jobs"] < b["jobs"] < 35000
+                                      for a, b in zip(samples, samples[1:])), "bad sample range")
+    for key in ("processMs", "peerMs"):
+        timings = [v[key] for v in samples]
+        print(key, "median", round(median(timings), 3), "p95", round(quantiles(timings, n=20)[18], 3),
+              "maximum", max(timings))
+    print(dead["expired"], "expired attempts recovered ·", tally["passed"], "checks")
+
+
+if __name__ == "__main__":
+    history()

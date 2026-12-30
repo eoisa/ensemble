@@ -170,6 +170,8 @@ func (s *Server) Handler(ctx context.Context) (http.Handler, error) {
 		switch r.PathValue("collection") {
 		case "forecast":
 			return t.Forecast(m)
+		case "executors":
+			return t.Executors(m, after)
 		case "mismatches":
 			return t.Mismatches(m, after)
 		case "activity", "intervals":

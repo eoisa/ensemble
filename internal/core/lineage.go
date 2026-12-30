@@ -88,7 +88,13 @@ func (j Job) digestWith(files string) string {
 }
 func (j Job) digest() string { return j.digestWith(j.Snapshot.Hash()) }
 
-func (e Exposure) issued(j Job, digest string) bool {
+// A copied payload, even an exact copy of a live attempt, cannot be
+// dispatched, renewed or settled by a different execution process. An
+// expired worker is replaced by a new lease with a new input record.
+func (t *Tx) issued(e Exposure, j Job, digest string) bool {
+	if e.Executor == "" || e.Executor != t.executor || e.PoolTag == "" || e.PoolTag != t.poolTag {
+		return false
+	}
 	if e.Attempt != j.Task.Attempt || e.Task != j.Task.ID || e.Mission != j.Mission.ID ||
 		e.Revision != j.Mission.Revision || e.Provider != j.Task.Provider {
 		return false
@@ -105,7 +111,7 @@ func (e Exposure) issued(j Job, digest string) bool {
 
 func (t *Tx) inputs(j Job, files string) Exposure {
 	x, m := j.Task, j.Mission
-	e := Exposure{PathPolicy: project.PathPolicy, Pack: x.Pack, ID: x.Attempt, Task: x.ID, Attempt: x.Attempt, Mission: m.ID, Revision: m.Revision, Sources: slices.Clone(m.Context),
+	e := Exposure{Executor: t.executor, PoolTag: t.poolTag, PathPolicy: project.PathPolicy, Pack: x.Pack, ID: x.Attempt, Task: x.ID, Attempt: x.Attempt, Mission: m.ID, Revision: m.Revision, Sources: slices.Clone(m.Context),
 		Provider: x.Provider, Snapshot: files, InputVersion: 2, InputDigest: j.digestWith(files), At: t.Now}
 	e.FirstObservation = x.FirstObservation(m)
 	e.Prerequisites = slices.Clone(x.Needs)
@@ -138,7 +144,7 @@ func (t *Tx) inputs(j Job, files string) Exposure {
 // a source, a tool result or a worker identity invalidate the attempt.
 func (t *Tx) inputMatch(j Job, digest string) bool {
 	var e Exposure
-	if !t.get("exposures", j.Task.Attempt, &e) || !e.issued(j, digest) {
+	if !t.get("exposures", j.Task.Attempt, &e) || !t.issued(e, j, digest) {
 		return false
 	}
 	return t.allows(e, j)

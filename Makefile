@@ -87,6 +87,11 @@ corpus-report corpus-scale: .local/inference/invitecheck.wasm
 	go build -trimpath -o .local/bin/isa ./cmd/isa
 	scripts/scale corpus $(if $(filter corpus-scale,$@),--large,)
 
+.PHONY: fleet fleet-scale
+fleet fleet-scale: .local/inference/invitecheck.wasm
+	go build -trimpath -o .local/bin/isa ./cmd/isa
+	scripts/scale corpus --fleet $(if $(filter fleet-scale,$@),--large,)
+
 .PHONY: product-report
 product-report: .local/inference/invitecheck.wasm
 	go build -trimpath -o .local/bin/isa ./cmd/isa
@@ -102,6 +107,7 @@ verify:
 	$(MAKE) comparison-report
 	$(MAKE) recovery
 	$(MAKE) isolation
+	$(MAKE) fleet
 	$(MAKE) scale
 	$(MAKE) lifecycle
 	$(MAKE) cascade
@@ -135,4 +141,5 @@ comparison-report:
 	go test ./internal/providers -run '^TestPublished(Decisions|Selections)$$' -count=1 -v
 	set -o pipefail; scripts/summarize-comparison docs/results/{decisions,measured,visible-stop,ranges,assessment,scope}.ndjson | diff -u docs/results/tables.md -
 	scripts/pilot --history
+	python3 scripts/fleet.py
 	cat docs/results/tables.md

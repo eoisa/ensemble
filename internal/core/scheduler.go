@@ -171,12 +171,19 @@ func (t *Tx) expire(m *Mission) {
 	expired := list[Task](t, `SELECT data FROM isa.tasks WHERE mission=$1 AND worker_state='running'
  AND lease_end<=$2 ORDER BY lease_end LIMIT 8`, m.ID, t.Now)
 	for _, x := range expired {
+		var charge Expense
+		if !t.get("expenses", x.Attempt, &charge) || charge.Mission != m.ID || charge.State != "held" {
+			t.fail(ErrConflict)
+			return
+		}
+		charge.Expired = true
 		if m.Mode == Connected {
+			t.save("expenses", charge.ID, charge, m.ID)
 			t.invalidate(m, "paused", "A worker lease expired. Reconcile any provider charges.")
 			return
 		}
 		// The sealed local executor performs no paid calls or remote writes.
-		if err := t.settle(m, x.Attempt, "local lease expired", 0); err != nil {
+		if err := t.applyCharge(m, charge, "local lease expired", 0); err != nil {
 			t.fail(err)
 			return
 		}
@@ -213,7 +220,7 @@ func (s *Store) Complete(ctx context.Context, j Job, out Outcome) error {
 		m, x, ok := t.match(j, digest)
 		if !ok {
 			var e Exposure
-			if !t.get("exposures", j.Task.Attempt, &e) || !e.issued(j, digest) {
+			if !t.get("exposures", j.Task.Attempt, &e) || !t.issued(e, j, digest) {
 				return ErrStale
 			}
 		}

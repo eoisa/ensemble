@@ -15,6 +15,7 @@ var poolName = regexp.MustCompile("^isa_pool_[a-z][a-z0-9_]{0,53}$")
 // PoolLogin is an operator receipt. It never contains an authentication
 // secret. Database administrators provision and retire actual credentials.
 type PoolLogin struct {
+	PoolTag         string     `json:"poolTag"`
 	Login           string     `json:"login"`
 	Tenant          string     `json:"tenant"`
 	Space           string     `json:"space"`
@@ -112,11 +113,11 @@ func PoolAccess(ctx context.Context, admin, action, login, ref string, d *Deploy
 				return err
 			}
 		}
-		err := tx.QueryRow(ctx, `SELECT principal,tenant,space,version,approval,approved_at,approved_by,
+		err := tx.QueryRow(ctx, `SELECT pool_tag::text,principal,tenant,space,version,approval,approved_at,approved_by,
           retired_at,retired_by,retirement,
           EXISTS(SELECT 1 FROM pg_roles WHERE oid=principal_oid AND rolname=principal)
           AND EXISTS(SELECT 1 FROM pg_database WHERE oid=database_oid AND datname=current_database())
-          FROM isa.pool_logins WHERE principal=$1`, login).Scan(&receipt.Login, &receipt.Tenant, &receipt.Space,
+          FROM isa.pool_logins WHERE principal=$1`, login).Scan(&receipt.PoolTag, &receipt.Login, &receipt.Tenant, &receipt.Space,
 			&receipt.Version, &receipt.Approval, &receipt.At, &receipt.ApprovedBy, &receipt.RetiredAt, &receipt.RetiredBy,
 			&receipt.Retirement, &receipt.IdentityMatches)
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -210,6 +211,9 @@ func verifyBoundaries(ctx context.Context, db interface {
 	err := db.QueryRow(ctx, `SELECT
    EXISTS(SELECT 1 FROM pg_catalog.pg_class WHERE oid='isa.pool_logins'::regclass
       AND relrowsecurity AND NOT pg_catalog.has_table_privilege('isa_runtime',oid,'INSERT,UPDATE,DELETE,TRUNCATE,TRIGGER'))
+   AND EXISTS(SELECT 1 FROM pg_catalog.pg_policy p WHERE p.polrelid='isa.exposures'::regclass
+      AND p.polname='executor_pool' AND NOT p.polpermissive AND p.polcmd='a'
+      AND p.polwithcheck IS NOT NULL AND 'isa_runtime'::regrole::oid=ANY(p.polroles))
    AND NOT EXISTS(
    SELECT 1 FROM pg_catalog.pg_class c WHERE c.relnamespace='isa'::regnamespace
     AND c.relkind IN ('r','p') AND c.relname NOT IN ('migrations','pool_logins') AND NOT (

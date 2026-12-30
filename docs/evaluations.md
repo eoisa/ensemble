@@ -74,6 +74,8 @@ Workers share compiled checker code by digest within one process. Every job inst
 
 ## Repeat the drills
 
+To repeat the evaluation with separate workers and a mid-run interruption, use [the process drill](processes.md#repeat-the-interruption).
+
 Run `make corpus-report` for 128 jobs and `make corpus-scale` for 35,000. Both create a separate local database and synthetic identities, run the ordinary service with 12 process slots and a second workspace, and keep the receipts under an ignored `.local/corpus-…` directory. They use no model credentials. Both first switch two individual grades without changing the total or count of failing jobs. A structural recount accepts these consistent totals. A fresh replay must reject them.
 
 The waitlist drill compares a JavaScript sort-and-select implementation with a separate Go oracle counting how many valid invitations rank ahead of a position. Each synthetic queue holds 64 invitations with member priority, waiting time, tie order and withdrawals. Each job tests eight positions, including at least one accepted and one denied. The drill compares whole-run and predeclared windows with separate CLI recounts, checks cross-customer denial, and replays all grades outside the server. It fixes a 25,000-worker target over 1,800 seconds starting ten seconds after creation. This intentionally exceeds the local process limit. A successful drill must report the shortfall.
@@ -90,3 +92,5 @@ On December 30, 2026, the waitlist drill on a single 18-core M5 Max with 64 GB o
 **The 25,000-worker test failed throughout the planned window.** The first 442 workers' intervals fell outside the window. Early completion left the rest of the window empty. Replaying a correct answer earns no extra concurrency credit.
 
 Job cost matters. In a separate development run, 35,000 shorter seat checks covered 560,000 examples in 134.293 seconds. All grades reproduced. Only 32 jobs produced measurable intervals after conservative timing deductions, and at most two overlapped. A count of assignments, tests or leases cannot substitute for measured work. Neither run establishes hosted throughput or what a mixed team of model users could sustain.
+
+The [multi-process interruption drill](processes.md#full-interruption-drill) repeats the 35,000-job waitlist test with three worker processes and a replacement. All five interrupted jobs recovered and all 280,000 checks reproduced. Peak observed overlap was 20 and the minimum was zero.

@@ -197,6 +197,14 @@ function RecordView({ mode, attempt, task, mission, names }: Props) {
           <code>{inputs.attempt}</code>
           <span>Worker</span>
           <code>{inputs.task}</code>
+          {inputs.executor && (
+            <>
+              <span>Process ID</span>
+              <code>{inputs.executor}</code>
+              <span>Pool ID</span>
+              <code>{inputs.poolTag === 'shared' ? 'Shared login' : inputs.poolTag}</code>
+            </>
+          )}
           <span>Source snapshot</span>
           <code>{inputs.snapshot}</code>
           <span>Input digest</span>

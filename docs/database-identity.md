@@ -56,6 +56,8 @@ Disable the actual credential through the database administrator as well. Stop t
 
 The next fresh snapshot enforces the retirement even on an already-open connection. An existing transaction can still hold an older snapshot, and external work can have passed its last authorization check. A dedicated worker checks readiness every second and exits on a definite policy or login mismatch. This check is an operational aid. Use the database and service controls for containment.
 
+The [process ledger](processes.md) links each new worker attempt to an opaque pool ID returned by `isa db-access show LOGIN`. Neither the login name nor the approval case is sent to the console.
+
 A retired login name remains in the audit history. Use a new name for a new approval. Otherwise a still-connected old process could regain access. A deployment policy change or entry into restore quarantine retires the affected logins in the same transaction. An unchanged `sync`, a normal freeze and reopening admission preserve the grants. Follow the [restore guide](restore.md) with all old services isolated, even for an in-place restore. Never assume a backup contains later revocations.
 
 ## What enforces the boundary

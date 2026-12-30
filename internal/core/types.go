@@ -139,6 +139,7 @@ type Artifact struct {
 	Created  time.Time         `json:"created"`
 }
 type Expense struct {
+	Expired   bool      `json:"expired,omitempty"`
 	Account   string    `json:"account,omitempty"`
 	Tokens    int       `json:"tokens,omitempty"`
 	Input     int       `json:"input,omitempty"`
