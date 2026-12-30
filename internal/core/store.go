@@ -6,7 +6,6 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
-	"embed"
 	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
@@ -20,9 +19,6 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
-
-//go:embed migrations/*.sql
-var migrations embed.FS
 
 var (
 	ErrDenied   = errors.New("operation outside current grant")
@@ -115,51 +111,6 @@ type Store struct {
 	Wake     func(Scope)
 }
 
-func Migrate(ctx context.Context, url string) error {
-	conn, err := pgx.Connect(ctx, url)
-	if err != nil {
-		return err
-	}
-	defer conn.Close(ctx)
-	return pgx.BeginFunc(ctx, conn, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(5830101)"); err != nil {
-			return err
-		}
-		if _, err := tx.Exec(ctx, `CREATE SCHEMA IF NOT EXISTS isa;
-    CREATE TABLE IF NOT EXISTS isa.migrations (name text PRIMARY KEY, digest text NOT NULL, applied timestamptz NOT NULL DEFAULT now())`); err != nil {
-			return err
-		}
-		files, err := migrations.ReadDir("migrations")
-		if err != nil {
-			return err
-		}
-		for _, file := range files {
-			contents, err := migrations.ReadFile("migrations/" + file.Name())
-			if err != nil {
-				return err
-			}
-			digest := Digest(contents)
-			var applied string
-			err = tx.QueryRow(ctx, "SELECT digest FROM isa.migrations WHERE name=$1", file.Name()).Scan(&applied)
-			if err == nil {
-				if applied != digest {
-					return fmt.Errorf("applied migration %s changed", file.Name())
-				}
-				continue
-			}
-			if !errors.Is(err, pgx.ErrNoRows) {
-				return err
-			}
-			if _, err = tx.Exec(ctx, string(contents)); err != nil {
-				return fmt.Errorf("applying %s: %w", file.Name(), err)
-			}
-			if _, err = tx.Exec(ctx, "INSERT INTO isa.migrations(name,digest) VALUES ($1,$2)", file.Name(), digest); err != nil {
-				return err
-			}
-		}
-		return verifyBoundaries(ctx, tx)
-	})
-}
 func Open(ctx context.Context, url string) (*Store, error) {
 	config, err := pgxpool.ParseConfig(url)
 	if err != nil {
