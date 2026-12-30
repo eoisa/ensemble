@@ -113,6 +113,12 @@ func (s *Store) tryClaim(ctx context.Context, scope Scope, pricing Pricing, limi
 				t.invalidate(&m, "paused", "Authority, time or source eligibility changed")
 				continue
 			}
+			if m.RepeatPost != "" {
+				if _, ok := t.selectedRequest(m); !ok {
+					t.invalidate(&m, "blocked", "The selected count request is unavailable.")
+					continue
+				}
+			}
 			t.expire(&m)
 			if m.State != "running" {
 				continue
@@ -171,6 +177,13 @@ func (t *Tx) admit(m Mission, ready []Task, pricing Pricing) ([]Job, error) {
 			return nil, t.failure
 		}
 		if x.Role == "tool" {
+			if _, ok := t.repeatSource(m, x); !ok {
+				if len(selected) > 0 {
+					break
+				}
+				t.invalidate(&m, "blocked", "The originating check request is no longer available for use.")
+				return nil, t.failure
+			}
 			if i := m.toolIndex(x); i < 0 || m.Tools[i].Attempts >= ToolAttempts {
 				if len(selected) > 0 {
 					break
@@ -291,6 +304,10 @@ func (t *Tx) admit(m Mission, ready []Task, pricing Pricing) ([]Job, error) {
 	loaded := false
 	for i, x := range selected {
 		j := Job{Scope: t.Scope, Mission: m, Task: x, Reservation: charges[i].Reserved, Snapshot: snapshot}
+		if c := m.CrossCheck; c != nil {
+			independent := *c
+			j.Mission.CrossCheck = &independent
+		}
 		if len(selected) > 1 {
 			j.Snapshot.Files = maps.Clone(snapshot.Files)
 			j.Mission.Tools = cloneTools(m.Tools)

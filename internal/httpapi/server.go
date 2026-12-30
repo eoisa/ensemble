@@ -320,6 +320,9 @@ func (s *Server) Handler(ctx context.Context) (http.Handler, error) {
 				in.Snapshot = fixture.Source().ID
 			}
 			for role, r := range c.Routes {
+				if in.RepeatPost != "" && role != "lead" {
+					continue
+				}
 				if role == "builder" && (in.Deliverable == "report" || (in.Snapshot != fixture.Source().ID && (c.Sandbox == nil || c.Sandbox.Snapshot != in.Snapshot))) {
 					continue
 				}

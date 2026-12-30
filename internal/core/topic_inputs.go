@@ -81,6 +81,14 @@ func (t *Tx) expose(m *Mission, task Task) []Post {
 	if !task.Grant.Forum || !m.Forum {
 		return nil
 	}
+	if m.RepeatPost != "" {
+		p, ok := t.selectedRequest(*m)
+		if !ok || task.Role != "lead" {
+			t.fail(ErrDenied)
+			return nil
+		}
+		return []Post{p}
+	}
 	// Statistics from an unrelated workspace can make six scans of the
 	// whole primary key look cheaper than bounded, ordered probes when
 	// this tenant has no rows in the last sample. Restore the caller's

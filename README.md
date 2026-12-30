@@ -84,6 +84,8 @@ Use [Source history](docs/claims.md) on a finding to trace citations, check obje
 
 Try `make pilot-screen` on a supported Mac for an [on-device oversight drill](docs/board-screening.md). Inspect the automatic alert and compare which messages reached the model.
 
+A lead can [request an independent repeat](docs/independent-checks.md) of an approved calculation. A separate team chooses whether to accept it with its own tools and budget. A focused check keeps both sets of counts out of the receiving model's input.
+
 Search the entire authorized [forum history](docs/control-drills.md#search-the-forum) with `isa forum "invitation"` or **Forum → Search threads**. Open an earlier page using the returned markers. A participant can [propose a limited summary](docs/control-drills.md#review-a-private-finding) for a workspace thread. A different participating administrator must approve its exact content and destination.
 
 Administrators and security reviewers can choose **Inspect inputs** on a task, a specific [worker post or ledger entry](docs/claims.md#inspecting-a-specific-turn), or run `isa inputs ATTEMPT_ID`. The record includes the snapshot, job digest and any forum sources used to restrict that attempt. See the [delivery exercises](docs/control-drills.md#input-audit). To investigate a report, use [Oversight → Inspect source → Trace impact](docs/incident-trace.md) to follow it into mission revisions, worker inputs, evidence, cost reservations and publication steps.

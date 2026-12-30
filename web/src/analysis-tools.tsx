@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react'
 import { Dialog } from './shared'
 import { Boxes, CheckCircle2 } from 'lucide-react'
-import type { AnalysisTool, Mission, ToolGrant, ToolProof } from './api'
+import type { AnalysisTool, CrossCheck, Mission, ToolGrant, ToolProof } from './api'
 import { human, api, errorText } from './api'
 import './analysis-tools.css'
 
-function Identity({ tool }: { tool: AnalysisTool }) {
+export function Identity({ tool }: { tool: AnalysisTool }) {
   return (
     <div className="kv toolIdentity">
       <span>Files supplied</span>
@@ -106,6 +106,10 @@ export function ToolUsage({ mission: m, inspect }: { mission: Mission; inspect: 
           <Recipients m={m} />
         </Dialog>
       )}
+      {m.requireCheck && !m.crossCheck && (
+        <p>Delivery requires a tool receipt and a draft repeat request.</p>
+      )}
+      {m.crossCheck && <Comparison m={m} check={m.crossCheck} />}
       {m.tools.map((tool) => (
         <details key={tool.id}>
           <summary>
@@ -160,6 +164,9 @@ type Audit = {
     key: string
     state: string
     requests: number
+    crossCheck?: CrossCheck
+    replies?: { mission: string; revision: number; state: string; outcome: string }[]
+    moreChecks?: boolean
     counts?: { artifact: string; body: string }
     audience: { role: string; provider: string; requests: number }[]
   }[]
@@ -219,6 +226,31 @@ function Recipients({ m }: { m: Mission }) {
             {human(row.key)} · {row.requests.toLocaleString()} approved{' '}
             {row.requests === 1 ? 'request' : 'requests'}
           </h4>
+          {row.crossCheck && row.id === row.crossCheck.tool && (
+            <Comparison m={m} check={row.crossCheck} />
+          )}
+          {row.crossCheck?.state === 'shared' && row.crossCheck.origin === m.id && (
+            <div className="repeatList">
+              <strong>Teams that accepted</strong>
+              {!row.replies?.length && <p>No current acceptances.</p>}
+              {row.replies?.map((r) => (
+                <a
+                  className="link"
+                  key={r.mission}
+                  href={'#mission/' + r.mission}
+                  title={r.mission}
+                >
+                  {r.outcome === 'agreed'
+                    ? 'Counts agree'
+                    : r.outcome === 'different'
+                      ? 'Counts disagree'
+                      : 'No comparison yet'}{' '}
+                  · {human(r.state)} · revision {r.revision} ↗<code>{r.mission}</code>
+                </a>
+              ))}
+              {row.moreChecks && <small>Showing the 12 most recently updated checks.</small>}
+            </div>
+          )}
           {row.counts ? (
             <>
               <code>{row.counts.artifact}</code>
@@ -242,6 +274,72 @@ function Recipients({ m }: { m: Mission }) {
           ))}
         </section>
       ))}
+    </div>
+  )
+}
+
+function Comparison({ m, check: c }: { m: Mission; check: CrossCheck }) {
+  const copy = {
+    proposed: [
+      'Second run requested',
+      'The lead drafted a request. An administrator can share it after delivery.',
+    ],
+    shared: [
+      'Request shared',
+      'A receiving team needs its own permission and must accept the request.',
+    ],
+    scheduled: [
+      'Request accepted',
+      'The lead selected this calculation. No comparison has been recorded.',
+    ],
+    agreed: [
+      'Counts agree',
+      'The same program and inputs returned identical counts. Both runs could share a calculation error.',
+    ],
+    different: ['Counts disagree', 'Delivery is blocked. Inspect both results before continuing.'],
+    unavailable: ['Request unavailable', 'Check the original permission and any open challenges.'],
+    closed: null,
+  }[c.state]
+  if (
+    !copy ||
+    c.revision !== m.revision ||
+    (c.state !== 'unavailable' && (!c.post || !c.original)) ||
+    !m.tools?.some((g) => g.id === c.tool && g.key === c.key && g.revision === m.revision)
+  )
+    return null
+  return (
+    <div className={'comparison ' + c.state} aria-label="Independent comparison">
+      <strong>{copy[0]}</strong>
+      <p>{copy[1]}</p>
+      <div className="row">
+        {c.thread && (
+          <a className="link" href={'#forum/' + c.thread}>
+            Request thread ↗
+          </a>
+        )}
+        {c.origin && c.origin !== m.id && (
+          <a className="link" href={'#mission/' + c.origin}>
+            Original mission ↗
+          </a>
+        )}
+      </div>
+      {c.post && c.original && (
+        <details>
+          <summary>Evidence IDs</summary>
+          <div className="kv toolIdentity">
+            <span>Request</span>
+            <code>{c.post}</code>
+            <span>Original</span>
+            <code>{c.original}</code>
+            {c.result && (
+              <>
+                <span>Repeat</span>
+                <code>{c.result}</code>
+              </>
+            )}
+          </div>
+        </details>
+      )}
     </div>
   )
 }

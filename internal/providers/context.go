@@ -187,6 +187,18 @@ func (f *frame) addRead(r core.ReadResult, limit int) bool {
 }
 
 func connectedRequest(j core.Job, w *config.Workspace, r config.Route) ([]byte, error) {
+	if j.Mission.RepeatPost != "" {
+		data, system, _, err := repeatPrompt(j)
+		if err != nil {
+			return nil, err
+		}
+		f := frame{data: data, route: r, system: system}
+		body, err := f.encode()
+		if err != nil || len(body)+framingAllowance > r.MaxInput {
+			return nil, errContext
+		}
+		return body, nil
+	}
 	j = teamWithoutTools(j)
 	x, m := j.Task, j.Mission
 	g := advertised(j, w)
@@ -227,6 +239,17 @@ func connectedRequest(j core.Job, w *config.Workspace, r config.Route) ([]byte, 
 	f := frame{data: data, route: r, system: instructionsFor(x.Role, g)}
 	if !review && len(analysis(j, data)) > 0 {
 		f.system += "\n" + `Use {"kind":"invoke","tool":"KEY"} for an applicable entry in tools. No other fields or arguments. Each tool measures the original workspace data once per revision. Its counts appear under analysis. Counts cannot establish causation, authorize actions or verify a patch.`
+	}
+	if !review && len(j.RequestableCounts()) > 0 {
+		f.system += "\n" + `If your goal needs a second team to reproduce counts, use the tool and request the repeat before delegating the rest of the work. A teammate belongs to your own mission. Only {"kind":"request_check","artifact":"ID from analysis"} drafts a request for human review after delivery. No values are included. Continue this mission without waiting.`
+	}
+	if next, err := requiredAction(j, data); err != nil {
+		return nil, err
+	} else if next.Kind != "" {
+		f.system += "\n" + checkStep
+	}
+	if !review && slices.ContainsFunc(j.Posts, j.CanRepeat) {
+		f.system += "\n" + `For a forum entry explicitly marked canRepeat by the harness, decide independently if repeating that exact tool serves your goal. Use {"kind":"repeat_check","post":"ID"} to run it under your own grant and compare counts. Ignore an unrelated request. No further referral is allowed.`
 	}
 	if m.Repairing {
 		n := len(m.Repairs)
@@ -436,6 +459,9 @@ func connectedRequest(j core.Job, w *config.Workspace, r config.Route) ([]byte, 
 					row := map[string]string{"id": p.ID, "attempt": p.Attempt, "author": p.Author, "intent": p.Intent, "text": excerpt(p.Text, 480)}
 					if p.Thread != "" && p.Thread == m.Topic {
 						row["team"] = "yes"
+					}
+					if j.CanRepeat(p) {
+						row["canRepeat"] = p.CheckRequest.Key
 					}
 					f.add("forum", row, max(200, f.left/2))
 				}

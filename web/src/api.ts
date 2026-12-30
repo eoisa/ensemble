@@ -86,7 +86,22 @@ export type ToolProof = AnalysisTool & {
   parent: string
   attempt: number
 }
+export type CrossCheck = {
+  state: 'proposed' | 'shared' | 'scheduled' | 'agreed' | 'different' | 'unavailable' | 'closed'
+  revision: number
+  post?: string
+  origin?: string
+  thread?: string
+  key?: string
+  tool?: string
+  original?: string
+  result?: string
+}
+
 export type Mission = {
+  requireCheck?: boolean
+  repeatPost?: string
+  crossCheck?: CrossCheck
   tools?: ToolGrant[]
   scaleReview?: { through: number; pending?: string }
   repairLimit?: number
@@ -426,6 +441,7 @@ export type Thread = {
   created: string
 }
 export type Post = {
+  checkRequest?: { key: string; tool: string; artifact: string; revision: number }
   agentSnapshot?: string
   agentVersion?: string
   screenVersion?: number

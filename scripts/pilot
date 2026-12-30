@@ -543,8 +543,8 @@ def main():
         return replay(TEAMS)
     if sys.argv[1:] == ["--history"]:
         return history()
-    if sys.argv[1:] not in ([], ["--products"], ["--teams"], ["--reports"], ["--rates"], ["--screen"], ["--handoff"], ["--analysis"]):
-        sys.exit("usage: scripts/with-device scripts/pilot [--products|--teams|--reports|--rates|--screen|--analysis|--handoff|--history|--replay|--replay-teams|--replay-handoff]")
+    if sys.argv[1:] not in ([], ["--products"], ["--teams"], ["--reports"], ["--rates"], ["--screen"], ["--handoff"], ["--analysis"], ["--repeat"]):
+        sys.exit("usage: scripts/with-device scripts/pilot [--products|--teams|--reports|--rates|--screen|--analysis|--repeat|--handoff|--history|--replay|--replay-teams|--replay-handoff]")
     products = sys.argv[1:] in (["--products"], ["--teams"])
     catalog = TEAMS if sys.argv[1:] == ["--teams"] else PRODUCTS
     reports = sys.argv[1:] == ["--reports"]
@@ -568,7 +568,7 @@ def main():
     sp.run(["createdb", *pg, name], check=True, env=env)
     try:
         sp.run(["isa", "init"], env=env, check=True)
-        if sys.argv[1:] == ["--analysis"]:
+        if sys.argv[1:] in (["--analysis"], ["--repeat"]):
             sys.dont_write_bytecode = True
             import tool_trial
             policy = tool_trial.configure(env, root)
@@ -585,6 +585,13 @@ def main():
                     time.sleep(0.1)
                 else:
                     raise RuntimeError("No local API")
+                if sys.argv[1:] == ["--repeat"]:
+                    tool = tool_trial.catalog(env, policy)
+                    tool_trial.repeat(env, out, tool, verify_requests, required=True)
+                    optional = out / "optional"
+                    optional.mkdir()
+                    tool_trial.repeat(env, optional, tool, verify_requests)
+                    return
                 if sys.argv[1:] == ["--analysis"]:
                     tool = tool_trial.catalog(env, policy)
                     rows = [evaluate(env, out, i, case, tool=tool)

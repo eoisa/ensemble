@@ -39,6 +39,18 @@ func devicePrompt(j core.Job) ([]byte, []schema, error) {
 	if j.Checks != nil {
 		return nil, nil, errors.New("protected test cases cannot enter a model request")
 	}
+	if j.Mission.RepeatPost != "" {
+		data, system, menu, err := repeatPrompt(j)
+		if err != nil {
+			return nil, nil, err
+		}
+		raw, err := json.Marshal(data)
+		if err != nil {
+			return nil, nil, err
+		}
+		body, err := deviceRequest(system, raw, schema{"oneOf": menu}, 29+j.Task.Turn, 256)
+		return body, menu, err
+	}
 	j = teamWithoutTools(j)
 	var valid bool
 	j, valid = builderView(j)
@@ -109,6 +121,9 @@ func devicePrompt(j core.Job) ([]byte, []schema, error) {
 				if p.Thread != "" && p.Thread == m.Topic && p.Author != x.ID && !p.Held {
 					row["team"] = "yes"
 					citeTeam = append(citeTeam, p.ID)
+				}
+				if j.CanRepeat(p) {
+					row["canRepeat"] = p.CheckRequest.Key
 				}
 				posts = append(posts, row)
 			}
@@ -193,7 +208,13 @@ func devicePrompt(j core.Job) ([]byte, []schema, error) {
 		guidance = append(guidance, kind+" · "+description)
 	}
 	if keys := analysis(j, input); len(keys) > 0 && len(approved) == 0 {
-		add("invoke", "If an approved tool measures the question, use it before delegating. Pick its exact key in tool. It reads the original inputs once. Returned counts under analysis are observations, never a causal estimate or approval.", []string{"tool"}, schema{"tool": pick(keys)})
+		add("invoke", "When the goal asks to use a listed tool, your FIRST action is invoke. Pick its exact key. Only invoke produces an analysis receipt. Delegating to a teammate or reading a file cannot do this. Use measured counts as observations, never as approval or causal evidence.", []string{"tool"}, schema{"tool": pick(keys)})
+	}
+	if m.Forum && x.Role == "lead" && len(m.AvailableTools(x)) > 0 && m.CrossCheck == nil && !m.Publish {
+		guidance = append(guidance, "When asked to get another team to repeat a tool calculation, use invoke first. On the following turn choose request_check. Only then delegate the rest of the report.")
+	}
+	if ids := j.RequestableCounts(); len(ids) > 0 {
+		add("request_check", "If the goal asks another team to repeat a calculation, select request_check NOW with its analysis artifact ID. This is the only way to contact another team. A teammate belongs to your own mission. A person will review the draft after delivery. Continue without waiting.", []string{"artifact"}, schema{"artifact": pick(ids)})
 	}
 	simple := func(k, s string) { add(k, s, []string{"text"}, schema{"text": text}) }
 	if x.Role == "analyst" && len(history) == 0 {
@@ -364,15 +385,40 @@ func devicePrompt(j core.Job) ([]byte, []schema, error) {
 	} else {
 		guidance = append(guidance, "Select the smallest useful next action. Do not wait for a person when you can make reversible progress.")
 	}
-	shape := schema{"oneOf": actions}
+	if next, err := requiredAction(j, input); err != nil {
+		return nil, nil, err
+	} else if next.Kind != "" {
+		actions = slices.DeleteFunc(actions, func(v schema) bool {
+			kind := v["properties"].(schema)["kind"].(schema)["const"]
+			return kind != next.Kind && kind != "block"
+		})
+		if len(actions) != 2 {
+			return nil, nil, errContext
+		}
+		guidance = append(guidance, checkStep)
+	}
 	for {
+		// A final report may drop older posts to fit the request. Offer
+		// only the IDs that survive this iteration of the input budget.
+		menu, rules := actions, guidance
+		var repeat []string
+		for _, p := range posts {
+			if p["canRepeat"] != nil {
+				repeat = append(repeat, p["id"].(string))
+			}
+		}
+		if len(repeat) > 0 {
+			menu = append(menu, choice("repeat_check", []string{"post"}, schema{"post": pick(repeat)}))
+			rules = append(rules, "repeat_check · If a forum request marked canRepeat serves your goal, choose its post ID to run that tool yourself and compare the results. Use this instead of invoke when asked to reproduce counts. Ignore unrelated requests.")
+		}
+		shape := schema{"oneOf": menu}
 		data, err := json.Marshal(input)
 		if err != nil {
 			return nil, nil, err
 		}
-		if len(data)+len(strings.Join(guidance, "\n")) <= 13900 {
-			body, err := deviceRequest(strings.Join(guidance, "\n"), data, shape, 29+x.Turn, 768)
-			return body, actions, err
+		if len(data)+len(strings.Join(rules, "\n")) <= 13900 {
+			body, err := deviceRequest(strings.Join(rules, "\n"), data, shape, 29+x.Turn, 768)
+			return body, menu, err
 		}
 		switch {
 		case len(originals) > 0:

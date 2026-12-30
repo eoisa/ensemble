@@ -87,7 +87,7 @@ func (t *Tx) explain(m Mission, text string, snapshot *questionSnapshot) (string
 	words := terms(text)
 	mentions := words.mentions
 	var sections, refs []string
-	tools := mentions("tool tools wasi invocation invocations") || len(m.Tools) > 0 && mentions("analysis counts inputs models recipients requests")
+	tools := mentions("tool tools wasi invocation invocations") || m.CrossCheck != nil && mentions("reproduced reproduction repeated repeat replicated replication agreed agree disagree disagreed") || len(m.Tools) > 0 && mentions("analysis counts inputs models recipients requests")
 	if tools {
 		info, links := t.toolAnswer(m)
 		sections = append(sections, info)

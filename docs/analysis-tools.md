@@ -30,6 +30,8 @@ The script registers the tool for one of two disposable workspaces. It checks th
 
 In the browser run the lead made the tool request. Three approved follow-up requests for the lead, three for a builder and one for an analyst included the exact returned counts. These are individual runs, with no conclusion about comparative performance. They used the synthetic Orbit source. Changes and GitHub effects stayed local. No uplift was measured.
 
+A lead with a complete receipt can also [ask another team to repeat a calculation](independent-checks.md). Use `make pilot-repeat` for an on-device trial.
+
 ## Register a tool
 
 The [example program](../examples/activation/main.go) reads only `events.csv`. Build it on a trusted machine and print the entry.

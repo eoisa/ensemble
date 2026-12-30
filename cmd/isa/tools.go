@@ -38,3 +38,9 @@ func toolExample(args []string, out io.Writer) error {
 	}
 	return json.NewEncoder(out).Encode(p)
 }
+
+func reviewableRequest(m core.Mission, id, post string) bool {
+	c := m.CrossCheck
+	return m.ID == id && m.State == "delivered" && !m.Publish && m.Withheld < m.Revision && m.Forum && c != nil &&
+		c.State == "proposed" && c.Revision == m.Revision && c.Origin == id && c.Thread == m.Topic && c.Post == post && core.ValidID(c.Original)
+}

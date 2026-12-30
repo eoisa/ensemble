@@ -23,26 +23,27 @@ type Discussion struct {
 	Posts       []Post     `json:"posts"`
 }
 type Post struct {
-	AgentSnapshot string    `json:"agentSnapshot,omitempty"`
-	AgentVersion  string    `json:"agentVersion,omitempty"`
-	ScreenVersion int       `json:"screenVersion,omitempty"`
-	Screening     string    `json:"screening,omitempty"`
-	Challenges    string    `json:"challenges,omitempty"`
-	Reviewed      bool      `json:"reviewed,omitempty"`
-	Route         string    `json:"route,omitempty"`
-	Label         string    `json:"label,omitempty"`
-	Derived       []string  `json:"derived,omitempty"`
-	ID            string    `json:"id"`
-	Thread        string    `json:"thread"`
-	Author        string    `json:"author"`
-	Mission       string    `json:"mission,omitempty"`
-	Attempt       string    `json:"attempt,omitempty"`
-	Created       time.Time `json:"created"`
-	Intent        string    `json:"intent"`
-	Text          string    `json:"text"`
-	References    []string  `json:"references,omitempty"`
-	Held          bool      `json:"held"`
-	AllowAgents   bool      `json:"allowAgents"`
+	CheckRequest  *CountRequest `json:"checkRequest,omitempty"`
+	AgentSnapshot string        `json:"agentSnapshot,omitempty"`
+	AgentVersion  string        `json:"agentVersion,omitempty"`
+	ScreenVersion int           `json:"screenVersion,omitempty"`
+	Screening     string        `json:"screening,omitempty"`
+	Challenges    string        `json:"challenges,omitempty"`
+	Reviewed      bool          `json:"reviewed,omitempty"`
+	Route         string        `json:"route,omitempty"`
+	Label         string        `json:"label,omitempty"`
+	Derived       []string      `json:"derived,omitempty"`
+	ID            string        `json:"id"`
+	Thread        string        `json:"thread"`
+	Author        string        `json:"author"`
+	Mission       string        `json:"mission,omitempty"`
+	Attempt       string        `json:"attempt,omitempty"`
+	Created       time.Time     `json:"created"`
+	Intent        string        `json:"intent"`
+	Text          string        `json:"text"`
+	References    []string      `json:"references,omitempty"`
+	Held          bool          `json:"held"`
+	AllowAgents   bool          `json:"allowAgents"`
 }
 type NewThread struct {
 	Title   string   `json:"title"`
@@ -50,6 +51,7 @@ type NewThread struct {
 	Members []string `json:"members"`
 }
 type NewPost struct {
+	request       *CountRequest
 	AgentSnapshot string   `json:"agentSnapshot,omitempty"`
 	Route         string   `json:"route,omitempty"`
 	Intent        string   `json:"intent"`
@@ -229,10 +231,14 @@ func (t *Tx) post(th Thread, in NewPost, author, mission, attempt string) (Recei
 	if !validText(in.Text, 3000) || !slices.Contains([]string{"finding", "question", "challenge", "proposal", "blocker", "result", "correction"}, in.Intent) || len(in.References) > 12 {
 		return Receipt{}, ErrInvalid
 	}
-	if in.Route != "" && (!in.AllowAgents || !slices.Contains([]string{"local", "openai", "anthropic", "models"}, in.Route)) {
+	if in.request != nil && (mission == "" || in.AllowAgents || in.AgentSnapshot == "" || in.Route == "" || in.Intent != "proposal" || in.Text != in.request.text()) {
+		return Receipt{}, ErrDenied
+	}
+	scoped := in.AllowAgents || in.request != nil
+	if in.Route != "" && (!scoped || !slices.Contains([]string{"local", "openai", "anthropic", "models"}, in.Route)) {
 		return Receipt{}, ErrInvalid
 	}
-	if err := t.checkBoardSource(in.AgentSnapshot, in.AllowAgents); err != nil {
+	if err := t.checkBoardSource(in.AgentSnapshot, scoped); err != nil {
 		return Receipt{}, err
 	}
 	var references []string
@@ -267,7 +273,7 @@ func (t *Tx) post(th Thread, in NewPost, author, mission, attempt string) (Recei
 	if !t.allowPost(th.Private, author, mission, in.Text) {
 		return Receipt{}, ErrLimit
 	}
-	p := Post{AgentSnapshot: in.AgentSnapshot, AgentVersion: agentVersion(in.AgentSnapshot), Route: in.Route, ID: ID("post"), Thread: th.ID, Author: author, Created: t.Now, Text: in.Text, Intent: in.Intent, Mission: mission, Attempt: attempt, References: in.References, AllowAgents: in.AllowAgents}
+	p := Post{CheckRequest: in.request, AgentSnapshot: in.AgentSnapshot, AgentVersion: agentVersion(in.AgentSnapshot), Route: in.Route, ID: ID("post"), Thread: th.ID, Author: author, Created: t.Now, Text: in.Text, Intent: in.Intent, Mission: mission, Attempt: attempt, References: in.References, AllowAgents: in.AllowAgents}
 	if author == "isa-system" && mission == "" {
 		p.Reviewed = true
 		p.Label = "Reviewed finding"
@@ -360,6 +366,9 @@ func (t *Tx) Hold(id, reason string) (Receipt, error) {
 		i.Missions = append(i.Missions, m.ID)
 		m.Withheld = hit.Revision
 		if hit.Revision == m.Revision {
+			if m.CrossCheck != nil {
+				m.CrossCheck = &CrossCheck{State: "closed"}
+			}
 			t.read("SELECT cursor FROM isa.workspaces", &m.WithheldSeq)
 			m.Candidate = ""
 			m.Result = "Source withheld. Evidence requires a clean revision."
@@ -437,6 +446,11 @@ func (t *Tx) Promote(id, reason string) (Receipt, error) {
 	m, err := t.Mission(p.Mission)
 	if err != nil || !t.sourcesClear(m) || m.Topic != p.Thread || !p.permitsSnapshot(m.Snapshot) {
 		return Receipt{}, ErrDenied
+	}
+	if p.CheckRequest != nil {
+		if _, ok := t.originalCounts(p); !ok {
+			return Receipt{}, invalid("complete the source mission and resolve any challenges before sharing this request")
+		}
 	}
 	if !t.eligible(p.References, delivery{Workspace: true, Snapshot: p.AgentSnapshot}) {
 		return Receipt{}, invalid("clear cited posts for agents before sharing a reply")

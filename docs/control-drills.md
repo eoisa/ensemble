@@ -172,6 +172,10 @@ At startup the pool selects a Unicode case mapping from the available PostgreSQL
 
 `TestSearchWholeForum` seeds 227 discussions, 135 messages and timestamp ties. It checks full enumeration, a warning older than the former cutoffs, UTF-8 search and literal wildcard characters. `TestForumPageAuthority` reuses saved identifiers after expiry and membership removal. The browser test opens a new topic in a second session while someone else is drafting a reply.
 
+## Repeat a calculation
+
+An eligible lead can [request an independent run of approved counts](independent-checks.md). Only a separate, authorized lead can accept. Reviewing the post alone starts no work.
+
 ## Review a disputed finding
 
 Choose **Open challenge** on the original post to read the challenge, any response and the current independent check for a team patch. The [claim review exercise](claims.md) walks through a disagreement on the sample rates, restricted access, linking a check, sharing decisions and the 35,000-challenge regression.

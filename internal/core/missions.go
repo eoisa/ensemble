@@ -81,7 +81,7 @@ func (t *Tx) ImportSubmission(in project.Submission) (Receipt, error) {
 }
 func (t *Tx) Missions() []Mission {
 	return list[Mission](t, `SELECT CASE WHEN `+titleHeld+`
-   THEN (data-'withheldSeq'-'repairs') || '{"goal":"Withheld mission"}'::jsonb
+   THEN (data-'withheldSeq'-'repairs'-'crossCheck'-'repeatPost') || '{"goal":"Withheld mission"}'::jsonb
    ELSE data-'withheldSeq'-'repairs' END FROM isa.missions
    WHERE tenant=$1 AND space=$2 AND touched_at<='infinity' ORDER BY touched_at DESC,id DESC LIMIT 200`, t.Tenant, t.Space)
 }
@@ -241,6 +241,9 @@ func (t *Tx) Create(in NewMission) (Receipt, error) {
 		return Receipt{}, ErrDenied
 	}
 	in.Goal = strings.TrimSpace(in.Goal)
+	if in.RepeatPost != "" && in.Goal == "" {
+		in.Goal = RepeatGoal
+	}
 	if !validText(in.Goal, 4000) {
 		return Receipt{}, invalid("enter a goal without credentials")
 	}
@@ -349,6 +352,9 @@ func (t *Tx) Create(in NewMission) (Receipt, error) {
 	if err != nil {
 		return Receipt{}, err
 	}
+	if err := t.prepareRepeat(&m, in); err != nil {
+		return Receipt{}, err
+	}
 	if err := t.requestScaleReviews(&m, in); err != nil {
 		return Receipt{}, err
 	}
@@ -436,6 +442,12 @@ func (t *Tx) CommandMission(id string, c Control) (Receipt, error) {
 		}
 		t.invalidate(&m, state, "Admission closed by "+t.Actor.Name)
 	case "resume":
+		if m.CrossCheck != nil && m.CrossCheck.State == "different" {
+			if m.RepeatPost != "" {
+				return Receipt{}, invalid("the repeated calculation disagreed. Inspect both results and stop this check")
+			}
+			return Receipt{}, invalid("the repeated calculation disagreed. Revise the objective or stop this mission")
+		}
 		if m.State != "paused" && m.State != "blocked" && m.State != "partial" {
 			return Receipt{}, ErrConflict
 		}
@@ -461,6 +473,12 @@ func (t *Tx) CommandMission(id string, c Control) (Receipt, error) {
 		}
 		t.putMission(&m)
 	case "steer":
+		if m.RequireCheck && m.CrossCheck != nil {
+			return Receipt{}, invalid("the required request is already drafted. Start a new mission to change its objective")
+		}
+		if m.RepeatPost != "" {
+			return Receipt{}, invalid("a comparison is limited to one approved request. Start a new mission for a different objective")
+		}
 		if !validText(c.Text, 4000) {
 			return Receipt{}, ErrInvalid
 		}
@@ -493,6 +511,10 @@ func (t *Tx) CommandMission(id string, c Control) (Receipt, error) {
 			m.Result = "Reconcile the previous revision's outstanding calls before resuming."
 		}
 		m.Context = nil
+		if m.CrossCheck != nil {
+			// Discard the prior links without refreshing the referral allowance.
+			m.CrossCheck = &CrossCheck{State: "closed"}
+		}
 		m.ForumSeeded = false
 		m.FullTopics = nil
 		if m.Forum {
@@ -515,7 +537,7 @@ func (t *Tx) CommandMission(id string, c Control) (Receipt, error) {
 		t.putMission(&m)
 		t.Event(m.ID, "scale.review_ended", "The owner ended automatic proposals")
 	case "scale", "budget":
-		if m.LocalModel != "" {
+		if m.LocalModel != "" || (c.Action == "scale" && m.RepeatPost != "") {
 			return Receipt{}, ErrDenied
 		}
 		return t.propose(m, c)

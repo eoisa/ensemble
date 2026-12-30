@@ -83,7 +83,7 @@ pools:
 .local/inference/invitecheck.wasm: $(wildcard examples/invitecheck/*.go) $(wildcard internal/project/*.go) go.mod go.sum
 	mkdir -p .local/inference
 	GOOS=wasip1 GOARCH=wasm CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o $@ ./examples/invitecheck
-.PHONY: analysis pilot-analysis
+.PHONY: analysis pilot-analysis pilot-repeat
 .local/inference/activation.wasm: examples/activation/main.go go.mod go.sum
 	mkdir -p .local/inference
 	GOOS=wasip1 GOARCH=wasm CGO_ENABLED=0 go build -buildvcs=false -trimpath -o $@ ./examples/activation
@@ -91,6 +91,8 @@ analysis: .local/inference/activation.wasm
 	ISA_TEST_ACTIVATION="$(CURDIR)/$<" scripts/scale analysis
 pilot-analysis: db build device .local/inference/activation.wasm
 	scripts/with-device scripts/pilot --analysis
+pilot-repeat: db build device .local/inference/activation.wasm
+	scripts/with-device scripts/pilot --repeat
 checker: .local/inference/invitecheck.wasm
 	ISA_TEST_INVITE_MODULE="$(CURDIR)/$<" go test ./internal/sandbox -run '^TestIsolated(Invitation|Function|Joint|Corpus|Matrix)Checker$$' -count=1 -v
 	ISA_TEST_INVITE_MODULE="$(CURDIR)/$<" go test ./cmd/isa -run '^Test(EvaluateFunction|ReviewFunction|SolvePortfolio)$$' -count=1 -v

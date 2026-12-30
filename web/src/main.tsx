@@ -220,6 +220,14 @@ function Composer({ o, refresh, close }: { o: Overview; refresh: () => void; clo
         : '')
   const [forum, opt] = useState(false)
   const [feed, setFeed] = useState<Feed>({ kind: 'recent', selected: [] })
+  const [requireCheck, requireDraft] = useState(false)
+  const canRequire =
+    forum &&
+    feed.kind === 'team' &&
+    outcome === 'report' &&
+    !staleTools &&
+    approvedTools.length === 1 &&
+    approvedTools[0].roles.includes('lead')
   const teamPreset = o.demo && o.device && source === 'studio-demo' && mode === 'local'
   const needsTopic = forum && !corpus && feed.kind === 'follow' && feed.selected.length === 0
   const destination = target
@@ -237,6 +245,7 @@ function Composer({ o, refresh, close }: { o: Overview; refresh: () => void; clo
     request.current = crypto.randomUUID()
   }
   function changeFeed(next: Feed) {
+    requireDraft(false)
     setFeed(next)
     releases(false)
     request.current = crypto.randomUUID()
@@ -251,6 +260,7 @@ function Composer({ o, refresh, close }: { o: Overview; refresh: () => void; clo
     set(s)
   }
   const suggest = (s: string) => {
+    requireDraft(false)
     update(s)
     field.current?.focus()
   }
@@ -290,6 +300,7 @@ function Composer({ o, refresh, close }: { o: Overview; refresh: () => void; clo
           budget: corpus || onDevice ? undefined : micros,
           snapshot: source,
           tools: pickedTools.length ? pickedTools : undefined,
+          requireCheck: (canRequire && requireCheck) || undefined,
           matrixId: matrix && approval === matrix ? corpus?.digest : undefined,
           mode: onDevice ? 'local' : mode,
           localModel: onDevice ? 'isa-qwen3-4b' : undefined,
@@ -307,6 +318,7 @@ function Composer({ o, refresh, close }: { o: Overview; refresh: () => void; clo
         request.current,
       )
       setTools([])
+      requireDraft(false)
       update('')
       location.hash = 'mission/' + result.id
       refresh()
@@ -341,7 +353,10 @@ function Composer({ o, refresh, close }: { o: Overview; refresh: () => void; clo
             <section className="launchSummary" aria-label="Mission settings">
               <strong>{selectedSource?.name}</strong>
               {outcome && (
-                <span>{outcome === 'change' ? 'Verified change' : 'Research report'}</span>
+                <span>
+                  {outcome === 'change' ? 'Verified change' : 'Research report'}
+                  {canRequire && requireCheck ? ' · Repeat request required' : ''}
+                </span>
               )}
               {approvedTools.length > 0 && (
                 <span>Tools allowed · {approvedTools.map((t) => t.key).join(', ')}</span>
@@ -434,6 +449,7 @@ function Composer({ o, refresh, close }: { o: Overview; refresh: () => void; clo
                   approve('')
                   pick(chosen.id)
                   setTools([])
+                  requireDraft(false)
                   setReviews(undefined)
                   releases(false)
                 }}
@@ -515,6 +531,7 @@ function Composer({ o, refresh, close }: { o: Overview; refresh: () => void; clo
                     onChange={(e) => {
                       select(e.target.value)
                       setTools([])
+                      requireDraft(false)
                       setReviews(undefined)
                       releases(false)
                     }}
@@ -533,6 +550,7 @@ function Composer({ o, refresh, close }: { o: Overview; refresh: () => void; clo
                       value={outcome}
                       onChange={(e) => {
                         setDelivery(e.target.value)
+                        requireDraft(false)
                         releases(false)
                       }}
                     >
@@ -592,6 +610,7 @@ function Composer({ o, refresh, close }: { o: Overview; refresh: () => void; clo
                 change={(next) => {
                   setError('')
                   setTools(next)
+                  requireDraft(false)
                   releases(false)
                 }}
               />
@@ -611,6 +630,25 @@ function Composer({ o, refresh, close }: { o: Overview; refresh: () => void; clo
             )}
             {!corpus && forum && (
               <TopicInputs space={o.workspace.id} value={feed} update={changeFeed} />
+            )}
+            {canRequire && (
+              <label className="check">
+                <input
+                  type="checkbox"
+                  checked={requireCheck}
+                  onChange={(e) => {
+                    requireDraft(e.target.checked)
+                    releases(false)
+                  }}
+                />
+                <span>
+                  Require a repeat request with this report
+                  <small>
+                    The lead must use {approvedTools[0].key} and draft a request for another team.
+                    An administrator chooses whether to share it after delivery.
+                  </small>
+                </span>
+              </label>
             )}
             <ScaleReviewFields
               maximum={maxReview}

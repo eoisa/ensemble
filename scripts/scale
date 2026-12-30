@@ -36,7 +36,7 @@ case "${1:-}" in
   analysis)
     : "${ISA_TEST_ACTIVATION:?use make analysis}"
     go run ./cmd/isa migrate
-    go test ./internal/core ./internal/sandbox ./internal/providers -run '^Test(ToolChild|ToolHardBounds|ToolAuthority|StrictCounts|IsolatedAnalysis|AnalysisWorkflow)$' -count=1 -race -v -timeout 120s
+    go test ./internal/core ./internal/sandbox ./internal/providers -run '^Test(ToolChild|ToolHardBounds|ToolAuthority|StrictCounts|IsolatedAnalysis|AnalysisWorkflow|IndependentCounts|IndependentRun|IndependentConsent|FocusedRun|RequiredRequest|DeviceRepeatPrompt|RequiredPrompt)$' -count=1 -race -v -timeout 120s
     exit
     ;;
   hosted)

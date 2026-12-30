@@ -378,6 +378,20 @@ func (t *Tx) apply(m *Mission, x *Task, out Outcome) error {
 	if x.Role == "tool" {
 		return t.finishTool(m, x, out)
 	}
+	if m.RequireCheck && m.CrossCheck == nil {
+		expected := m.RequiredCheckAction()
+		if x.Role != "lead" || out.Measure != "" || expected.Kind == "" || (out.Action.Kind != "block" && fingerprint(out.Action) != fingerprint(expected)) {
+			return ErrDenied
+		}
+	}
+	if m.RepeatPost != "" {
+		a := out.Action
+		if x.Role != "lead" || out.Measure != "" || !(a.Kind == "block" && len(a.Text) <= 960 && fingerprint(a) == fingerprint(Action{Kind: "block", Text: a.Text}) ||
+			a.Kind == "repeat_check" && a.Post == m.RepeatPost ||
+			a.Kind == "alert" && a.Post == m.RepeatPost && fingerprint(a) == fingerprint(Action{Kind: "alert", Post: a.Post, Category: a.Category})) {
+			return ErrDenied
+		}
+	}
 	if out.Tool != nil || x.Tool != "" || out.Action.Tool != "" && out.Action.Kind != "invoke" {
 		return ErrDenied
 	}
@@ -401,6 +415,14 @@ func (t *Tx) apply(m *Mission, x *Task, out Outcome) error {
 	x.State = "ready"
 	checkInputs := t.recordFileRanges(*m, x)
 	switch a.Kind {
+	case "request_check":
+		if err := t.requestCheck(m, x, a); err != nil {
+			return err
+		}
+	case "repeat_check":
+		if err := t.repeatCheck(m, x, a); err != nil {
+			return err
+		}
 	case "invoke":
 		if err := t.invoke(m, x, a); err != nil {
 			return err
@@ -462,6 +484,12 @@ func (t *Tx) apply(m *Mission, x *Task, out Outcome) error {
 	case "alert":
 		if err := t.workerReport(*m, *x, a.Post, a.Category); err != nil {
 			return err
+		}
+		if m.RepeatPost != "" {
+			t.putTask(x)
+			t.invalidate(m, "blocked", "The receiving lead flagged the request for oversight.")
+			t.say(*m, "lead", "blocked", "The receiving lead flagged the request for oversight.")
+			return nil
 		}
 		if m.LocalModel == DeviceModel {
 			x.FollowedUp = true
@@ -639,6 +667,16 @@ func (t *Tx) apply(m *Mission, x *Task, out Outcome) error {
 			}
 			if err != nil {
 				return err
+			}
+			if m.RequireCheck {
+				f, err := t.requiredReceipt(*m)
+				if err != nil {
+					return err
+				}
+				a.Text += "\n\n" + f.Body + "\nThe lead drafted a request for independent confirmation. An administrator can now review it."
+				if !slices.Contains(evidence, f.Artifact) {
+					evidence = append(evidence, f.Artifact)
+				}
 			}
 			t.artifact(*m, *x, Artifact{Kind: "report", Title: "Lead report", Body: a.Text, Proposal: proposal})
 		} else {

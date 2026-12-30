@@ -136,3 +136,87 @@
 .toolRoute strong {
   font-variant-numeric: tabular-nums;
 }
+
+.repeatCard,
+.comparison,
+.repeatForm .repeatDetail {
+  background: var(--faint);
+  color: var(--dark);
+  border-radius: 9px;
+  margin: 10px 0;
+  padding: 12px 14px;
+  font-size: 0.9rem;
+  overflow-wrap: anywhere;
+}
+.repeatCard strong,
+.comparison strong {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-bottom: 4px;
+}
+.comparison.agreed strong {
+  color: var(--green);
+}
+.comparison.different strong {
+  color: var(--yellow);
+}
+.comparison .row {
+  margin-top: 7px;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.repeatCard details,
+.comparison details,
+.repeatForm details {
+  margin-top: 6px;
+}
+.repeatCard summary,
+.comparison summary,
+.repeatForm summary {
+  cursor: pointer;
+  color: var(--purple);
+  font-size: 0.87rem;
+}
+.repeatCard button,
+.repeatCard small {
+  display: block;
+  margin-top: 8px;
+}
+.repeatForm {
+  display: grid;
+  gap: 14px;
+  overflow-wrap: anywhere;
+}
+.repeatForm .repeatDetail {
+  margin: 0;
+}
+.repeatForm p {
+  margin: 5px 0 0;
+  color: var(--muted);
+}
+.repeatForm .check {
+  align-items: flex-start;
+}
+.repeatForm small {
+  font-weight: 450;
+  color: var(--muted);
+}
+.repeatForm [role='alert'] {
+  color: #b32839;
+}
+
+.repeatList {
+  display: grid;
+  gap: 7px;
+  margin: 12px 0;
+  overflow-wrap: anywhere;
+}
+.repeatList a {
+  display: block;
+  font-size: 0.92rem;
+}
+.repeatList a code {
+  font-size: 0.8rem;
+  color: var(--muted);
+}

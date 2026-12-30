@@ -70,6 +70,11 @@ const help = `isa · mission control
                                            Read the next page of mission records
   isa fleet [AFTER]                         Read recent worker process check-ins
   isa analysis MISSION                      Trace approved requests with complete tool counts
+  isa run --device --tool DIGEST --require-check GOAL
+                                            Require a documented request with a team report
+  isa share-request MISSION POST REASON     Share a delivered count request as a demo admin
+  isa run --device --tool DIGEST --repeat POST
+                                            Authorize a separate comparison
   isa executors MISSION [AFTER]             Inspect process, pool, lease and settlement totals
   isa forecast MISSION                      Inspect slot, account and spending headroom
   isa activity [--planned] MISSION          Count observed work in the chosen window
@@ -385,6 +390,19 @@ func client(ctx context.Context, file string, args []string) error {
 		if len(markers) > 0 {
 			path += "&after=" + url.QueryEscape(markers[0])
 		}
+	case "share-request":
+		if len(args) < 4 || !core.ValidID(id) || !core.ValidID(args[2]) || strings.TrimSpace(strings.Join(args[3:], " ")) == "" {
+			return errors.New("use isa share-request MISSION POST REASON")
+		}
+		var detail core.Detail
+		if err := c.call(ctx, "/v1/missions/"+id, nil, &detail); err != nil {
+			return err
+		}
+		if !reviewableRequest(detail.Mission, id, args[2]) {
+			return errors.New("select the unshared request from the delivered mission")
+		}
+		path = "/v1/posts/" + args[2] + "/promote"
+		payload = map[string]string{"reason": strings.Join(args[3:], " ")}
 	case "analysis":
 		if len(args) != 2 || !core.ValidID(id) {
 			return errors.New("use isa analysis MISSION")
@@ -572,6 +590,8 @@ func missionRequest(args []string) (core.NewMission, error) {
 	f := flag.NewFlagSet("run", flag.ContinueOnError)
 	f.IntVar(&in.ReviewSlots, "review-slots", 0, "offer worker-limit decisions through this ceiling, without granting more slots")
 	f.BoolVar(&in.ReviewLarge, "review-large", false, "allow requests above 1,000 slots with --review-slots")
+	f.BoolVar(&in.RequireCheck, "require-check", false, "require an independent check request in a team-only report")
+	f.StringVar(&in.RepeatPost, "repeat", "", "independently repeat one approved post with --device and --tool")
 	f.BoolVar(&in.Forum, "forum", false, "open a team thread and include approved posts")
 	f.BoolVar(&in.TeamOnly, "team-only", false, "open a team thread without other discussions")
 	f.Func("follow", "follow a public topic, up to four distinct IDs", func(v string) error {
@@ -598,6 +618,26 @@ func missionRequest(args []string) (core.NewMission, error) {
 	if err := f.Parse(args); err != nil {
 		return in, err
 	}
+	repeating := false
+	f.Visit(func(v *flag.Flag) {
+		if v.Name == "repeat" {
+			repeating = true
+		}
+	})
+	if in.RequireCheck {
+		if repeating || !*device || *change || len(in.ToolIDs) != 1 || len(in.Follow) > 0 || (in.Forum && !in.TeamOnly) {
+			return in, errors.New("use isa run --device --tool DIGEST --require-check GOAL")
+		}
+		in.TeamOnly = true
+		*report = true
+	}
+	if repeating {
+		if !core.ValidID(in.RepeatPost) || !*device || *change || in.TeamOnly || in.Forum || len(in.Follow) > 0 || len(in.ToolIDs) != 1 || len(f.Args()) != 0 {
+			return in, errors.New("use isa run --device --tool DIGEST --repeat POST")
+		}
+		in.Forum = true
+		*report = true
+	}
 	if in.TeamOnly || len(in.Follow) > 0 {
 		in.Forum = true
 	}
@@ -613,6 +653,9 @@ func missionRequest(args []string) (core.NewMission, error) {
 		}
 	})
 	if in.Measurement != nil {
+		if repeating {
+			return in, errors.New("a focused check uses one slot and does not accept a capacity target")
+		}
 		if err := r.Validate(); err != nil {
 			return in, err
 		}
@@ -636,6 +679,9 @@ func missionRequest(args []string) (core.NewMission, error) {
 		in.Deliverable = "report"
 	}
 	in.Goal = strings.Join(f.Args(), " ")
+	if in.RepeatPost != "" {
+		in.Goal = core.RepeatGoal
+	}
 	if in.MatrixID != "" && (!evaluating || !workset.Fingerprint(in.MatrixID)) {
 		return in, errors.New("use --matrix-id with a reviewed corpus manifest digest and --corpus")
 	}

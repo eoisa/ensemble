@@ -25,6 +25,9 @@ func analysis(j core.Job, data map[string]any) []string {
 	}
 	if facts := j.ToolFacts(); len(facts) > 0 {
 		data["analysis"] = facts
+		if c := j.Mission.CrossCheck; c != nil && c.Revision == j.Mission.Revision && j.Task.Role == "lead" {
+			data["independentRun"] = map[string]string{"key": c.Key, "state": c.State}
+		}
 	}
 	return keys
 }

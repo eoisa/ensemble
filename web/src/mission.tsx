@@ -562,6 +562,7 @@ function Evidence({ d, inspect }: { d: Detail; inspect: boolean }) {
   )
 }
 function nextBand(m: Mission, o: Overview) {
+  if (m.repeatPost) return m.slots
   return Math.min(
     o.workspace.maxWorkers,
     o.workspace.allowLarge ? 35000 : 1000,
@@ -674,7 +675,13 @@ export function MissionPage({ id, o, refresh }: { id: string; o: Overview; refre
   const unknown = d.expenses.filter((e) => e.state === 'unknown')
   const canEdit = o.actor.id === m.owner || o.actor.role === 'admin'
   const canRevise =
-    canEdit && !m.corpus && !finished(m) && !o.workspace.frozen && d.effects.length === 0
+    canEdit &&
+    !m.repeatPost &&
+    !(m.requireCheck && m.crossCheck) &&
+    !m.corpus &&
+    !finished(m) &&
+    !o.workspace.frozen &&
+    d.effects.length === 0
   const canAsk = canEdit && (m.withheldThrough ?? 0) < m.revision && o.actor.role !== 'service'
   // A source hold, changed revision or delivery must never turn a
   // question into an instruction (or an instruction into a question).
@@ -765,7 +772,7 @@ export function MissionPage({ id, o, refresh }: { id: string; o: Overview; refre
                   <Pause size={14} />
                   Pause
                 </button>
-              ) : canEdit ? (
+              ) : canEdit && m.crossCheck?.state !== 'different' ? (
                 <button onClick={() => command({ action: 'resume' })} disabled={busy}>
                   <Play size={14} />
                   Resume
@@ -1157,11 +1164,13 @@ export function MissionPage({ id, o, refresh }: { id: string; o: Overview; refre
             <span>
               {!m.forum
                 ? 'Off'
-                : m.teamOnly
-                  ? 'Team thread only'
-                  : m.follow?.length
-                    ? 'Team and selected topics'
-                    : 'Team and recent posts'}
+                : m.repeatPost
+                  ? 'One reviewed request'
+                  : m.teamOnly
+                    ? 'Team thread only'
+                    : m.follow?.length
+                      ? 'Team and selected topics'
+                      : 'Team and recent posts'}
             </span>
             {m.follow?.map((thread, i) => (
               <div className="followedTopic" key={thread}>

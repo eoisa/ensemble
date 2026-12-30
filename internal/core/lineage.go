@@ -167,6 +167,14 @@ func (t *Tx) inputMatch(j Job, digest string) bool {
 	return t.allows(e, j)
 }
 func (t *Tx) allows(e Exposure, j Job) bool {
+	if j.Mission.RepeatPost != "" && j.Task.Role == "lead" {
+		if _, ok := t.selectedRequest(j.Mission); !ok {
+			return false
+		}
+	}
+	if _, ok := t.repeatSource(j.Mission, j.Task); !ok {
+		return false
+	}
 	if e.PathPolicy != project.PathPolicy && !j.Snapshot.AllowedPaths() {
 		return false
 	}

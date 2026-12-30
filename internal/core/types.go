@@ -25,6 +25,9 @@ const (
 func DeviceBinding(checker string) string { return Digest([]byte(DeviceModel + "\n" + checker)) }
 
 type Mission struct {
+	RequireCheck  bool                     `json:"requireCheck,omitempty"`
+	RepeatPost    string                   `json:"repeatPost,omitempty"`
+	CrossCheck    *CrossCheck              `json:"crossCheck,omitempty"`
 	Tools         []ToolGrant              `json:"tools,omitempty"`
 	ScaleReview   *ScaleReview             `json:"scaleReview,omitempty"`
 	Partial       *MatrixProgress          `json:"partial,omitempty"`
@@ -245,6 +248,8 @@ type Detail struct {
 	Events     []Event           `json:"events"`
 }
 type NewMission struct {
+	RequireCheck bool                 `json:"requireCheck,omitempty"`
+	RepeatPost   string               `json:"repeatPost,omitempty"`
 	ToolIDs      []string             `json:"tools,omitempty"`
 	Tools        []ToolSpec           `json:"-"`
 	ReviewSlots  int                  `json:"reviewSlots,omitempty"`

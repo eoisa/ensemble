@@ -17,14 +17,17 @@ type ToolAudience struct {
 }
 
 type ToolAudit struct {
-	Key       string         `json:"key"`
-	ID        string         `json:"id"`
-	Attempts  int            `json:"attempts"`
-	Requester string         `json:"requester,omitempty"`
-	State     string         `json:"state"`
-	Counts    *ToolFact      `json:"counts,omitempty"`
-	Requests  int            `json:"requests"`
-	Audience  []ToolAudience `json:"audience"`
+	Replies    []CheckReply   `json:"replies,omitempty"`
+	MoreChecks bool           `json:"moreChecks,omitempty"`
+	CrossCheck *CrossCheck    `json:"crossCheck,omitempty"`
+	Key        string         `json:"key"`
+	ID         string         `json:"id"`
+	Attempts   int            `json:"attempts"`
+	Requester  string         `json:"requester,omitempty"`
+	State      string         `json:"state"`
+	Counts     *ToolFact      `json:"counts,omitempty"`
+	Requests   int            `json:"requests"`
+	Audience   []ToolAudience `json:"audience"`
 }
 
 // Start from the result index. Project the immutable provider and the
@@ -61,6 +64,9 @@ func (t *Tx) ToolAudits(m Mission) ([]ToolAudit, error) {
 		if g.Revision == m.Revision {
 			row.State = "requested"
 			row.Requester = g.RequesterRole
+			if c := m.CrossCheck; c != nil && c.Tool == g.ID && c.Revision == m.Revision {
+				row.CrossCheck = t.checkStatus(c)
+			}
 			if g.Result != "" {
 				var a Artifact
 				if !t.get("artifacts", g.Result, &a) {
@@ -71,6 +77,9 @@ func (t *Tx) ToolAudits(m Mission) ([]ToolAudit, error) {
 					return nil, ErrDenied
 				}
 				row.State, row.Counts = "returned", &f
+				if err := t.checkReplies(m, &row); err != nil {
+					return nil, err
+				}
 				row.Audience = list[ToolAudience](t, toolRecipients, t.Tenant, t.Space, m.ID, m.Revision, []ToolRead{f.Receipt()}, f.Artifact)
 				for _, who := range row.Audience {
 					row.Requests += who.Requests
@@ -92,6 +101,16 @@ func (t *Tx) toolAnswer(m Mission) (string, []string) {
 	}
 	var lines, refs []string
 	for _, row := range rows {
+		if row.CrossCheck != nil {
+			lines = append(lines, row.CrossCheck.explanation())
+			if row.CrossCheck.State == "shared" {
+				if len(row.Replies) > 0 {
+					lines = append(lines, "Other teams have accepted this request. Open Inspect model requests on this mission to check the latest comparisons.")
+				} else {
+					lines = append(lines, "I found no current acceptances.")
+				}
+			}
+		}
 		if row.State == "unused" {
 			lines = append(lines, row.Key+" was permitted and unused this revision.")
 			continue

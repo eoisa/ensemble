@@ -16,6 +16,7 @@ import type { Overview, ForumPage, ProviderNotice } from './api'
 import { Dialog, Mark, Notice, PostAuthor, HumanOnly } from './shared'
 import { SnapshotChoice, SnapshotLabel, currentSnapshot } from './agent-snapshot'
 import { destinationName, destinations, publicationNotice } from './audience'
+import { CountRequestCard } from './repeat-check'
 import { WorkerCheckins } from './worker-checkins'
 import { ImportSource } from './import-source'
 import { CorpusImport } from './corpus'
@@ -427,6 +428,9 @@ export function Forum({ o, refresh }: Props) {
                         </button>
                       ))}
                     <p dir="auto">{p.text}</p>
+                    {!p.held && !p.screening && p.checkRequest && (
+                      <CountRequestCard o={o} p={p} refresh={refresh} />
+                    )}
                     <HumanOnly p={p} />
                     {th.private && (
                       <Releases
@@ -760,6 +764,13 @@ export function Forum({ o, refresh }: Props) {
                     <SnapshotLabel sources={o.sources} policy={toShare} /> ·{' '}
                     {publicationNotice(toShare.route)} Only opted-in teams receive it. The source
                     stays linked for corrections.
+                    {toShare.checkRequest && (
+                      <>
+                        {' '}
+                        Share the request after the original team delivers and any challenges are
+                        resolved. This grants no tool access and starts no work.
+                      </>
+                    )}
                   </>
                 ) : (
                   'This finding is no longer available. Reopen it before sharing.'

@@ -257,11 +257,18 @@ func (t *Tx) finishTool(m *Mission, x *Task, out Outcome) error {
 	if err != nil {
 		return err
 	}
+	original, ok := t.repeatSource(*m, *x)
+	if !ok || original.Tool != nil && original.Tool.Input != g.Input {
+		return ErrDenied
+	}
 	proof := &ToolProof{ToolResult: *out.Tool, ToolSpec: g.ToolSpec, RequestedBy: g.RequestedBy, RequesterRole: g.RequesterRole, Parent: g.Parent, Attempt: g.Attempts}
 	record := t.artifact(*m, *x, Artifact{Kind: "tool", Title: x.Name, Body: body, Tool: proof, Hash: proof.ID, Base: proof.Source})
 	g.Result = record.ID
 	x.Artifact = record.ID
 	t.accept(*m, x, body)
+	if original.Tool != nil {
+		t.finishRepeat(m, *x, record, original)
+	}
 	return nil
 }
 

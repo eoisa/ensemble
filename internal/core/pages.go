@@ -196,6 +196,12 @@ func (t *Tx) Detail(id string) (Detail, error) {
 	d.Decisions = list[Decision](t, `SELECT data FROM isa.decisions WHERE mission=$1 ORDER BY
   (data->>'state'='pending' AND (data->>'expires')::timestamptz>$2) DESC,(data->>'expires')::timestamptz DESC,id LIMIT 100`, id, t.Now)
 	d.Mission.WithheldSeq = 0
+	if m.Withheld >= m.Revision {
+		d.Mission.CrossCheck = nil
+		d.Mission.RepeatPost = ""
+	} else if c := m.CrossCheck; c != nil && c.State == "proposed" {
+		d.Mission.CrossCheck = t.checkStatus(c)
+	}
 	// Resolve only selected public thread labels for human navigation.
 	// The title is never part of a worker's source selection or prompt.
 	if len(m.Follow) > 0 {
