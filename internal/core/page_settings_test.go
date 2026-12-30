@@ -20,23 +20,23 @@ func TestPageSettings(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		for mask := range 8 {
-			settings := []string{"on", "on", "on"}
+		for mask := range 16 {
+			settings := []string{"on", "on", "on", "on"}
 			for i := range settings {
 				if mask&(1<<i) != 0 {
 					settings[i] = "off"
 				}
 			}
-			tx.exec(`SELECT set_config('enable_seqscan',$1,true),set_config('enable_bitmapscan',$2,true),set_config('enable_sort',$3,true)`, settings[0], settings[1], settings[2])
+			tx.exec(`SELECT set_config('enable_seqscan',$1,true),set_config('enable_bitmapscan',$2,true),set_config('enable_sort',$3,true),set_config('jit',$4,true)`, settings[0], settings[1], settings[2], settings[3])
 			assert := func(expect []string) {
 				t.Helper()
 				var got []string
-				if !tx.read(`SELECT ARRAY[current_setting('enable_seqscan'),current_setting('enable_bitmapscan'),current_setting('enable_sort')]`, &got) || !slices.Equal(got, expect) {
+				if !tx.read(`SELECT ARRAY[current_setting('enable_seqscan'),current_setting('enable_bitmapscan'),current_setting('enable_sort'),current_setting('jit')]`, &got) || !slices.Equal(got, expect) {
 					t.Fatal("page settings changed", expect, got, tx.failure)
 				}
 			}
 			assert(settings)
-			noScans := []string{"off", "off", "off"}
+			noScans := []string{"off", "off", "off", "off"}
 			restore := tx.preferRange()
 			assert(noScans)
 			if _, err := tx.History(HistoryQuery{After: id}); err != nil {

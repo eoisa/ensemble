@@ -51,8 +51,14 @@ func TestTopicBurst(t *testing.T) {
 			tx.read(`SELECT sum(coalesce(idx_tup_fetch,0)+seq_tup_read)::bigint FROM pg_stat_xact_user_tables WHERE schemaname='isa' AND relname IN ('posts','threads')`, &n)
 			return n
 		}
+		planner := func() string {
+			var flags string
+			tx.read(`SELECT concat_ws('/',current_setting('plan_cache_mode'),current_setting('enable_seqscan'),current_setting('enable_bitmapscan'),current_setting('enable_sort'),current_setting('jit'))`, &flags)
+			return flags
+		}
 		for _, strategy := range []string{"force_generic_plan", "force_custom_plan"} {
 			tx.exec("SET LOCAL plan_cache_mode=" + strategy)
+			initial := planner()
 			for _, variant := range []string{"recent", "follow", "team only"} {
 				m := Mission{ID: "demo", Snapshot: "src_right", Topic: "team", Forum: true, Mode: Connected, Created: tx.Now, Providers: []string{"openai"}}
 				n := 6
@@ -68,6 +74,9 @@ func TestTopicBurst(t *testing.T) {
 				start := time.Now()
 				got := tx.expose(&m, Task{Grant: Grant{Forum: true}})
 				elapsed := time.Since(start)
+				if flags := planner(); flags != initial {
+					t.Fatalf("feed changed planner from %s to %s", initial, flags)
+				}
 				cost := reads() - before
 				if tx.failure != nil {
 					return tx.failure
@@ -96,6 +105,9 @@ func TestTopicBurst(t *testing.T) {
 					if post.ID != got[i].ID {
 						t.Fatal("unstable repeated selection", variant)
 					}
+				}
+				if flags := planner(); flags != initial {
+					t.Fatalf("repeat changed planner from %s to %s", initial, flags)
 				}
 				repeatCost := reads() - before
 				t.Logf("70,000 posts · %s · %s · repeated selection with authorization read %d rows", strategy, variant, repeatCost)

@@ -99,20 +99,23 @@ func (t *Tx) Evidence(m Mission, after string) (Page[Artifact], error) {
 // A point lookup inside a task page can itself scan every live clock.
 // Set planner preferences for the marker and all nested reads, then
 // restore exactly what the caller had, including when a page is empty.
+// The final merge of a few short ordered lists still needs a sort. Its
+// artificial plan cost must not trigger JIT compilation on small pages.
 func (t *Tx) preferRange() func() {
 	var prior []string
 	if !t.read(`WITH saved AS MATERIALIZED (
-  SELECT ARRAY[current_setting('enable_seqscan'),current_setting('enable_bitmapscan'),current_setting('enable_sort')] AS old
+  SELECT ARRAY[current_setting('enable_seqscan'),current_setting('enable_bitmapscan'),current_setting('enable_sort'),current_setting('jit')] AS old
  )
  SELECT old FROM saved
  WHERE set_config('enable_seqscan','off',true)='off'
    AND set_config('enable_bitmapscan','off',true)='off'
-   AND set_config('enable_sort','off',true)='off'`, &prior) || len(prior) != 3 {
+   AND set_config('enable_sort','off',true)='off'
+   AND set_config('jit','off',true)='off'`, &prior) || len(prior) != 4 {
 		t.fail(ErrConflict)
 		return func() {}
 	}
 	return func() {
-		t.exec(`SELECT set_config('enable_seqscan',$1,true),set_config('enable_bitmapscan',$2,true),set_config('enable_sort',$3,true)`, prior[0], prior[1], prior[2])
+		t.exec(`SELECT set_config('enable_seqscan',$1,true),set_config('enable_bitmapscan',$2,true),set_config('enable_sort',$3,true),set_config('jit',$4,true)`, prior[0], prior[1], prior[2], prior[3])
 	}
 }
 

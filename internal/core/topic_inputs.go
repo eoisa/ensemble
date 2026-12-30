@@ -81,6 +81,11 @@ func (t *Tx) expose(m *Mission, task Task) []Post {
 	if !task.Grant.Forum || !m.Forum {
 		return nil
 	}
+	// Statistics from an unrelated workspace can make six scans of the
+	// whole primary key look cheaper than bounded, ordered probes when
+	// this tenant has no rows in the last sample. Restore the caller's
+	// planner settings after selecting and screening this small window.
+	defer t.preferRange()()
 	prior := len(m.Context)
 	routes := m.boardRoutes()
 	// Probe each eligible route and source independently, then merge by
