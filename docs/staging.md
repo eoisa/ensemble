@@ -10,6 +10,7 @@ After [setup](../README.md#run-locally), use the local executable or put `.local
 umask 077
 ISA_CONFIG=examples/staging/workspace.json .local/bin/isa stage examples/staging/plan.json > .local/staging.json
 make stage-check
+make stage-admission
 make stage-smoke
 ```
 
@@ -18,10 +19,21 @@ The [policy](../examples/staging/workspace.json) and [plan](../examples/staging/
 | Check | What it establishes |
 | --- | --- |
 | `make stage-check` | Renders the example without inherited credentials. Checks all seven objects against the [published Kubernetes v1.35.0 schemas](https://github.com/kubernetes/kubernetes/tree/v1.35.0/api/openapi-spec/v3) and rejects an unknown field in each. The first run downloads three digest-checked files and installs `jsonschema` 4.25.1 into a private Python virtual environment. |
+| `make stage-admission` | Starts a disposable Kubernetes v1.37.0 API server and etcd on loopback. Admits the seven objects and both pod templates under strict validation. Rejects anonymous API access, unknown fields, mismatched selectors and privilege escalation. |
 | `make stage-smoke` | Builds the console and worker. Creates a disposable loopback PostgreSQL cluster with a fresh test certificate, SCRAM logins, separate socket-only administrator access and the actual migrations. Renders a derivative of the example with ephemeral credentials, no checker volume and one pod of each type exercised. Checks a changed and an omitted CA. |
 | `make hosted` | Exercises a connected change with protected checks and two customers. Model and GitHub transports are simulated. See the [handoff drill](connected.md#rehearse-without-credentials). |
 
 The smoke test resolves the rendered Secret references from temporary test values. The API runs in the test process. A loopback listener substitutes for the pod socket and a temporary directory stands in for the policy mount. The worker runs as a separate `isa worker` process. A local HTTPS proxy and signed OIDC issuer exercise sign-in. Two identical submissions produce one local onboarding mission with eight accepted tasks and four simulated GitHub effects. The test checks `pg_stat_ssl` for both logins, retires the worker login, waits for worker exit and probes the API again. This tests neither Kubernetes admission nor network enforcement.
+
+### Local Kubernetes admission
+
+The [admission test](../scripts/stage-admission) needs Python 3.12+, OpenSSL 3 and curl. Its first run downloads a [Kubernetes project envtest release](https://github.com/kubernetes-sigs/controller-tools/releases/tag/envtest-v1.37.0) for macOS or Linux on arm64 or amd64. It checks the archive against the SHA-512 pinned from the [release index](https://github.com/kubernetes-sigs/controller-tools/blob/HEAD/envtest-releases.yaml) before extracting either executable.
+
+The script accepts no context, credentials or manifest arguments. It sends the synthetic sample by HTTPS directly to its own loopback API server with a fresh test CA and client certificate. It never uses `kubectl`, a kubeconfig file or the operator's usual cluster. Only the test namespace and its two service accounts are created by the script in the temporary store. All other submissions use [server-side dry-run](https://kubernetes.io/docs/reference/using-api/api-concepts/#dry-run) and each successful dry-run is followed by a read that must return 404.
+
+Pod security enforcement applies to [pods at admission](https://kubernetes.io/docs/concepts/security/pod-security-admission/). Submit each template separately as a Pod to exercise that boundary. The original pods pass. A second submission that requests privilege escalation must return 403. The two mismatched Deployment selectors must return 422 and seven intentionally misspelled field names must return 400.
+
+This [test control plane](https://book.kubebuilder.io/reference/envtest) has no running nodes, scheduler, network plugin, storage driver or gateway. No workload is started and no customer service is contacted. Test actual routing, volume mounts, replica replacement and encrypted storage on the intended platform before release.
 
 ## Prepare a reviewed plan
 

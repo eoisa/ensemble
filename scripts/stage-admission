@@ -1,0 +1,234 @@
+#!/usr/bin/env python3
+"""Exercise the sample against a throwaway Kubernetes control plane on loopback."""
+import contextlib
+import copy
+import hashlib
+import http.client
+import json
+import os
+from pathlib import Path
+import platform
+import shutil
+import socket
+import ssl
+import subprocess as sp
+import sys
+import tarfile
+import tempfile
+import time
+
+# https://github.com/kubernetes-sigs/controller-tools/blob/HEAD/envtest-releases.yaml
+VERSION = "v1.37.0"
+ARCHIVES = {
+    "darwin-arm64": "fb38cfacdd71b5e97a4d4cceac861af5f55069cf783f0e49cf181bfc32eb3e557c2091a534dc5d38f1b92c5ba142bc1979f215a5385b3630ea6a661be6fa161b",
+    "darwin-amd64": "19a2a5376a8aa57a7b25ec5198834db29bf2ba0d6ff572d7f45ba683b13fb14c3ebec8069e92db66c39f1c7a9cff1bc2be879e2aacdc9fa8b8a7e861959bdf7b",
+    "linux-amd64": "1d1c453633b72c161a5d5a886cde7ac850be1a2ac796a9e1d4ffacacc64868295bdd2d57aa66cd0c158f5ce510f5dfe3fbc61ac21bd3dcfb875bd70658aa663a",
+    "linux-arm64": "ae6a670502988200b0131c943758cfd3d3a58cf4e6247ef7f0e6a6467f1cd9a333c802e86101f0446b1b92a0e327387224e1e44fe1a4693da0929c6e529cfe9a",
+}
+HOST = "127.0.0.1"
+ROOT = Path(__file__).resolve().parents[1]
+CACHE = ROOT / ".local" / "envtest"
+
+
+def require(condition, message):
+    if not condition:
+        raise RuntimeError(message)
+
+
+def binaries(tmp):
+    machine = platform.machine().lower().replace("x86_64", "amd64").replace("aarch64", "arm64")
+    arch = platform.system().lower() + "-" + machine
+    require(arch in ARCHIVES, "use a supported Linux or macOS platform")
+    name = f"envtest-{VERSION}-{arch}.tar.gz"
+    file = CACHE / name
+    if not file.exists():
+        url = f"https://github.com/kubernetes-sigs/controller-tools/releases/download/envtest-{VERSION}/{name}"
+        download = tmp / name
+        sp.run(["curl", "--fail", "--silent", "--show-error", "--location", "--proto", "=https",
+                "--proto-redir", "=https", "--retry", "2", "--max-time", "180", url, "-o", download],
+               check=True)
+        require(hashlib.sha512(download.read_bytes()).hexdigest() == ARCHIVES[arch], "bad download")
+        download.replace(file)
+    with file.open("rb") as src:
+        require(hashlib.file_digest(src, "sha512").hexdigest() == ARCHIVES[arch], "bad archive digest")
+        src.seek(0)
+        with tarfile.open(fileobj=src, mode="r:gz") as archive:
+            for name in ("etcd", "kube-apiserver"):
+                entry = archive.getmember("controller-tools/envtest/" + name)
+                require(entry.isfile(), "expected an executable")
+                with archive.extractfile(entry) as source, (tmp / name).open("xb") as target:
+                    shutil.copyfileobj(source, target)
+                (tmp / name).chmod(0o700)
+
+
+def trust(tmp, env):
+    def generate(*args):
+        sp.run(["openssl", *args], cwd=tmp, env=env, stdout=sp.DEVNULL,
+               stderr=sp.PIPE, check=True, timeout=30)
+
+    (tmp / "root.cnf").write_text("[req]\ndistinguished_name=names\nx509_extensions=root\n[names]\n[root]\n"
+                                  "basicConstraints=critical,CA:TRUE\nkeyUsage=critical,keyCertSign,cRLSign\n"
+                                  "subjectKeyIdentifier=hash\n")
+    generate("req", "-x509", "-nodes", "-newkey", "rsa:2048", "-keyout", "ca.key", "-out", "ca.crt",
+             "-subj", "/CN=isa-rehearsal", "-days", "1", "-config", "root.cnf")
+    generate("genrsa", "-out", "account.key", "2048")
+    for name, subject, usage in (("server", "/CN=localhost", "serverAuth, clientAuth"),
+                                  ("client", "/CN=operator/O=system:masters", "clientAuth")):
+        (tmp / "extensions").write_text("basicConstraints=critical,CA:FALSE\nsubjectAltName=IP:127.0.0.1\n"
+                                         "authorityKeyIdentifier=keyid:always\nsubjectKeyIdentifier=hash\n"
+                                         "keyUsage=critical,digitalSignature,keyEncipherment\n"
+                                         f"extendedKeyUsage={usage}\n")
+        generate("req", "-new", "-nodes", "-newkey", "rsa:2048", "-keyout", name + ".key", "-out",
+                 name + ".csr", "-subj", subject)
+        generate("x509", "-req", "-in", name + ".csr", "-CA", "ca.crt", "-CAkey", "ca.key",
+                 "-CAcreateserial", "-out", name + ".crt", "-extfile", "extensions", "-days", "1")
+    ctx = ssl.create_default_context(cafile=str(tmp / "ca.crt"))
+    ctx.load_cert_chain(tmp / "client.crt", tmp / "client.key")
+    return ctx
+
+
+def ports():
+    with contextlib.ExitStack() as stack:
+        sockets = [stack.enter_context(socket.socket()) for _ in range(3)]
+        for sock in sockets:
+            sock.bind((HOST, 0))
+        return [s.getsockname()[1] for s in sockets]
+
+
+def request(ctx, port, path, body=None):
+    con = http.client.HTTPSConnection(HOST, port, context=ctx, timeout=5)
+    try:
+        if body is None:
+            con.request("GET", path)
+        else:
+            con.request("POST", path, json.dumps(body), {"Content-Type": "application/json"})
+        res = con.getresponse()
+        return res.status, res.read(1 << 20)
+    finally:
+        con.close()
+
+
+@contextlib.contextmanager
+def process(tmp, env, ctx, program, args, port, route):
+    log = tmp / (program + ".log")
+    with log.open("xb") as out:
+        child = sp.Popen([str(tmp / program), *args], cwd=tmp, env=env,
+                         stdin=sp.DEVNULL, stdout=out, stderr=sp.STDOUT)
+        try:
+            until = time.monotonic() + 60
+            while child.poll() is None and time.monotonic() < until:
+                try:
+                    ready = request(ctx, port, route)[0] == 200
+                except (ConnectionRefusedError, ConnectionResetError, TimeoutError):
+                    ready = False
+                if ready:
+                    yield
+                    require(child.poll() is None, program + " stopped unexpectedly")
+                    return
+                time.sleep(.15)
+            # A startup error is printed without environment variables or keys.
+            tail = log.read_text(errors="replace").splitlines()[-1:]
+            raise RuntimeError(f"{program} did not become ready: {str(tail)[:360]}")
+        finally:
+            if child.poll() is None:
+                child.terminate()
+                try:
+                    child.wait(timeout=12)
+                except sp.TimeoutExpired:
+                    child.kill()
+                    child.wait()
+
+
+def control_plane(tmp, env, ctx, objects):
+    data, peer, api = ports()
+    node = f"https://{HOST}:{peer}"
+    db = f"https://{HOST}:{data}"
+    etcd = [
+        "--name=test", "--data-dir=state", "--log-level=error",
+        "--listen-client-urls=" + db, "--advertise-client-urls=" + db,
+        "--listen-peer-urls=" + node, "--initial-advertise-peer-urls=" + node,
+        "--initial-cluster=test=" + node, "--client-cert-auth", "--trusted-ca-file=ca.crt",
+        "--cert-file=server.crt", "--key-file=server.key", "--peer-client-cert-auth",
+        "--peer-trusted-ca-file=ca.crt", "--peer-cert-file=server.crt", "--peer-key-file=server.key",
+    ]
+    k8s = [
+        "--bind-address=" + HOST, "--advertise-address=" + HOST, f"--secure-port={api}",
+        "--etcd-servers=" + db, "--etcd-cafile=ca.crt", "--etcd-certfile=client.crt", "--etcd-keyfile=client.key",
+        "--anonymous-auth=false", "--authorization-mode=Node,RBAC", "--client-ca-file=ca.crt",
+        "--tls-cert-file=server.crt", "--tls-private-key-file=server.key", "--cert-dir=" + str(tmp),
+        "--service-account-issuer=https://issuer.example.invalid", "--service-account-key-file=account.key",
+        "--service-account-signing-key-file=account.key", "--service-cluster-ip-range=10.88.0.0/24",
+        "--enable-admission-plugins=PodSecurity", "--allow-privileged=false", "--endpoint-reconciler-type=none",
+    ]
+    with process(tmp, env, ctx, "etcd", etcd, data, "/health"), \
+            process(tmp, env, ctx, "kube-apiserver", k8s, api, "/readyz"):
+        guest = ssl.create_default_context(cafile=str(tmp / "ca.crt"))
+        require(request(guest, api, "/api/v1/namespaces")[0] == 401, "anonymous API access")
+        exercise(ctx, api, objects)
+
+def exercise(ctx, api, objects):
+    version = json.loads(request(ctx, api, "/version")[1])["gitVersion"]
+    require(version == VERSION, "API server version changed")
+    ns = "acme-staging"
+    print("Checking", version, "with restricted pod admission and strict field validation")
+    namespace = {"kind": "Namespace", "apiVersion": "v1", "metadata": {
+        "name": ns, "labels": {"pod-security.kubernetes.io/enforce": "restricted"}}}
+    require(request(ctx, api, "/api/v1/namespaces?fieldValidation=Strict", namespace)[0] == 201,
+            "could not create disposable namespace")
+
+    def admit(item, want=201, message="", save=False):
+        kind = item["kind"]
+        group = item["apiVersion"]
+        prefix = "/api/v1" if group == "v1" else "/apis/" + group
+        plural = {"Deployment": "deployments", "Service": "services", "ServiceAccount": "serviceaccounts",
+                  "NetworkPolicy": "networkpolicies", "Pod": "pods"}[kind]
+        route = f"{prefix}/namespaces/{ns}/{plural}"
+        query = "?fieldValidation=Strict" + ("" if save else "&dryRun=All")
+        require(item["metadata"]["namespace"] == ns, "staging namespace mismatch")
+        status, data = request(ctx, api, route + query, item)
+        got = json.loads(data)
+        require(status == want and message in got.get("message", ""),
+                f"{kind} returned {status} instead of {want} ({got.get('message', '')[:300]})")
+        if status == 201:
+            require(got["kind"] == kind and got["metadata"]["name"] == item["metadata"]["name"],
+                    "wrong admission response")
+            if not save:
+                require(request(ctx, api, route + "/" + item["metadata"]["name"])[0] == 404,
+                        "dry run unexpectedly persisted an object")
+
+    require(objects["kind"] == "List" and len(objects["items"]) == 7, "unexpected resources")
+    for item in objects["items"]:
+        admit(item, save=item["kind"] == "ServiceAccount")
+        bad = copy.deepcopy(item)
+        bad["metadata"]["namespcae"] = ns
+        admit(bad, 400, "unknown field")
+        if item["kind"] == "Deployment":
+            pod = copy.deepcopy(item["spec"]["template"])
+            pod.update(kind="Pod", apiVersion="v1")
+            pod["metadata"].update(name=item["metadata"]["name"], namespace=ns)
+            admit(pod)
+            pod["spec"]["containers"][0]["securityContext"]["allowPrivilegeEscalation"] = True
+            admit(pod, 403, "allowPrivilegeEscalation")
+            bad_selector = copy.deepcopy(item)
+            bad_selector["spec"]["selector"]["matchLabels"]["test.example.invalid/absent"] = "true"
+            admit(bad_selector, 422, "selector")
+            print(item["metadata"]["name"], "pod admitted, privilege escalation and selector mismatch rejected")
+    print("All seven resources accepted. All seven unknown-field controls rejected.")
+
+
+def main():
+    require(len(sys.argv) == 1, "use make stage-admission")
+    os.umask(0o077)
+    CACHE.mkdir(parents=True, exist_ok=True)
+    env = {"ISA_CONFIG": str(ROOT / "examples/staging/workspace.json")}
+    objects = json.loads(sp.check_output([ROOT / ".local/bin/isa", "stage", ROOT / "examples/staging/plan.json"],
+                                         env=env, timeout=30))
+    with tempfile.TemporaryDirectory(dir=CACHE) as folder:
+        tmp = Path(folder)
+        binaries(tmp)
+        clean = {"HOME": str(tmp), "PATH": os.environ["PATH"], "GOMAXPROCS": "2"}
+        control_plane(tmp, clean, trust(tmp, clean), objects)
+
+
+if __name__ == "__main__":
+    main()

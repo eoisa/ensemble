@@ -39,7 +39,10 @@ e2e: build .local/inference/invitecheck.wasm
 recovery:
 	scripts/recovery
 
-.PHONY: stage-check stage-smoke
+.PHONY: stage-check stage-smoke stage-admission
+stage-admission:
+	go build -trimpath -o .local/bin/isa ./cmd/isa
+	python3 -I scripts/stage-admission
 stage-check:
 	scripts/check-stage
 stage-smoke: build
