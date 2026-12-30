@@ -206,7 +206,7 @@ func (t *Tx) admit(m Mission, ready []Task, pricing Pricing) ([]Job, error) {
 	}
 	var posts []Post
 	for _, x := range selected {
-		if x.Grant.Forum {
+		if x.Grant.Forum && !x.FirstObservation(m) {
 			posts = t.expose(&m, x)
 			break
 		}
@@ -237,7 +237,7 @@ func (t *Tx) admit(m Mission, ready []Task, pricing Pricing) ([]Job, error) {
 			j.Mission.Roles = slices.Clone(m.Roles)
 			j.Mission.Editable = slices.Clone(m.Editable)
 		}
-		if x.Grant.Forum {
+		if x.Grant.Forum && !x.FirstObservation(m) {
 			j.Posts = slices.Clone(posts)
 		}
 		if m.Mode == Evaluation {
@@ -288,6 +288,10 @@ func (t *Tx) admit(m Mission, ready []Task, pricing Pricing) ([]Job, error) {
 				}
 				j.Artifacts = slices.Clone(artifacts)
 				j.Messages = slices.Clone(messages)
+				if x.FirstObservation(m) {
+					j.Messages = nil
+					j.Artifacts = slices.DeleteFunc(j.Artifacts, func(a Artifact) bool { return a.Baseline == nil || a.Author != "isa-system" })
+				}
 				if x.Grant.Plan {
 					j.Children = list[Task](t, `SELECT data-'history'-'reads' FROM isa.tasks WHERE tenant=$4 AND space=$5 AND mission=$1 AND parent_id=$2
           AND task_revision=$3 ORDER BY assigned_at DESC,id LIMIT 80`, m.ID, x.ID, m.Revision, t.Tenant, t.Space)

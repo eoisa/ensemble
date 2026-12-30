@@ -280,6 +280,15 @@ function TaskInfo({
                 </div>
               </>
             )}
+            {inputs.firstObservation && (
+              <>
+                <span>First observation</span>
+                <code>
+                  Peer posts, reports and messages excluded. Parent instructions can still reflect
+                  earlier discussion.
+                </code>
+              </>
+            )}
             <span>Forum posts supplied</span>
             {inputs.forumInputs?.length ? (
               <div>

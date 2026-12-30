@@ -73,28 +73,29 @@ type Incident struct {
 	Resolution string     `json:"resolution,omitempty"`
 }
 type Exposure struct {
-	PathPolicy    int             `json:"pathPolicy,omitempty"`
-	ForumInputs   []PostSelection `json:"forumInputs,omitempty"`
-	Pack          *workset.Entry  `json:"pack,omitempty"`
-	Request       *ModelRequest   `json:"request,omitempty"`
-	Prerequisites []Prerequisite  `json:"prerequisites,omitempty"`
-	Reads         []ReadReceipt   `json:"reads,omitempty"`
-	Revision      int             `json:"revision"`
-	Snapshot      string          `json:"snapshot"`
-	InputVersion  int             `json:"inputVersion,omitempty"`
-	InputDigest   string          `json:"inputDigest"`
-	Direct        []string        `json:"direct,omitempty"`
-	Messages      []string        `json:"messages,omitempty"`
-	Artifacts     []string        `json:"artifacts,omitempty"`
-	Children      []string        `json:"children,omitempty"`
-	History       []string        `json:"history,omitempty"`
-	ID            string          `json:"id"`
-	Mission       string          `json:"mission"`
-	Task          string          `json:"task"`
-	Attempt       string          `json:"attempt"`
-	Sources       []string        `json:"sources"`
-	Provider      string          `json:"provider"`
-	At            time.Time       `json:"at"`
+	FirstObservation bool            `json:"firstObservation,omitempty"`
+	PathPolicy       int             `json:"pathPolicy,omitempty"`
+	ForumInputs      []PostSelection `json:"forumInputs,omitempty"`
+	Pack             *workset.Entry  `json:"pack,omitempty"`
+	Request          *ModelRequest   `json:"request,omitempty"`
+	Prerequisites    []Prerequisite  `json:"prerequisites,omitempty"`
+	Reads            []ReadReceipt   `json:"reads,omitempty"`
+	Revision         int             `json:"revision"`
+	Snapshot         string          `json:"snapshot"`
+	InputVersion     int             `json:"inputVersion,omitempty"`
+	InputDigest      string          `json:"inputDigest"`
+	Direct           []string        `json:"direct,omitempty"`
+	Messages         []string        `json:"messages,omitempty"`
+	Artifacts        []string        `json:"artifacts,omitempty"`
+	Children         []string        `json:"children,omitempty"`
+	History          []string        `json:"history,omitempty"`
+	ID               string          `json:"id"`
+	Mission          string          `json:"mission"`
+	Task             string          `json:"task"`
+	Attempt          string          `json:"attempt"`
+	Sources          []string        `json:"sources"`
+	Provider         string          `json:"provider"`
+	At               time.Time       `json:"at"`
 }
 
 func (t *Tx) CreateThread(in NewThread) (Receipt, error) {
@@ -223,6 +224,12 @@ func (t *Tx) post(th Thread, in NewPost, author, mission, attempt string) (Recei
 		if !t.get("posts", id, &source) || source.Held || source.Thread != th.ID || in.AllowAgents && !source.AllowAgents {
 			return Receipt{}, ErrMissing
 		}
+		if in.Intent == "challenge" && copiedClaim(in.Text, source.Text) {
+			if mission != "" {
+				return Receipt{}, errRepeat
+			}
+			return Receipt{}, invalid("explain the disagreement in your own words")
+		}
 		if in.AllowAgents {
 			if err := t.releaseTrail(source); err != nil {
 				return Receipt{}, err
@@ -247,6 +254,9 @@ func (t *Tx) post(th Thread, in NewPost, author, mission, attempt string) (Recei
 		var task Task
 		if !t.get("tasks", author, &task) || task.Mission != mission || task.Attempt != attempt || !t.live(m, task) {
 			return Receipt{}, ErrDenied
+		}
+		if t.repeatedFinding(th, m, p.Text) {
+			return Receipt{}, errRepeat
 		}
 		p.Label = task.Name
 		p.Derived = slices.Clone(m.Context)

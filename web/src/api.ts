@@ -119,6 +119,7 @@ export type Task = {
   }
 }
 export type Exposure = {
+  firstObservation?: boolean
   forumInputs?: { id: string; thread: string; reason: 'team' | 'recent' | 'followed' }[]
   request?: { digest: string; bytes: number; forum: { id: string; bytes: number; total: number }[] }
   prerequisites?: Prerequisite[]

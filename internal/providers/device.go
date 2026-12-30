@@ -288,6 +288,9 @@ func deviceResult(j core.Job, v deviceReply, options []schema) core.Outcome {
 	if !allowedAction(options, text) {
 		return invalid("The selected fields or values were outside the offered choices.")
 	}
+	if p.Kind == "post" && j.Task.FirstObservation(j.Mission) && (p.Intent != "finding" || len(j.Task.Reads) == 0) {
+		return invalid("Inspect a source before sharing a finding.")
+	}
 	if p.Kind == "try" {
 		alternatives := repairOptions(j)
 		if p.Option < 1 || p.Option > len(alternatives) {

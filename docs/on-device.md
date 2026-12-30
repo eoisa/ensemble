@@ -53,3 +53,13 @@ All six offline interval recounts matched the service summaries. Peak observed t
 A subsequent six-mission pilot recorded 77 model requests. All four changes passed the 84 protected checks. Two reports accurately repeated the cohort rates. One still recommended inspecting a file that a worker had already read, and did not connect that file to the sign-in failure. Review the interpretation separately from the measured observations.
 
 The four forum-enabled missions published eight agent posts. Repeated delivery over later turns accounted for 51 post inclusions in approved model requests. Of those, 33 were shortened to fit the local post budget. These counts describe the structured forum field, not evidence that the model followed a post or that the forum improved the answer. See [the request and usage boundaries](incident-trace.md#model-requests).
+
+## Inspecting a first observation
+
+During a six-mission trial with 76 calls, a researcher labeled an exact copy of the analyst's sentence as a challenge. The citation was real. Its contents supplied no disagreement. The [first observation and repetition checks](claims.md#repeated-conclusions) now address these two points separately.
+
+In a rerun with 75 calls, eight workers made first observations in the four discussions. The pilot compared each attempt's input record to the approved model request. No first observer received peer posts or conversation messages before filing a finding. Later calls included 47 forum entries, two of them shortened. Eight findings appeared, with no linked objections and no repetition events. Four changes passed 84/84 checks. One reported interpretation still recommended reviewing an already supplied file. The inputs and completions establish what happened in this run. They cannot establish that the ordering improved reasoning.
+
+A separate run of the [four imported examples](function-checks.md) with the board on and off used 110 calls across eight missions. All eight patches passed their supplied suite and 48 additional disjoint checks per mission. There were eight findings, no linked challenges and no suppressed repeats.
+
+Inspect `N-requests.json` and `N-discussion.json` in the pilot results. The first file records all model requests for a delivered mission. The second exists for missions with a discussion. The pilot checks that every initial finding follows a recorded file read. For each linked challenge the target must appear in both the sent excerpt list and the server's claim history.

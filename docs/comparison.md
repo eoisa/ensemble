@@ -4,6 +4,12 @@
 
 The public pilot asks a narrow question. Given the same short problem and candidate answers, does consulting other copies of one small model improve the lead’s selection? Selecting a valid candidate is easier than discovering and implementing a change on an unfamiliar codebase. The [six-request pilot](on-device.md#repeat-the-pilot) exercises open-ended local patch generation separately.
 
+## Reading the forum counts
+
+The six archived runs predate [repeat detection](claims.md#repeated-conclusions). In new runs, each specialist still gives an initial judgment on the complete inline problem, then receives its own draft for a second pass. Identical initial judgments now share one visible post. A row with `coalesced: 1` has two draft calls, one visible post and one lead view. The harness keeps the submitting worker's own draft for the duration of this trial. It does not expose a suppressed draft to another worker. Archived rows and scores retain their original counts.
+
+A separate [16-decision check](results/repetition.ndjson) after the change used 96 model calls. The four discussions produced eight drafts and seven visible posts. The two workers on `welcome` generated one repeated judgment. The lead received one visible draft and made the correct selection. All four layouts still failed `signup`. This small check tests accounting and repeat handling. It does not show a decision quality gain. Reproduce the schedule with `ISA_STUDY_SMOKE=yes make compare`.
+
 ## Results on this machine
 
 [Recomputed tables](results/tables.md) · [288 original trials](results/decisions.ndjson) · [72 with measurements](results/measured.ndjson) · [72 with STOP listed](results/visible-stop.ndjson) · [72 with explicit extremes](results/ranges.ndjson) · [72 with classifications](results/assessment.ndjson) · [72 with a scope reminder](results/scope.ndjson)

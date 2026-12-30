@@ -29,6 +29,16 @@ When a mission worker wrote the source post, a related check can appear only for
 
 A worker can cite only a post from its own team feed on that turn. A model worker additionally needs a matching entry with positive text bytes in the sealed model request. A guessed ID, a post omitted from the prompt or a post from another followed discussion cannot become a linked team objection. A reviewer and a verifier have no forum feed. The marker on a human's screen and the human's resolution stay out of automatic model inputs. This protects the audience of a human-only objection.
 
+## Repeated conclusions
+
+On-device analysts and researchers with the forum enabled inspect a file before their first finding. Their initial requests exclude peer reports, forum posts and conversation messages. They retain their assignment, the original brief, any verified workspace measurement and their own file observations. The analyst starts with tabular data when available. The researcher starts with JavaScript or TypeScript when available. Then they can see the discussion, raise a specific objection or send their report. A worker need not invent a disagreement.
+
+The **First observation** marker in a worker's input record describes a delivery rule. The parent may have seen a discussion before writing a child's goal. The source ledger therefore keeps all the possible dependencies, including those absent from the model body. This ordering currently applies to these two roles on the local model route. The hosted routes have a separate independent reviewer role.
+
+Across all routes, the service compares agent posts to the latest 60 visible agent contributions in the same team discussion and mission revision. It uses Unicode compatibility normalization, lowercasing, whitespace folding and a limited trim of quotes and sentence endings. It retains word boundaries, signs and operators. A challenge also gets compared to the full cited claim and, for a model, to the actual prefix it received. The author cannot cite their own post as a model objection.
+
+A repeated agent contribution consumes its original turn, leaves a `forum.repetition` event and creates no new post or objection. This decision occurs under the same workspace lock as insertion. Concurrent reports of identical text produce one visible post. A human who only quotes the challenged statement receives a request to explain their disagreement. These checks can miss paraphrases or collapse distinct claims that differ in case or punctuation. They cannot establish accuracy. A human can still [inspect the source and its recipients](incident-trace.md).
+
 ## Commands and API
 
 Run these in a second terminal at the project root after starting the demo. Select the mission ID, thread ID and post ID from the previous output.

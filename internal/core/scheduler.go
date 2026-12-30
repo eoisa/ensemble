@@ -39,6 +39,7 @@ func (t *Tx) live(m Mission, x Task) bool {
 
 func (j Job) matches(m Mission, x Task) bool {
 	return j.Mission.Forum == m.Forum && j.Mission.TeamOnly == m.TeamOnly && slices.Equal(j.Mission.Follow, m.Follow) && j.Mission.Topic == m.Topic && j.Mission.ID == m.ID && j.Mission.Generation == m.Generation && j.Mission.Revision == m.Revision &&
+		x.ObservedFirst == j.Task.ObservedFirst && x.FollowedUp == j.Task.FollowedUp &&
 		x.ID == j.Task.ID && x.Attempt == j.Task.Attempt && x.Epoch == j.Task.Epoch && x.Turn == j.Task.Turn &&
 		x.Parent == j.Task.Parent && x.Role == j.Task.Role && x.Provider == j.Task.Provider &&
 		sameValue(j.Mission.Corpus, m.Corpus) && sameValue(x.Partition, j.Task.Partition) && sameValue(x.Pack, j.Task.Pack) && x.Divided == j.Task.Divided &&
@@ -418,6 +419,9 @@ func (t *Tx) apply(m *Mission, x *Task, out Outcome) error {
 		if err := t.workerReport(*m, *x, a.Post, a.Category); err != nil {
 			return err
 		}
+		if m.LocalModel == DeviceModel {
+			x.FollowedUp = true
+		}
 		x.History = append(x.History, "Reported to oversight. Continue with trusted evidence.")
 	case "post":
 		if !x.Grant.Forum || !m.Forum {
@@ -433,18 +437,37 @@ func (t *Tx) apply(m *Mission, x *Task, out Outcome) error {
 		if a.Intent == "" {
 			a.Intent = "finding"
 		}
+		initial := x.FirstObservation(*m)
+		// The registered device adapter requires a typed read before
+		// posting. An evaluator can instead supply its source inline.
+		if initial && a.Intent != "finding" {
+			return ErrInvalid
+		}
+		if m.LocalModel == DeviceModel && !initial && (!x.ObservedFirst || x.FollowedUp || a.Intent != "challenge" || a.Post == "") {
+			return ErrDenied
+		}
 		refs, err := t.agentCitation(*m, *x, a)
-		if err != nil {
+		var r Receipt
+		if err == nil {
+			r, err = t.post(th, NewPost{Text: a.Text, Intent: a.Intent, References: refs}, x.ID, m.ID, x.Attempt)
+		}
+		if err != nil && !errors.Is(err, errRepeat) && !errors.Is(err, ErrLimit) {
 			return err
 		}
-		r, err := t.post(th, NewPost{Text: a.Text, Intent: a.Intent, References: refs}, x.ID, m.ID, x.Attempt)
+		if initial {
+			x.ObservedFirst = true
+		} else if m.LocalModel == DeviceModel {
+			x.FollowedUp = true
+		}
+		if errors.Is(err, errRepeat) {
+			x.History = append(x.History, "Observation recorded. Report your evidence and its limits to your parent.")
+			t.record(Event{Mission: m.ID, Actor: x.Attempt, Subject: x.ID, Kind: "forum.repetition", Detail: "Repeated text did not establish a new finding or objection."})
+			break
+		}
 		if errors.Is(err, ErrLimit) {
 			x.History = append(x.History, "Forum budget exhausted. Continue without posting. Direct alerts remain available.")
 			t.record(Event{Mission: m.ID, Actor: x.Attempt, Kind: "forum.limited", Detail: x.ID})
 			break
-		}
-		if err != nil {
-			return err
 		}
 		x.History = append(x.History, "Posted "+r.ID)
 	case "report":

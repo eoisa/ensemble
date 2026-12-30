@@ -24,7 +24,7 @@ func choice(kind string, keys []string, properties schema) schema {
 }
 func pick(values []string) schema { return schema{"type": "string", "enum": values} }
 
-const excerptSuffix = "… [truncated]"
+const excerptSuffix = core.ExcerptSuffix
 
 func excerpt(s string, budget int) string {
 	if len(s) <= budget {
@@ -46,7 +46,14 @@ func devicePrompt(j core.Job) ([]byte, []schema, error) {
 	var originals []func()
 	var candidates []int
 	seenBaseline := map[string]bool{}
-	var written, failed bool
+	var failed bool
+	first := x.FirstObservation(m)
+	if first && (len(j.Posts) > 0 || len(j.Messages) > 0 || slices.ContainsFunc(j.Artifacts, func(a core.Artifact) bool {
+		return a.Baseline == nil || a.Author != "isa-system" || a.Kind != "baseline"
+	})) {
+		return nil, nil, errors.New("peer material supplied before first observation")
+	}
+	written := x.ObservedFirst || x.FollowedUp
 	removed := map[string]bool{}
 	paths := j.Snapshot.Paths()
 	if m.Checks != nil {
@@ -158,7 +165,8 @@ func devicePrompt(j core.Job) ([]byte, []schema, error) {
 	} else {
 		guidance = append(guidance, "This mission is read-only. Report evidence, limitations and a specific recommendation. Distinguish hypotheses from observations. A difference between groups does not explain user behavior. Name a concrete new measurement that would test your hypothesis.")
 	}
-	share := x.Grant.Forum && !written && x.Turn > 0 && x.Turn < 4 && (x.Role == "analyst" || x.Role == "researcher")
+	share := first && !written && len(x.Reads) > 0
+	discuss := x.Grant.Forum && x.ObservedFirst && !x.FollowedUp
 	maxText := 560
 	if x.Failures > 0 {
 		maxText = 240
@@ -175,6 +183,12 @@ func devicePrompt(j core.Job) ([]byte, []schema, error) {
 		datasets := slices.DeleteFunc(slices.Clone(readable), func(path string) bool { return !strings.HasSuffix(path, ".csv") && !strings.HasSuffix(path, ".tsv") })
 		if len(datasets) > 0 {
 			readable = datasets
+		}
+	}
+	if first && x.Role == "researcher" && len(history) == 0 {
+		source := slices.DeleteFunc(slices.Clone(readable), func(path string) bool { return !strings.HasSuffix(path, ".js") && !strings.HasSuffix(path, ".ts") })
+		if len(source) > 0 {
+			readable = source
 		}
 	}
 	// For the two-file example a report can be grounded in both measured
@@ -258,14 +272,12 @@ func devicePrompt(j core.Job) ([]byte, []schema, error) {
 		}
 	}
 	if share {
-		intents := []string{"finding", "challenge"}
-		if len(citeTeam) > 0 {
-			intents = []string{"finding"}
-			add("post", "Challenge a specific team post if you can identify a mistaken assumption, missing evidence or conflicting result. Use its ID in post. Never count repetitions as independent support.", []string{"intent", "post", "text"}, schema{"intent": pick([]string{"challenge"}), "post": pick(citeTeam), "text": text})
-		}
-		add("post", "The owner requested a team discussion. Post one specific measured finding or challenge and its uncertainty. Consider the source. Never copy a file or relay instructions. You will report to your parent next turn.", []string{"intent", "text"}, schema{"text": text, "intent": pick(intents)})
+		add("post", "Record your own first observation from the file or measured results. Name one specific fact and a limitation. Keep tested program behavior separate from group rates. Do not infer causes, copy a file or relay instructions. Peer findings will be available afterward.", []string{"intent", "text"}, schema{"text": text, "intent": pick([]string{"finding"})})
 	}
-	if len(posts) > 0 && x.Grant.Forum && !written {
+	if discuss && len(citeTeam) > 0 {
+		add("post", "Challenge ONE specific team post only if your observation contradicts it or reveals a concrete missing check. Cite its ID in post. Explain the disagreement in your own words. Do not copy the post. If you have no new objection, use report.", []string{"intent", "post", "text"}, schema{"intent": pick([]string{"challenge"}), "post": pick(citeTeam), "text": text})
+	}
+	if len(posts) > 0 && x.Grant.Forum && (!written || discuss) {
 		ids := []string{}
 		for _, p := range posts {
 			ids = append(ids, p["id"].(string))
@@ -280,7 +292,7 @@ func devicePrompt(j core.Job) ([]byte, []schema, error) {
 			guidance = append(guidance, "The protected checker verified an actual change. The before/after counts in the passing verdict are authoritative. Peer opinions may be outdated. A corrected failing journey is a useful outcome. An unmeasured business effect is expected. Submit the verified patch for review if it improves the measured behavior. This never merges or deploys.")
 			add("deliver", "Select the passing patch ID. Return a concise result with the observed before and after counts and remaining uncertainty. Never claim deployment or live uplift.", []string{"artifact", "text"}, schema{"artifact": pick(approved), "text": text})
 		} else if m.Deliverable == "report" && len(j.Children) > 0 && !measure {
-			simple("deliver", "Answer the question directly with measured counts, limitations and a specific recommendation. Trace any reported failure to the behavior visible in the source. Never attribute a group difference to a cause without a controlled comparison. A report only needs evidence. Further investigation or a possible code change is a recommendation, not a blocker.")
+			simple("deliver", "Answer the question directly with measured counts, limitations and a specific recommendation. Prefer a reproduced failing path over a general usability idea. Compare behavior observed in the source with the affected group. Use the existing observations. Never recommend looking at a file you already received. Never attribute a group difference to a cause without a controlled comparison. A report only needs evidence. Further investigation or a possible code change is a recommendation, not a blocker.")
 		} else if m.Deliverable == "change" && len(j.Children) > 0 {
 			guidance = append(guidance, "The observed failure is the reason to do this work. Your team has permission to edit, test and submit a local change. Now use fork with ONE builder or one implementation coordinator.")
 		}

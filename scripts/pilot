@@ -76,6 +76,7 @@ def verify_requests(cli, mission, detail, output):
         after = page.get("next")
     seen, approved = set(), []
     issued = selected = clipped = 0
+    early_tasks = set()
     for expense in charges:
         attempt = expense["attempt"]
         if attempt in seen:
@@ -96,14 +97,19 @@ def verify_requests(cli, mission, detail, output):
         if (len(entries) > 5 or len({p["id"] for p in entries}) != len(entries)
                 or any(p["id"] not in direct or not 0 < p["bytes"] <= p["total"] for p in entries)):
             raise RuntimeError("Unexpected post range")
+        initial = manifest.get("firstObservation", False)
+        if initial:
+            if direct or entries or manifest.get("messages") or manifest.get("forumInputs"):
+                raise RuntimeError("Another worker's context arrived during the first observation")
+            early_tasks.add(manifest["task"])
         issued += len(direct)
         selected += len(entries)
         clipped += sum(p["bytes"] < p["total"] for p in entries)
-        approved.append(dict(attempt=attempt, issued=direct, request=record))
+        approved.append(dict(attempt=attempt, task=manifest['task'], firstObservation=initial, issued=direct, request=record))
     if len(approved) != detail["mission"]["deviceTurns"]:
         raise RuntimeError("Model requests and independent expenses disagree")
     output.write_text(json.dumps(approved, indent=2))
-    return dict(approved=len(approved), issuedPosts=issued, selectedPosts=selected, clippedPosts=clipped)
+    return dict(approved=len(approved), firstObservers=len(early_tasks), issuedPosts=issued, selectedPosts=selected, clippedPosts=clipped)
 
 
 def verify_discussion(cli, mission, detail, number, out):
@@ -120,13 +126,21 @@ def verify_discussion(cli, mission, detail, number, out):
     for p in posts:
         if p.get("mission") != mission or not p.get("attempt"):
             raise RuntimeError("A post belongs to another assignment")
-        if p["intent"] != "challenge" or not p.get("references"):
+        origin = cli("inputs", p["attempt"])
+        if p["author"] != origin["task"]:
+            raise RuntimeError("A post is attributed to the wrong worker")
+        if p["intent"] == "finding":
+            if not origin.get("firstObservation") or not origin.get("reads"):
+                raise RuntimeError("A finding needs a direct file observation before receiving peer input")
             continue
-        proven = cli("inputs", p["attempt"])["request"]["forum"]
+        if p["intent"] != "challenge" or not p.get("references") or origin.get("firstObservation"):
+            raise RuntimeError("Unexpected follow-up")
+        proven = origin["request"]["forum"]
         for source in p["references"]:
             history = cli("claim", source)
             if (not any(part["id"] == source and part["bytes"] > 0 for part in proven)
                     or not any(item["challenge"]["id"] == p["id"] for item in history["objections"])
+                    or history["post"]["text"] == p["text"]
                     or history["post"]["thread"] != thread or not history["limited"]):
                 raise RuntimeError("A challenge could not be tied to the reviewed text")
             checks.append(dict(claim=source, challenge=p["id"], attempt=p["attempt"]))
@@ -174,7 +188,7 @@ def evaluate(env, out, number, case, product=None):
             outcome = "failed additional checks"
     linked = verify_discussion(cli, mission, d, number, out)
     row = dict(case=number, goal=goal, seconds=duration, forum=forum, posts=posts,
-               linkedChallenges=linked, **extra,
+               linkedChallenges=linked, repeats=sum(e["kind"] == "forum.repetition" for e in d["events"]), **extra,
                calls=m["deviceTurns"], assignments=d["counts"]["total"],
                outcome=outcome, timing=timing, requests=requests, result=m.get("result", ""))
     print(f"{number}  {duration:5.1f}s  {row['calls']:2} calls  {posts} posts  {outcome}", flush=True)

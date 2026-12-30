@@ -20,6 +20,7 @@ func TestPublishedDecisions(t *testing.T) {
 		plan          func(bool) []evaluation.Trial
 	}{
 		{"decisions", evaluation.Version, evaluation.Schedule},
+		{"repetition", evaluation.Version, func(bool) []evaluation.Trial { return evaluation.Schedule(true) }},
 		{"measured", evaluation.MeasuredVersion, evaluation.MeasuredSchedule},
 		{"visible-stop", evaluation.StopVersion, evaluation.StopSchedule},
 		{"ranges", evaluation.RangeVersion, evaluation.RangeSchedule},
@@ -33,7 +34,7 @@ func TestPublishedDecisions(t *testing.T) {
 			}
 			defer f.Close()
 			data := bufio.NewScanner(f)
-			calls := 0
+			calls, repeats := 0, 0
 			trials := test.plan(false)
 			for i, trial := range trials {
 				if !data.Scan() {
@@ -69,10 +70,23 @@ func TestPublishedDecisions(t *testing.T) {
 				if row.Input < 0 || row.Output < 0 || row.ElapsedMS < 0 || row.InferenceMS < 0 {
 					t.Fatal("invalid usage", i+1)
 				}
+				if row.Choice != "" {
+					expected := 0
+					if row.Layout == "forum" {
+						expected = 2
+					}
+					if row.Coalesced < 0 || row.Coalesced > 1 || row.Posts+row.Coalesced != expected || row.LeadViews != row.Posts || row.PeerViews < 0 || row.PeerViews > row.Posts {
+						t.Fatal("incorrect forum counts", i+1)
+					}
+				}
+				repeats += row.Coalesced
 				calls += row.Calls
 			}
 			if data.Scan() || data.Err() != nil {
 				t.Fatal("extra data or read failure", data.Err())
+			}
+			if test.name == "repetition" && (repeats != 1 || calls != 96) {
+				t.Fatal("expected 96 calls and one suppressed duplicate", calls, repeats)
 			}
 			t.Logf("Regraded %d decisions from %d reported model calls", len(trials), calls)
 		})

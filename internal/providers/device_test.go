@@ -333,7 +333,7 @@ func TestDeviceTeamChallenge(t *testing.T) {
 	j := deviceJob()
 	j.Mission.Forum = true
 	j.Mission.Topic = "thread_one"
-	j.Task = core.Task{ID: "analyst", Turn: 1, Role: "analyst", Goal: "Measure", Grant: core.Grant{Read: true, Forum: true}, History: []string{"File sample.csv\ncount\n2"}}
+	j.Task = core.Task{ID: "analyst", ObservedFirst: true, Turn: 2, Role: "analyst", Goal: "Measure", Grant: core.Grant{Read: true, Forum: true}, History: []string{"File sample.csv\ncount\n2"}}
 	for i := range 6 {
 		j.Posts = append(j.Posts, core.Post{ID: fmt.Sprint("post_", i), Thread: "thread_one", Author: "someone", Intent: "finding", Text: "Measured counts"})
 	}
@@ -351,5 +351,41 @@ func TestDeviceTeamChallenge(t *testing.T) {
 	}
 	if allowedAction(opts, `{"kind":"post","intent":"challenge","text":"no cited target"}`) {
 		t.Fatal("omitted available challenge target")
+	}
+}
+
+func TestDeviceFirstObservation(t *testing.T) {
+	j := deviceJob()
+	j.Mission.Forum = true
+	j.Mission.Topic = "team"
+	j.Task = core.Task{ID: "first", Role: "researcher", Grant: core.Grant{Read: true, Forum: true}}
+	_, options, err := devicePrompt(j)
+	if err != nil || len(options) != 1 || !allowedAction(options, fmt.Sprintf(`{"kind":"read","path":%q}`, fixture.File)) {
+		t.Fatal("trace implementation first", options, err)
+	}
+	j.Task.Turn = 1
+	j.Task.History = []string{"File " + fixture.File + "\ncode"}
+	j.Task.Reads = []core.ReadResult{{ReadReceipt: core.ReadReceipt{Kind: "read", Path: fixture.File}}}
+	_, options, err = devicePrompt(j)
+	if err != nil || len(options) != 1 || !allowedAction(options, `{"kind":"post","intent":"finding","text":"Three cases fail."}`) || allowedAction(options, `{"kind":"post","intent":"challenge","text":"Three cases fail."}`) {
+		t.Fatal("first turn after reading", options, err)
+	}
+	for _, change := range []func(*core.Job){
+		func(c *core.Job) { c.Posts = []core.Post{{Thread: "team", Text: "Earlier conclusion"}} },
+		func(c *core.Job) { c.Messages = []core.Message{{Text: "Earlier conclusion"}} },
+		func(c *core.Job) { c.Artifacts = []core.Artifact{{Kind: "baseline", Body: "Earlier conclusion"}} },
+	} {
+		x := j
+		change(&x)
+		if _, _, err := devicePrompt(x); err == nil {
+			t.Fatal("unapproved context")
+		}
+	}
+	j.Task.ObservedFirst = true
+	j.Task.FollowedUp = true
+	j.Posts = []core.Post{{Thread: "team", Author: "second", ID: "post_two", Text: "A different perspective."}}
+	_, options, err = devicePrompt(j)
+	if err != nil || len(options) != 1 || !allowedAction(options, `{"kind":"report","text":"A small sample."}`) {
+		t.Fatal("debate loop", options, err)
 	}
 }

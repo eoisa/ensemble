@@ -7,6 +7,9 @@ import (
 	"unicode/utf8"
 )
 
+// ExcerptSuffix follows a shortened post in both local and hosted requests.
+const ExcerptSuffix = "… [truncated]"
+
 // ModelRequest is computed after all size limits, immediately before the
 // trusted adapter requests dispatch approval. Source bytes refer to the
 // unescaped UTF-8 prefix, excluding any truncation marker.

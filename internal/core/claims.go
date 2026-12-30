@@ -304,8 +304,20 @@ func (t *Tx) agentCitation(m Mission, x Task, a Action) ([]string, error) {
 	}
 	if m.Mode == Connected || m.LocalModel != "" {
 		var r ModelRequest
-		if !t.get("model_requests", x.Attempt, &r) || !slices.ContainsFunc(r.Forum, func(p PostRange) bool { return p.ID == a.Post && p.Bytes > 0 }) {
+		if !t.get("model_requests", x.Attempt, &r) {
 			return nil, ErrDenied
+		}
+		idx := slices.IndexFunc(r.Forum, func(p PostRange) bool { return p.ID == a.Post && p.Bytes > 0 })
+		if idx < 0 {
+			return nil, ErrDenied
+		}
+		part := r.Forum[idx]
+		var post Post
+		if !t.get("posts", a.Post, &post) || post.Thread != m.Topic || post.Held || post.Author == x.ID || part.Total != len(post.Text) || part.Bytes > part.Total {
+			return nil, ErrDenied
+		}
+		if part.Bytes < part.Total && copiedClaim(strings.TrimSuffix(strings.TrimSpace(a.Text), ExcerptSuffix), post.Text[:part.Bytes]) {
+			return nil, errRepeat
 		}
 	}
 	return []string{a.Post}, nil

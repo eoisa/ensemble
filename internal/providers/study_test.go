@@ -84,6 +84,7 @@ type decisionSession struct {
 	infer       inference
 	mu          sync.Mutex
 	answers     map[string][2]string
+	drafts      map[string]string
 	peerViews   int
 	leadViews   int
 	inferenceMS int64
@@ -92,7 +93,7 @@ type decisionSession struct {
 // Deliberately omit the general artifact feed, mission timeline, assignment
 // identifiers and layout. Draft independently. Only the second pass can see
 // direct child reports, its own prior response, and authorized forum posts.
-func studyPrompt(j core.Job, ranges bool) (string, int, error) {
+func studyPrompt(j core.Job, ranges bool, previous string) (string, int, error) {
 	x := j.Task
 	var p strings.Builder
 	fmt.Fprintf(&p, "Request: %s\n%s\nRole: %s. %s\n", j.Mission.Goal, j.Snapshot.Files["decision.txt"], x.Role, x.Goal)
@@ -117,6 +118,12 @@ func studyPrompt(j core.Job, ranges bool) (string, int, error) {
 		return "", 0, errors.New("unexpected turn")
 	}
 	own := x.History[0]
+	// A second identical draft is suppressed on the board. The worker
+	// still receives its own draft from the first inference, never the
+	// other role's private output.
+	if x.ObservedFirst && previous != "" {
+		own = previous
+	}
 	var direct, posts []string
 	for _, c := range j.Children {
 		if c.Parent != x.ID || c.State != "accepted" || c.Output == "" {
@@ -192,7 +199,10 @@ func (s *decisionSession) perform(ctx context.Context, j core.Job) core.Outcome 
 	if present != s.measured {
 		return core.Outcome{Failure: "Unexpected measurement state."}
 	}
-	prompt, views, err := studyPrompt(j, s.ranges)
+	s.mu.Lock()
+	draft := s.drafts[x.ID]
+	s.mu.Unlock()
+	prompt, views, err := studyPrompt(j, s.ranges, draft)
 	if err != nil {
 		return core.Outcome{Failure: err.Error()}
 	}
@@ -222,6 +232,9 @@ func (s *decisionSession) perform(ctx context.Context, j core.Job) core.Outcome 
 	pair := s.answers[x.Role]
 	if pair[x.Turn] != "" {
 		return out
+	}
+	if x.Turn == 0 && x.FirstObservation(j.Mission) {
+		s.drafts[x.ID] = text
 	}
 	pair[x.Turn] = choice.Pick
 	s.answers[x.Role] = pair
@@ -256,6 +269,7 @@ type studyRow struct {
 	Analyst     [2]string `json:"analyst"`
 	Researcher  [2]string `json:"researcher"`
 	Posts       int       `json:"posts"`
+	Coalesced   int       `json:"coalesced,omitempty"`
 	PeerViews   int       `json:"peer_views"`
 	LeadViews   int       `json:"lead_views"`
 	Calls       int       `json:"calls"`
@@ -293,7 +307,7 @@ func (c comparison) trial(t *testing.T, n int, trial evaluation.Trial) studyRow 
 	t.Helper()
 	ctx, cancel := context.WithTimeout(t.Context(), 90*time.Second)
 	defer cancel()
-	session := decisionSession{assess: trial.Assessment, ranges: trial.Ranges, measured: trial.Measured, layout: trial.Layout, seed: trial.Seed, infer: c.infer, answers: make(map[string][2]string)}
+	session := decisionSession{assess: trial.Assessment, ranges: trial.Ranges, measured: trial.Measured, layout: trial.Layout, seed: trial.Seed, infer: c.infer, answers: make(map[string][2]string), drafts: make(map[string]string)}
 	e := execution.Engine{Store: c.db, Slots: 2, Scopes: []core.Scope{c.owner.Scope}, Hints: make(chan core.Scope, 1), Pricing: func(core.Scope, core.Mission, core.Task) (core.Quote, error) { return core.DeviceQuote(), nil }, Perform: session.perform}
 	c.db.Wake = e.Hint
 	var id string
@@ -365,6 +379,11 @@ func (c comparison) trial(t *testing.T, n int, trial evaluation.Trial) studyRow 
 	row := studyRow{Version: version, Ordinal: n, Case: trial.ID, Family: trial.Family, Repeat: trial.Repeat, Layout: trial.Layout, State: m.State,
 		Lead: session.answers["lead"], Coordinator: session.answers["coordinator"], Analyst: session.answers["analyst"], Researcher: session.answers["researcher"],
 		Posts: len(m.Context), PeerViews: session.peerViews, LeadViews: session.leadViews, Calls: len(d.Expenses), ElapsedMS: elapsed.Milliseconds(), InferenceMS: session.inferenceMS}
+	for _, e := range d.Events {
+		if e.Kind == "forum.repetition" {
+			row.Coalesced++
+		}
+	}
 	if trial.Assessment {
 		row.Assessment = &session.labels
 	}
@@ -391,7 +410,7 @@ func (c comparison) trial(t *testing.T, n int, trial evaluation.Trial) studyRow 
 	}
 	tasks := map[string]int{"single": 1, "flat": 3, "nested": 4, "forum": 4}[trial.Layout]
 	if len(d.Tasks) != tasks || row.Calls != 2*tasks || row.Calls != m.DeviceTurns || row.Input <= 0 || row.Output <= 0 ||
-		(trial.Layout == "forum" && (row.Posts != 2 || row.LeadViews != 2)) ||
+		(trial.Layout == "forum" && (row.Posts+row.Coalesced != 2 || row.Posts < 1 || row.LeadViews != row.Posts || row.PeerViews > row.Posts)) ||
 		(trial.Layout != "forum" && (row.Posts != 0 || row.PeerViews != 0 || row.LeadViews != 0)) {
 		t.Fatalf("invalid topology %+v", row)
 	}
@@ -422,7 +441,7 @@ func TestDecisionProtocol(t *testing.T) {
 			answer = "A"
 		}
 		row := c.trial(t, i+1, first)
-		if row.Choice != answer {
+		if row.Choice != answer || layout == "forum" && (row.Posts != 1 || row.Coalesced != 1 || row.LeadViews != 1) {
 			t.Fatalf("%+v", row)
 		}
 	}
