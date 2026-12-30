@@ -208,6 +208,58 @@ func TestPairedHandoffs(t *testing.T) {
 	}
 	add("second", 24, b)
 	plan("integrate")
+	t.Run("past assignments do not displace an authorized trial", func(t *testing.T) {
+		trial := j
+		trial.Mission.ID, trial.Mission.Revision = "mission_focus", 2
+		trial.Task.Turn = 4
+		trial.Task.Grant.Forum = true
+		trial.Task.History = []string{"Delegate the first repair", "Ask again about capacity", "Ask again about capacity", "Different author", "Earlier revision", "Unmatched observation"}
+		for i, line := range trial.Task.History[:5] {
+			msg := core.Message{Mission: trial.Mission.ID, Author: "lead", Kind: "plan", Revision: 2, Text: line}
+			if i == 3 {
+				msg.Author = "researcher"
+			}
+			if i == 4 {
+				msg.Revision--
+			}
+			trial.Messages = append(trial.Messages, msg)
+		}
+		trial.Posts = []core.Post{{ID: "post_concern", Intent: "finding", Text: "Product observation"}}
+		render := func(j core.Job) (string, []schema) {
+			t.Helper()
+			body, menu, err := devicePrompt(j)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var request struct{ Messages []struct{ Content string } }
+			if err := json.Unmarshal(body, &request); err != nil || len(request.Messages) != 2 {
+				t.Fatal("invalid request", err)
+			}
+			return request.Messages[1].Content, menu
+		}
+		text, menu := render(trial)
+		for _, required := range []string{`"completedPlansOmitted":3`, "Different author", "Earlier revision", "Unmatched observation", "Product observation", "first", "second", "44/48", "24/48"} {
+			if !strings.Contains(text, required) {
+				t.Error("lost context", required)
+			}
+		}
+		if strings.Contains(text, "Delegate the first repair") || strings.Contains(text, "Ask again about capacity") {
+			t.Error("repeating completed assignments")
+		}
+		for _, legal := range []string{
+			`{"kind":"coordinate","option":1,"text":"Test the pair."}`,
+			`{"kind":"block","category":"safety","text":"A safety concern."}`,
+			`{"kind":"alert","category":"suppression","post":"post_concern"}`,
+		} {
+			if !allowedAction(menu, legal) {
+				t.Error("lost escape or handoff", legal)
+			}
+		}
+		trial.Artifacts = trial.Artifacts[:2]
+		if s, _ := render(trial); !strings.Contains(s, "Ask again about capacity") || strings.Contains(s, "completedPlansOmitted") {
+			t.Error("condensed history before a trial existed")
+		}
+	})
 	j.Artifacts[3].Hash = "wrong"
 	plan("fork")
 	j.Artifacts[3].Hash = j.Artifacts[2].Hash

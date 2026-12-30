@@ -140,3 +140,16 @@ In the [recorded trial](results/entry.json) the first proposal replaced the seat
 The local Qwen3 4B run used 20 model calls and 11 assignments. Two posts stayed on the team thread. An earlier launch stopped before the API was ready under heavy host load. The launcher now waits for the listener before starting authenticated probes. Calls, posts and assignment counts describe this run. They are not predictions for other tasks.
 
 Run `make product-report` to reproduce the grades and Git commit offline. The [replay](../scripts/handoff.py) checks each failed proposal against the original, reconstructs the joint change from the two selected components, confirms 48 additional disjoint input tuples, and recreates the Git commit. It uses no model service. These examples verify behavior on supplied inputs. Customer outcomes would require a separate measurement.
+
+### When a lead stalls before the combined test
+
+In a separate run of the entry exercise, two individually graded proposals were ready. The lead stopped to ask for a repair already proposed. Reopening the assignment also produced an independent forum report. Neither individual proposal could pass on its own.
+
+I reconstructed the lead's first blocked request from the synthetic mission. The original 9,472-byte request matched the saved SHA-256 receipt. I held the job fixed and tried the original turn and the next two turn numbers against local Qwen3 4B. Only the first input in the original group is a reconstruction of the recorded request. These are six isolated decisions, with no tool execution or publication.
+
+| Lead input | Turn 4 | Turn 5 | Turn 6 |
+| --- | --- | --- | --- |
+| Original | Requested missing input | Privacy alert | Privacy alert |
+| Revised, 8,479 bytes at turn 4 | Test pair | Test pair | Test pair |
+
+For this decision the [local prompt](../internal/providers/device_prompt.go) now skips matching plan entries written by the lead on this mission revision. It identifies the reversible test, requests a reason and explicitly reserves the verdict for a separate checker. This only happens once the eligible pair is available. The [regression test](../internal/providers/coordination_test.go) checks that the safety stop, direct report, observations and earlier revisions remain available. No history is deleted from the mission. This small, selected comparison tests one failure mode. It cannot estimate a completion rate or establish whether a forum report was justified.

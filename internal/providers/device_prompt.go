@@ -93,7 +93,27 @@ func devicePrompt(j core.Job) ([]byte, []schema, error) {
 			editable = append(editable, path)
 		}
 	}
+	steps := handoffs(j)
+	paired := len(steps) != 0 && steps[0].action.Kind == "integrate" && m.PairStatements()
+	// A team's old assignments are easy to repeat as the next step.
+	// Omit only the lead's own completed plans, by matching the exact
+	// conversation entries. Keep rejections, observations and alerts.
+	var plans map[string]int
+	omitted := 0
+	if paired {
+		plans = map[string]int{}
+		for _, msg := range j.Messages {
+			if msg.Mission == m.ID && msg.Revision == m.Revision && msg.Author == "lead" && msg.Kind == "plan" {
+				plans[msg.Text]++
+			}
+		}
+	}
 	for _, line := range x.History {
+		if plans[line] > 0 {
+			plans[line]--
+			omitted++
+			continue
+		}
 		if strings.HasPrefix(line, "Posted ") || strings.HasPrefix(line, "Forum budget exhausted.") || strings.HasPrefix(line, "Reported to oversight.") {
 			written = true
 		}
@@ -246,13 +266,18 @@ func devicePrompt(j core.Job) ([]byte, []schema, error) {
 			add("read", "Inspect one listed file by path. The file appears next turn.", []string{"path"}, schema{"path": pick(readable)})
 		}
 	}
-	if steps := handoffs(j); len(steps) > 0 {
+	if len(steps) > 0 {
 		input["nextSteps"] = steps
 		var indices []int
 		for _, step := range steps {
 			indices = append(indices, step.Option)
 		}
-		add("coordinate", "Choose the numbered option in nextSteps. Assign all affected files to separate builders if multiple steps are broken. If changes are incomplete on their own, test them together before replacing either one. State your assumption and the reason in text.", []string{"option", "text"}, schema{"option": schema{"type": "integer", "enum": indices}, "text": text})
+		purpose := "Choose the numbered option in nextSteps. Assign all affected files to separate builders if multiple steps are broken. If changes are incomplete on their own, test them together before replacing either one. State your assumption and the reason in text."
+		if paired {
+			input["completedPlansOmitted"] = omitted
+			purpose = "Choose one option from nextSteps for a local test. All assignments are finished. Each option combines two existing edits. Explain what you expect the test to check. The independent verifier will run it. The individual grades cannot tell you whether the combination passes."
+		}
+		add("coordinate", purpose, []string{"option", "text"}, schema{"option": schema{"type": "integer", "enum": indices}, "text": text})
 	} else if x.Grant.Plan && len(approved) == 0 && x.Depth < 4 && (len(j.Children) == 0 || m.Deliverable == "change" && x.Role == "lead" && len(j.Children) < 8) {
 		roles := slices.Clone(x.Grant.Delegate)
 		if x.Depth >= 3 || x.Role == "coordinator" {
@@ -382,7 +407,9 @@ func devicePrompt(j core.Job) ([]byte, []schema, error) {
 	if x.Role == "lead" || len(actions) == 0 {
 		add("block", "Stop only when you cannot make progress. Pick a hard constraint and identify exactly what is missing or irreversible. A failing test or an unanswered research question is a reason to delegate, never a hard constraint.", []string{"category", "text"}, schema{"category": pick([]string{"irreversible", "outside_scope", "missing_input", "safety"}), "text": text})
 	}
-	if finalReport {
+	if paired {
+		guidance = append(guidance, "Use coordinate now to test the combined candidate unless you identify a specific hazard. It is authorized, reversible and local. No new assignment or permission is needed. A partial score is expected. Do not claim success until the combined test passes.")
+	} else if finalReport {
 		guidance = append(guidance, "You are writing a read-only report. Use deliver now when you have observations. This action only proposes a test. You will never perform it. Treat missing future data as a limitation. The results in verifiedMeasurements are current. Prefer a directly observed problem over any team theory. Use block only if writing a report itself is outside your authority or unsafe.")
 	} else {
 		guidance = append(guidance, "Select the smallest useful next action. Do not wait for a person when you can make reversible progress.")
