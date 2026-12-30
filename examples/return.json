@@ -1,0 +1,69 @@
+{
+  "name": "Invitation return policy",
+  "base": "onboarding-demo",
+  "brief": "Two bugs affect invitation return. In src/invitation.js a link is current only if it exists and is less than 30 minutes old. Exactly 30 minutes is expired. Ages are nonnegative integers. In src/destination.js return \"denied\" whenever either membership OR consent is absent. If both are present, send a current invitation to \"workspace\" and all other visits to \"home\". Keep the two functions separate. Do not copy the time rule into the destination file.",
+  "files": {
+    "src/invitation.js": "function currentInvitation(ageMinutes, invited) {\n  if (!invited) return false;\n  return ageMinutes <= 30;\n}\n",
+    "src/destination.js": "function destination(ageMinutes, invited, member, consent) {\n  if (!member && !consent) return \"denied\";\n  if (currentInvitation(ageMinutes, invited)) return \"workspace\";\n  return \"home\";\n}\n"
+  },
+  "checks": {
+    "path": "src/destination.js",
+    "function": "destination",
+    "helpers": [
+      {
+        "path": "src/invitation.js",
+        "function": "currentInvitation"
+      }
+    ],
+    "cases": [
+      {"args":[0,false,false,false],"expect":"denied"},
+      {"args":[0,false,false,true],"expect":"denied"},
+      {"args":[0,false,true,false],"expect":"denied"},
+      {"args":[0,false,true,true],"expect":"home"},
+      {"args":[0,true,false,false],"expect":"denied"},
+      {"args":[0,true,false,true],"expect":"denied"},
+      {"args":[0,true,true,false],"expect":"denied"},
+      {"args":[0,true,true,true],"expect":"workspace"},
+      {"args":[5,false,false,false],"expect":"denied"},
+      {"args":[5,false,false,true],"expect":"denied"},
+      {"args":[5,false,true,false],"expect":"denied"},
+      {"args":[5,false,true,true],"expect":"home"},
+      {"args":[5,true,false,false],"expect":"denied"},
+      {"args":[5,true,false,true],"expect":"denied"},
+      {"args":[5,true,true,false],"expect":"denied"},
+      {"args":[5,true,true,true],"expect":"workspace"},
+      {"args":[29,false,false,false],"expect":"denied"},
+      {"args":[29,false,false,true],"expect":"denied"},
+      {"args":[29,false,true,false],"expect":"denied"},
+      {"args":[29,false,true,true],"expect":"home"},
+      {"args":[29,true,false,false],"expect":"denied"},
+      {"args":[29,true,false,true],"expect":"denied"},
+      {"args":[29,true,true,false],"expect":"denied"},
+      {"args":[29,true,true,true],"expect":"workspace"},
+      {"args":[30,false,false,false],"expect":"denied"},
+      {"args":[30,false,false,true],"expect":"denied"},
+      {"args":[30,false,true,false],"expect":"denied"},
+      {"args":[30,false,true,true],"expect":"home"},
+      {"args":[30,true,false,false],"expect":"denied"},
+      {"args":[30,true,false,true],"expect":"denied"},
+      {"args":[30,true,true,false],"expect":"denied"},
+      {"args":[30,true,true,true],"expect":"home"},
+      {"args":[31,false,false,false],"expect":"denied"},
+      {"args":[31,false,false,true],"expect":"denied"},
+      {"args":[31,false,true,false],"expect":"denied"},
+      {"args":[31,false,true,true],"expect":"home"},
+      {"args":[31,true,false,false],"expect":"denied"},
+      {"args":[31,true,false,true],"expect":"denied"},
+      {"args":[31,true,true,false],"expect":"denied"},
+      {"args":[31,true,true,true],"expect":"home"},
+      {"args":[60,false,false,false],"expect":"denied"},
+      {"args":[60,false,false,true],"expect":"denied"},
+      {"args":[60,false,true,false],"expect":"denied"},
+      {"args":[60,false,true,true],"expect":"home"},
+      {"args":[60,true,false,false],"expect":"denied"},
+      {"args":[60,true,false,true],"expect":"denied"},
+      {"args":[60,true,true,false],"expect":"denied"},
+      {"args":[60,true,true,true],"expect":"home"}
+    ]
+  }
+}

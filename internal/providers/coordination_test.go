@@ -1,0 +1,152 @@
+package providers
+
+import (
+	"encoding/json"
+	"fmt"
+	"os"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/eoisa/isa-harness/internal/core"
+	"github.com/eoisa/isa-harness/internal/project"
+)
+
+func jointJob(t *testing.T) core.Job {
+	t.Helper()
+	var source project.Submission
+	raw, err := os.ReadFile("../../examples/return.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = json.Unmarshal(raw, &source); err != nil {
+		t.Fatal(err)
+	}
+	c, err := source.Checks.Inspect(source.Snapshot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	j := deviceJob()
+	j.Snapshot = source.Snapshot
+	j.Mission.Snapshot = "src_joint"
+	j.Snapshot.ID = j.Mission.Snapshot
+	j.Mission.Checks = &c
+	j.Mission.Editable = []string{c.Path, source.Checks.Helpers[0].Path}
+	j.Mission.Helpers = source.Checks.Helpers
+	j.Children = []core.Task{{Role: "analyst", State: "accepted"}}
+	j.Task = core.Task{Role: "lead", Turn: 1, Depth: 1, Grant: core.Grant{Read: true, Plan: true, Delegate: []string{"builder"}}}
+	return j
+}
+
+func TestHandoffSelection(t *testing.T) {
+	j := jointJob(t)
+	resolve := func(n int) core.Outcome {
+		t.Helper()
+		body, opts, err := devicePrompt(j)
+		if err != nil || !strings.Contains(string(body), "nextSteps") {
+			t.Fatal("missing handoffs", err)
+		}
+		response := deviceReply{ID: "receipt", Model: core.DeviceModel, Usage: deviceUsage{Input: 30, Output: 25}, Choices: []deviceChoice{{Reason: "stop"}}}
+		response.Choices[0].Message.Content = fmt.Sprintf(`{"kind":"coordinate","option":%d,"text":"Pair changes."}`, n)
+		return deviceResult(j, response, opts)
+	}
+	if resolve(0).Failure == "" || resolve(4).Failure == "" {
+		t.Fatal("out-of-range handoff")
+	}
+	a := resolve(1).Action
+	if a.Kind != "fork" || len(a.Team) != 2 || len(a.Targets) != 2 || a.Targets["Repair currentInvitation"] != "src/invitation.js" || a.Targets["Repair destination"] != "src/destination.js" {
+		t.Fatal(a)
+	}
+	add := func(id string, score int, edits ...project.Edit) {
+		t.Helper()
+		updated, body, err := j.Snapshot.Apply(edits)
+		if err != nil {
+			t.Fatal(err)
+		}
+		j.Artifacts = append(j.Artifacts, core.Artifact{Kind: "patch", ID: id, Body: body, Edits: edits, Hash: updated.Hash()},
+			core.Artifact{Kind: "verdict", ID: id + "_result", Verifies: id, Hash: updated.Hash(), Scores: &core.CheckScores{Baseline: 23, Candidate: score, Total: 48}, Passed: score == 48})
+	}
+	better := project.Edit{Path: "src/invitation.js", Before: "  return ageMinutes <= 30;\n", After: "  return ageMinutes < 30;\n"}
+	unchanged := project.Edit{Path: "src/destination.js", Before: "  return \"home\";\n", After: "  return 'home';\n"}
+	worse := unchanged
+	worse.After = "  return 'denied';\n"
+	good := project.Edit{Path: "src/destination.js", Before: "  if (!member && !consent) return \"denied\";\n", After: "  if (!member || !consent) return \"denied\";\n"}
+	add("early", 24, better)
+	add("weak", 21, worse)
+	if a := resolve(1).Action; a.Kind != "fork" || len(a.Team) != 1 || a.Targets[a.Team[0].Name] != good.Path {
+		t.Fatal("replaced better fix", a)
+	}
+	add("neutral", 23, unchanged)
+	if a := resolve(1).Action; a.Kind != "integrate" || !slices.Equal(a.Parts, []string{"early", "neutral"}) {
+		t.Fatal("lost neutral candidate", a)
+	}
+	add("neutralPair", 24, unchanged, better)
+	if a := resolve(1).Action; a.Kind != "fork" || len(a.Team) != 1 || a.Targets[a.Team[0].Name] != good.Path {
+		t.Fatal("did not target the stalled file", a)
+	}
+	add("latest", 47, good)
+	if a := resolve(1).Action; a.Kind != "integrate" || !slices.Equal(a.Parts, []string{"early", "latest"}) {
+		t.Fatal("reused old proposal", a)
+	}
+	add("pair", 48, good, better)
+	if len(handoffs(j)) != 0 {
+		t.Fatal("more work after success")
+	}
+	for _, change := range []func(*core.Job){
+		func(j *core.Job) { j.Mission.Publish = true }, func(j *core.Job) { j.Mission.Mode = core.Connected },
+		func(j *core.Job) { j.Task.Grant.Plan = false }, func(j *core.Job) { j.Task.Grant.Delegate = nil }, func(j *core.Job) { j.Mission.Editable = nil },
+	} {
+		c := jointJob(t)
+		change(&c)
+		if _, ok := handoffAction(c, 1, "unauthorized"); ok {
+			t.Fatal("invalid handoff")
+		}
+	}
+}
+
+func TestAssignedBuilder(t *testing.T) {
+	j := jointJob(t)
+	j.Task = core.Task{Role: "builder", Grant: core.Grant{Read: true, Edit: true, Target: "src/invitation.js"}}
+	j.Artifacts = []core.Artifact{
+		{ID: "other", Kind: "patch", Body: "irrelevant-change", Edits: []project.Edit{{Path: "src/destination.js"}}},
+		{Kind: "verdict", Verifies: "other", Passed: true, Body: "unrelated-proof"},
+	}
+	body, opts, err := devicePrompt(j)
+	if err != nil || strings.Contains(string(body), "irrelevant-change") || strings.Contains(string(body), "unrelated-proof") || !allowedAction(opts, `{"kind":"read","path":"src/invitation.js"}`) || allowedAction(opts, `{"kind":"read","path":"src/destination.js"}`) {
+		t.Fatal("builder scope", err)
+	}
+	if len(j.Artifacts) != 2 || j.Artifacts[0].ID != "other" || j.Mission.Checks.Path != "src/destination.js" {
+		t.Fatal("mutated the sealed job")
+	}
+	j.Task.Grant.Target = ""
+	if _, _, err := devicePrompt(j); err == nil {
+		t.Fatal("unassigned file")
+	}
+}
+
+func TestRepairExpressionsStayBounded(t *testing.T) {
+	args := []string{"a", "b", "flag", "n"}
+	f := []project.FunctionTarget{{Path: "helper.js", Function: "seats"}}
+	for _, tc := range [][2]string{
+		{"if (seats(a, b) > n) return 'full';", "if (seats(a, b) >= n) return 'full';"},
+		{"return a<=30;", "return a<30;"},
+		{"return b > n;", "return b >= n;"},
+		{"return other>n;", ""},
+		{"if (external(a) > n) return 'full';", ""},
+		{"if (seats(a, f()) > n) return 'full';", ""},
+		{"if (seats(x) > n) return 'full';", ""},
+		{"if (seats(a + b) > n) return 'full';", ""},
+		{"if (seats(a) > n && flag) return 'full';", ""},
+	} {
+		if got := compareOption(tc[0], args, f); got != tc[1] {
+			t.Fatal(tc[0], got)
+		}
+	}
+	labels := statusChoices("if (flag) return 'home';", args, `Use "halted" or 'waiting', never 'home'. "halted" "invalid;()" "a/b"`)
+	if !slices.Equal(labels, []string{"if (flag) return 'halted';", "if (flag) return 'waiting';"}) {
+		t.Fatal(labels)
+	}
+	if len(statusChoices("if (other) return 'home';", args, `'away'`)) != 0 || len(statusChoices("if (flag) return 'home';", args, strings.Repeat("x", 1801)+`'omitted'`)) != 0 {
+		t.Fatal("unbound literal")
+	}
+}

@@ -52,6 +52,7 @@ export type Mission = {
   corpus?: Corpus & { checker: string }
   tally?: Tally
   checks?: { path: string; function: string; count: number; digest: string }
+  helpers?: { path: string; function: string }[]
   measurement?: ActivityPlan
   localModel?: string
   deliverable?: string
@@ -110,6 +111,7 @@ export type Task = {
   output?: string
   artifact?: string
   grant: {
+    target?: string
     read: boolean
     edit: boolean
     plan: boolean
@@ -119,6 +121,7 @@ export type Task = {
   }
 }
 export type Exposure = {
+  target?: string
   executor?: string
   poolTag?: string
   mission: string
@@ -174,6 +177,7 @@ export type Artifact = {
   base: string
   paths?: string[]
   parts?: { patch: string; verdict: string }[]
+  scores?: { baseline: number; candidate: number; total: number }
   proposedCheck?: {
     title: string
     basis: string

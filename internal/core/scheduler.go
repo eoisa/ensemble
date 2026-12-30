@@ -49,6 +49,9 @@ func (j Job) matches(m Mission, x Task) bool {
 // Reuse a parent only inside one locked transaction before any changes to the tree.
 func (t *Tx) inChain(m Mission, task Task, cache map[string]Task) bool {
 	for i := 0; i <= MaxDepth; i++ {
+		if !m.validTarget(task) {
+			return false
+		}
 		if needs, ok := t.prerequisites(task, cache); !ok || !slices.Equal(needs, task.Needs) {
 			return false
 		}
@@ -364,6 +367,9 @@ func (t *Tx) accept(m Mission, x *Task, report string) {
 	}
 }
 func (t *Tx) apply(m *Mission, x *Task, out Outcome) error {
+	if score := out.Scores; score != nil && (m.Mode == Evaluation || x.Role != "verifier" || out.Action.Kind != "verdict" || !score.Valid(out.Verified) || m.Checks != nil && score.Total != m.Checks.Count) {
+		return ErrDenied
+	}
 	if m.Mode == Evaluation {
 		return t.applyCorpus(m, x, out)
 	}
@@ -374,14 +380,14 @@ func (t *Tx) apply(m *Mission, x *Task, out Outcome) error {
 	if out.Measure != "" && (m.Mode != Local || m.LocalModel != DeviceModel || m.Deliverable != "report" || x.Role != "lead" || a.Kind != "deliver") {
 		return ErrInvalid
 	}
-	if a.Kind != "integrate" && len(a.Parts) != 0 || !project.SafeText(a.Text, 8000) || a.Kind != "fork" && len(a.After) > 0 {
+	if a.Kind != "fork" && len(a.Targets) != 0 || a.Kind != "integrate" && len(a.Parts) != 0 || !project.SafeText(a.Text, 8000) || a.Kind != "fork" && len(a.After) > 0 {
 		return ErrInvalid
 	}
 	x.ReadyAt = t.Now
 	x.State = "ready"
 	switch a.Kind {
 	case "fork":
-		if err := t.spawn(*m, *x, a.Team, a.After); err != nil {
+		if err := t.spawn(*m, *x, a.Team, a.After, a.Targets); err != nil {
 			return err
 		}
 		x.State = "waiting"
@@ -400,6 +406,9 @@ func (t *Tx) apply(m *Mission, x *Task, out Outcome) error {
 		}
 		if a.Kind != "read" || a.Offset != 0 || a.Query != "" {
 			return ErrInvalid
+		}
+		if x.Grant.Target != "" && a.Path != x.Grant.Target {
+			return ErrDenied
 		}
 		snap, err := t.Snapshot(m.Snapshot)
 		if err != nil {
@@ -524,10 +533,11 @@ func (t *Tx) apply(m *Mission, x *Task, out Outcome) error {
 			return err
 		}
 		if m.Checks != nil {
-			if m.LocalModel != DeviceModel || m.Mode != Local || m.Publish || len(a.Edits) != 1 || a.Edits[0].Path != m.Checks.Path || !slices.Contains(x.History, "File "+m.Checks.Path+"\n"+snap.Files[m.Checks.Path]) {
+			info, ok := m.BuilderCheck(*x)
+			if !ok || m.LocalModel != DeviceModel || m.Mode != Local || m.Publish || len(a.Edits) != 1 || a.Edits[0].Path != info.Path || !slices.Contains(x.History, "File "+info.Path+"\n"+snap.Files[info.Path]) {
 				return ErrDenied
 			}
-			if !m.Checks.Allows(snap, a.Edits) {
+			if !info.Allows(snap, a.Edits) {
 				return invalid("replace exactly one eligible line with a different statement ending in a single semicolon, or remove that line")
 			}
 		}
@@ -570,7 +580,7 @@ func (t *Tx) apply(m *Mission, x *Task, out Outcome) error {
 		if len(x.Enables) > 0 && (!t.get("tasks", src.Task, &producer) || producer.Artifact != src.ID || producer.Check != "" || producer.Parent != x.Parent || producer.State != "accepted" || producer.Mission != m.ID || producer.Revision != m.Revision || producer.Role != "builder" || !slices.Equal(producer.Enables, x.Enables)) {
 			return ErrConflict
 		}
-		proof := t.artifact(*m, *x, Artifact{Kind: "verdict", Title: "Independent verification", Body: a.Text, Verifies: src.ID, Passed: out.Verified, Hash: src.Hash, Base: src.Base})
+		proof := t.artifact(*m, *x, Artifact{Kind: "verdict", Scores: out.Scores, Title: "Independent verification", Body: a.Text, Verifies: src.ID, Passed: out.Verified, Hash: src.Hash, Base: src.Base})
 		if len(x.Enables) > 0 {
 			producer.Check = proof.ID
 			t.putTask(&producer)

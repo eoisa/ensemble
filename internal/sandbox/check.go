@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"testing/fstest"
 	"time"
 
@@ -65,7 +66,7 @@ func invoke(ctx context.Context, r wazero.Runtime, m wazero.CompiledModule, s pr
 	}
 	fs := fstest.MapFS{}
 	for p, text := range s.Files {
-		if checks != nil && p != checks.Path {
+		if checks != nil && p != checks.Path && !slices.ContainsFunc(checks.Helpers, func(f project.FunctionTarget) bool { return f.Path == p }) {
 			continue
 		}
 		fs[p] = &fstest.MapFile{Data: []byte(text), Mode: 0444}
@@ -98,9 +99,9 @@ func Verify(ctx context.Context, c config.Sandbox, j core.Job) core.Outcome {
 		return core.Outcome{Failure: "No independent verification profile for this source"}
 	}
 	a := j.Artifacts[0]
-	if j.Checks != nil || j.Mission.Checks != nil {
+	if j.Checks != nil || j.Mission.Checks != nil || len(j.Mission.Helpers) != 0 {
 		info, err := j.Checks.Inspect(j.Snapshot)
-		if err != nil || j.Mission.Checks == nil || *j.Mission.Checks != info || !info.Allows(j.Snapshot, a.Edits) ||
+		if err != nil || j.Mission.Checks == nil || *j.Mission.Checks != info || !slices.Equal(j.Checks.Helpers, j.Mission.Helpers) || !info.AllowsFiles(j.Snapshot, j.Mission.Helpers, a.Edits) ||
 			j.Task.Provider != "local/wasi-function-checker" || j.Task.Provider != j.Mission.DeviceChecker() || j.Mission.Snapshot != c.Snapshot || !c.TestProgress {
 			return core.Outcome{Failure: "The protected checks or their authorized function changed"}
 		}
@@ -137,7 +138,11 @@ func Verify(ctx context.Context, c config.Sandbox, j core.Job) core.Outcome {
 	if j.Checks != nil && (before.Checks != len(j.Checks.Cases) || after.Checks != before.Checks || checks[0].Empty() || checks[1].Empty()) {
 		return core.Outcome{Failure: "Missing required function checks"}
 	}
-	return core.Outcome{Tests: checks,
+	var scores *core.CheckScores
+	if before.Checks == after.Checks {
+		scores = &core.CheckScores{Baseline: before.Passed, Candidate: after.Passed, Total: before.Checks}
+	}
+	return core.Outcome{Tests: checks, Scores: scores,
 		Action:   core.Action{Kind: "verdict", Text: fmt.Sprintf("Baseline %d/%d · Candidate %d/%d · %s · checker %s", before.Passed, before.Checks, after.Passed, after.Checks, after.Summary, c.Digest)},
 		Verified: before.Checks == after.Checks && after.Passed == after.Checks && before.Passed < before.Checks,
 	}

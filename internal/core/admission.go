@@ -254,7 +254,7 @@ func (t *Tx) admit(m Mission, ready []Task, pricing Pricing) ([]Job, error) {
 			case "verifier":
 				if m.Checks != nil {
 					info, err := record.Checks.Inspect(snapshot)
-					if err != nil || m.Mode != Local || m.LocalModel != DeviceModel || m.Publish || m.Deliverable != "change" || info != *m.Checks {
+					if err != nil || m.Mode != Local || m.LocalModel != DeviceModel || m.Publish || m.Deliverable != "change" || info != *m.Checks || !slices.Equal(record.Checks.Helpers, m.Helpers) {
 						return nil, ErrDenied
 					}
 					j.Checks = record.Checks

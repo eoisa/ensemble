@@ -95,7 +95,7 @@ func (t *Tx) issued(e Exposure, j Job, digest string) bool {
 	if e.Executor == "" || e.Executor != t.executor || e.PoolTag == "" || e.PoolTag != t.poolTag {
 		return false
 	}
-	if e.Attempt != j.Task.Attempt || e.Task != j.Task.ID || e.Mission != j.Mission.ID ||
+	if e.Target != j.Task.Grant.Target || e.Attempt != j.Task.Attempt || e.Task != j.Task.ID || e.Mission != j.Mission.ID ||
 		e.Revision != j.Mission.Revision || e.Provider != j.Task.Provider {
 		return false
 	}
@@ -111,7 +111,7 @@ func (t *Tx) issued(e Exposure, j Job, digest string) bool {
 
 func (t *Tx) inputs(j Job, files string) Exposure {
 	x, m := j.Task, j.Mission
-	e := Exposure{Executor: t.executor, PoolTag: t.poolTag, PathPolicy: project.PathPolicy, Pack: x.Pack, ID: x.Attempt, Task: x.ID, Attempt: x.Attempt, Mission: m.ID, Revision: m.Revision, Sources: slices.Clone(m.Context),
+	e := Exposure{Target: x.Grant.Target, Executor: t.executor, PoolTag: t.poolTag, PathPolicy: project.PathPolicy, Pack: x.Pack, ID: x.Attempt, Task: x.ID, Attempt: x.Attempt, Mission: m.ID, Revision: m.Revision, Sources: slices.Clone(m.Context),
 		Provider: x.Provider, Snapshot: files, InputVersion: 2, InputDigest: j.digestWith(files), At: t.Now}
 	e.FirstObservation = x.FirstObservation(m)
 	e.Prerequisites = slices.Clone(x.Needs)

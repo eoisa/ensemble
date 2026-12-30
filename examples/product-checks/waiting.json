@@ -1,0 +1,70 @@
+{
+  "name": "Invitation waitlist",
+  "base": "waiting-v1",
+  "brief": "Two separate issues lead to overbooking. usedSeats must count both active seats and outstanding invitations. In admission, return \"wait\" if every seat is taken or capacity is exceeded, otherwise \"invite\". Input counts and limits are nonnegative integers. Keep the two responsibilities separate. Always call usedSeats for the used count.",
+  "files": {
+    "src/count.js": "function usedSeats(active, pending) {\n  return active;\n}\n",
+    "src/admission.js": "function admission(limit, active, pending) {\n  if (usedSeats(active, pending) > limit) return \"wait\";\n  return \"invite\";\n}\n"
+  },
+  "checks": {
+    "path": "src/admission.js",
+    "function": "admission",
+    "helpers": [
+      {
+        "path": "src/count.js",
+        "function": "usedSeats"
+      }
+    ],
+    "cases": [
+      {"args":[3,0,0],"expect":"invite"},
+      {"args":[3,3,0],"expect":"wait"},
+      {"args":[3,2,0],"expect":"invite"},
+      {"args":[3,2,1],"expect":"wait"},
+      {"args":[3,1,3],"expect":"wait"},
+      {"args":[3,4,0],"expect":"wait"},
+      {"args":[3,0,7],"expect":"wait"},
+      {"args":[4,0,0],"expect":"invite"},
+      {"args":[4,4,0],"expect":"wait"},
+      {"args":[4,3,0],"expect":"invite"},
+      {"args":[4,3,1],"expect":"wait"},
+      {"args":[4,2,3],"expect":"wait"},
+      {"args":[4,5,0],"expect":"wait"},
+      {"args":[4,0,8],"expect":"wait"},
+      {"args":[5,0,0],"expect":"invite"},
+      {"args":[5,5,0],"expect":"wait"},
+      {"args":[5,4,0],"expect":"invite"},
+      {"args":[5,4,1],"expect":"wait"},
+      {"args":[5,3,3],"expect":"wait"},
+      {"args":[5,6,0],"expect":"wait"},
+      {"args":[5,0,9],"expect":"wait"},
+      {"args":[6,0,0],"expect":"invite"},
+      {"args":[6,6,0],"expect":"wait"},
+      {"args":[6,5,0],"expect":"invite"},
+      {"args":[6,5,1],"expect":"wait"},
+      {"args":[6,4,3],"expect":"wait"},
+      {"args":[6,7,0],"expect":"wait"},
+      {"args":[6,0,10],"expect":"wait"},
+      {"args":[7,0,0],"expect":"invite"},
+      {"args":[7,7,0],"expect":"wait"},
+      {"args":[7,6,0],"expect":"invite"},
+      {"args":[7,6,1],"expect":"wait"},
+      {"args":[7,5,3],"expect":"wait"},
+      {"args":[7,8,0],"expect":"wait"},
+      {"args":[7,0,11],"expect":"wait"},
+      {"args":[8,0,0],"expect":"invite"},
+      {"args":[8,8,0],"expect":"wait"},
+      {"args":[8,7,0],"expect":"invite"},
+      {"args":[8,7,1],"expect":"wait"},
+      {"args":[8,6,3],"expect":"wait"},
+      {"args":[8,9,0],"expect":"wait"},
+      {"args":[8,0,12],"expect":"wait"},
+      {"args":[9,0,0],"expect":"invite"},
+      {"args":[9,9,0],"expect":"wait"},
+      {"args":[9,8,0],"expect":"invite"},
+      {"args":[9,8,1],"expect":"wait"},
+      {"args":[9,7,3],"expect":"wait"},
+      {"args":[9,10,0],"expect":"wait"},
+      {"args":[9,0,13],"expect":"wait"}
+    ]
+  }
+}

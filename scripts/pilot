@@ -77,6 +77,17 @@ def assess(d, kind, forum, product=None):
     if product:
         if not verdict:
             raise RuntimeError("Missing protected verification")
+        if product in TEAMS:
+            links = patch.get("parts", [])
+            sources = {a["id"]: a for a in evidence}
+            if len(links) != len(m["helpers"]) + 1 or len(patch["paths"]) != len(links):
+                raise RuntimeError("The test expects a combined grade on every affected file")
+            for link in links:
+                item, proof = sources[link["patch"]], sources[link["verdict"]]
+                if (proof["verifies"] != item["id"] or proof["hash"] != item["hash"]
+                        or proof["base"] != patch["base"] or proof.get("passed")
+                        or proof["author"] == verdict["author"] or len(item["paths"]) != 1):
+                    raise RuntimeError("Component check mismatch")
         return "verified change", posts
     if (not verdict or len(actions) != 4 or len({x["target"] for x in actions}) != 4
             or any(x["state"] != "confirmed" or x["artifact"] != patch_id
@@ -248,9 +259,34 @@ PRODUCTS = {
 }
 
 
+TEAMS = {
+    "examples/return.json": "Fix the onboarding failures when people come back from sign-in.",
+    "examples/product-checks/waiting.json": "Make our invitation waitlist work better.",
+    "examples/product-checks/launch.json": "People are getting stuck during workspace setup. Please fix it.",
+}
+
+
 def extra_cases(name):
     # Independent example generators with no overlap in input tuples.
-    if name == "setup":
+    if name == "return":
+        for age in (1, 8, 24, 32, 90, 1440):
+            for mask in range(8):
+                invited, member, consent = (bool(mask & (1 << i)) for i in range(3))
+                result = "workspace" if invited and age < 30 else "home"
+                yield [age, invited, member, consent], result if member and consent else "denied"
+    elif name == "waiting":
+        for limit in range(22, 30):
+            for active, pending in ((1, 1), (limit, 0), (limit - 3, 3),
+                                    (3, limit - 1), (limit - 2, 1), (limit + 4, 0)):
+                yield [limit, active, pending], "wait" if active + pending >= limit else "invite"
+    elif name == "launch":
+        for mask in range(8):
+            member, consent, paused = (bool(mask & (1 << i)) for i in range(3))
+            for total in (27, 38):
+                for tasks in (0, total, total + 80):
+                    result = "paused" if paused else ("ready" if tasks >= total else "setup")
+                    yield [member, consent, paused, tasks, total], result if member and consent else "denied"
+    elif name == "setup":
         for total in range(63, 75):
             for n in (total - 2, total, total + 1, -3):
                 result = ("ready" if n == total else "continue") if n in range(total + 1) else "invalid"
@@ -315,13 +351,14 @@ def offline(env, out, number, product, patch, base, candidate, checks):
     return check
 
 
-def export(out, rows):
-    pairs = list(PRODUCTS)
-    with (out / "products.ndjson").open("w") as records:
+def export(out, rows, catalog=PRODUCTS):
+    pairs = list(catalog)
+    filename = "teams.ndjson" if catalog is TEAMS else "products.ndjson"
+    with (out / filename).open("w") as records:
         for i, record in enumerate(rows):
             d = json.loads((out / f"{i+1}.json").read_text())
             m = d["mission"]
-            if m["goal"] != PRODUCTS[pairs[i // 2]]:
+            if m["goal"] != catalog[pairs[i // 2]]:
                 raise RuntimeError("Unexpected product or goal")
             row = {key: record[key] for key in ("case", "forum", "outcome", "calls", "posts", "assignments")}
             row["product"] = pairs[i // 2]
@@ -335,10 +372,12 @@ def export(out, rows):
             print(json.dumps(row, separators=(",", ":"), ensure_ascii=False), file=records)
 
 
-def replay():
+def replay(catalog=PRODUCTS, first=False):
     # The catalog fixes file names and ordering. Never use a path from the results.
-    pairs = list(PRODUCTS)
-    rows = [json.loads(s) for s in Path("docs/results/products.ndjson").read_text().splitlines()]
+    pairs = list(catalog)
+    report = "teams-first.ndjson" if first else ("teams.ndjson" if catalog is TEAMS else "products.ndjson")
+    print(f"Replaying {report}")
+    rows = [json.loads(s) for s in (Path("docs/results") / report).read_text().splitlines()]
     if len(rows) != len(pairs) * 2:
         raise RuntimeError("Missing pilot conditions")
     env = {"PATH": os.environ["PATH"]}
@@ -408,11 +447,15 @@ def history():
 def main():
     if sys.argv[1:] == ["--replay"]:
         return replay()
+    if sys.argv[1:] == ["--replay-teams"]:
+        replay(TEAMS, first=True)
+        return replay(TEAMS)
     if sys.argv[1:] == ["--history"]:
         return history()
-    if sys.argv[1:] not in ([], ["--products"], ["--reports"], ["--rates"]):
-        sys.exit("usage: scripts/with-device scripts/pilot [--products|--reports|--rates|--history|--replay]")
-    products = sys.argv[1:] == ["--products"]
+    if sys.argv[1:] not in ([], ["--products"], ["--teams"], ["--reports"], ["--rates"]):
+        sys.exit("usage: scripts/with-device scripts/pilot [--products|--teams|--reports|--rates|--history|--replay|--replay-teams]")
+    products = sys.argv[1:] in (["--products"], ["--teams"])
+    catalog = TEAMS if sys.argv[1:] == ["--teams"] else PRODUCTS
     reports = sys.argv[1:] == ["--reports"]
     rates = sys.argv[1:] == ["--rates"]
     os.umask(0o077)
@@ -449,7 +492,7 @@ def main():
                     raise RuntimeError("No local API")
                 if products:
                     # Pair both forum settings and alternate which runs first.
-                    pairs = list(PRODUCTS.items())
+                    pairs = list(catalog.items())
                     rows = [evaluate(env, out, 1 + j * 2 + i,
                                      ("change", bool((i + j) % 2), goal), path)
                             for j, (path, goal) in enumerate(pairs) for i in range(2)]
@@ -461,8 +504,8 @@ def main():
                 (out / "summary.json").write_text(json.dumps(rows, indent=2))
                 print(dict(Counter(r["outcome"] for r in rows)))
                 if products:
-                    export(out, rows)
-                    print("Four known products, each run twice. Extra inputs never entered the service.")
+                    export(out, rows, catalog)
+                    print(f"{len(catalog)} known products, each run twice. Extra inputs never entered the service.")
                 else:
                     print("Review the reports manually. All cases share one example.")
             finally:

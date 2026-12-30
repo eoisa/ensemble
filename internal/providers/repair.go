@@ -88,9 +88,67 @@ var (
 	expression = regexp.MustCompile(`^return[ \t]+(?:(Math\.(?:round|floor|ceil)\(|Math\.(?:max|min)\([0-9]+,[ \t]*))?(` + ident + `)(?:[ \t]*([/+*-])[ \t]*(` + ident + `))?(\)?);$`)
 )
 
+// Keep both operands and their negations intact. Only offer this
+// alternative for a two-parameter condition with no call or other expression.
+var pairGuard = regexp.MustCompile(`^(if[ \t]*\([ \t]*!?([a-zA-Z_$][a-zA-Z0-9_$]*)[ \t]*)(&&|\|\|)([ \t]*!?([a-zA-Z_$][a-zA-Z0-9_$]*)[ \t]*\)[ \t]+return[ \t]+[^;]+;)$`)
+
+// Widen or narrow a comparison by equality while preserving both
+// operands. A call must already exist and name an approved helper. Keep
+// its exact argument list, with no expressions, nested calls or literals.
+var resultComparison = regexp.MustCompile(`^(return[ \t]+(` + ident + `)[ \t]*)(<=|>=|<|>)([ \t]*(?:` + ident + `|-?[0-9]+);)$`)
+var helperComparison = regexp.MustCompile(`^(if[ \t]*\([ \t]*(` + ident + `)\([ \t]*(` + ident + `(?:[ \t]*,[ \t]*` + ident + `)*)[ \t]*\)[ \t]*)(<=|>=|<|>)([ \t]*(?:` + ident + `|-?[0-9]+)[ \t]*\)[ \t]+return[ \t]+[^;]+;)$`)
+
+func compareOption(line string, args []string, helpers []project.FunctionTarget) string {
+	toggle := func(op string) string {
+		if len(op) == 1 {
+			return op + "="
+		}
+		return op[:1]
+	}
+	if p := resultComparison.FindStringSubmatch(line); len(p) > 0 && slices.Contains(args, p[2]) {
+		return p[1] + toggle(p[3]) + p[4]
+	}
+	p := helperComparison.FindStringSubmatch(line)
+	if len(p) == 0 || !slices.ContainsFunc(helpers, func(h project.FunctionTarget) bool { return h.Function == p[2] }) {
+		return ""
+	}
+	for _, s := range strings.Split(p[3], ",") {
+		if !slices.Contains(args, strings.TrimSpace(s)) {
+			return ""
+		}
+	}
+	return p[1] + toggle(p[4]) + p[5]
+}
+
+// The only new literal a repair tool can insert is a short status word
+// already quoted in the visible brief. It cannot supply an expression.
+var briefLabel = regexp.MustCompile(`"([a-zA-Z][a-zA-Z0-9_-]{0,31})"|'([a-zA-Z][a-zA-Z0-9_-]{0,31})'`)
+var statusGuard = regexp.MustCompile(`^(if[ \t]*\([ \t]*!?(` + ident + `)[ \t]*\)[ \t]+return[ \t]+)("[a-zA-Z][a-zA-Z0-9_-]{0,31}"|'[a-zA-Z][a-zA-Z0-9_-]{0,31}');$`)
+
+func statusChoices(line string, args []string, brief string) []string {
+	p := statusGuard.FindStringSubmatch(line)
+	if len(p) == 0 || !slices.Contains(args, p[2]) {
+		return nil
+	}
+	lit := p[3]
+	var choices []string
+	for _, label := range briefLabel.FindAllStringSubmatch(excerpt(brief, 1800), 16) {
+		word := label[1] + label[2]
+		if word != lit[1:len(lit)-1] {
+			candidate := p[1] + lit[:1] + word + lit[:1] + ";"
+			if !slices.Contains(choices, candidate) {
+				choices = append(choices, candidate)
+			}
+		}
+	}
+	return choices
+}
 func repairOptions(j core.Job) []trial {
 	x, m := j.Task, j.Mission
-	if m.Checks == nil || x.Role != "builder" || !x.Grant.Read || !x.Grant.Edit || x.Failures < 1 || j.Checks != nil || !hasRead(x, m.Checks.Path) {
+	stalled := len(m.Helpers) > 0 && slices.ContainsFunc(j.Artifacts, func(a core.Artifact) bool {
+		return a.Kind == "verdict" && a.Scores != nil && a.Scores.Valid(false) && a.Scores.Candidate <= a.Scores.Baseline
+	})
+	if m.Checks == nil || x.Role != "builder" || !x.Grant.Read || !x.Grant.Edit || x.Failures < 1 && !stalled || j.Checks != nil || !hasRead(x, m.Checks.Path) {
 		return nil
 	}
 	path := m.Checks.Path
@@ -139,7 +197,18 @@ func repairOptions(j core.Job) []trial {
 			options = append(options, trial{len(options) + 1, i + 1, replacement})
 		}
 		s := strings.TrimSpace(line)
+		for _, replacement := range statusChoices(s, args, j.Snapshot.Brief) {
+			add(replacement)
+		}
 		add(alternateGuard(s))
+		add(compareOption(s, args, m.Helpers))
+		if p := pairGuard.FindStringSubmatch(s); len(p) > 0 && p[2] != p[5] && slices.Contains(args, p[2]) && slices.Contains(args, p[5]) {
+			op := "||"
+			if p[3] == "||" {
+				op = "&&"
+			}
+			add(p[1] + op + p[4])
+		}
 		// Match a simple expression, optionally inside an existing rounding
 		// function or clamp. Preserve that wrapper and all existing operands.
 		p := expression.FindStringSubmatch(s)

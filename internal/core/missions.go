@@ -184,7 +184,7 @@ func (t *Tx) startLead(m Mission) error {
 	return t.failure
 }
 
-func (t *Tx) spawn(m Mission, parent Task, team []Assignment, after map[string][]string) error {
+func (t *Tx) spawn(m Mission, parent Task, team []Assignment, after map[string][]string, targets map[string]string) error {
 	if m.Corpus != nil || parent.ID == "" || !parent.Grant.Plan {
 		return ErrDenied
 	}
@@ -208,6 +208,9 @@ func (t *Tx) spawn(m Mission, parent Task, team []Assignment, after map[string][
 		names[a.Name] = true
 		tasks[i] = task
 		events[i] = Event{Mission: m.ID, Kind: "task.created", Detail: task.Name, Subject: task.ID, Actor: parent.ID}
+	}
+	if err := restrictEdits(m, tasks, targets); err != nil {
+		return err
 	}
 	if err := linkTeam(tasks, after); err != nil {
 		return err
@@ -278,6 +281,7 @@ func (t *Tx) Create(in NewMission) (Receipt, error) {
 		return Receipt{}, invalid("choose the on-device model for a custom deliverable")
 	}
 	var checks *project.CheckInfo
+	var helpers []project.FunctionTarget
 	if in.LocalModel != "" {
 		if in.Mode != Local || in.LocalModel != DeviceModel || in.Binding == "" || !t.Actor.Admin() {
 			return Receipt{}, ErrDenied
@@ -292,6 +296,10 @@ func (t *Tx) Create(in NewMission) (Receipt, error) {
 			}
 			checks = &info
 			in.Editable = []string{info.Path}
+			helpers = slices.Clone(source.Checks.Helpers)
+			for _, f := range helpers {
+				in.Editable = append(in.Editable, f.Path)
+			}
 		}
 	}
 	if in.Publish && in.Mode != Connected {
@@ -308,7 +316,7 @@ func (t *Tx) Create(in NewMission) (Receipt, error) {
 		(in.Deliverable == "change" && !slices.Contains(in.Roles, "builder"))) {
 		return Receipt{}, invalid("a verified change requires a builder route and an approved checker for this snapshot")
 	}
-	m := Mission{TeamOnly: in.TeamOnly, Follow: slices.Clone(in.Follow), Corpus: corpus, Checks: checks, Roles: slices.Clone(in.Roles), Editable: slices.Clone(in.Editable), LocalModel: in.LocalModel, Deliverable: in.Deliverable, Providers: in.Providers, Binding: in.Binding, ID: ID("mission"), Owner: t.Actor.ID, Goal: in.Goal, Revision: 1, Generation: 1, Slots: slots, Mode: in.Mode, Snapshot: in.Snapshot, State: "running", Created: t.Now, Expires: t.Now.Add(24 * time.Hour), BaseBudget: in.Budget, Budget: in.Budget, Forum: in.Forum, Publish: in.Publish}
+	m := Mission{TeamOnly: in.TeamOnly, Follow: slices.Clone(in.Follow), Corpus: corpus, Checks: checks, Helpers: helpers, Roles: slices.Clone(in.Roles), Editable: slices.Clone(in.Editable), LocalModel: in.LocalModel, Deliverable: in.Deliverable, Providers: in.Providers, Binding: in.Binding, ID: ID("mission"), Owner: t.Actor.ID, Goal: in.Goal, Revision: 1, Generation: 1, Slots: slots, Mode: in.Mode, Snapshot: in.Snapshot, State: "running", Created: t.Now, Expires: t.Now.Add(24 * time.Hour), BaseBudget: in.Budget, Budget: in.Budget, Forum: in.Forum, Publish: in.Publish}
 	if in.Measurement != nil {
 		if err := t.declareActivity(&m, *in.Measurement, source); err != nil {
 			return Receipt{}, err

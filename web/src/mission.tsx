@@ -212,10 +212,16 @@ function TaskInfo({
         <span>Permissions</span>
         <span>
           {Object.entries(t.grant)
-            .filter(([k, v]) => k !== 'delegate' && v)
+            .filter(([, v]) => v === true)
             .map(([k]) => human(k))
             .join(', ')}
         </span>
+        {t.grant.target && (
+          <>
+            <span>Editable file</span>
+            <code>{t.grant.target}</code>
+          </>
+        )}
         <span>Can assign</span>
         <span>{t.grant.delegate?.join(', ') ?? 'None'}</span>
         <span>Attempt</span>
@@ -412,6 +418,18 @@ function Evidence({ d }: { d: Detail }) {
             {d.mission.checks.count} examples for <code>{d.mission.checks.function}</code> in{' '}
             <code>{d.mission.checks.path}</code>.
           </p>
+          {!!d.mission.helpers?.length && (
+            <p>
+              The suite also runs{' '}
+              {d.mission.helpers.map((f, i) => (
+                <span key={f.path}>
+                  {i > 0 ? ' and ' : ''}
+                  <code>{f.function}</code> from <code>{f.path}</code>
+                </span>
+              ))}
+              . Each builder can edit one assigned file.
+            </p>
+          )}
           <details>
             <summary>Check suite ID</summary>
             <code>{d.mission.checks.digest}</code>

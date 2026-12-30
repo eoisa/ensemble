@@ -58,7 +58,7 @@ pools: db
 	mkdir -p .local/inference
 	GOOS=wasip1 GOARCH=wasm CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o $@ ./examples/invitecheck
 checker: .local/inference/invitecheck.wasm
-	ISA_TEST_INVITE_MODULE="$(CURDIR)/$<" go test ./internal/sandbox -run '^TestIsolated(Invitation|Function|Corpus)Checker$$' -count=1 -v
+	ISA_TEST_INVITE_MODULE="$(CURDIR)/$<" go test ./internal/sandbox -run '^TestIsolated(Invitation|Function|Joint|Corpus)Checker$$' -count=1 -v
 	ISA_TEST_INVITE_MODULE="$(CURDIR)/$<" go test ./cmd/isa -run '^TestEvaluateFunction$$' -count=1 -v
 device: .local/inference/invitecheck.wasm
 	scripts/fetch-device
@@ -72,6 +72,9 @@ pilot-rates: db build device
 	scripts/with-device scripts/pilot --rates
 pilot-products: db build device
 	scripts/with-device scripts/pilot --products
+.PHONY: pilot-teams
+pilot-teams: db build device
+	scripts/with-device scripts/pilot --teams
 .PHONY: start-checks
 start-checks: setup .local/inference/invitecheck.wasm
 	eval "$$(scripts/db env)" && unset ISA_ADMIN_URL && ISA_EVALUATOR="$(CURDIR)/.local/inference/invitecheck.wasm" isa serve
@@ -96,6 +99,7 @@ fleet fleet-scale: .local/inference/invitecheck.wasm
 product-report: .local/inference/invitecheck.wasm
 	go build -trimpath -o .local/bin/isa ./cmd/isa
 	scripts/pilot --replay
+	scripts/pilot --replay-teams
 
 .PHONY: verify
 verify:

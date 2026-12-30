@@ -40,6 +40,11 @@ func devicePrompt(j core.Job) ([]byte, []schema, error) {
 	if j.Checks != nil {
 		return nil, nil, errors.New("protected test cases cannot enter a model request")
 	}
+	var valid bool
+	j, valid = builderView(j)
+	if !valid {
+		return nil, nil, errors.New("missing declared edit target")
+	}
 	x, m := j.Task, j.Mission
 	var files, readable, editable, approved []string
 	var history, posts, evidence []schema
@@ -143,6 +148,9 @@ func devicePrompt(j core.Job) ([]byte, []schema, error) {
 				e["id"] = a.ID
 			}
 			if a.Kind == "verdict" {
+				if a.Scores != nil {
+					e["scores"] = a.Scores
+				}
 				e["checksPatch"] = a.Verifies
 				e["passed"] = a.Passed
 			}
@@ -158,7 +166,15 @@ func devicePrompt(j core.Job) ([]byte, []schema, error) {
 	}
 	if m.Checks != nil {
 		input["protectedFunction"] = schema{"file": m.Checks.Path, "name": m.Checks.Function, "checks": m.Checks.Count}
-		guidance = append(guidance, "The brief describes expected behavior. Inspect the protected function source. Only its implementation file can change. Use a single semicolon at the end. Prefer the smallest edit that resolves the error. Independent examples are withheld. You cannot see these tests or decide the score.")
+		if len(m.Helpers) > 0 {
+			input["declaredHelpers"] = m.Helpers
+			guidance = append(guidance, "The brief specifies several functions. One independent suite checks the whole flow. Expected answers are private. A failure can still mean one part is fixed. Preserve passing behavior.")
+			if x.Role == "builder" {
+				guidance = append(guidance, "You own only protectedFunction. Fix your function according to the brief. Other builders own the other files.")
+			}
+		} else {
+			guidance = append(guidance, "The brief describes expected behavior. Inspect the protected function source. Only its implementation file can change. Use a single semicolon at the end. Prefer the smallest edit that resolves the error. Independent examples are withheld. You cannot see these tests or decide the score.")
+		}
 	}
 	if m.Deliverable == "change" {
 		guidance = append(guidance, "This mission needs a verified minimal source change. Retain every authorization and consent check. A code change is a hypothesis, never proof of live user impact.")
@@ -206,7 +222,14 @@ func devicePrompt(j core.Job) ([]byte, []schema, error) {
 			add("read", "Inspect one listed file by path. The file appears next turn.", []string{"path"}, schema{"path": pick(readable)})
 		}
 	}
-	if x.Grant.Plan && len(approved) == 0 && x.Depth < 4 && (len(j.Children) == 0 || m.Deliverable == "change" && x.Role == "lead" && len(j.Children) < 8) {
+	if steps := handoffs(j); len(steps) > 0 {
+		input["nextSteps"] = steps
+		var indices []int
+		for _, step := range steps {
+			indices = append(indices, step.Option)
+		}
+		add("coordinate", "Choose the numbered option in nextSteps. Assign all affected files to separate builders if multiple steps are broken. If changes are incomplete on their own, test them together before replacing either one. State your assumption and the reason in text.", []string{"option", "text"}, schema{"option": schema{"type": "integer", "enum": indices}, "text": text})
+	} else if x.Grant.Plan && len(approved) == 0 && x.Depth < 4 && (len(j.Children) == 0 || m.Deliverable == "change" && x.Role == "lead" && len(j.Children) < 8) {
 		roles := slices.Clone(x.Grant.Delegate)
 		if x.Depth >= 3 || x.Role == "coordinator" {
 			roles = slices.DeleteFunc(roles, func(v string) bool { return v == "coordinator" })
@@ -266,7 +289,7 @@ func devicePrompt(j core.Job) ([]byte, []schema, error) {
 			for _, option := range alternatives {
 				indices = append(indices, option.Option)
 			}
-			add("try", "Your previous request was rejected. Choose one untested option from repairOptions. Use its option number, not its line number. Prefer the one satisfying the brief and preserving other paths. Independent checks run automatically. Explain why this should help.", []string{"option", "text"}, schema{"option": schema{"type": "integer", "enum": indices}, "text": text})
+			add("try", "Choose one untested option from repairOptions. Use its option number, not its line number. Keep the condition intact if only the returned status is wrong. Prefer the one satisfying the brief and preserving other paths. Independent checks run automatically. Explain why this should help.", []string{"option", "text"}, schema{"option": schema{"type": "integer", "enum": indices}, "text": text})
 		} else {
 			add("patch", instructions, []string{"text", "path", "line", "replacement"}, schema{"text": text, "path": pick(editable), "line": schema{"type": "integer", "enum": candidates}, "replacement": replacement})
 		}
@@ -323,7 +346,7 @@ func devicePrompt(j core.Job) ([]byte, []schema, error) {
 			} else {
 				simple("deliver", "Answer the question directly with evidence, limitations and a specific recommendation. A report only needs evidence. Further investigation or a possible code change is a recommendation, not a blocker.")
 			}
-		} else if m.Deliverable == "change" && len(j.Children) > 0 {
+		} else if m.Deliverable == "change" && len(j.Children) > 0 && len(m.Helpers) == 0 {
 			guidance = append(guidance, "The observed failure is the reason to do this work. Your team has permission to edit, test and submit a local change. Now use fork with ONE builder or one implementation coordinator.")
 		}
 	} else if !share && x.Role != "builder" && (!x.Grant.Plan && len(history) > 0 || x.Grant.Plan && len(j.Children) > 0) {

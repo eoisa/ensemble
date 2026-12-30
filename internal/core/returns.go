@@ -85,7 +85,7 @@ func (s *Store) returns(ctx context.Context, jobs []Job, out []Outcome, sample *
 				if j.Task.Pack == nil || !j.Mission.acceptsEvaluation(j.Task, r) {
 					return ErrInvalid
 				}
-			} else if r.Grade != nil || r.Action.Kind != "report" || len(r.Action.Parts) > 0 || len(r.Action.After) > 0 || r.Failure != "" || r.Uncertain || r.Throttle != nil || !canReport(j.Task, r.Action.Text) {
+			} else if r.Scores != nil || r.Grade != nil || r.Action.Kind != "report" || len(r.Action.Targets) > 0 || len(r.Action.Parts) > 0 || len(r.Action.After) > 0 || r.Failure != "" || r.Uncertain || r.Throttle != nil || !canReport(j.Task, r.Action.Text) {
 				return ErrInvalid
 			}
 		}

@@ -1,0 +1,65 @@
+package core
+
+import (
+	"slices"
+
+	"github.com/eoisa/isa-harness/internal/project"
+)
+
+func (m Mission) splitChecks() bool {
+	return m.Mode == Local && m.LocalModel == DeviceModel && !m.Publish && m.Deliverable == "change" && m.Checks != nil && len(m.Helpers) > 0 && len(m.Helpers) <= 3
+}
+
+// BuilderCheck narrows a multi-file job to one explicitly assigned function.
+// Single-file jobs keep their original, implicit target.
+func (m Mission) BuilderCheck(x Task) (project.CheckInfo, bool) {
+	if m.Checks == nil || !x.Grant.Edit || x.Role != "builder" {
+		return project.CheckInfo{}, false
+	}
+	if len(m.Helpers) == 0 {
+		return *m.Checks, x.Grant.Target == ""
+	}
+	if !m.splitChecks() || !slices.Contains(m.Editable, x.Grant.Target) {
+		return project.CheckInfo{}, false
+	}
+	return m.Checks.Target(x.Grant.Target, m.Helpers)
+}
+
+func (m Mission) validTarget(x Task) bool {
+	if x.Role != "builder" || len(m.Helpers) == 0 {
+		return x.Grant.Target == ""
+	}
+	_, ok := m.BuilderCheck(x)
+	return ok
+}
+
+// Every builder in a multi-file fork must receive one distinct approved
+// path. Planner, reviewer and verifier grants cannot inherit that path.
+func restrictEdits(m Mission, tasks []Task, targets map[string]string) error {
+	if !m.splitChecks() {
+		if len(targets) != 0 || len(m.Helpers) > 0 {
+			return ErrDenied
+		}
+		return nil
+	}
+	assigned := map[string]bool{}
+	for i := range tasks {
+		x := &tasks[i]
+		if x.Role != "builder" {
+			continue
+		}
+		path := targets[x.Name]
+		if path == "" || assigned[path] {
+			return invalid("give each builder one distinct declared file")
+		}
+		x.Grant.Target = path
+		if !m.validTarget(*x) {
+			return ErrDenied
+		}
+		assigned[path] = true
+	}
+	if len(assigned) != len(targets) {
+		return ErrDenied
+	}
+	return nil
+}

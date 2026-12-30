@@ -18,8 +18,8 @@ import (
 // original source. Send no suite, digest, candidate, context or other file.
 // Unavailable samples cannot confer verification or timing credit.
 func SampleFunction(ctx context.Context, c config.Sandbox, j core.Job, path string) string {
-	info := j.Mission.Checks
-	if info == nil || j.Checks != nil || j.Task.Role != "builder" || !j.Task.Grant.Read || !j.Task.Grant.Edit || j.Task.Provider != "local/"+core.DeviceModel ||
+	info, valid := j.Mission.BuilderCheck(j.Task)
+	if !valid || j.Checks != nil || j.Task.Role != "builder" || !j.Task.Grant.Read || !j.Task.Grant.Edit || j.Task.Provider != "local/"+core.DeviceModel ||
 		j.Mission.DeviceChecker() != "local/wasi-function-checker" || j.Mission.Snapshot != j.Snapshot.ID || j.Snapshot.ID != c.Snapshot || j.Reservation != 0 ||
 		!c.TestProgress || path != info.Path || !project.Modifiable(path) || j.Snapshot.Validate() != nil {
 		return ""

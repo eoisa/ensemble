@@ -205,6 +205,12 @@ function RecordView({ mode, attempt, task, mission, names }: Props) {
               <code>{inputs.poolTag === 'shared' ? 'Shared login' : inputs.poolTag}</code>
             </>
           )}
+          {inputs.target && (
+            <>
+              <span>Editable file</span>
+              <code>{inputs.target}</code>
+            </>
+          )}
           <span>Source snapshot</span>
           <code>{inputs.snapshot}</code>
           <span>Input digest</span>

@@ -21,47 +21,48 @@ const (
 )
 
 type Mission struct {
-	Follow      []string           `json:"follow,omitempty"`
-	TeamOnly    bool               `json:"teamOnly,omitempty"`
-	ForumSeeded bool               `json:"forumSeeded,omitempty"`
-	FullTopics  []string           `json:"fullTopics,omitempty"`
-	Corpus      *workset.Profile   `json:"corpus,omitempty"`
-	Tally       *workset.Tally     `json:"tally,omitempty"`
-	Checks      *project.CheckInfo `json:"checks,omitempty"`
-	Measurement *capacity.Plan     `json:"measurement,omitempty"`
-	Roles       []string           `json:"roles,omitempty"`
-	Editable    []string           `json:"editable,omitempty"`
-	LocalModel  string             `json:"localModel,omitempty"`
-	DeviceTurns int                `json:"deviceTurns,omitempty"`
-	Deliverable string             `json:"deliverable,omitempty"`
-	Candidate   string             `json:"candidate,omitempty"`
-	CheckOnly   string             `json:"checkOnly,omitempty"`
-	Providers   []string           `json:"providers,omitempty"`
-	Topic       string             `json:"topic,omitempty"`
-	Withheld    int                `json:"withheldThrough,omitempty"`
-	WithheldSeq int64              `json:"withheldSeq,omitempty"`
-	Binding     string             `json:"binding,omitempty"`
-	ID          string             `json:"id"`
-	Owner       string             `json:"owner"`
-	Goal        string             `json:"goal"`
-	Mode        string             `json:"mode"`
-	Snapshot    string             `json:"snapshot"`
-	State       string             `json:"state"`
-	Revision    int                `json:"revision"`
-	Generation  int                `json:"generation"`
-	Slots       int                `json:"slots"`
-	LimitReset  bool               `json:"limitReset,omitempty"`
-	BaseBudget  int64              `json:"baseBudget"`
-	Budget      int64              `json:"budget"`
-	Held        int64              `json:"held"`
-	Spent       int64              `json:"spent"`
-	Forum       bool               `json:"forum"`
-	Publish     bool               `json:"publish"`
-	Context     []string           `json:"context,omitempty"`
-	Result      string             `json:"result,omitempty"`
-	Created     time.Time          `json:"created"`
-	Updated     time.Time          `json:"updated"`
-	Expires     time.Time          `json:"expires"`
+	Helpers     []project.FunctionTarget `json:"helpers,omitempty"`
+	Follow      []string                 `json:"follow,omitempty"`
+	TeamOnly    bool                     `json:"teamOnly,omitempty"`
+	ForumSeeded bool                     `json:"forumSeeded,omitempty"`
+	FullTopics  []string                 `json:"fullTopics,omitempty"`
+	Corpus      *workset.Profile         `json:"corpus,omitempty"`
+	Tally       *workset.Tally           `json:"tally,omitempty"`
+	Checks      *project.CheckInfo       `json:"checks,omitempty"`
+	Measurement *capacity.Plan           `json:"measurement,omitempty"`
+	Roles       []string                 `json:"roles,omitempty"`
+	Editable    []string                 `json:"editable,omitempty"`
+	LocalModel  string                   `json:"localModel,omitempty"`
+	DeviceTurns int                      `json:"deviceTurns,omitempty"`
+	Deliverable string                   `json:"deliverable,omitempty"`
+	Candidate   string                   `json:"candidate,omitempty"`
+	CheckOnly   string                   `json:"checkOnly,omitempty"`
+	Providers   []string                 `json:"providers,omitempty"`
+	Topic       string                   `json:"topic,omitempty"`
+	Withheld    int                      `json:"withheldThrough,omitempty"`
+	WithheldSeq int64                    `json:"withheldSeq,omitempty"`
+	Binding     string                   `json:"binding,omitempty"`
+	ID          string                   `json:"id"`
+	Owner       string                   `json:"owner"`
+	Goal        string                   `json:"goal"`
+	Mode        string                   `json:"mode"`
+	Snapshot    string                   `json:"snapshot"`
+	State       string                   `json:"state"`
+	Revision    int                      `json:"revision"`
+	Generation  int                      `json:"generation"`
+	Slots       int                      `json:"slots"`
+	LimitReset  bool                     `json:"limitReset,omitempty"`
+	BaseBudget  int64                    `json:"baseBudget"`
+	Budget      int64                    `json:"budget"`
+	Held        int64                    `json:"held"`
+	Spent       int64                    `json:"spent"`
+	Forum       bool                     `json:"forum"`
+	Publish     bool                     `json:"publish"`
+	Context     []string                 `json:"context,omitempty"`
+	Result      string                   `json:"result,omitempty"`
+	Created     time.Time                `json:"created"`
+	Updated     time.Time                `json:"updated"`
+	Expires     time.Time                `json:"expires"`
 }
 
 func (m Mission) Terminal() bool {
@@ -79,6 +80,7 @@ type Message struct {
 	Kind     string    `json:"kind"`
 }
 type Grant struct {
+	Target   string   `json:"target,omitempty"`
 	Read     bool     `json:"read"`
 	Plan     bool     `json:"plan"`
 	Edit     bool     `json:"edit"`
@@ -127,7 +129,22 @@ type Component struct {
 	Patch   string `json:"patch"`
 	Verdict string `json:"verdict"`
 }
+
+// CheckScores come from two executions of the same protected test suite.
+// The planner can compare incomplete changes without parsing model prose.
+type CheckScores struct {
+	Baseline  int `json:"baseline"`
+	Candidate int `json:"candidate"`
+	Total     int `json:"total"`
+}
+
+func (c CheckScores) Valid(verified bool) bool {
+	return c.Total > 0 && c.Total <= 100000 && c.Baseline >= 0 && c.Baseline <= c.Total && c.Candidate >= 0 && c.Candidate <= c.Total &&
+		verified == (c.Candidate == c.Total && c.Baseline < c.Total)
+}
+
 type Artifact struct {
+	Scores   *CheckScores      `json:"scores,omitempty"`
 	Paths    []string          `json:"paths,omitempty"`
 	Parts    []Component       `json:"parts,omitempty"`
 	Proposal *ProposedCheck    `json:"proposedCheck,omitempty"`
@@ -244,6 +261,7 @@ type Assignment struct {
 	Goal string `json:"goal"`
 }
 type Action struct {
+	Targets  map[string]string   `json:"targets,omitempty"`
 	Parts    []string            `json:"parts,omitempty"`
 	After    map[string][]string `json:"after,omitempty"`
 	Offset   int                 `json:"offset,omitempty"`
@@ -275,6 +293,7 @@ type Job struct {
 	Reservation int64
 }
 type Outcome struct {
+	Scores      *CheckScores        `json:"-"`
 	Measure     string              `json:"-"`
 	Grade       *workset.Grade      `json:"-"`
 	Tests       [2]observed.Capture `json:"-"`

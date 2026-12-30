@@ -59,7 +59,7 @@ func evaluate(ctx context.Context, args []string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	edit, next, err := info.ReadPatch(sub.Snapshot, string(diff))
+	edits, next, err := info.ReadFiles(sub.Snapshot, sub.Checks.Helpers, string(diff))
 	if err != nil {
 		return err
 	}
@@ -74,10 +74,10 @@ func evaluate(ctx context.Context, args []string, out io.Writer) error {
 	sub.ID = "offline"
 	profile := config.Sandbox{Module: module, TestProgress: true, Digest: core.Digest(wasm), Snapshot: sub.ID}
 	j := core.Job{
-		Mission:  core.Mission{LocalModel: core.DeviceModel, Mode: core.Local, Snapshot: sub.ID, Deliverable: "change", Checks: &info},
+		Mission:  core.Mission{LocalModel: core.DeviceModel, Mode: core.Local, Snapshot: sub.ID, Deliverable: "change", Checks: &info, Helpers: sub.Checks.Helpers},
 		Task:     core.Task{Role: "verifier", Grant: core.Grant{Verify: true}, Provider: "local/wasi-function-checker"},
 		Snapshot: sub.Snapshot, Checks: sub.Checks,
-		Artifacts: []core.Artifact{{Base: sub.Hash(), Hash: next.Hash(), Edits: []project.Edit{edit}}},
+		Artifacts: []core.Artifact{{Base: sub.Hash(), Hash: next.Hash(), Edits: edits}},
 	}
 	r := sandbox.Verify(ctx, profile, j)
 	if r.Failure != "" {

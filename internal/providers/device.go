@@ -316,6 +316,18 @@ func deviceResult(j core.Job, v deviceReply, options []schema) core.Outcome {
 	if p.Kind == "post" && j.Task.FirstObservation(j.Mission) && (p.Intent != "finding" || len(j.Task.Reads) == 0) {
 		return invalid("Inspect a source before sharing a finding.")
 	}
+	if p.Kind == "coordinate" {
+		action, ok := handoffAction(j, p.Option, p.Text)
+		if !ok {
+			return invalid("Expected an offered team handoff.")
+		}
+		p.Action = action
+	}
+	var valid bool
+	j, valid = builderView(j)
+	if !valid {
+		return invalid("No assigned file.")
+	}
 	if p.Kind == "try" {
 		alternatives := repairOptions(j)
 		if p.Option < 1 || p.Option > len(alternatives) {

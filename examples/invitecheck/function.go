@@ -20,20 +20,46 @@ func functionChecks() bool {
 	if json.NewDecoder(io.LimitReader(os.Stdin, 64<<10)).Decode(&checks) != nil || len(checks.Cases) < 2 || len(checks.Cases) > 96 || !project.Modifiable(checks.Path) {
 		return false
 	}
-	source, err := os.ReadFile("/" + checks.Path)
-	if err != nil || len(source) > 4096 {
+	if len(checks.Helpers) > 3 {
 		return false
 	}
-	program, err := goja.Compile("function.js", string(source), true)
-	if err != nil {
-		return false
+	paths := make([]string, 0, 1+len(checks.Helpers))
+	for _, helper := range checks.Helpers {
+		paths = append(paths, helper.Path)
 	}
+	var programs []*goja.Program
+	for _, path := range append(paths, checks.Path) {
+		if !project.Modifiable(path) {
+			return false
+		}
+		source, err := os.ReadFile("/" + path)
+		if err != nil || len(source) > 4096 {
+			return false
+		}
+		program, err := goja.Compile(path, string(source), true)
+		if err != nil {
+			return false
+		}
+		programs = append(programs, program)
+	}
+	return runCases(programs, checks)
+}
+
+func runCases(programs []*goja.Program, checks project.FunctionChecks) bool {
+
 	passed := 0
 	for i, test := range checks.Cases {
 		vm := goja.New()
 		vm.SetMaxCallStackSize(100)
-		if _, err := vm.RunProgram(program); err != nil {
-			return false
+		for n, program := range programs {
+			if _, err := vm.RunProgram(program); err != nil {
+				return false
+			}
+			if n < len(checks.Helpers) {
+				if _, ok := goja.AssertFunction(vm.Get(checks.Helpers[n].Function)); !ok {
+					return false
+				}
+			}
 		}
 		f, ok := goja.AssertFunction(vm.Get(checks.Function))
 		if !ok {

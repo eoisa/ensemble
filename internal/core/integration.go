@@ -13,9 +13,12 @@ import (
 // Even a failed component may be needed when several files jointly enforce
 // a behavior. Always check the entire result against the unchanged baseline.
 func (t *Tx) integrate(m Mission, x *Task, a Action) error {
-	if m.Mode != Connected || m.Deliverable != "change" || m.LocalModel != "" || m.Corpus != nil || x.Depth >= MaxDepth ||
+	if m.Mode != Connected && !m.splitChecks() || m.Deliverable != "change" || m.Mode == Connected && m.LocalModel != "" || m.Corpus != nil || x.Depth >= MaxDepth ||
 		!x.Grant.Plan || !slices.Contains(x.Grant.Delegate, "builder") || x.Role != "lead" && x.Role != "coordinator" {
 		return ErrDenied
+	}
+	if m.splitChecks() && (x.Depth >= 4 || t.counts(m).Total >= 48) {
+		return ErrLimit
 	}
 	if len(a.Parts) < 2 || len(a.Parts) > 12 || !validText(a.Text, 2000) ||
 		!reflect.DeepEqual(a, Action{Kind: "integrate", Text: a.Text, Parts: a.Parts}) {
@@ -64,6 +67,9 @@ func (t *Tx) integrate(m Mission, x *Task, a Action) error {
 		parts = append(parts, Component{Patch: part.ID, Verdict: proof.ID})
 	}
 	slices.SortFunc(edits, func(a, b project.Edit) int { return strings.Compare(a.Path, b.Path) })
+	if m.splitChecks() && !m.Checks.AllowsFiles(snap, m.Helpers, edits) {
+		return ErrDenied
+	}
 	next, diff, err := snap.Apply(edits)
 	if err != nil {
 		return invalid(err.Error())

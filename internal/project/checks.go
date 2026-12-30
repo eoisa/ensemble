@@ -15,9 +15,10 @@ import (
 // Only the protected checker receives these records. The test guest does not
 // expose an expected value or any other test case to the JavaScript VM.
 type FunctionChecks struct {
-	Path     string         `json:"path"`
-	Function string         `json:"function"`
-	Cases    []FunctionCase `json:"cases"`
+	Helpers  []FunctionTarget `json:"helpers,omitempty"`
+	Path     string           `json:"path"`
+	Function string           `json:"function"`
+	Cases    []FunctionCase   `json:"cases"`
 }
 
 type FunctionCase struct {
@@ -89,6 +90,9 @@ func (checks *FunctionChecks) Inspect(s Snapshot) (CheckInfo, error) {
 	text, ok := s.Files[checks.Path]
 	if !ok || len(text) > 3200 || strings.Count(text, "\n") > 100 || strings.TrimSpace(s.Brief) == "" || !regexp.MustCompile("(?m)^[ \\t]*function[ \\t]+"+regexp.QuoteMeta(checks.Function)+"[ \\t]*\\(").MatchString(text) {
 		return ret, errors.New("include a brief and a named function declaration in a source file of at most 3,200 bytes and 100 line breaks")
+	}
+	if err := checks.validateHelpers(s); err != nil {
+		return ret, err
 	}
 	if len(checks.Cases) < 2 || len(checks.Cases) > 96 {
 		return ret, errors.New("supply 2 to 96 distinct function checks")
