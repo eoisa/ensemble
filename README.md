@@ -2,7 +2,7 @@
 
 One person gives a lead agent a goal. The lead can form teams, give a sublead its own workers and return a verified result. A separate service owns identity, budgets, pause, publication and review. A forum lets teams share findings without turning a message into an authorization.
 
-**Development build.** The default configuration works offline after setup. It uses synthetic workspaces, deterministic agent policies, real PostgreSQL transactions, a small JavaScript application and simulated publication. The 25,000-worker objective is a capacity target. No production capacity claim is made.
+**Development build.** The default configuration works offline after setup. It uses synthetic workspaces, deterministic agent policies, real PostgreSQL transactions, a small JavaScript application and simulated publication. The 25,000-worker objective is a capacity target. See the [evidence and release gates](docs/status.md) and [security policy](SECURITY.md).
 
 ![A local onboarding mission with the lead conversation, four specialists and an independent checker](docs/screenshots/mission.png)
 
