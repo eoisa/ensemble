@@ -223,6 +223,13 @@ func (t *Tx) admit(m Mission, ready []Task, pricing Pricing) ([]Job, error) {
 		}
 		switch x.Role {
 		case "verifier":
+			if m.Checks != nil {
+				info, err := record.Checks.Inspect(snapshot)
+				if err != nil || m.Mode != Local || m.LocalModel != DeviceModel || m.Publish || m.Deliverable != "change" || info != *m.Checks {
+					return nil, ErrDenied
+				}
+				j.Checks = record.Checks
+			}
 			var a Artifact
 			if !t.get("artifacts", x.Artifact, &a) || a.Mission != m.ID || a.Revision != m.Revision || a.Kind != "patch" {
 				return nil, ErrDenied
@@ -309,7 +316,7 @@ func deviceQuoteAllowed(m Mission, x Task, q Quote) bool {
 		return false
 	}
 	if x.Role == "verifier" {
-		return q.Provider == "local/wasi-invite-checker" && q.Account == ""
+		return q.Provider == m.DeviceChecker() && q.Account == "" && q.Provider != ""
 	}
 	return q.Provider == "local/"+DeviceModel && q.Account == "local-device" && q.Concurrent > 0 && q.Concurrent <= 2
 }

@@ -1068,6 +1068,7 @@ export function Workspace({ o, refresh }: Props) {
               {s.measurements
                 ? ' · ' + s.measurements + (s.measurements === 1 ? ' measurement' : ' measurements')
                 : ''}
+              {s.protectedCases ? ' · ' + s.protectedCases + ' protected function checks' : ''}
             </small>
           </div>
         ))}
@@ -1106,6 +1107,8 @@ export function Workspace({ o, refresh }: Props) {
               Import approved text and aggregate counts only. Files and measured groups may be
               shared with the workspace and its model providers. Exclude personal data and
               credentials.
+              {o.demo &&
+                ' You can include local function checks. The checker stores the examples separately from product files.'}
             </small>
           </>
         )}

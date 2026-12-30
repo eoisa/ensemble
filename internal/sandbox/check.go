@@ -5,6 +5,7 @@ package sandbox
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -57,17 +58,27 @@ func Validate(c config.Sandbox) error {
 	_, err := readModule(c)
 	return err
 }
-func invoke(ctx context.Context, r wazero.Runtime, m wazero.CompiledModule, s project.Snapshot) (result, error) {
+func invoke(ctx context.Context, r wazero.Runtime, m wazero.CompiledModule, s project.Snapshot, checks *project.FunctionChecks) (result, error) {
 	var grade result
 	if err := s.Validate(); err != nil {
 		return grade, err
 	}
 	fs := fstest.MapFS{}
 	for p, text := range s.Files {
+		if checks != nil && p != checks.Path {
+			continue
+		}
 		fs[p] = &fstest.MapFile{Data: []byte(text), Mode: 0444}
 	}
 	var out limited
 	config := wazero.NewModuleConfig().WithName("").WithArgs("verify").WithFS(fs).WithStdout(&out)
+	if checks != nil {
+		data, err := json.Marshal(checks)
+		if err != nil {
+			return grade, err
+		}
+		config = config.WithArgs("verify", "function").WithStdin(bytes.NewReader(data))
+	}
 	deadline, cancel := context.WithTimeout(ctx, 6*time.Second)
 	defer cancel()
 	instance, err := r.InstantiateModule(deadline, m, config)
@@ -87,39 +98,35 @@ func Verify(ctx context.Context, c config.Sandbox, j core.Job) core.Outcome {
 		return core.Outcome{Failure: "No independent verification profile for this source"}
 	}
 	a := j.Artifacts[0]
+	if j.Checks != nil || j.Mission.Checks != nil {
+		info, err := j.Checks.Inspect(j.Snapshot)
+		if err != nil || j.Mission.Checks == nil || *j.Mission.Checks != info || !info.Allows(j.Snapshot, a.Edits) ||
+			j.Task.Provider != "local/wasi-function-checker" || j.Task.Provider != j.Mission.DeviceChecker() || j.Mission.Snapshot != c.Snapshot || !c.TestProgress {
+			return core.Outcome{Failure: "The protected checks or their authorized function changed"}
+		}
+	}
 	candidate, _, err := j.Snapshot.Apply(a.Edits)
 	if err != nil || a.Base != j.Snapshot.Hash() || candidate.Hash() != a.Hash {
 		return core.Outcome{Failure: "Candidate integrity check failed"}
 	}
-	b, err := readModule(c)
-	if err != nil {
-		return core.Outcome{Failure: "Checker identity could not be established"}
-	}
 	deadline, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
-	r := wazero.NewRuntimeWithConfig(deadline, wazero.NewRuntimeConfigInterpreter().WithMemoryLimitPages(2048).WithCloseOnContextDone(true))
-	defer r.Close(context.Background())
-	if err = registerProgress(deadline, r); err != nil {
-		return core.Outcome{Failure: "Unable to initialize the checker host"}
-	}
-	if _, err = wasi_snapshot_preview1.Instantiate(deadline, r); err != nil {
-		return core.Outcome{Failure: "Unable to initialize WASI"}
-	}
-	module, err := r.CompileModule(deadline, b)
+	r, module, err := openChecker(deadline, c)
 	if err != nil {
-		return core.Outcome{Failure: "Checker compilation failed"}
+		return core.Outcome{Failure: err.Error()}
 	}
+	defer r.Close(context.Background())
 	baseRun, patchedRun := deadline, deadline
 	var baseSuite, patchedSuite suite
 	if c.TestProgress {
 		baseRun = context.WithValue(deadline, progressKey{}, &baseSuite)
 		patchedRun = context.WithValue(deadline, progressKey{}, &patchedSuite)
 	}
-	before, err := invoke(baseRun, r, module, j.Snapshot)
+	before, err := invoke(baseRun, r, module, j.Snapshot, j.Checks)
 	if err != nil {
 		return core.Outcome{Failure: "Protected baseline checks did not return valid evidence"}
 	}
-	after, err := invoke(patchedRun, r, module, candidate)
+	after, err := invoke(patchedRun, r, module, candidate, j.Checks)
 	if err != nil {
 		return core.Outcome{Action: core.Action{Kind: "verdict", Text: "The candidate failed to return valid evidence"}}
 	}
@@ -127,8 +134,34 @@ func Verify(ctx context.Context, c config.Sandbox, j core.Job) core.Outcome {
 	if c.TestProgress && before.Checks == after.Checks {
 		checks = [2]observed.Capture{baseSuite.finish(before.Checks), patchedSuite.finish(after.Checks)}
 	}
+	if j.Checks != nil && (before.Checks != len(j.Checks.Cases) || after.Checks != before.Checks || checks[0].Empty() || checks[1].Empty()) {
+		return core.Outcome{Failure: "Missing required function checks"}
+	}
 	return core.Outcome{Tests: checks,
 		Action:   core.Action{Kind: "verdict", Text: fmt.Sprintf("Baseline %d/%d · Candidate %d/%d · %s · checker %s", before.Passed, before.Checks, after.Passed, after.Checks, after.Summary, c.Digest)},
 		Verified: before.Checks == after.Checks && after.Passed == after.Checks && before.Passed < before.Checks,
 	}
+}
+
+func openChecker(ctx context.Context, c config.Sandbox) (wazero.Runtime, wazero.CompiledModule, error) {
+	b, err := readModule(c)
+	if err != nil {
+		return nil, nil, errors.New("Checker identity could not be established")
+	}
+	r := wazero.NewRuntimeWithConfig(ctx, wazero.NewRuntimeConfigInterpreter().WithMemoryLimitPages(2048).WithCloseOnContextDone(true))
+	fail := func(reason string) (wazero.Runtime, wazero.CompiledModule, error) {
+		_ = r.Close(context.Background())
+		return nil, nil, errors.New(reason)
+	}
+	if err = registerProgress(ctx, r); err != nil {
+		return fail("Unable to initialize the checker host")
+	}
+	if _, err = wasi_snapshot_preview1.Instantiate(ctx, r); err != nil {
+		return fail("Unable to initialize WASI")
+	}
+	module, err := r.CompileModule(ctx, b)
+	if err != nil {
+		return fail("Checker compilation failed")
+	}
+	return r, module, nil
 }

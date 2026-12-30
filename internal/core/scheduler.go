@@ -379,10 +379,19 @@ func (t *Tx) apply(m *Mission, x *Task, out Outcome) error {
 		if !ok || !x.Grant.Read {
 			return invalid("select a listed file")
 		}
+		if m.LocalModel != "" {
+			// A previous note is not a file read. Record the typed receipt with the
+			// payload digest before adding text to the bounded model history.
+			x.Reads = append(x.Reads, ReadResult{ReadReceipt: ReadReceipt{Turn: x.Turn, Kind: "read", Path: a.Path, Size: len(v), Bytes: len(v), Digest: Digest([]byte(v))}})
+		}
 		x.History = append(x.History, "File "+a.Path+"\n"+v)
 		if out.Observation != "" && validText(out.Observation, 1500) {
-			x.History = append(x.History, "Observed test results for "+a.Path+" · "+out.Observation)
-			t.artifact(*m, *x, Artifact{Kind: "baseline", Title: "Measured baseline · " + a.Path, Body: out.Observation})
+			prefix, title := "Observed test results for ", "Measured baseline · "
+			if m.Checks != nil {
+				prefix, title = "Program output for ", "Sample outputs · "
+			}
+			x.History = append(x.History, prefix+a.Path+" · "+out.Observation)
+			t.artifact(*m, *x, Artifact{Kind: "baseline", Title: title + a.Path, Body: out.Observation})
 		}
 	case "note":
 		if !validText(a.Text, 4000) {
@@ -442,19 +451,27 @@ func (t *Tx) apply(m *Mission, x *Task, out Outcome) error {
 				}
 			}
 		}
-		if m.Mode == Connected {
+		if m.Mode == Connected || m.LocalModel != "" {
 			for _, edit := range a.Edits {
 				if !slices.ContainsFunc(x.Reads, func(r ReadResult) bool { return r.Kind == "read" && r.Path == edit.Path }) {
 					return invalid("read each file before proposing an edit")
 				}
 			}
 		}
-		if m.LocalModel != "" && (m.Snapshot != fixture.Source().ID || len(a.Edits) != 1 || a.Edits[0].Path != fixture.File) {
+		if m.LocalModel != "" && m.Checks == nil && (m.Snapshot != fixture.Source().ID || len(a.Edits) != 1 || a.Edits[0].Path != fixture.File) {
 			return ErrDenied
 		}
 		snap, err := t.Snapshot(m.Snapshot)
 		if err != nil {
 			return err
+		}
+		if m.Checks != nil {
+			if m.LocalModel != DeviceModel || m.Mode != Local || m.Publish || len(a.Edits) != 1 || a.Edits[0].Path != m.Checks.Path || !slices.Contains(x.History, "File "+m.Checks.Path+"\n"+snap.Files[m.Checks.Path]) {
+				return ErrDenied
+			}
+			if !m.Checks.Allows(snap, a.Edits) {
+				return invalid("replace exactly one eligible line with a different statement ending in a single semicolon, or remove that line")
+			}
 		}
 		next, diff, err := snap.Apply(a.Edits)
 		if err != nil {
@@ -539,7 +556,7 @@ func (t *Tx) apply(m *Mission, x *Task, out Outcome) error {
 		t.accept(*m, x, a.Text)
 		m.Result = a.Text
 		m.Candidate = patch.ID
-		if patch.ID != "" && (m.Publish || m.Mode == Local) {
+		if patch.ID != "" && (m.Publish || m.Mode == Local && m.Checks == nil) {
 			m.State = "publishing"
 			for _, target := range []string{"1-branch", "2-pull-request", "3-checks", "4-issue"} {
 				e := Effect{ID: ID("effect"), Target: target, Mission: m.ID, Revision: m.Revision, Artifact: patch.ID, Verdict: verified.ID, State: "pending"}

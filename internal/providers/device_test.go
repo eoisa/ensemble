@@ -2,6 +2,7 @@ package providers
 
 import (
 	"encoding/json"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -193,5 +194,137 @@ func TestReportGrounding(t *testing.T) {
 	_, opts, err = devicePrompt(j)
 	if err != nil || allowedAction(opts, read) || !allowedAction(opts, finish) {
 		t.Fatal("report cannot finish after observations", err)
+	}
+}
+
+func TestFunctionPromptIsolation(t *testing.T) {
+	for _, tt := range []struct{ before, after, want string }{
+		{"  if (a <= b) return \"go\";\n", "if (a < b) return 'go';", "  if (a < b) return \"go\";\n"},
+		{"\treturn 'wait';\r\n", "  return \"wait\";", "\treturn 'wait';\r\n"},
+		{"return 'yes';", " return \"no\";", "return \"no\";"},
+		{"  return a;\n", "", ""},
+		{"  return a;\n", "return a + 1;", "  return a + 1;\n"},
+		{"  return a;\n", "return a + 1", "  return a + 1;\n"},
+		{"  return a;\n", "x", "  x\n"},
+	} {
+		if got := styleFunctionLine(tt.before, tt.after); got != tt.want {
+			t.Fatal(tt, got)
+		}
+	}
+	j := deviceJob()
+	j.Mission.Snapshot = "src_new"
+	j.Snapshot.ID = j.Mission.Snapshot
+	j.Mission.Checks = &project.CheckInfo{Count: 6, Path: "src/approved.js", Function: "setup", Digest: "opaque"}
+	j.Snapshot.Files = map[string]string{"src/other.js": "unexpected", "src/approved.js": "function setup(n) {\n  return n;\n}"}
+	for i := range 99 {
+		j.Snapshot.Files[fmt.Sprintf("extra%d.js", i)] = "x"
+	}
+	body, _, err := devicePrompt(j)
+	if err != nil || !strings.Contains(string(body), "src/approved.js") {
+		t.Fatal("approved file dropped", err)
+	}
+	j.Checks = &project.FunctionChecks{}
+	if _, _, err = devicePrompt(j); err == nil {
+		t.Fatal("leaked check job into a model request")
+	}
+}
+
+func TestBoundedRepair(t *testing.T) {
+	for _, test := range []struct{ before, after string }{
+		{"if (completed <= required) return 'next';", "if (completed < required) return 'next';"},
+		{"if (age<16) return false;", "if (age<=16) return false;"},
+		{"if (n > -1) return n;", "if (n >= -1) return n;"},
+		{"if (n>=remaining) return false;", "if (n>remaining) return false;"},
+		{"if (text == 'a < b') return false;", ""},
+		{"if (n < 10 || n > 100) return false;", ""},
+		{"if (n < 10) return false; // hint", ""},
+		{"return a < b;", ""},
+		{"if (!flag) return label;", "if (flag) return label;"},
+		{"if (userEnabled) return label;", "if (!userEnabled) return label;"},
+		{"if (!flag || blocked) return label;", ""},
+	} {
+		j := deviceJob()
+		const path = "src/code.js"
+		old := "  " + test.before + "\n"
+		code := "function entry(n) {\n" + old + "  return true;\n}\n"
+		j.Task.History = []string{"File " + path + "\n" + code}
+		j.Snapshot.Files = map[string]string{path: code}
+		j.Mission.Checks = &project.CheckInfo{Count: 3, Function: "entry", Path: path}
+		j.Artifacts = []core.Artifact{{ID: "first", Kind: "patch", Edits: []project.Edit{{Path: path, Before: old, After: "  return 3;\n"}}}}
+		lines := strings.SplitAfter(code, "\n")
+		check := func(expected string) {
+			t.Helper()
+			n, after := boundaryRepair(j, lines, []int{2, 3})
+			if n == 0 && expected != "" || n != 0 && n != 2 || strings.TrimSpace(after) != expected {
+				t.Fatal(test.before, n, after)
+			}
+		}
+		check("")
+		j.Artifacts = append(j.Artifacts, core.Artifact{Kind: "verdict", Verifies: "first"})
+		check(test.after)
+		if test.after != "" {
+			j.Artifacts = append(j.Artifacts, core.Artifact{ID: "second", Kind: "patch", Edits: []project.Edit{{Path: path, Before: old, After: "  " + test.after + "\n"}}})
+			check("")
+		}
+	}
+}
+
+func TestTypedRepairChoice(t *testing.T) {
+	j := deviceJob()
+	const path = "src/rate.js"
+	const src = "function rate(n, all, spare) {\n  if (n > all) return 60;\n  return Math.round(n / all);\n}\n"
+	j.Mission.Snapshot, j.Snapshot.ID = "src_billing", "src_billing"
+	j.Mission.Checks = &project.CheckInfo{Count: 6, Path: path, Function: "rate", Digest: "opaque"}
+	j.Snapshot.Files = map[string]string{path: src}
+	j.Task.History = []string{"File " + path + "\n" + src}
+	if len(repairOptions(j)) != 0 {
+		t.Fatal("repair on first turn")
+	}
+	j.Task.Failures = 1
+	j.Task.Turn = 2
+	options := repairOptions(j)
+	expected := []string{"if (n >= all) return 60;", "return Math.round(60 * n / all);", "return Math.round(n / all - spare);", "return Math.round(n / all + spare);"}
+	if len(options) != len(expected) {
+		t.Fatal(options)
+	}
+	body, opts, err := devicePrompt(j)
+	if err != nil || !strings.Contains(string(body), "repairOptions") {
+		t.Fatal(string(body), err)
+	}
+	decode := func(i int) core.Outcome {
+		result := deviceReply{ID: "receipt", Model: core.DeviceModel, Usage: deviceUsage{Input: 30, Output: 25}, Choices: []deviceChoice{{Reason: "stop"}}}
+		result.Choices[0].Message.Content = fmt.Sprintf(`{"kind":"try","option":%d,"text":"Try this."}`, i)
+		return deviceResult(j, result, opts)
+	}
+	if decode(0).Failure == "" || decode(len(options)+1).Failure == "" {
+		t.Fatal("accepted out of range choice")
+	}
+	for i, o := range options {
+		if o.Option != i+1 || o.Replacement != expected[i] {
+			t.Fatal(o)
+		}
+		result := decode(o.Option)
+		if result.Action.Kind != "patch" || len(result.Action.Edits) != 1 || !j.Mission.Checks.Allows(j.Snapshot, result.Action.Edits) ||
+			result.Action.Edits[0].After != "  "+o.Replacement+"\n" || result.Action.Edits[0].Before != strings.SplitAfter(src, "\n")[o.Line-1] {
+			t.Fatal(result)
+		}
+	}
+	j.Artifacts = []core.Artifact{{Kind: "patch", Edits: decode(2).Action.Edits}}
+	if next := repairOptions(j); len(next) != 3 || next[1].Replacement != expected[2] {
+		t.Fatal(next)
+	}
+	for i, deny := range []func(*core.Job){
+		func(v *core.Job) { v.Task.Grant.Read = false },
+		func(v *core.Job) { v.Task.Grant.Edit = false },
+		func(v *core.Job) { v.Task.Role = "lead" },
+		func(v *core.Job) { v.Mission.Checks = nil },
+		func(v *core.Job) { v.Checks = &project.FunctionChecks{} },
+		func(v *core.Job) { v.Task.History = nil },
+	} {
+		c := j
+		deny(&c)
+		if len(repairOptions(c)) > 0 {
+			t.Fatal(i)
+		}
 	}
 }

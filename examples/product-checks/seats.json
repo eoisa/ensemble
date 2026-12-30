@@ -1,0 +1,53 @@
+{
+  "name": "Team seats",
+  "base": "seats-v1",
+  "brief": "Team admins sometimes see more available seats than they can use. An active seat and a pending invitation each consume one place out of the team limit. Compute the number of seats still available. Keep returning zero for negative inputs and for overbooked teams. Preserve the existing signature.",
+  "files": {
+    "src/seats.js": "function availableSeats(limit, active, pending) {\n  if (limit < 0 || active < 0 || pending < 0) return 0;\n  return Math.max(0, limit - active);\n}\n"
+  },
+  "checks": {
+    "path": "src/seats.js",
+    "function": "availableSeats",
+    "cases": [
+      {"args":[-1,0,1],"expect":0},
+      {"args":[7,-2,1],"expect":0},
+      {"args":[7,2,-1],"expect":0},
+      {"args":[0,0,0],"expect":0},
+      {"args":[0,1,0],"expect":0},
+      {"args":[0,1,2],"expect":0},
+      {"args":[0,2,5],"expect":0},
+      {"args":[0,0,2],"expect":0},
+      {"args":[0,3,14],"expect":0},
+      {"args":[2,0,0],"expect":2},
+      {"args":[2,1,0],"expect":1},
+      {"args":[2,1,2],"expect":0},
+      {"args":[2,2,5],"expect":0},
+      {"args":[2,0,2],"expect":0},
+      {"args":[2,3,14],"expect":0},
+      {"args":[6,0,0],"expect":6},
+      {"args":[6,1,0],"expect":5},
+      {"args":[6,1,2],"expect":3},
+      {"args":[6,2,5],"expect":0},
+      {"args":[6,0,2],"expect":4},
+      {"args":[6,3,14],"expect":0},
+      {"args":[9,0,0],"expect":9},
+      {"args":[9,1,0],"expect":8},
+      {"args":[9,1,2],"expect":6},
+      {"args":[9,2,5],"expect":2},
+      {"args":[9,0,2],"expect":7},
+      {"args":[9,3,14],"expect":0},
+      {"args":[10,0,0],"expect":10},
+      {"args":[10,1,0],"expect":9},
+      {"args":[10,1,2],"expect":7},
+      {"args":[10,2,5],"expect":3},
+      {"args":[10,0,2],"expect":8},
+      {"args":[10,3,14],"expect":0},
+      {"args":[19,0,0],"expect":19},
+      {"args":[19,1,0],"expect":18},
+      {"args":[19,1,2],"expect":16},
+      {"args":[19,2,5],"expect":12},
+      {"args":[19,0,2],"expect":17},
+      {"args":[19,3,14],"expect":2}
+    ]
+  }
+}

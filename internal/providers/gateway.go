@@ -54,10 +54,11 @@ func (g *Gateway) Price(scope core.Scope, m core.Mission, x core.Task) (core.Quo
 			return core.Quote{}, core.ErrDenied
 		}
 		if x.Role == "verifier" {
-			if m.Snapshot != fixture.Source().ID {
+			name := m.DeviceChecker()
+			if name == "" {
 				return core.Quote{}, core.ErrDenied
 			}
-			return core.Quote{Provider: "local/wasi-invite-checker"}, nil
+			return core.Quote{Provider: name}, nil
 		}
 		return core.DeviceQuote(), nil
 	}
@@ -112,7 +113,11 @@ func (g *Gateway) Perform(ctx context.Context, j core.Job) core.Outcome {
 	}
 	if j.Task.Role == "verifier" {
 		if j.Mission.LocalModel != "" {
-			return sandbox.Verify(ctx, g.Device.checker, j)
+			profile := g.Device.checker
+			if j.Mission.Checks != nil {
+				profile.Snapshot = j.Mission.Snapshot
+			}
+			return sandbox.Verify(ctx, profile, j)
 		}
 		if j.Snapshot.ID == fixture.Source().ID {
 			return execution.VerifyFixture(j)

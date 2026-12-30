@@ -35,6 +35,8 @@ func TestToolProgressRequiresIndependentVerdict(t *testing.T) {
 			j := claim()
 			complete(t, s, j, Action{Kind: "fork", Team: []Assignment{{"Repair", "builder", "Repair invitations."}}}, 0)
 			j = claim()
+			complete(t, s, j, Action{Kind: "read", Path: fixture.File}, 0)
+			j = claim()
 			complete(t, s, j, Action{Kind: "patch", Edits: fixture.Patch(), Text: "Candidate"}, 0)
 			j = claim()
 			at, err := s.CheckIn(t.Context(), []Job{j})

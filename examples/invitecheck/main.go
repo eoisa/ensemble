@@ -17,6 +17,18 @@ import (
 func completed(ordinal uint32)
 
 func main() {
+	if len(os.Args) == 2 && os.Args[1] == "sample" {
+		if !sample() {
+			os.Exit(1)
+		}
+		return
+	}
+	if len(os.Args) == 2 && os.Args[1] == "function" {
+		if !functionChecks() {
+			os.Exit(1)
+		}
+		return
+	}
 	b, err := os.ReadFile("/src/invite.js")
 	if err != nil || len(b) > 16<<10 {
 		os.Exit(1)

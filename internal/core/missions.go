@@ -16,7 +16,8 @@ func validText(s string, limit int) bool {
 
 type storedSource struct {
 	project.Snapshot
-	Baselines []project.Baseline `json:"baselines,omitempty"`
+	Checks    *project.FunctionChecks `json:"checks,omitempty"`
+	Baselines []project.Baseline      `json:"baselines,omitempty"`
 }
 
 func (t *Tx) Snapshot(id string) (project.Snapshot, error) {
@@ -35,16 +36,19 @@ func (t *Tx) sourceRecord(id string) (storedSource, error) {
 }
 
 type Source struct {
-	Measurements int    `json:"measurements,omitempty"`
-	ID           string `json:"id"`
-	Name         string `json:"name"`
-	Base         string `json:"base"`
+	ProtectedCases int    `json:"protectedCases,omitempty"`
+	Measurements   int    `json:"measurements,omitempty"`
+	ID             string `json:"id"`
+	Name           string `json:"name"`
+	Base           string `json:"base"`
 }
 
 func (t *Tx) Sources() []Source {
 	f := fixture.Source()
-	return append([]Source{{ID: f.ID, Name: f.Name, Base: f.Base}}, list[Source](t, `SELECT (data-'files'-'brief'-'baselines') ||
-   jsonb_build_object('measurements',coalesce(jsonb_array_length(data->'baselines'),0)) FROM isa.snapshots ORDER BY id`)...)
+	return append([]Source{{ID: f.ID, Name: f.Name, Base: f.Base}}, list[Source](t, `SELECT jsonb_build_object(
+   'id',id,'name',data->'name','base',data->'base',
+   'protectedCases',coalesce(jsonb_array_length(data->'checks'->'cases'),0),
+   'measurements',coalesce(jsonb_array_length(data->'baselines'),0)) FROM isa.snapshots ORDER BY id`)...)
 }
 func (t *Tx) Import(s project.Snapshot) (Receipt, error) {
 	return t.ImportSubmission(project.Submission{Snapshot: s})
@@ -62,7 +66,7 @@ func (t *Tx) ImportSubmission(in project.Submission) (Receipt, error) {
 	s.ID = ID("src")
 	// Store the aggregate outputs separately from source files. Snapshot()
 	// intentionally projects only the repository input into subsequent jobs.
-	t.save("snapshots", s.ID, storedSource{s, values})
+	t.save("snapshots", s.ID, storedSource{Snapshot: s, Baselines: values, Checks: in.Checks})
 	t.Event("", "source.imported", s.Name+" · "+s.Hash())
 	return Receipt{ID: s.ID}, nil
 }
@@ -230,6 +234,7 @@ func (t *Tx) Create(in NewMission) (Receipt, error) {
 	if in.Mode == Local && in.LocalModel == "" && in.Deliverable != "" {
 		return Receipt{}, invalid("choose the on-device model for a custom deliverable")
 	}
+	var checks *project.CheckInfo
 	if in.LocalModel != "" {
 		if in.Mode != Local || in.LocalModel != DeviceModel || in.Binding == "" || !t.Actor.Admin() {
 			return Receipt{}, ErrDenied
@@ -238,7 +243,12 @@ func (t *Tx) Create(in NewMission) (Receipt, error) {
 			in.Deliverable = "report"
 		}
 		if in.Deliverable == "change" && in.Snapshot != fixture.Source().ID {
-			return Receipt{}, invalid("a local model change requires the sealed example project")
+			info, err := source.Checks.Inspect(source.Snapshot)
+			if err != nil {
+				return Receipt{}, invalid("a local model change requires the example project or a protected function suite")
+			}
+			checks = &info
+			in.Editable = []string{info.Path}
 		}
 	}
 	if in.Publish && in.Mode != Connected {
@@ -255,7 +265,7 @@ func (t *Tx) Create(in NewMission) (Receipt, error) {
 		(in.Deliverable == "change" && !slices.Contains(in.Roles, "builder"))) {
 		return Receipt{}, invalid("a verified change requires a builder route and an approved checker for this snapshot")
 	}
-	m := Mission{Roles: slices.Clone(in.Roles), Editable: slices.Clone(in.Editable), LocalModel: in.LocalModel, Deliverable: in.Deliverable, Providers: in.Providers, Binding: in.Binding, ID: ID("mission"), Owner: t.Actor.ID, Goal: in.Goal, Revision: 1, Generation: 1, Slots: slots, Mode: in.Mode, Snapshot: in.Snapshot, State: "running", Created: t.Now, Expires: t.Now.Add(24 * time.Hour), BaseBudget: in.Budget, Budget: in.Budget, Forum: in.Forum, Publish: in.Publish}
+	m := Mission{Checks: checks, Roles: slices.Clone(in.Roles), Editable: slices.Clone(in.Editable), LocalModel: in.LocalModel, Deliverable: in.Deliverable, Providers: in.Providers, Binding: in.Binding, ID: ID("mission"), Owner: t.Actor.ID, Goal: in.Goal, Revision: 1, Generation: 1, Slots: slots, Mode: in.Mode, Snapshot: in.Snapshot, State: "running", Created: t.Now, Expires: t.Now.Add(24 * time.Hour), BaseBudget: in.Budget, Budget: in.Budget, Forum: in.Forum, Publish: in.Publish}
 	if in.Measurement != nil {
 		if err := t.declareActivity(&m, *in.Measurement, source); err != nil {
 			return Receipt{}, err
@@ -500,4 +510,18 @@ func (t *Tx) Respond(id string, response Response) (Receipt, error) {
 	t.save("decisions", d.ID, d, d.Mission)
 	t.Event(m.ID, "decision."+d.State, d.Kind+" · "+d.ID)
 	return Receipt{ID: d.ID, State: d.State}, nil
+}
+
+// DeviceChecker returns the only checker allowed for this local mission.
+func (m Mission) DeviceChecker() string {
+	if m.LocalModel != DeviceModel || m.Mode != Local || m.Publish || m.Deliverable != "change" {
+		return ""
+	}
+	if m.Checks != nil && m.Snapshot != fixture.Source().ID {
+		return "local/wasi-function-checker"
+	}
+	if m.Checks == nil && m.Snapshot == fixture.Source().ID {
+		return "local/wasi-invite-checker"
+	}
+	return ""
 }

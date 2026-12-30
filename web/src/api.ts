@@ -36,6 +36,7 @@ export type ActivityPlan = ActivityRequest & {
   generation: number
 }
 export type Mission = {
+  checks?: { path: string; function: string; count: number; digest: string }
   measurement?: ActivityPlan
   localModel?: string
   deliverable?: string
@@ -212,6 +213,7 @@ export type Detail = {
   events: Entry[]
   messages: {
     id: string
+    revision: number
     author: string
     kind: string
     text: string
@@ -266,7 +268,13 @@ export type Overview = {
   members: Member[]
   demo: boolean
   missions: Mission[]
-  sources: { id: string; name: string; base: string; measurements?: number }[]
+  sources: {
+    id: string
+    name: string
+    base: string
+    measurements?: number
+    protectedCases?: number
+  }[]
   cursor: number
   incidents: Incident[]
   routes: Record<string, string>

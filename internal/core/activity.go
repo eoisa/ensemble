@@ -20,7 +20,7 @@ func (t *Tx) observe(m Mission, x Task, r Outcome) {
 	role, reference := x.Role, r.Reference
 	var spans []capacity.Span
 	if role == "verifier" {
-		local := m.Mode == Local && m.LocalModel == DeviceModel && x.Provider == "local/wasi-invite-checker"
+		local := x.Provider != "" && x.Provider == m.DeviceChecker()
 		hosted := m.Mode == Connected && x.Provider == "wasi/approved-checker"
 		if !local && !hosted || !x.Grant.Verify || !ValidID(x.Artifact) || r.Action.Kind != "verdict" || !r.Stream.Empty() {
 			return

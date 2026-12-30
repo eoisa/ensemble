@@ -155,8 +155,9 @@ function Composer({ o, refresh, close }: { o: Overview; refresh: () => void; clo
   const [publish, releases] = useState(false)
   const onDevice = mode === 'device'
   const connected = mode === 'connected'
+  const protectedCases = o.sources.find((s) => s.id === source)?.protectedCases
   const canChange = onDevice
-    ? source === 'studio-demo'
+    ? source === 'studio-demo' || !!protectedCases
     : connected && !!o.verifiable?.includes(source)
   const outcome = onDevice || connected ? (canChange ? delivery : 'report') : ''
   const target =
@@ -333,7 +334,14 @@ function Composer({ o, refresh, close }: { o: Overview; refresh: () => void; clo
             {onDevice && (
               <Notice>
                 Qwen3 4B runs on this computer. Up to 96 model calls. No cloud requests or GitHub
-                writes.{!canChange && ' Imported sources support reports only.'}
+                writes.{!canChange && ' This source has no protected checks. Reports only.'}
+                {!!protectedCases && outcome === 'change' && (
+                  <>
+                    {' '}
+                    {protectedCases} protected function checks. A successful run returns a patch for
+                    local review.
+                  </>
+                )}
               </Notice>
             )}
             <label className="check">

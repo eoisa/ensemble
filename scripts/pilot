@@ -23,7 +23,7 @@ CASES = [
 ]
 
 
-def assess(d, kind, forum):
+def assess(d, kind, forum, product=None):
     m = d["mission"]
     costs = d["expenses"] or []
     actions = d["effects"] or []
@@ -35,6 +35,8 @@ def assess(d, kind, forum):
             or any(c["charged"] or c["reserved"] for c in costs)
             or any(not x.get("reference", "").startswith("local://") for x in actions)):
         raise RuntimeError("The local execution boundary changed")
+    if product and (actions or not m.get("checks")):
+        raise RuntimeError("Unexpected publication or missing protected suite")
     if m["state"] != "delivered":
         return m["state"], posts
     if not any(c["provider"] == "local/isa-qwen3-4b" and c.get("input") and c.get("output") for c in costs):
@@ -51,7 +53,11 @@ def assess(d, kind, forum):
     verdict = next((v for v in evidence if v["kind"] == "verdict" and v.get("passed")
                     and v["verifies"] == patch_id and v["hash"] == patch["hash"]
                     and v["base"] == patch["base"] and v["author"] != patch["author"]
-                    and "Baseline 78/84 · Candidate 84/84" in v["body"]), None)
+                    and (product or "Baseline 78/84 · Candidate 84/84" in v["body"])), None)
+    if product:
+        if not verdict:
+            raise RuntimeError("Missing protected verification")
+        return "verified change", posts
     if (not verdict or len(actions) != 4 or len({x["target"] for x in actions}) != 4
             or any(x["state"] != "confirmed" or x["artifact"] != patch_id
                    or x["verdict"] != verdict["id"] for x in actions)):
@@ -59,12 +65,14 @@ def assess(d, kind, forum):
     return "verified change", posts
 
 
-def evaluate(env, out, number, case):
+def evaluate(env, out, number, case, product=None):
     kind, forum, goal = case
 
     def cli(*args):
         return json.loads(sp.check_output(["isa", *args], env=env, timeout=30))
 
+    if product:
+        env = dict(env, ISA_SNAPSHOT=cli("import", product)["id"])
     start = time.monotonic()
     mission = cli("run", "--device", "--" + kind, *(["--forum"] if forum else []), goal)["id"]
     try:
@@ -75,7 +83,7 @@ def evaluate(env, out, number, case):
     d = cli("status", mission)
     duration = round(time.monotonic() - start, 1)
     (out / f"{number}.json").write_text(json.dumps(d, indent=2))
-    outcome, posts = assess(d, kind, forum)
+    outcome, posts = assess(d, kind, forum, product)
     m = d["mission"]
     timing = cli("activity", mission)
     summary = timing["summary"]
@@ -87,14 +95,150 @@ def evaluate(env, out, number, case):
         if (recount["result"] != summary or summary["peakActive"] > m["slots"]
                 or summary["meetsOverlap"] or timing["recordedAttempts"] == 0):
             raise RuntimeError("The offline count and measured activity disagree")
-    row = dict(case=number, goal=goal, seconds=duration, forum=forum, posts=posts,
+    extra = {}
+    if product and m["state"] == "delivered":
+        extra = recheck(env, out, number, product, d)
+        if not extra["passed_extra"]:
+            outcome = "failed additional checks"
+    row = dict(case=number, goal=goal, seconds=duration, forum=forum, posts=posts, **extra,
                calls=m["deviceTurns"], assignments=d["counts"]["total"],
                outcome=outcome, timing=timing, result=m.get("result", ""))
     print(f"{number}  {duration:5.1f}s  {row['calls']:2} calls  {posts} posts  {outcome}", flush=True)
     return row
 
 
+PRODUCTS = {
+    "examples/setup.json": "Make workspace setup smoother.",
+    "examples/product-checks/progress.json": "Fix how we communicate progress.",
+    "examples/product-checks/titles.json": "Make status clearer in the document list.",
+    "examples/product-checks/seats.json": "Help admins understand how much space is left.",
+}
+
+
+def extra_cases(name):
+    # Independent example generators with no overlap in input tuples.
+    if name == "setup":
+        for total in range(63, 75):
+            for n in (total - 2, total, total + 1, -3):
+                result = ("ready" if n == total else "continue") if n in range(total + 1) else "invalid"
+                yield [n, total], result
+    elif name == "progress":
+        for total in range(36, 48):
+            for n in (total // 3, total // 2, total - 1, total + 4):
+                yield [n, total], min(100, (n * 200 + total) // (2 * total))
+    elif name == "titles":
+        for n in range(24):
+            title = f"Document {n} · 新"
+            for published in (True, False):
+                yield [title, published], title if published else "Draft: " + title
+    elif name == "seats":
+        for limit in range(23, 35):
+            for active, pending in ((4, 8), (limit - 2, 1), (limit, 4), (12, -1)):
+                count = limit - (active + pending)
+                yield [limit, active, pending], count if pending >= 0 and count > 0 else 0
+    else:
+        raise ValueError("unrecognized example")
+
+
+def recheck(env, out, number, product, d):
+    m = d["mission"]
+    artifact = next(v for v in d["artifacts"] if v["id"] == m["candidate"])
+    patch = out / f"{number}.patch"
+    with patch.open("wb") as file:
+        sp.run(["isa", "patch", m["id"]], env=env, stdout=file, timeout=30, check=True)
+    if patch.read_bytes() != artifact["body"].encode():
+        raise RuntimeError("Export does not match the selected candidate")
+
+    result = offline(env, out, number, product, patch, artifact["base"], artifact["hash"], m["checks"])
+    return dict(passed_extra=result["verified"], extra=result["summary"],
+                rejected=sum(v["kind"] == "verdict" and not v.get("passed") for v in d["artifacts"]))
+
+
+def offline(env, out, number, product, patch, base, candidate, checks):
+    source = json.loads(Path(product).read_text())
+
+    def verify(path):
+        result = sp.run(["isa", "evaluate", path, patch], env=env, capture_output=True, timeout=30)
+        row = json.loads(result.stdout)
+        if ((result.returncode == 0) != row["verified"] or row["base"] != base
+                or row["candidate"] != candidate):
+            raise RuntimeError("Recheck did not evaluate the selected bytes")
+        return row
+
+    original = verify(product)
+    if not original["verified"] or original["checks"] != checks:
+        raise RuntimeError("Could not reproduce the protected result")
+    original_inputs = {tuple(c["args"]) for c in source["checks"]["cases"]}
+    cases = [{"args": args, "expect": value} for args, value in extra_cases(Path(product).stem)]
+    extra_inputs = {tuple(c["args"]) for c in cases}
+    if len(extra_inputs) != 48 or extra_inputs & original_inputs:
+        raise RuntimeError("Unexpected overlap between example sets")
+    source["checks"]["cases"] = cases
+    path = out / f"{number}-extra.json"
+    path.write_text(json.dumps(source))
+    check = verify(path)
+    if original["checker"] != check["checker"] or original["checks"]["digest"] == check["checks"]["digest"]:
+        raise RuntimeError("The recheck changed the runner or reused a suite")
+    return check
+
+
+def export(out, rows):
+    pairs = list(PRODUCTS)
+    with (out / "products.ndjson").open("w") as records:
+        for i, record in enumerate(rows):
+            d = json.loads((out / f"{i+1}.json").read_text())
+            m = d["mission"]
+            if m["goal"] != PRODUCTS[pairs[i // 2]]:
+                raise RuntimeError("Unexpected product or goal")
+            row = {key: record[key] for key in ("case", "forum", "outcome", "calls", "posts", "assignments")}
+            row["product"] = pairs[i // 2]
+            if m["state"] == "delivered":
+                a = next(v for v in d["artifacts"] if v["id"] == m["candidate"])
+                edits = (out / f"{i+1}.patch").read_bytes()
+                if edits != a["body"].encode():
+                    raise RuntimeError("Selected patch bytes changed")
+                row.update(base=a["base"], candidate=a["hash"], checks=m["checks"],
+                           patch=edits.decode(), rejected=record["rejected"])
+            print(json.dumps(row, separators=(",", ":"), ensure_ascii=False), file=records)
+
+
+def replay():
+    # The catalog fixes file names and ordering. Never use a path from the results.
+    pairs = list(PRODUCTS)
+    rows = [json.loads(s) for s in Path("docs/results/products.ndjson").read_text().splitlines()]
+    if len(rows) != len(pairs) * 2:
+        raise RuntimeError("Missing pilot conditions")
+    env = {"PATH": os.environ["PATH"]}
+    completed = blocked = failed = 0
+    with tempfile.TemporaryDirectory() as tmp:
+        out = Path(tmp)
+        for i, row in enumerate(rows):
+            product = pairs[i // 2]
+            forum = bool((i // 2 + i) % 2)
+            if (row["case"] != i + 1 or row["product"] != product or row["forum"] != forum
+                    or not 1 <= row["calls"] <= 96):
+                raise RuntimeError("Pilot order or metadata changed")
+            if row["outcome"] == "blocked" and not row.get("patch"):
+                blocked += 1
+                continue
+            patch = out / f"{i}.patch"
+            patch.write_bytes(row["patch"].encode())
+            result = offline(env, out, i, product, patch, row["base"], row["candidate"], row["checks"])
+            expected = "verified change" if result["verified"] else "failed additional checks"
+            if row["outcome"] != expected:
+                raise RuntimeError("Replayed outcome differs from the original")
+            print(f"{row['case']}. {product} · {expected}")
+            completed += result["verified"]
+            failed += not result["verified"]
+    print(f"{completed}/{len(rows)} passed both suites, {blocked} blocked, {failed} failed extras")
+
+
 def main():
+    if sys.argv[1:] == ["--replay"]:
+        return replay()
+    if sys.argv[1:] not in ([], ["--products"]):
+        sys.exit("usage: scripts/with-device scripts/pilot [--products]")
+    products = len(sys.argv) > 1
     os.umask(0o077)
     root = Path(__file__).resolve().parents[1]
     out = Path(tempfile.mkdtemp(dir=root / ".local", prefix="pilot-"))
@@ -127,10 +271,21 @@ def main():
                     time.sleep(0.1)
                 else:
                     raise RuntimeError("No local API")
-                rows = [evaluate(env, out, i, case) for i, case in enumerate(CASES, 1)]
+                if products:
+                    # Pair both forum settings and alternate which runs first.
+                    pairs = list(PRODUCTS.items())
+                    rows = [evaluate(env, out, 1 + j * 2 + i,
+                                     ("change", bool((i + j) % 2), goal), path)
+                            for j, (path, goal) in enumerate(pairs) for i in range(2)]
+                else:
+                    rows = [evaluate(env, out, i, case) for i, case in enumerate(CASES, 1)]
                 (out / "summary.json").write_text(json.dumps(rows, indent=2))
                 print(dict(Counter(r["outcome"] for r in rows)))
-                print("Review the two reports manually. All cases share one example.")
+                if products:
+                    export(out, rows)
+                    print("Four known products, each run twice. Extra inputs never entered the service.")
+                else:
+                    print("Review the two reports manually. All cases share one example.")
             finally:
                 server.terminate()
                 server.wait(timeout=20)

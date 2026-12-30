@@ -26,6 +26,8 @@ To compare workspace-supplied metrics, try [the two-period measurement example](
 
 For **real local model inference**, use `make start-device` after setup. From **Local run**, select **On-device model** and **Verified change**. The first launch downloads about 2.5 GB. Follow the [local model guide](docs/on-device.md) to review results and repeat the six-request pilot.
 
+To try your own testable change, [import a small JavaScript function](docs/function-checks.md) with its expected behavior and independent examples. The local model can propose a patch, then `isa evaluate` can recheck it offline. `make pilot-products` exercises four different products with and without the forum.
+
 For optional [voice input](docs/voice.md), run `make start-voice` after setup. Dictate a request, edit the transcript, then send it. Spoken input alone never changes a limit or starts work. Use `make start-full` for voice and the on-device model together.
 
 ## Try the CLI

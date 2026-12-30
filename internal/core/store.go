@@ -439,7 +439,13 @@ func (t *Tx) Command(key, operation string, payload any, fn func() (Receipt, err
 	if !ValidID(key) {
 		return r, invalid("supply a unique Idempotency-Key")
 	}
-	digest := fingerprint([]any{operation, payload})
+	// A partially decoded request can contain missing required values with
+	// no canonical representation. Reject it before consulting retry state.
+	raw, encodeErr := json.Marshal([]any{operation, payload})
+	if encodeErr != nil {
+		return r, ErrInvalid
+	}
+	digest := Digest(raw)
 	var prev string
 	if t.read("SELECT digest FROM isa.receipts WHERE actor=$1 AND key=$2", &prev, t.Actor.ID, key) {
 		if prev != digest {

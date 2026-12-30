@@ -1,0 +1,30 @@
+{
+  "name": "Shared drafts",
+  "base": "titles-v1",
+  "brief": "The document list labels published items as drafts. Show a draft prefix of the word Draft, a colon and one space only for unpublished documents. Published titles should display unchanged. An empty title should always display Untitled. Keep the function signature.",
+  "files": {
+    "src/titles.js": "function displayTitle(title, isPublished) {\n  if (title === \"\") return \"Untitled\";\n  if (isPublished) return \"Draft: \" + title;\n  return title;\n}\n"
+  },
+  "checks": {
+    "path": "src/titles.js",
+    "function": "displayTitle",
+    "cases": [
+      {"args":["",true],"expect":"Untitled"},
+      {"args":["",false],"expect":"Untitled"},
+      {"args":["Launch",true],"expect":"Launch"},
+      {"args":["Launch",false],"expect":"Draft: Launch"},
+      {"args":["Notes",true],"expect":"Notes"},
+      {"args":["Notes",false],"expect":"Draft: Notes"},
+      {"args":["東京",true],"expect":"東京"},
+      {"args":["東京",false],"expect":"Draft: 東京"},
+      {"args":["Équipe",true],"expect":"Équipe"},
+      {"args":["Équipe",false],"expect":"Draft: Équipe"},
+      {"args":["📚",true],"expect":"📚"},
+      {"args":["📚",false],"expect":"Draft: 📚"},
+      {"args":["42",true],"expect":"42"},
+      {"args":["42",false],"expect":"Draft: 42"},
+      {"args":["Draft: show",true],"expect":"Draft: show"},
+      {"args":["Draft: show",false],"expect":"Draft: Draft: show"}
+    ]
+  }
+}

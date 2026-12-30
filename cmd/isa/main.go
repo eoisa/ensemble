@@ -65,6 +65,9 @@ func run(ctx context.Context, args []string) error {
 		}
 		return probe(ctx, cfg, env("ISA_LISTEN", "127.0.0.1:7310"))
 	}
+	if args[0] == "evaluate" {
+		return evaluate(ctx, args[1:], os.Stdout)
+	}
 	if args[0] == "capacity" {
 		return measure(args[1:], os.Stdout)
 	}

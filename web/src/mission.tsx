@@ -464,6 +464,23 @@ function Evidence({ d }: { d: Detail }) {
           d.mission.state === 'delivered' &&
           (d.mission.withheldThrough ?? 0) < d.mission.revision && <DownloadPatch m={d.mission} />}
       </div>
+      {d.mission.checks && (d.mission.withheldThrough ?? 0) < d.mission.revision && (
+        <section className="publication functionChecks" aria-label="Protected function checks">
+          <h4>Protected function checks</h4>
+          <p>
+            {d.mission.checks.count} examples for <code>{d.mission.checks.function}</code> in{' '}
+            <code>{d.mission.checks.path}</code>.
+          </p>
+          <details>
+            <summary>Check suite ID</summary>
+            <code>{d.mission.checks.digest}</code>
+            <p>
+              The team sees the brief and test counts. Only the checker gets the example inputs and
+              expected results.
+            </p>
+          </details>
+        </section>
+      )}
       {d.effects.length > 0 && (
         <section className="publication">
           <h4>
@@ -980,6 +997,49 @@ function ListIcon() {
   return <Workflow size={17} />
 }
 
+// Show the exact lines from a small verified local patch. Keep provisional
+// plans, different revisions and unverified proposals out of the summary.
+function SelectedChange({ d }: { d: Detail }) {
+  const m = d.mission
+  if (m.mode !== 'local' || !m.candidate || m.state !== 'delivered') return null
+  const patch = d.artifacts.find(
+    (a) => a.kind === 'patch' && a.id === m.candidate && a.revision === m.revision,
+  )
+  if (
+    !patch ||
+    !d.artifacts.some(
+      (a) =>
+        a.kind === 'verdict' &&
+        a.passed &&
+        a.verifies === patch.id &&
+        a.hash === patch.hash &&
+        a.revision === m.revision,
+    )
+  )
+    return null
+  const lines = patch.body
+    .split('\n')
+    .slice(2)
+    .filter((line) => /^[+-]/.test(line))
+  if (!lines.length || lines.length > 4 || lines.some((line) => line.length > 200)) return null
+  return (
+    <figure className="selectedChange" aria-label="Verified edit">
+      <figcaption>
+        <ShieldCheck size={14} />
+        Verified edit
+      </figcaption>
+      <pre>
+        {lines.map((line, i) => (
+          <span key={i} className={line.startsWith('-') ? 'minus' : 'plus'}>
+            {line}
+            {'\n'}
+          </span>
+        ))}
+      </pre>
+    </figure>
+  )
+}
+
 function Conversation({ d, o, select }: { d: Detail; o: Overview; select: (tab: string) => void }) {
   const [modal, open] = useState('')
   const m = d.mission
@@ -1024,9 +1084,11 @@ function Conversation({ d, o, select }: { d: Detail; o: Overview; select: (tab: 
                   : (o.members.find((a) => a.id === entry.author)?.name ?? entry.author)}
               </strong>
               <time>{time(entry.at)}</time>
+              {entry.kind === 'plan' && <small className="proposal">Proposed plan</small>}
               {entry.kind === 'answer' && <small>From mission records</small>}
             </div>
             <p>{entry.text}</p>
+            {entry.kind === 'result' && entry.revision === m.revision && <SelectedChange d={d} />}
             {entry.kind === 'answer' && (
               <div className="row">
                 {entry.evidence?.length ? (

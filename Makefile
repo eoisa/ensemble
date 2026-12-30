@@ -48,27 +48,36 @@ pools: db
 	go build -o .local/bin/isa ./cmd/isa
 	eval "$$(scripts/db env)" && ISA_POOLS_TEST=yes go test ./cmd/isa -run '^TestIndependentWorkerPools$$' -count=1 -timeout 2m -v
 
-.PHONY: checker device start-device pilot start-full
-.local/inference/invitecheck.wasm: examples/invitecheck/main.go go.mod go.sum
+.PHONY: checker device start-device pilot start-full pilot-products
+.local/inference/invitecheck.wasm: $(wildcard examples/invitecheck/*.go) $(wildcard internal/project/*.go) go.mod go.sum
 	mkdir -p .local/inference
 	GOOS=wasip1 GOARCH=wasm CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o $@ ./examples/invitecheck
 checker: .local/inference/invitecheck.wasm
-	ISA_TEST_INVITE_MODULE="$(CURDIR)/$<" go test ./internal/sandbox -run '^TestIsolatedInvitationChecker$$' -count=1 -v
+	ISA_TEST_INVITE_MODULE="$(CURDIR)/$<" go test ./internal/sandbox -run '^TestIsolated(Invitation|Function)Checker$$' -count=1 -v
+	ISA_TEST_INVITE_MODULE="$(CURDIR)/$<" go test ./cmd/isa -run '^TestEvaluateFunction$$' -count=1 -v
 device: .local/inference/invitecheck.wasm
 	scripts/fetch-device
 pilot: db build device
 	scripts/with-device scripts/pilot
+pilot-products: db build device
+	scripts/with-device scripts/pilot --products
 start-device: setup device
 	eval "$$(scripts/db env)" && unset ISA_ADMIN_URL && scripts/with-device isa serve
 
 start-full: setup voice device
 	eval "$$(scripts/db env)" && unset ISA_ADMIN_URL && ISA_VOICE_BIN="$(CURDIR)/.local/voice/build/bin/whisper-cli" ISA_VOICE_MODEL="$(CURDIR)/.local/voice/ggml-tiny.en.bin" scripts/with-device isa serve
 
+.PHONY: product-report
+product-report: .local/inference/invitecheck.wasm
+	go build -trimpath -o .local/bin/isa ./cmd/isa
+	scripts/pilot --replay
+
 .PHONY: verify
 verify:
 	$(MAKE) check
 	$(MAKE) test
 	$(MAKE) checker
+	$(MAKE) product-report
 	$(MAKE) comparison-report
 	$(MAKE) recovery
 	$(MAKE) scale

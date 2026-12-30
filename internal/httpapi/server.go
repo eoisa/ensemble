@@ -241,7 +241,12 @@ func (s *Server) Handler(ctx context.Context) (http.Handler, error) {
 	mux.HandleFunc("POST /v1/members/{id}/access", command(s, true, func(t *core.Tx, id string, in core.SafetyChange) (core.Receipt, error) {
 		return t.ChangeAccess(id, in)
 	}))
-	mux.HandleFunc("POST /v1/workspaces/{space}/snapshots", command(s, true, func(t *core.Tx, _ string, in project.Submission) (core.Receipt, error) { return t.ImportSubmission(in) }))
+	mux.HandleFunc("POST /v1/workspaces/{space}/snapshots", command(s, true, func(t *core.Tx, _ string, in project.Submission) (core.Receipt, error) {
+		if in.Checks != nil && !s.Config.Demo {
+			return core.Receipt{}, core.ErrDenied
+		}
+		return t.ImportSubmission(in)
+	}))
 	mux.HandleFunc("POST /v1/workspaces/{space}/missions", command(s, false, func(t *core.Tx, _ string, in core.NewMission) (core.Receipt, error) {
 		c := s.Config.Workspace(t.Scope)
 		if in.LocalModel != "" {

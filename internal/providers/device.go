@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"syscall"
 	"time"
@@ -246,12 +247,18 @@ func (d *Device) perform(ctx context.Context, j core.Job) core.Outcome {
 	out := deviceResult(j, result, options)
 	if out.Failure == "" {
 		out.Stream = result.progress
+		if j.Mission.Checks != nil && out.Action.Kind == "read" && j.Task.Role == "builder" {
+			profile := d.checker
+			profile.Snapshot = j.Mission.Snapshot
+			out.Observation = sandbox.SampleFunction(ctx, profile, j, out.Action.Path)
+		}
 	}
 	return out
 }
 
 type proposal struct {
 	core.Action
+	Option      int    `json:"option"`
 	Line        int    `json:"line"`
 	Replacement string `json:"replacement"`
 }
@@ -278,6 +285,14 @@ func deviceResult(j core.Job, v deviceReply, options []schema) core.Outcome {
 	if !allowedAction(options, text) {
 		return invalid("The selected fields or values were outside the offered choices.")
 	}
+	if p.Kind == "try" {
+		alternatives := repairOptions(j)
+		if p.Option < 1 || p.Option > len(alternatives) {
+			return invalid("Expected an offered repair.")
+		}
+		op := alternatives[p.Option-1]
+		p.Kind, p.Path, p.Line, p.Replacement = "patch", j.Mission.Checks.Path, op.Line, op.Replacement
+	}
 	if p.Kind == "patch" {
 		if !j.Task.Grant.Edit || p.Line < 1 || !project.Modifiable(p.Path) || !hasRead(j.Task, p.Path) {
 			return invalid("The change requested an unread or protected file.")
@@ -289,7 +304,9 @@ func deviceResult(j core.Job, v deviceReply, options []schema) core.Outcome {
 		}
 		before := lines[p.Line-1]
 		after := p.Replacement
-		if after != "" && strings.HasSuffix(before, "\n") {
+		if j.Mission.Checks != nil {
+			after = styleFunctionLine(before, after)
+		} else if after != "" && strings.HasSuffix(before, "\n") {
 			after += "\n"
 		}
 		p.Action.Edits = []project.Edit{{Path: p.Path, Before: before, After: after}}
@@ -309,4 +326,32 @@ func hasRead(t core.Task, path string) bool {
 		}
 	}
 	return false
+}
+
+// Preserve the input's indentation and end of line before computing the
+// candidate digest. Only restore quotes on an identical, simple return value.
+// The checker always runs on exactly the bytes available for export.
+var returnLiteral = regexp.MustCompile(`\breturn ("[A-Za-z0-9 ._-]+"|'[A-Za-z0-9 ._-]+');$`)
+
+func styleFunctionLine(before, replacement string) string {
+	text := strings.Trim(replacement, " \t")
+	if text == "" {
+		return ""
+	}
+	if !strings.Contains(text, ";") && project.LocalStatement(text+";") {
+		text += ";"
+	}
+	left := returnLiteral.FindStringSubmatch(strings.TrimSpace(before))
+	right := returnLiteral.FindStringSubmatch(text)
+	if len(left) > 1 && len(right) > 1 && left[1][1:len(left[1])-1] == right[1][1:len(right[1])-1] {
+		text = text[:len(text)-len(right[0])] + left[0]
+	}
+	indent := before[:len(before)-len(strings.TrimLeft(before, " \t"))]
+	eol := ""
+	if strings.HasSuffix(before, "\r\n") {
+		eol = "\r\n"
+	} else if strings.HasSuffix(before, "\n") {
+		eol = "\n"
+	}
+	return indent + text + eol
 }

@@ -19,7 +19,8 @@ import (
 // Snapshots, worker jobs, verifiers and repository writes use Snapshot.
 type Submission struct {
 	Snapshot
-	Measurements []Measurement `json:"measurements,omitempty"`
+	Checks       *FunctionChecks `json:"checks,omitempty"`
+	Measurements []Measurement   `json:"measurements,omitempty"`
 }
 
 // Measurement describes disjoint samples in an aggregate-count CSV. It
@@ -69,6 +70,11 @@ func validLabel(s string) bool {
 func (s Submission) Prepare() ([]Baseline, error) {
 	if err := s.Snapshot.Validate(); err != nil {
 		return nil, err
+	}
+	if s.Checks != nil {
+		if _, err := s.Checks.Inspect(s.Snapshot); err != nil {
+			return nil, err
+		}
 	}
 	if len(s.Measurements) > 4 {
 		return nil, errors.New("at most four measurements per source")

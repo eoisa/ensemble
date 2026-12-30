@@ -19,6 +19,10 @@ test('mission from request to verified result, and a distinct tenant', async ({
   await page.getByRole('button', { name: 'Start mission' }).click()
   await expect(page.getByText('Local run complete')).toBeVisible({ timeout: 15000 })
   await expect(page.locator('.taskItem')).toHaveCount(8)
+  await expect(page.getByText('Proposed plan', { exact: true }).first()).toBeVisible()
+  const summary = page.getByRole('figure', { name: 'Verified edit' })
+  await expect(summary).toContainText('-  if (returnedFromSignIn)')
+  await expect(summary).not.toContainText('--- a/')
   await page.getByText('Preserve invite destination', { exact: true }).click()
   const prerequisites = page.getByRole('region', { name: 'Prerequisites' })
   await prerequisites.getByRole('button', { name: 'Access review' }).click()
@@ -712,4 +716,54 @@ test('account review binds the notice and leaves a provider delay in place', asy
     reason: 'Spending approved by the account owner',
   })
   await expect(page.getByRole('button', { name: 'Review account limit' })).toHaveCount(0)
+})
+
+test('import a protected function without returning its cases to the browser', async ({ page }) => {
+  await login(page)
+  await page.getByRole('link', { name: 'Workspace', exact: true }).click()
+  const file = page.getByLabel('Import JSON snapshot')
+  const [bad] = await Promise.all([
+    page.waitForResponse((r) => r.request().method() === 'POST' && r.url().endsWith('/snapshots')),
+    file.setInputFiles({
+      name: 'missing.json',
+      mimeType: 'application/json',
+      buffer: Buffer.from(
+        '{"name":"missing","files":{"x.js":"a"},"checks":{"cases":[{"args":[true]}]}}',
+      ),
+    }),
+  ])
+  expect(bad.status()).toBe(400)
+  const [imported] = await Promise.all([
+    page.waitForResponse((r) => r.request().method() === 'POST' && r.url().endsWith('/snapshots')),
+    file.setInputFiles('../examples/setup.json'),
+  ])
+  expect(imported.status()).toBe(200)
+  const id = (await imported.json()).id
+  await expect(page.locator('.memberLine').filter({ hasText: id })).toContainText(
+    '54 protected function checks',
+  )
+  const overview = await (await page.request.get('/v1/overview')).json()
+  const item = overview.sources.find((v: { id: string }) => v.id === id)
+  expect(item).toEqual({
+    id,
+    name: 'Workspace setup',
+    base: 'setup-v1',
+    protectedCases: 54,
+    measurements: 1,
+  })
+  // The automated browser server does not host a model. Preview the selector
+  // with its advertised demo capability enabled, never submit to a provider.
+  await page.route('**/v1/overview', async (route) => {
+    const real = await route.fetch()
+    await route.fulfill({ response: real, json: { ...(await real.json()), device: true } })
+  })
+  await page.goto('/#home')
+  await page.reload()
+  await page.getByRole('button', { name: 'Local run', exact: true }).click()
+  await page.getByLabel('Product source').selectOption({ value: id })
+  await page.getByRole('combobox', { name: 'Execution' }).selectOption('device')
+  await page.getByRole('combobox', { name: 'Deliverable' }).selectOption('change')
+  await expect(page.locator('.opts')).toContainText('54 protected function checks')
+  await expect(page.locator('.opts')).toContainText('local review')
+  await expect(page.getByText('Open a pull request', { exact: false })).toHaveCount(0)
 })
