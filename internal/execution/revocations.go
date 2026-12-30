@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/eoisa/isa-harness/internal/core"
+	"github.com/eoisa/isa-harness/internal/observed"
 )
 
 // One poll per busy workspace per process, with one entry per generation
@@ -23,9 +24,9 @@ type watchGroup struct {
 	stop  context.CancelFunc
 	calls map[core.Watch]map[*watchedCall]struct{}
 }
-type watchedCall struct{ cancel context.CancelFunc }
+type watchedCall struct{ cancel context.CancelCauseFunc }
 
-func (w *watchers) join(scope core.Scope, m core.Mission, publishing bool, cancel context.CancelFunc, check checkWatches) func() {
+func (w *watchers) join(scope core.Scope, m core.Mission, publishing bool, cancel context.CancelCauseFunc, check checkWatches) func() {
 	key := core.Watch{Mission: m.ID, Generation: m.Generation, Revision: m.Revision, Publishing: publishing}
 	c := &watchedCall{cancel: cancel}
 	w.mu.Lock()
@@ -94,18 +95,24 @@ func (w *watchers) poll(ctx context.Context, scope core.Scope, g *watchGroup, ch
 	// timeout to a single check and settle all late responses independently.
 	read, stop := context.WithTimeout(ctx, 2*time.Second)
 	revoked, err := check(read, scope, keys)
+	readErr := read.Err()
 	stop()
 	if ctx.Err() != nil {
 		return
 	}
-	if err != nil {
+	reason := observed.ErrRevoked
+	if err != nil || readErr != nil {
 		revoked = keys
+		reason = observed.ErrControlRead
+		if readErr == context.DeadlineExceeded {
+			reason = observed.ErrControlTimeout
+		}
 	}
 	// A completed read may race a replacement. Only the exact calls in
 	// that snapshot may be signalled. Cancellation is safe after departure.
 	for _, key := range revoked {
 		for _, c := range batches[key] {
-			c.cancel()
+			c.cancel(reason)
 		}
 	}
 }

@@ -31,7 +31,7 @@ The API uses the [same endpoints](evaluations.md#controls-and-receipts) and adds
 
 Use `--progress` to write an initial record, updates every 30 seconds and a final record to standard error. Redirect standard output separately to save the replay result. Each diagnostic gives `comparedJobs` and `comparedCases` for groups whose complete grade matched the export. `unfinished` maps job numbers to the count of inputs in completed non-final pages. A diagnostic can disappear with its process. It cannot grant a grade, resume a job or establish when a worker was active.
 
-A failed matrix group now distinguishes cancellation, the caller's deadline, the job's own time budget, one page reaching its six-second checker limit and an incomplete verification. Only aggregate progress and a fixed error category leave the checker. A group that stops early earns no grade. Require the command to exit successfully and compare the final result with the intended plan.
+A failed matrix group distinguishes cancellation, the caller's deadline, the job's own time budget, one page reaching its six-second checker limit and an incomplete verification. During live execution, a worker also distinguishes withdrawn access, an authorization read failure, an authorization check reaching its two-second limit and an unconfirmed lease renewal. A late authorization response cannot keep a call running. Only aggregate progress and a fixed error category leave the checker. A group that stops early earns no grade. Require the command to exit successfully and compare the final result with the intended plan.
 
 ## Define the expected outcomes
 

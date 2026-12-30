@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/eoisa/isa-harness/internal/core"
+	"github.com/eoisa/isa-harness/internal/observed"
 )
 
 // One process has 500 workers for a customer and one for another.
@@ -40,24 +41,24 @@ func TestWatchCoalescing(t *testing.T) {
 			<-ctx.Done()
 			return nil, ctx.Err()
 		}
-		other, stop := context.WithCancel(t.Context())
-		defer stop()
+		other, stop := context.WithCancelCause(t.Context())
+		defer stop(nil)
 		leaveB := w.join(b, m, false, stop, check)
 		var calls []context.Context
 		var exits []func()
 		for range 500 {
-			ctx, cancel := context.WithCancel(t.Context())
+			ctx, cancel := context.WithCancelCause(t.Context())
 			calls = append(calls, ctx)
 			exits = append(exits, w.join(a, m, false, cancel, check))
 		}
 		<-probed
-		replacement, cancel := context.WithCancel(t.Context())
-		defer cancel()
+		replacement, cancel := context.WithCancelCause(t.Context())
+		defer cancel(nil)
 		leave := w.join(a, m, false, cancel, check)
 		close(barrier)
 		synctest.Wait()
 		for i, call := range calls {
-			if call.Err() == nil {
+			if context.Cause(call) != observed.ErrRevoked {
 				t.Fatalf("missed cancellation %d", i)
 			}
 			exits[i]()
@@ -67,7 +68,7 @@ func TestWatchCoalescing(t *testing.T) {
 		}
 		time.Sleep(watchPeriod + 2*time.Second)
 		synctest.Wait()
-		if replacement.Err() == nil || other.Err() != nil {
+		if context.Cause(replacement) != observed.ErrControlTimeout || other.Err() != nil {
 			t.Fatal("failed read did not cancel its own group only")
 		}
 		leave()
@@ -77,6 +78,37 @@ func TestWatchCoalescing(t *testing.T) {
 			t.Fatal("poller leaked")
 		}
 	})
+}
+
+// A timed-out driver can still return a late success. Both a late reply
+// and a read failure have to fence calls without forwarding any DB text.
+func TestWatchReadFailures(t *testing.T) {
+	for _, late := range []bool{false, true} {
+		synctest.Test(t, func(t *testing.T) {
+			var w watchers
+			ctx, cancel := context.WithCancelCause(t.Context())
+			defer cancel(nil)
+			scope := core.Scope{Tenant: "alpha", Space: "home"}
+			check := func(read context.Context, _ core.Scope, _ []core.Watch) ([]core.Watch, error) {
+				if late {
+					<-read.Done()
+					return nil, nil
+				}
+				return nil, errors.New("private driver text")
+			}
+			leave := w.join(scope, core.Mission{ID: "first", Revision: 1, Generation: 1}, false, cancel, check)
+			defer leave()
+			time.Sleep(watchPeriod + 2*time.Second)
+			synctest.Wait()
+			want := observed.ErrControlRead
+			if late {
+				want = observed.ErrControlTimeout
+			}
+			if context.Cause(ctx) != want {
+				t.Fatalf("watch failure %v, want %v", context.Cause(ctx), want)
+			}
+		})
+	}
 }
 
 // Control comes through a second DB pool. No notification is sent.

@@ -167,7 +167,7 @@ func (e *Evaluator) series(ctx context.Context, source project.Snapshot, table *
 		return deadline.Err()
 	})
 	if err != nil || total != entry.Count || deadline.Err() != nil {
-		return 0, observed.Capture{}, matrixFailure(ctx.Err(), deadline.Err(), err, total, entry.Count)
+		return 0, observed.Capture{}, matrixFailure(context.Cause(ctx), deadline.Err(), err, total, entry.Count)
 	}
 	if progress.Empty() {
 		return 0, observed.Capture{}, errors.New("incomplete matrix timing records")
@@ -180,10 +180,18 @@ func (e *Evaluator) series(ctx context.Context, source project.Snapshot, table *
 func matrixFailure(parent, window, page error, completed, count int) error {
 	reason := "a page could not be verified"
 	switch {
-	case errors.Is(parent, context.Canceled):
-		reason = "the caller cancelled the job"
+	case errors.Is(parent, observed.ErrRevoked):
+		reason = "authorization was withdrawn"
+	case errors.Is(parent, observed.ErrControlTimeout):
+		reason = "the two-second authorization check timed out"
+	case errors.Is(parent, observed.ErrControlRead):
+		reason = "the authorization check failed"
+	case errors.Is(parent, observed.ErrRenewal):
+		reason = "the worker could not confirm lease renewal"
 	case errors.Is(parent, context.DeadlineExceeded):
 		reason = "the caller's deadline elapsed"
+	case parent != nil:
+		reason = "the caller cancelled the job"
 	case errors.Is(window, context.DeadlineExceeded):
 		reason = "the job reached its time limit"
 	case errors.Is(page, errPageTimeout):

@@ -115,6 +115,11 @@ func TestMatrixFailure(t *testing.T) {
 		reason               string
 	}{
 		{context.Canceled, context.Canceled, private, "caller cancelled"},
+		{private, context.Canceled, private, "caller cancelled"},
+		{observed.ErrRevoked, context.Canceled, private, "authorization was withdrawn"},
+		{observed.ErrControlTimeout, context.Canceled, private, "authorization check timed out"},
+		{observed.ErrControlRead, context.Canceled, private, "authorization check failed"},
+		{observed.ErrRenewal, context.Canceled, private, "lease renewal"},
 		{context.DeadlineExceeded, context.DeadlineExceeded, errPageTimeout, "caller's deadline"},
 		{nil, context.DeadlineExceeded, private, "job reached"},
 		{nil, nil, errPageTimeout, "one page reached"},

@@ -87,7 +87,7 @@ func (e *Engine) pick(ctx context.Context, scope core.Scope, limit int) ([]func(
 			if d.Mission.Mode == core.Local {
 				r = LocalPublish(d)
 			} else if e.Publish != nil {
-				leave := e.watches.join(scope, d.Mission, true, cancel, e.Store.Revoked)
+				leave := e.watches.join(scope, d.Mission, true, func(error) { cancel() }, e.Store.Revoked)
 				r = e.Publish(call, d)
 				leave()
 			} else {
@@ -125,8 +125,10 @@ func (e *Engine) turn(ctx context.Context, j core.Job) error {
 			limit = time.Duration(m.JobSeconds) * time.Second
 		}
 	}
-	call, cancel := context.WithTimeout(ctx, limit)
-	defer cancel()
+	deadline, stop := context.WithTimeout(ctx, limit)
+	defer stop()
+	call, cancel := context.WithCancelCause(deadline)
+	defer cancel(nil)
 	var progress func() int
 	if j.Matrix != nil && j.Task.Pack != nil {
 		call, progress = observed.TrackPages(call)
@@ -165,7 +167,7 @@ func (e *Engine) turn(ctx context.Context, j core.Job) error {
 					renewal.PageCases = progress()
 				}
 				if e.persist(call, renewal, nil, nil) != nil {
-					cancel()
+					cancel(observed.ErrRenewal)
 					return
 				}
 			}
@@ -189,7 +191,7 @@ func (e *Engine) turn(ctx context.Context, j core.Job) error {
 	} else {
 		out = core.Outcome{Failure: "No approved provider"}
 	}
-	cancel()
+	cancel(nil)
 	<-done
 	if gateErr != nil {
 		return gateErr

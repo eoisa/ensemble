@@ -2,7 +2,17 @@ package observed
 
 import (
 	"context"
+	"errors"
 	"sync/atomic"
+)
+
+// Fixed stop categories cross the engine/checker boundary. Never propagate
+// a driver's error or guest text into a workspace's mission history.
+var (
+	ErrRevoked        = errors.New("authorization was withdrawn")
+	ErrControlRead    = errors.New("unable to confirm authorization")
+	ErrControlTimeout = errors.New("authorization check timed out")
+	ErrRenewal        = errors.New("unable to confirm lease renewal")
 )
 
 // Page progress is an ungraded diagnostic. Each invocation gets its own
