@@ -214,6 +214,10 @@ func verifyBoundaries(ctx context.Context, db interface {
    AND EXISTS(SELECT 1 FROM pg_catalog.pg_class WHERE oid='isa.live_tasks'::regclass
       AND relkind='v' AND reloptions @> ARRAY['security_invoker=true']
       AND NOT pg_catalog.has_table_privilege('isa_runtime',oid,'INSERT,UPDATE,DELETE'))
+   AND (SELECT count(*)=3 AND bool_and(NOT p.prosecdef AND p.proconfig @> ARRAY['search_path=pg_catalog'])
+      FROM pg_catalog.pg_proc p WHERE p.oid IN ('isa.task_lease_change()'::regprocedure,
+       'isa.task_clock(text,text,text,text,text,integer)'::regprocedure,
+       'isa.fence_work(text,text,text,integer,boolean)'::regprocedure))
    AND (SELECT count(*)=2 FROM pg_catalog.pg_trigger WHERE tgrelid='isa.tasks'::regclass
       AND tgname IN ('task_lease_insert','task_lease_update') AND tgenabled IN ('O','A')
       AND tgfoid='isa.task_lease_change()'::regprocedure)

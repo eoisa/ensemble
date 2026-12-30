@@ -72,7 +72,7 @@ func TestAttentionUpgrade(t *testing.T) {
       'until',now()+interval '20 seconds','readyAt',now(),'created',now())
     FROM isa.missions`)
 		}
-		if strings.HasPrefix(f.Name(), "043_") {
+		if strings.HasPrefix(f.Name(), "044_") {
 			break
 		}
 	}
@@ -100,6 +100,15 @@ func TestAttentionUpgrade(t *testing.T) {
 	// user. The two workspaces intentionally share mission and task IDs.
 	exec("SET LOCAL SESSION AUTHORIZATION isa_runtime")
 	exec("SELECT set_config('isa.tenant','alpha',true),set_config('isa.space','studio',true)")
+	err = tx.QueryRow(ctx, `SELECT count(*)=1 AND bool_and(tenant='alpha'
+    AND (data->>'partial')::int=96 AND (data->>'until')::timestamptz=now()+interval '20 seconds')
+    AND isa.task_clock('beta','studio','worker','one','beta_attempt',7) IS NULL
+    AND isa.task_clock('alpha','studio','worker','one','alpha_attempt',8) IS NULL
+    AND isa.task_clock('alpha','studio','worker','other','alpha_attempt',7) IS NULL
+    FROM isa.live_tasks`).Scan(&ok)
+	if err != nil || !ok {
+		t.Fatal("live task view lost an active clock or exposed a foreign one", err)
+	}
 	exec("SELECT isa.fence_work('beta','studio','one',1,true)")
 	exec("SELECT isa.fence_work('alpha','studio','one',1,false)")
 	exec("RESET SESSION AUTHORIZATION")

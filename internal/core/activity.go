@@ -141,6 +141,7 @@ func (t *Tx) eachAssignment(m Mission, w capacity.Window, after string, limit in
 	if m.Corpus != nil {
 		return t.evaluations(m, w, after, limit, add)
 	}
+	defer t.preferRange()()
 	// Bound both scans by the requested page. A row with NULL epoch is the
 	// assignment itself, so no orphan observation can add a new worker.
 	rows, err := t.db.Query(t.ctx, `WITH selected AS MATERIALIZED (
@@ -269,6 +270,7 @@ func (t *Tx) intervals(m Mission, after string, planned bool) (Intervals, error)
 // The grade is immutable. A validated completion may have no observation
 // if checks finish faster than the clock uncertainty. Emit it either way.
 func (t *Tx) evaluations(m Mission, w capacity.Window, after string, limit int, add func(capacity.Assignment) error) error {
+	defer t.preferRange()()
 	rows, err := t.db.Query(t.ctx, `WITH selected AS (
   SELECT id,data->'pack' AS pack,data->>'attempt' AS attempt,(data->>'epoch')::int AS epoch,worker_state
   FROM isa.tasks WHERE tenant=$5 AND space=$6 AND mission=$1 AND task_revision=$2 AND id>$3 ORDER BY id LIMIT $4

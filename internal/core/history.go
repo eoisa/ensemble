@@ -47,6 +47,7 @@ func (t *Tx) History(q HistoryQuery) (HistoryPage, error) {
 	if q.After != "" && !ValidID(q.After) || !project.SafeText(q.Search, 240) {
 		return page, ErrInvalid
 	}
+	defer t.preferRange()()
 	after := newestCursor()
 	args := []any{t.Tenant, t.Space, after, q.After}
 	scope := ` FROM isa.owner_attention a
