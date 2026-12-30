@@ -61,7 +61,7 @@ func (t *Tx) respond(m Mission, q Question) (recordedAnswer, error) {
 		lookup = terms(q.Text)
 		answer.Text, answer.Evidence = t.explain(m, q.Text, q.snapshot)
 	}
-	if m.Corpus == nil && (lookup.verdicts() || compare && current.Latest != "" && current.Latest != before.Checkpoint.Latest) {
+	if m.Corpus == nil && !lookup.repositoryChecks() && (lookup.verdicts() || compare && current.Latest != "" && current.Latest != before.Checkpoint.Latest) {
 		if history, refs := t.recentVerdicts(m); history != "" {
 			answer.Text = strings.TrimSpace(history + "\n\n" + answer.Text)
 			answer.Evidence = uniqueReferences(append(refs, answer.Evidence...))

@@ -128,7 +128,7 @@ func (t *Tx) explain(m Mission, text string, snapshot *questionSnapshot) (string
 			sections = append(sections, "The lead has not recorded a plan yet.")
 		}
 	}
-	checks := words.verdicts() || mentions("test tests pass passed passing checks verify verified validation verifier evidence regression proof outcome outcomes") || !tools && mentions("result results")
+	checks := !words.repositoryChecks() && (words.verdicts() || mentions("test tests pass passed passing checks verify verified validation verifier evidence regression proof outcome outcomes verdict") || !tools && mentions("result results"))
 	change := mentions("changed changes change edit edits fix fixed patch diff implementation files")
 	extremes := mentions("highest lowest smallest largest maximum minimum best worst")
 	measure := extremes || !tools && mentions("activation") || mentions("impact better improved improvement improve data baseline rate rates percentage cohort cohorts metric metrics hypothesis measure measured onboarding why") ||
@@ -250,6 +250,15 @@ func (q questionWords) publicationTopic() bool {
 func (q questionWords) delivery(m Mission) bool {
 	return q.publicationTopic() || m.Publish && q.mentions("checks failed failing failure failures tests test passed green status outcome outcomes blocked")
 }
+
+// Treat unqualified "checks" in a CI question as repository checks. A
+// passing protected verdict may precede a failed repository check. Keep
+// both histories available when the operator asks for both explicitly.
+func (q questionWords) repositoryChecks() bool {
+	return (q["ci"] || q.mentions("github repository") && q.mentions("checks check")) &&
+		!q.mentions("independent internal protected checker verifier verdict verdicts attempts attempt")
+}
+
 func (q questionWords) verdicts() bool {
 	return q.mentions("retry retries retried attempts attempt verdicts rejected discarded failures") || q.mentions("failed earlier previous") && q.mentions("change changes checks check tests test fix fixes patches patch")
 }

@@ -79,7 +79,7 @@ isa ask "$MISSION" "Which models received the activation tool counts?"
 
 A request counts only when the trusted adapter finds the complete structured result in the final request bytes. The dispatch transaction checks that the artifact, byte length and digest match the issued evidence. A failed transfer can still have an approved receipt. This is a lower bound on data repeated in other forms. A quote in a message, part of a finding or a copy in free text does not enter this count. The control plane makes no inference about the model's reasoning.
 
-Migration 048 builds a workspace-scoped index of result IDs and attempt IDs from the existing immutable receipts. The lookup checks each matching record against the original evidence again. `make scale` exercises 35,000 synthetic dispatch records, including seven exact copies, one shortened copy and 34,992 unrelated records. Both planner modes must count seven and visit at most 128 table rows across the four lookup tables. This bound excludes index entries and applies to this test distribution.
+Migration 048 builds a workspace-scoped index of result IDs and attempt IDs from the existing immutable receipts. The lookup checks each matching record against the original evidence again. `make scale` exercises 35,000 synthetic dispatch records, including seven exact copies, one shortened copy and 34,992 unrelated records. The setup uses the same primary-key preference and groups of at most 32 approvals as worker starts. It checks read cost at 4,096 and 35,000 approvals. Both planner modes must then count seven exact copies with at most 128 additional table rows across the lookup and receipt tables. This bound excludes index entries and applies to this test distribution.
 
 ## Implement a different measurement
 

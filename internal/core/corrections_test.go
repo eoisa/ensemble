@@ -72,9 +72,20 @@ func TestCorrectOnSamePull(t *testing.T) {
 				t.Fatal("did not return to lead", m.State, m.Result, m.Repairing)
 			}
 			answer := questionAnswer(t, s, p, mid, Question{Text: "Did CI pass? Which checks failed?", Revision: m.Revision})
-			if !strings.Contains(answer.Text, "Required GitHub CI failed") || !strings.Contains(answer.Text, fmt.Sprintf("flow (run %d)", 16+round)) ||
+			if strings.Contains(answer.Text, "Recent independent checks") || strings.Contains(answer.Text, "Previous change ·") || !strings.Contains(answer.Text, "Required GitHub CI failed") || !strings.Contains(answer.Text, fmt.Sprintf("flow (run %d)", 16+round)) ||
 				!strings.Contains(answer.Text, "only to the previous patch") || !slices.Equal(answer.Evidence, []string{prior, m.Repairs[round-1].Check.Verdict}) {
 				t.Fatal("incorrect repair answer", answer)
+			}
+			if round == 2 {
+				ci := questionAnswer(t, s, p, mid, Question{Text: "Which GitHub checks failed?", Revision: m.Revision, Since: answer.ID})
+				if strings.Contains(ci.Text, "Passed → Passed") || !strings.Contains(ci.Text, "flow (run 18)") || !slices.Equal(ci.Evidence, answer.Evidence) {
+					t.Fatal("repository checks and internal verdicts mixed together", ci)
+				}
+				both := questionAnswer(t, s, p, mid, Question{Text: "What were the independent verdicts and which CI checks failed?", Revision: m.Revision})
+				if !strings.Contains(both.Text, "Passed → Passed") || !strings.Contains(both.Text, "Required GitHub CI failed") ||
+					!slices.Equal(both.Evidence, []string{m.Repairs[0].Check.Verdict, m.Repairs[1].Check.Verdict, prior}) {
+					t.Fatal("missing comparison of repository and protected verdicts", both)
+				}
 			}
 			if _, err := s.NextEffect(ctx, p.Scope); !errors.Is(err, ErrIdle) {
 				t.Fatal("publication while fixing", err)

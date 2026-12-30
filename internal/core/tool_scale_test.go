@@ -1,6 +1,7 @@
 package core
 
 import (
+	"fmt"
 	"os"
 	"testing"
 )
@@ -18,6 +19,12 @@ func TestToolReceiptPath(t *testing.T) {
 	seedTree(t, s, p, id, "running")
 	f := ToolFact{Artifact: "rare_counts", Body: "reviewable · direct=210, invitation=260"}
 	part := f.Receipt()
+	reads := func(tx *Tx) int64 {
+		var n int64
+		tx.read(`SELECT sum(coalesce(idx_tup_fetch,0)+seq_tup_read)::bigint FROM pg_stat_xact_user_tables
+ WHERE schemaname='isa' AND relname IN ('tool_inclusions','artifacts','model_requests','exposures','expenses','tasks')`, &n)
+		return n
+	}
 	mustWrite(t, s, p, func(tx *Tx) error {
 		for _, key := range []string{f.Artifact, "other_counts"} {
 			tx.save("artifacts", key, Artifact{ID: key, Mission: id, Revision: 1, Kind: "tool", Created: tx.Now, Body: f.Body}, id)
@@ -26,18 +33,41 @@ func TestToolReceiptPath(t *testing.T) {
  SELECT $1,$2,'attempt_worker'||i,$3::jsonb||jsonb_build_object(
  'task','worker'||i,'id','attempt_worker'||i,'attempt','attempt_worker'||i)
  FROM generate_series(1,35000) i`, p.Tenant, p.Space, Exposure{Mission: id, Provider: "local/drill", At: tx.Now, Revision: 1})
-		tx.exec(`INSERT INTO isa.model_requests(tenant,space,id,approved_at,data)
+		if tx.failure != nil {
+			return fmt.Errorf("seed tool exposures: %w", tx.failure)
+		}
+		// Model starts in Store.returns use the primary-key preference
+		// and at most MaxBatch approvals per statement. Exercise the
+		// same path for all four receipt foreign keys, including probes
+		// from the trigger. Keep the ordinary timeout and cold statistics.
+		tx.settlementKeys()
+		before := reads(tx)
+		for lo := 1; lo <= 35000; lo += MaxBatch {
+			hi := min(35000, lo+MaxBatch-1)
+			tx.exec(`INSERT INTO isa.model_requests(tenant,space,id,approved_at,data)
  SELECT $1,$2,'attempt_worker'||i,now(),jsonb_build_object(
  'bytes',500,'digest',repeat('0',64),'forum','[]'::jsonb,
  'tools',jsonb_build_array($3::jsonb || jsonb_build_object(
  'artifact',CASE WHEN i<=8 THEN 'rare_counts' ELSE 'other_counts' END,
  'bytes',CASE WHEN i=8 THEN 1 ELSE $4::int END)))
- FROM generate_series(1,35000) i`, p.Tenant, p.Space, part, part.Bytes)
+ FROM generate_series($5::int,$6::int) i`, p.Tenant, p.Space, part, part.Bytes, lo, hi)
+			if tx.failure != nil {
+				return fmt.Errorf("seed tool requests %d..%d: %w", lo, hi, tx.failure)
+			}
+			if hi == 4096 || hi == 35000 {
+				cost := reads(tx) - before
+				t.Logf("%d approvals and tool inclusions · %d heap rows", hi, cost)
+				if cost > int64(hi)*8 {
+					return fmt.Errorf("excessive tool approval reads at row %d: %d", hi, cost)
+				}
+			}
+		}
 		return tx.failure
 	})
 	for _, strategy := range []string{"force_custom_plan", "force_generic_plan"} {
 		mustWrite(t, s, p, func(tx *Tx) error {
 			tx.exec("SET LOCAL plan_cache_mode=" + strategy)
+			before := reads(tx)
 			result := list[ToolAudience](tx, toolRecipients, p.Tenant, p.Space, id, 1, []ToolRead{part}, part.Artifact)
 			if tx.failure != nil {
 				return tx.failure
@@ -45,12 +75,10 @@ func TestToolReceiptPath(t *testing.T) {
 			if len(result) != 1 || result[0].Requests != 7 || result[0].Role != "analyst" || result[0].Provider != "local/drill" {
 				t.Fatal(result)
 			}
-			var reads int
-			tx.read(`SELECT sum(coalesce(idx_tup_fetch,0)+seq_tup_read)::bigint FROM pg_stat_xact_user_tables
- WHERE schemaname='isa' AND relname IN ('tool_inclusions','model_requests','exposures','tasks')`, &reads)
-			t.Logf("%s · 7 exact copies, 1 incomplete and 34,992 unrelated · %d heap rows", strategy, reads)
-			if reads > 128 {
-				t.Fatal("lookup touched unrelated approvals", reads)
+			cost := reads(tx) - before
+			t.Logf("%s · 7 exact copies, 1 incomplete and 34,992 unrelated · %d heap rows", strategy, cost)
+			if cost > 128 {
+				t.Fatal("lookup touched unrelated approvals", cost)
 			}
 			return tx.failure
 		})
