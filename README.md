@@ -126,6 +126,7 @@ The [control drills](docs/control-drills.md) exercise 94 event orders, session r
 | How much storage does that use? | `python3 scripts/check_storage.py` | [Four measured trials](docs/lease-storage.md) |
 | Can another customer pause during a forum burst? | `make forum-window` and `make forum-isolated` | [Shared and separate services](docs/forum-load.md) |
 | Does real work settle for two customers? | `make lifecycle` | [Execution drill](docs/control-drills.md#two-customer-workflows) |
+| Can I verify activity through the loss of a worker process? | `make resilience-audit` or `make resilience` | [Measured half hour, 37,044,000 checks and independent recounts](docs/resilience.md) |
 | Can I recompute protected results? | `make corpus-report` or `make corpus-scale` | [Small exercise and 35,000 verified jobs](docs/evaluations.md#repeat-the-drills) |
 | Can one lead finish 35,000 journey comparisons? | `make cascade` | [Nested planning with 256 slots](docs/control-drills.md#one-lead-and-35000-journey-comparisons) |
 | Will Kubernetes admit the sample and refuse extra privileges? | `make stage-check stage-admission` | [Disposable Kubernetes API server](docs/staging.md#local-kubernetes-admission) |
@@ -136,6 +137,8 @@ The [control drills](docs/control-drills.md) exercise 94 event orders, session r
 `make test` uses the Go race detector. `make e2e` starts a separate browser test service on loopback port 7312 with synthetic tenants. Each of `make test`, `make e2e` and `make pools` creates a fresh database in the private cluster and drops it on exit. The demo history stays separate. `make unit` runs tests without PostgreSQL. With Chromium installed, `make verify` adds the checker, restore, scale, lifecycle, cascade, worker pool and browser exercises. The local model pilot is opt-in. Use `make compare` for a separate [288-trial comparison of four team structures](docs/comparison.md). Run `make comparison-report` to regrade the 648 published decisions, including five follow-ups, without any inference.
 
 ## Capacity
+
+One [measured half hour](docs/resilience.md) sustained **at least 8 active workers** and peaked at 12 despite losing a process. It verified 37,044,000 distinct cases. The other customer completed 30 missions. The target of **25,000 simultaneously active workers** remains unproven.
 
 Try `isa capacity plan --config examples/sizing/accounts.json examples/sizing/load.json` to [size a workload](docs/capacity.md#size-a-proposed-workload) under fictional customer quotas and a hard budget. It prints per-account shortfalls and a smaller feasible mix when one exists.
 

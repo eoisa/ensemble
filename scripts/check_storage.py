@@ -3,6 +3,7 @@
 import argparse
 from datetime import datetime
 import json
+import re
 from pathlib import Path
 import sys
 
@@ -68,6 +69,21 @@ def report(rows):
     print(f"{count:,} renewals · {checks:,} control cycles · zero credited worker intervals")
 
 
+def interrupted():
+    log = (ARCHIVE / "interrupted.txt").read_text()
+    matches = re.findall(r"client (\d+) lease (\d+): no ready work", log)
+    partial = {int(client): int(held) for client, held in matches}
+    require(len(matches) == len(partial) == 26 and all(0 <= k < 70 and 0 <= v < 500
+                                                      for k, v in partial.items()),
+            "unexpected partial admission")
+    held = (70 - len(partial)) * 500 + sum(partial.values())
+    require(held == 27344 and sum(n == 0 for n in partial.values()) == 5
+            and f"38.636782666s, paused with {held} assignments held, A worker lease expired." in log
+            and "--- FAIL: TestStaggeredControl" in log and " stagger-summary " not in log,
+            "incomplete trial needs a recorded failure and no successful summary")
+    print(f"Interrupted · {held:,} admitted in 38.637s before a lease expired · no renewal result")
+
+
 def followup(path):
     data = json.loads(path.read_text()) if path.suffix == ".json" else parse_log(path)
     check(data, full=True)
@@ -89,5 +105,7 @@ if __name__ == "__main__":
     cli.add_argument("--after", nargs="+", type=Path, help="check later trials outside the paired comparison")
     args = cli.parse_args()
     report(read(args.logs or [ARCHIVE / f"{key}.json" for key in ORDER]))
-    for path in args.after or ([] if args.logs else [ARCHIVE / "pause-1.json"]):
+    if not args.logs:
+        interrupted()
+    for path in args.after or ([] if args.logs else [ARCHIVE / "pause-1.json", ARCHIVE / "pause-2.json"]):
         followup(path)

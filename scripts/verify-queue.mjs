@@ -17,16 +17,25 @@ function invite(days, tier, firstDays, firstTier, secondDays, secondTier, seats,
   return verified && selected;
 }
 
+const recovery = process.argv[2] === "--resilience";
+assert.equal(process.argv.length, recovery ? 3 : 2);
 const data = readFileSync(
-  new URL("../docs/results/queue-matrix.ndjson", import.meta.url),
+  new URL(
+    recovery
+      ? "../docs/results/resilience/matrix.ndjson"
+      : "../docs/results/queue-matrix.ndjson",
+    import.meta.url,
+  ),
 );
 assert.equal(
   createHash("sha256").update(data).digest("hex"),
-  "bf183cb17181f622e8e949ea39c6716fef2e71aa092f1569d3b35112f13356d5",
+  recovery
+    ? "dac31e159a65357b06ee4c1a1b9a96d7cb01800b27c3d9d13ff21168889868bb"
+    : "bf183cb17181f622e8e949ea39c6716fef2e71aa092f1569d3b35112f13356d5",
 );
 const source = JSON.parse(data);
 assert.equal(source.files["queue.js"], invite.toString() + "\n");
-const days = 78;
+const days = recovery ? 105 : 78;
 const ranks = days * 2;
 assert.deepEqual(source.matrix.axes, [
   ...["last", "first", "second"].flatMap((who) => [
@@ -36,8 +45,9 @@ assert.deepEqual(source.matrix.axes, [
   { name: "available", range: [1, 2] },
   { name: "verified", values: [true, false] },
 ]);
-assert.equal(source.jobs, 4);
-assert.equal(source.cases, source.jobs * ranks ** 3);
+assert.equal(source.jobs, recovery ? 12 : 4);
+assert.equal(source.cases, 4 * ranks ** 3);
+assert.equal(source.cases % source.jobs, 0);
 
 // Each (tier, days) pair has a unique rank. Both prior applicants win
 // ties. Count how many of the two are ahead of the last applicant. This
@@ -76,7 +86,7 @@ for (const verified of [true, false]) {
     assert.equal(selected, !verified ? 0 : seats === 1 ? allLower : someLower);
     allowed += selected;
     console.log(
-      "Job",
+      "Group",
       checked / ranks ** 3,
       "· selected",
       selected,

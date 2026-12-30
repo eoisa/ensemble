@@ -84,6 +84,8 @@ Only fully accepted worker grades can contribute to the [activity ledger](capaci
 
 ## A measured half hour
 
+For a separate trial with process loss and recovery during the window, see [37,044,000 protected checks](resilience.md).
+
 On December 30, 2026 a single Apple M5 Max ran the [queue example](results/queue-matrix.ndjson) at revision [cdf8acd](https://github.com/eoisa/isa-harness/tree/cdf8acd). Each of four separate worker assignments completed 3,796,416 checks using the pinned WASI tool. No model calls contributed. A second workspace completed the small onboarding exercise in 0.782 seconds including polling.
 
 | Observation | Target | Minimum | Mean | Peak | Time below target |

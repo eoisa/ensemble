@@ -19,16 +19,18 @@ def require(ok, message):
 
 
 def exercise(env, out, large, fleet=None, table=None):
-    def run(*args, output=None, failure="", seconds=120, profile="northstar/alex"):
-        with (out / output).open("wb") if output else nullcontext(sp.PIPE) as stream:
+    def run(*args, output=None, failure="", seconds=120, profile="northstar/alex", progress=None):
+        with ((out / output).open("wb") if output else nullcontext(sp.PIPE)) as stream, \
+                (progress.open("xb") if progress else nullcontext(sp.PIPE)) as log:
             res = sp.run(["isa", *args], env=dict(env, ISA_PROFILE=profile),
-                         stdout=stream, stderr=sp.PIPE, timeout=seconds)
+                         stdout=stream, stderr=log, timeout=seconds)
         if failure:
             require(res.returncode != 0 and failure.encode() in res.stderr,
                     "expected rejection of " + args[0])
             return
         if res.returncode:
-            raise RuntimeError(args[0] + " failed · " + res.stderr.decode()[-300:])
+            diagnostic = (progress.read_bytes() if progress else res.stderr)
+            raise RuntimeError(args[0] + " failed · " + diagnostic[-400:].decode(errors="replace"))
         if not output:
             return json.loads(res.stdout)
 
@@ -38,7 +40,7 @@ def exercise(env, out, large, fleet=None, table=None):
 
     if table is not None:
         import matrix
-        return matrix.exercise(table, large, run, save, require)
+        return matrix.exercise(table, large, run, save, require, fleet)
 
     def execute(filename, goal, planned=False):
         path = str(out / filename)
@@ -134,8 +136,11 @@ def exercise(env, out, large, fleet=None, table=None):
 
 
 def main():
-    if sys.argv[1:] not in ([], ["--large"], ["--fleet"], ["--fleet", "--large"], ["--matrix"], ["--matrix", "--large"]):
-        sys.exit("use make corpus-report, corpus-scale, fleet, fleet-scale, matrix or matrix-window")
+    modes = ([], ["--fleet"], ["--matrix"], ["--resilience"])
+    if sys.argv[1:] not in modes and sys.argv[1:] not in [mode + ["--large"] for mode in modes]:
+        sys.exit("use make corpus-report, corpus-scale, fleet, fleet-scale, matrix, matrix-window, resilience or resilience-window")
+    recovery = "--resilience" in sys.argv
+    isolated = recovery or "--fleet" in sys.argv
     os.umask(0o077)
     root = Path(__file__).resolve().parents[1]
     require("dbname=isa_drill_" in os.environ["ISA_DATABASE_URL"], "use scripts/scale corpus")
@@ -151,20 +156,24 @@ def main():
     try:
         sp.run(["isa", "init"], env=env, check=True)
         table = None
-        if "--matrix" in sys.argv:
+        if recovery or "--matrix" in sys.argv:
             sys.dont_write_bytecode = True
             import matrix
-            table = matrix.prepare(env, out, "--large" in sys.argv)
+            table = matrix.prepare(env, out, "--large" in sys.argv, recovery)
             env["ISA_WORKERS"] = "5"
             env["ISA_DEMO_DELAY"] = "0"
         del env["ISA_ADMIN_URL"]
         fleet = nullcontext()
-        if "--fleet" in sys.argv:
+        if isolated:
             sys.dont_write_bytecode = True
-            from fleet import Fleet
-            fleet = Fleet(env, out)
+            if recovery:
+                from resilience import Recovery
+                fleet = Recovery(env, out)
+            else:
+                from fleet import Fleet
+                fleet = Fleet(env, out)
         with (out / "service.log").open("w") as log:
-            api = dict(env, ISA_API_ONLY="true" if "--fleet" in sys.argv else "false")
+            api = dict(env, ISA_API_ONLY="true" if isolated else "false")
             server = sp.Popen(["isa", "serve"], env=api, stdout=log, stderr=log)
             try:
                 for _ in range(600):

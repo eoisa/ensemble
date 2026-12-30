@@ -131,3 +131,13 @@ An intermittent PostgreSQL 16.16 custom plan read 2,414 rows to stop a single li
 [Migration 047](../internal/core/migrations/047_ordered_stop.sql) turns that option off [inside the function](https://www.postgresql.org/docs/16/sql-createfunction.html) to use the full ordering of the narrower index. The test requires the caller's setting to remain on after each command, preserves the original 512-read bound and checks the states of the affected and unaffected work.
 
 After the change, five consecutive PostgreSQL 16 runs on new databases passed, as did a PostgreSQL 17 run. The two plan modes each read 339 rows in every 65-worker stop. The tests keep 2,400 accepted siblings and 35,000 unrelated active tasks in the transaction.
+
+### The admission deadline
+
+The strict `make steady` experiment starts renewals only **after all 35,000 synthetic assignments are issued**. If the first leases reach their 30-second deadline before that point, the run must stop. The engine is intentionally denied the early renewals that a long-running worker would normally send.
+
+* An [interrupted run](results/renewal-io/interrupted.txt) paused with 27,344 assignments held after 38.637 seconds. Of 70 clients, 44 got 500 assignments, 21 got a partial batch and five got none. A lease expired before the barrier. No completed renewal comparison can be claimed. Every billable amount was simulated.
+* A [later complete run](results/renewal-io/pause-2.json) admitted all 35,000 in 9.555 seconds. It made 420,000 renewals with scheduled starts over 120 seconds. The longest time from the scheduled start to completion was 0.967 seconds. Freezing the workspace took 2.944 seconds. All 35,000 subsequent renewals were rejected in 0.943 seconds.
+* Across 1,200 control cycles per condition, the second workspace's p95 database pause time rose from 1.251 to 1.297 ms, a ratio of 1.037. The full control cycle p95 went from 5.726 to 4.992 ms. Renewal log volume was 226.352 MB. These measurements cover database operations in one cluster. See the [separate HTTP exercise](forum-load.md) for application latency.
+
+The host and software state differed between the attempts. The later pass cannot establish what caused the earlier delay. Both trials earn **zero active-worker credit**. `python3 scripts/check_storage.py` checks the interrupted counts and includes the completed run outside the original four-run comparison.

@@ -127,6 +127,16 @@ matrix matrix-window: .local/inference/invitecheck.wasm
 	go build -trimpath -o .local/bin/isa ./cmd/isa
 	scripts/scale corpus --matrix $(if $(filter matrix-window,$@),--large,)
 
+.PHONY: resilience resilience-window resilience-audit
+resilience resilience-window: .local/inference/invitecheck.wasm
+	go build -trimpath -o .local/bin/isa ./cmd/isa
+	scripts/scale corpus --resilience $(if $(filter resilience-window,$@),--large,)
+
+resilience-audit:
+	go build -trimpath -o .local/bin/isa ./cmd/isa
+	python3 scripts/resilience.py
+	node scripts/verify-queue.mjs --resilience
+
 .PHONY: matrix-audit
 matrix-audit:
 	go build -trimpath -o .local/bin/isa ./cmd/isa
@@ -197,4 +207,5 @@ comparison-report:
 	python3 scripts/forum_load.py
 	python3 scripts/check_storage.py
 	$(MAKE) matrix-audit
+	$(MAKE) resilience-audit
 	cat docs/results/tables.md

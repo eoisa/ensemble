@@ -46,14 +46,20 @@ def definition(days, seconds):
                             deny=[2, 1, 2, 1, 2, 1, 2, True], jobSeconds=seconds))
 
 
-def prepare(env, out, sustained):
-    data = definition(78 if sustained else 10, 3600 if sustained else 60)
-    if sustained:
+def prepare(env, out, sustained, recovery=False):
+    if recovery:
+        from resilience import queue
+        data = queue(sustained)
+    else:
+        data = definition(78 if sustained else 10, 3600 if sustained else 60)
+    if recovery or sustained:
         # Only the disposable northstar workspace opts into the exact job.
         cfg = Path(env["ISA_CONFIG"])
         current = json.loads(cfg.read_text())
         module = Path(env["ISA_EVALUATOR"])
-        settings = dict(cases=data["cases"], jobSeconds=3600, workerSeconds=3600 * data["jobs"])
+        limit = data["matrix"]["jobSeconds"]
+        calls = data["jobs"] + data["matrix"].get("retries", 0)
+        settings = dict(cases=data["cases"], jobSeconds=limit, workerSeconds=limit * calls)
         tenant = next(w for w in current["workspaces"] if w["tenant"] == "evaluation-northstar")
         tenant["evaluator"] = dict(module=str(module), sha256=hashlib.sha256(module.read_bytes()).hexdigest(),
                                    matrix=settings)
@@ -64,11 +70,13 @@ def prepare(env, out, sustained):
     return path
 
 
-def exercise(path, sustained, run, save, require):
-    duration = 1800 if sustained else 1
-    offset = 15 if sustained else 1
-    target = 3
-    jobs = 4
+def exercise(path, sustained, run, save, require, fleet=None):
+    if fleet:
+        target, offset, duration = fleet.window(sustained)
+        jobs = fleet.limit
+    else:
+        target, offset, duration = 3, 15 if sustained else 1, 1800 if sustained else 1
+        jobs = 4
     src = save("source.json", run("corpus", "import", str(path)))
     manifest = src["manifest"]
     require(manifest == run("corpus", "check", str(path)), "registration changed")
@@ -94,15 +102,18 @@ def exercise(path, sustained, run, save, require):
         time.sleep(0.1)
     else:
         raise RuntimeError("no concurrent reservations")
-    start = time.monotonic()
-    peer = run("run", "Make onboarding better.", profile=other)["id"]
-    run("watch", peer, output="peer.log", seconds=120, profile=other)
-    peer_time = time.monotonic() - start
-    require(len(run("status", peer, profile=other)["effects"]) == 4, "peer mission incomplete")
-    require(run("status", mid)["mission"]["state"] == "running",
-            "the second customer did not finish during evaluation")
-    print(f"Second workspace delivered in {peer_time:.3f}s including CLI polling", flush=True)
-    run("watch", mid, output="run.log", seconds=limit+120)
+    if fleet:
+        peer_time = fleet.recover(run, initial, save, sustained, started)
+    else:
+        start = time.monotonic()
+        peer = run("run", "Make onboarding better.", profile=other)["id"]
+        run("watch", peer, output="peer.log", seconds=120, profile=other)
+        peer_time = time.monotonic() - start
+        require(len(run("status", peer, profile=other)["effects"]) == 4, "peer mission incomplete")
+        require(run("status", mid)["mission"]["state"] == "running",
+                "the second customer did not finish during evaluation")
+        print(f"Second workspace delivered in {peer_time:.3f}s including CLI polling", flush=True)
+    run("watch", mid, output="run.log", seconds=limit+300)
     wall = time.monotonic() - started
     detail = run("status", mid)
     m = detail["mission"]
@@ -111,6 +122,9 @@ def exercise(path, sustained, run, save, require):
             m["tally"] == want and m["spent"] == m["held"] == 0 and not m["forum"] and
             not m["publish"] and not detail["effects"] and detail["counts"]["accepted"] == jobs + 1,
             "incomplete matrix or unexpected effect")
+    if fleet:
+        require(m["slots"] == 16 and not m.get("partial"), "changed slots or leftover progress")
+        fleet.check(run, mid, save, jobs)
     save("latencies.json", dict(firstMission=wall, otherMission=peer_time))
     print(f"All combinations matched in {wall:.3f}s including CLI polling", flush=True)
     for mode in ("elapsed", "planned"):
@@ -130,12 +144,32 @@ def exercise(path, sustained, run, save, require):
               f"mean {result['averageActive']:.3f} · minimum {result['minimumActive']} · "
               f"below target {result['belowTargetNs']/1e9:.6f}s", flush=True)
     print("Independently replaying every combination outside the service", flush=True)
-    replay = ["corpus", "replay", "--workers", str(jobs), "--plan-id", plan]
+    # Recheck at most six partitions at once. The proof checks outcomes,
+    # independent of the concurrency or timing in the first execution.
+    width = min(jobs, 6)
+    timeout = limit * ((jobs + width - 1) // width) + 120
+    replay = ["corpus", "replay", "--workers", str(width), "--plan-id", plan]
     run(*replay, str(path), str(trace), failure="requires --matrix-id")
-    proof = run(*replay, "--matrix-id", digest, str(path), str(trace), seconds=limit+120)
+    log = path.parent / "replay-progress.log"
+    print(f"Comparison progress every 30 seconds in {log}", flush=True)
+    proof = run(*replay, "--progress", "--matrix-id", digest, str(path), str(trace),
+                seconds=timeout, progress=log)
+    updates = [json.loads(line) for line in log.read_text().splitlines()]
+    require(len(updates) >= 2 and updates[0]["phase"] == "started"
+            and updates[-1]["phase"] == "compared" and updates[-1]["comparedCases"] == cases
+            and updates[-1]["comparedJobs"] == jobs and updates[-1]["unfinished"] == {},
+            "missing replay progress")
+    for previous, item in zip(updates, updates[1:]):
+        require(item["jobs"] == jobs and item["cases"] == cases and len(item["unfinished"]) <= width
+                and 0 <= previous["comparedJobs"] <= item["comparedJobs"] <= jobs
+                and 0 <= previous["comparedCases"] <= item["comparedCases"] <= cases,
+                "inconsistent replay progress")
     require(proof["result"] == result and proof["source"] == "replayed_grades_unverified_timing",
             "different offline grade")
     save("replayed.json", proof)
+    if fleet is not None:
+        from resilience import audit, read_receipt
+        audit(path.parent, read_receipt(path.parent), sustained=sustained, published=False)
     print(f"{cases:,} checks passed twice. Predeclared overlap met: {result['meetsOverlap']}", flush=True)
 
 # Recount the two archived traces without using the service. This fixed
@@ -151,7 +185,7 @@ def ensure(ok, message):
         raise ValueError(message)
 
 
-def independently_count(header, rows):
+def independently_count(header, rows, *, jobs_expected=4, batch=3796416, recovered=frozenset()):
     duration = header["durationNs"]
     target = header["target"]
     steps = {0: 0, duration: 0}
@@ -162,23 +196,28 @@ def independently_count(header, rows):
             ensure(row["attempts"] == [], "supervisor credited")
             continue
         job = row["job"]
-        ensure(job["count"] == job["passed"] == 3796416, "incomplete partition")
+        ensure(job["count"] == job["passed"] == batch, "incomplete partition")
         jobs.add(job["number"])
         attempt, = row["attempts"]
-        span, = attempt["spans"]
+        epoch = 3 if job["attempt"] in recovered else 1
         ensure(attempt["role"] == "worker" and attempt["worker"] == row["id"]
-               and attempt["generation"] == job["generation"] == 1, "wrong assignment")
+               and attempt["generation"] == job["generation"] == epoch, "wrong assignment")
         ensure(attempt["worker"] not in seen, "duplicate worker")
         seen.add(attempt["worker"])
-        margin = span["uncertaintyNs"]
-        ensure(span["evidence"] == "test_progress" and 0 <= span["maxGapNs"] <= header["maxGapNs"]
-               and margin >= 0, "missing or excessive observation gap")
-        start = max(0, max(span["startNs"], attempt["grantedNs"]) + margin)
-        end = min(duration, min(span["endNs"], attempt["untilNs"]) - margin)
-        ensure(start < end, "no usable time")
-        steps[start] = steps.get(start, 0) + 1
-        steps[end] = steps.get(end, 0) - 1
-    ensure(jobs == {1, 2, 3, 4} and len(seen) == 4 and len(rows) == 5, "incomplete manifest")
+        last = None
+        ensure(attempt["spans"], "missing observations")
+        for span in attempt["spans"]:
+            margin = span["uncertaintyNs"]
+            ensure(span["evidence"] == "test_progress" and 0 <= span["maxGapNs"] <= header["maxGapNs"]
+                   and margin >= 0 and (last is None or last <= span["startNs"]), "unusable observation")
+            last = span["endNs"]
+            start = max(0, max(span["startNs"], attempt["grantedNs"]) + margin)
+            end = min(duration, min(last, attempt["untilNs"]) - margin)
+            if start < end:
+                steps[start] = steps.get(start, 0) + 1
+                steps[end] = steps.get(end, 0) - 1
+    ensure(jobs == set(range(1, jobs_expected + 1)) and len(seen) == jobs_expected
+           and len(rows) == jobs_expected + 1, "incomplete manifest")
     previous = current = peak = below = area = 0
     low = len(seen)
     for at, delta in sorted(steps.items()):

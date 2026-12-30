@@ -1,0 +1,37 @@
+CREATE ROLE
+=== RUN   TestStaggeredControl
+    stagger_test.go:124: 1436 synthetic planners created 35000 ready assignments
+    stagger_test.go:197: storage quiet: position=176566056 task=86712320 leases=475136
+    stagger_test.go:197: storage admission: position=200376696 task=86933504 leases=532480
+    stagger_test.go:224: quiet customer control cycles: 1200
+    stagger_test.go:244: client 61 lease 352: no ready work
+    stagger_test.go:244: client 49 lease 256: no ready work
+    stagger_test.go:244: client 56 lease 224: no ready work
+    stagger_test.go:244: client 0 lease 320: no ready work
+    stagger_test.go:244: client 42 lease 384: no ready work
+    stagger_test.go:244: client 40 lease 256: no ready work
+    stagger_test.go:244: client 25 lease 64: no ready work
+    stagger_test.go:244: client 31 lease 256: no ready work
+    stagger_test.go:244: client 35 lease 96: no ready work
+    stagger_test.go:244: client 63 lease 96: no ready work
+    stagger_test.go:244: client 43 lease 224: no ready work
+    stagger_test.go:244: client 58 lease 384: no ready work
+    stagger_test.go:244: client 17 lease 224: no ready work
+    stagger_test.go:244: client 57 lease 128: no ready work
+    stagger_test.go:244: client 9 lease 0: no ready work
+    stagger_test.go:244: client 19 lease 352: no ready work
+    stagger_test.go:244: client 11 lease 384: no ready work
+    stagger_test.go:244: client 13 lease 160: no ready work
+    stagger_test.go:244: client 33 lease 384: no ready work
+    stagger_test.go:244: client 48 lease 288: no ready work
+    stagger_test.go:244: client 53 lease 0: no ready work
+    stagger_test.go:244: client 38 lease 416: no ready work
+    stagger_test.go:244: client 1 lease 96: no ready work
+    stagger_test.go:244: client 14 lease 0: no ready work
+    stagger_test.go:244: client 60 lease 0: no ready work
+    stagger_test.go:244: client 15 lease 0: no ready work
+    stagger_test.go:265: admission interrupted in 38.636782666s, paused with 27344 assignments held, A worker lease expired. Reconcile any provider charges.
+--- FAIL: TestStaggeredControl (196.73s)
+FAIL
+FAIL	github.com/eoisa/isa-harness/internal/execution	197.261s
+FAIL

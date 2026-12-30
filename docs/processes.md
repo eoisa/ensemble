@@ -27,6 +27,8 @@ After a crash, local unpaid work becomes eligible for reissue at lease expiry. T
 
 **Upgrades.** Drain running services before applying the migration and updating all binaries. Prior input records remain readable. A pre-upgrade attempt has no execution identity, so a new worker cannot inherit its authority. Wait for expiry and resolve uncertain charges or writes under the ordinary recovery process.
 
+The [sustained recovery exercise](resilience.md) covers a different failure mode. It withdraws four workers in the middle of a measured half hour and checks the remaining coverage down to individual interval endpoints.
+
 ## Repeat the interruption
 
 ```sh

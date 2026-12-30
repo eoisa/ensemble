@@ -168,19 +168,32 @@ class Fleet:
                     and sum(row["graded"] for row in usage) >= 80):
                 busiest = max(usage, key=lambda r: r["outstanding"])
                 if busiest["outstanding"]:
-                    self.affected = busiest["poolTag"]
-                    p = self.processes[self.affected]
-                    p.kill()
-                    require(p.wait(timeout=10) == -signal.SIGKILL, "expected abrupt pool exit")
+                    self.interrupt(busiest["poolTag"])
                     break
             time.sleep(.04)
         require(self.affected, "no live worker to interrupt")
         stopped = save("interrupted.json", run("executors", mid))["items"]
         lost = next(r for r in stopped if r["poolTag"] == self.affected)
         require(lost["outstanding"] > 0 and lost["graded"] > 0, "no unfinished work at crash")
+        self.retire(lost)
+        self.peer_seconds = self.probe(run, first)
+        print(f"Second customer delivered during recovery in {self.peer_seconds:.3f}s including CLI polling", flush=True)
+        self.replacement = self.launch(0)
+
+    def interrupt(self, tag):
+        self.affected = tag
+        p = self.processes[self.affected]
+        p.kill()
+        require(p.wait(timeout=10) == -signal.SIGKILL, "expected abrupt pool exit")
+
+    def retire(self, lost):
+        self.lost = lost
         grant = self.access("revoke", self.tags[self.affected], "POOL-LOSS")
         require(grant["poolTag"] == self.affected and grant["retirement"] == "POOL-LOSS", "retirement failed")
         print(f"Stopped one process with {lost['graded']} grades and {lost['outstanding']} open attempts", flush=True)
+
+    def probe(self, run, first):
+        mid = first["id"]
         started = time.monotonic()
         profile = "juniper/alex"
         other = run("run", "Make onboarding better.", profile=profile)["id"]
@@ -196,10 +209,7 @@ class Fleet:
         now = run("status", mid)["mission"]
         require(now["state"] == "running" and now["measurement"]["id"] == first["measurement"]["id"],
                 "mission or window changed during interruption")
-        self.peer_seconds = round(elapsed, 3)
-        print(f"Second customer delivered during recovery in {elapsed:.3f}s including CLI polling", flush=True)
-        self.replacement = self.launch(0)
-        self.lost = lost
+        return round(elapsed, 3)
 
     def check(self, run, mid, save, jobs):
         rows = save("processes.json", run("executors", mid))["items"]
@@ -209,7 +219,8 @@ class Fleet:
                 and dead["expired"] == self.lost["outstanding"] and dead["issued"] == self.lost["issued"]
                 and dead["graded"] == self.lost["graded"]
                 and sum(r["expired"] for r in rows) == dead["expired"]
-                and all(r["issued"] == r["settled"] and r["graded"] > 0 and r["outstanding"] == r["reserved"]
+                and all(r["issued"] == r["settled"] and (r["graded"] > 0 or r is dead)
+                        and r["outstanding"] == r["reserved"]
                         == r["unknown"] == r["charged"] == 0 for r in rows)
                 and sum(r["graded"] for r in rows) == jobs, "missing or duplicated process receipts")
         # Independent audit under the first customer's row policy. Require
@@ -244,16 +255,12 @@ class Fleet:
                                   otherSeconds=self.peer_seconds, replacement=self.replacement, pairs=pairs))
         print(f"Recovered {len(pairs)} expired leases with new attempts on different processes", flush=True)
 
-def history():
-    """Check that the published ledger, activity and recovery tallies agree."""
-    from statistics import median, quantiles
 
-    receipt = Path(__file__).resolve().parents[1] / "docs" / "results" / "fleet.json"
-    values = json.loads(receipt.read_bytes())
+def check_processes(values, limit, slots):
     rows = values["processes"]["items"]
     before = values["interrupted"]["items"]
     handoff = values["handoff"]
-    require(values["replay"] == "replayed_grades_unverified_timing" and values["slots"] == Fleet.limit
+    require(values["replay"] == "replayed_grades_unverified_timing" and values["slots"] == limit
             and len(rows) == 4 and len(before) == 3, "missing process evidence")
     by_tag = {r["poolTag"]: r for r in rows}
     previous = {r["poolTag"]: r for r in before}
@@ -267,12 +274,22 @@ def history():
     lost = previous[dead["poolTag"]]
     require(dead["issued"] == lost["issued"] and dead["graded"] == lost["graded"]
             and dead["expired"] == lost["outstanding"] == handoff["interrupted"] == handoff["recovered"]
-            and 0 < dead["expired"] == len(handoff["pairs"]) <= Fleet.slots
+            and 0 < dead["expired"] == len(handoff["pairs"]) <= slots
             and len({attempt for pair in handoff["pairs"] for attempt in (pair["before"], pair["after"])})
             == 2 * dead["expired"], "inconsistent recovery")
     require(all(r["issued"] == r["settled"] and r["graded"] >= r["recorded"]
                 and r["charged"] == r["reserved"] == r["unknown"] == r["outstanding"] == 0
                 for r in rows), "unresolved attempt or charge")
+    return rows, dead
+
+
+def history():
+    """Check that the published ledger, activity and recovery tallies agree."""
+    from statistics import median, quantiles
+
+    receipt = Path(__file__).resolve().parents[1] / "docs" / "results" / "fleet.json"
+    values = json.loads(receipt.read_bytes())
+    rows, dead = check_processes(values, Fleet.limit, Fleet.slots)
     elapsed, planned = values["elapsed"], values["planned"]
     require(planned["phase"] == "early_finish"
             and elapsed["summary"]["window"]["mission"] == planned["summary"]["window"]["mission"]
