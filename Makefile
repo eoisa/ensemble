@@ -83,6 +83,9 @@ pilot-rates: db build device
 	scripts/with-device scripts/pilot --rates
 pilot-products: db build device
 	scripts/with-device scripts/pilot --products
+.PHONY: pilot-handoff
+pilot-handoff: db build device
+	scripts/with-device scripts/pilot --handoff
 .PHONY: pilot-screen
 pilot-screen: db build device
 	scripts/with-device scripts/pilot --screen
@@ -125,6 +128,7 @@ product-report: .local/inference/invitecheck.wasm
 	go build -trimpath -o .local/bin/isa ./cmd/isa
 	scripts/pilot --replay
 	scripts/pilot --replay-teams
+	scripts/pilot --replay-handoff
 
 .PHONY: verify
 verify:

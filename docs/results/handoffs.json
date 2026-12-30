@@ -1,0 +1,62 @@
+[
+  {
+    "product": "examples/setup.json",
+    "goal": "Make onboarding better.",
+    "mission": "mission_mdcnenbravkjzqtbdssdtqaagh",
+    "suite": {
+      "count": 54,
+      "digest": "536176fd8386167751f2a5a7d353220570bfe9f54918338cb8ea0b31160cce34",
+      "function": "setupStatus",
+      "path": "src/setup.js"
+    },
+    "calls": 16,
+    "posts": 2,
+    "assignments": 8,
+    "seconds": 27.9,
+    "rejected": 1,
+    "patch": "--- a/src/setup.js\n+++ b/src/setup.js\n@@ -1,6 +1,6 @@\n function setupStatus(completed, required) {\n   if (required <= 0) return \"invalid\";\n   if (completed < 0 || completed > required) return \"invalid\";\n-  if (completed <= required) return \"continue\";\n+  if (completed < required) return \"continue\";\n   return \"ready\";\n }\n",
+    "parentTime": "1798629557 +0100",
+    "reviewTime": "1798629595 +0000",
+    "parent": "e0f33b9355c77a1f115c7450b2841b714cb5d66a",
+    "reviewHash": "c85141b90f2f2a16a18836b395c7bc9cfc8b82e207d3bbe22743b9bb419f33f0",
+    "base": "ccc8bdb6ec7d215c9adaf40a8d7b6561353cb3755eaa3e1376274a9b6558e4ad",
+    "candidate": "8d5a784718b144474817e678256a3a9764ef9ef0af4f22d3ccb063a82b026029",
+    "patchSHA256": "117429d96815f6a9c756d92d002b1f52b4d799dcc46745848cc47f24b0f37753",
+    "source": "48e209b45e376289f9224229936f0fa60a7914163864f43a9b5b69299a5afa52",
+    "commit": "2eb3d02afd09e20fd65d31b6c6d852c834c02012",
+    "tree": "0ffa9fbe871a31ec287cd1ba910b14786b875dc6",
+    "bundle": "647b0a3da14bcdff5d67d7a5ee875bc4c8f86d9c4ae6a7515e1da73087d5faeb",
+    "checks": 54,
+    "extra": 48
+  },
+  {
+    "product": "examples/return.json",
+    "goal": "Make onboarding better.",
+    "mission": "mission_7t5ckhmwzxyik6jpajqek3czzz",
+    "suite": {
+      "count": 48,
+      "digest": "714e082e09b8e528786724015ea4165f24da7a7a4f60d48f604ee6462a072b8b",
+      "function": "destination",
+      "path": "src/destination.js"
+    },
+    "calls": 20,
+    "posts": 2,
+    "assignments": 12,
+    "seconds": 37.8,
+    "rejected": 4,
+    "patch": "--- a/src/destination.js\n+++ b/src/destination.js\n@@ -1,5 +1,5 @@\n function destination(ageMinutes, invited, member, consent) {\n-  if (!member && !consent) return \"denied\";\n+  if (!member || !consent) return \"denied\";\n   if (currentInvitation(ageMinutes, invited)) return \"workspace\";\n   return \"home\";\n }\n--- a/src/invitation.js\n+++ b/src/invitation.js\n@@ -1,4 +1,4 @@\n function currentInvitation(ageMinutes, invited) {\n   if (!invited) return false;\n-  return ageMinutes <= 30;\n+  return ageMinutes < 30;\n }\n",
+    "parentTime": "1798629597 +0100",
+    "reviewTime": "1798629645 +0000",
+    "parent": "e138d633d60541c3ff8c65cd4c525494593fad89",
+    "reviewHash": "2dd055ac32dd34661275a7317ce589034a6bd5cccb35af5d48750c812a291501",
+    "base": "0c229a106e891faf4945f1fdd33407742e15002f6a7e8e9ed29dbccd4ecb57ea",
+    "candidate": "f2e44d033da52c219cd0b5f16f135ec193b8c4a32ac6c6ce7f8532523e70c5a2",
+    "patchSHA256": "9c179ed0c260e33a4917258438dd4a782d7908bdfad7d5ca4dd9154627216d19",
+    "source": "f191719306cfb8d32614dca2be46402dff7714aae0c242bd26f6b3b8fa51f984",
+    "commit": "869032314ee75673fe1dd834077ec4a29bb94fe6",
+    "tree": "624fadde81b2151c4f85d8e633d536efbd6a944d",
+    "bundle": "7880dbd35149b1b69c481f46e635c32e70d37349fa3d4278889b02e44377e0cd",
+    "checks": 48,
+    "extra": 48
+  }
+]

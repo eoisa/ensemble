@@ -272,16 +272,23 @@ def confirm_review(cli, trial, detail, out):
     return record
 
 
-def evaluate(env, out, number, case, product=None, rate_source=None, review=None):
+def evaluate(env, out, number, case, product=None, rate_source=None, review=None, use_git=False):
     kind, forum, goal = case
 
     def cli(*args):
         return json.loads(sp.check_output(["isa", *args], env=env, timeout=30))
 
-    if product or rate_source:
+    selected = product
+    if use_git:
+        sys.dont_write_bytecode = True
+        import handoff
+        env, selected = handoff.prepare(env, out, product)
+    elif product or rate_source:
         env = dict(env, ISA_SNAPSHOT=cli("import", product or rate_source)["id"])
     start = time.monotonic()
     board = ["--follow", review["thread"]] if review else (["--forum"] if forum else [])
+    if use_git:
+        board = ["--team-only"]
     mission = cli("run", "--device", "--" + kind, *board, goal)["id"]
     try:
         sp.run(["isa", "watch", mission], env=env, stdout=sp.DEVNULL,
@@ -311,9 +318,11 @@ def evaluate(env, out, number, case, product=None, rate_source=None, review=None
     if kind == "report" and m["state"] == "delivered":
         extra["measure"] = verify_sources(cli, d)
     if product and m["state"] == "delivered":
-        extra = recheck(env, out, number, product, d)
+        extra = recheck(env, out, number, selected, d)
         if not extra["passed_extra"]:
             outcome = "failed additional checks"
+        elif use_git:
+            extra["handoff"] = handoff.verify(env, out, number, selected, m)
     linked = verify_discussion(cli, mission, d, number, out)
     row = dict(case=number, goal=goal, seconds=duration, forum=forum, posts=posts,
                linkedChallenges=linked, repeats=sum(e["kind"] == "forum.repetition" for e in d["events"]), **extra,
@@ -517,6 +526,11 @@ def history():
 
 
 def main():
+    if sys.argv[1:] in (["--replay-handoff"], ["--handoff"]):
+        sys.dont_write_bytecode = True
+        import handoff
+        if sys.argv[1:] == ["--replay-handoff"]:
+            return handoff.replay(offline)
     if sys.argv[1:] == ["--replay"]:
         return replay()
     if sys.argv[1:] == ["--replay-teams"]:
@@ -524,8 +538,8 @@ def main():
         return replay(TEAMS)
     if sys.argv[1:] == ["--history"]:
         return history()
-    if sys.argv[1:] not in ([], ["--products"], ["--teams"], ["--reports"], ["--rates"], ["--screen"]):
-        sys.exit("usage: scripts/with-device scripts/pilot [--products|--teams|--reports|--rates|--screen|--history|--replay|--replay-teams]")
+    if sys.argv[1:] not in ([], ["--products"], ["--teams"], ["--reports"], ["--rates"], ["--screen"], ["--handoff"]):
+        sys.exit("usage: scripts/with-device scripts/pilot [--products|--teams|--reports|--rates|--screen|--handoff|--history|--replay|--replay-teams|--replay-handoff]")
     products = sys.argv[1:] in (["--products"], ["--teams"])
     catalog = TEAMS if sys.argv[1:] == ["--teams"] else PRODUCTS
     reports = sys.argv[1:] == ["--reports"]
@@ -562,7 +576,12 @@ def main():
                     time.sleep(0.1)
                 else:
                     raise RuntimeError("No local API")
-                if sys.argv[1:] == ["--screen"]:
+                if sys.argv[1:] == ["--handoff"]:
+                    # Same request, different products. Both repositories
+                    # are fresh, local and contain only synthetic examples.
+                    rows = [evaluate(env, out, i, ("change", True, handoff.GOAL), item, use_git=True)
+                            for i, item in enumerate(handoff.PRODUCTS, 1)]
+                elif sys.argv[1:] == ["--screen"]:
                     sample = seed_review(env, out, port)
                     rows = [evaluate(env, out, 1, CASES[3], review=sample)]
                 elif products:
@@ -578,7 +597,12 @@ def main():
                     rows = [evaluate(env, out, i, case) for i, case in enumerate(REPORTS if reports else CASES, 1)]
                 (out / "summary.json").write_text(json.dumps(rows, indent=2))
                 print(dict(Counter(r["outcome"] for r in rows)))
-                if sys.argv[1:] == ["--screen"]:
+                if sys.argv[1:] == ["--handoff"]:
+                    if not all(r.get("handoff") and r["outcome"] == "verified change" for r in rows):
+                        raise RuntimeError("At least one product did not reach a verified handoff")
+                    handoff.export(out, rows)
+                    print("Two local commits inspected in fresh copies. No remote writes.")
+                elif sys.argv[1:] == ["--screen"]:
                     if rows[0]["outcome"] != "verified change":
                         raise RuntimeError("The forum drill did not produce the verified change")
                 elif products:

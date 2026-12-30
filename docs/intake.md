@@ -92,6 +92,21 @@ git diff --no-ext-diff --no-textconv FETCH_HEAD^ FETCH_HEAD
 
 The receipt is a local integrity check. Anyone able to replace both files could change the pair. Keep it through a trusted channel. The bundle does not authorize a push, open a pull request or modify an issue.
 
+## One goal, two repositories
+
+Run `make pilot-handoff` after setup on a [supported Mac](on-device.md). This uses a local model and two temporary Git repositories. The script supplies two different product snapshots and the same user message, **“Make onboarding better.”** It only approves the built-in synthetic sources. Each team gets its own workspace-visible discussion with retrieval limited to that thread. The second team cannot read suggestions from the first thread through this route.
+
+| Product | Model calls | Assignments | Original checks | Extra checks | Review commit |
+| --- | ---: | ---: | ---: | ---: | --- |
+| [Workspace setup](../examples/setup.json) | 16 | 8 | 46 → 54 of 54 | 36 → 48 of 48 | `2eb3d02afd09` |
+| [Return from sign-in](../examples/return.json) | 20 | 12 | 23 → 48 of 48 | 24 → 48 of 48 | `869032314ee7` |
+
+The first team corrected the final step of setup. The second combined edits in two files. Both membership and consent must be present. The invitation expires at exactly 30 minutes. The 48 additional inputs for each example are generated separately after delivery and checked for overlap with the original inputs. They test the same product rules. None of these counts measure conversion or retention.
+
+The live trial checks source previews, protected verdicts, task receipts and downloaded patch bytes. It calls `isa review` and opens the returned bundle in a fresh copy. Applying the patch to an independent index must produce exactly the same tree as the exported commit, including a control file that the team never sees. Git checks the parent, object connectivity and original checkout. Look under the printed output directory in `setup/` and `return/` for the repository, `change.bundle`, `receipt.json` and `inspection/`. The exercise never touches a remote repository.
+
+`make product-report` includes an offline check of the [two archived handoffs](results/handoffs.json). It reconstructs the base commits, checks the prepared inputs, reruns the original and additional suites and recreates the exact two review commits from text. The commits belong to the examples, outside this repository's history. This verifies the content without trusting an archived Git pack. Live model-call counts, wall times and bundle file digests are observations from the original run. Replaying a patch cannot attest to them. The supplied briefs and examples define the intended behavior, so the trial demonstrates repair within a bounded scope.
+
 ## Identity and upgrades
 
 The browser sends `X-Isa-View` with the rendered tenant, space, actor and role on workspace operations. If another tab changes the active cookie, a stale draft cannot silently transfer to a different customer with the same username and space. A valid but different account receives `409 view_changed` before the handler reads the request body and the console discards the old view. This header can narrow a request only. Authentication, session checks, role checks and fresh sign-in requirements still apply to the transaction. Existing API clients may omit the header. Reverse proxies must preserve it and avoid logging bodies and sensitive headers.
