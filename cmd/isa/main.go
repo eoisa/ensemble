@@ -48,6 +48,9 @@ func run(ctx context.Context, args []string) error {
 		fmt.Print(help)
 		return nil
 	}
+	if args[0] == "login" || args[0] == "logout" {
+		return terminalCommand(ctx, args)
+	}
 	if args[0] == "key-digest" {
 		info, err := os.Stdin.Stat()
 		if len(args) != 1 || err != nil || info.Mode()&os.ModeCharDevice != 0 {

@@ -1,0 +1,142 @@
+package httpapi
+
+import (
+	"crypto/subtle"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/eoisa/isa-harness/internal/core"
+	"github.com/eoisa/isa-harness/internal/terminal"
+	"golang.org/x/oauth2"
+)
+
+func (a *identities) account(p core.Principal) (viewer, bool) {
+	workspace := a.config.Workspace(p.Scope)
+	if workspace != nil {
+		for _, v := range workspace.Accounts {
+			if v.ID == p.User && !v.Disabled && v.Role != "service" {
+				return viewer{p: p, role: v.Role, binding: a.binding(v)}, true
+			}
+		}
+	}
+	return viewer{}, false
+}
+
+// Terminal credentials have a fixed route allowlist. New actions are closed
+// unless explicitly added, even if the linked browser has administrator rights.
+func (v viewer) terminalRoute(r *http.Request) bool {
+	switch r.Pattern {
+	case "GET /v1/missions/{id}/{collection}":
+		switch r.PathValue("collection") {
+		case "forecast", "activity", "intervals", "tasks", "expenses", "messages", "artifacts", "patch":
+			return true
+		}
+		return false
+	case "GET /v1/overview", "GET /v1/events", "GET /v1/audit", "GET /v1/missions/{id}",
+		"GET /v1/missions/{id}/artifacts/{artifact}",
+		"GET /v1/attempts/{id}/inputs", "POST /v1/workspaces/{space}/forum":
+		return true
+	case "POST /v1/missions/{id}/questions", "POST /v1/missions/{id}/commands",
+		"POST /v1/workspaces/{space}/missions", "POST /v1/workspaces/{space}/threads", "POST /v1/threads/{id}/posts":
+		return v.control
+	}
+	return false
+}
+func (v viewer) terminalCommand(in any) bool {
+	if !v.control {
+		return false
+	}
+	switch cmd := in.(type) {
+	case core.Control:
+		return cmd.Action == "pause" || cmd.Action == "stop" || cmd.Action == "resume" || cmd.Action == "steer"
+	case core.NewMission:
+		return (cmd.Mode == "" || cmd.Mode == core.Local) && cmd.LocalModel == "" && cmd.Measurement == nil && !cmd.Publish
+	case core.Question, core.NewThread:
+		return true
+	case core.NewPost:
+		return !cmd.AllowAgents && cmd.Route == ""
+	}
+	return false
+}
+
+func (a *identities) approveTerminal(w http.ResponseWriter, r *http.Request) {
+	v, ok := a.credential(r)
+	if !ok || v.session == "" {
+		fail(w, core.ErrSignIn)
+		return
+	}
+	var input terminal.Approval
+	r.Body = http.MaxBytesReader(w, r.Body, 4096)
+	if !decode(w, r, &input) {
+		return
+	}
+	if !input.Valid() || input.Principal != v.p || input.Match != input.Request.Match(a.config.Origin) {
+		fail(w, core.ErrDenied)
+		return
+	}
+	code := oauth2.GenerateVerifier()
+	err := a.store.Write(r.Context(), v.p, func(t *core.Tx) error {
+		return t.ApproveTerminal(v.session, v.binding, input.Digest(a.config.Origin), core.Digest([]byte(code)), input.Control)
+	})
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	send(w, 200, terminal.Ticket{Code: code})
+}
+func (a *identities) exchangeTerminal(w http.ResponseWriter, r *http.Request) {
+	// Only the waiting native client may exchange. No cookies, origin, browser
+	// navigation or bearer fallback. Only a digest of each secret reaches SQL.
+	code, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+	if !ok || len(r.Header.Values("Authorization")) != 1 || !terminal.Secret(code) || r.Header.Get("Cookie") != "" || r.Header.Get("Origin") != "" || r.Header.Get("Sec-Fetch-Site") != "" {
+		fail(w, core.ErrSignIn)
+		return
+	}
+	var in terminal.Exchange
+	r.Body = http.MaxBytesReader(w, r.Body, 4096)
+	if !decode(w, r, &in) {
+		return
+	}
+	if !in.Valid() || !terminal.Secret(in.Verifier) || subtle.ConstantTimeCompare([]byte(oauth2.S256ChallengeFromVerifier(in.Verifier)), []byte(in.Challenge)) != 1 {
+		fail(w, core.ErrSignIn)
+		return
+	}
+	v, ok := a.account(in.Principal)
+	if !ok {
+		fail(w, core.ErrSignIn)
+		return
+	}
+	var expires time.Time
+	token := in.Token()
+	proof, request := core.Digest([]byte(code)), in.Digest(a.config.Origin)
+	// Reject guesses before acquiring a workspace write lock.
+	err := a.store.View(r.Context(), v.p, func(t *core.Tx) error { return t.PendingTerminal(request, proof) })
+	if err == nil {
+		err = a.store.Write(r.Context(), v.p, func(t *core.Tx) error {
+			var e error
+			expires, e = t.ExchangeTerminal(v.binding, request, proof, core.Digest([]byte(token)), in.Control)
+			return e
+		})
+	}
+	if err != nil {
+		fail(w, core.ErrSignIn)
+		return
+	}
+	send(w, 200, terminal.Session{Access: token, Expires: expires})
+}
+func (a *identities) closeTerminal(w http.ResponseWriter, r *http.Request) {
+	v, ok := a.credential(r)
+	if !ok || v.terminal == "" {
+		fail(w, core.ErrSignIn)
+		return
+	}
+	if !decode(w, r, &struct{}{}) {
+		return
+	}
+	if err := a.store.Write(r.Context(), v.p, func(t *core.Tx) error { return t.CloseTerminal(v.terminal) }); err != nil {
+		fail(w, err)
+		return
+	}
+	send(w, 200, map[string]bool{"ok": true})
+}

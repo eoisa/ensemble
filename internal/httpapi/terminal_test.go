@@ -1,0 +1,264 @@
+package httpapi
+
+import (
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/eoisa/isa-harness/internal/core"
+	"github.com/eoisa/isa-harness/internal/terminal"
+	"golang.org/x/oauth2"
+)
+
+func termJSON(v any) string {
+	data, err := json.Marshal(v)
+	if err != nil {
+		panic(err)
+	}
+	return string(data)
+}
+func link(a testAPI, control bool) terminal.Exchange {
+	s := oauth2.GenerateVerifier()
+	return terminal.Exchange{
+		Request:  terminal.Request{Principal: core.Principal{Scope: a.workspace.Scope, User: "alex"}, Control: control, Port: 43921, State: oauth2.GenerateVerifier(), Challenge: oauth2.S256ChallengeFromVerifier(s)},
+		Verifier: s}
+}
+func approve(t *testing.T, a testAPI, p terminal.Request) string {
+	t.Helper()
+	var rec terminal.Ticket
+	w := request(a.first, a.admin, "POST", "/auth/terminal/approve", termJSON(terminal.Approval{Request: p, Match: p.Match(origin)}))
+	expect(t, w, 200)
+	if json.Unmarshal(w.Body.Bytes(), &rec) != nil || !terminal.Secret(rec.Code) {
+		t.Fatal("missing ticket")
+	}
+	return rec.Code
+}
+func exchange(h http.Handler, p terminal.Exchange, code string) *httptest.ResponseRecorder {
+	return request(h, nil, "POST", "/auth/terminal/exchange", termJSON(p), "Authorization", "Bearer "+code, "Origin", "")
+}
+func parseSession(t *testing.T, w *httptest.ResponseRecorder, p terminal.Request) terminal.Session {
+	t.Helper()
+	var rec terminal.Session
+	expect(t, w, 200)
+	if json.Unmarshal(w.Body.Bytes(), &rec) != nil {
+		t.Fatal("bad token response")
+	}
+	who, control, ok := terminal.ParseToken(rec.Access)
+	if !ok || who != p.Principal || control != p.Control || time.Until(rec.Expires) <= 0 || time.Until(rec.Expires) > time.Hour {
+		t.Fatal("wrong session returned")
+	}
+	return rec
+}
+
+func TestTerminalApprovalProof(t *testing.T) {
+	a := setup(t)
+	p := link(a, false)
+	approval := terminal.Approval{Request: p.Request, Match: p.Match(origin)}
+	for _, c := range []*http.Cookie{nil, a.user, a.reviewer} {
+		w := request(a.second, c, "POST", "/auth/terminal/approve", termJSON(approval))
+		if w.Code != 401 && w.Code != 403 {
+			t.Fatal("browser approval used wrong account")
+		}
+	}
+	expect(t, request(a.first, nil, "POST", "/auth/terminal/approve", termJSON(approval), "Authorization", "Bearer "+a.service), 401)
+	for _, bad := range []func(*terminal.Approval){
+		func(a *terminal.Approval) { a.Match = "000000000" },
+		func(a *terminal.Approval) { a.Port = 80; a.Match = a.Request.Match(origin) },
+		func(a *terminal.Approval) { a.Port = 65536; a.Match = a.Request.Match(origin) },
+		func(a *terminal.Approval) { a.Control = true },
+		func(a *terminal.Approval) { a.State = "missing" },
+		func(a *terminal.Approval) { a.Tenant = "other" },
+		func(a *terminal.Approval) { a.Challenge = "plain" },
+	} {
+		c := approval
+		bad(&c)
+		expect(t, request(a.first, a.admin, "POST", "/auth/terminal/approve", termJSON(c)), 403)
+	}
+	code := approve(t, a, p.Request)
+	expect(t, request(a.second, a.admin, "POST", "/auth/terminal/approve", termJSON(approval)), 409)
+	expect(t, request(a.second, a.admin, "POST", "/auth/terminal/exchange", termJSON(p), "Authorization", "Bearer "+code), 401)
+	expect(t, request(a.first, nil, "POST", "/auth/terminal/exchange", termJSON(p), "Authorization", "Bearer "+code), 401)
+	expect(t, exchange(a.first, p, oauth2.GenerateVerifier()), 401)
+	for _, bad := range []func(*terminal.Exchange){
+		func(e *terminal.Exchange) { e.Verifier = oauth2.GenerateVerifier() },
+		func(e *terminal.Exchange) { e.Verifier = e.Challenge },
+		func(e *terminal.Exchange) { e.State = oauth2.GenerateVerifier() },
+		func(e *terminal.Exchange) {
+			e.Verifier = oauth2.GenerateVerifier()
+			e.Challenge = oauth2.S256ChallengeFromVerifier(e.Verifier)
+		},
+		func(e *terminal.Exchange) { e.Port++ },
+		func(e *terminal.Exchange) { e.Control = true },
+		func(e *terminal.Exchange) { e.User = "sam" },
+		func(e *terminal.Exchange) { e.Space = "elsewhere" },
+	} {
+		c := p
+		bad(&c)
+		expect(t, exchange(a.second, c, code), 401)
+	}
+	const races = 16
+	ch := make(chan *httptest.ResponseRecorder, races)
+	for i := range races {
+		go func() { ch <- exchange([]http.Handler{a.first, a.second}[i%2], p, code) }()
+	}
+	var token string
+	count := 0
+	for range races {
+		w := <-ch
+		if w.Code == 200 {
+			token = parseSession(t, w, p.Request).Access
+			count++
+		} else {
+			expect(t, w, 401)
+		}
+	}
+	if count != 1 {
+		t.Fatal(count, "sessions created")
+	}
+	expect(t, exchange(a.first, p, code), 401)
+	expect(t, request(a.first, nil, "GET", "/v1/overview", "", "Authorization", "Bearer "+token), 200)
+	for _, tok := range []string{strings.Replace(token, "/read/", "/control/", 1), strings.Replace(token, "/alex/", "/sam/", 1), code, p.Verifier, p.Challenge, p.State} {
+		expect(t, request(a.second, nil, "GET", "/v1/overview", "", "Authorization", "Bearer "+tok), 401)
+	}
+	expect(t, request(a.first, &http.Cookie{Name: "isa_session", Value: token}, "GET", "/v1/overview", ""), 401)
+	expect(t, request(a.first, a.admin, "GET", "/v1/overview", "", "Authorization", "Bearer "+token), 401)
+	audit := request(a.second, a.admin, "GET", "/v1/audit", "")
+	expect(t, audit, 200)
+	if !strings.Contains(audit.Body.String(), "terminal.connected") {
+		t.Fatal("missing audit evidence")
+	}
+	for _, v := range []string{token, p.Verifier, p.Challenge, p.State, code, core.Digest([]byte(token)), p.Digest(origin)} {
+		if strings.Contains(audit.Body.String(), v) {
+			t.Fatal("audit leaked a credential or digest")
+		}
+	}
+}
+
+func TestTerminalRights(t *testing.T) {
+	a := setup(t)
+	for _, control := range []bool{false, true} {
+		p := link(a, control)
+		token := parseSession(t, exchange(a.second, p, approve(t, a, p.Request)), p.Request).Access
+		call := func(method, path, data string, status int) core.Receipt {
+			t.Helper()
+			return expect(t, request(a.first, nil, method, path, data, "Authorization", "Bearer "+token), status)
+		}
+		call("GET", "/v1/overview", "", 200)
+		call("GET", "/v1/audit", "", 200)
+		call("GET", "/auth/session", "", 401)
+		call("GET", "/v1/terminals", "", 403)
+		ws := "/v1/workspaces/" + a.workspace.Space
+		for _, route := range []string{"/v1/decisions/id/responses", "/v1/voice", "/v1/terminals/id/revoke", ws + "/freeze", ws + "/snapshots", ws + "/provider-review", "/v1/releases/id/responses", "/v1/members/alex/access"} {
+			call("POST", route, "{}", 403)
+		}
+		for _, args := range []string{`"mode":"connected"`, `"mode":"local","publish":true`, `"measurement":{"target":1,"durationSeconds":3}`, `"localModel":"device"`} {
+			call("POST", ws+"/missions", `{"goal":"Improve onboarding",`+args+"}", 403)
+		}
+		status := 403
+		if control {
+			status = 200
+		}
+		call("POST", ws+"/forum", "{}", 200)
+		call("POST", "/v1/threads/id/posts", `{"text":"promote","allowAgents":true}`, 403)
+		call("POST", ws+"/threads", `{"title":"Public topic"}`, status)
+		r := call("POST", ws+"/missions", `{"goal":"Make onboarding better."}`, status)
+		if control {
+			base := "/v1/missions/" + r.ID
+			call("POST", base+"/commands", `{"action":"scale","proposed":100}`, 403)
+			call("POST", base+"/commands", `{"action":"budget","proposed":100}`, 403)
+			call("POST", base+"/commands", `{"action":"pause"}`, 200)
+			call("POST", base+"/commands", `{"action":"resume","revision":1,"generation":2}`, 200)
+			call("POST", base+"/commands", `{"action":"stop"}`, 200)
+
+			for _, in := range []core.NewMission{
+				{Mode: core.Local, Goal: "Observe onboarding", LocalModel: core.DeviceModel, Binding: "device"},
+				{Mode: core.Connected, Goal: "Observe onboarding", Binding: a.workspace.Binding()},
+			} {
+				var protected core.Receipt
+				if err := a.store.Write(t.Context(), p.Principal, func(tx *core.Tx) error {
+					var err error
+					protected, err = tx.Create(in)
+					return err
+				}); err != nil {
+					t.Fatal(err)
+				}
+				endpoint := "/v1/missions/" + protected.ID + "/commands"
+				call("POST", endpoint, `{"action":"pause"}`, 200)
+				call("POST", endpoint, `{"action":"resume","revision":1,"generation":2}`, 403)
+				call("POST", endpoint, `{"action":"steer","revision":1,"generation":2,"text":"Change course"}`, 403)
+				call("POST", endpoint, `{"action":"stop"}`, 200)
+			}
+		}
+		call("POST", "/auth/terminal/logout", "{}", 200)
+		call("GET", "/v1/overview", "", 401)
+		expect(t, request(a.second, a.admin, "GET", "/v1/overview", ""), 200)
+	}
+}
+
+func TestTerminalRevocation(t *testing.T) {
+	a := setup(t)
+	list := func(c *http.Cookie) []core.Terminal {
+		t.Helper()
+		w := request(a.second, c, "GET", "/v1/terminals", "")
+		expect(t, w, 200)
+		var rows []core.Terminal
+		if json.Unmarshal(w.Body.Bytes(), &rows) != nil {
+			t.Fatal("bad projection")
+		}
+		return rows
+	}
+	p := link(a, true)
+	code := approve(t, a, p.Request)
+	pending := list(a.admin)
+	if len(pending) != 1 || pending[0].Active || !pending[0].Control || len(list(a.user)) > 0 {
+		t.Fatal("bad pending grant")
+	}
+	path := "/v1/terminals/" + pending[0].ID + "/revoke"
+	expect(t, request(a.first, a.user, "POST", path, "{}"), 404)
+	expect(t, request(a.first, a.admin, "POST", path, "{}"), 200)
+	expect(t, exchange(a.second, p, code), 401)
+	for _, kind := range []string{"explicit", "renew", "logout", "suspend"} {
+		p = link(a, false)
+		access := parseSession(t, exchange(a.first, p, approve(t, a, p.Request)), p.Request).Access
+		live := list(a.admin)
+		if len(live) != 1 || !live[0].Active {
+			t.Fatal("grant is not visible to owner", live)
+		}
+		pendingNext := link(a, false)
+		key := approve(t, a, pendingNext.Request)
+		switch kind {
+		case "explicit":
+			for _, row := range list(a.admin) {
+				expect(t, request(a.second, a.admin, "POST", "/v1/terminals/"+row.ID+"/revoke", "{}"), 200)
+			}
+		case "renew":
+			w := request(a.second, a.admin, "POST", "/auth/confirm", "{}")
+			expect(t, w, 200)
+			a.admin = w.Result().Cookies()[0]
+		case "logout":
+			expect(t, request(a.first, a.admin, "POST", "/auth/logout", "{}"), 200)
+			a.admin = a.login(t, "alex", 200)
+		case "suspend":
+			// Suspending a non-admin whose terminal was separately approved
+			// cannot revoke another member's grants.
+			separate := link(a, false)
+			separate.User = "sam"
+			c := a
+			c.admin = a.user
+			other := parseSession(t, exchange(a.second, separate, approve(t, c, separate.Request)), separate.Request)
+			expect(t, request(a.second, a.admin, "POST", "/v1/members/sam/access", `{"action":"suspend","reason":"incident","revision":0}`), 200)
+			expect(t, request(a.first, nil, "GET", "/v1/overview", "", "Authorization", "Bearer "+other.Access), 403)
+			expect(t, request(a.first, nil, "GET", "/v1/overview", "", "Authorization", "Bearer "+access), 200)
+			expect(t, request(a.second, a.admin, "POST", "/auth/logout", "{}"), 200)
+			return
+		}
+		expect(t, exchange(a.second, pendingNext, key), 401)
+		expect(t, request(a.first, nil, "GET", "/v1/overview", "", "Authorization", "Bearer "+access), 401)
+		if len(list(a.admin)) != 0 {
+			t.Fatal("revocation incomplete")
+		}
+	}
+}

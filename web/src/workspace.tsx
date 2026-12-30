@@ -15,6 +15,7 @@ import {
 import { api, date, errorText, human, money, post, NeedsRenewal } from './api'
 import type { Overview, ForumPage, Entry, ProviderNotice } from './api'
 import { Dialog, Events, Mark, Notice } from './shared'
+import { Terminals } from './terminal'
 import { Releases } from './releases'
 type Props = { o: Overview; refresh: () => void }
 function ThreadForm({ o, start }: { o: Overview; start: (payload: unknown) => void }) {
@@ -1126,6 +1127,7 @@ export function Workspace({ o, refresh }: Props) {
         ))}
         {Object.keys(o.routes).length === 0 && <p>No live model accounts connected.</p>}
       </section>
+      <Terminals o={o} />
       <section className="card">
         <h3>Members</h3>
         {o.members.map((v) => (

@@ -16,6 +16,7 @@ import (
 	"github.com/coreos/go-oidc/v3/oidc"
 	"github.com/eoisa/isa-harness/internal/config"
 	"github.com/eoisa/isa-harness/internal/core"
+	"github.com/eoisa/isa-harness/internal/terminal"
 	"golang.org/x/oauth2"
 )
 
@@ -78,14 +79,24 @@ func (a *identities) cookie(name, token string, timeout int) *http.Cookie {
 // Authorization is performed against the session row inside the business
 // transaction. A credential cannot choose another scope by editing the hint.
 type viewer struct {
-	p                      core.Principal
-	role, binding, session string
-	fresh                  bool // authenticated demo API requests only
+	p                                core.Principal
+	role, binding, session, terminal string
+	control                          bool
+	fresh                            bool // authenticated demo API requests only
 }
 
 func (v viewer) check(t *core.Tx, fresh bool) error {
 	if v.p.Scope != t.Scope || v.p.User != t.Actor.ID || v.role != t.Actor.Role {
 		return core.ErrDenied
+	}
+	if v.terminal != "" {
+		if err := t.CheckTerminal(v.terminal, v.binding, v.control); err != nil {
+			return err
+		}
+		if fresh {
+			return core.ErrStepUp
+		}
+		return nil
 	}
 	if v.session != "" {
 		return t.CheckSession(v.session, v.binding, fresh)
@@ -110,6 +121,18 @@ func (a *identities) credential(r *http.Request) (viewer, bool) {
 			return viewer{}, false
 		}
 		hash := core.Digest([]byte(token))
+		if strings.HasPrefix(token, terminal.Prefix) {
+			p, control, valid := terminal.ParseToken(token)
+			if !valid || len(r.Header.Values("Authorization")) != 1 || r.Header.Get("Cookie") != "" {
+				return viewer{}, false
+			}
+			v, ok := a.account(p)
+			if !ok {
+				return viewer{}, false
+			}
+			v.terminal, v.control = hash, control
+			return v, true
+		}
 		for _, w := range a.config.Workspaces {
 			for _, v := range w.Accounts {
 				if v.KeyDigest != "" && !v.Disabled && subtle.ConstantTimeCompare([]byte(hash), []byte(v.KeyDigest)) == 1 {
@@ -128,16 +151,12 @@ func (a *identities) credential(r *http.Request) (viewer, bool) {
 		return viewer{}, false
 	}
 	p := core.Principal{Scope: core.Scope{Tenant: fields[0], Space: fields[1]}, User: fields[2]}
-	workspace := a.config.Workspace(p.Scope)
-	if workspace == nil {
+	v, ok := a.account(p)
+	if !ok {
 		return viewer{}, false
 	}
-	for _, account := range workspace.Accounts {
-		if account.ID == p.User && !account.Disabled && account.Role != "service" {
-			return viewer{p: p, role: account.Role, binding: a.binding(account), session: core.Digest([]byte(c.Value))}, true
-		}
-	}
-	return viewer{}, false
+	v.session = core.Digest([]byte(c.Value))
+	return v, true
 }
 
 func (a *identities) issue(w http.ResponseWriter, r *http.Request, p core.Principal, account config.Account, signedAt time.Time, prior string) bool {
@@ -171,7 +190,8 @@ func (a *identities) options(w http.ResponseWriter, r *http.Request) {
 func (a *identities) signin(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		core.Principal
-		Mission string `json:"mission,omitempty"`
+		Mission  string            `json:"mission,omitempty"`
+		Terminal *terminal.Request `json:"terminal,omitempty"`
 	}
 	if !decode(w, r, &in) {
 		return
@@ -187,7 +207,15 @@ func (a *identities) signin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !a.config.Demo {
-		a.authorize(w, r, p.Scope, in.Mission, "")
+		suffix := in.Mission
+		if in.Terminal != nil {
+			if suffix != "" || !in.Terminal.Valid() || in.Terminal.Scope != p.Scope || p.User != "" && p.User != in.Terminal.User {
+				fail(w, core.ErrInvalid)
+				return
+			}
+			suffix = in.Terminal.Fragment()
+		}
+		a.authorize(w, r, p.Scope, suffix, "")
 		return
 	}
 	for _, v := range ws.Accounts {
@@ -204,7 +232,7 @@ func (a *identities) signin(w http.ResponseWriter, r *http.Request) {
 func (a *identities) callback(w http.ResponseWriter, r *http.Request) {
 	query, parseErr := url.ParseQuery(r.URL.RawQuery)
 	cookie, err := r.Cookie(a.cookieName("isa_state"))
-	if a.verifier == nil || err != nil || parseErr != nil || len(cookie.Value) > 512 || len(query["state"]) != 1 || len(query["code"]) != 1 ||
+	if a.verifier == nil || err != nil || parseErr != nil || len(cookie.Value) > 1024 || len(query["state"]) != 1 || len(query["code"]) != 1 ||
 		query.Get("code") == "" || query.Has("error") ||
 		query.Has("iss") && (len(query["iss"]) != 1 || query.Get("iss") != a.config.OIDC.Issuer) {
 		fail(w, core.ErrDenied)
@@ -212,8 +240,18 @@ func (a *identities) callback(w http.ResponseWriter, r *http.Request) {
 	}
 	fields := strings.Split(cookie.Value, "/")
 	destination := "/"
-	var prior string
+	var prior, requestedUser string
 	var started int64
+	if len(fields) == 13 && fields[5] == "terminal" {
+		req, ok := terminal.ParseFragment(strings.Join(fields[5:], "/"))
+		if !ok || req.Tenant != fields[0] || req.Space != fields[1] {
+			fail(w, core.ErrDenied)
+			return
+		}
+		destination = "/#" + req.Fragment()
+		requestedUser = req.User
+		fields = fields[:5]
+	}
 	if len(fields) == 8 && fields[5] == "renew" && len(fields[6]) == 64 {
 		stamp, err := strconv.ParseInt(fields[7], 10, 64)
 		if err != nil || stamp < 1 {
@@ -260,7 +298,7 @@ func (a *identities) callback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	for _, v := range ws.Accounts {
-		if v.Subject == id.Subject && !v.Disabled && v.Role != "service" {
+		if v.Subject == id.Subject && !v.Disabled && v.Role != "service" && (requestedUser == "" || requestedUser == v.ID) {
 			if !a.issue(w, r, core.Principal{Scope: scope, User: v.ID}, v, time.Unix(claims.AuthTime, 0), prior) {
 				return
 			}

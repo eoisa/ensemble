@@ -17,6 +17,7 @@ import (
 	"github.com/coreos/go-oidc/v3/oidc"
 	"github.com/eoisa/isa-harness/internal/config"
 	"github.com/eoisa/isa-harness/internal/core"
+	"github.com/eoisa/isa-harness/internal/terminal"
 	"github.com/go-jose/go-jose/v4"
 	"github.com/golang-jwt/jwt/v5"
 	"golang.org/x/oauth2"
@@ -263,4 +264,62 @@ func TestHostedSignInAcrossInstances(t *testing.T) {
 	expect(t, perform(1, "POST", "/auth/logout", "{}", renewed), 200)
 	expect(t, perform(0, "GET", pending, "", proof), 401)
 	expect(t, perform(0, "GET", "/v1/overview", "", renewed), 401)
+
+	// A terminal request returns only through the browser's one-use state. Its
+	// challenge and target never go to the issuer or an unrelated identity.
+	for _, user := range []string{"second", "operator"} {
+		in := link(testAPI{workspace: workspace}, true)
+		in.User = user
+		payload := map[string]any{"tenant": workspace.Tenant, "space": workspace.Space, "terminal": in.Request}
+		response := perform(0, "POST", "/auth/login", termJSON(payload), nil)
+		expect(t, response, 200)
+		proof := cookie(response, "isa_state", http.SameSiteLaxMode)
+		var loc struct {
+			Location string `json:"location"`
+		}
+		if json.Unmarshal(response.Body.Bytes(), &loc) != nil || strings.Contains(loc.Location, in.Challenge) || strings.Contains(loc.Location, in.State) || strings.Contains(loc.Location, workspace.Tenant) {
+			t.Fatal("terminal sent to issuer")
+		}
+		parsed, err := url.Parse(loc.Location)
+		if err != nil {
+			t.Fatal(err)
+		}
+		q := parsed.Query()
+		code := rand.Text()
+		codes.Store(code, authorization{"valid", q.Get("code_challenge"), q.Get("nonce")})
+		callback := "/auth/callback?state=" + q.Get("state") + "&code=" + code + "&iss=" + url.QueryEscape(issuer)
+		forged := *proof
+		forged.Value = strings.Replace(forged.Value, in.Challenge, oauth2.GenerateVerifier(), 1)
+		expect(t, perform(1, "GET", callback, "", &forged), 403)
+		response = perform(1, "GET", callback, "", proof)
+		if user != "operator" {
+			expect(t, response, 403)
+			continue
+		}
+		expect(t, response, 303)
+		if response.Header().Get("Location") != "/#"+in.Fragment() {
+			t.Fatal("lost native request")
+		}
+		owner := cookie(response, "isa_session", http.SameSiteStrictMode)
+		approve := perform(0, "POST", "/auth/terminal/approve", termJSON(terminal.Approval{Request: in.Request, Match: in.Match(origin)}), owner)
+		expect(t, approve, 200)
+		var ticket terminal.Ticket
+		if json.Unmarshal(approve.Body.Bytes(), &ticket) != nil {
+			t.Fatal("missing ticket")
+		}
+		native := func(server int, verb, path, body, token string) *httptest.ResponseRecorder {
+			req := httptest.NewRequest(verb, origin+path, strings.NewReader(body))
+			req.Header.Set("Authorization", "Bearer "+token)
+			req.Header.Set("Content-Type", "application/json")
+			w := httptest.NewRecorder()
+			api[server].ServeHTTP(w, req)
+			return w
+		}
+		r := native(1, "POST", "/auth/terminal/exchange", termJSON(in), ticket.Code)
+		access := parseSession(t, r, in.Request).Access
+		expect(t, native(0, "GET", "/v1/overview", "", access), 200)
+		expect(t, native(0, "POST", "/v1/decisions/id/responses", "{}", access), 403)
+		expect(t, perform(1, "POST", "/auth/logout", "{}", owner), 200)
+		expect(t, native(0, "GET", "/v1/overview", "", access), 401)
+	}
 }

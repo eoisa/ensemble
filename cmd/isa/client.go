@@ -24,6 +24,10 @@ import (
 
 const help = `isa · mission control
 
+  isa login [--control]                    Link a terminal to your browser session
+  isa logout                               Revoke and remove the saved terminal credential
+  isa decisions MISSION                    List decisions and the protected review link
+  isa open MISSION                         Open mission controls in your browser
   isa init | migrate | serve                Set up or start the control service
   isa key-digest                            Read a model key from a pipe and print its digest
   isa validate [--worker]                   Check configuration locally without network access
@@ -60,8 +64,9 @@ const help = `isa · mission control
   isa capacity plan [--config FILE] LOAD    Check model quotas and cost offline
   isa capacity simulate|recount             Measure distinct active workers offline
 
-Use ISA_PROFILE=northstar/alex for demo identities. A remote API client
-requires ISA_ORIGIN, ISA_SPACE and ISA_TOKEN. No tokens on the command line.
+Use ISA_PROFILE=northstar/alex for demo identities. For browser sign-in set
+ISA_ORIGIN, ISA_SPACE and ISA_PROFILE=tenant/user. For a service account set
+ISA_ORIGIN, ISA_SPACE and ISA_TOKEN. No tokens on the command line.
 `
 
 type apiClient struct {
@@ -110,6 +115,16 @@ func (c apiClient) call(ctx context.Context, path string, payload, dst any) erro
 }
 func client(ctx context.Context, file string, args []string) error {
 	c := apiClient{os.Getenv("ISA_ORIGIN"), os.Getenv("ISA_SPACE"), os.Getenv("ISA_TOKEN")}
+	if c.token == "" && c.space != "" {
+		p, err := profile()
+		if err != nil {
+			return err
+		}
+		c.token, err = p.read()
+		if err != nil {
+			return err
+		}
+	}
 	if c.token == "" {
 		cfg, err := config.Read(file)
 		if err != nil {
@@ -130,8 +145,7 @@ func client(ctx context.Context, file string, args []string) error {
 		c.origin = cfg.Origin
 		c.space = "product"
 	}
-	u, err := url.Parse(c.origin)
-	if err != nil || u.Host == "" || u.Path != "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || (u.Scheme != "https" && !(u.Scheme == "http" && u.Hostname() == "127.0.0.1")) || !core.ValidID(c.space) || c.token == "" {
+	if !apiOrigin(c.origin) || !core.ValidID(c.space) || c.token == "" {
 		return errors.New("invalid API configuration or profile")
 	}
 	path := "/v1/overview"
@@ -147,7 +161,7 @@ func client(ctx context.Context, file string, args []string) error {
 	}
 	goal := strings.Join(args[1:], " ")
 	switch args[0] {
-	case "status", "watch", "forecast", "activity", "intervals", "patch", "ask", "pause", "resume", "stop", "steer":
+	case "status", "watch", "open", "decisions", "forecast", "activity", "intervals", "patch", "ask", "pause", "resume", "stop", "steer":
 		if args[0] == "status" && id == "" {
 			break
 		}
@@ -156,6 +170,23 @@ func client(ctx context.Context, file string, args []string) error {
 		}
 		path = "/v1/missions/" + id
 		switch args[0] {
+		case "decisions", "open":
+			if len(args) != 2 || !strings.HasPrefix(id, "mission_") {
+				return errors.New("provide a single mission ID")
+			}
+			var details core.Detail
+			if err := c.call(ctx, path, nil, &details); err != nil {
+				return err
+			}
+			if details.Mission.ID != id {
+				return errors.New("mission mismatch")
+			}
+			page := c.origin + "/#mission/" + id
+			if args[0] == "open" {
+				fmt.Println(page)
+				return openPage(page)
+			}
+			return json.NewEncoder(os.Stdout).Encode(map[string]any{"mission": id, "review": page, "decisions": details.Decisions})
 		case "forecast", "activity":
 			if len(args) != 2 {
 				return errors.New("provide a single mission ID")

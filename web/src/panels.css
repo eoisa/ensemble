@@ -1281,3 +1281,57 @@ summary::-webkit-details-marker {
   cursor: pointer;
   color: var(--purple);
 }
+
+.pairPage {
+  width: min(100%, 580px);
+  margin: 0 auto;
+  padding: clamp(18px, 4vw, 48px) 18px;
+  overflow-wrap: anywhere;
+}
+.pairPage h1 {
+  font-size: 23px;
+  margin: 0;
+}
+.pairPage p,
+.terminalGrants p {
+  line-height: 1.55;
+  color: #52596a;
+  font-size: 14px;
+}
+.pairPage form {
+  display: grid;
+  gap: 16px;
+  margin-top: 20px;
+}
+.pairPage .row {
+  flex-wrap: wrap;
+}
+.pairPage input {
+  width: 100%;
+  margin-top: 7px;
+  letter-spacing: 2px;
+  font-family: 'JetBrains Mono Variable', monospace;
+}
+.pairPage .card {
+  padding: 22px;
+  margin: 18px 0;
+}
+.pairPage [role='alert'] {
+  color: #b03441;
+}
+.terminalGrants pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: #f7f8fa;
+  border-radius: 8px;
+  padding: 10px;
+}
+.terminalGrants summary {
+  cursor: pointer;
+  font-size: 13px;
+  color: #4f34d6;
+}
+.terminalGrants .memberLine {
+  flex-wrap: wrap;
+  gap: 8px;
+}

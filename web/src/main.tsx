@@ -49,12 +49,15 @@ import { Dictation } from './voice'
 import { MeasurementFields, validWindow } from './observations'
 import type { ActivityRequest } from './api'
 
+import { PairTerminal, terminalRequest } from './terminal'
+
 function SignIn({ reload }: { reload: () => void }) {
   const [opts, setOpts] = useState<Options>()
   const [error, setError] = useState('')
   const [choice, choose] = useState(0)
-  const [tenant, setTenant] = useState('')
-  const [space, setSpace] = useState('')
+  const request = terminalRequest(location.hash.slice(1))
+  const [tenant, setTenant] = useState(request?.tenant ?? '')
+  const [space, setSpace] = useState(request?.space ?? '')
   const [busy, setBusy] = useState(false)
   useEffect(() => {
     api<Options>('/auth/options')
@@ -73,6 +76,7 @@ function SignIn({ reload }: { reload: () => void }) {
           : {
               tenant,
               space,
+              terminal: request,
               mission: /^#mission\/(mission_[a-z0-9_]{1,80})$/.exec(location.hash)?.[1],
             },
       )
@@ -775,7 +779,9 @@ function App() {
           </div>
         )}
         {error && <p role="alert">{error}</p>}
-        {page === 'mission' && id ? (
+        {page === 'terminal' ? (
+          <PairTerminal o={o} route={route} key={route} />
+        ) : page === 'mission' && id ? (
           <MissionPage key={id} id={id} o={o} refresh={refresh} />
         ) : page === 'forum' ? (
           <Forum o={o} refresh={refresh} />

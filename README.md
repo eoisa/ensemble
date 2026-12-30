@@ -32,7 +32,9 @@ For optional [voice input](docs/voice.md), run `make start-voice` after setup. D
 
 ## Try the CLI
 
-In a second terminal at the project root, run the following commands.
+For a hosted workspace, follow the [terminal sign-in guide](docs/terminal.md). Use `isa login` for read access, `isa decisions MISSION_ID` to list decisions and `isa open MISSION_ID` to review them in the browser.
+
+For the local demo, run these commands in a second terminal at the project root.
 
 ```sh
 export PATH="$PWD/.local/bin:$PATH"

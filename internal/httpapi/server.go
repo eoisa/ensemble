@@ -116,6 +116,11 @@ func (s *Server) Handler(ctx context.Context) (http.Handler, error) {
 	mux.HandleFunc("POST /auth/confirm", s.auth.confirm)
 	mux.HandleFunc("GET /auth/callback", s.auth.callback)
 	mux.HandleFunc("POST /auth/logout", s.auth.logout)
+	mux.HandleFunc("POST /auth/terminal/approve", s.auth.approveTerminal)
+	mux.HandleFunc("POST /auth/terminal/exchange", s.auth.exchangeTerminal)
+	mux.HandleFunc("POST /auth/terminal/logout", s.auth.closeTerminal)
+	mux.HandleFunc("GET /v1/terminals", s.query(false, func(t *core.Tx, _ *http.Request) (any, error) { return t.Terminals(), nil }))
+	mux.HandleFunc("POST /v1/terminals/{id}/revoke", command(s, false, func(t *core.Tx, id string, _ struct{}) (core.Receipt, error) { return t.RevokeTerminal(id) }))
 	mux.HandleFunc("GET /v1/events", s.stream)
 	mux.HandleFunc("POST /v1/voice", s.offer)
 	mux.HandleFunc("POST /v1/voice/end", s.offer)
@@ -341,6 +346,10 @@ func (s *Server) principal(w http.ResponseWriter, r *http.Request) (viewer, bool
 		send(w, 401, map[string]string{"error": "Sign in to continue"})
 		return viewer{}, false
 	}
+	if v.terminal != "" && !v.terminalRoute(r) {
+		fail(w, core.ErrDenied)
+		return viewer{}, false
+	}
 	if id := r.PathValue("space"); id != "" && id != v.p.Space {
 		fail(w, core.ErrMissing)
 		return viewer{}, false
@@ -403,6 +412,10 @@ func command[T any](s *Server, stepUp bool, fn func(*core.Tx, string, T) (core.R
 		if !decode(w, r, &in) {
 			return
 		}
+		if viewer.terminal != "" && !viewer.terminalCommand(in) {
+			fail(w, core.ErrDenied)
+			return
+		}
 		needsFresh := stepUp
 		if m, ok := any(in).(core.NewMission); ok && (m.Mode == core.Connected || m.Measurement != nil) {
 			needsFresh = true
@@ -416,6 +429,9 @@ func command[T any](s *Server, stepUp bool, fn func(*core.Tx, string, T) (core.R
 				m, err := t.Mission(r.PathValue("id"))
 				if err != nil {
 					return err
+				}
+				if viewer.terminal != "" && (m.Mode != core.Local || m.LocalModel != "") {
+					return core.ErrDenied
 				}
 				if m.Mode == core.Connected {
 					if err := viewer.check(t, true); err != nil {

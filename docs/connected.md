@@ -91,6 +91,10 @@ The console posts an empty JSON object to `/auth/confirm` with its current cooki
 
 `TestHostedSignInAcrossInstances` runs an isolated HTTPS identity provider with a temporary signing key, validates PKCE at its token endpoint and races two API replicas on a single callback. It also checks client and subject mismatches, malformed responses, stale authentication, expiry, logout and replay. It races two confirmations with separate codes against one old session and attempts to renew as another valid administrator. `TestRecentProofStartsAtIssuerEvent` checks the time boundary. A browser test simulates the step-up response, rotates a real demo session and verifies the unchanged draft and ceiling until an explicit second submission. Validate discovery, claim semantics, consent and lifetime policies again with the actual customer identity provider.
 
+## Terminal sign-in
+
+Follow the [terminal guide](terminal.md) for a browser-approved connection. A grant is limited to one member and workspace, expires within an hour and remains bound to its approving browser session. Keep `/auth/terminal/*` on the same HTTPS origin. Apply authentication rate limits at the gateway and exclude request bodies, cookies and authorization headers from logs. A terminal credential cannot approve a decision or start connected work.
+
 ## Change an existing deployment
 
 Migration 014 adds [stored generated columns](https://www.postgresql.org/docs/17/ddl-generated-columns.html) and replaces indexes on tasks, artifacts and expenses. Plan a maintenance window, free disk for the table and index rewrites, and a tested backup. Drain workers first. Apply the migration once with the setup account before starting services that use the new columns. Run `ANALYZE isa.tasks, isa.artifacts, isa.expenses` as the database owner after a large load. See the [PostgreSQL ALTER TABLE notes](https://www.postgresql.org/docs/17/sql-altertable.html) and the [restore drill](restore.md).
