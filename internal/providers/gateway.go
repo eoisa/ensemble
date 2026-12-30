@@ -186,7 +186,8 @@ func (g *Gateway) Dispatch(ctx context.Context, j core.Job, approve core.Dispatc
 	if !r.Matches(key) {
 		return core.Outcome{Failure: "The configured model credential changed"}
 	}
-	b, err := connectedRequest(j, w, r)
+	var choices []statement
+	b, err := connectedWithMenu(j, w, r, &choices)
 	if err != nil {
 		return core.Outcome{Failure: "The objective and required inputs exceed the approved input envelope. Split the work or narrow the request."}
 	}
@@ -230,22 +231,22 @@ func (g *Gateway) Dispatch(ctx context.Context, j core.Job, approve core.Dispatc
 		if !isStream(res.Header) {
 			return core.Outcome{Uncertain: true}
 		}
-		return streamed(r, res.Body)
+		return streamed(r, res.Body, choices...)
 	}
 	raw, err := io.ReadAll(io.LimitReader(res.Body, (4<<20)+1))
 	if err != nil || len(raw) > 4<<20 {
 		return core.Outcome{Uncertain: true}
 	}
-	return interpret(r, raw)
+	return interpret(r, raw, choices...)
 }
-func interpret(r config.Route, body []byte) core.Outcome {
+func interpret(r config.Route, body []byte, choices ...statement) core.Outcome {
 	var v reply
 	if strictjson.Object(body) != nil || json.Unmarshal(body, &v) != nil {
 		return core.Outcome{Uncertain: true}
 	}
-	return interpretReply(r, v)
+	return interpretReply(r, v, choices)
 }
-func interpretReply(r config.Route, v reply) core.Outcome {
+func interpretReply(r config.Route, v reply, choices []statement) core.Outcome {
 	// Usage from a different model cannot be priced under this rate card.
 	// An approved alias can name its exact expected receipt separately.
 	expected := r.ReceiptModel
@@ -302,6 +303,10 @@ func interpretReply(r config.Route, v reply) core.Outcome {
 	}
 	if !project.SafeText(text.String(), 128<<10) {
 		return invalid()
+	}
+	if a, ok := replaceStatement(text.String(), choices); ok {
+		o.Action = a
+		return o
 	}
 	if strictjson.Decode(strings.NewReader(text.String()), &o.Action, 128<<10) != nil || o.Action.Kind == "" {
 		return invalid()

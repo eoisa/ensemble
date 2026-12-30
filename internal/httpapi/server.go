@@ -346,6 +346,12 @@ func (s *Server) Handler(ctx context.Context) (http.Handler, error) {
 			if in.Snapshot == "" {
 				in.Snapshot = fixture.Source().ID
 			}
+			if p := c.Sandbox; p != nil && p.Function != nil && p.Snapshot == in.Snapshot {
+				if !p.ValidFunction() || in.Snapshot == fixture.Source().ID {
+					return core.Receipt{}, core.ErrDenied
+				}
+				in.SourceReview = p.Function.Review
+			}
 			for role, r := range c.Routes {
 				if in.RepeatPost != "" && role != "lead" {
 					continue

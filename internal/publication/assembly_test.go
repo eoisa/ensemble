@@ -17,13 +17,17 @@ func TestConnectedJointChange(t *testing.T) { runConnectedMission(t, "joint") }
 // Model and GitHub replies are scripted. Choose actions using only the
 // data visible in the actual model prompts. The checker runs in WASI.
 func (s *modelPeers) coordinate(v turn) core.Action {
+	first, second, expected := "entry.json", "resume.json", "Baseline 7/10 · Candidate 10/10"
+	if s.portfolio {
+		first, second, expected = "examples/intake/destination.js", "examples/intake/invitation.js", "Baseline 23/48 · Candidate 48/48"
+	}
 	switch v.Role {
 	case "lead":
 		switch s.turns["lead"] {
 		case 1:
 			return core.Action{Kind: "fork", Text: "I’ll treat losing the invitation during sign-in as the reversible issue to fix.", Team: []core.Assignment{
-				{Role: "coordinator", Name: "Entry", Goal: "entry.json"},
-				{Role: "coordinator", Name: "Return", Goal: "resume.json"},
+				{Role: "coordinator", Name: "Entry", Goal: first},
+				{Role: "coordinator", Name: "Return", Goal: second},
 			}}
 		case 2:
 			paths := map[string]string{}
@@ -32,11 +36,12 @@ func (s *modelPeers) coordinate(v turn) core.Action {
 				if a.Kind == "patch" && len(a.Paths) == 1 {
 					paths[a.Paths[0]] = a.ID
 				}
-				if a.Kind == "verdict" && !a.Passed && strings.Contains(a.Body, "Baseline 7/10 · Candidate 8/10") {
+				if a.Kind == "verdict" && !a.Passed && (!s.portfolio && strings.Contains(a.Body, "Baseline 7/10 · Candidate 8/10") ||
+					s.portfolio && (strings.Contains(a.Body, "Baseline 23/48 · Candidate 47/48") || strings.Contains(a.Body, "Baseline 23/48 · Candidate 24/48"))) {
 					checked[a.Verifies] = true
 				}
 			}
-			ids := []string{paths["resume.json"], paths["entry.json"]}
+			ids := []string{paths[second], paths[first]}
 			if len(v.Children) != 2 || len(paths) != 2 || !checked[ids[0]] || !checked[ids[1]] {
 				s.t.Fatal("no two checked patches", paths, checked)
 			}
@@ -44,14 +49,14 @@ func (s *modelPeers) coordinate(v turn) core.Action {
 		case 3:
 			var approved string
 			for _, a := range v.Evidence {
-				if a.Kind == "verdict" && a.Passed && strings.Contains(a.Body, "Baseline 7/10 · Candidate 10/10") {
+				if a.Kind == "verdict" && a.Passed && strings.Contains(a.Body, expected) {
 					approved = a.Verifies
 				}
 			}
 			for _, a := range v.Evidence {
-				if a.Kind == "patch" && a.ID == approved && len(a.Parts) == 2 && slices.Equal(a.Paths, []string{"entry.json", "resume.json"}) {
+				if a.Kind == "patch" && a.ID == approved && len(a.Parts) == 2 && slices.Equal(a.Paths, []string{first, second}) {
 					s.selected = approved
-					return core.Action{Kind: "deliver", Artifact: a.ID, Text: "The combined policy passed all ten protected checks."}
+					return core.Action{Kind: "deliver", Artifact: a.ID, Text: "The combined policy passed every protected check."}
 				}
 			}
 		}
@@ -64,10 +69,11 @@ func (s *modelPeers) coordinate(v turn) core.Action {
 		if len(v.History) == 0 {
 			return core.Action{Kind: "read", Path: v.Assignment}
 		}
-		if !strings.Contains(v.History[0], "false") {
+		edit := selectedEdit(v.Assignment)
+		if !strings.Contains(v.History[0], strings.TrimSpace(edit.Before)) {
 			s.t.Fatal("missing policy")
 		}
-		return core.Action{Kind: "patch", Text: "Enable the missing policy while keeping the access gate.", Edits: []project.Edit{{Path: v.Assignment, Before: "false", After: "true"}}}
+		return core.Action{Kind: "patch", Text: "Enable the missing policy while keeping the access gate.", Edits: []project.Edit{edit}}
 	}
 	s.t.Fatalf("unexpected %s turn %d", v.Role, s.turns[v.Role])
 	return core.Action{}
@@ -102,6 +108,9 @@ func verifyCombined(t *testing.T, s *core.Store, p core.Principal, src project.S
 	// file to the exact content the repository transport accepted.
 	dir := t.TempDir()
 	for name, content := range src.Files {
+		if err := os.MkdirAll(filepath.Dir(filepath.Join(dir, name)), 0700); err != nil {
+			t.Fatal(err)
+		}
 		if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0600); err != nil {
 			t.Fatal(err)
 		}
@@ -113,9 +122,16 @@ func verifyCombined(t *testing.T, s *core.Store, p core.Principal, src project.S
 	}
 	for name, content := range src.Files {
 		b, err := os.ReadFile(filepath.Join(dir, name))
-		if err != nil || string(b) != strings.Replace(content, "false", "true", 1) {
+		if err != nil || string(b) != updatedFixture(name, content) {
 			t.Fatalf("unexpected result for %q", name)
 		}
 	}
-	t.Log("Two incomplete policies (8/10 each) jointly passed 10/10 after an independent baseline of 7/10. Both files reached one scripted PR and its issue. Git applied the selected patch.")
+	if d.Mission.SourceReview != "" {
+		if !strings.Contains(proof.Body, "Baseline 23/48 · Candidate 48/48") {
+			t.Fatal("expected a complete result for both invitation files")
+		}
+		t.Log("A 23/48 baseline, two incomplete changes and 48/48 together. Git applied both files from one verified export.")
+	} else {
+		t.Log("Two incomplete policies (8/10 each) jointly passed 10/10 after an independent baseline of 7/10. Both files reached one scripted PR and its issue. Git applied the selected patch.")
+	}
 }

@@ -56,8 +56,14 @@ func Validate(c config.Sandbox) error {
 	if !core.ValidID(c.Snapshot) {
 		return errors.New("checker requires an approved snapshot ID")
 	}
-	_, err := readModule(c)
-	return err
+	if _, err := readModule(c); err != nil {
+		return err
+	}
+	if c.Function != nil {
+		_, err := loadContract(c)
+		return err
+	}
+	return nil
 }
 
 var errPageTimeout = errors.New("checker exceeded its six-second limit")
@@ -111,7 +117,18 @@ func Verify(ctx context.Context, c config.Sandbox, j core.Job) core.Outcome {
 		return core.Outcome{Failure: "No independent verification profile for this source"}
 	}
 	a := j.Artifacts[0]
-	if j.Checks != nil || j.Mission.Checks != nil || len(j.Mission.Helpers) != 0 {
+	var contract *FunctionContract
+	if c.Function != nil {
+		tests, err := loadContract(c)
+		if err != nil || !tests.accepts(j, a.Edits) {
+			return core.Outcome{Failure: errContract.Error()}
+		}
+		contract = tests
+		// Only this local verifier copy receives the private examples.
+		j.Checks = &tests.Tests
+	} else if j.Mission.SourceReview != "" {
+		return core.Outcome{Failure: errContract.Error()}
+	} else if j.Checks != nil || j.Mission.Checks != nil || len(j.Mission.Helpers) != 0 {
 		info, err := j.Checks.Inspect(j.Snapshot)
 		if err != nil || j.Mission.Checks == nil || *j.Mission.Checks != info || !slices.Equal(j.Checks.Helpers, j.Mission.Helpers) || !info.AllowsFiles(j.Snapshot, j.Mission.Helpers, a.Edits) ||
 			j.Task.Provider != "local/wasi-function-checker" || j.Task.Provider != j.Mission.DeviceChecker() || j.Mission.Snapshot != c.Snapshot || !c.TestProgress {
@@ -138,6 +155,9 @@ func Verify(ctx context.Context, c config.Sandbox, j core.Job) core.Outcome {
 	before, err := invoke(baseRun, r, module, j.Snapshot, j.Checks)
 	if err != nil {
 		return core.Outcome{Failure: "Protected baseline checks did not return valid evidence"}
+	}
+	if contract != nil && (before.Passed != contract.Baseline || before.Checks != len(contract.Tests.Cases) || baseSuite.finish(before.Checks).Empty()) {
+		return core.Outcome{Failure: errContract.Error()}
 	}
 	after, err := invoke(patchedRun, r, module, candidate, j.Checks)
 	if err != nil {

@@ -1,0 +1,132 @@
+package publication
+
+import (
+	"bytes"
+	"encoding/json"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/eoisa/isa-harness/internal/config"
+	"github.com/eoisa/isa-harness/internal/core"
+	"github.com/eoisa/isa-harness/internal/project"
+)
+
+func TestHostedPortfolio(t *testing.T) {
+	if os.Getenv("ISA_HOSTED_PORTFOLIO") != "yes" {
+		t.Skip("use make hosted-portfolio")
+	}
+	hostedTrial(t, "portfolio")
+}
+
+func TestHostedPortfolioModel(t *testing.T) {
+	if os.Getenv("ISA_HOSTED_PORTFOLIO") != "yes" || os.Getenv("ISA_HOSTED_INFERENCE") != "yes" {
+		t.Skip("use make hosted-portfolio-model")
+	}
+	hostedTrial(t, "portfolio-model")
+}
+
+// Exercise both sides of the CLI boundary. Start in an empty repository
+// and allow only the synthetic fixtures to cross into the HTTPS rehearsal.
+func stagePortfolio(t *testing.T, model bool) (project.Snapshot, config.Sandbox) {
+	t.Helper()
+	root := t.TempDir()
+	dest := filepath.Join(root, "examples", "intake")
+	if err := os.MkdirAll(dest, 0700); err != nil {
+		t.Fatal(err)
+	}
+	read := func(p string) []byte {
+		t.Helper()
+		b, err := os.ReadFile(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return b
+	}
+	for _, name := range []string{"invitation.js", "destination.js", "profile.js", "setup.js"} {
+		if err := os.WriteFile(filepath.Join(dest, name), read("../../examples/intake/"+name), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	run := func(dir, command string, args ...string) []byte {
+		t.Helper()
+		c := exec.CommandContext(t.Context(), command, args...)
+		c.Dir = dir
+		c.Env = []string{"PATH=" + os.Getenv("PATH"), "LC_ALL=C", "HOME=" + root, "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=" + os.DevNull}
+		b, err := c.CombinedOutput()
+		if err != nil {
+			t.Fatalf("fixture command %s: %v %s", args[0], err, b)
+		}
+		return b
+	}
+	run(root, "git", "init", "-q", "--template=", "--object-format=sha1")
+	run(root, "git", "add", "examples")
+	run(root, "git", "-c", "user.name=Test", "-c", "user.email=test@example.org", "commit", "-qm", "Baseline")
+	rev := strings.TrimSpace(string(run(root, "git", "rev-parse", "HEAD")))
+	output := t.TempDir()
+	plan := read("../../examples/intake/portfolio.json")
+	if model {
+		plan = bytes.Replace(plan, []byte("week1,187,250"), []byte("week1,87,250"), 1)
+	}
+	input, picked, release := filepath.Join(output, "input.json"), filepath.Join(output, "selected.json"), filepath.Join(output, "split")
+	if err := os.WriteFile(input, plan, 0600); err != nil {
+		t.Fatal(err)
+	}
+	cli, module := os.Getenv("ISA_TEST_CLI"), os.Getenv("ISA_TEST_INVITE_MODULE")
+	options := []string{"--portfolio", "--repo", root, "--commit", rev}
+	receipt := run("../..", cli, append(append([]string{"snapshot", "prepare"}, options...), "--out", picked, input)...)
+	var review struct {
+		SHA256    string
+		Selection struct {
+			Selected string
+			Areas    []json.RawMessage
+		}
+	}
+	winner := "Invitation return"
+	if model {
+		winner = "Workspace setup"
+	}
+	if json.Unmarshal(receipt, &review) != nil || len(review.Selection.Areas) != 3 || review.Selection.Selected != winner {
+		t.Fatal("unexpected choice")
+	}
+	run("../..", cli, append(append([]string{"snapshot", "check"}, options...), input, picked)...)
+	b := run("../..", cli, "snapshot", "split", "--out", release, picked)
+	private := filepath.Join(release, "verifier.json")
+	source := read(filepath.Join(release, "source.json"))
+	var result struct {
+		InputSHA256, SourceSHA256, PrivateSHA256, CheckerSHA256, SourceReview string
+		Passed, Total                                                         int
+	}
+	var s project.Snapshot
+	if json.Unmarshal(b, &result) != nil || result.InputSHA256 != review.SHA256 || result.InputSHA256 != core.Digest(read(picked)) ||
+		result.SourceSHA256 != core.Digest(source) || result.PrivateSHA256 != core.Digest(read(private)) ||
+		result.CheckerSHA256 != core.Digest(read(module)) || bytes.Contains(source, []byte(`"checks"`)) ||
+		bytes.Contains(source, []byte(`"cases"`)) || json.Unmarshal(source, &s) != nil || s.Base != rev ||
+		result.SourceReview != project.ReviewHash(s, project.CheckInfo{}, nil) {
+		t.Fatal("invalid source or private handoff")
+	}
+	t.Logf("Real Git intake · selected %s of three groups · %d/%d before editing · %d source files", winner, result.Passed, result.Total, len(s.Files))
+	return s, config.Sandbox{Module: module, TestProgress: true, Digest: result.CheckerSHA256, Function: &config.FunctionPin{File: private, SHA256: result.PrivateSHA256, Review: result.SourceReview}}
+}
+
+func selectedEdit(name string) project.Edit {
+	var before, after string
+	switch filepath.Base(name) {
+	case "invitation.js":
+		before, after = "  return ageMinutes <= 30;\n", "  return ageMinutes < 30;\n"
+	case "destination.js":
+		before, after = "  if (!member && !consent) return \"denied\";\n", "  if (!member || !consent) return \"denied\";\n"
+	case "setup.js":
+		before, after = "  if (completed <= required) return \"continue\";\n", "  if (completed < required) return \"continue\";\n"
+	default:
+		before, after = "false", "true"
+	}
+	return project.Edit{Path: name, Before: before, After: after}
+}
+
+func updatedFixture(name, before string) string {
+	e := selectedEdit(name)
+	return strings.Replace(before, e.Before, e.After, 1)
+}

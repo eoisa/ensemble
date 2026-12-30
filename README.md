@@ -30,7 +30,7 @@ For **real local model inference**, use `make start-device` after setup. Select 
 
 To try your own testable change, [import a small JavaScript function](docs/function-checks.md) with its expected behavior and independent examples. The local model can propose a patch, then `isa evaluate` can recheck it offline. `make pilot-products` exercises four different products with and without the forum. For a [multi-file mission](docs/function-checks.md#combining-several-files), import [this invitation example](examples/return.json). The lead assigns separate builders and asks for a fresh test on the combined patch.
 
-For the broad goal **Make onboarding better**, try [choosing between three product areas](docs/portfolio.md). `isa solve --portfolio` uses workspace counts and reproducible failures to select a change. It can also conclude that no candidate qualifies.
+For the broad goal **Make onboarding better**, try [choosing between three product areas](docs/portfolio.md). `isa solve --portfolio` uses workspace counts and reproducible failures to select a change. It can also conclude that no candidate qualifies. For a connected customer, [separate the selected source from private tests](docs/connected-portfolio.md) and authorize a pull request and issue update.
 
 To [go from an approved Git selection to a review bundle](docs/intake.md#one-command-after-review), use `isa solve`. Preview the destination, exact source and goal before uploading anything. Run the same command with the approval digest to launch the team. If the CLI disconnects, repeat it to follow the same mission.
 
@@ -145,6 +145,7 @@ The [control drills](docs/control-drills.md) exercise 94 event orders, session r
 | Will Kubernetes admit the sample and refuse extra privileges? | `make stage-check stage-admission` | [Disposable Kubernetes API server](docs/staging.md#local-kubernetes-admission) |
 | Do staged API and worker credentials stay separate over TLS? | `make stage-smoke` | [Isolated database and OIDC rehearsal](docs/staging.md#try-the-example) |
 | Can a local model make the decisions through both provider formats? | `make hosted-model` (optional model download) | [Five fresh customer rehearsals](docs/model-rehearsal.md) |
+| Can the selected improvement become a checked PR and issue update? | `make hosted-portfolio` or `make hosted-portfolio-model` | [Source handoff and simulated publication](docs/connected-portfolio.md) |
 | Can a signed-in customer deliver a checked patch through a dedicated worker? | `make hosted` | [Two customers with simulated provider and GitHub responses](docs/connected.md#rehearse-without-credentials) |
 | Can an operator retire exactly one workspace? | `make retirement` | [Removal, rollback and verification of two restored copies](docs/retirement.md) |
 | Could a restore accidentally repeat outstanding work? | `make recovery` | [Backup and restore drill](docs/restore.md) |

@@ -50,7 +50,7 @@ The last command needs the checker built by `make checker` or `make start-device
 
 ## What is protected
 
-Only the demo administrator can import suites or start on-device work. A hosted deployment rejects the `checks` field. Use [operator-approved WASI profiles](connected.md) for connected work. Restrict the demo to loopback and use synthetic, non-sensitive data. The local identity switcher offers no protection from other users of that computer.
+Only the demo administrator can import suites or start on-device work. A hosted deployment rejects the `checks` field. Use [operator-approved WASI profiles](connected.md) for connected work. You can [detach the tests](connected-portfolio.md) into a private file and import the selected source separately. Restrict the demo to loopback and use synthetic, non-sensitive data. The local identity switcher offers no protection from other users of that computer.
 
 The original snapshot stores the examples separately from product files. The browser overview returns the case count. A change request fixes the target, entry function, optional helper list, count and digest. The lead, builder, reviewers and forum do not receive the suite. Only the appointed verifier gets the original cases. Their digest is included in its immutable input record. Edited or incomplete inputs cannot settle a different job. The examples are excluded from file exports and patches.
 

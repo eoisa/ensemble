@@ -272,6 +272,10 @@ func (t *Tx) Create(in NewMission) (Receipt, error) {
 	if err != nil {
 		return Receipt{}, err
 	}
+	if in.SourceReview != "" && (in.Mode != Connected || source.Corpus != nil || source.Checks != nil ||
+		in.SourceReview != project.ReviewHash(source.Snapshot, project.CheckInfo{}, source.Baselines)) {
+		return Receipt{}, ErrDenied
+	}
 	var corpus *workset.Profile
 	if in.Mode == Evaluation {
 		if !t.Actor.Admin() || source.Corpus == nil || in.EvaluationEngine != source.Corpus.Engine || !workset.Fingerprint(in.Evaluator) || in.Binding == "" || (t.binding != "" && t.binding != in.Binding) ||
@@ -347,7 +351,7 @@ func (t *Tx) Create(in NewMission) (Receipt, error) {
 		(in.Deliverable == "change" && !slices.Contains(in.Roles, "builder"))) {
 		return Receipt{}, invalid("a verified change requires a builder route and an approved checker for this snapshot")
 	}
-	m := Mission{RepairLimit: in.RepairLimit, TeamOnly: in.TeamOnly, Follow: slices.Clone(in.Follow), Corpus: corpus, Checks: checks, Helpers: helpers, Roles: slices.Clone(in.Roles), Editable: slices.Clone(in.Editable), LocalModel: in.LocalModel, Deliverable: in.Deliverable, Providers: in.Providers, Binding: in.Binding, ID: ID("mission"), Owner: t.Actor.ID, Goal: in.Goal, Revision: 1, Generation: 1, Slots: slots, Mode: in.Mode, Snapshot: in.Snapshot, State: "running", Created: t.Now, Expires: t.Now.Add(24 * time.Hour), BaseBudget: in.Budget, Budget: in.Budget, Forum: in.Forum, Publish: in.Publish}
+	m := Mission{SourceReview: in.SourceReview, RepairLimit: in.RepairLimit, TeamOnly: in.TeamOnly, Follow: slices.Clone(in.Follow), Corpus: corpus, Checks: checks, Helpers: helpers, Roles: slices.Clone(in.Roles), Editable: slices.Clone(in.Editable), LocalModel: in.LocalModel, Deliverable: in.Deliverable, Providers: in.Providers, Binding: in.Binding, ID: ID("mission"), Owner: t.Actor.ID, Goal: in.Goal, Revision: 1, Generation: 1, Slots: slots, Mode: in.Mode, Snapshot: in.Snapshot, State: "running", Created: t.Now, Expires: t.Now.Add(24 * time.Hour), BaseBudget: in.Budget, Budget: in.Budget, Forum: in.Forum, Publish: in.Publish}
 	m.Tools, err = in.authorizeTools(t, source.Snapshot)
 	if err != nil {
 		return Receipt{}, err

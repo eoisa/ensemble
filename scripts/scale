@@ -39,6 +39,14 @@ case "${1:-}" in
     go test ./internal/core ./internal/sandbox ./internal/providers -run '^Test(ToolChild|ToolHardBounds|ToolAuthority|StrictCounts|IsolatedAnalysis|AnalysisWorkflow|IndependentCounts|IndependentRun|IndependentConsent|FocusedRun|RequiredRequest|DeviceRepeatPrompt|RequiredPrompt)$' -count=1 -race -v -timeout 120s
     exit
     ;;
+  hosted-portfolio-model)
+    ISA_TEST_CLI="$PWD/.local/bin/isa" ISA_TEST_INVITE_MODULE="$PWD/.local/inference/invitecheck.wasm" ISA_HOSTED_PORTFOLIO=yes ISA_HOSTED_DRILL=yes ISA_HOSTED_INFERENCE=yes go test ./internal/publication -run '^TestHostedPortfolioModel$' -count=1 -v -timeout 6m
+    exit
+    ;;
+  hosted-portfolio)
+    ISA_TEST_CLI="$PWD/.local/bin/isa" ISA_TEST_INVITE_MODULE="$PWD/.local/inference/invitecheck.wasm" ISA_HOSTED_PORTFOLIO=yes ISA_HOSTED_DRILL=yes go test ./internal/publication -run '^TestHostedPortfolio$' -count=1 -v -timeout 4m
+    exit
+    ;;
   hosted-model)
     ISA_HOSTED_INFERENCE=yes ISA_HOSTED_DRILL=yes go test ./internal/publication -run '^TestHostedInference$' -count=1 -v -timeout 6m
     exit

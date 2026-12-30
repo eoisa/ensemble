@@ -58,6 +58,8 @@ Create uniquely named, [immutable, versioned Secrets](https://kubernetes.io/docs
 
 Set each database URL to a single host with the exact database name, port, user, `pool_max_conns` and `sslmode=verify-full`. Use the system roots or set `sslrootcert=/run/isa/config/database-ca.pem` with `caSha256`. For a pinned CA, the process checks the mounted file and compares the resulting trust pool with the driver's configured roots. Protect hostnames as well as credentials when rotating. The service validates `ISA_STAGE_BINDING` before opening a pool. This detects drift in the mounted policy, component, limits and database destination. Anyone who can replace the deployment can also replace this binding. It is not a signature.
 
+For a [connected portfolio](connected-portfolio.md), the same read-only worker mount must also hold the detached tests. Pin the suite and source review independently. The API has the policy digests but carries no suite volume.
+
 ## Check the network and release gate
 
 | Workload | Inbound | Outbound |

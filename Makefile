@@ -51,7 +51,15 @@ stage-check:
 stage-smoke: build
 	ISA_STAGE_TEST=yes go test -count=1 -race -v -timeout=5m ./cmd/isa -run '^TestStaged(Policy)?Processes$$'
 
-.PHONY: hosted hosted-model
+.PHONY: hosted hosted-model hosted-portfolio hosted-portfolio-model
+hosted-portfolio: .local/inference/invitecheck.wasm
+	go build -trimpath -o .local/bin/isa ./cmd/isa
+	scripts/scale hosted-portfolio
+
+hosted-portfolio-model: device
+	go build -trimpath -o .local/bin/isa ./cmd/isa
+	scripts/with-device scripts/scale hosted-portfolio-model
+
 hosted-model: device
 	scripts/with-device scripts/scale hosted-model
 
@@ -101,7 +109,7 @@ pilot-repeat: db build device .local/inference/activation.wasm
 	scripts/with-device scripts/pilot --repeat
 checker: .local/inference/invitecheck.wasm
 	ISA_TEST_INVITE_MODULE="$(CURDIR)/$<" go test ./internal/sandbox -run '^TestIsolated(Invitation|Function|Joint|Corpus|Matrix|Process)Checker$$' -count=1 -v
-	ISA_TEST_INVITE_MODULE="$(CURDIR)/$<" go test ./cmd/isa -run '^Test(EvaluateFunction|ReviewFunction|SolvePortfolio)$$' -count=1 -v
+	ISA_TEST_INVITE_MODULE="$(CURDIR)/$<" go test ./cmd/isa -run '^Test(EvaluateFunction|ReviewFunction|SolvePortfolio|SplitSnapshot)$$' -count=1 -v
 	ISA_TEST_INVITE_MODULE="$(CURDIR)/$<" scripts/scale matrix-recovery
 device: .local/inference/invitecheck.wasm
 	scripts/fetch-device
@@ -243,6 +251,7 @@ verify:
 	$(MAKE) retirement
 	$(MAKE) isolation
 	$(MAKE) hosted
+	$(MAKE) hosted-portfolio
 	$(MAKE) stage-smoke
 	$(MAKE) fleet
 	$(MAKE) scale

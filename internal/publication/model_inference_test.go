@@ -22,6 +22,7 @@ import (
 // There is no network transport, inference branch or executable in the
 // application for this fixture.
 type localPeer struct {
+	portfolio            bool
 	client               *http.Client
 	input, output, steps int
 }
@@ -56,11 +57,15 @@ func (l *localPeer) infer(ctx context.Context, t *testing.T, system, prompt, rol
 	if system == "" || prompt == "" || l.steps > 40 {
 		t.Fatal("unexpected model input or trial limit")
 	}
-	b, err := json.Marshal(obj{
+	input := obj{
 		"model": "isa-qwen3-4b", "temperature": 0, "seed": 23, "max_tokens": 1024, "stream": false,
 		"response_format": obj{"type": "json_object"}, "chat_template_kwargs": obj{"enable_thinking": false},
 		"messages": []obj{{"role": "system", "content": system}, {"role": "user", "content": prompt}},
-	})
+	}
+	if l.portfolio {
+		input["temperature"], input["top_k"], input["top_p"] = 0.18, 20, 0.85
+	}
+	b, err := json.Marshal(input)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -87,6 +92,9 @@ func (l *localPeer) infer(ctx context.Context, t *testing.T, system, prompt, rol
 	}
 	err = json.NewDecoder(io.LimitReader(r.Body, 1<<18)).Decode(&out)
 	if err != nil || r.StatusCode != 200 || out.Model != "isa-qwen3-4b" || len(out.Choices) != 1 || out.Choices[0].Reason != "stop" || out.Usage.Input <= 0 || out.Usage.Output <= 0 || out.Usage.Output > 1024 {
+		if len(out.Choices) == 1 {
+			t.Logf("incomplete role %s, finish %s", role, out.Choices[0].Reason)
+		}
 		t.Fatalf("incomplete reply (%d), model %q, usage %+v · %v", r.StatusCode, out.Model, out.Usage, err)
 	}
 	content := out.Choices[0].Message.Content
@@ -120,7 +128,11 @@ func (l *localPeer) checkResult(t *testing.T, selected *string, d core.Detail) {
 		*selected = patches[0]
 		t.Log("The lead omitted an ID. The controller selected the only submitted patch.")
 	}
-	if !passes[*selected] || !strings.Contains(d.Mission.Result, "Baseline 2/3 · Candidate 3/3") || !strings.Contains(d.Mission.Result, "Live product impact remains unmeasured") {
+	outcome := "Baseline 2/3 · Candidate 3/3"
+	if d.Mission.SourceReview != "" {
+		outcome = "Baseline 46/54 · Candidate 54/54"
+	}
+	if !passes[*selected] || !strings.Contains(d.Mission.Result, outcome) || !strings.Contains(d.Mission.Result, "Live product impact remains unmeasured") {
 		t.Fatal("missing verified outcome")
 	}
 }

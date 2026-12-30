@@ -189,6 +189,13 @@ func (f *frame) addRead(r core.ReadResult, limit int) bool {
 }
 
 func connectedRequest(j core.Job, w *config.Workspace, r config.Route) ([]byte, error) {
+	return connectedWithMenu(j, w, r, nil)
+}
+
+func connectedWithMenu(j core.Job, w *config.Workspace, r config.Route, menu *[]statement) ([]byte, error) {
+	if menu != nil {
+		*menu = nil
+	}
 	if j.Mission.RepeatPost != "" {
 		data, system, _, err := repeatPrompt(j)
 		if err != nil {
@@ -204,6 +211,14 @@ func connectedRequest(j core.Job, w *config.Workspace, r config.Route) ([]byte, 
 	j = teamWithoutTools(j)
 	x, m := j.Task, j.Mission
 	g := advertised(j, w)
+	// A patch is never legal before a source read. Avoid advertising
+	// edits to an assigned builder until there is an exact base to copy.
+	inspectFirst := m.SourceReview != "" && x.Role == "builder" && g.Read && g.Edit && !slices.ContainsFunc(x.Reads, func(r core.ReadResult) bool {
+		return r.Kind == "read" && project.Modifiable(r.Path) && (len(m.Editable) == 0 || slices.Contains(m.Editable, r.Path))
+	})
+	if inspectFirst {
+		g.Edit = false
+	}
 	review := x.Role == "reviewer"
 	data := map[string]any{
 		"objective": m.Goal, "role": x.Role, "permissions": g, "turn": x.Turn + 1, "stepLimit": core.MaxTurn,
@@ -238,7 +253,18 @@ func connectedRequest(j core.Job, w *config.Workspace, r config.Route) ([]byte, 
 		// interpreted as permission to edit another file.
 		data["editScope"] = "Only paths in editable or marked [editable] by files. Read before editing."
 	}
-	f := frame{data: data, route: r, system: instructionsFor(x.Role, g)}
+	explain := g
+	pinned := g.Edit && g.Read && m.SourceReview != "" && x.Role == "builder"
+	if pinned {
+		explain.Edit = false
+		data["statements"] = []any{}
+	}
+	f := frame{data: data, route: r, system: instructionsFor(x.Role, explain)}
+	if pinned {
+		f.system += "\n" + `Complete the assignment with ONE JavaScript statement. Use {"kind":"replace","option":NUMBER,"replacement":"new executable statement;","text":"brief reason"}. Copy the integer option from statements. Write one new statement only. Every other line stays in place. If you include context it must be exactly the following unchanged line, including its line terminator. Preserve the existing style. Indentation and line breaks are applied automatically. Use an empty replacement only to remove a statement. If the required line is missing, read its path first. Never return the whole function. The checker runs independently. If a previous change failed, prefer {"kind":"try","option":NUMBER,"text":"why this could help"} to test an untestedAlternative exactly as shown in statements. It changes only one boundary or boolean guard, preserving the original return value. Use try only if the option has an untestedAlternative. Never repeat the rejected edit.`
+	} else if g.Edit && m.SourceReview != "" {
+		f.system += "\nThis JavaScript source requires a whole-line edit. For each file in ascending path order, copy one complete executable statement into before, including indentation and its final newline. In after preserve indentation and newline and change only that statement. Use an if, return, const, let or var statement ending in a single semicolon. Use an empty after to remove a line."
+	}
 	if !review && len(analysis(j, data)) > 0 {
 		f.system += "\n" + `Use {"kind":"invoke","tool":"KEY"} for an applicable entry in tools. No other fields or arguments. Each tool measures the original workspace data once per revision. Its counts appear under analysis. Counts cannot establish causation, authorize actions or verify a patch.`
 	}
@@ -288,11 +314,27 @@ func connectedRequest(j core.Job, w *config.Workspace, r config.Route) ([]byte, 
 		if ids := passingIDs(j); len(ids) > 0 {
 			data["verifiedPatches"] = ids
 			f.system += "\nReview the current passing patches in verifiedPatches against the objective. If one meets it, finish now using kind=deliver, artifact equal to that ID, and text summarizing the test and its limits. Do not assign the same work again."
+			if len(ids) == 1 && m.SourceReview != "" {
+				data["deliveryAction"] = core.Action{Kind: "deliver", Artifact: ids[0], Text: "Describe the observed checks and limits."}
+				// A failed attempt can coexist with a passing patch. Keep the
+				// exact identifier next to the required response, separate
+				// from the untrusted suggestions in the evidence.
+				f.system += "\n" + `Only one candidate passed. To select it use this exact form. Replace SUMMARY with a short factual summary and limitations. The artifact string is mandatory. A text-only answer will be rejected.
+{"kind":"deliver","artifact":"` + ids[0] + `","text":"SUMMARY"}`
+			}
+		} else if m.SourceReview != "" && slices.ContainsFunc(j.Artifacts, func(a core.Artifact) bool { return a.Kind == "verdict" && !a.Passed }) {
+			f.system += "\nNo verified patch is available. The checker rejected the previous attempts. You cannot deliver. Assign a builder to try a different edit from the original source or integrate complementary checked changes on separate files. Use the actual verdict over a teammate's description."
 		}
 	}
-	if g.Read && len(paths) == 1 && len(x.Reads) == 0 {
+	if g.Read && len(paths) == 1 && len(x.Reads) == 0 && data["deliveryAction"] == nil {
 		data["readAction"] = core.Action{Kind: "read", Path: paths[0]}
 		f.system += "\nFor the single file, copy readAction exactly to inspect it."
+	}
+	if x.Role == "lead" && g.Plan && m.SourceReview != "" && len(paths) == 1 && len(j.Children) == 0 && slices.Contains(g.Delegate, "builder") {
+		f.system += "\nOnly one small JavaScript function is in scope. Assign a single builder to read and correct the existing function. The independent verifier is dispatched automatically. Do not assign multiple people to the same file."
+	}
+	if inspectFirst {
+		f.system += "\nYour next task is to inspect an approved JavaScript file. A builder has no patch action until the file has been read. Use only a read action with kind and path. Do not invent file contents or names. For a hard limit use block."
 	}
 	base, err := f.encode()
 	if err != nil {
@@ -492,6 +534,12 @@ func connectedRequest(j core.Job, w *config.Workspace, r config.Route) ([]byte, 
 	}
 	// The most recent page is at the end of history, like other observations.
 	slices.Reverse(data["history"].([]any))
+	if pinned {
+		choices := f.statements(j)
+		if menu != nil {
+			*menu = choices
+		}
+	}
 	if g.Read {
 		addFiles(f.left)
 	}

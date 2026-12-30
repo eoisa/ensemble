@@ -13,7 +13,7 @@ import (
 
 // A text delta can be evidence of progress. It is never a tool call. No
 // action is decoded until a unique terminal receipt with usage arrives.
-func streamed(r config.Route, body io.Reader) core.Outcome {
+func streamed(r config.Route, body io.Reader, choices ...statement) core.Outcome {
 	var stream remoteStream
 	parse := stream.responses
 	if r.Provider == "anthropic" {
@@ -22,7 +22,7 @@ func streamed(r config.Route, body io.Reader) core.Outcome {
 	if err := events(body, parse); err != nil || !stream.complete {
 		return core.Outcome{Uncertain: true}
 	}
-	out := interpretReply(r, stream.reply)
+	out := interpretReply(r, stream.reply, choices)
 	if !out.Uncertain && out.Failure == "" {
 		out.Stream = stream.observed
 	}

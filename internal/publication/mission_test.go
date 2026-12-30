@@ -26,6 +26,7 @@ import (
 // model transports and the remote repository are substituted. The engine,
 // ledger, worker messages, protected WASI checks and broker all run normally.
 type modelPeers struct {
+	portfolio              bool
 	local                  *localPeer
 	joint, repair          bool
 	prior                  []string
@@ -213,7 +214,8 @@ func TestConnectedMission(t *testing.T) { runConnectedMission(t, "standard") }
 
 func runConnectedMission(t *testing.T, scenario string) {
 	t.Helper()
-	joint, repair := scenario == "joint", scenario == "repair"
+	portfolio := scenario == "portfolio" || scenario == "portfolio-model"
+	joint, repair := scenario == "joint" || scenario == "portfolio", scenario == "repair"
 	if testing.Short() || os.Getenv("ISA_DATABASE_URL") == "" {
 		t.Skip("use make test")
 	}
@@ -232,29 +234,39 @@ func runConnectedMission(t *testing.T, scenario string) {
 		w.GitHub.RepairLimit = 2
 		w.GitHub.RepairHints = map[string]string{"test": "Preserve language and time zone"}
 	}
-	path := filepath.Join(t.TempDir(), "checker.wasm")
-	checker, sourceFile, files := "checker", "snapshot.json", []string{"welcome.json"}
-	if joint {
-		checker, sourceFile, files = "teamcheck", "team-onboarding.json", []string{"entry.json", "resume.json"}
-	}
-	build := exec.Command("go", "build", "-o", path, "../../examples/"+checker)
-	build.Env = append(os.Environ(), "GOOS=wasip1", "GOARCH=wasm", "CGO_ENABLED=0")
-	if b, err := build.CombinedOutput(); err != nil {
-		t.Fatalf("build checker %v %s", err, b)
-	}
-	mod, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	b, err := os.ReadFile("../../examples/" + sourceFile)
-	if err != nil {
-		t.Fatal(err)
-	}
 	var src project.Snapshot
-	if err := json.Unmarshal(b, &src); err != nil {
-		t.Fatal(err)
+	var approved config.Sandbox
+	var files []string
+	if portfolio {
+		src, approved = stagePortfolio(t, scenario == "portfolio-model")
+		files = src.Paths()
+		remote.baseCommit = src.Base
+	} else {
+		path := filepath.Join(t.TempDir(), "checker.wasm")
+		checker, sourceFile := "checker", "snapshot.json"
+		files = []string{"welcome.json"}
+		if joint {
+			checker, sourceFile, files = "teamcheck", "team-onboarding.json", []string{"entry.json", "resume.json"}
+		}
+		build := exec.Command("go", "build", "-o", path, "../../examples/"+checker)
+		build.Env = append(os.Environ(), "GOOS=wasip1", "GOARCH=wasm", "CGO_ENABLED=0")
+		if b, err := build.CombinedOutput(); err != nil {
+			t.Fatalf("build checker %v %s", err, b)
+		}
+		mod, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		b, err := os.ReadFile("../../examples/" + sourceFile)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := json.Unmarshal(b, &src); err != nil {
+			t.Fatal(err)
+		}
+		src.Base = baseID
+		approved = config.Sandbox{Module: path, Digest: core.Digest(mod)}
 	}
-	src.Base = baseID
 	s, err := core.Open(t.Context(), os.Getenv("ISA_DATABASE_URL"))
 	if err != nil {
 		t.Fatal(err)
@@ -263,8 +275,8 @@ func runConnectedMission(t *testing.T, scenario string) {
 	p := core.Principal{Scope: w.Scope, User: "owner"}
 	var audience testkit.Audience
 	var verifyHTTP func(core.Detail)
-	if scenario == "hosted" || scenario == "inference" {
-		s, remote.mission, verifyHTTP = hostedLaunch(t, s, broker.Config, src, config.Sandbox{Module: path, Digest: core.Digest(mod)}, files)
+	if scenario == "hosted" || scenario == "inference" || portfolio {
+		s, remote.mission, verifyHTTP = hostedLaunch(t, s, broker.Config, src, approved, files)
 	} else {
 		if err = s.Provision(t.Context(), p.Scope, core.Workspace{ID: w.Space, Name: "Pilot", Budget: 5_000_000, MaxWorkers: 32}, testkit.AudienceMembers(p)); err != nil {
 			t.Fatal(err)
@@ -278,7 +290,8 @@ func runConnectedMission(t *testing.T, scenario string) {
 			}
 			w.GitHub.Snapshot = source.ID
 			w.GitHub.Files = files
-			w.Sandbox = &config.Sandbox{Module: path, Digest: core.Digest(mod), Snapshot: source.ID}
+			approved.Snapshot = source.ID
+			w.Sandbox = &approved
 			if err := providers.Validate(broker.Config); err != nil {
 				return err
 			}
@@ -296,10 +309,10 @@ func runConnectedMission(t *testing.T, scenario string) {
 	if joint {
 		remote.secondFile = files[1]
 		remote.secondBefore = src.Files[files[1]]
-		remote.secondAfter = strings.Replace(remote.secondBefore, "false", "true", 1)
+		remote.secondAfter = updatedFixture(remote.secondFile, remote.secondBefore)
 	}
 	remote.before = src.Files[remote.file]
-	remote.after = strings.Replace(remote.before, "false", "true", 1)
+	remote.after = updatedFixture(remote.file, remote.before)
 	if repair {
 		remote.ci = &remoteCI{drop: true, expected: []string{
 			strings.Replace(remote.after, "true,", `true, "keepLocale": true,`, 1),
@@ -311,10 +324,17 @@ func runConnectedMission(t *testing.T, scenario string) {
 		remote.gates++
 		return s.AuthorizeRelease(ctx, d)
 	}
-	peers := &modelPeers{joint: joint, repair: repair, t: t, turns: map[string]int{}}
+	peers := &modelPeers{portfolio: portfolio, joint: joint, repair: repair, t: t, turns: map[string]int{}}
 	// At the transport boundary, independently read what was approved.
 	// Even a rate-limited request must already have an immutable manifest.
 	peers.inspect = func(raw []byte, turn turn) {
+		if portfolio {
+			for _, bad := range []string{"examples/intake/profile.js", approved.Function.SHA256, "verifier.json", `\"cases\"`, `\"expect\"`, `\\"cases\\"`, `\\"expect\\"`} {
+				if strings.Contains(string(raw), bad) {
+					t.Fatal("private suite or excluded area in a model request")
+				}
+			}
+		}
 		if audience.Output != "" {
 			audience.Check(t, raw, true)
 		}
@@ -350,8 +370,9 @@ func runConnectedMission(t *testing.T, scenario string) {
 	g := providers.Gateway{Config: broker.Config, Transport: peers}
 	engine := execution.Engine{Store: s, Pricing: g.Price, Dispatch: g.Dispatch, Publish: broker.Publish}
 	deadline := time.Now().Add(45 * time.Second)
-	if scenario == "inference" {
+	if scenario == "inference" || scenario == "portfolio-model" {
 		peers.local = newLocalPeer(t)
+		peers.local.portfolio = portfolio
 		deadline = time.Now().Add(4 * time.Minute)
 	}
 	var d core.Detail
@@ -441,6 +462,13 @@ func runConnectedMission(t *testing.T, scenario string) {
 		audience.Check(t, raw, true)
 		t.Logf("Excluded reviewed aggregate and restricted markers from the mission, %d model requests and %d repository requests", peers.requests, remote.calls)
 	}
+	if portfolio && (d.Mission.SourceReview != approved.Function.Review || d.Mission.Checks != nil ||
+		d.Mission.Snapshot == "" || d.Mission.Snapshot != w.GitHub.Snapshot) {
+		t.Fatal("source handoff changed")
+	}
+	if joint {
+		verifyCombined(t, s, p, src, d)
+	}
 	if verifyHTTP != nil {
 		verifyHTTP(d)
 	}
@@ -462,7 +490,6 @@ func runConnectedMission(t *testing.T, scenario string) {
 		if retry != 0 || unknown != 1 || peers.open != 7 || peers.claude != 4 {
 			t.Fatal("missing turns", retry, unknown, peers)
 		}
-		verifyCombined(t, s, p, src, d)
 		return
 	}
 	if retry != 1 || unknown != 1 || peers.open != 9 || peers.claude != 6 {

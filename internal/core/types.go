@@ -25,6 +25,7 @@ const (
 func DeviceBinding(checker string) string { return Digest([]byte(DeviceModel + "\n" + checker)) }
 
 type Mission struct {
+	SourceReview  string                   `json:"sourceReview,omitempty"`
 	LastRecall    int                      `json:"lastRecall,omitempty"`
 	RequireCheck  bool                     `json:"requireCheck,omitempty"`
 	RepeatPost    string                   `json:"repeatPost,omitempty"`
@@ -250,6 +251,7 @@ type Detail struct {
 	Events     []Event           `json:"events"`
 }
 type NewMission struct {
+	SourceReview     string               `json:"-"`
 	RequireCheck     bool                 `json:"requireCheck,omitempty"`
 	RepeatPost       string               `json:"repeatPost,omitempty"`
 	ToolIDs          []string             `json:"tools,omitempty"`

@@ -151,6 +151,10 @@ Interrupted or ambiguous streams retain their holds for reconciliation. Incomple
 
 `TestMixedProviderWorkflow` exercises both modes against scripted HTTP responses and real PostgreSQL, including nested delegation, a protected check and the final ledger. `TestHostedStreams` and the receipt tests exercise malformed, incomplete or inconsistent events. This is a protocol rehearsal. No customer provider account is used.
 
+## Select an improvement before connecting
+
+For a goal such as “Make onboarding better,” [compare candidate areas and detach the selected private tests](connected-portfolio.md). The worker binds the chosen program to an operator-approved baseline. The lead can assign changes to one or more files, then use the same publication controls described here.
+
 ## Roles and bounded inputs
 
 For a read-only request choose **Research report**. The runtime removes the builder role across the delegation tree. **Verified change** requires both a configured builder and a checker for the selected snapshot. A lead can delegate only to the configured eligible roles. Changing the source, execution mode or requested result clears the publication checkbox. For publication, the administrator sees the repository, base branch and issue number. The runtime checks the permitted file list before storing a candidate and the GitHub broker checks it again.

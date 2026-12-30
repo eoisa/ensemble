@@ -636,6 +636,14 @@ func (t *Tx) apply(m *Mission, x *Task, out Outcome) error {
 				return err
 			}
 		}
+		if m.SourceReview != "" {
+			for i, edit := range a.Edits {
+				if m.Mode != Connected || i > 0 && a.Edits[i-1].Path >= edit.Path ||
+					!(project.CheckInfo{Path: edit.Path}).Allows(snap, []project.Edit{edit}) {
+					return invalid("replace or remove one complete executable line per file, including its indentation and final newline, in path order")
+				}
+			}
+		}
 		if m.Checks != nil {
 			info, ok := m.BuilderCheck(*x)
 			if !ok || m.LocalModel != DeviceModel || m.Mode != Local || m.Publish || len(a.Edits) != 1 || a.Edits[0].Path != info.Path || !slices.Contains(x.History, "File "+info.Path+"\n"+snap.Files[info.Path]) {

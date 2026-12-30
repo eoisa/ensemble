@@ -262,6 +262,11 @@ func hostedLaunch(t *testing.T, setup *core.Store, cfg *config.Config, src proje
 	live.Store(stage(&first, false))
 	old, other := signIn(primary, "valid"), signIn(peer, "listedWrong")
 	root := "/v1/workspaces/" + primary.Space + "/"
+	if checker.Function != nil {
+		// A tenant may submit the public projection. The original, carrying
+		// a suite, must still be rejected at the connected import boundary.
+		old.send(root+"snapshots", project.Submission{Snapshot: src, Checks: &project.FunctionChecks{}}, core.ID("import"), 403)
+	}
 	source := old.once(root+"snapshots", src)
 	launch := core.NewMission{Goal: "Make onboarding better.", Mode: core.Connected, Deliverable: "change", Snapshot: source, Forum: true, Publish: true, Budget: core.Micro}
 	old.send(root+"missions", launch, core.ID("start"), 403)

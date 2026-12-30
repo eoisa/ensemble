@@ -74,6 +74,9 @@ jobs:
       - name: Rehearse customer login through verified delivery
         if: matrix.suite == 'application'
         run: make hosted
+      - name: Verify portfolio selection and private tests through publication
+        if: matrix.suite == 'application'
+        run: make hosted-portfolio
       - name: Check deployment schemas and rehearse isolated TLS logins
         if: matrix.suite == 'application'
         run: |

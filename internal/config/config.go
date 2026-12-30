@@ -58,12 +58,32 @@ type GitHub struct {
 	TrustedCI    bool              `json:"isolatedCI"`
 	Private      bool              `json:"private"`
 }
-type Sandbox struct {
-	TestProgress bool   `json:"testProgress,omitempty"`
-	Module       string `json:"module"`
-	Digest       string `json:"sha256"`
-	Snapshot     string `json:"snapshot"`
+
+// FunctionPin binds an operator's detached JS acceptance tests. The
+// API sees this description but only the worker opens the private file.
+type FunctionPin struct {
+	File   string `json:"file"`
+	SHA256 string `json:"sha256"`
+	Review string `json:"sourceReview"`
 }
+type Sandbox struct {
+	Function     *FunctionPin `json:"function,omitempty"`
+	TestProgress bool         `json:"testProgress,omitempty"`
+	Module       string       `json:"module"`
+	Digest       string       `json:"sha256"`
+	Snapshot     string       `json:"snapshot"`
+}
+
+func (p Sandbox) ValidFunction() bool {
+	f := p.Function
+	if f == nil {
+		return true
+	}
+	return p.TestProgress && core.ValidID(p.Snapshot) && digestPattern.MatchString(p.Digest) &&
+		filepath.IsAbs(p.Module) && filepath.Clean(p.Module) == p.Module && filepath.IsAbs(f.File) && filepath.Clean(f.File) == f.File &&
+		f.File != p.Module && digestPattern.MatchString(f.SHA256) && digestPattern.MatchString(f.Review)
+}
+
 type Evaluator struct {
 	Engine string                `json:"engine,omitempty"`
 	Matrix *workset.MatrixLimits `json:"matrix,omitempty"`
@@ -182,6 +202,9 @@ func (c Config) Validate() error {
 			return err
 		}
 		seen[w.Scope] = true
+		if w.Sandbox != nil && !w.Sandbox.ValidFunction() {
+			return errors.New("a detached function suite requires an absolute path, source review, pinned checker and progress")
+		}
 		if p := w.Evaluator; p != nil && (!digestPattern.MatchString(p.Digest) ||
 			p.Engine == "" && !filepath.IsAbs(p.Module) ||
 			p.Engine != "" && (p.Engine != workset.PolicyEngine || p.Module != "" || p.Matrix == nil)) {

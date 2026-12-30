@@ -31,6 +31,7 @@ var (
 )
 
 type fake struct {
+	baseCommit                            string
 	inspect                               func(*http.Request)
 	ci                                    *remoteCI
 	mission, file, before, after          string
@@ -54,6 +55,10 @@ type fake struct {
 type obj = map[string]any
 
 func (r *fake) RoundTrip(req *http.Request) (*http.Response, error) {
+	parentID := baseID
+	if r.baseCommit != "" {
+		parentID = r.baseCommit
+	}
 	r.calls++
 	if r.inspect != nil {
 		r.inspect(req)
@@ -148,7 +153,7 @@ func (r *fake) RoundTrip(req *http.Request) (*http.Response, error) {
 	case "/issues/7":
 		return respond(obj{"id": 71, "state": "open"}, 200)
 	case "/git/ref/heads/main":
-		return respond(ref{object{baseID}}, 200)
+		return respond(ref{object{parentID}}, 200)
 	case "/git/ref/heads/isa/" + r.mission:
 		if !r.branch {
 			return respond(obj{}, 404)
@@ -157,10 +162,10 @@ func (r *fake) RoundTrip(req *http.Request) (*http.Response, error) {
 			return respond(ref{object{updated}}, 200)
 		}
 		return respond(ref{object{afterID}}, 200)
-	case "/git/commits/" + baseID:
-		return respond(commit{SHA: baseID, Tree: object{baseTree}}, 200)
+	case "/git/commits/" + parentID:
+		return respond(commit{SHA: parentID, Tree: object{baseTree}}, 200)
 	case "/git/commits/" + afterID:
-		return respond(commit{SHA: afterID, Tree: object{newTree}, Message: "Verified workspace change " + r.mission, Parents: []object{{baseID}}}, 200)
+		return respond(commit{SHA: afterID, Tree: object{newTree}, Message: "Verified workspace change " + r.mission, Parents: []object{{parentID}}}, 200)
 	case "/git/trees/" + baseTree, "/git/trees/" + newTree:
 		sum, id := original, baseTree
 		if strings.HasSuffix(path, newTree) {
@@ -197,7 +202,7 @@ func (r *fake) RoundTrip(req *http.Request) (*http.Response, error) {
 		if r.created == "" {
 			return respond([]pull{}, 200)
 		}
-		base := baseID
+		base := parentID
 		if r.movedBase {
 			base = updated
 		}

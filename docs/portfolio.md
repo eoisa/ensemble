@@ -2,6 +2,8 @@
 
 `isa solve --portfolio` accepts a broad goal with a reviewed list of product areas, a common outcome and independent examples. It tests the current behavior before proposing a change. The intake policy makes the priority decision. A local lead and its team then work on the selected defect. The owner can inspect both decisions separately.
 
+For a connected deployment, [detach private tests and publish a verified change](connected-portfolio.md). The workflow below keeps model calls and the resulting Git bundle local.
+
 ## Try it on this repository
 
 Use [the on-device setup](on-device.md) and leave `make start-device` or `make start-full` running. From a second terminal in the checkout, preview the [sample portfolio](../examples/intake/portfolio.json).

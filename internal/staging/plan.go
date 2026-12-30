@@ -188,6 +188,9 @@ func (p Plan) validate(c *config.Config) error {
 	if w.Sandbox != nil && (!module(w.Sandbox.Module, w.Sandbox.Digest) || !core.ValidID(w.Sandbox.Snapshot)) || moduleEvaluator && !module(w.Evaluator.Module, w.Evaluator.Digest) {
 		return errors.New("mount digest-pinned modules directly under " + checksDir)
 	}
+	if s := w.Sandbox; s != nil && s.Function != nil && (!s.ValidFunction() || !module(s.Function.File, s.Function.SHA256)) {
+		return errors.New("mount the private function tests directly under " + checksDir)
+	}
 	for _, tool := range w.Tools {
 		if !module(tool.Program, tool.Spec.Module) {
 			return errors.New("mount pinned analysis tools directly under " + checksDir)
