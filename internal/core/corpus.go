@@ -151,7 +151,7 @@ func (t *Tx) reduce(m Mission, x Task) (workset.Tally, error) {
 func (m Mission) acceptsEvaluation(x Task, out Outcome) bool {
 	q, err := m.CorpusQuote(x)
 	if err != nil || q.Provider != x.Provider || out.Charge != 0 || out.Failure != "" || out.Uncertain || out.Throttle != nil || out.Input != 0 || out.Output != 0 || out.Reference != "" ||
-		out.Observation != "" || out.Scores != nil || out.Verified || !out.Stream.Empty() || !out.Tests[1].Empty() || fingerprint(out.Action) != fingerprint(Action{Kind: out.Action.Kind}) {
+		out.Tool != nil || out.Observation != "" || out.Scores != nil || out.Verified || !out.Stream.Empty() || !out.Tests[1].Empty() || fingerprint(out.Action) != fingerprint(Action{Kind: out.Action.Kind}) {
 		return false
 	}
 	if x.Pack != nil {

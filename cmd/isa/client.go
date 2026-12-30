@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"slices"
 	"strings"
 	"time"
 
@@ -41,6 +42,9 @@ const help = `isa · mission control
   isa run [--forum] "Make onboarding better."   Start a local mission
   isa run --team-only GOAL                   Include the mission discussion only
   isa run --follow ID [--follow ID] GOAL     Also follow up to four public discussions
+  isa tools example WASM                   Print sample activation tool policy
+  isa tools                                List workspace-approved analysis tools
+  isa run --device --tool DIGEST GOAL       Allow one reviewed analysis tool
   isa run --device [--change] [--forum] GOAL  Use the optional on-device model
   isa run --corpus SOURCE [GOAL]            Evaluate every registered job without model calls
   isa run --corpus SOURCE --matrix-id ID    Run a reviewed decision matrix by manifest digest
@@ -65,6 +69,7 @@ const help = `isa · mission control
   isa tasks|expenses|messages|artifacts MISSION [AFTER]
                                            Read the next page of mission records
   isa fleet [AFTER]                         Read recent worker process check-ins
+  isa analysis MISSION                      Trace approved requests with complete tool counts
   isa executors MISSION [AFTER]             Inspect process, pool, lease and settlement totals
   isa forecast MISSION                      Inspect slot, account and spending headroom
   isa activity [--planned] MISSION          Count observed work in the chosen window
@@ -348,6 +353,11 @@ func client(ctx context.Context, file string, args []string) error {
 			return core.ErrInvalid
 		}
 		payload = q
+	case "tools":
+		if len(args) != 1 {
+			return errors.New("use isa tools")
+		}
+		path = "/v1/tools"
 	case "fleet":
 		if len(args) > 2 {
 			return errors.New("use isa fleet [AFTER]")
@@ -368,6 +378,11 @@ func client(ctx context.Context, file string, args []string) error {
 		if len(markers) > 0 {
 			path += "&after=" + url.QueryEscape(markers[0])
 		}
+	case "analysis":
+		if len(args) != 2 || !core.ValidID(id) {
+			return errors.New("use isa analysis MISSION")
+		}
+		path = "/v1/missions/" + id + "/analysis"
 	case "tasks", "expenses", "messages", "artifacts", "mismatches", "executors":
 		if !core.ValidID(id) || len(args) > 3 || len(args) == 3 && !core.ValidID(args[2]) {
 			return errors.New("provide a mission ID and optional next marker")
@@ -557,6 +572,13 @@ func missionRequest(args []string) (core.NewMission, error) {
 	})
 	f.StringVar(&in.MatrixID, "matrix-id", "", "approve the exact decision matrix manifest digest")
 	corpus := f.String("corpus", "", "ID of a registered evaluation corpus")
+	f.Func("tool", "allow an analysis tool by full digest, up to four", func(id string) error {
+		if !workset.Fingerprint(id) || slices.Contains(in.ToolIDs, id) || len(in.ToolIDs) >= core.MaxTools {
+			return errors.New("choose up to four distinct tool digests from isa tools")
+		}
+		in.ToolIDs = append(in.ToolIDs, id)
+		return nil
+	})
 	device := f.Bool("device", false, "use the optional on-device model")
 	change := f.Bool("change", false, "require a verified change")
 	report := f.Bool("report", false, "require a report without file edits")
@@ -589,6 +611,9 @@ func missionRequest(args []string) (core.NewMission, error) {
 	}
 	if in.ReviewSlots != 0 && (*device || in.ReviewSlots <= 16 || in.ReviewSlots > 35000) || in.ReviewLarge != (in.ReviewSlots > 1000) {
 		return in, errors.New("use --review-slots 17..35000 without --device and add --review-large only for limits over 1000")
+	}
+	if !*device && len(in.ToolIDs) > 0 {
+		return in, errors.New("use --device with --tool")
 	}
 	if *device {
 		in.LocalModel = core.DeviceModel

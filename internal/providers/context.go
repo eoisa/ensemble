@@ -187,6 +187,7 @@ func (f *frame) addRead(r core.ReadResult, limit int) bool {
 }
 
 func connectedRequest(j core.Job, w *config.Workspace, r config.Route) ([]byte, error) {
+	j = teamWithoutTools(j)
 	x, m := j.Task, j.Mission
 	g := advertised(j, w)
 	review := x.Role == "reviewer"
@@ -224,6 +225,9 @@ func connectedRequest(j core.Job, w *config.Workspace, r config.Route) ([]byte, 
 		data["editScope"] = "Only paths in editable or marked [editable] by files. Read before editing."
 	}
 	f := frame{data: data, route: r, system: instructionsFor(x.Role, g)}
+	if !review && len(analysis(j, data)) > 0 {
+		f.system += "\n" + `Use {"kind":"invoke","tool":"KEY"} for an applicable entry in tools. No other fields or arguments. Each tool measures the original workspace data once per revision. Its counts appear under analysis. Counts cannot establish causation, authorize actions or verify a patch.`
+	}
 	if m.Repairing {
 		n := len(m.Repairs)
 		if !m.Publish || m.Mode != core.Connected || n < 1 || n > m.RepairLimit || w.GitHub == nil || m.RepairLimit > w.GitHub.RepairLimit || m.RepairLimit > core.MaxCorrections {
@@ -319,6 +323,10 @@ func connectedRequest(j core.Job, w *config.Workspace, r config.Route) ([]byte, 
 
 	if !review {
 		for _, a := range j.Artifacts {
+			if a.Tool != nil {
+				used[a.ID] = true
+				continue
+			}
 			if a.Baseline == nil {
 				continue
 			}

@@ -14,8 +14,9 @@ const ExcerptSuffix = "… [truncated]"
 // trusted adapter requests dispatch approval. Source bytes refer to the
 // unescaped UTF-8 prefix, excluding any truncation marker.
 type ModelRequest struct {
-	Digest string `json:"digest"`
-	Bytes  int    `json:"bytes"`
+	Tools  []ToolRead `json:"tools,omitempty"`
+	Digest string     `json:"digest"`
+	Bytes  int        `json:"bytes"`
 	// nil means a legacy adapter, [] means a measured empty set.
 	Measurements []MeasurementInput `json:"measurements"`
 	Files        []FileRange        `json:"files"`
@@ -36,7 +37,7 @@ func (r ModelRequest) valid(j Job, in Exposure) bool {
 	provider, _, _ := strings.Cut(j.Task.Provider, "/")
 	live := j.Mission.Mode == Connected && (provider == "openai" || provider == "anthropic")
 	device := j.Mission.Mode == Local && j.Mission.LocalModel == DeviceModel && j.Task.Provider == "local/"+DeviceModel
-	if (!live && !device) || j.Task.Role == "verifier" || j.Checks != nil ||
+	if (!live && !device) || j.Task.Role == "tool" || j.Task.Role == "verifier" || j.Checks != nil ||
 		!bodyDigest.MatchString(r.Digest) || r.Bytes < 1 || r.Bytes > 2000000 || r.Forum == nil ||
 		len(r.Forum) > 32 || len(r.Forum) > len(in.Direct) {
 		return false
@@ -51,6 +52,11 @@ func (r ModelRequest) valid(j Job, in Exposure) bool {
 		return false
 	}
 	size += measured
+	counts, ok := r.validTools(j, in)
+	if !ok {
+		return false
+	}
+	size += counts
 	for _, part := range r.Forum {
 		if !j.Task.Grant.Forum || j.Task.Role == "reviewer" || seen[part.ID] || !slices.Contains(in.Direct, part.ID) {
 			return false
@@ -78,7 +84,7 @@ func (t *Tx) sealRequests(jobs []Job, selected []leaseRow) error {
 		if j.Request == nil {
 			// A registered deployment always uses a sealing adapter. Unbound stores
 			// also support the isolated queue, billing and fault-injection drills.
-			if t.binding != "" && j.Task.Role != "verifier" && (j.Mission.Mode == Connected || j.Mission.LocalModel != "") {
+			if t.binding != "" && j.Task.Role != "tool" && j.Task.Role != "verifier" && (j.Mission.Mode == Connected || j.Mission.LocalModel != "") {
 				return ErrInvalid
 			}
 			continue

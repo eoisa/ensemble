@@ -175,6 +175,29 @@ function RecordView({ mode, attempt, task, mission, names }: Props) {
         </>
       )}
 
+      {!!inputs.request?.tools?.length && (
+        <>
+          <h3>Tool results in request</h3>
+          <p>
+            These complete counts were included in the model request. The receipt cannot establish
+            how the model used them.
+          </p>
+          {inputs.request.tools.map((row) => (
+            <details className="artifact" key={row.artifact}>
+              <summary>
+                <b>Analysis counts</b>
+                <small>{row.bytes.toLocaleString()} bytes</small>
+              </summary>
+              <div className="kv">
+                <span>Record</span>
+                <code>{row.artifact}</code>
+                <span>Content digest</span>
+                <code>{row.sha256}</code>
+              </div>
+            </details>
+          ))}
+        </>
+      )}
       {!!inputs.request?.measurements?.length && (
         <>
           <h3>Workspace measurements in request</h3>

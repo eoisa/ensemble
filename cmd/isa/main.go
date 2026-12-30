@@ -58,6 +58,9 @@ func runWithListener(ctx context.Context, args []string, listen func(string, str
 	if _, staged := os.LookupEnv(staging.Environment); staged && args[0] != "serve" && args[0] != "worker" && args[0] != "probe" {
 		return errors.New("a staged workload can only serve its assigned component or probe the API")
 	}
+	if args[0] == "tools" && len(args) > 1 {
+		return toolExample(args[1:], os.Stdout)
+	}
 	if args[0] == "stage" {
 		return stage(path, args[1:], os.Stdout)
 	}

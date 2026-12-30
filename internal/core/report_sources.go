@@ -96,6 +96,10 @@ func (t *Tx) connectedReport(m Mission, x Task, answer string) (string, []string
 		lines = append(lines, a.RankedMeasurement())
 		refs = append(refs, part.Artifact)
 	}
+	lines, refs, err := t.appendTools(m, request, in, lines, refs)
+	if err != nil {
+		return "", nil, err
+	}
 	if len(request.Files) > 0 {
 		if len(lines) > 0 {
 			lines = append(lines, "")

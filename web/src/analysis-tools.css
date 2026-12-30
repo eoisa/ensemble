@@ -1,0 +1,138 @@
+.toolPicker,
+.toolLedger,
+.toolCounts {
+  font-size: 0.91rem;
+  overflow-wrap: anywhere;
+  line-height: 1.55;
+}
+.toolPicker,
+.toolLedger {
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  padding: 12px 14px;
+}
+.toolLedger {
+  margin: 12px 0;
+}
+.toolLedger summary span {
+  color: var(--dark);
+  font-weight: 600;
+}
+.toolPicker h4,
+.toolCounts > p:first-child {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+.toolPicker small {
+  font-weight: 450;
+  letter-spacing: 0;
+  margin-left: auto;
+}
+.toolPicker > p,
+.toolItem label span span,
+.toolLedger p,
+.toolCounts > p {
+  color: var(--muted);
+  font-size: 0.88rem;
+  margin-top: 5px;
+}
+.toolPicker label.check {
+  align-items: flex-start;
+}
+.toolPicker .toolItem input {
+  margin-top: 3px;
+}
+.toolItem label span span {
+  display: block;
+  margin-top: 1px;
+  font-weight: 420;
+}
+.toolItem {
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+  margin-top: 10px;
+}
+.toolItem > details {
+  margin-left: 24px;
+}
+.toolPicker summary,
+.toolLedger summary,
+.toolCounts details summary {
+  display: list-item;
+  cursor: pointer;
+  color: var(--purple);
+  font-size: 0.88rem;
+  padding: 5px 0;
+  user-select: none;
+  line-height: 1.5;
+}
+.toolIdentity {
+  font-size: 0.84rem;
+  margin: 9px 0;
+  overflow-wrap: anywhere;
+}
+.toolIdentity code {
+  word-break: break-all;
+  white-space: normal;
+}
+.toolCounts {
+  padding: 0 12px 8px;
+}
+.artifact .toolCounts p,
+.artifact .toolCounts details summary {
+  padding: 4px 0;
+}
+.toolCounts > p:first-child {
+  color: var(--green);
+}
+.toolCounts dl {
+  margin: 5px 0;
+}
+.toolCounts dl div {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  border-bottom: 1px solid var(--line);
+  padding: 4px 0;
+}
+.toolCounts dd {
+  font-weight: 620;
+  font-variant-numeric: tabular-nums;
+  margin: 0;
+}
+
+.toolAudience {
+  overflow-wrap: anywhere;
+}
+.toolAudience code {
+  display: block;
+  color: var(--muted);
+  white-space: normal;
+  word-break: break-all;
+}
+.toolAudience p {
+  font-size: 0.92rem;
+  margin: 10px 0;
+}
+.toolAudience section {
+  margin-top: 18px;
+  border-top: 1px solid var(--line);
+  padding: 16px 0;
+}
+.toolAudience section h4 {
+  margin-bottom: 5px;
+}
+.toolRoute {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 14px;
+  padding: 8px 0;
+  border-top: 1px solid var(--line);
+}
+.toolRoute strong {
+  font-variant-numeric: tabular-nums;
+}

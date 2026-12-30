@@ -55,6 +55,7 @@ jobs:
           make check
           make test
           make checker
+          make analysis
           make product-report
           make portfolio-report
           make corpus-report

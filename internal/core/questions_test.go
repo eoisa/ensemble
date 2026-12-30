@@ -2,6 +2,7 @@ package core
 
 import (
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -54,5 +55,24 @@ func TestAnswerAmounts(t *testing.T) {
 		if got := moneyText(amount); got != expected {
 			t.Fatal(got, expected)
 		}
+	}
+}
+
+func TestAnswersRetainDistinctCitations(t *testing.T) {
+	s := database(t)
+	p := seed(t, s)
+	id := makeMission(t, s, p, 5*Micro, false)
+	job := take(t, s, p, 0)
+	var records []string
+	mustWrite(t, s, p, func(tx *Tx) error {
+		for range 2 {
+			a := tx.artifact(job.Mission, job.Task, Artifact{Kind: "finding", Title: "Measured baseline", Body: "Synthetic user count 146."})
+			records = append(records, a.ID)
+		}
+		return nil
+	})
+	answer := questionAnswer(t, s, p, id, Question{Revision: 1, Text: "What is the measured baseline?"})
+	if strings.Count(answer.Text, "Synthetic user count 146.") != 1 || len(answer.Evidence) != 2 || !slices.Contains(answer.Evidence, records[0]) || !slices.Contains(answer.Evidence, records[1]) {
+		t.Fatal(answer)
 	}
 }

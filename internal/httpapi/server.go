@@ -151,6 +151,10 @@ func (s *Server) Handler(ctx context.Context) (http.Handler, error) {
 				}
 			}
 		}
+		var tools []core.ToolGrant
+		if t.Actor.Admin() {
+			tools = c.ToolCatalog()
+		}
 		var deviceBinding string
 		if s.Config.Demo && t.Actor.Admin() {
 			deviceBinding = s.DeviceBinding
@@ -163,11 +167,17 @@ func (s *Server) Handler(ctx context.Context) (http.Handler, error) {
 			"evaluator": s.Evaluators[t.Scope] != "" && t.Actor.Admin(),
 			"demo":      s.Config.Demo, "device": deviceBinding != "", "deviceBinding": deviceBinding,
 			"tenant": t.Tenant, "workspace": t.Workspace, "actor": t.Actor, "members": t.Members(),
-			"attention": t.NeedsAttention(), "missions": t.Missions(), "sources": t.Sources(), "cursor": t.Head(), "routes": routes,
+			"tools": tools, "attention": t.NeedsAttention(), "missions": t.Missions(), "sources": t.Sources(), "cursor": t.Head(), "routes": routes,
 			"voice":      s.Voice != nil && (s.Config.Demo || c.Voice) && t.Actor.Role != "service",
 			"publishing": destination != nil, "destination": destination, "verifiable": verifiable,
 			"providerNotices": t.ProviderNotices(), "incidents": inbox.Items, "boardHead": t.BoardHead(), "reviews": reviews.Items,
 		}, nil
+	}))
+	mux.HandleFunc("GET /v1/tools", s.query(false, func(t *core.Tx, r *http.Request) (any, error) {
+		if !t.Actor.Admin() {
+			return nil, core.ErrDenied
+		}
+		return s.Config.Workspace(t.Scope).ToolCatalog(), nil
 	}))
 	mux.HandleFunc("GET /v1/fleet", s.query(false, func(t *core.Tx, r *http.Request) (any, error) {
 		return t.Fleet(r.URL.Query().Get("after"))
@@ -190,6 +200,9 @@ func (s *Server) Handler(ctx context.Context) (http.Handler, error) {
 		switch r.PathValue("collection") {
 		case "forecast":
 			return t.Forecast(m)
+		case "analysis":
+			records, err := t.ToolAudits(m)
+			return map[string]any{"mission": m.ID, "revision": m.Revision, "items": records}, err
 		case "executors":
 			return t.Executors(m, after)
 		case "mismatches":
@@ -327,6 +340,11 @@ func (s *Server) Handler(ctx context.Context) (http.Handler, error) {
 				in.Editable = slices.Clone(c.GitHub.Files)
 			}
 		}
+		tools, err := c.SelectTools(in.ToolIDs)
+		if err != nil {
+			return core.Receipt{}, err
+		}
+		in.Tools = tools
 		return t.Create(in)
 	}))
 	mux.HandleFunc("POST /v1/missions/{id}/questions", command(s, false, func(t *core.Tx, id string, in core.Question) (core.Receipt, error) { return t.Ask(id, in) }))
@@ -583,7 +601,7 @@ func command[T any](s *Server, stepUp bool, fn func(*core.Tx, string, T) (core.R
 			}
 		}
 		needsFresh := stepUp
-		if m, ok := any(in).(core.NewMission); ok && (m.Mode == core.Connected || m.Mode == core.Evaluation || m.Measurement != nil || m.ReviewSlots != 0 || m.ReviewLarge) {
+		if m, ok := any(in).(core.NewMission); ok && (m.Mode == core.Connected || m.Mode == core.Evaluation || m.Measurement != nil || len(m.ToolIDs) > 0 || m.ReviewSlots != 0 || m.ReviewLarge) {
 			needsFresh = true
 		}
 		auditWrite := write

@@ -40,6 +40,7 @@ import { Dialog, Events, Mark, Notice, SafeLink } from './shared'
 import { Dictation, Speak } from './voice'
 
 import { CapacityCheck, CapacityPreview } from './forecast'
+import { ToolCounts, ToolUsage } from './analysis-tools'
 import { CorpusEvidence } from './corpus'
 import { Observations } from './observations'
 import { Executors } from './executors'
@@ -217,11 +218,19 @@ function TaskInfo({
         <code>{t.provider ?? 'Waiting'}</code>
         <span>Permissions</span>
         <span>
-          {Object.entries(t.grant)
-            .filter(([, v]) => v === true)
-            .map(([k]) => human(k))
-            .join(', ')}
+          {t.role === 'tool'
+            ? 'Approved inputs only'
+            : Object.entries(t.grant)
+                .filter(([, v]) => v === true)
+                .map(([k]) => human(k))
+                .join(', ')}
         </span>
+        {t.tool && (
+          <>
+            <span>Tool grant</span>
+            <code>{t.tool}</code>
+          </>
+        )}
         {t.grant.target && (
           <>
             <span>Editable file</span>
@@ -357,7 +366,10 @@ function ArtifactView({ a, d, sources = true }: { a: Artifact; d: Detail; source
     }
   }
   return (
-    <details className="artifact" open={a.kind === 'verdict' || a.kind === 'patch' || !!a.baseline}>
+    <details
+      className="artifact"
+      open={a.kind === 'verdict' || a.kind === 'patch' || !!a.tool || !!a.baseline}
+    >
       <summary>
         <ChevronDown size={15} />
         {a.kind === 'patch' ? (
@@ -388,6 +400,8 @@ function ArtifactView({ a, d, sources = true }: { a: Artifact; d: Detail; source
             </span>
           ))}
         </pre>
+      ) : a.tool ? (
+        <ToolCounts proof={a.tool} />
       ) : a.baseline ? (
         <MeasuredRates data={a.baseline} />
       ) : (
@@ -475,7 +489,7 @@ function CorrectionHistory({ d }: { d: Detail }) {
   )
 }
 
-function Evidence({ d }: { d: Detail }) {
+function Evidence({ d, inspect }: { d: Detail; inspect: boolean }) {
   const page = useRecords(d, 'artifacts', [...d.artifacts].reverse())
   const artifacts = page.items
   return (
@@ -487,6 +501,7 @@ function Evidence({ d }: { d: Detail }) {
           (d.mission.withheldThrough ?? 0) < d.mission.revision && <DownloadPatch m={d.mission} />}
       </div>
       <CorpusEvidence m={d.mission} />
+      <ToolUsage mission={d.mission} inspect={inspect} />
       {d.mission.checks && (d.mission.withheldThrough ?? 0) < d.mission.revision && (
         <section className="publication functionChecks" aria-label="Protected function checks">
           <h4>Protected function checks</h4>
@@ -1015,7 +1030,7 @@ export function MissionPage({ id, o, refresh }: { id: string; o: Overview; refre
                 <Events events={d.events} />
               </>
             ) : (
-              <Evidence key={scope} d={d} />
+              <Evidence key={scope} d={d} inspect={['admin', 'security'].includes(o.actor.role)} />
             )}
           </div>
         </section>

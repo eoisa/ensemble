@@ -70,6 +70,7 @@ type Evaluator struct {
 	Digest string                `json:"sha256"`
 }
 type Workspace struct {
+	Tools     []Tool     `json:"tools,omitempty"`
 	Evaluator *Evaluator `json:"evaluator,omitempty"`
 	core.Scope
 	Policy   core.Workspace   `json:"policy"`
@@ -116,6 +117,9 @@ func (w Workspace) Binding() string {
 	parts := []any{w.Scope, w.Routes, w.GitHub, w.Sandbox}
 	if w.Evaluator != nil {
 		parts = append(parts, w.Evaluator)
+	}
+	if len(w.Tools) > 0 {
+		parts = append(parts, w.Tools)
 	}
 	data, _ := json.Marshal(parts)
 	return core.Digest(data)
@@ -166,6 +170,9 @@ func (c Config) Validate() error {
 			w.Policy.Held != 0 || w.Policy.Spent != 0 || w.Policy.Revision != 0 || w.Policy.Frozen ||
 			!project.SafeText(w.Policy.Name, 160) || strings.TrimSpace(w.Policy.Name) == "" || len(w.Accounts) == 0 {
 			return errors.New("invalid or duplicate workspace")
+		}
+		if err := w.ValidateTools(); err != nil {
+			return err
 		}
 		seen[w.Scope] = true
 		if w.Evaluator != nil && (!filepath.IsAbs(w.Evaluator.Module) || !digestPattern.MatchString(w.Evaluator.Digest)) {

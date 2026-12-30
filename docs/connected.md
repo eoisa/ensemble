@@ -186,6 +186,10 @@ These receipts measure the structured file observations and forum entries. A mod
 
 `TestRecordedBuilderExcerpts` rejects an attempted edit beyond the first excerpt, accepts a second read of the missing bytes and admits the revised proposal for verification. `TestBoundedConnectedInput` compares exact excerpts on both hosted protocols. `TestNumberedFileReceipt` covers multibyte boundaries and the local adapter’s presentation. `TestEditCoverage` exercises overlap, gaps, reordering and generation changes.
 
+## Optional analysis tools
+
+Administrators can grant a mission [read-only measurements](analysis-tools.md) from an approved catalog. The agent chooses a tool by key. The program and exact inputs are fixed by policy. Results can appear in the model requests of other roles, so review their recipients as well as who can invoke each program.
+
 ## Source and verification
 
 An administrator can [prepare a selection from a Git commit](intake.md) or import [this example](../examples/snapshot.json) under **Workspace → Import JSON snapshot**. Review the destination, file list and SHA-256, then choose **Import to workspace**. The service accepts a UTF-8 map of at most 500 files, 128 KiB per file, 2 MiB in total, plus approved metadata. Imports are visible to the workspace. The path and secret filters are defense in depth. The operator is responsible for minimizing data before upload. Never include a credentials directory, tokens or customer-identifying records.

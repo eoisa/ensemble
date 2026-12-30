@@ -59,6 +59,8 @@ import type { ActivityRequest } from './api'
 
 import { PairTerminal, terminalRequest } from './terminal'
 
+import { ToolPicker } from './analysis-tools'
+
 function SignIn({ reload }: { reload: () => void }) {
   const [opts, setOpts] = useState<Options>()
   const [error, setError] = useState('')
@@ -172,6 +174,16 @@ function Composer({ o, refresh, close }: { o: Overview; refresh: () => void; clo
   const needsMatrix = !!corpus?.matrix && (!matrix || approval !== matrix)
   const onDevice = mode === 'device'
   const connected = mode === 'connected'
+  const [pickedTools, setTools] = useState<string[]>([])
+  const tools =
+    (onDevice || connected) && !corpus && o.actor.role === 'admin'
+      ? (o.tools ?? []).filter(
+          (tool) =>
+            tool.snapshot === source && (!connected || tool.roles.some((role) => !!o.routes[role])),
+        )
+      : []
+  const approvedTools = tools.filter((tool) => pickedTools.includes(tool.id))
+  const staleTools = approvedTools.length !== pickedTools.length
   const protectedCases = o.sources.find((s) => s.id === source)?.protectedCases
   const canChange = onDevice
     ? source === 'studio-demo' || !!protectedCases
@@ -244,6 +256,11 @@ function Composer({ o, refresh, close }: { o: Overview; refresh: () => void; clo
   }
   async function start() {
     if (!text.trim() || busy || o.workspace.frozen) return
+    if (staleTools) {
+      toggle(true)
+      setError('The analysis tools changed. Clear the selection and review the current tools.')
+      return
+    }
     if (invalidBudget || reviewProblem) {
       toggle(true)
       return
@@ -272,6 +289,7 @@ function Composer({ o, refresh, close }: { o: Overview; refresh: () => void; clo
           goal: text.trim(),
           budget: corpus || onDevice ? undefined : micros,
           snapshot: source,
+          tools: pickedTools.length ? pickedTools : undefined,
           matrixId: matrix && approval === matrix ? corpus?.digest : undefined,
           mode: onDevice ? 'local' : mode,
           localModel: onDevice ? 'isa-qwen3-4b' : undefined,
@@ -288,6 +306,7 @@ function Composer({ o, refresh, close }: { o: Overview; refresh: () => void; clo
         },
         request.current,
       )
+      setTools([])
       update('')
       location.hash = 'mission/' + result.id
       refresh()
@@ -323,6 +342,9 @@ function Composer({ o, refresh, close }: { o: Overview; refresh: () => void; clo
               <strong>{selectedSource?.name}</strong>
               {outcome && (
                 <span>{outcome === 'change' ? 'Verified change' : 'Research report'}</span>
+              )}
+              {approvedTools.length > 0 && (
+                <span>Tools allowed · {approvedTools.map((t) => t.key).join(', ')}</span>
               )}
               {onDevice && <span>Qwen3 4B on this computer · Up to 96 calls</span>}
               {connected && (
@@ -411,6 +433,7 @@ function Composer({ o, refresh, close }: { o: Overview; refresh: () => void; clo
                   }
                   approve('')
                   pick(chosen.id)
+                  setTools([])
                   setReviews(undefined)
                   releases(false)
                 }}
@@ -491,6 +514,7 @@ function Composer({ o, refresh, close }: { o: Overview; refresh: () => void; clo
                     value={mode}
                     onChange={(e) => {
                       select(e.target.value)
+                      setTools([])
                       setReviews(undefined)
                       releases(false)
                     }}
@@ -559,6 +583,18 @@ function Composer({ o, refresh, close }: { o: Overview; refresh: () => void; clo
                   </>
                 )}
               </Notice>
+            )}
+            {(tools.length > 0 || staleTools) && (
+              <ToolPicker
+                tools={tools}
+                selected={pickedTools}
+                stale={staleTools}
+                change={(next) => {
+                  setError('')
+                  setTools(next)
+                  releases(false)
+                }}
+              />
             )}
             {!corpus && (
               <label className="check">
@@ -647,6 +683,7 @@ function Composer({ o, refresh, close }: { o: Overview; refresh: () => void; clo
             <button
               onClick={() => {
                 select('device')
+                setTools([])
                 setDelivery('change')
                 opt(true)
                 changeFeed({ kind: 'team', selected: [] })

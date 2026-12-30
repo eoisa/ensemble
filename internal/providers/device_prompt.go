@@ -39,6 +39,7 @@ func devicePrompt(j core.Job) ([]byte, []schema, error) {
 	if j.Checks != nil {
 		return nil, nil, errors.New("protected test cases cannot enter a model request")
 	}
+	j = teamWithoutTools(j)
 	var valid bool
 	j, valid = builderView(j)
 	if !valid {
@@ -119,6 +120,9 @@ func devicePrompt(j core.Job) ([]byte, []schema, error) {
 				}
 				seenBaseline[a.Title] = true
 			}
+			if a.Tool != nil {
+				continue
+			}
 			if x.Role == "builder" && a.Kind != "verdict" && a.Kind != "patch" {
 				continue
 			}
@@ -187,6 +191,9 @@ func devicePrompt(j core.Job) ([]byte, []schema, error) {
 	add := func(kind, description string, keys []string, fields schema) {
 		actions = append(actions, choice(kind, keys, fields))
 		guidance = append(guidance, kind+" · "+description)
+	}
+	if keys := analysis(j, input); len(keys) > 0 && len(approved) == 0 {
+		add("invoke", "If an approved tool measures the question, use it before delegating. Pick its exact key in tool. It reads the original inputs once. Returned counts under analysis are observations, never a causal estimate or approval.", []string{"tool"}, schema{"tool": pick(keys)})
 	}
 	simple := func(k, s string) { add(k, s, []string{"text"}, schema{"text": text}) }
 	if x.Role == "analyst" && len(history) == 0 {

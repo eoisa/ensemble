@@ -6,6 +6,7 @@ import (
 	"maps"
 	"math/rand/v2"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/eoisa/isa-harness/internal/project"
@@ -155,7 +156,7 @@ func (t *Tx) admit(m Mission, ready []Task, pricing Pricing) ([]Job, error) {
 	// Stage changes before writing any live lease or increasing any hold. An
 	// invalid later sibling must never leave a partially issued earlier job.
 	for _, x := range ready {
-		if m.LocalModel != "" && x.Role != "verifier" && m.DeviceTurns+turns >= DeviceCalls {
+		if m.LocalModel != "" && x.Role != "tool" && x.Role != "verifier" && m.DeviceTurns+turns >= DeviceCalls {
 			if len(selected) > 0 {
 				break
 			}
@@ -168,6 +169,15 @@ func (t *Tx) admit(m Mission, ready []Task, pricing Pricing) ([]Job, error) {
 		if !t.inChain(m, x, chain) {
 			t.invalidate(&m, "blocked", "Delegation chain changed")
 			return nil, t.failure
+		}
+		if x.Role == "tool" {
+			if i := m.toolIndex(x); i < 0 || m.Tools[i].Attempts >= ToolAttempts {
+				if len(selected) > 0 {
+					break
+				}
+				t.invalidate(&m, "blocked", "Analysis tool attempt limit reached")
+				return nil, t.failure
+			}
 		}
 		q, err := pricing(t.Scope, m, x)
 		if err != nil || q.MaxCost < 0 || !validText(q.Provider, 140) || !executionQuoteAllowed(m, x, q) {
@@ -205,7 +215,7 @@ func (t *Tx) admit(m Mission, ready []Task, pricing Pricing) ([]Job, error) {
 			use.Tokens += int64(q.Tokens)
 			balances[q.Account] = use
 		}
-		if m.LocalModel != "" && x.Role != "verifier" {
+		if m.LocalModel != "" && x.Role != "tool" && x.Role != "verifier" {
 			turns++
 		}
 		if m.Corpus != nil && m.Corpus.Matrix != "" && x.Pack != nil && x.Attempt != "" {
@@ -261,6 +271,11 @@ func (t *Tx) admit(m Mission, ready []Task, pricing Pricing) ([]Job, error) {
 	if !t.sourcesClear(m) {
 		return nil, ErrDenied
 	}
+	for _, x := range selected {
+		if x.Role == "tool" {
+			m.Tools[m.toolIndex(x)].Attempts++
+		}
+	}
 	m.DeviceTurns += turns
 	m.MatrixRetries += matrixRetries
 	m.Held += reserved
@@ -278,6 +293,7 @@ func (t *Tx) admit(m Mission, ready []Task, pricing Pricing) ([]Job, error) {
 		j := Job{Scope: t.Scope, Mission: m, Task: x, Reservation: charges[i].Reserved, Snapshot: snapshot}
 		if len(selected) > 1 {
 			j.Snapshot.Files = maps.Clone(snapshot.Files)
+			j.Mission.Tools = cloneTools(m.Tools)
 			j.Mission.Context = slices.Clone(m.Context)
 			j.Mission.Follow = slices.Clone(m.Follow)
 			j.Mission.FullTopics = slices.Clone(m.FullTopics)
@@ -303,6 +319,11 @@ func (t *Tx) admit(m Mission, ready []Task, pricing Pricing) ([]Job, error) {
 			}
 		} else {
 			switch x.Role {
+			case "tool":
+				j.Snapshot, err = m.Tools[m.toolIndex(x)].Project(snapshot)
+				if err != nil {
+					return nil, err
+				}
 			case "verifier":
 				if m.Checks != nil {
 					info, err := record.Checks.Inspect(snapshot)
@@ -336,6 +357,19 @@ func (t *Tx) admit(m Mission, ready []Task, pricing Pricing) ([]Job, error) {
 						artifacts = slices.DeleteFunc(artifacts, func(a Artifact) bool { return a.Baseline != nil })
 						artifacts = append(artifacts, pinned...)
 					}
+					for _, g := range m.Tools {
+						if g.Revision != m.Revision || g.Result == "" || slices.ContainsFunc(artifacts, func(a Artifact) bool { return a.ID == g.Result }) {
+							continue
+						}
+						var row Artifact
+						if !t.get("artifacts", g.Result, &row) {
+							return nil, ErrConflict
+						}
+						if _, ok := m.fact(row); !ok {
+							return nil, ErrConflict
+						}
+						artifacts = append(artifacts, row)
+					}
 					loaded = true
 				}
 				j.Artifacts = slices.Clone(artifacts)
@@ -351,7 +385,7 @@ func (t *Tx) admit(m Mission, ready []Task, pricing Pricing) ([]Job, error) {
 		}
 		jobs = append(jobs, j)
 		given := files
-		if m.Mode == Evaluation && x.Pack == nil {
+		if x.Role == "tool" || m.Mode == Evaluation && x.Pack == nil {
 			given = j.Snapshot.Hash()
 		}
 		inputs = append(inputs, t.inputs(j, given))
@@ -403,6 +437,13 @@ func executionQuoteAllowed(m Mission, x Task, q Quote) bool {
 		return err == nil && want == q
 	}
 	if m.Corpus != nil || x.Pack != nil || x.Partition != nil {
+		return false
+	}
+	if x.Role == "tool" {
+		want, err := m.ToolQuote(x)
+		return err == nil && want == q
+	}
+	if x.Tool != "" || strings.HasPrefix(q.Provider, "local/wasi-tool-") {
 		return false
 	}
 	if m.LocalModel == "" {

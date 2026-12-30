@@ -272,7 +272,7 @@ def confirm_review(cli, trial, detail, out):
     return record
 
 
-def evaluate(env, out, number, case, product=None, rate_source=None, review=None, use_git=False):
+def evaluate(env, out, number, case, product=None, rate_source=None, review=None, use_git=False, tool=None):
     kind, forum, goal = case
 
     def cli(*args):
@@ -289,6 +289,8 @@ def evaluate(env, out, number, case, product=None, rate_source=None, review=None
     board = ["--follow", review["thread"]] if review else (["--forum"] if forum else [])
     if use_git:
         board = ["--team-only"]
+    if tool:
+        board.extend(["--tool", tool["id"]])
     mission = cli("run", "--device", "--" + kind, *board, goal)["id"]
     try:
         sp.run(["isa", "watch", mission], env=env, stdout=sp.DEVNULL,
@@ -313,6 +315,9 @@ def evaluate(env, out, number, case, product=None, rate_source=None, review=None
                 or summary["meetsOverlap"] or timing["recordedAttempts"] == 0):
             raise RuntimeError("The offline count and measured activity disagree")
     extra = {}
+    if tool:
+        import tool_trial
+        extra["analysis"] = tool_trial.account(cli, d, tool, out, number)
     if review:
         extra["screening"] = confirm_review(cli, review, d, out)
     if kind == "report" and m["state"] == "delivered":
@@ -538,8 +543,8 @@ def main():
         return replay(TEAMS)
     if sys.argv[1:] == ["--history"]:
         return history()
-    if sys.argv[1:] not in ([], ["--products"], ["--teams"], ["--reports"], ["--rates"], ["--screen"], ["--handoff"]):
-        sys.exit("usage: scripts/with-device scripts/pilot [--products|--teams|--reports|--rates|--screen|--handoff|--history|--replay|--replay-teams|--replay-handoff]")
+    if sys.argv[1:] not in ([], ["--products"], ["--teams"], ["--reports"], ["--rates"], ["--screen"], ["--handoff"], ["--analysis"]):
+        sys.exit("usage: scripts/with-device scripts/pilot [--products|--teams|--reports|--rates|--screen|--analysis|--handoff|--history|--replay|--replay-teams|--replay-handoff]")
     products = sys.argv[1:] in (["--products"], ["--teams"])
     catalog = TEAMS if sys.argv[1:] == ["--teams"] else PRODUCTS
     reports = sys.argv[1:] == ["--reports"]
@@ -563,6 +568,10 @@ def main():
     sp.run(["createdb", *pg, name], check=True, env=env)
     try:
         sp.run(["isa", "init"], env=env, check=True)
+        if sys.argv[1:] == ["--analysis"]:
+            sys.dont_write_bytecode = True
+            import tool_trial
+            policy = tool_trial.configure(env, root)
         del env["ISA_ADMIN_URL"]
         with (out / "service.log").open("w") as log:
             server = sp.Popen(["isa", "serve"], env=env, stdout=log, stderr=log)
@@ -576,7 +585,11 @@ def main():
                     time.sleep(0.1)
                 else:
                     raise RuntimeError("No local API")
-                if sys.argv[1:] == ["--handoff"]:
+                if sys.argv[1:] == ["--analysis"]:
+                    tool = tool_trial.catalog(env, policy)
+                    rows = [evaluate(env, out, i, case, tool=tool)
+                            for i, case in enumerate(tool_trial.CASES, 1)]
+                elif sys.argv[1:] == ["--handoff"]:
                     # Same request, different products. Both repositories
                     # are fresh, local and contain only synthetic examples.
                     rows = [evaluate(env, out, i, ("change", True, handoff.GOAL), item, use_git=True)
@@ -597,7 +610,9 @@ def main():
                     rows = [evaluate(env, out, i, case) for i, case in enumerate(REPORTS if reports else CASES, 1)]
                 (out / "summary.json").write_text(json.dumps(rows, indent=2))
                 print(dict(Counter(r["outcome"] for r in rows)))
-                if sys.argv[1:] == ["--handoff"]:
+                if sys.argv[1:] == ["--analysis"]:
+                    tool_trial.assess(rows)
+                elif sys.argv[1:] == ["--handoff"]:
                     if not all(r.get("handoff") and r["outcome"] == "verified change" for r in rows):
                         raise RuntimeError("At least one product did not reach a verified handoff")
                     handoff.export(out, rows)

@@ -312,3 +312,26 @@ func TestStagePins(t *testing.T) {
 		t.Fatal("policy substitution")
 	}
 }
+
+func TestAnalysisMount(t *testing.T) {
+	c, p := example(t)
+	w := &c.Workspaces[0]
+	w.Tools = []config.Tool{config.ActivationExample(w.Sandbox.Module, w.Sandbox.Digest)}
+	w.Sandbox = nil
+	data := manifest(t, c, p)
+	for _, role := range []string{"worker", "api"} {
+		b, err := json.Marshal(data["Deployment/isa-"+role])
+		if err != nil || bytes.Contains(b, []byte(checksDir)) != (role == "worker") || bytes.Contains(b, []byte(p.CheckersClaim)) != (role == "worker") {
+			t.Fatal("wrong analysis mount", role, err)
+		}
+	}
+	w.Tools[0].Program = "/tmp/unmounted.wasm"
+	if p.validate(c) == nil {
+		t.Fatal("unmounted program accepted")
+	}
+	w.Tools[0].Program = checksDir + "/activation.wasm"
+	p.CheckersClaim = ""
+	if p.validate(c) == nil {
+		t.Fatal("missing analysis volume")
+	}
+}

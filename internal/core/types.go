@@ -25,6 +25,7 @@ const (
 func DeviceBinding(checker string) string { return Digest([]byte(DeviceModel + "\n" + checker)) }
 
 type Mission struct {
+	Tools         []ToolGrant              `json:"tools,omitempty"`
 	ScaleReview   *ScaleReview             `json:"scaleReview,omitempty"`
 	Partial       *MatrixProgress          `json:"partial,omitempty"`
 	MatrixRetries int                      `json:"matrixRetries,omitempty"`
@@ -99,6 +100,7 @@ type Grant struct {
 	Delegate []string `json:"delegate,omitempty"`
 }
 type Task struct {
+	Tool          string         `json:"tool,omitempty"`
 	Partial       int            `json:"partial,omitempty"`
 	ObservedFirst bool           `json:"observedFirst,omitempty"`
 	FollowedUp    bool           `json:"followedUp,omitempty"`
@@ -155,6 +157,7 @@ func (c CheckScores) Valid(verified bool) bool {
 }
 
 type Artifact struct {
+	Tool     *ToolProof        `json:"tool,omitempty"`
 	Scores   *CheckScores      `json:"scores,omitempty"`
 	Paths    []string          `json:"paths,omitempty"`
 	Parts    []Component       `json:"parts,omitempty"`
@@ -240,6 +243,8 @@ type Detail struct {
 	Events     []Event           `json:"events"`
 }
 type NewMission struct {
+	ToolIDs      []string             `json:"tools,omitempty"`
+	Tools        []ToolSpec           `json:"-"`
 	ReviewSlots  int                  `json:"reviewSlots,omitempty"`
 	ReviewLarge  bool                 `json:"reviewLarge,omitempty"`
 	MatrixID     string               `json:"matrixId,omitempty"`
@@ -280,6 +285,7 @@ type Assignment struct {
 	Goal string `json:"goal"`
 }
 type Action struct {
+	Tool     string              `json:"tool,omitempty"`
 	Targets  map[string]string   `json:"targets,omitempty"`
 	Parts    []string            `json:"parts,omitempty"`
 	After    map[string][]string `json:"after,omitempty"`
@@ -315,6 +321,7 @@ type Job struct {
 	Reservation int64
 }
 type Outcome struct {
+	Tool        *ToolResult         `json:"-"`
 	Scores      *CheckScores        `json:"-"`
 	Measure     string              `json:"-"`
 	Grade       *workset.Grade      `json:"-"`

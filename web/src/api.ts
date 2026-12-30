@@ -60,7 +60,34 @@ export type PublicationStep = {
   verdict: string
   failedChecks?: { name: string; app: number; run: number }[]
 }
+
+export type AnalysisTool = {
+  id: string
+  key: string
+  purpose: string
+  snapshot: string
+  source: string
+  sha256: string
+  roles: string[]
+  files: string[]
+  fields: string[]
+}
+export type ToolGrant = AnalysisTool & {
+  attempts?: number
+  requesterRole?: string
+  revision?: number
+  result?: string
+}
+export type ToolProof = AnalysisTool & {
+  input: string
+  values: number[]
+  requestedBy: string
+  requesterRole: string
+  parent: string
+  attempt: number
+}
 export type Mission = {
+  tools?: ToolGrant[]
   scaleReview?: { through: number; pending?: string }
   repairLimit?: number
   repairing?: boolean
@@ -112,6 +139,7 @@ export type Entry = {
 }
 type Prerequisite = { id: string; name: string; evidence?: string; check?: string }
 export type Task = {
+  tool?: string
   partial?: number
   tally?: Tally
   pack?: { number: number; count: number; digest: string }
@@ -153,6 +181,7 @@ export type Exposure = {
   request?: {
     digest: string
     bytes: number
+    tools?: { artifact: string; sha256: string; bytes: number }[]
     measurements?:
       { artifact: string; turn?: number; ranked?: boolean; digest: string; bytes: number }[] | null
     files?: { turn: number; bytes: number; digest: string }[] | null
@@ -202,6 +231,7 @@ export type Baseline = {
   }[]
 }
 export type Artifact = {
+  tool?: ToolProof
   mission: string
   base: string
   paths?: string[]
@@ -335,6 +365,7 @@ export type ProviderNotice = {
   detail: string
 }
 export type Overview = {
+  tools?: AnalysisTool[] | null
   attention: boolean
   now: string
   activeReviews: number

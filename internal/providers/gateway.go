@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -34,6 +35,14 @@ func Validate(c *config.Config) error {
 		return err
 	}
 	for _, w := range c.Workspaces {
+		if err := w.ValidateTools(); err != nil {
+			return err
+		}
+		for _, tool := range w.Tools {
+			if err := sandbox.ValidateTool(tool); err != nil {
+				return errors.New("missing or changed analysis tool")
+			}
+		}
 		if w.Evaluator != nil {
 			if err := sandbox.ValidateEvaluator(*w.Evaluator); err != nil {
 				return err
@@ -61,6 +70,22 @@ func (g *Gateway) Price(scope core.Scope, m core.Mission, x core.Task) (core.Quo
 			return core.Quote{}, core.ErrDenied
 		}
 		return m.CorpusQuote(x)
+	}
+	if x.Role == "tool" {
+		if w == nil {
+			return core.Quote{}, core.ErrDenied
+		}
+		if m.Mode == core.Connected {
+			if g.Config.Demo || m.Binding != w.Binding() || m.LocalModel != "" {
+				return core.Quote{}, core.ErrDenied
+			}
+		} else if m.Mode != core.Local || !g.Config.Demo || g.Device == nil || g.Device.Binding() != m.Binding || m.LocalModel != core.DeviceModel || m.Publish {
+			return core.Quote{}, core.ErrDenied
+		}
+		if _, ok := w.Tool(x.Tool); !ok {
+			return core.Quote{}, core.ErrDenied
+		}
+		return m.ToolQuote(x)
 	}
 	if m.LocalModel != "" {
 		if w == nil || !g.Config.Demo || g.Device == nil || g.Device.Binding() != m.Binding || m.LocalModel != core.DeviceModel || m.Mode != core.Local || m.Publish {
@@ -129,6 +154,13 @@ func (g *Gateway) Dispatch(ctx context.Context, j core.Job, approve core.Dispatc
 	}
 	if j.Mission.Mode == core.Evaluation {
 		return g.Evaluators[j.Scope].Run(ctx, j, approve)
+	}
+	if j.Task.Role == "tool" {
+		program, ok := w.Tool(j.Task.Tool)
+		if !ok {
+			return core.Outcome{Failure: "Analysis program is no longer approved"}
+		}
+		return sandbox.Analyze(ctx, program, j, approve)
 	}
 	if j.Task.Role == "verifier" {
 		if approve(nil) != nil {

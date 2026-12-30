@@ -170,11 +170,16 @@ func (p Plan) validate(c *config.Config) error {
 	if w.Voice {
 		return errors.New("this HTTP deployment has no WebRTC media route")
 	}
-	if (w.Sandbox != nil || w.Evaluator != nil) != (p.CheckersClaim != "") || p.CheckersClaim != "" && !label.MatchString(p.CheckersClaim) {
+	if (w.Sandbox != nil || w.Evaluator != nil || len(w.Tools) > 0) != (p.CheckersClaim != "") || p.CheckersClaim != "" && !label.MatchString(p.CheckersClaim) {
 		return errors.New("provide a checker volume claim exactly when the worker requires one")
 	}
 	if w.Sandbox != nil && (!module(w.Sandbox.Module, w.Sandbox.Digest) || !core.ValidID(w.Sandbox.Snapshot)) || w.Evaluator != nil && !module(w.Evaluator.Module, w.Evaluator.Digest) {
 		return errors.New("mount digest-pinned modules directly under " + checksDir)
+	}
+	for _, tool := range w.Tools {
+		if !module(tool.Program, tool.Spec.Module) {
+			return errors.New("mount pinned analysis tools directly under " + checksDir)
+		}
 	}
 	if err := publication.ValidateDestinations(c); err != nil {
 		return err

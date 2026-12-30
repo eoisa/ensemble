@@ -52,7 +52,7 @@ func (s *Store) CompleteGrades(ctx context.Context, jobs []Job, out []Outcome) e
 }
 
 func canReport(x Task, text string) bool {
-	return x.Role != "lead" && x.Role != "verifier" && validText(text, 8000)
+	return x.Role != "tool" && x.Role != "lead" && x.Role != "verifier" && validText(text, 8000)
 }
 
 const leaseRows = `SELECT
@@ -99,7 +99,7 @@ func (s *Store) returns(ctx context.Context, jobs []Job, out []Outcome, sample *
 				if j.Task.Pack == nil || !j.Mission.acceptsEvaluation(j.Task, r) {
 					return ErrInvalid
 				}
-			} else if r.Scores != nil || r.Grade != nil || r.Action.Kind != "report" || len(r.Action.Targets) > 0 || len(r.Action.Parts) > 0 || len(r.Action.After) > 0 || r.Failure != "" || r.Uncertain || r.Throttle != nil || !canReport(j.Task, r.Action.Text) {
+			} else if r.Tool != nil || r.Action.Tool != "" || r.Scores != nil || r.Grade != nil || r.Action.Kind != "report" || len(r.Action.Targets) > 0 || len(r.Action.Parts) > 0 || len(r.Action.After) > 0 || r.Failure != "" || r.Uncertain || r.Throttle != nil || !canReport(j.Task, r.Action.Text) {
 				return ErrInvalid
 			}
 		}

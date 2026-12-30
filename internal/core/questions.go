@@ -83,13 +83,19 @@ func (t *Tx) explain(m Mission, text string, snapshot *questionSnapshot) (string
 	words := terms(text)
 	mentions := words.mentions
 	var sections, refs []string
+	tools := mentions("tool tools wasi invocation invocations") || len(m.Tools) > 0 && mentions("analysis counts inputs models recipients requests")
+	if tools {
+		info, links := t.toolAnswer(m)
+		sections = append(sections, info)
+		refs = append(refs, links...)
+	}
 	if words.activity() || words.capacity() {
 		sections = append(sections, t.snapshotAnswer(m, text, snapshot))
 	}
 	if mentions("cost costs costing spent spend spending price budget left reserved balance bill billed expensive money charge charges dollars") {
 		sections = append(sections, fmt.Sprintf("Spent %s. Reserved %s. The remaining mission budget is %s of %s.", moneyText(m.Spent), moneyText(m.Held), moneyText(max(0, m.Budget-m.Spent-m.Held)), moneyText(m.Budget)))
 	}
-	if mentions("team agents agent workers assigned assignments task tasks who roles delegated working slots") {
+	if mentions("team agents agent workers assigned assignments task tasks roles delegated working slots") || !tools && mentions("who") {
 		n := t.counts(m)
 		waiting := n.Total - n.Accepted - n.Leased - n.Ready
 		if m.State == "cancelled" || m.State == "archived" {
@@ -116,10 +122,10 @@ func (t *Tx) explain(m Mission, text string, snapshot *questionSnapshot) (string
 			sections = append(sections, "The lead has not recorded a plan yet.")
 		}
 	}
-	checks := mentions("test tests pass passed passing checks verify verified validation verifier evidence regression proof result results outcome outcomes")
+	checks := mentions("test tests pass passed passing checks verify verified validation verifier evidence regression proof outcome outcomes") || !tools && mentions("result results")
 	change := mentions("changed changes change edit edits fix fixed patch diff implementation files")
 	extremes := mentions("highest lowest smallest largest maximum minimum best worst")
-	measure := extremes || mentions("impact activation better improved improvement improve real live data baseline rate rates percentage cohort cohorts metric metrics hypothesis measure measured onboarding why")
+	measure := extremes || !tools && mentions("activation") || mentions("impact better improved improvement improve real live data baseline rate rates percentage cohort cohorts metric metrics hypothesis measure measured onboarding why")
 	if m.Mode == Evaluation && m.Corpus != nil && (checks || change || measure || mentions("jobs mismatch mismatches failure failures failed fail examples progress cases checked")) {
 		summary := fmt.Sprintf("%d distinct jobs cover %d protected examples.", m.Corpus.Jobs, m.Corpus.Cases)
 		if m.Tally != nil {
@@ -198,7 +204,11 @@ func (t *Tx) explain(m Mission, text string, snapshot *questionSnapshot) (string
 					}
 					detail = "Candidate files · " + strings.Join(paths, ", ") + ". The exact patch is under Evidence."
 				}
-				sections = append(sections, label+"\n"+detail)
+				// Keep every citation but render identical observations only once.
+				rendered := label + "\n" + detail
+				if !slices.Contains(sections, rendered) {
+					sections = append(sections, rendered)
+				}
 			}
 		}
 		if !found && m.Result != "" {

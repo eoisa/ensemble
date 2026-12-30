@@ -41,7 +41,7 @@ func (j Job) matches(m Mission, x Task) bool {
 	return j.Mission.Forum == m.Forum && j.Mission.TeamOnly == m.TeamOnly && slices.Equal(j.Mission.Follow, m.Follow) && j.Mission.Topic == m.Topic && j.Mission.ID == m.ID && j.Mission.Generation == m.Generation && j.Mission.Revision == m.Revision &&
 		x.ObservedFirst == j.Task.ObservedFirst && x.FollowedUp == j.Task.FollowedUp &&
 		x.ID == j.Task.ID && x.Attempt == j.Task.Attempt && x.Epoch == j.Task.Epoch && x.Turn == j.Task.Turn &&
-		x.Parent == j.Task.Parent && x.Role == j.Task.Role && x.Provider == j.Task.Provider &&
+		x.Tool == j.Task.Tool && x.Parent == j.Task.Parent && x.Role == j.Task.Role && x.Provider == j.Task.Provider &&
 		sameValue(j.Mission.Corpus, m.Corpus) && sameValue(x.Partition, j.Task.Partition) && sameValue(x.Pack, j.Task.Pack) && x.Divided == j.Task.Divided &&
 		x.Goal == j.Task.Goal && x.Depth == j.Task.Depth && slices.Equal(x.Needs, j.Task.Needs) && slices.Equal(x.Enables, j.Task.Enables) && fingerprint(x.Grant) == fingerprint(j.Task.Grant)
 }
@@ -70,7 +70,11 @@ func (t *Tx) inChain(m Mission, task Task, cache map[string]Task) bool {
 		if parent.Mission != m.ID || parent.State != "waiting" || parent.Revision != m.Revision || parent.Depth+1 != task.Depth {
 			return false
 		}
-		if task.Role != "verifier" && !slices.Contains(parent.Grant.Delegate, task.Role) {
+		if task.Role == "tool" {
+			if !m.validToolParent(task, parent) {
+				return false
+			}
+		} else if task.Role != "verifier" && !slices.Contains(parent.Grant.Delegate, task.Role) {
 			return false
 		}
 		task = parent
@@ -371,6 +375,12 @@ func (t *Tx) accept(m Mission, x *Task, report string) {
 	}
 }
 func (t *Tx) apply(m *Mission, x *Task, out Outcome) error {
+	if x.Role == "tool" {
+		return t.finishTool(m, x, out)
+	}
+	if out.Tool != nil || x.Tool != "" || out.Action.Tool != "" && out.Action.Kind != "invoke" {
+		return ErrDenied
+	}
 	if score := out.Scores; score != nil && (m.Mode == Evaluation || x.Role != "verifier" || out.Action.Kind != "verdict" || !score.Valid(out.Verified) || m.Checks != nil && score.Total != m.Checks.Count) {
 		return ErrDenied
 	}
@@ -391,6 +401,10 @@ func (t *Tx) apply(m *Mission, x *Task, out Outcome) error {
 	x.State = "ready"
 	checkInputs := t.recordFileRanges(*m, x)
 	switch a.Kind {
+	case "invoke":
+		if err := t.invoke(m, x, a); err != nil {
+			return err
+		}
 	case "fork":
 		if err := t.spawn(*m, *x, a.Team, a.After, a.Targets); err != nil {
 			return err
