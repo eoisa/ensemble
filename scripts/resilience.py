@@ -9,17 +9,18 @@ sys.dont_write_bytecode = True
 from fleet import Fleet, require
 
 
-def queue(sustained):
-    from matrix import definition
-    data = definition(105 if sustained else 36, 3600 if sustained else 300)
-    data["jobs"] = Recovery.limit
-    data["matrix"]["retries"] = Recovery.slots
-    return data
-
-
 class Recovery(Fleet):
     slots = 4
     limit = Fleet.workers * slots
+    quick_days, days, quick_limit, quick_loss = 36, 105, 300, 12
+
+    @classmethod
+    def queue(cls, sustained):
+        from matrix import definition
+        data = definition(cls.days if sustained else cls.quick_days, 3600 if sustained else cls.quick_limit)
+        data["jobs"] = cls.limit
+        data["matrix"]["retries"] = cls.slots
+        return data
 
     @classmethod
     def window(cls, sustained):
@@ -36,10 +37,13 @@ class Recovery(Fleet):
         if sustained:
             time.sleep(max(0, started + 40 - time.monotonic()))
             peers.append(self.probe(run, first))
-        crash = 100 if sustained else 12
+        crash = 100 if sustained else self.quick_loss
         time.sleep(max(0, started + crash - time.monotonic()))
         while time.monotonic() - started < offset + duration:
             before = run("status", mid)
+            if before["mission"]["state"] != "running":
+                save("stopped.json", before)
+                raise RuntimeError("evaluation stopped before process loss. See stopped.json")
             partial = before["mission"].get("partial", {})
             if partial.get("jobs") == self.limit:
                 break
@@ -73,7 +77,7 @@ class Recovery(Fleet):
                 break
             time.sleep(.5)
         else:
-            raise RuntimeError("expected four reassignments to the new process")
+            raise RuntimeError(f"expected {self.slots} reassignments to the new process")
         resumed = time.monotonic() - started
         require(sum(r["outstanding"] for r in rows) == self.limit
                 and sum(r["expired"] for r in rows) == self.slots
@@ -94,67 +98,133 @@ class Recovery(Fleet):
                                    peers=peers, peerMedian=statistics.median(peers)))
         return self.peer_seconds
 
+
+class Expansion(Recovery):
+    # Fixed workload and worker count. A worker is only credited between
+    # fresh progress observations on a distinct, successfully graded job.
+    slots = 12
+    limit = Fleet.workers * slots
+    quick_days, days, quick_limit, quick_loss = 36, 84, 420, 30
+
+    @classmethod
+    def window(cls, sustained):
+        return cls.limit - cls.slots, 20, 1800 if sustained else 45
+
+
 # Check the archived process ledger, both sets of intervals and original
 # manifest. Runtime replay is an operator receipt. The separate V8 oracle
 # tests the product against a different implementation of the policy.
-PLAN = "aafe94d079a71822bcd8f6e9eb7029f72e855e3a526ea7b9b281fc2b19a0fad6"
-SOURCE = "f935b3880011ff18b903a3fab03bddd4646f5f21b23c6602e25593ed4189c9ae"
+ARCHIVES = {
+    "resilience": (Recovery, True,
+                   "aafe94d079a71822bcd8f6e9eb7029f72e855e3a526ea7b9b281fc2b19a0fad6",
+                   "f935b3880011ff18b903a3fab03bddd4646f5f21b23c6602e25593ed4189c9ae"),
+    "expansion-short": (Expansion, False,
+                        "eabea0c69f8b595f30b13a4c7c34f598641bf686c3eb479f16766b9769c00f24",
+                        "840b09eba630b2d53e03289e37c2746590cb49562a6e6c54ea99866d2034778f"),
+}
 
 
-def verify_epochs(record, sustained):
+def verify_epochs(record, sustained, profile):
     from fleet import check_processes
 
-    rows, dead = check_processes(record, Recovery.limit, Recovery.slots)
-    require(dead["graded"] == dead["recorded"] == 0 and dead["expired"] == Recovery.slots
-            and all(r["graded"] == r["recorded"] == Recovery.slots for r in rows if r is not dead)
-            and all(r["outstanding"] == Recovery.slots and r["graded"] == 0
+    rows, dead = check_processes(record, profile.limit, profile.slots)
+    require(dead["graded"] == dead["recorded"] == 0 and dead["expired"] == profile.slots
+            and all(r["graded"] == r["recorded"] == profile.slots for r in rows if r is not dead)
+            and all(r["outstanding"] == profile.slots and r["graded"] == 0
                     for r in record["interrupted"]["items"]), "wrong grades across process change")
-    require(sum(r["settled"] for r in rows) == Recovery.limit + Recovery.slots + 2,
+    require(sum(r["settled"] for r in rows) == profile.limit + profile.slots + 2,
             "unexpected number of attempts")
     events = record["recovery"]
     partial = events["provisional"]
     peers = events["peers"]
-    require(partial["jobs"] == Recovery.limit and 0 < partial["cases"] < queue(sustained)["cases"]
+    require(partial["jobs"] == profile.limit and 0 < partial["cases"] < profile.queue(sustained)["cases"]
             and len(peers) == (30 if sustained else 1) and min(peers) > 0
             and statistics.median(peers) == events["peerMedian"]
             and record["handoff"]["otherSeconds"] == peers[int(sustained)]
-            and (100 if sustained else 12) <= events["interruptedAfter"] < events["assignedAfter"],
+            and (100 if sustained else profile.quick_loss) <= events["interruptedAfter"] < events["assignedAfter"],
             "inconsistent crash or peer records")
     print("Other customer ·", len(peers), "deliveries · median", events["peerMedian"], "s · p95",
           sorted(peers)[(len(peers) * 95 - 1) // 100], "s · max", max(peers), "s including polling")
     return {p["after"] for p in record["handoff"]["pairs"]}
 
 
-def read_receipt(directory):
+def read_receipt(directory, profile=Recovery):
     import json
     record = {key: json.loads((directory / (key + ".json")).read_text())
               for key in ("elapsed", "planned", "replayed", "processes", "interrupted", "handoff", "recovery")}
-    record.update(slots=Recovery.limit, replay=record["replayed"]["source"])
+    if profile.limit > 16:
+        record["scale"] = json.loads((directory / "scale.json").read_text())
+    record.update(slots=profile.limit, replay=record["replayed"]["source"])
     return record
 
 
-def audit(directory, record, *, sustained=True, published=True):
+def audit_approval(approval, window):
+    """Rebuild the pending decision in Go field order for this one synthetic policy."""
+    from datetime import datetime, timedelta
+    import hashlib
+    import json
+
+    def ordered(value, fields):
+        names = fields.split()
+        require(set(value) == set(names), "unexpected decision terms")
+        return {key: value[key] for key in names}
+
+    jobs = window["corpus"]["jobs"]
+    plan = window["plan"]
+    notice = approval["decision"]
+    capacity = notice["forecast"]
+    at = datetime.fromisoformat(capacity["at"].replace("Z", "+00:00"))
+    start = datetime.fromisoformat(plan["created"].replace("Z", "+00:00"))
+    expires = datetime.fromisoformat(notice["expires"].replace("Z", "+00:00"))
+    require(notice["requester"] == "isa-system" and notice["responder"] == window["principal"] == "alex"
+            and notice["kind"] == "scale" and notice["state"] == "approved"
+            and notice["proposed"] == notice["reviewThrough"] == jobs
+            and capacity["slots"] == jobs and capacity["leased"] == 16
+            and capacity["free"] == capacity["ready"] == capacity["fits"] == jobs - 16
+            and capacity["reserve"] == capacity["maxTurn"] == 0 and capacity["state"] == "running"
+            and notice["mission"] == capacity["mission"] == window["mission"]
+            and all(notice[k] == capacity[k] == plan[k] for k in ("revision", "generation"))
+            and start <= at < start + timedelta(seconds=plan["afterSeconds"])
+            and at + timedelta(minutes=15) == expires
+            and 0 < approval["after"] < plan["afterSeconds"], "missing owner decision before measurement")
+    original = dict(notice, state="pending", digest="")
+    del original["responder"]
+    original["forecast"] = ordered(capacity, "mission revision generation at state slots free leased ready "
+                                   "considered fits budget remaining workspaceRemaining available reserve "
+                                   "maxTurn budgetLimited rateLimited unpriced")
+    pending = ordered(original, "reviewThrough forecast id mission revision generation requester kind "
+                      "state proposed rationale digest expires")
+    terms = [pending, 5000000, 16, "alex", approval["source"], False, 100000000, 35000, True]
+    encoded = json.dumps(terms, separators=(",", ":"), ensure_ascii=False).encode()
+    require(hashlib.sha256(encoded).hexdigest() == notice["digest"], "changed owner approval digest")
+
+
+def audit(directory, record, *, sustained=True, published=False, profile=Recovery):
     import copy
     import json
     import subprocess as sp
     from matrix import independently_count
 
     manifest = directory / "matrix.ndjson"
-    expected = queue(sustained)
+    expected = profile.queue(sustained)
     require(json.loads(manifest.read_text()) == expected, "unexpected policy or source")
     jobs = expected["jobs"]
     cases = expected["cases"]
     batch, remainder = divmod(cases, jobs)
-    require(not remainder and jobs == 12, "unbalanced manifest")
-    recovered = verify_epochs(record, sustained)
+    require(not remainder and jobs == profile.limit, "unbalanced manifest")
+    recovered = verify_epochs(record, sustained, profile)
     lost = {p["before"] for p in record["handoff"]["pairs"]}
-    require(len(recovered) == len(lost) == 4, "incomplete recovery")
+    require(len(recovered) == len(lost) == profile.slots, "incomplete recovery")
     plan = record["planned"]["summary"]["window"]["plan"]
-    target, offset, duration = Recovery.window(sustained)
+    target, offset, duration = profile.window(sustained)
+    if jobs > 16:
+        audit_approval(record["scale"], record["planned"]["summary"]["window"])
     require(plan["afterSeconds"] == offset and plan["durationSeconds"] == duration
             and plan["target"] == target and record["planned"]["phase"] == "complete", "window changed")
-    if sustained and published:
-        require(plan["id"] == PLAN and record["planned"]["summary"]["window"]["corpus"]["digest"] == SOURCE,
+    if published:
+        preset, long_run, identity, source = ARCHIVES[directory.name]
+        require(preset == profile and long_run == sustained and plan["id"] == identity
+                and record["planned"]["summary"]["window"]["corpus"]["digest"] == source,
                 "different experiment")
         summary = record["planned"]["summary"]
         require(summary["meetsOverlap"] and summary["minimumActive"] == target
@@ -168,9 +238,9 @@ def audit(directory, record, *, sustained=True, published=True):
         stats = activity["summary"]
         header, *rows = [json.loads(s) for s in path.read_text().splitlines()]
         require(header == stats["window"] and header["assignments"] == jobs + 1 and header["final"] == final
-                and header["maxGapNs"] == 10**9 and header["corpus"]["retries"] == 4
+                and header["maxGapNs"] == 10**9 and header["corpus"]["retries"] == profile.slots
                 and activity["recordedAttempts"] == activity["testAttempts"] == jobs
-                and activity["settledAttempts"] == jobs + 6
+                and activity["settledAttempts"] == jobs + profile.slots + 2
                 and stats["coverage"] == dict(complete=True, assigned=jobs, finished=final)
                 and stats["meanWorkersOnModels"] == 0 and stats["averageActive"] == stats["meanWorkersOnTools"],
                 "missing jobs or unexpected credit")
@@ -197,7 +267,7 @@ def audit(directory, record, *, sustained=True, published=True):
         if mode == "planned":
             shifted = copy.deepcopy(rows)
             # Delay one of the original survivors by one nanosecond past
-            # the opening, when only the other seven have eligible spans.
+            # the opening. The expired attempts never earn any credit.
             if stats["meetsOverlap"]:
                 original = next(row for row in shifted if row.get("job", {}).get("generation") == 1)
                 span = original["attempts"][0]["spans"][0]
@@ -221,5 +291,20 @@ def audit(directory, record, *, sustained=True, published=True):
 if __name__ == "__main__":
     import json
     from pathlib import Path
-    base = Path(__file__).resolve().parents[1] / "docs" / "results" / "resilience"
-    audit(base, json.loads((base / "receipt.json").read_text()))
+    base = Path(__file__).resolve().parents[1] / "docs" / "results"
+    key = sys.argv[1] if len(sys.argv) == 2 else "resilience"
+    require(key in ARCHIVES and len(sys.argv) <= 2, "unknown archive")
+    folder = base / key
+    preset, sustained, *_ = ARCHIVES[key]
+    data = json.loads((folder / "receipt.json").read_text())
+    audit(folder, data, profile=preset, sustained=sustained, published=True)
+    if preset == Expansion:
+        window = data["planned"]["summary"]["window"]
+        for changed in (dict(source="src_changed"), dict(after=window["plan"]["afterSeconds"]),
+                        dict(decision=dict(data["scale"]["decision"], responder="isa-system"))):
+            try:
+                audit_approval(dict(data["scale"], **changed), window)
+            except RuntimeError:
+                continue
+            raise RuntimeError("missed a changed approval")
+        print("Rejected a different source, late decision and self-approval.")

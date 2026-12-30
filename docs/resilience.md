@@ -4,6 +4,8 @@
 
 This was a bounded local computation on a synthetic product, with zero paid API calls. It measured an evaluation workload. How well a team chooses the right solution to an ambiguous brief is a [separate question](comparison.md).
 
+A [larger trial](expansion.md) asks the owner to approve 36 slots during the mission and then removes a process with 12 outstanding jobs.
+
 ## One owner, three processes and a separate customer
 
 A lead partitioned an [invitation priority policy](results/resilience/matrix.ndjson) into 12 jobs of 3,087,000 inputs each. Three candidates each have 105 possible wait times and two tiers. Varying the seat count and verification flag gives `(105 × 2)³ × 2 × 2 = 37,044,000` cases. The submitted function sorts the candidates. The protected checker compares tiers, wait times and ties against the other two people. A candidate who arrived last loses a tie.

@@ -17,25 +17,33 @@ function invite(days, tier, firstDays, firstTier, secondDays, secondTier, seats,
   return verified && selected;
 }
 
-const recovery = process.argv[2] === "--resilience";
-assert.equal(process.argv.length, recovery ? 3 : 2);
-const data = readFileSync(
-  new URL(
-    recovery
-      ? "../docs/results/resilience/matrix.ndjson"
-      : "../docs/results/queue-matrix.ndjson",
-    import.meta.url,
-  ),
-);
-assert.equal(
-  createHash("sha256").update(data).digest("hex"),
-  recovery
-    ? "dac31e159a65357b06ee4c1a1b9a96d7cb01800b27c3d9d13ff21168889868bb"
-    : "bf183cb17181f622e8e949ea39c6716fef2e71aa092f1569d3b35112f13356d5",
-);
+const archives = {
+  "--matrix": [
+    "queue-matrix.ndjson",
+    "bf183cb17181f622e8e949ea39c6716fef2e71aa092f1569d3b35112f13356d5",
+    78,
+    4,
+  ],
+  "--resilience": [
+    "resilience/matrix.ndjson",
+    "dac31e159a65357b06ee4c1a1b9a96d7cb01800b27c3d9d13ff21168889868bb",
+    105,
+    12,
+  ],
+  "--expansion-short": [
+    "expansion-short/matrix.ndjson",
+    "d4df933445723dea4f8e2a6cd534f595f1fe75a9e1220ba66c94f57834034bbe",
+    36,
+    36,
+  ],
+};
+const key = process.argv[2] ?? "--matrix";
+assert.ok(process.argv.length <= 3 && Object.hasOwn(archives, key));
+const [file, digest, days, jobs] = archives[key];
+const data = readFileSync(new URL("../docs/results/" + file, import.meta.url));
+assert.equal(createHash("sha256").update(data).digest("hex"), digest);
 const source = JSON.parse(data);
 assert.equal(source.files["queue.js"], invite.toString() + "\n");
-const days = recovery ? 105 : 78;
 const ranks = days * 2;
 assert.deepEqual(source.matrix.axes, [
   ...["last", "first", "second"].flatMap((who) => [
@@ -45,7 +53,7 @@ assert.deepEqual(source.matrix.axes, [
   { name: "available", range: [1, 2] },
   { name: "verified", values: [true, false] },
 ]);
-assert.equal(source.jobs, recovery ? 12 : 4);
+assert.equal(source.jobs, jobs);
 assert.equal(source.cases, 4 * ranks ** 3);
 assert.equal(source.cases % source.jobs, 0);
 

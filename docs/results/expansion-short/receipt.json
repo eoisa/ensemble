@@ -1,0 +1,426 @@
+{
+  "elapsed": {
+    "recordedAttempts": 36,
+    "revision": 1,
+    "settledAttempts": 50,
+    "status": "observed_streams_and_tests",
+    "summary": {
+      "averageActive": 30.47021059544245,
+      "belowTargetNs": 199306146000,
+      "coverage": {
+        "assigned": 36,
+        "complete": true,
+        "finished": {
+          "cases": 1492992,
+          "jobs": 36,
+          "passed": 1492992,
+          "passing": 36
+        }
+      },
+      "distinctWorkersWithEvidence": 36,
+      "eligibleIntervals": 36,
+      "excludedIntervals": 0,
+      "firstDipNs": 0,
+      "meanWorkersOnModels": 0,
+      "meanWorkersOnTools": 30.47021059544245,
+      "meetsOverlap": false,
+      "minimumActive": 0,
+      "peakActive": 36,
+      "window": {
+        "assignments": 37,
+        "corpus": {
+          "cases": 1492992,
+          "checker": "7bded3c8ebc99a953101badf156f08f021be37f9eb5f63dd1906e5675fcc6ab4",
+          "digest": "840b09eba630b2d53e03289e37c2746590cb49562a6e6c54ea99866d2034778f",
+          "function": "invite",
+          "jobSeconds": 420,
+          "jobs": 36,
+          "matrix": "b8fe6ddeec2aa5a3e83077acd8df4e7199a7578ea272b4236e9c3cf66c5ecba0",
+          "path": "queue.js",
+          "program": "4d9ed4eae3d82347bc3e96243f3b8039af4d25055b0e35adb1bfae5b6f05fb9c",
+          "provenance": "Synthetic queues covering every tier, waiting time, seat count and verification status",
+          "retries": 12
+        },
+        "durationNs": 199306146000,
+        "final": {
+          "cases": 1492992,
+          "jobs": 36,
+          "passed": 1492992,
+          "passing": 36
+        },
+        "maxGapNs": 1000000000,
+        "mission": "mission_tgu2qwygesgki2fpvf3mabcspo",
+        "principal": "alex",
+        "target": 25000,
+        "tenant": "evaluation-northstar",
+        "workspace": "product"
+      }
+    },
+    "testAttempts": 36
+  },
+  "planned": {
+    "phase": "complete",
+    "recordedAttempts": 36,
+    "revision": 1,
+    "settledAttempts": 50,
+    "status": "observed_streams_and_tests",
+    "summary": {
+      "averageActive": 26.617532447977776,
+      "belowTargetNs": 0,
+      "coverage": {
+        "assigned": 36,
+        "complete": true,
+        "finished": {
+          "cases": 1492992,
+          "jobs": 36,
+          "passed": 1492992,
+          "passing": 36
+        }
+      },
+      "distinctWorkersWithEvidence": 36,
+      "eligibleIntervals": 36,
+      "excludedIntervals": 0,
+      "meanWorkersOnModels": 0,
+      "meanWorkersOnTools": 26.617532447977776,
+      "meetsOverlap": true,
+      "minimumActive": 24,
+      "peakActive": 36,
+      "window": {
+        "assignments": 37,
+        "corpus": {
+          "cases": 1492992,
+          "checker": "7bded3c8ebc99a953101badf156f08f021be37f9eb5f63dd1906e5675fcc6ab4",
+          "digest": "840b09eba630b2d53e03289e37c2746590cb49562a6e6c54ea99866d2034778f",
+          "function": "invite",
+          "jobSeconds": 420,
+          "jobs": 36,
+          "matrix": "b8fe6ddeec2aa5a3e83077acd8df4e7199a7578ea272b4236e9c3cf66c5ecba0",
+          "path": "queue.js",
+          "program": "4d9ed4eae3d82347bc3e96243f3b8039af4d25055b0e35adb1bfae5b6f05fb9c",
+          "provenance": "Synthetic queues covering every tier, waiting time, seat count and verification status",
+          "retries": 12
+        },
+        "durationNs": 45000000000,
+        "final": {
+          "cases": 1492992,
+          "jobs": 36,
+          "passed": 1492992,
+          "passing": 36
+        },
+        "maxGapNs": 1000000000,
+        "mission": "mission_tgu2qwygesgki2fpvf3mabcspo",
+        "plan": {
+          "afterSeconds": 20,
+          "context": "d01e1257b18ec3f33edadab957411910dd129e94f673b7640a5fb08f88cca9d2",
+          "created": "2026-12-30T14:16:34.920793Z",
+          "durationSeconds": 45,
+          "generation": 1,
+          "id": "eabea0c69f8b595f30b13a4c7c34f598641bf686c3eb479f16766b9769c00f24",
+          "maxGapNs": 1000000000,
+          "revision": 1,
+          "target": 24,
+          "work": "7490ca888a201ab9d00ca0147e4fc1a04d83245f27506dfc9437a2640b312942"
+        },
+        "principal": "alex",
+        "target": 24,
+        "tenant": "evaluation-northstar",
+        "workspace": "product"
+      }
+    },
+    "testAttempts": 36
+  },
+  "replayed": {
+    "source": "replayed_grades_unverified_timing",
+    "result": {
+      "coverage": {
+        "assigned": 36,
+        "finished": {
+          "jobs": 36,
+          "passing": 36,
+          "cases": 1492992,
+          "passed": 1492992
+        },
+        "complete": true
+      },
+      "window": {
+        "tenant": "evaluation-northstar",
+        "workspace": "product",
+        "principal": "alex",
+        "mission": "mission_tgu2qwygesgki2fpvf3mabcspo",
+        "corpus": {
+          "retries": 12,
+          "matrix": "b8fe6ddeec2aa5a3e83077acd8df4e7199a7578ea272b4236e9c3cf66c5ecba0",
+          "jobSeconds": 420,
+          "digest": "840b09eba630b2d53e03289e37c2746590cb49562a6e6c54ea99866d2034778f",
+          "program": "4d9ed4eae3d82347bc3e96243f3b8039af4d25055b0e35adb1bfae5b6f05fb9c",
+          "path": "queue.js",
+          "function": "invite",
+          "provenance": "Synthetic queues covering every tier, waiting time, seat count and verification status",
+          "jobs": 36,
+          "cases": 1492992,
+          "checker": "7bded3c8ebc99a953101badf156f08f021be37f9eb5f63dd1906e5675fcc6ab4"
+        },
+        "final": {
+          "jobs": 36,
+          "passing": 36,
+          "cases": 1492992,
+          "passed": 1492992
+        },
+        "plan": {
+          "target": 24,
+          "afterSeconds": 20,
+          "durationSeconds": 45,
+          "revision": 1,
+          "generation": 1,
+          "created": "2026-12-30T14:16:34.920793Z",
+          "context": "d01e1257b18ec3f33edadab957411910dd129e94f673b7640a5fb08f88cca9d2",
+          "work": "7490ca888a201ab9d00ca0147e4fc1a04d83245f27506dfc9437a2640b312942",
+          "maxGapNs": 1000000000,
+          "id": "eabea0c69f8b595f30b13a4c7c34f598641bf686c3eb479f16766b9769c00f24"
+        },
+        "target": 24,
+        "durationNs": 45000000000,
+        "maxGapNs": 1000000000,
+        "assignments": 37
+      },
+      "distinctWorkersWithEvidence": 36,
+      "eligibleIntervals": 36,
+      "excludedIntervals": 0,
+      "minimumActive": 24,
+      "peakActive": 36,
+      "averageActive": 26.617532447977776,
+      "meanWorkersOnModels": 0,
+      "meanWorkersOnTools": 26.617532447977776,
+      "belowTargetNs": 0,
+      "meetsOverlap": true
+    }
+  },
+  "processes": {
+    "items": [
+      {
+        "charged": 0,
+        "executor": "executor_69cf2474fb2af85dbd0d2e8300bc07e9",
+        "expired": 0,
+        "first": "2026-12-30T15:16:37.46919+01:00",
+        "graded": 12,
+        "issued": 12,
+        "last": "2026-12-30T15:16:37.46919+01:00",
+        "outstanding": 0,
+        "poolTag": "a43a8fcb-2f8b-4055-a42c-5ae39b57f9ec",
+        "recorded": 12,
+        "reserved": 0,
+        "settled": 12,
+        "unknown": 0
+      },
+      {
+        "charged": 0,
+        "executor": "executor_af21250f5532c4b0df9e55530924ba8a",
+        "expired": 12,
+        "first": "2026-12-30T15:16:35.803567+01:00",
+        "graded": 0,
+        "issued": 13,
+        "last": "2026-12-30T15:16:35.849059+01:00",
+        "outstanding": 0,
+        "poolTag": "07f2ff35-8094-469d-9b4b-6813d426be1d",
+        "recorded": 0,
+        "reserved": 0,
+        "settled": 13,
+        "unknown": 0
+      },
+      {
+        "charged": 0,
+        "executor": "executor_d37c3ff5ccd775a383e4997e850209ff",
+        "expired": 0,
+        "first": "2026-12-30T15:16:35.888858+01:00",
+        "graded": 12,
+        "issued": 12,
+        "last": "2026-12-30T15:16:37.101396+01:00",
+        "outstanding": 0,
+        "poolTag": "879254c7-8141-4a73-9e0d-645ac4545f89",
+        "recorded": 12,
+        "reserved": 0,
+        "settled": 12,
+        "unknown": 0
+      },
+      {
+        "charged": 0,
+        "executor": "executor_fc53c99952f01b88ac01a2dddf9686f3",
+        "expired": 0,
+        "first": "2026-12-30T15:17:28.804224+01:00",
+        "graded": 12,
+        "issued": 13,
+        "last": "2026-12-30T15:19:54.217776+01:00",
+        "outstanding": 0,
+        "poolTag": "101d1c2a-3f65-4ba5-a97a-363618c1fa6b",
+        "recorded": 12,
+        "reserved": 0,
+        "settled": 13,
+        "unknown": 0
+      }
+    ],
+    "revision": 1
+  },
+  "interrupted": {
+    "items": [
+      {
+        "charged": 0,
+        "executor": "executor_69cf2474fb2af85dbd0d2e8300bc07e9",
+        "expired": 0,
+        "first": "2026-12-30T15:16:37.46919+01:00",
+        "graded": 0,
+        "issued": 12,
+        "last": "2026-12-30T15:16:37.46919+01:00",
+        "outstanding": 12,
+        "poolTag": "a43a8fcb-2f8b-4055-a42c-5ae39b57f9ec",
+        "recorded": 0,
+        "reserved": 0,
+        "settled": 0,
+        "unknown": 0
+      },
+      {
+        "charged": 0,
+        "executor": "executor_af21250f5532c4b0df9e55530924ba8a",
+        "expired": 0,
+        "first": "2026-12-30T15:16:35.803567+01:00",
+        "graded": 0,
+        "issued": 13,
+        "last": "2026-12-30T15:16:35.849059+01:00",
+        "outstanding": 12,
+        "poolTag": "07f2ff35-8094-469d-9b4b-6813d426be1d",
+        "recorded": 0,
+        "reserved": 0,
+        "settled": 1,
+        "unknown": 0
+      },
+      {
+        "charged": 0,
+        "executor": "executor_d37c3ff5ccd775a383e4997e850209ff",
+        "expired": 0,
+        "first": "2026-12-30T15:16:35.888858+01:00",
+        "graded": 0,
+        "issued": 12,
+        "last": "2026-12-30T15:16:37.101396+01:00",
+        "outstanding": 12,
+        "poolTag": "879254c7-8141-4a73-9e0d-645ac4545f89",
+        "recorded": 0,
+        "reserved": 0,
+        "settled": 0,
+        "unknown": 0
+      }
+    ],
+    "revision": 1
+  },
+  "handoff": {
+    "interrupted": 12,
+    "recovered": 12,
+    "otherSeconds": 5.427,
+    "replacement": "101d1c2a-3f65-4ba5-a97a-363618c1fa6b",
+    "pairs": [
+      {
+        "before": "attempt_d3unms4dpzxg5ya3q4ickhmntn",
+        "after": "attempt_4byhzt42yup72lwj6xwatmcxbo"
+      },
+      {
+        "before": "attempt_ofwvmzvxtkps5667b45jtqtl4t",
+        "after": "attempt_elrszfowql5du5li4vq47zfbqn"
+      },
+      {
+        "before": "attempt_vdg22jad6czr7gjh4syyfwxwx6",
+        "after": "attempt_zspybnlsmiw2cshli5vgbeebhs"
+      },
+      {
+        "before": "attempt_t52m3ppn4vv4up4fxpypdolz6d",
+        "after": "attempt_dycfhwlhlkk7kvaeogmf4z6jl2"
+      },
+      {
+        "before": "attempt_7kat3upv3jgcfc6w4jvrzwior7",
+        "after": "attempt_is2io3wdyegy3mmhc2xtq54hgl"
+      },
+      {
+        "before": "attempt_odaot6dv66x2cy2xfqfbvjmp7y",
+        "after": "attempt_75zdlvichurnxprdrssfcgipfr"
+      },
+      {
+        "before": "attempt_36xjbmktqneiobpwzhw4lk5x45",
+        "after": "attempt_3va7prhsw3cdwjuzwvdnhyikki"
+      },
+      {
+        "before": "attempt_r4ecqp7ph6exa5rsrsrolw2tj6",
+        "after": "attempt_x36th6fqy23z2q5yu2gohs4wr6"
+      },
+      {
+        "before": "attempt_sv7cz5nxyfbdmuluzzuhpoufmo",
+        "after": "attempt_qwtczzioqn7654ypoz5ihpj3jo"
+      },
+      {
+        "before": "attempt_35horpstkyv4iqqol5tuqq7e7l",
+        "after": "attempt_adbgtfrdhujuwo3ehhf6shj7bu"
+      },
+      {
+        "before": "attempt_7wergd36db32gfcvrwr5oqkkry",
+        "after": "attempt_gwjsesycuxofi4vsc5ok7sakpf"
+      },
+      {
+        "before": "attempt_eku5vfreyhu3skc35pcrrdm7rc",
+        "after": "attempt_cl23qxqqisclg7zs4wbzjh7pwh"
+      }
+    ]
+  },
+  "recovery": {
+    "interruptedAfter": 30.256190666928887,
+    "assignedAfter": 55.59108458296396,
+    "provisional": {
+      "at": "2026-12-30T15:16:58.440352+01:00",
+      "cases": 153120,
+      "jobs": 36,
+      "notified": "2026-12-30T15:16:55.981126+01:00"
+    },
+    "peers": [
+      5.427
+    ],
+    "peerMedian": 5.427
+  },
+  "scale": {
+    "decision": {
+      "digest": "8aee1ed4d81e1835a6634b61a7b0efca42048c1205d7b4d0b8a767dabccdcdc2",
+      "expires": "2026-12-30T15:31:35.940711+01:00",
+      "forecast": {
+        "at": "2026-12-30T15:16:35.940711+01:00",
+        "available": 5000000,
+        "budget": 5000000,
+        "budgetLimited": 0,
+        "considered": 20,
+        "fits": 20,
+        "free": 20,
+        "generation": 1,
+        "leased": 16,
+        "maxTurn": 0,
+        "mission": "mission_tgu2qwygesgki2fpvf3mabcspo",
+        "rateLimited": 0,
+        "ready": 20,
+        "remaining": 5000000,
+        "reserve": 0,
+        "revision": 1,
+        "slots": 36,
+        "state": "running",
+        "unpriced": 0,
+        "workspaceRemaining": 100000000
+      },
+      "generation": 1,
+      "id": "decision_nncjo5s5yjrjdojvzvrv66dqoy",
+      "kind": "scale",
+      "mission": "mission_tgu2qwygesgki2fpvf3mabcspo",
+      "proposed": 36,
+      "rationale": "All 16 slots are leased. The forecast fits 20 additional assignments under current limits. Processes reported 36 slots in the last 30 seconds. Some may be shared or no longer available.",
+      "requester": "isa-system",
+      "responder": "alex",
+      "reviewThrough": 36,
+      "revision": 1,
+      "state": "approved"
+    },
+    "after": 2.0164754579309374,
+    "source": "src_l3b4pm2aa5pynud75ybsybm76f"
+  },
+  "slots": 36,
+  "replay": "replayed_grades_unverified_timing"
+}

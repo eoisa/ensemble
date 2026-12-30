@@ -22,7 +22,14 @@ def exercise(env, out, large, fleet=None, table=None):
     def run(*args, output=None, failure="", seconds=120, profile="northstar/alex", progress=None):
         with ((out / output).open("wb") if output else nullcontext(sp.PIPE)) as stream, \
                 (progress.open("xb") if progress else nullcontext(sp.PIPE)) as log:
-            res = sp.run(["isa", *args], env=dict(env, ISA_PROFILE=profile),
+            opts = dict(env, ISA_PROFILE=profile)
+            workdir = None
+            if args[:2] == ("corpus", "replay"):
+                # Give the fresh checker a private working directory and no
+                # service credentials, administrative URL or database login.
+                opts = dict(PATH=env["PATH"], HOME=str(out), ISA_EVALUATOR=env["ISA_EVALUATOR"])
+                workdir = out
+            res = sp.run(["isa", *args], env=opts, cwd=workdir,
                          stdout=stream, stderr=log, timeout=seconds)
         if failure:
             require(res.returncode != 0 and failure.encode() in res.stderr,
@@ -126,21 +133,26 @@ def exercise(env, out, large, fleet=None, table=None):
               f"peak {result['peakActive']} · mean {result['averageActive']:.3f} · "
               f"minimum {result['minimumActive']}", flush=True)
 
-    print("Rechecking every grade outside the service", flush=True)
-    replay = run("corpus", "replay", "--workers", "8", "--plan-id", plan, path,
-                 str(out / "planned.ndjson"), seconds=1800)
-    require(replay["result"] == result and replay["source"] == "replayed_grades_unverified_timing",
-            "different offline grade")
-    save("replayed.json", replay)
-    print(f"{counts['total']:,} assignments accounted for · {jobs*cases:,} examples passed twice")
+    def compare():
+        print("Rechecking every grade outside the service", flush=True)
+        replay = run("corpus", "replay", "--workers", "8", "--plan-id", plan, path,
+                     str(out / "planned.ndjson"), seconds=1800)
+        require(replay["result"] == result and replay["source"] == "replayed_grades_unverified_timing",
+                "different offline grade")
+        save("replayed.json", replay)
+        print(f"{counts['total']:,} assignments accounted for · {jobs*cases:,} examples passed twice")
+
+    return compare
 
 
 def main():
-    modes = ([], ["--fleet"], ["--matrix"], ["--resilience"])
+    modes = ([], ["--fleet"], ["--matrix"], ["--resilience"], ["--expansion"])
     if sys.argv[1:] not in modes and sys.argv[1:] not in [mode + ["--large"] for mode in modes]:
-        sys.exit("use make corpus-report, corpus-scale, fleet, fleet-scale, matrix, matrix-window, resilience or resilience-window")
-    recovery = "--resilience" in sys.argv
-    isolated = recovery or "--fleet" in sys.argv
+        sys.exit("use make corpus-report, corpus-scale, fleet, fleet-scale, matrix, matrix-window, resilience, resilience-window, expansion or expansion-window")
+    sys.dont_write_bytecode = True
+    from resilience import Recovery, Expansion
+    recovery = Recovery if "--resilience" in sys.argv else Expansion if "--expansion" in sys.argv else None
+    isolated = bool(recovery) or "--fleet" in sys.argv
     os.umask(0o077)
     root = Path(__file__).resolve().parents[1]
     require("dbname=isa_drill_" in os.environ["ISA_DATABASE_URL"], "use scripts/scale corpus")
@@ -167,8 +179,7 @@ def main():
         if isolated:
             sys.dont_write_bytecode = True
             if recovery:
-                from resilience import Recovery
-                fleet = Recovery(env, out)
+                fleet = recovery(env, out)
             else:
                 from fleet import Fleet
                 fleet = Fleet(env, out)
@@ -185,13 +196,18 @@ def main():
                 else:
                     raise RuntimeError("local API unavailable")
                 with fleet as processes:
-                    exercise(env, out, "--large" in sys.argv, processes, table)
+                    compare = exercise(env, out, "--large" in sys.argv, processes, table)
             finally:
                 server.terminate()
                 server.wait(timeout=20)
     finally:
         for key in ("config.json", "credentials.json"):
             (out / key).unlink(missing_ok=True)
+    require(server.poll() is not None and not any(out.glob("worker-*.json"))
+            and not (out / "config.json").exists() and not (out / "credentials.json").exists(),
+            "control or worker configuration still present")
+    print("Drill API and workers stopped. Temporary credentials removed.", flush=True)
+    compare()
 
 
 if __name__ == "__main__":

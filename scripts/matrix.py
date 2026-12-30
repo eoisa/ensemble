@@ -46,10 +46,9 @@ def definition(days, seconds):
                             deny=[2, 1, 2, 1, 2, 1, 2, True], jobSeconds=seconds))
 
 
-def prepare(env, out, sustained, recovery=False):
+def prepare(env, out, sustained, recovery=None):
     if recovery:
-        from resilience import queue
-        data = queue(sustained)
+        data = recovery.queue(sustained)
     else:
         data = definition(78 if sustained else 10, 3600 if sustained else 60)
     if recovery or sustained:
@@ -87,6 +86,8 @@ def exercise(path, sustained, run, save, require, fleet=None):
           f"Predeclared {target} active for {duration} s starting at +{offset} s.", flush=True)
     params = ["run", "--corpus", src["id"], "--measure", str(target),
               "--seconds", str(duration), "--after", str(offset)]
+    if fleet and jobs > 16:
+        params += ["--review-slots", str(jobs)]
     title = "Check eligibility for an invitation"
     run(*params, title, failure="400")
     started = time.monotonic()
@@ -96,6 +97,9 @@ def exercise(path, sustained, run, save, require, fleet=None):
     require(initial["corpus"]["digest"] == digest, "matrix changed")
     run("status", mid, failure="404", profile="juniper/alex")
     other = "juniper/alex"
+    if fleet and jobs > 16:
+        approval = fleet.increase(run, initial)
+        save("scale.json", dict(decision=approval, after=time.monotonic() - started, source=initial["snapshot"]))
     for _ in range(100):
         if run("status", mid)["counts"]["leased"] == jobs:
             break
@@ -123,7 +127,7 @@ def exercise(path, sustained, run, save, require, fleet=None):
             not m["publish"] and not detail["effects"] and detail["counts"]["accepted"] == jobs + 1,
             "incomplete matrix or unexpected effect")
     if fleet:
-        require(m["slots"] == 16 and not m.get("partial"), "changed slots or leftover progress")
+        require(m["slots"] == max(16, jobs) and not m.get("partial"), "changed slots or leftover progress")
         fleet.check(run, mid, save, jobs)
     save("latencies.json", dict(firstMission=wall, otherMission=peer_time))
     print(f"All combinations matched in {wall:.3f}s including CLI polling", flush=True)
@@ -143,34 +147,39 @@ def exercise(path, sustained, run, save, require, fleet=None):
         print(f"{mode} · {result['window']['durationNs']/1e9:.3f}s · peak {result['peakActive']} · "
               f"mean {result['averageActive']:.3f} · minimum {result['minimumActive']} · "
               f"below target {result['belowTargetNs']/1e9:.6f}s", flush=True)
-    print("Independently replaying every combination outside the service", flush=True)
-    # Recheck at most six partitions at once. The proof checks outcomes,
-    # independent of the concurrency or timing in the first execution.
-    width = min(jobs, 6)
-    timeout = limit * ((jobs + width - 1) // width) + 120
-    replay = ["corpus", "replay", "--workers", str(width), "--plan-id", plan]
-    run(*replay, str(path), str(trace), failure="requires --matrix-id")
-    log = path.parent / "replay-progress.log"
-    print(f"Comparison progress every 30 seconds in {log}", flush=True)
-    proof = run(*replay, "--progress", "--matrix-id", digest, str(path), str(trace),
-                seconds=timeout, progress=log)
-    updates = [json.loads(line) for line in log.read_text().splitlines()]
-    require(len(updates) >= 2 and updates[0]["phase"] == "started"
-            and updates[-1]["phase"] == "compared" and updates[-1]["comparedCases"] == cases
-            and updates[-1]["comparedJobs"] == jobs and updates[-1]["unfinished"] == {},
-            "missing replay progress")
-    for previous, item in zip(updates, updates[1:]):
-        require(item["jobs"] == jobs and item["cases"] == cases and len(item["unfinished"]) <= width
-                and 0 <= previous["comparedJobs"] <= item["comparedJobs"] <= jobs
-                and 0 <= previous["comparedCases"] <= item["comparedCases"] <= cases,
-                "inconsistent replay progress")
-    require(proof["result"] == result and proof["source"] == "replayed_grades_unverified_timing",
-            "different offline grade")
-    save("replayed.json", proof)
-    if fleet is not None:
-        from resilience import audit, read_receipt
-        audit(path.parent, read_receipt(path.parent), sustained=sustained, published=False)
-    print(f"{cases:,} checks passed twice. Predeclared overlap met: {result['meetsOverlap']}", flush=True)
+
+    def compare():
+        print("Independently replaying every combination outside the service", flush=True)
+        # Recheck at most six partitions at once. The proof checks outcomes,
+        # independent of the concurrency or timing in the first execution.
+        width = min(jobs, 6)
+        timeout = limit * ((jobs + width - 1) // width) + 120
+        replay = ["corpus", "replay", "--workers", str(width), "--plan-id", plan]
+        run(*replay, str(path), str(trace), failure="requires --matrix-id")
+        log = path.parent / "replay-progress.log"
+        print(f"Comparison progress every 30 seconds in {log}", flush=True)
+        proof = run(*replay, "--progress", "--matrix-id", digest, str(path), str(trace),
+                    seconds=timeout, progress=log)
+        updates = [json.loads(line) for line in log.read_text().splitlines()]
+        require(len(updates) >= 2 and updates[0]["phase"] == "started"
+                and updates[-1]["phase"] == "compared" and updates[-1]["comparedCases"] == cases
+                and updates[-1]["comparedJobs"] == jobs and updates[-1]["unfinished"] == {},
+                "missing replay progress")
+        for previous, item in zip(updates, updates[1:]):
+            require(item["jobs"] == jobs and item["cases"] == cases and len(item["unfinished"]) <= width
+                    and 0 <= previous["comparedJobs"] <= item["comparedJobs"] <= jobs
+                    and 0 <= previous["comparedCases"] <= item["comparedCases"] <= cases,
+                    "inconsistent replay progress")
+        require(proof["result"] == result and proof["source"] == "replayed_grades_unverified_timing",
+                "different offline grade")
+        save("replayed.json", proof)
+        if fleet is not None:
+            from resilience import audit, read_receipt
+            audit(path.parent, read_receipt(path.parent, type(fleet)), sustained=sustained,
+                  published=False, profile=type(fleet))
+        print(f"{cases:,} checks passed twice. Predeclared overlap met: {result['meetsOverlap']}", flush=True)
+
+    return compare
 
 # Recount the two archived traces without using the service. This fixed
 # experiment has one uninterrupted interval per worker and no retries.

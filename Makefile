@@ -140,6 +140,17 @@ resilience resilience-window: .local/inference/invitecheck.wasm
 	go build -trimpath -o .local/bin/isa ./cmd/isa
 	scripts/scale corpus --resilience $(if $(filter resilience-window,$@),--large,)
 
+.PHONY: expansion expansion-window
+expansion expansion-window: .local/inference/invitecheck.wasm
+	go build -trimpath -o .local/bin/isa ./cmd/isa
+	scripts/scale corpus --expansion $(if $(filter expansion-window,$@),--large,)
+
+.PHONY: expansion-audit
+expansion-audit:
+	go build -trimpath -o .local/bin/isa ./cmd/isa
+	python3 scripts/resilience.py expansion-short
+	node scripts/verify-queue.mjs --expansion-short
+
 resilience-audit:
 	go build -trimpath -o .local/bin/isa ./cmd/isa
 	python3 scripts/resilience.py
@@ -222,4 +233,5 @@ comparison-report:
 	python3 scripts/check_storage.py
 	$(MAKE) matrix-audit
 	$(MAKE) resilience-audit
+	$(MAKE) expansion-audit
 	cat docs/results/tables.md

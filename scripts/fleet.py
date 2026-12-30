@@ -74,6 +74,10 @@ class Fleet:
         opts = dict(self.env, ISA_CONFIG=str(file), ISA_POOL_LOGIN=name,
                     ISA_DATABASE_URL=self.runtime.replace("user=isa_runtime", "user="+name),
                     ISA_WORKERS=str(self.slots if not customer else 2), ISA_DEMO_DELAY="0ms")
+        if self.limit > 24:
+            # Give authorization checks and renewals room to run even when
+            # every assigned worker is inside a CPU-intensive guest.
+            opts["GOMAXPROCS"] = str(self.slots + 2 if not customer else 2)
         log = self.out / f"worker-{index}.log"
         with log.open("wb") as stream:
             self.processes[tag] = sp.Popen(["isa", "worker"], env=opts, stdout=stream, stderr=stream)
@@ -148,10 +152,14 @@ class Fleet:
                 and d["forecast"]["fits"] == self.limit - 16 and d["forecast"]["leased"] == 16
                 and re.fullmatch(r"decision_[a-z0-9]+", d["id"]), "scale terms changed")
         receipt = self.simulate_owner(f"decisions/{d['id']}/responses", {"accept": True, "digest": d["digest"]})
-        updated = run("status", mid)["mission"]
-        require(receipt["state"] == "approved" and updated["slots"] == self.limit
-                and "scaleReview" not in updated, "scale decision did not take effect")
+        status = run("status", mid)
+        approved, = status["decisions"]
+        require(receipt == dict(id=d["id"], state="approved")
+                and approved == dict(d, state="approved", responder="alex")
+                and status["mission"]["slots"] == self.limit
+                and "scaleReview" not in status["mission"], "scale decision did not take effect")
         print(f"16 leased · system proposed {self.limit} · separate synthetic owner decision accepted", flush=True)
+        return approved
 
     def fail(self, run, first, save):
         mid = first["id"]
