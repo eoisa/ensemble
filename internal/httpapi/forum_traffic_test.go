@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/eoisa/isa-harness/internal/core"
@@ -146,7 +147,7 @@ func TestForumAdmission(t *testing.T) {
 		})
 	}), reject)
 	want(g.do(ctx, "one", ok, ok), nil)
-	if len(g.slots) != 0 || len(g.active) != 0 {
+	if len(g.pending) != 0 || len(g.slots) != 0 || len(g.active) != 0 {
 		t.Fatal("leaked slot or tenant")
 	}
 }
@@ -162,4 +163,42 @@ func TestInterventionTypes(t *testing.T) {
 			t.Errorf("unexpected priority for %#v", in)
 		}
 	}
+}
+
+func TestForumRefreshOverlap(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		gate := newForumAdmission(4)
+		ok := func() error { return nil }
+		done := make(chan error, 4)
+		ready := make(chan struct{})
+		go func() { done <- gate.do(t.Context(), "one", ok, func() error { <-ready; return nil }) }()
+		synctest.Wait()
+		launched := false
+		go func() { done <- gate.do(t.Context(), "one", ok, func() error { launched = true; return nil }) }()
+		synctest.Wait()
+		if launched || len(gate.slots) != 1 || len(gate.pending) != 2 {
+			t.Fatal("waiting refresh occupied the shared pool")
+		}
+		if err := gate.do(t.Context(), "two", ok, ok); err != nil {
+			t.Fatal(err)
+		}
+		ctx, stop := context.WithCancel(t.Context())
+		go func() {
+			done <- gate.do(ctx, "one", ok, func() error { return errors.New("cancelled request admitted") })
+		}()
+		synctest.Wait()
+		stop()
+		if err := <-done; err != context.Canceled {
+			t.Fatal(err)
+		}
+		close(ready)
+		for range 2 {
+			if err := <-done; err != nil {
+				t.Fatal(err)
+			}
+		}
+		if !launched || len(gate.slots)+len(gate.active)+len(gate.pending) != 0 {
+			t.Fatal("lost refresh or leaked permit")
+		}
+	})
 }

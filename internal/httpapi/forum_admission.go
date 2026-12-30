@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"sync"
+	"time"
 
 	"github.com/eoisa/isa-harness/internal/core"
 )
@@ -13,15 +14,47 @@ import (
 // A waiting writer still occupies a slot here even when it has not yet
 // borrowed a connection. Incident, hold and access controls bypass this gate.
 type forumAdmission struct {
-	slots       chan struct{}
-	perCustomer int
-	mu          sync.Mutex
-	active      map[string]int
+	slots, pending chan struct{}
+	perCustomer    int
+	mu             sync.Mutex
+	active         map[string]*forumCustomer
+}
+
+type forumCustomer struct {
+	requests int
+	slots    chan struct{}
 }
 
 func newForumAdmission(pool int) *forumAdmission {
 	limit := max(1, min(32, pool/2))
-	return &forumAdmission{slots: make(chan struct{}, limit), perCustomer: max(1, min(2, limit/2)), active: make(map[string]int)}
+	return &forumAdmission{slots: make(chan struct{}, limit), pending: make(chan struct{}, limit*2), perCustomer: max(1, min(2, limit/2)), active: make(map[string]*forumCustomer)}
+}
+
+// Leave room for near-simultaneous invalidations of a thread and its
+// claim history. The caller owns a pending slot throughout all three waits.
+// No connection or global execution permit is held waiting for a tenant.
+func forumTurn(ctx context.Context, slots chan struct{}, run func() error) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	select {
+	case slots <- struct{}{}:
+	default:
+		timer := time.NewTimer(150 * time.Millisecond)
+		defer timer.Stop()
+		select {
+		case slots <- struct{}{}:
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-timer.C:
+			return errForumBusy
+		}
+	}
+	defer func() { <-slots }()
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	return run()
 }
 
 func (f *forumAdmission) do(ctx context.Context, tenant string, authenticate, run func() error) error {
@@ -29,33 +62,34 @@ func (f *forumAdmission) do(ctx context.Context, tenant string, authenticate, ru
 		return err
 	}
 	select {
-	case f.slots <- struct{}{}:
+	case f.pending <- struct{}{}:
 	default:
 		return errForumBusy
 	}
-	defer func() { <-f.slots }()
+	defer func() { <-f.pending }()
 	// A cookie's scope is a lookup hint. A forged cookie cannot take a
 	// customer's allowance. The ordinary transaction rechecks the credential
 	// and permissions, including revocations between the two transactions.
-	if err := authenticate(); err != nil {
+	if err := forumTurn(ctx, f.slots, authenticate); err != nil {
 		return err
 	}
 	f.mu.Lock()
-	if f.active[tenant] >= f.perCustomer {
-		f.mu.Unlock()
-		return errForumBusy
+	q := f.active[tenant]
+	if q == nil {
+		q = &forumCustomer{slots: make(chan struct{}, f.perCustomer)}
+		f.active[tenant] = q
 	}
-	f.active[tenant]++
+	q.requests++
 	f.mu.Unlock()
 	defer func() {
 		f.mu.Lock()
-		f.active[tenant]--
-		if f.active[tenant] == 0 {
+		q.requests--
+		if q.requests == 0 {
 			delete(f.active, tenant)
 		}
 		f.mu.Unlock()
 	}()
-	return run()
+	return forumTurn(ctx, q.slots, func() error { return forumTurn(ctx, f.slots, run) })
 }
 
 type transaction = func(context.Context, core.Principal, func(*core.Tx) error) error
