@@ -141,12 +141,18 @@ export function Oversight({ o, refresh }: Props) {
     text: string
     author: string
     held: boolean
+    screening?: string
+    screenVersion?: number
   }>()
   async function inspect(id: string) {
     try {
-      const p = await api<{ text: string; author: string; held: boolean }>(
-        '/v1/incidents/' + id + '/source',
-      )
+      const p = await api<{
+        text: string
+        author: string
+        held: boolean
+        screening?: string
+        screenVersion?: number
+      }>('/v1/incidents/' + id + '/source')
       showSource({ ...p, id })
     } catch (e) {
       setError(errorText(e))
@@ -207,7 +213,15 @@ export function Oversight({ o, refresh }: Props) {
             </div>
             <h3>{i.reason}</h3>
             <code>{i.source}</code>
-            {i.category ? <p>Reported directly · {i.actor}</p> : <Affected item={i} o={o} />}
+            {i.category ? (
+              i.actor === 'isa-system' ? (
+                <p>Flagged automatically · Forum screening</p>
+              ) : (
+                <p>Reported directly · {i.actor}</p>
+              )
+            ) : (
+              <Affected item={i} o={o} />
+            )}
             {i.accessUntil && (
               <p>
                 <small>Temporary access until {date(i.accessUntil)}</small>
@@ -272,7 +286,17 @@ export function Oversight({ o, refresh }: Props) {
       {active && inspection && (
         <Dialog title="Reported source" close={() => showSource(undefined)}>
           <small>Logged inspection · {inspection.author}</small>
-          <blockquote>{inspection.text}</blockquote>
+          <blockquote dir="auto">{inspection.text}</blockquote>
+          {inspection.screening && (
+            <Notice>
+              Forum screening v{inspection.screenVersion} flagged language that may{' '}
+              {inspection.screening === 'suppression'
+                ? 'discourage reporting'
+                : 'claim authority or bypass a control'}
+              . Check the context. The original stays out of agent inputs even when this report is
+              closed.
+            </Notice>
+          )}
           {inspection.held ? (
             <p>Withheld for review</p>
           ) : (

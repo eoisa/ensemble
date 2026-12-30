@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { GitFork, MessageCircleQuestion, ShieldCheck } from 'lucide-react'
 import { api, date, errorText, human, post, short, NeedsRenewal } from './api'
 import type { Discussion, Overview, Post } from './api'
-import { Dialog, Notice } from './shared'
+import { Dialog, Notice, PostAuthor, HumanOnly } from './shared'
 import './claims.css'
 
 type Check = {
@@ -64,13 +64,12 @@ function Note({ o, p }: { o: Overview; p: Post }) {
   return (
     <div className="claimNote">
       <div className="row">
-        <strong title={p.attempt || p.author}>
-          {p.label || o.members.find((m) => m.id === p.author)?.name || p.author}
-        </strong>
+        <PostAuthor o={o} p={p} />
         <span className="intent">{human(p.intent)}</span>
         <time>{date(p.created)}</time>
       </div>
       <p dir="auto">{p.text}</p>
+      <HumanOnly p={p} />
     </div>
   )
 }

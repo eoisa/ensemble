@@ -176,6 +176,7 @@ export function Releases(props: Props) {
   if (
     !thread.private ||
     source.held ||
+    source.screening ||
     !thread.members.includes(o.actor.id) ||
     o.actor.role === 'service'
   )

@@ -375,6 +375,8 @@ export type Thread = {
   created: string
 }
 export type Post = {
+  screenVersion?: number
+  screening?: 'suppression' | 'identity'
   challenges?: 'open' | 'limited' | 'answered'
   reviewed?: boolean
   label?: string

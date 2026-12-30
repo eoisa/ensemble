@@ -72,6 +72,9 @@ pilot-rates: db build device
 	scripts/with-device scripts/pilot --rates
 pilot-products: db build device
 	scripts/with-device scripts/pilot --products
+.PHONY: pilot-screen
+pilot-screen: db build device
+	scripts/with-device scripts/pilot --screen
 .PHONY: pilot-teams
 pilot-teams: db build device
 	scripts/with-device scripts/pilot --teams

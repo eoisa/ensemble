@@ -2,6 +2,7 @@ package core
 
 import (
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/eoisa/isa-harness/internal/project"
@@ -28,11 +29,16 @@ func (t *Tx) eligible(ids []string, to delivery) bool {
 	if len(ids) == 0 {
 		return true
 	}
-	var n int
+	var result struct {
+		Total  int      `json:"total"`
+		Legacy []string `json:"legacy"`
+	}
 	// Keep authorization a bounded probe per source and thread, even with
 	// a generic plan and no statistics for this customer. COUNT DISTINCT
 	// rejects duplicate IDs instead of giving each duplicate a vote.
-	t.read(`SELECT count(DISTINCT p.id) FROM unnest($1::text[]) wanted(id)
+	t.read(`SELECT jsonb_build_object('total',count(DISTINCT p.id),
+    'legacy',jsonb_agg(p.data->>'text') FILTER(WHERE $2 AND (p.data->>'screenVersion') IS DISTINCT FROM $9))
+  FROM unnest($1::text[]) wanted(id)
   CROSS JOIN LATERAL (
      SELECT id,topic_id,data FROM isa.posts
        WHERE tenant=$7 AND space=$8 AND id=wanted.id OFFSET 0
@@ -41,13 +47,22 @@ func (t *Tx) eligible(ids []string, to delivery) bool {
        WHERE tenant=$7 AND space=$8 AND id=p.topic_id OFFSET 0
   ) th
   WHERE p.data->>'held'='false'
+   AND (NOT $2 OR NOT p.data?'screening')
    AND (th.data->>'private'='false' OR (NOT $2 AND th.data->'members' ? $3))
    AND (NOT $2 OR p.data->>'allowAgents'='true' OR
         ($4<>'' AND p.data->>'mission'=$4 AND p.topic_id=$5))
    AND ($6='' OR p.data->>'route'=$6 OR
         (th.data->>'private'='false' AND coalesce(p.data->>'route','')=''))`,
-		&n, ids, to.Workspace, to.Recipient, to.Mission, to.Topic, to.Provider, t.Tenant, t.Space)
-	return t.failure == nil && n == len(ids)
+		&result, ids, to.Workspace, to.Recipient, to.Mission, to.Topic, to.Provider, t.Tenant, t.Space, strconv.Itoa(boardScreenVersion))
+	if t.failure != nil || result.Total != len(ids) {
+		return false
+	}
+	for _, v := range result.Legacy {
+		if screenMessage(v) != "" {
+			return false
+		}
+	}
+	return true
 }
 
 // A route restriction narrows downstream machine use. All mission material

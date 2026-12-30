@@ -53,6 +53,7 @@ func (t *Tx) expose(m *Mission, task Task) []Post {
 	if !task.Grant.Forum || !m.Forum {
 		return nil
 	}
+	prior := len(m.Context)
 	routes := m.boardRoutes()
 	// A single, immutable selection for the legacy workspace feed. Even an
 	// empty first read is final. A later promotion must not turn it into a
@@ -133,6 +134,7 @@ func (t *Tx) expose(m *Mission, task Task) []Post {
         CROSS JOIN LATERAL (
           SELECT data,accepted_at FROM isa.posts WHERE tenant=$1 AND space=$2 AND id=w.id OFFSET 0
         ) p ORDER BY p.accepted_at,w.id`, t.Tenant, t.Space, m.Context)
+	posts = t.screenSelection(m, prior, posts)
 	return prioritizeTopics(*m, posts)
 }
 

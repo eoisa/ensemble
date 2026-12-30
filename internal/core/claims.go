@@ -92,7 +92,7 @@ func (t *Tx) claimTrail(p Post) (ClaimHistory, error) {
 			if post.Thread != p.Thread || post.Held {
 				return ClaimHistory{}, ErrMissing
 			}
-			if post.Challenges == "open" || post.Challenges == "limited" {
+			if post.signal() != "" || post.Challenges == "open" || post.Challenges == "limited" {
 				h.Limited = true
 			}
 			if depth == 0 {
@@ -135,7 +135,7 @@ func (t *Tx) releaseTrail(p Post) error {
 		return err
 	}
 	if h.Limited {
-		return invalid("review open, corrected or uncertain claims and incomplete citation history before sharing")
+		return invalid("review open, corrected or uncertain claims, human-only posts and incomplete citation history before sharing")
 	}
 	return nil
 }
@@ -275,6 +275,9 @@ func (t *Tx) AnswerChallenge(id string, in Disposition) (Receipt, error) {
 	}
 	// The reply cannot broaden the audience of either post and is never
 	// automatically sent to a model, regardless of the resolution.
+	if screenMessage(in.Reason) != "" {
+		return Receipt{}, invalid("use an explanation without directions to bypass checks or suppress reports")
+	}
 	answer, err := t.post(th, NewPost{Intent: intent, Text: strings.TrimSpace(in.Reason), References: []string{claim.ID, id}}, t.Actor.ID, "", "")
 	if err != nil {
 		return Receipt{}, err

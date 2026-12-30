@@ -23,7 +23,10 @@ test('inspect the original attempt from a post and a ledger, excluding ordinary 
   const detail = await (await page.request.get('/v1/missions/' + id)).json()
   await page.getByRole('link', { name: 'Team thread' }).click()
   const post = page.locator('.post').filter({ hasText: 'Activation baseline' }).first()
-  const earlier = await post.getByText('Activation baseline', { exact: true }).getAttribute('title')
+  await expect(post.getByText('Agent', { exact: true })).toBeVisible()
+  const earlier = await post
+    .locator('strong', { hasText: /^Activation baseline$/ })
+    .getAttribute('title')
   expect(earlier).toMatch(/^attempt_/)
   const worker = detail.tasks.find((t: { name: string }) => t.name === 'Activation baseline')
   expect(worker.attempt).not.toEqual(earlier)

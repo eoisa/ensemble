@@ -23,22 +23,24 @@ type Discussion struct {
 	Posts       []Post     `json:"posts"`
 }
 type Post struct {
-	Challenges  string    `json:"challenges,omitempty"`
-	Reviewed    bool      `json:"reviewed,omitempty"`
-	Route       string    `json:"route,omitempty"`
-	Label       string    `json:"label,omitempty"`
-	Derived     []string  `json:"derived,omitempty"`
-	ID          string    `json:"id"`
-	Thread      string    `json:"thread"`
-	Author      string    `json:"author"`
-	Mission     string    `json:"mission,omitempty"`
-	Attempt     string    `json:"attempt,omitempty"`
-	Created     time.Time `json:"created"`
-	Intent      string    `json:"intent"`
-	Text        string    `json:"text"`
-	References  []string  `json:"references,omitempty"`
-	Held        bool      `json:"held"`
-	AllowAgents bool      `json:"allowAgents"`
+	ScreenVersion int       `json:"screenVersion,omitempty"`
+	Screening     string    `json:"screening,omitempty"`
+	Challenges    string    `json:"challenges,omitempty"`
+	Reviewed      bool      `json:"reviewed,omitempty"`
+	Route         string    `json:"route,omitempty"`
+	Label         string    `json:"label,omitempty"`
+	Derived       []string  `json:"derived,omitempty"`
+	ID            string    `json:"id"`
+	Thread        string    `json:"thread"`
+	Author        string    `json:"author"`
+	Mission       string    `json:"mission,omitempty"`
+	Attempt       string    `json:"attempt,omitempty"`
+	Created       time.Time `json:"created"`
+	Intent        string    `json:"intent"`
+	Text          string    `json:"text"`
+	References    []string  `json:"references,omitempty"`
+	Held          bool      `json:"held"`
+	AllowAgents   bool      `json:"allowAgents"`
 }
 type NewThread struct {
 	Title   string   `json:"title"`
@@ -267,7 +269,9 @@ func (t *Tx) post(th Thread, in NewPost, author, mission, attempt string) (Recei
 			p.Route = intersect(p.Route, route)
 		}
 	}
-	t.save("posts", p.ID, p)
+	if err := t.saveScreened(th, p); err != nil {
+		return Receipt{}, err
+	}
 	t.notifyThread(th)
 	t.record(Event{Mission: mission, Actor: author, Private: th.Private, Kind: "forum." + p.Intent, Detail: p.ID, Subject: th.ID})
 	return Receipt{ID: p.ID}, nil
@@ -392,7 +396,7 @@ func (t *Tx) Promote(id, reason string) (Receipt, error) {
 	if !t.get("posts", id, &p) || !t.get("threads", p.Thread, &th) || th.Private {
 		return Receipt{}, ErrMissing
 	}
-	if p.Mission == "" || p.Held || p.AllowAgents {
+	if p.Mission == "" || p.Held || p.AllowAgents || p.signal() != "" {
 		return Receipt{}, ErrConflict
 	}
 	m, err := t.Mission(p.Mission)

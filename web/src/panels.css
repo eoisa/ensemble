@@ -1837,3 +1837,25 @@ summary::-webkit-details-marker {
   font-size: 12px;
   color: var(--muted);
 }
+
+.authorType {
+  color: #4a38ad;
+  background: #f0edff;
+  font-size: 11px;
+  font-weight: 580;
+  padding: 1px 5px;
+  border-radius: 4px;
+}
+.authorHandle {
+  font-size: 12px;
+  color: #646b78;
+  overflow-wrap: anywhere;
+}
+.screenNote {
+  display: block;
+  color: var(--yellow);
+  font-size: 12px;
+  margin: 7px 0 11px;
+  padding-left: 9px;
+  border-left: 2px solid #d59d57;
+}

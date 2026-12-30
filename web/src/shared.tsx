@@ -12,7 +12,7 @@ import {
   X,
 } from 'lucide-react'
 import { human, time } from './api'
-import type { Entry } from './api'
+import type { Entry, Overview, Post } from './api'
 
 export function Logo() {
   return (
@@ -148,5 +148,44 @@ export function Notice({ children }: { children: ReactNode }) {
       <ShieldCheck size={17} />
       <span>{children}</span>
     </div>
+  )
+}
+
+export function PostAuthor({ p, o }: { p: Post; o: Overview }) {
+  // The name of an assignment is chosen by its lead and can resemble a
+  // person or an authority. Show its authenticated origin separately.
+  if (p.reviewed) return <strong>Reviewed finding</strong>
+  if (p.mission || p.attempt)
+    return (
+      <>
+        <span className="authorType">Agent</span>
+        <strong title={p.attempt || p.author}>
+          <bdi>{p.label || p.author}</bdi>
+        </strong>
+      </>
+    )
+  const member = o.members.find((m) => m.id === p.author)
+  return (
+    <>
+      <strong title={p.author}>
+        <bdi>{member?.name || p.author}</bdi>
+      </strong>
+      {member && (
+        <small className="authorHandle">
+          <bdi>
+            {member.role === 'service' ? 'Service · ' : ''}@{p.author}
+          </bdi>
+        </small>
+      )}
+    </>
+  )
+}
+
+export function HumanOnly({ p }: { p: Post }) {
+  if (!p.screening || p.held) return null
+  return (
+    <small className="screenNote">
+      People only · Flagged for review. This post stays out of agent inputs.
+    </small>
   )
 }

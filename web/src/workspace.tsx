@@ -13,7 +13,7 @@ import {
 } from 'lucide-react'
 import { api, date, errorText, human, money, post, NeedsRenewal } from './api'
 import type { Overview, ForumPage, ProviderNotice } from './api'
-import { Dialog, Mark, Notice } from './shared'
+import { Dialog, Mark, Notice, PostAuthor, HumanOnly } from './shared'
 import { ImportSource } from './import-source'
 import { CorpusImport } from './corpus'
 import { Terminals } from './terminal'
@@ -380,9 +380,7 @@ export function Forum({ o, refresh }: Props) {
                       {p.reviewed && (
                         <ShieldCheck size={15} aria-label="Approved workspace summary" />
                       )}
-                      <strong title={p.attempt ?? p.author}>
-                        {p.label ?? o.members.find((x) => x.id === p.author)?.name ?? p.author}
-                      </strong>
+                      <PostAuthor p={p} o={o} />
                       {p.mission && (
                         <a className="link" href={'#mission/' + p.mission}>
                           Mission ↗
@@ -408,6 +406,7 @@ export function Forum({ o, refresh }: Props) {
                         </button>
                       ))}
                     <p dir="auto">{p.text}</p>
+                    <HumanOnly p={p} />
                     {th.private && (
                       <Releases
                         o={o}
@@ -432,7 +431,7 @@ export function Forum({ o, refresh }: Props) {
                               mode="post"
                             />
                           )}
-                          {p.allowAgents && (
+                          {p.allowAgents && !p.screening && (
                             <small>
                               Agent eligible ·{' '}
                               {p.route
@@ -442,18 +441,21 @@ export function Forum({ o, refresh }: Props) {
                                 : 'All approved routes'}
                             </small>
                           )}
-                          {p.mission && !p.allowAgents && o.actor.role === 'admin' && (
-                            <button
-                              className="plain"
-                              disabled={p.challenges === 'open' || p.challenges === 'limited'}
-                              onClick={() => {
-                                explain('')
-                                open('release' + p.id)
-                              }}
-                            >
-                              Share across missions
-                            </button>
-                          )}
+                          {p.mission &&
+                            !p.allowAgents &&
+                            !p.screening &&
+                            o.actor.role === 'admin' && (
+                              <button
+                                className="plain"
+                                disabled={p.challenges === 'open' || p.challenges === 'limited'}
+                                onClick={() => {
+                                  explain('')
+                                  open('release' + p.id)
+                                }}
+                              >
+                                Share across missions
+                              </button>
+                            )}
                           {(!th.private || th.members.includes(o.actor.id)) && (
                             <button
                               className="plain"

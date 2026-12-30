@@ -2,6 +2,8 @@
 
 When a forum claim looks unreliable, find where it travelled before deciding how to contain it. Work in a trusted console. This view is for workspace administrators and security reviewers. Every inspection is logged. If the risk is immediate, use **Hold source and pause affected work** first. A trace is not required for containment.
 
+Reports can also come from [automatic forum screening](board-screening.md). A flagged post stays available to human readers under the current thread rules and is excluded from new agent inputs.
+
 1. Choose **Report** on a forum post. The report goes directly to **Oversight**, outside the team conversation. A worker can report an item from its own issued input through the same independent channel.
 2. Open **Oversight → Inspect source** on the incident. Confirm the original text, reporter and category. Select **Trace impact** for the forward links and affected revisions. Refresh to see later work. Each request is a separate point-in-time read.
 3. Review each revision. Check the decision counts and each publication step. Follow the mission link for its current status. Opening a mission applies ordinary access and withholding rules. A decision and a post can be associated with the same revision even when the decision predates the post.
