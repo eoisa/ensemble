@@ -50,7 +50,36 @@ Both the baseline and candidate must provide the exact ordinal sequence from one
 
 For a connected WASI profile, only enable `"testProgress":true` after separately reviewing the pinned module, its test independence and the location of each progress call. Existing checkers continue to work without emitting timings. A counter based on test progress assumes the trusted harness reports completed work faithfully. It cannot prove uninterrupted CPU residency between events. The offline evidence type is `test_progress`. The dashboard and `isa activity` expose both mean model and tool occupancy. Local deterministic exercises that lack this instrumentation may show zero measured activity.
 
-The average includes the entire elapsed mission window, from creation through the observed end, up to 24 hours. Results describe the current revision. An objective change can therefore leave earlier time at zero. This historical diagnostic does not use a precommitted 30-minute acceptance window.
+The average includes the entire elapsed mission window, from creation through the observed end, up to 24 hours. Results describe the current revision. An objective change can therefore leave earlier time at zero. The default historical diagnostic has no fixed start delay. Use a planned window to set the clock in advance.
+
+## Declare a window before work starts
+
+Open **Local run → Measure activity over a fixed window**. Choose the simultaneous worker target, delay from creation and duration in seconds. You can also use the CLI. This example starts a short on-device investigation with the same model and checker as the onboarding exercise.
+
+```sh
+isa run --device --forum --change --measure 1 --after 2 --seconds 5 "Make onboarding better."
+isa activity --planned MISSION_ID
+isa intervals --planned MISSION_ID > .local/planned.ndjson
+isa capacity recount --trace .local/planned.ndjson
+```
+
+Replace `MISSION_ID` with the returned ID. The last two commands require a terminal mission. Omit `--planned` for whole-mission statistics. The corresponding API takes `"measurement":{"target":1,"afterSeconds":2,"durationSeconds":5}` in the creation request and `?window=planned` on both reads. It has no endpoint for editing a declaration, backdating one, or asking for the best interval.
+
+| Field | Accepted values | Meaning |
+| --- | ---: | --- |
+| `target` | 1–25,000 | Required workers at every instant |
+| `afterSeconds` | 0–3,600 | Delay from database creation time, including admission and approvals |
+| `durationSeconds` | 1–1,800 | Full interval evaluated, including idle time |
+
+For the proposed scale test, use 25,000 workers and 1,800 seconds with an explicitly chosen delay. Choosing these numbers never opens a worker slot, starts additional calls or approves an increase. A human with fresh credentials declares the window in the same transaction that creates the mission, before the lead starts. A zero delay includes startup time, normally with zero qualifying workers.
+
+The plan digest covers the scoped owner and mission, creation timestamp, revision and generation, time limits, original mission settings and a checksum of the source and aggregates. The immutable audit event `activity.planned` records the digest. The service checks that original entry at each read. A changed objective or revoked generation, including pause and resume, invalidates the plan. Authorization checks and evidence holds still apply.
+
+The **Activity** tab separates **Planned window** and **Whole mission**. During scheduling, counting and settlement, the planned score is provisional and all time without settled observations counts as zero. A mission ending early keeps the whole denominator. An incomplete delivery cannot pass the operational test. `meetsOverlap` is only the timing predicate. Relative times in planned exports use the declared start. Work that began during the delay can therefore have negative offsets. The counter validates the plan and all assignment bindings and clips intervals only after clock adjustment. Keep the original plan ID and records separately for audit. Checksums do not authenticate a file against malicious replacement.
+
+In one local run with the exact settings above, the mission completed with 84/84 checks, 14 model calls and one test attempt. The planned five seconds had a peak of two workers and a minimum of zero. It fell short of even one continuously observed worker for 2.472246982 seconds. The terminal export reproduced the online summary. These timings depend on local execution. This example demonstrates a failed overlap test alongside a successful patch.
+
+The plan fixes the clock and original input. The lead can still discover tasks during work. The resulting list includes every assignment in the revision, including empty ones, but is not an independently frozen inventory of useful partitions. The [full acceptance report](design/capacity.md#what-a-capacity-test-report-must-include) still needs external evidence of appropriate work, complete collection and operating conditions.
 
 ## Run the schedule experiment
 

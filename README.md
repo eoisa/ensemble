@@ -45,6 +45,8 @@ To check remaining spend, worker slots and shared provider limits, choose **Miss
 
 Use **Activity** to inspect observed model output and protected test progress for the mission. `isa activity MISSION_ID` and the [offline recount](docs/capacity.md#recount-one-real-local-mission) distinguish leased slots from simultaneous model or tool work.
 
+To [declare a fixed measurement window](docs/capacity.md#declare-a-window-before-work-starts), use **Measure activity over a fixed window** in the mission options. The summary includes the minimum simultaneous count and exact time below the target.
+
 A delivered change is available in **Evidence → Download patch**. Each export checks the selected candidate, independent verdict, original snapshot and current source permissions. For the supplied example, these commands verify that the downloaded change applies without modifying your checkout.
 
 ```sh

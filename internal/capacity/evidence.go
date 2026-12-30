@@ -33,6 +33,7 @@ type Owner struct {
 }
 type Window struct {
 	Owner
+	Plan       Plan  `json:"plan,omitzero"`
 	Target     int   `json:"target"`
 	DurationNS int64 `json:"durationNs"`
 	// Reject observations without explicit uncertainty and gap measurements.
@@ -41,6 +42,7 @@ type Window struct {
 }
 type Assignment struct {
 	Owner
+	PlanID   string    `json:"planId,omitempty"`
 	ID       string    `json:"id"`
 	Attempts []Attempt `json:"attempts"`
 }
@@ -97,6 +99,9 @@ func New(w Window) (*Ledger, error) {
 		w.Target <= 0 || w.DurationNS <= 0 || w.DurationNS > day || w.MaxGapNS <= 0 || w.MaxGapNS > 60*second || w.Assignments <= 0 || w.Assignments > 1_000_000 {
 		return nil, errors.New("invalid capacity manifest")
 	}
+	if err := w.checkPlan(); err != nil {
+		return nil, err
+	}
 	return &Ledger{window: w, workers: map[string][]edge{}, assignments: map[string]bool{}}, nil
 }
 
@@ -104,7 +109,7 @@ func New(w Window) (*Ledger, error) {
 // A later grant permanently fences its predecessor, even if a stale runner
 // reports a subsequent finish after losing its lease.
 func (l *Ledger) Add(a Assignment) error {
-	if a.Owner != l.window.Owner || !valid(a.ID) || l.assignments[a.ID] || len(l.assignments) >= l.window.Assignments {
+	if a.PlanID != l.window.Plan.ID || a.Owner != l.window.Owner || !valid(a.ID) || l.assignments[a.ID] || len(l.assignments) >= l.window.Assignments {
 		return errors.New("assignment scope, identity or cardinality mismatch")
 	}
 	spans := 0

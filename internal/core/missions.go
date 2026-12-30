@@ -214,7 +214,8 @@ func (t *Tx) Create(in NewMission) (Receipt, error) {
 	if in.Budget < 1 || in.Budget > t.Workspace.Budget || in.Mode != Local && in.Mode != Connected {
 		return Receipt{}, ErrInvalid
 	}
-	if _, err := t.Snapshot(in.Snapshot); err != nil {
+	source, err := t.sourceRecord(in.Snapshot)
+	if err != nil {
 		return Receipt{}, err
 	}
 	if in.Deliverable != "" && in.Deliverable != "change" && in.Deliverable != "report" {
@@ -255,6 +256,11 @@ func (t *Tx) Create(in NewMission) (Receipt, error) {
 		return Receipt{}, invalid("a verified change requires a builder route and an approved checker for this snapshot")
 	}
 	m := Mission{Roles: slices.Clone(in.Roles), Editable: slices.Clone(in.Editable), LocalModel: in.LocalModel, Deliverable: in.Deliverable, Providers: in.Providers, Binding: in.Binding, ID: ID("mission"), Owner: t.Actor.ID, Goal: in.Goal, Revision: 1, Generation: 1, Slots: slots, Mode: in.Mode, Snapshot: in.Snapshot, State: "running", Created: t.Now, Expires: t.Now.Add(24 * time.Hour), BaseBudget: in.Budget, Budget: in.Budget, Forum: in.Forum, Publish: in.Publish}
+	if in.Measurement != nil {
+		if err := t.declareActivity(&m, *in.Measurement, source); err != nil {
+			return Receipt{}, err
+		}
+	}
 	if m.Forum {
 		topic, err := t.CreateThread(NewThread{Title: "Mission · " + m.ID})
 		if err != nil {
@@ -264,6 +270,9 @@ func (t *Tx) Create(in NewMission) (Receipt, error) {
 	}
 	t.putMission(&m)
 	t.Event(m.ID, "mission.created", m.Goal)
+	if m.Measurement != nil {
+		t.Event(m.ID, "activity.planned", m.Measurement.ID)
+	}
 	t.say(m, t.Actor.ID, "goal", m.Goal)
 	if err := t.startLead(m); err != nil {
 		return Receipt{}, err

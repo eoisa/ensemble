@@ -24,7 +24,19 @@ export type Workspace = {
   maxWorkers: number
   allowLarge: boolean
 }
+export type ActivityRequest = {
+  target: number
+  afterSeconds: number
+  durationSeconds: number
+}
+export type ActivityPlan = ActivityRequest & {
+  id: string
+  created: string
+  revision: number
+  generation: number
+}
 export type Mission = {
+  measurement?: ActivityPlan
   localModel?: string
   deliverable?: string
   deviceTurns?: number

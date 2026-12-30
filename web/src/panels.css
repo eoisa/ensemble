@@ -1185,3 +1185,50 @@ summary::-webkit-details-marker {
     width: 32%;
   }
 }
+
+.windowSwitch {
+  flex-wrap: wrap;
+  margin-top: 12px;
+  gap: 5px;
+}
+.windowSwitch button {
+  padding: 5px 9px;
+  font-size: 12px;
+}
+.windowSwitch button[aria-pressed='true'] {
+  background: var(--lav);
+  border-color: transparent;
+  color: var(--purple);
+}
+.windowResult {
+  margin-bottom: 12px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--line);
+}
+.windowResult strong {
+  color: var(--dark);
+}
+.windowResult code {
+  overflow-wrap: anywhere;
+}
+.windowFields {
+  display: grid;
+  gap: 9px;
+  grid-template-columns: repeat(auto-fit, minmax(min(126px, 100%), 1fr));
+  border: 1px solid var(--line);
+  padding: 12px;
+  border-radius: 10px;
+}
+.windowFields label,
+.windowFields input {
+  min-width: 0;
+}
+.windowFields span,
+.windowFields p {
+  font-size: 12px;
+  font-weight: 430;
+  color: var(--muted);
+}
+.windowFields p {
+  grid-column: 1/-1;
+}

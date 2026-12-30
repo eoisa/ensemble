@@ -3,6 +3,7 @@ package core
 import (
 	"time"
 
+	"github.com/eoisa/isa-harness/internal/capacity"
 	"github.com/eoisa/isa-harness/internal/observed"
 	"github.com/eoisa/isa-harness/internal/project"
 )
@@ -18,39 +19,40 @@ const (
 )
 
 type Mission struct {
-	Roles       []string  `json:"roles,omitempty"`
-	Editable    []string  `json:"editable,omitempty"`
-	LocalModel  string    `json:"localModel,omitempty"`
-	DeviceTurns int       `json:"deviceTurns,omitempty"`
-	Deliverable string    `json:"deliverable,omitempty"`
-	Candidate   string    `json:"candidate,omitempty"`
-	CheckOnly   string    `json:"checkOnly,omitempty"`
-	Providers   []string  `json:"providers,omitempty"`
-	Topic       string    `json:"topic,omitempty"`
-	Withheld    int       `json:"withheldThrough,omitempty"`
-	WithheldSeq int64     `json:"withheldSeq,omitempty"`
-	Binding     string    `json:"binding,omitempty"`
-	ID          string    `json:"id"`
-	Owner       string    `json:"owner"`
-	Goal        string    `json:"goal"`
-	Mode        string    `json:"mode"`
-	Snapshot    string    `json:"snapshot"`
-	State       string    `json:"state"`
-	Revision    int       `json:"revision"`
-	Generation  int       `json:"generation"`
-	Slots       int       `json:"slots"`
-	LimitReset  bool      `json:"limitReset,omitempty"`
-	BaseBudget  int64     `json:"baseBudget"`
-	Budget      int64     `json:"budget"`
-	Held        int64     `json:"held"`
-	Spent       int64     `json:"spent"`
-	Forum       bool      `json:"forum"`
-	Publish     bool      `json:"publish"`
-	Context     []string  `json:"context,omitempty"`
-	Result      string    `json:"result,omitempty"`
-	Created     time.Time `json:"created"`
-	Updated     time.Time `json:"updated"`
-	Expires     time.Time `json:"expires"`
+	Measurement *capacity.Plan `json:"measurement,omitempty"`
+	Roles       []string       `json:"roles,omitempty"`
+	Editable    []string       `json:"editable,omitempty"`
+	LocalModel  string         `json:"localModel,omitempty"`
+	DeviceTurns int            `json:"deviceTurns,omitempty"`
+	Deliverable string         `json:"deliverable,omitempty"`
+	Candidate   string         `json:"candidate,omitempty"`
+	CheckOnly   string         `json:"checkOnly,omitempty"`
+	Providers   []string       `json:"providers,omitempty"`
+	Topic       string         `json:"topic,omitempty"`
+	Withheld    int            `json:"withheldThrough,omitempty"`
+	WithheldSeq int64          `json:"withheldSeq,omitempty"`
+	Binding     string         `json:"binding,omitempty"`
+	ID          string         `json:"id"`
+	Owner       string         `json:"owner"`
+	Goal        string         `json:"goal"`
+	Mode        string         `json:"mode"`
+	Snapshot    string         `json:"snapshot"`
+	State       string         `json:"state"`
+	Revision    int            `json:"revision"`
+	Generation  int            `json:"generation"`
+	Slots       int            `json:"slots"`
+	LimitReset  bool           `json:"limitReset,omitempty"`
+	BaseBudget  int64          `json:"baseBudget"`
+	Budget      int64          `json:"budget"`
+	Held        int64          `json:"held"`
+	Spent       int64          `json:"spent"`
+	Forum       bool           `json:"forum"`
+	Publish     bool           `json:"publish"`
+	Context     []string       `json:"context,omitempty"`
+	Result      string         `json:"result,omitempty"`
+	Created     time.Time      `json:"created"`
+	Updated     time.Time      `json:"updated"`
+	Expires     time.Time      `json:"expires"`
 }
 
 func (m Mission) Terminal() bool {
@@ -180,18 +182,19 @@ type Detail struct {
 	Events    []Event           `json:"events"`
 }
 type NewMission struct {
-	Roles       []string `json:"-"`
-	Editable    []string `json:"-"`
-	LocalModel  string   `json:"localModel,omitempty"`
-	Deliverable string   `json:"deliverable,omitempty"`
-	Providers   []string `json:"-"`
-	Binding     string   `json:"-"`
-	Goal        string   `json:"goal"`
-	Mode        string   `json:"mode"`
-	Snapshot    string   `json:"snapshot"`
-	Budget      int64    `json:"budget"`
-	Forum       bool     `json:"forum"`
-	Publish     bool     `json:"publish"`
+	Measurement *capacity.Request `json:"measurement,omitempty"`
+	Roles       []string          `json:"-"`
+	Editable    []string          `json:"-"`
+	LocalModel  string            `json:"localModel,omitempty"`
+	Deliverable string            `json:"deliverable,omitempty"`
+	Providers   []string          `json:"-"`
+	Binding     string            `json:"-"`
+	Goal        string            `json:"goal"`
+	Mode        string            `json:"mode"`
+	Snapshot    string            `json:"snapshot"`
+	Budget      int64             `json:"budget"`
+	Forum       bool              `json:"forum"`
+	Publish     bool              `json:"publish"`
 }
 type Control struct {
 	Action     string `json:"action"`

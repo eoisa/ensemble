@@ -34,14 +34,17 @@ const help = `isa · mission control
   isa probe                                 Check local API readiness and embedded console
   isa run [--forum] "Make onboarding better."   Start a local mission
   isa run --device [--change] [--forum] GOAL  Use the optional on-device model
+  isa run --measure N --after SEC --seconds SEC GOAL
+                                           Declare a clock window before starting
   isa status [MISSION]                      Inspect workspace or a single mission
   isa patch MISSION > change.patch          Export the selected verified change
   isa watch MISSION                         Follow status through delivery
   isa tasks|expenses|messages|artifacts MISSION [AFTER]
                                            Read the next page of mission records
   isa forecast MISSION                      Inspect slot, account and spending headroom
-  isa activity MISSION                      Measure observed output intervals
-  isa intervals MISSION > work.ndjson        Export a terminal mission for recount
+  isa activity [--planned] MISSION          Count observed work in the chosen window
+  isa intervals [--planned] MISSION > work.ndjson
+                                           Export a terminal mission for recount
   isa inputs ATTEMPT                        Inspect sources for a single attempt
   isa ask MISSION "What passed?"           Ask about the current mission records
   isa events                                Stream change cursors
@@ -133,6 +136,10 @@ func client(ctx context.Context, file string, args []string) error {
 	path := "/v1/overview"
 	var payload any
 	ws := "/v1/workspaces/" + c.space
+	planned := (args[0] == "activity" || args[0] == "intervals") && len(args) > 1 && args[1] == "--planned"
+	if planned {
+		args = append([]string{args[0]}, args[2:]...)
+	}
 	var id string
 	if len(args) > 1 {
 		id = args[1]
@@ -153,11 +160,14 @@ func client(ctx context.Context, file string, args []string) error {
 				return errors.New("provide a single mission ID")
 			}
 			path += "/" + args[0]
+			if planned {
+				path += "?window=planned"
+			}
 		case "intervals":
 			if len(args) != 2 {
 				return errors.New("provide a single mission ID")
 			}
-			return c.intervals(ctx, id, os.Stdout)
+			return c.intervals(ctx, id, os.Stdout, planned)
 		case "patch":
 			if len(args) != 2 {
 				return errors.New("provide a single mission ID")
@@ -257,25 +267,12 @@ func client(ctx context.Context, file string, args []string) error {
 		return scan.Err()
 	case "run":
 		path = ws + "/missions"
-		in := core.NewMission{Snapshot: os.Getenv("ISA_SNAPSHOT")}
-		i := 1
-		for ; i < len(args) && strings.HasPrefix(args[i], "--"); i++ {
-			switch args[i] {
-			case "--device":
-				in.LocalModel = core.DeviceModel
-			case "--forum":
-				in.Forum = true
-			case "--change":
-				in.Deliverable = "change"
-			case "--report":
-				in.Deliverable = "report"
-			default:
-				return errors.New("unknown mission option")
-			}
+		in, err := missionRequest(args[1:])
+		if errors.Is(err, flag.ErrHelp) {
+			return nil
 		}
-		in.Goal = strings.Join(args[i:], " ")
-		if strings.TrimSpace(in.Goal) == "" {
-			return errors.New("provide a goal")
+		if err != nil {
+			return err
 		}
 		payload = in
 	case "forum":
@@ -343,7 +340,7 @@ func client(ctx context.Context, file string, args []string) error {
 
 // Only stable, authorized terminal revisions have an export. Preserve the
 // manifest and empty assignments so a truncated file fails offline recount.
-func (c apiClient) intervals(ctx context.Context, id string, dst io.Writer) error {
+func (c apiClient) intervals(ctx context.Context, id string, dst io.Writer, planned bool) error {
 	enc := json.NewEncoder(dst)
 	after := ""
 	var first capacity.Window
@@ -351,8 +348,15 @@ func (c apiClient) intervals(ctx context.Context, id string, dst io.Writer) erro
 	revision := 0
 	for {
 		path := "/v1/missions/" + id + "/intervals"
+		params := url.Values{}
+		if planned {
+			params.Set("window", "planned")
+		}
 		if after != "" {
-			path += "?after=" + url.QueryEscape(after)
+			params.Set("after", after)
+		}
+		if len(params) > 0 {
+			path += "?" + params.Encode()
 		}
 		var page core.Intervals
 		if err := c.call(ctx, path, nil, &page); err != nil {
@@ -361,7 +365,7 @@ func (c apiClient) intervals(ctx context.Context, id string, dst io.Writer) erro
 		if collector == nil {
 			first = page.Window
 			revision = page.Revision
-			if first.Mission != id || revision < 1 {
+			if first.Mission != id || revision < 1 || (first.Plan.ID != "") != planned || planned && first.Plan.Revision != revision {
 				return errors.New("invalid interval manifest")
 			}
 			var err error
@@ -394,4 +398,48 @@ func (c apiClient) intervals(ctx context.Context, id string, dst io.Writer) erro
 	}
 	_, err := collector.Summarize(false)
 	return err
+}
+
+func missionRequest(args []string) (core.NewMission, error) {
+	in := core.NewMission{Snapshot: os.Getenv("ISA_SNAPSHOT")}
+	f := flag.NewFlagSet("run", flag.ContinueOnError)
+	f.BoolVar(&in.Forum, "forum", false, "open a team thread and include approved posts")
+	device := f.Bool("device", false, "use the optional on-device model")
+	change := f.Bool("change", false, "require a verified change")
+	report := f.Bool("report", false, "require a report without file edits")
+	var r capacity.Request
+	f.IntVar(&r.Target, "measure", 0, "declare a target count of active workers without requesting slots")
+	f.IntVar(&r.After, "after", 0, "start counting this many seconds after mission creation")
+	f.IntVar(&r.Seconds, "seconds", 1800, "length of the planned window in seconds")
+	if err := f.Parse(args); err != nil {
+		return in, err
+	}
+	f.Visit(func(v *flag.Flag) {
+		switch v.Name {
+		case "measure", "after", "seconds":
+			in.Measurement = &r
+		}
+	})
+	if in.Measurement != nil {
+		if err := r.Validate(); err != nil {
+			return in, err
+		}
+	}
+	if *device {
+		in.LocalModel = core.DeviceModel
+	}
+	if *change && *report {
+		return in, errors.New("choose only one deliverable")
+	}
+	if *change {
+		in.Deliverable = "change"
+	}
+	if *report {
+		in.Deliverable = "report"
+	}
+	in.Goal = strings.Join(f.Args(), " ")
+	if strings.TrimSpace(in.Goal) == "" {
+		return in, errors.New("provide a goal")
+	}
+	return in, nil
 }

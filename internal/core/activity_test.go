@@ -16,10 +16,15 @@ import (
 // model evidence to a deployment.
 func observationJobs(t *testing.T, s *Store, p Principal) (string, []Job, []Outcome) {
 	t.Helper()
+	return scopedObservationJobs(t, s, p, nil)
+}
+
+func scopedObservationJobs(t *testing.T, s *Store, p Principal, r *capacity.Request) (string, []Job, []Outcome) {
+	t.Helper()
 	ctx := t.Context()
 	var id string
 	mustWrite(t, s, p, func(tx *Tx) error {
-		r, err := tx.Create(NewMission{Mode: Connected, Goal: "Inspect the activation records", Budget: Micro, Deliverable: "report"})
+		r, err := tx.Create(NewMission{Mode: Connected, Goal: "Inspect the activation records", Budget: Micro, Deliverable: "report", Measurement: r})
 		id = r.ID
 		return err
 	})

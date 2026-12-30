@@ -46,6 +46,8 @@ import { Dialog, Logo, Mark, Notice } from './shared'
 import { Forum, Oversight, Workspace } from './workspace'
 import { MissionPage } from './mission'
 import { Dictation } from './voice'
+import { MeasurementFields, validWindow } from './observations'
+import type { ActivityRequest } from './api'
 
 function SignIn({ reload }: { reload: () => void }) {
   const [opts, setOpts] = useState<Options>()
@@ -149,6 +151,7 @@ function Composer({ o, refresh, close }: { o: Overview; refresh: () => void; clo
   const [mode, select] = useState('local')
   const [source, pick] = useState(o.sources[0].id)
   const [delivery, setDelivery] = useState('change')
+  const [measurement, measure] = useState<ActivityRequest>()
   const [publish, releases] = useState(false)
   const onDevice = mode === 'device'
   const connected = mode === 'connected'
@@ -176,6 +179,11 @@ function Composer({ o, refresh, close }: { o: Overview; refresh: () => void; clo
   }
   async function start() {
     if (!text.trim() || busy || o.workspace.frozen) return
+    if (measurement && !validWindow(measurement)) {
+      toggle(true)
+      setError('Enter whole numbers within the measurement limits.')
+      return
+    }
     setBusy(true)
     setError('')
     try {
@@ -188,6 +196,7 @@ function Composer({ o, refresh, close }: { o: Overview; refresh: () => void; clo
           mode: onDevice ? 'local' : mode,
           localModel: onDevice ? 'isa-qwen3-4b' : undefined,
           deliverable: outcome,
+          measurement,
           forum,
           publish: !!target && publish,
         },
@@ -331,6 +340,9 @@ function Composer({ o, refresh, close }: { o: Overview; refresh: () => void; clo
               <input type="checkbox" checked={forum} onChange={(e) => opt(e.target.checked)} />
               Open a team thread and include posts cleared for agents
             </label>
+            {o.actor.role !== 'service' && (
+              <MeasurementFields value={measurement} update={measure} />
+            )}
             {target && (
               <label className="check">
                 <input

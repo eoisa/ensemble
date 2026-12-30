@@ -159,9 +159,20 @@ func (s *Server) Handler(ctx context.Context) (http.Handler, error) {
 		switch r.PathValue("collection") {
 		case "forecast":
 			return t.Forecast(m)
-		case "activity":
-			return t.Activity(m)
-		case "intervals":
+		case "activity", "intervals":
+			planned := q.Has("window")
+			if planned && (len(q["window"]) != 1 || q.Get("window") != "planned") {
+				return nil, core.ErrInvalid
+			}
+			if r.PathValue("collection") == "activity" {
+				if planned {
+					return t.PlannedActivity(m)
+				}
+				return t.Activity(m)
+			}
+			if planned {
+				return t.PlannedIntervals(m, after)
+			}
 			return t.Intervals(m, after)
 		case "patch":
 			return t.SelectedPatch(m.ID)
@@ -388,7 +399,7 @@ func command[T any](s *Server, stepUp bool, fn func(*core.Tx, string, T) (core.R
 			return
 		}
 		needsFresh := stepUp
-		if m, ok := any(in).(core.NewMission); ok && m.Mode == core.Connected {
+		if m, ok := any(in).(core.NewMission); ok && (m.Mode == core.Connected || m.Measurement != nil) {
 			needsFresh = true
 		}
 		var result core.Receipt

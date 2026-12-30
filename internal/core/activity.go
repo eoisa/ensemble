@@ -71,6 +71,7 @@ func (t *Tx) observe(m Mission, x Task, r Outcome) {
 }
 
 type Activity struct {
+	Phase        string           `json:"phase,omitempty"`
 	Revision     int              `json:"revision"`
 	Status       string           `json:"status"`
 	Settled      int              `json:"settledAttempts"`
@@ -85,7 +86,7 @@ type Intervals struct {
 	Next     string                `json:"next,omitempty"`
 }
 
-func (t *Tx) activityWindow(m Mission) (capacity.Window, error) {
+func (t *Tx) activityWindow(m Mission, planned bool) (capacity.Window, error) {
 	if m.Withheld >= m.Revision || !t.sourcesClear(m) {
 		return capacity.Window{}, ErrMissing
 	}
@@ -94,10 +95,16 @@ func (t *Tx) activityWindow(m Mission) (capacity.Window, error) {
 		end = m.Updated
 	}
 	duration := min(max(time.Nanosecond, end.Sub(m.Created)), 24*time.Hour)
-	return capacity.Window{
-		Owner:  capacity.Owner{Tenant: t.Tenant, Workspace: t.Space, Principal: m.Owner, Mission: m.ID},
+	w := capacity.Window{
+		Owner:  t.measurementOwner(m),
 		Target: 25000, DurationNS: duration.Nanoseconds(), MaxGapNS: observed.MaxGap.Nanoseconds(), Assignments: t.counts(m).Total,
-	}, t.failure
+	}
+	if planned {
+		if err := t.usePlan(m, &w); err != nil {
+			return capacity.Window{}, err
+		}
+	}
+	return w, t.failure
 }
 
 // Include every assignment, even one with no observed output. Each row is
@@ -105,11 +112,11 @@ func (t *Tx) activityWindow(m Mission) (capacity.Window, error) {
 // independently of the authorized mission.
 func (t *Tx) eachAssignment(m Mission, w capacity.Window, after string, limit int, add func(capacity.Assignment) error) error {
 	rows, err := t.db.Query(t.ctx, `WITH selected AS (
-   SELECT id FROM isa.tasks WHERE mission=$1 AND task_revision=$2 AND id>$3 ORDER BY id LIMIT $4
+   SELECT id FROM isa.tasks WHERE tenant=$5 AND space=$6 AND mission=$1 AND task_revision=$2 AND id>$3 ORDER BY id LIMIT $4
   )
   SELECT s.id,coalesce(jsonb_agg(o.data ORDER BY o.epoch) FILTER (WHERE o.epoch IS NOT NULL),'[]'::jsonb)
-  FROM selected s LEFT JOIN isa.observations o ON o.mission=$1 AND o.revision=$2 AND o.task=s.id
-  GROUP BY s.id ORDER BY s.id`, m.ID, m.Revision, after, limit)
+  FROM selected s LEFT JOIN isa.observations o ON o.tenant=$5 AND o.space=$6 AND o.mission=$1 AND o.revision=$2 AND o.task=s.id
+  GROUP BY s.id ORDER BY s.id`, m.ID, m.Revision, after, limit, t.Tenant, t.Space)
 	if err != nil {
 		return err
 	}
@@ -119,6 +126,9 @@ func (t *Tx) eachAssignment(m Mission, w capacity.Window, after string, limit in
 		if err := rows.Scan(&a.ID, &a.Attempts); err != nil {
 			return err
 		}
+		if w.Plan.ID != "" {
+			a.Shift(w.Plan)
+		}
 		if err := add(a); err != nil {
 			return err
 		}
@@ -127,8 +137,14 @@ func (t *Tx) eachAssignment(m Mission, w capacity.Window, after string, limit in
 }
 
 func (t *Tx) Activity(m Mission) (Activity, error) {
+	return t.measureActivity(m, false)
+}
+func (t *Tx) PlannedActivity(m Mission) (Activity, error) {
+	return t.measureActivity(m, true)
+}
+func (t *Tx) measureActivity(m Mission, planned bool) (Activity, error) {
 	var result Activity
-	w, err := t.activityWindow(m)
+	w, err := t.activityWindow(m, planned)
 	if err != nil {
 		return result, err
 	}
@@ -136,10 +152,13 @@ func (t *Tx) Activity(m Mission) (Activity, error) {
 	if err != nil {
 		return result, ErrInvalid
 	}
+	if planned {
+		result.Phase = measurementPhase(m, t.Now)
+	}
 	result.Status = "observed_streams_only"
 	result.Revision = m.Revision
 	t.read(`SELECT count(*) FROM isa.expenses e JOIN isa.exposures x ON x.tenant=e.tenant AND x.space=e.space AND x.id=e.id
-  WHERE e.mission=$1 AND (x.data->>'revision')::int=$2 AND e.data->>'state'='settled'`, &result.Settled, m.ID, m.Revision)
+  WHERE e.tenant=$3 AND e.space=$4 AND e.mission=$1 AND (x.data->>'revision')::int=$2 AND e.data->>'state'='settled'`, &result.Settled, m.ID, m.Revision, t.Tenant, t.Space)
 	if t.failure != nil {
 		return result, t.failure
 	}
@@ -161,6 +180,12 @@ func (t *Tx) Activity(m Mission) (Activity, error) {
 }
 
 func (t *Tx) Intervals(m Mission, after string) (Intervals, error) {
+	return t.intervals(m, after, false)
+}
+func (t *Tx) PlannedIntervals(m Mission, after string) (Intervals, error) {
+	return t.intervals(m, after, true)
+}
+func (t *Tx) intervals(m Mission, after string, planned bool) (Intervals, error) {
 	var res Intervals
 	if !t.Actor.Security() && m.Owner != t.Actor.ID {
 		return res, ErrDenied
@@ -168,7 +193,7 @@ func (t *Tx) Intervals(m Mission, after string) (Intervals, error) {
 	if !m.Terminal() {
 		return res, ErrConflict
 	}
-	window, err := t.activityWindow(m)
+	window, err := t.activityWindow(m, planned)
 	if err != nil {
 		return res, err
 	}

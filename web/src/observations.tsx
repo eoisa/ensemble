@@ -1,15 +1,26 @@
 import { useEffect, useState } from 'react'
 import { Activity, RefreshCw } from 'lucide-react'
 import { api, errorText, finished } from './api'
-import type { Mission } from './api'
+import type { Mission, ActivityRequest, ActivityPlan } from './api'
 
 type Count = {
+  phase?: string
   revision: number
   settledAttempts: number
   recordedAttempts: number
   testAttempts?: number
   summary: {
-    window: { mission: string; durationNs: number; maxGapNs: number }
+    window: {
+      mission: string
+      durationNs: number
+      maxGapNs: number
+      target: number
+      plan?: ActivityPlan
+    }
+    minimumActive: number
+    meetsOverlap: boolean
+    belowTargetNs: number
+    firstDipNs?: number
     peakActive: number
     averageActive: number
     meanWorkersOnModels: number
@@ -20,6 +31,10 @@ type Count = {
 }
 
 export function Observations({ m }: { m: Mission }) {
+  const plan = m.measurement
+  const interrupted = !!plan && (plan.revision !== m.revision || plan.generation !== m.generation)
+  const [showPlan, choose] = useState(!!plan)
+  const planned = showPlan && !!plan && !interrupted
   const [result, display] = useState<Count>()
   const [error, warn] = useState('')
   const [refresh, check] = useState(0)
@@ -27,11 +42,19 @@ export function Observations({ m }: { m: Mission }) {
   useEffect(() => {
     const request = new AbortController()
     busy(true)
+    display(undefined)
     warn('')
-    api<Count>('/v1/missions/' + encodeURIComponent(m.id) + '/activity', { signal: request.signal })
+    api<Count>(
+      '/v1/missions/' + encodeURIComponent(m.id) + '/activity' + (planned ? '?window=planned' : ''),
+      { signal: request.signal },
+    )
       .then((r) => {
         if (request.signal.aborted) return
-        if (r.revision !== m.revision || r.summary.window.mission !== m.id)
+        if (
+          r.revision !== m.revision ||
+          r.summary.window.mission !== m.id ||
+          r.summary.window.plan?.id !== (planned ? plan?.id : undefined)
+        )
           throw new Error('The mission changed. Refresh the activity tab.')
         display(r)
       })
@@ -45,8 +68,11 @@ export function Observations({ m }: { m: Mission }) {
         if (!request.signal.aborted) busy(false)
       })
     return () => request.abort()
-  }, [m.id, m.revision, m.state, refresh])
-  const stats = result?.summary
+  }, [m.id, m.revision, m.state, refresh, planned, plan?.id])
+  const stats =
+    result?.summary.window.plan?.id === (planned ? plan?.id : undefined)
+      ? result?.summary
+      : undefined
   return (
     <section className="observations" aria-label="Observed worker activity">
       <div className="row spread">
@@ -64,7 +90,26 @@ export function Observations({ m }: { m: Mission }) {
           </button>
         )}
       </div>
+      {plan &&
+        (interrupted ? (
+          <p>
+            Original measurement invalidated by a change to this mission. Showing the current
+            revision.
+          </p>
+        ) : (
+          <div className="row windowSwitch" role="group" aria-label="Activity window">
+            <button type="button" aria-pressed={planned} onClick={() => choose(true)}>
+              Planned window
+            </button>
+            <button type="button" aria-pressed={!planned} onClick={() => choose(false)}>
+              Whole mission
+            </button>
+          </div>
+        ))}
       {error && <p role="alert">{error}</p>}
+      {planned && result && stats?.window.plan && (
+        <WindowResult result={result} plan={stats.window.plan} />
+      )}
       {pending && !result && <p>Checking settled turns…</p>}
       {result &&
         stats &&
@@ -119,10 +164,131 @@ export function Observations({ m }: { m: Mission }) {
             Each worker counts once between observed text updates or completed cases in a measured
             test suite. The count excludes planners, queued requests, revoked results, clock
             uncertainty and gaps over {stats.window.maxGapNs / 1e9} second. The average includes
-            idle time from the start of the mission.
+            idle time{' '}
+            {planned ? 'throughout the full planned window.' : 'from the start of the mission.'}
           </p>
         </details>
       )}
     </section>
+  )
+}
+
+const windowLimits = [
+  ['target', 'Active workers', 1, 25000],
+  ['afterSeconds', 'Start after (s)', 0, 3600],
+  ['durationSeconds', 'Duration (s)', 1, 1800],
+] as const
+
+export function validWindow(r: ActivityRequest) {
+  return windowLimits.every(
+    ([key, , min, max]) => Number.isInteger(r[key]) && r[key] >= min && r[key] <= max,
+  )
+}
+
+export function MeasurementFields({
+  value,
+  update,
+}: {
+  value?: ActivityRequest
+  update: (x: ActivityRequest | undefined) => void
+}) {
+  return (
+    <>
+      <label className="check">
+        <input
+          type="checkbox"
+          checked={!!value}
+          onChange={(e) =>
+            update(
+              e.target.checked ? { target: 1, afterSeconds: 2, durationSeconds: 5 } : undefined,
+            )
+          }
+        />
+        Measure activity over a fixed window
+      </label>
+      {value && (
+        <div className="windowFields">
+          {windowLimits.map(([key, label, min, max]) => (
+            <label key={key}>
+              {label}
+              <input
+                required
+                type="number"
+                step={1}
+                min={min}
+                max={max}
+                value={Number.isFinite(value[key]) ? value[key] : ''}
+                onChange={(e) => update({ ...value, [key]: e.target.valueAsNumber })}
+              />
+              <span>
+                {min.toLocaleString()}–{max.toLocaleString()}
+              </span>
+            </label>
+          ))}
+          <p>
+            Counts simultaneous model output and protected tests from the chosen time after launch.
+            This cannot increase worker slots or spend. Pausing or changing the goal invalidates the
+            measurement.
+          </p>
+        </div>
+      )}
+    </>
+  )
+}
+
+// Preserve a one-nanosecond miss even if the rest of the window was full.
+function elapsed(ns: number) {
+  if (ns === 0) return '0 s'
+  if (ns < 1000) return ns.toLocaleString() + ' ns'
+  if (ns < 1e6) return (ns / 1000).toLocaleString() + ' μs'
+  if (ns < 1e9) return (ns / 1e6).toLocaleString() + ' ms'
+  return (ns / 1e9).toLocaleString(undefined, { maximumFractionDigits: 6 }) + ' s'
+}
+function WindowResult({ result, plan }: { result: Count; plan: ActivityPlan }) {
+  const s = result.summary
+  const origin = new Date(Date.parse(plan.created) + 1000 * plan.afterSeconds)
+  const phase = result.phase
+  const done = phase === 'complete'
+  const heading = done
+    ? s.meetsOverlap
+      ? 'Overlap target met'
+      : 'Overlap target missed'
+    : phase === 'early_finish'
+      ? 'Mission ended before the window closed'
+      : phase === 'scheduled'
+        ? 'Waiting for the planned start'
+        : phase === 'counting'
+          ? 'Measurement in progress'
+          : phase === 'settling'
+            ? 'Waiting for final records'
+            : 'Measurement incomplete'
+  return (
+    <div className="windowResult">
+      <p>
+        <strong>{heading}</strong>
+      </p>
+      <p>
+        {plan.target.toLocaleString()} active for {plan.durationSeconds.toLocaleString()} s,
+        starting {plan.afterSeconds.toLocaleString()} s after launch.
+      </p>
+      {done || phase === 'early_finish' ? (
+        <p>
+          Minimum {s.minimumActive.toLocaleString()} · {elapsed(s.belowTargetNs)} below target.
+          {s.firstDipNs !== undefined && <> First gap at {elapsed(s.firstDipNs)}.</>}
+        </p>
+      ) : (
+        <p>Provisional. Unobserved time in the full window counts as zero.</p>
+      )}
+      <details>
+        <summary>Measurement details</summary>
+        <p>
+          Starts {origin.toLocaleString()} · revision {plan.revision} · generation {plan.generation}
+          .
+        </p>
+        <p>Plan ID</p>
+        <code>{plan.id}</code>
+        <p>Timing alone cannot verify the usefulness or uniqueness of the work.</p>
+      </details>
+    </div>
   )
 }
