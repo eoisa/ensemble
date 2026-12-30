@@ -29,17 +29,19 @@ type File struct {
 	SHA256 string `json:"sha256"`
 }
 
-// Receipts include paths and digests. Source text, the brief, measurement
-// data, check arguments and local checkout locations stay out of stdout.
+// Receipts include paths and digests. A portfolio receipt also includes
+// aggregate counts. Source text, the input brief, raw rows, test arguments
+// and local checkout locations stay out of stdout.
 type Receipt struct {
-	Base         string `json:"base"`
-	Files        []File `json:"files"`
-	FilesDigest  string `json:"filesDigest"`
-	Measurements int    `json:"measurements"`
-	Checks       int    `json:"checks"`
-	Bytes        int    `json:"bytes"`
-	SHA256       string `json:"sha256"`
-	Action       string `json:"action"`
+	Selection    *Selection `json:"selection,omitempty"`
+	Base         string     `json:"base"`
+	Files        []File     `json:"files"`
+	FilesDigest  string     `json:"filesDigest"`
+	Measurements int        `json:"measurements"`
+	Checks       int        `json:"checks"`
+	Bytes        int        `json:"bytes"`
+	SHA256       string     `json:"sha256"`
+	Action       string     `json:"action"`
 }
 
 func digest(b []byte) string {
@@ -54,13 +56,20 @@ func Prepare(ctx context.Context, dir, commit string, raw []byte) (Receipt, []by
 // PrepareReview validates the destination before a caller sends any
 // source. PrepareBundle and the exclusive file creation check it again.
 func PrepareReview(ctx context.Context, dir, commit string, raw []byte, dest string) (Receipt, []byte, error) {
-	if dest == "" || dest == "-" {
-		return Receipt{}, nil, errors.New("choose a new review bundle file")
-	}
-	if _, err := os.Lstat(dest); !os.IsNotExist(err) {
-		return Receipt{}, nil, errors.New("choose an unused review bundle file")
+	if err := checkDestination(dest); err != nil {
+		return Receipt{}, nil, err
 	}
 	return prepare(ctx, dir, commit, raw, dest)
+}
+
+func checkDestination(dest string) error {
+	if dest == "" || dest == "-" {
+		return errors.New("choose a new review bundle file")
+	}
+	if _, err := os.Lstat(dest); !os.IsNotExist(err) {
+		return errors.New("choose an unused review bundle file")
+	}
+	return nil
 }
 
 func prepare(ctx context.Context, dir, commit string, raw []byte, dest string) (Receipt, []byte, error) {
@@ -79,17 +88,25 @@ func prepare(ctx context.Context, dir, commit string, raw []byte, dest string) (
 		}
 		seen[key] = true
 	}
-	base, files, err := loadWith(ctx, dir, commit, p.Paths, func(_ context.Context, r reader, _ map[string]string) error {
+	base, files, err := loadChecked(ctx, dir, commit, p.Paths, dest)
+	if err != nil {
+		return Receipt{}, nil, err
+	}
+	sub := project.Submission{Snapshot: project.Snapshot{Name: p.Name, Brief: p.Brief, Base: base, Files: files}, Measurements: p.Measurements, Checks: p.Checks}
+	return encode(sub)
+}
+
+func loadChecked(ctx context.Context, dir, commit string, paths []string, dest string) (string, map[string]string, error) {
+	return loadWith(ctx, dir, commit, paths, func(_ context.Context, r reader, _ map[string]string) error {
 		if dest != "" && !outside(dest, r.root, filepath.Dir(r.objects)) {
 			return errors.New("choose a private output directory outside the source checkout and Git directory")
 		}
 		return nil
 	})
-	if err != nil {
-		return Receipt{}, nil, err
-	}
-	sub := project.Submission{Snapshot: project.Snapshot{Name: p.Name, Brief: p.Brief, Base: base, Files: files}, Measurements: p.Measurements, Checks: p.Checks}
-	if _, err = sub.Prepare(); err != nil {
+}
+
+func encode(sub project.Submission) (Receipt, []byte, error) {
+	if _, err := sub.Prepare(); err != nil {
 		return Receipt{}, nil, err
 	}
 	data, err := json.Marshal(sub)
@@ -97,9 +114,9 @@ func prepare(ctx context.Context, dir, commit string, raw []byte, dest string) (
 		return Receipt{}, nil, errors.New("the encoded snapshot must fit in a 4 MiB import")
 	}
 	data = append(data, '\n')
-	r := Receipt{Base: base, FilesDigest: sub.Hash(), Measurements: len(sub.Measurements), Bytes: len(data), SHA256: digest(data), Action: "preview"}
+	r := Receipt{Base: sub.Base, FilesDigest: sub.Hash(), Measurements: len(sub.Measurements), Bytes: len(data), SHA256: digest(data), Action: "preview"}
 	for _, name := range sub.Paths() {
-		r.Files = append(r.Files, File{Path: name, Bytes: len(files[name]), SHA256: digest([]byte(files[name]))})
+		r.Files = append(r.Files, File{Path: name, Bytes: len(sub.Files[name]), SHA256: digest([]byte(sub.Files[name]))})
 	}
 	if sub.Checks != nil {
 		r.Checks = len(sub.Checks.Cases)

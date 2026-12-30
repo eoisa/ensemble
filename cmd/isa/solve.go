@@ -13,13 +13,15 @@ import (
 	"strings"
 	"time"
 
+	"github.com/eoisa/isa-harness/internal/config"
 	"github.com/eoisa/isa-harness/internal/core"
 	"github.com/eoisa/isa-harness/internal/intake"
 	"github.com/eoisa/isa-harness/internal/project"
+	"github.com/eoisa/isa-harness/internal/sandbox"
 	"github.com/eoisa/isa-harness/internal/strictjson"
 )
 
-var solveUsage = errors.New("use isa solve --repo DIR [--commit FULL_SHA] --plan PLAN.json --out NEW.bundle [--team-only] [--run-id NAME] [--approve DIGEST] GOAL")
+var solveUsage = errors.New("use isa solve --repo DIR [--commit FULL_SHA] (--plan PLAN.json | --portfolio FILE.json) --out NEW.bundle [--team-only] [--run-id NAME] [--approve DIGEST] GOAL")
 
 // The preview is a digest of a particular instruction and destination,
 // never a bearer token. No credential, local directory or source text
@@ -42,6 +44,42 @@ type solvePreview struct {
 	Approval   string         `json:"approval,omitempty"`
 }
 
+func solveChecker() (config.Evaluator, error) {
+	module, err := filepath.Abs(".local/inference/invitecheck.wasm")
+	if err != nil {
+		return config.Evaluator{}, err
+	}
+	wasm, err := boundedFile(module, 32<<20)
+	if err != nil {
+		return config.Evaluator{}, errors.New("build the protected guest with make checker from the repository root")
+	}
+	return config.Evaluator{Module: module, Digest: core.Digest(wasm)}, nil
+}
+
+func solveSource(ctx context.Context, dir, commit, plan, portfolio, dest string) (intake.Receipt, []byte, error) {
+	file := plan
+	if portfolio != "" {
+		file = portfolio
+	}
+	input, err := snapshotInput(file)
+	if err != nil {
+		return intake.Receipt{}, nil, err
+	}
+	if portfolio == "" {
+		return intake.PrepareReview(ctx, dir, commit, input, dest)
+	}
+	profile, err := solveChecker()
+	if err != nil {
+		return intake.Receipt{}, nil, err
+	}
+	checker, err := sandbox.OpenBaseline(ctx, profile)
+	if err != nil {
+		return intake.Receipt{}, nil, err
+	}
+	defer checker.Close()
+	return intake.PreparePortfolio(ctx, dir, commit, input, dest, checker)
+}
+
 func (c apiClient) previewSolve(ctx context.Context, source intake.Receipt, goal, runID string, team bool) (solvePreview, error) {
 	var p solvePreview
 	u, err := url.Parse(c.origin)
@@ -51,15 +89,14 @@ func (c apiClient) previewSolve(ctx context.Context, source intake.Receipt, goal
 	if source.Checks == 0 {
 		return p, errors.New("solve requires a Git plan with protected function checks")
 	}
-	module, err := filepath.Abs(".local/inference/invitecheck.wasm")
+	profile, err := solveChecker()
 	if err != nil {
 		return p, err
 	}
-	wasm, err := boundedFile(module, 32<<20)
-	if err != nil {
-		return p, errors.New("build the protected guest with make checker from the repository root")
+	checker := profile.Digest
+	if source.Selection != nil && (source.Selection.Selected == "" || source.Selection.Checker != checker) {
+		return p, errors.New("the local checker or priority selection changed")
 	}
-	checker := core.Digest(wasm)
 	var account struct {
 		Tenant        string         `json:"tenant"`
 		Workspace     core.Workspace `json:"workspace"`
@@ -151,11 +188,12 @@ func (c apiClient) solve(ctx context.Context, args []string, out, diagnostics io
 	dir := flags.String("repo", "", "")
 	commit := flags.String("commit", "", "")
 	plan := flags.String("plan", "", "")
+	portfolio := flags.String("portfolio", "", "")
 	dest := flags.String("out", "", "")
 	team := flags.Bool("team-only", false, "")
 	approval := flags.String("approve", "", "")
 	runID := flags.String("run-id", "first", "")
-	if flags.Parse(args) != nil || *dir == "" || *plan == "" || *dest == "" || !core.ValidID(*runID) {
+	if flags.Parse(args) != nil || *dir == "" || (*plan == "") == (*portfolio == "") || *dest == "" || !core.ValidID(*runID) {
 		return solveUsage
 	}
 	invalid := false
@@ -168,13 +206,15 @@ func (c apiClient) solve(ctx context.Context, args []string, out, diagnostics io
 	if invalid || goal == "" || !project.SafeText(goal, 4000) {
 		return solveUsage
 	}
-	input, err := snapshotInput(*plan)
+	source, data, err := solveSource(ctx, *dir, *commit, *plan, *portfolio, *dest)
 	if err != nil {
 		return err
 	}
-	source, data, err := intake.PrepareReview(ctx, *dir, *commit, input, *dest)
-	if err != nil {
-		return err
+	if source.Action == "no_change" {
+		if *approval != "" {
+			return errors.New("no qualifying change. No upload attempted")
+		}
+		return json.NewEncoder(out).Encode(source)
 	}
 	p, err := c.previewSolve(ctx, source, goal, *runID, *team)
 	if err != nil {
@@ -204,5 +244,5 @@ func (c apiClient) solve(ctx context.Context, args []string, out, diagnostics io
 	if err = c.awaitSolve(ctx, p, id, snapshot); err != nil {
 		return err
 	}
-	return c.reviewInput(ctx, *dir, *dest, id, data, &reviewSelection{source: snapshot, checker: p.Checker, revision: 1}, out)
+	return c.reviewInput(ctx, *dir, *dest, id, data, &reviewSelection{source: snapshot, checker: p.Checker, revision: 1, selection: source.Selection}, out)
 }

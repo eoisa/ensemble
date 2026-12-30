@@ -55,6 +55,8 @@ git -C /path/to/checkout apply --check "$PWD/.local/review.patch"
 
 ## One command after review
 
+To let the harness prioritize one of several approved areas, use [a portfolio of measured outcomes and protected checks](portfolio.md). The single-plan form below begins with a known target.
+
 Start [the on-device demo](on-device.md) on a supported Mac. In a second terminal at this repository's root, try the [setup example](../examples/intake/setup.js). This exercise uses the current committed version. It reads one JavaScript file. The [plan](../examples/intake/setup-plan.json) gives the product brief and 54 examples. Read both before using the approval digest.
 
 ```sh

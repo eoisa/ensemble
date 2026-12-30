@@ -99,6 +99,30 @@ func (e *Evaluator) check(ctx context.Context, source project.Snapshot, checks *
 	return grade.Passed, progress, nil
 }
 
+// OpenBaseline uses the same interpreter as the final independent check.
+// These small surveys do not have a large corpus to amortize JIT setup.
+func OpenBaseline(ctx context.Context, c config.Evaluator) (*Evaluator, error) {
+	r, module, err := openChecker(ctx, config.Sandbox{Module: c.Module, Digest: c.Digest})
+	if err != nil {
+		return nil, err
+	}
+	return &Evaluator{c.Digest, r, module}, nil
+}
+
+// Baseline reproduces one defect before selecting an area of work. The
+// checks and their source must come from the same reviewed snapshot. No
+// assignment exists yet and this earns no worker activity credit.
+func (e *Evaluator) Baseline(ctx context.Context, source project.Snapshot, checks *project.FunctionChecks) (int, error) {
+	if err := source.Validate(); err != nil {
+		return 0, err
+	}
+	if _, err := checks.Inspect(source); err != nil {
+		return 0, err
+	}
+	passed, _, err := e.check(ctx, source, checks)
+	return passed, err
+}
+
 // Replay runs a previously registered group offline. These results have
 // no connection to the issued worker, request ledger or activity count.
 func (e *Evaluator) Replay(ctx context.Context, set *workset.Prepared, n int) (int, error) {

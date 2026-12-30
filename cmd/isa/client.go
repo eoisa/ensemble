@@ -56,7 +56,7 @@ const help = `isa · mission control
                                            Preview or write selected committed files
   isa snapshot check [--repo DIR] [--commit FULL_ID] PLAN.json SNAPSHOT.json
                                            Rebuild and compare without any upload
-  isa solve --repo DIR --plan PLAN.json --out NEW.bundle [--team-only] [--approve DIGEST] GOAL
+  isa solve --repo DIR (--plan PLAN.json | --portfolio FILE.json) --out NEW.bundle [--team-only] [--approve DIGEST] GOAL
   isa review --repo DIR --snapshot SOURCE.json --sha256 DIGEST --out NEW.bundle MISSION
                                           Recheck a delivered function patch and build a private Git bundle
   isa evaluate SOURCE.json CANDIDATE.patch  Recheck a local function patch offline

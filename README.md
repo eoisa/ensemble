@@ -30,6 +30,8 @@ For **real local model inference**, use `make start-device` after setup. Select 
 
 To try your own testable change, [import a small JavaScript function](docs/function-checks.md) with its expected behavior and independent examples. The local model can propose a patch, then `isa evaluate` can recheck it offline. `make pilot-products` exercises four different products with and without the forum. For a [multi-file mission](docs/function-checks.md#combining-several-files), import [this invitation example](examples/return.json). The lead assigns separate builders and asks for a fresh test on the combined patch.
 
+For the broad goal **Make onboarding better**, try [choosing between three product areas](docs/portfolio.md). `isa solve --portfolio` uses workspace counts and reproducible failures to select a change. It can also conclude that no candidate qualifies.
+
 To [go from an approved Git selection to a review bundle](docs/intake.md#one-command-after-review), use `isa solve`. Preview the destination, exact source and goal before uploading anything. Run the same command with the approval digest to launch the team. If the CLI disconnects, repeat it to follow the same mission.
 
 Try `make pilot-handoff` to give two local teams the same request, “Make onboarding better.” Compare the [reviewed commits](docs/intake.md#one-goal-two-repositories) they return for two different products. Run `make product-report` to reproduce the commits and check the patches without any model download.

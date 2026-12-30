@@ -18,6 +18,7 @@ import (
 )
 
 type reviewReceipt struct {
+	Selection *intake.Selection `json:"selection,omitempty"`
 	intake.Bundle
 	Mission       string `json:"mission"`
 	Revision      int    `json:"revision"`
@@ -88,6 +89,7 @@ func (c apiClient) review(ctx context.Context, args []string, out io.Writer) err
 }
 
 type reviewSelection struct {
+	selection       *intake.Selection
 	source, checker string
 	revision        int
 }
@@ -117,6 +119,13 @@ func (c apiClient) reviewInput(ctx context.Context, dir, dest, id string, data [
 	if err = receipt.requirePass(); err != nil {
 		return err
 	}
+	var selection *intake.Selection
+	if expected != nil && expected.selection != nil {
+		selection = expected.selection
+		if receipt.Scores == nil || selection.Checker != receipt.Checker || !selection.MatchesBaseline(receipt.Scores.Baseline, receipt.Checks) {
+			return noReview
+		}
+	}
 	if (expected != nil && receipt.Checker != expected.checker) || p.CandidateHash != receipt.Candidate || p.Digest != receipt.Patch || p.ReviewHash != receipt.ReviewHash {
 		return noReview
 	}
@@ -137,7 +146,7 @@ func (c apiClient) reviewInput(ctx context.Context, dir, dest, id string, data [
 		return err
 	}
 	return json.NewEncoder(out).Encode(reviewReceipt{
-		Bundle: b, Mission: p.Mission, Revision: p.Revision, Snapshot: p.Snapshot, SourceSHA256: sha,
+		Selection: selection, Bundle: b, Mission: p.Mission, Revision: p.Revision, Snapshot: p.Snapshot, SourceSHA256: sha,
 		ReviewHash: p.ReviewHash, Candidate: p.Candidate, Verdict: p.Verdict, BaseHash: p.BaseHash,
 		CandidateHash: p.CandidateHash, PatchSHA256: p.Digest, BundleSHA256: core.Digest(b.Data),
 		Checks: checks.Count, Suite: checks.Digest, Checker: receipt.Checker, Verified: true,

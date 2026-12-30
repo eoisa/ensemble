@@ -63,6 +63,7 @@ func evaluate(ctx context.Context, args []string, out io.Writer) error {
 }
 
 type checkReceipt struct {
+	Scores     *core.CheckScores `json:"scores,omitempty"`
 	Mode       string            `json:"mode"`
 	Verified   bool              `json:"verified"`
 	Summary    string            `json:"summary"`
@@ -116,6 +117,6 @@ func recheck(ctx context.Context, sub project.Submission, diff string) (checkRec
 	if r.Failure != "" {
 		return checkReceipt{}, nil, errors.New(r.Failure)
 	}
-	return checkReceipt{Mode: "offline", Verified: r.Verified, Summary: r.Action.Text, Checker: profile.Digest, Checks: info,
+	return checkReceipt{Mode: "offline", Scores: r.Scores, Verified: r.Verified, Summary: r.Action.Text, Checker: profile.Digest, Checks: info,
 		Candidate: next.Hash(), Base: sub.Hash(), Patch: core.Digest([]byte(diff)), ReviewHash: project.ReviewHash(sub.Snapshot, info, values)}, edits, nil
 }
