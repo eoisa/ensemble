@@ -15,6 +15,10 @@ jobs:
   verify:
     runs-on: ubuntu-24.04
     timeout-minutes: 18
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [application, capacity]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -24,6 +28,7 @@ jobs:
           go-version: '1.27.x'
           cache: true
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: matrix.suite == 'application'
         with:
           node-version: '24'
           cache: npm
@@ -34,11 +39,16 @@ jobs:
           test -x "$pg"
           "$pg" --version
           dirname "$pg" >> "$GITHUB_PATH"
-      - name: Install dependencies
-        run: |
-          make bootstrap
-          go mod verify
+      - name: Install application dependencies
+        if: matrix.suite == 'application'
+        run: make bootstrap
+      - name: Resolve workload dependencies
+        if: matrix.suite == 'capacity'
+        run: go mod download
+      - name: Verify Go modules
+        run: go mod verify
       - name: Static checks and concurrent database tests
+        if: matrix.suite == 'application'
         run: |
           make check
           make test
@@ -47,20 +57,28 @@ jobs:
           make corpus-report
           make comparison-report
       - name: Restore a backup without replaying work
+        if: matrix.suite == 'application'
         run: make recovery
       - name: Exercise dedicated worker identities
+        if: matrix.suite == 'application'
         run: make isolation
       - name: Recover evaluation jobs across dedicated processes
+        if: matrix.suite == 'capacity'
         run: make fleet
       - name: Exercise large synthetic workspace pause
+        if: matrix.suite == 'capacity'
         run: make scale
       - name: Complete two customer workflows under concurrent load
+        if: matrix.suite == 'capacity'
         run: make lifecycle
       - name: Complete and recount 35,000 invitation comparisons from one lead
+        if: matrix.suite == 'capacity'
         run: make cascade
       - name: Separate workers and broker recovery
+        if: matrix.suite == 'application'
         run: make pools
       - name: Browser exercises
+        if: matrix.suite == 'application'
         run: |
           cd web
           npx playwright install --with-deps chromium
