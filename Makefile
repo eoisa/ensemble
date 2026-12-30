@@ -48,7 +48,7 @@ pools: db
 	go build -o .local/bin/isa ./cmd/isa
 	eval "$$(scripts/db env)" && ISA_POOLS_TEST=yes go test ./cmd/isa -run '^TestIndependentWorkerPools$$' -count=1 -timeout 2m -v
 
-.PHONY: checker device start-device pilot
+.PHONY: checker device start-device pilot start-full
 .local/inference/invitecheck.wasm: examples/invitecheck/main.go go.mod go.sum
 	mkdir -p .local/inference
 	GOOS=wasip1 GOARCH=wasm CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o $@ ./examples/invitecheck
@@ -61,11 +61,15 @@ pilot: db build device
 start-device: setup device
 	eval "$$(scripts/db env)" && unset ISA_ADMIN_URL && scripts/with-device isa serve
 
+start-full: setup voice device
+	eval "$$(scripts/db env)" && unset ISA_ADMIN_URL && ISA_VOICE_BIN="$(CURDIR)/.local/voice/build/bin/whisper-cli" ISA_VOICE_MODEL="$(CURDIR)/.local/voice/ggml-tiny.en.bin" scripts/with-device isa serve
+
 .PHONY: verify
 verify:
 	$(MAKE) check
 	$(MAKE) test
 	$(MAKE) checker
+	$(MAKE) comparison-report
 	$(MAKE) recovery
 	$(MAKE) scale
 	$(MAKE) lifecycle
@@ -94,3 +98,9 @@ cascade:
 .PHONY: compare
 compare: db device
 	scripts/with-device scripts/compare
+
+.PHONY: comparison-report
+comparison-report:
+	go test ./internal/providers -run '^TestPublishedDecisions$$' -count=1 -v
+	set -o pipefail; scripts/summarize-comparison docs/results/{decisions,measured,visible-stop}.ndjson | diff -u docs/results/tables.md -
+	cat docs/results/tables.md

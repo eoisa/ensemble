@@ -22,7 +22,7 @@ To compare workspace-supplied metrics, try [the two-period measurement example](
 
 For **real local model inference**, use `make start-device` after setup. From **Local run**, select **On-device model** and **Verified change**. The first launch downloads about 2.5 GB. Follow the [local model guide](docs/on-device.md) to review results and repeat the six-request pilot.
 
-For optional [voice input](docs/voice.md), run `make start-voice` after setup. Dictate a request, edit the transcript, then send it. Spoken input alone never changes a limit or starts work.
+For optional [voice input](docs/voice.md), run `make start-voice` after setup. Dictate a request, edit the transcript, then send it. Spoken input alone never changes a limit or starts work. Use `make start-full` for voice and the on-device model together.
 
 ## Try the CLI
 
@@ -39,7 +39,7 @@ Use `isa ask MISSION_ID "What changed and which checks passed?"` to ask about th
 
 To check remaining spend, worker slots and shared provider limits, choose **Mission information → View ledger → Check capacity** or run `isa forecast MISSION_ID`. Each proposed increase includes its own [capacity estimate](docs/control-drills.md#preview-an-increase).
 
-Use **Activity** to inspect observed model overlap for the mission. `isa activity MISSION_ID` and the [offline recount](docs/capacity.md#recount-one-real-local-mission) distinguish leased slots from simultaneous text output.
+Use **Activity** to inspect observed model output and protected test progress for the mission. `isa activity MISSION_ID` and the [offline recount](docs/capacity.md#recount-one-real-local-mission) distinguish leased slots from simultaneous model or tool work.
 
 A delivered change is available in **Evidence → Download patch**. Each export checks the selected candidate, independent verdict, original snapshot and current source permissions. For the supplied example, these commands verify that the downloaded change applies without modifying your checkout.
 
@@ -83,7 +83,7 @@ make e2e
 
 The [control drills](docs/control-drills.md) cover the 94 event orders, session revocation across API instances and the emergency stop. Use `make scale` for a disposable database with 35,000 synthetic leases and [concurrent admission checks](docs/control-drills.md#admission-under-load). Use `make wave` to [issue and renew all 35,000 synthetic assignments](docs/control-drills.md#renewing-the-whole-fleet). Use `make lifecycle` for a [two-customer execution drill](docs/control-drills.md#two-customer-workflows) that follows each assignment through settlement. Use `make cascade` to [complete and recount 35,000 invitation comparisons](docs/control-drills.md#one-lead-and-35000-journey-comparisons) from a single lead with 256 slots. Run `make recovery` to perform a [backup and restore drill](docs/restore.md) and verify that no outstanding work is replayed.
 
-`make test` uses the Go race detector and the isolated PostgreSQL instance. `make e2e` starts a separate browser test service on loopback port 7312 with synthetic tenants. `make unit` runs tests without PostgreSQL. With Chromium installed, `make verify` adds the checker, restore, scale, lifecycle, cascade, worker pool and browser exercises. The local model pilot is opt-in. Use `make compare` for a separate [288-trial comparison of four team structures](docs/comparison.md).
+`make test` uses the Go race detector and the isolated PostgreSQL instance. `make e2e` starts a separate browser test service on loopback port 7312 with synthetic tenants. `make unit` runs tests without PostgreSQL. With Chromium installed, `make verify` adds the checker, restore, scale, lifecycle, cascade, worker pool and browser exercises. The local model pilot is opt-in. Use `make compare` for a separate [288-trial comparison of four team structures](docs/comparison.md). Run `make comparison-report` to regrade the 432 published decisions, including both follow-ups, without any inference.
 
 ## Capacity
 

@@ -42,6 +42,7 @@ jobs:
           make check
           make test
           make checker
+          make comparison-report
       - name: Restore a backup without replaying work
         run: make recovery
       - name: Exercise large synthetic workspace pause

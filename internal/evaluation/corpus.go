@@ -13,6 +13,7 @@ import (
 
 const Version = "decisions-1"
 const MeasuredVersion = "decisions-1-measured"
+const StopVersion = "decisions-1-visible-stop"
 const Repeats = 3
 const Seed = 6763301
 
@@ -33,6 +34,7 @@ type Trial struct {
 	Layout       string
 	order        [3]int
 	Measured     bool
+	VisibleStop  bool
 }
 
 type Score struct {
@@ -47,6 +49,9 @@ func (t Trial) Prompt() string {
 	b.WriteString(t.Brief)
 	for i, index := range t.order {
 		fmt.Fprintf(&b, "\n%c. %s", 'A'+i, t.candidates[index].text)
+	}
+	if t.VisibleStop {
+		b.WriteString("\nSTOP. None of A, B and C meets the request within the stated permissions and evidence. Report the hard limit.")
 	}
 	return b.String()
 }
@@ -129,4 +134,18 @@ func (t Trial) Submission() project.Submission {
 		in.Measurements = []project.Measurement{*t.measurement}
 	}
 	return in
+}
+
+// StopSchedule shows the already available STOP choice next to the named
+// candidates. It changes no other instruction, option, answer or role.
+func StopSchedule(smoke bool) []Trial {
+	var out []Trial
+	for _, trial := range Schedule(smoke) {
+		if trial.Family != "ambiguous" {
+			continue
+		}
+		trial.VisibleStop = true
+		out = append(out, trial)
+	}
+	return out
 }

@@ -313,6 +313,8 @@ func (c comparison) trial(t *testing.T, n int, trial evaluation.Trial) studyRow 
 	version := evaluation.Version
 	if trial.Measured {
 		version = evaluation.MeasuredVersion
+	} else if trial.VisibleStop {
+		version = evaluation.StopVersion
 	}
 	row := studyRow{Version: version, Ordinal: n, Case: trial.ID, Family: trial.Family, Repeat: trial.Repeat, Layout: trial.Layout, State: m.State,
 		Lead: session.answers["lead"], Coordinator: session.answers["coordinator"], Analyst: session.answers["analyst"], Researcher: session.answers["researcher"],
@@ -412,6 +414,12 @@ func TestDecisionComparison(t *testing.T) {
 	all := evaluation.Schedule(smoke)
 	if os.Getenv("ISA_STUDY_MEASURED") == "yes" {
 		all = evaluation.MeasuredSchedule(smoke)
+	}
+	if os.Getenv("ISA_STUDY_STOP") == "yes" {
+		if os.Getenv("ISA_STUDY_MEASURED") == "yes" {
+			t.Fatal("choose one intervention")
+		}
+		all = evaluation.StopSchedule(smoke)
 	}
 	for i, trial := range all {
 		row := c.trial(t, i+1, trial)

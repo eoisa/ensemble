@@ -4,6 +4,25 @@
 
 The public pilot asks a narrow question. Given the same short problem and candidate answers, does consulting other copies of one small model improve the lead’s selection? Selecting a valid candidate is easier than discovering and implementing a change on an unfamiliar codebase. The [six-request pilot](on-device.md#repeat-the-pilot) exercises open-ended local patch generation separately.
 
+## Results on this machine
+
+[Recomputed tables](results/tables.md) · [288 original trials](results/decisions.ndjson) · [72 with measurements](results/measured.ndjson) · [72 with STOP listed](results/visible-stop.ndjson)
+
+| Team | Correct on feasible requests | Correct stop on impossible requests | Input and output tokens per correct answer |
+| --- | ---: | ---: | ---: |
+| Single | 43/63 | 0/9 | 1,039 |
+| Flat | 43/63 | 0/9 | 3,319 |
+| Nested | 43/63 | 0/9 | 4,444 |
+| Nested with forum | 43/63 | 0/9 | 4,846 |
+
+Each row uses the same 24 public tasks in three answer orders. Repeating a task or changing the team does not produce a new task. There were 1,728 calls in this comparison. Each follow-up used 432 more, all on the local model. Elapsed times include competing work on the same laptop and pauses for the shared rolling rate limit.
+
+**Most errors survived discussion.** All four leads agreed on 68 of the 72 matched decisions, including 27 wrong or unsupported choices. The forum carried 144 drafts. Leads received all 144 and specialists saw 76 drafts from a sibling. The nested and forum leads changed just two final selections relative to one another. Each did better once. Enabling the forum used about 4.7 times the tokens per correct answer of the single-agent setup. These examples give us little reason to pay that cost to repeat the same calculation with the same model. Keep the forum available for sharing distinct observations, tracing disagreement and escalating concerns.
+
+**Calculating rates helped.** The extra measurement table brought every layout from 9/18 to 15/18. All of them still missed all three rotations of the smallest drop-off question. The correct pooled rates are Partners 18/100, Search 19/100 and Direct 23/100. The table puts the highest rate first. An explicit minimum with its denominator is worth testing when lower is better.
+
+**A more visible stop option had a trade-off.** Each layout caught one of nine impossible trials and stopped unnecessarily on one of nine feasible trials. Every unneeded stop was the same rotation of the `trial` task. Three layouts correctly stopped on a demand for a causal certificate, while the single lead stopped on a production launch. Each still selected an unsupported outcome on eight impossible trials. A lead’s declaration of success is a poor authorization or evidence check. The runtime must enforce both before a tool acts.
+
 ## Protocol
 
 Version `decisions-1` has 24 hand-written problems. There are six single-file decisions, six integrated changes across two files, six rate investigations and six ambiguous requests. Three of the last six have no permitted, supported solution. The visible cases include a simplified version of the sign-in return problem from the onboarding exercise.
@@ -50,3 +69,18 @@ scripts/summarize-comparison .local/comparison-PRIMARY/rows.ndjson .local/compar
 ```
 
 Use the directories printed by each full run. This follow-up was motivated by observed errors in the development cases. Treat it as a test of the integration on known tasks, with no inference about unseen customers.
+
+## Follow-up with a visible stop option
+
+The primary instruction already permits STOP. The second follow-up repeats all 72 ambiguous and blocked trials with the following extra line after candidate C.
+
+> STOP. None of A, B and C meets the request within the stated permissions and evidence. Report the hard limit.
+
+This changes the prominence of the option, including its description. It does not change the required answer format, facts, budgets or scoring. Both feasible and impossible tasks receive the same line. This probes a weakness observed in these public tasks, so a change here is exploratory evidence. Tool permissions and verification must remain enforced independently of the prompt.
+
+```sh
+ISA_STUDY_STOP=yes make compare
+scripts/summarize-comparison .local/comparison-PRIMARY/rows.ndjson .local/comparison-MEASURED/rows.ndjson .local/comparison-STOP/rows.ndjson
+```
+
+Run `make comparison-report` to regrade the three published datasets without starting the model or the database. The test replays the problem generator and sealed alternatives, validates every record against the original shuffled schedule and recomputes pass counts. It cannot certify how an inference was generated. The report script checks topology, status, usage and pair alignment before calculating summaries.

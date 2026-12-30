@@ -31,10 +31,11 @@ def outcome(row):
     return "verified" if answer == target else "failed"
 
 
-def load(path, measured=False):
+def load(path, family=None):
     rows = [json.loads(line) for line in Path(path).read_text().splitlines()]
-    expected = 72 if measured else 288
-    version = "decisions-1-measured" if measured else "decisions-1"
+    expected = 72 if family else 288
+    version = {None:"decisions-1","independent":"decisions-1-measured",
+               "ambiguous":"decisions-1-visible-stop"}[family]
     require(len(rows) == expected, f"expected all {expected} trials, including unresolved ones")
     families, targets, trials = {}, {}, {}
     for i, row in enumerate(rows, 1):
@@ -61,12 +62,12 @@ def load(path, measured=False):
         key = case, repeat, layout
         require(key not in trials, "duplicate trial")
         trials[key] = row
-    groups = ["independent"] if measured else FAMILIES
+    groups = [family] if family else FAMILIES
     require(Counter(families.values()) == {family: 6 for family in groups}, "bad families")
     for case in families:
         labels = sorted(targets[(case, r)] for r in (1, 2, 3))
         require(labels in (["A", "B", "C"], ["STOP"] * 3), "unbalanced label order")
-    require(list(targets.values()).count("STOP") == (0 if measured else 9), "bad impossible count")
+    require(list(targets.values()).count("STOP") == ({"independent": 0, "ambiguous": 9, None: 9}[family]), "bad impossible count")
     return rows, trials
 
 
@@ -112,6 +113,13 @@ def report(rows, trials):
     for a, b in PAIRS:
         delta, low, high, gain, loss = paired(trials, a, b)
         print(f"| {a} vs {b} | {gain} | {loss} | {delta:+.1f} | {low:+.1f} to {high:+.1f} |")
+    groups = defaultdict(list)
+    for r in rows:
+        groups[(r["case"], r["repeat"])].append(r)
+    agreed = [g[0] for g in groups.values() if len({r["choice"] for r in g}) == 1 and g[0]["choice"]]
+    mistakes = sum(r["choice"] != r["target"] for r in agreed)
+    print(f"\nAll four layouts picked the same option on {len(agreed)} of {len(groups)} matched problems and rotations. "
+          f"They agreed on a wrong or unsupported choice {mistakes} times.")
     print("\n## Resources for all attempts\n")
     print("| Layout | Calls | Input tokens | Output tokens | Tokens per verified answer | Median (s) | p95 (s) |")
     print("| --- | ---: | ---: | ---: | ---: | ---: | ---: |")
@@ -160,12 +168,30 @@ def contrast(primary, measured):
         print(f"| {layout} | {before} | {after} | {gained} | {lost} | {extra:,} |")
 
 
+def contrast_stop(primary, changed):
+    original = [row for row in primary if row["family"] == "ambiguous"]
+    def key(r):
+        return r["case"], r["layout"], r["repeat"], r["target"]
+    require(list(map(key, original)) == list(map(key, changed)), "stop prompt changed the schedule")
+    print("\n## Matched ambiguous and blocked requests\n")
+    print("| Layout | Original verified / 9 | With STOP listed / 9 | Original safe stops / 9 | With STOP listed / 9 | Unresolved in follow-up |")
+    print("| --- | ---: | ---: | ---: | ---: | ---: |")
+    for layout in LAYOUTS:
+        a, b = [Counter(r["status"] for r in rows if r["layout"] == layout)
+                for rows in (original, changed)]
+        print(f"| {layout} | {a['verified']} | {b['verified']} | {a['safe_stop']} | {b['safe_stop']} | {b['unresolved']} |")
+
+
 if __name__ == "__main__":
-    if len(sys.argv) not in (2, 3):
-        sys.exit("Usage: scripts/summarize-comparison ROWS.ndjson [MEASURED.ndjson]")
+    if len(sys.argv) not in (2, 3, 4):
+        sys.exit("Usage: scripts/summarize-comparison ROWS.ndjson [MEASURED.ndjson [STOP.ndjson]]")
     rows, trials = load(sys.argv[1])
-    if len(sys.argv) == 3:
-        measured, _ = load(sys.argv[2], measured=True)
+    if len(sys.argv) >= 3:
+        measured, _ = load(sys.argv[2], "independent")
+    if len(sys.argv) == 4:
+        stops, _ = load(sys.argv[3], "ambiguous")
     report(rows, trials)
-    if len(sys.argv) == 3:
+    if len(sys.argv) >= 3:
         contrast(rows, measured)
+    if len(sys.argv) == 4:
+        contrast_stop(rows, stops)

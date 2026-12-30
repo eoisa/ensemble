@@ -102,3 +102,18 @@ func TestSameDecisionsWithMeasuredRates(t *testing.T) {
 		}
 	}
 }
+
+func TestStopOptionChangesOnlyOneLine(t *testing.T) {
+	trials := StopSchedule(false)
+	if len(trials) != 72 || len(StopSchedule(true)) != 4 {
+		t.Fatal("wrong number of trials")
+	}
+	for _, p := range trials {
+		before := p
+		before.VisibleStop = false
+		if p.Prompt() != before.Prompt()+"\nSTOP. None of A, B and C meets the request within the stated permissions and evidence. Report the hard limit." ||
+			p.Grade("STOP") != before.Grade("STOP") || p.Family != "ambiguous" || p.Measured {
+			t.Fatal("unmatched stop trial", p.ID)
+		}
+	}
+}
