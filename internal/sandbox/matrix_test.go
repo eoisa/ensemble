@@ -8,6 +8,7 @@ import (
 
 	"github.com/eoisa/isa-harness/internal/config"
 	"github.com/eoisa/isa-harness/internal/core"
+	"github.com/eoisa/isa-harness/internal/observed"
 	"github.com/eoisa/isa-harness/internal/workset"
 )
 
@@ -54,7 +55,14 @@ func TestIsolatedMatrixChecker(t *testing.T) {
 	}
 	for i, want := range []int{374, 374, 374, 384} {
 		j := newJob(i + 1)
-		out := runner.Run(t.Context(), j, approve)
+		ctx, progress := observed.TrackPages(t.Context())
+		if progress() != 0 {
+			t.Fatal("shared counter")
+		}
+		out := runner.Run(ctx, j, approve)
+		if progress() != 288 {
+			t.Fatalf("expected 3 provisional pages, got %d cases", progress())
+		}
 		if out.Failure != "" || out.Action.Kind != "grade" || out.Grade == nil || out.Grade.Passed != want || !out.Grade.Matches(*j.Task.Pack, *j.Mission.Corpus) || out.Tests[0].Empty() || !out.Tests[1].Empty() || authorized != i+1 {
 			t.Fatalf("group %d: %+v %s", i+1, out.Grade, out.Failure)
 		}

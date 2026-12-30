@@ -21,6 +21,7 @@ const (
 )
 
 type Mission struct {
+	Partial       *MatrixProgress          `json:"partial,omitempty"`
 	MatrixRetries int                      `json:"matrixRetries,omitempty"`
 	RepairLimit   int                      `json:"repairLimit,omitempty"`
 	Repairing     bool                     `json:"repairing,omitempty"`
@@ -93,6 +94,7 @@ type Grant struct {
 	Delegate []string `json:"delegate,omitempty"`
 }
 type Task struct {
+	Partial       int            `json:"partial,omitempty"`
 	ObservedFirst bool           `json:"observedFirst,omitempty"`
 	FollowedUp    bool           `json:"followedUp,omitempty"`
 	Partition     *workset.Range `json:"partition,omitempty"`
@@ -287,7 +289,9 @@ type Action struct {
 	Thread   string              `json:"thread,omitempty"`
 }
 type Job struct {
-	Matrix *workset.Matrix `json:"matrix,omitempty"`
+	// Present only on a renewal. This is not a grade or part of the issued input.
+	PageCases int             `json:"-"`
+	Matrix    *workset.Matrix `json:"matrix,omitempty"`
 	// Added by the trusted adapter at check-in only. It is not part of
 	// the job originally issued to the worker or any model input.
 	Request     *ModelRequest           `json:"-"`

@@ -267,7 +267,11 @@ func client(ctx context.Context, file string, args []string) error {
 				if err := c.call(ctx, path, nil, &d); err != nil {
 					return err
 				}
-				fmt.Printf("%s · %d tasks · %d leased · %d accepted\n", d.Mission.State, d.Counts.Total, d.Counts.Leased, d.Counts.Accepted)
+				line := fmt.Sprintf("%s · %d tasks · %d leased · %d accepted", d.Mission.State, d.Counts.Total, d.Counts.Leased, d.Counts.Accepted)
+				if p := d.Mission.Partial; p != nil && d.Mission.State == "running" {
+					line += fmt.Sprintf(" · %d ungraded cases reported across %d unfinished jobs at %s", p.Cases, p.Jobs, p.At.UTC().Format(time.RFC3339))
+				}
+				fmt.Println(line)
 				if d.Mission.State != "running" && d.Mission.State != "publishing" {
 					fmt.Println(d.Mission.Result)
 					if d.Mission.State != "delivered" {

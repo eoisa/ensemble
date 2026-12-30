@@ -133,6 +133,9 @@ func (e *Evaluator) series(ctx context.Context, source project.Snapshot, table *
 		progress.AppendSuite(batch)
 		total += len(page.Cases)
 		passed += n
+		if total < entry.Count && deadline.Err() == nil {
+			observed.PageComplete(deadline, total)
+		}
 		return deadline.Err()
 	})
 	if err != nil || total != entry.Count || deadline.Err() != nil {

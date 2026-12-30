@@ -76,6 +76,9 @@ func (s *Store) returns(ctx context.Context, jobs []Job, out []Outcome, sample *
 		if _, duplicate := index[j.Task.ID]; duplicate || j.Scope != first.Scope || j.Mission.ID != first.Mission.ID {
 			return ErrInvalid
 		}
+		if j.PageCases != 0 && (out != nil || sample != nil) {
+			return ErrInvalid
+		}
 		index[j.Task.ID] = i
 		ids[i] = j.Task.ID
 		attempts[i] = j.Task.Attempt
@@ -158,6 +161,11 @@ func (s *Store) returns(ctx context.Context, jobs []Job, out []Outcome, sample *
 				tasks[i] = row.task
 				tasks[i].Until = t.Now.Add(Lease)
 			}
+			if sample == nil {
+				if err := t.sampleProgress(&m, tasks, jobs); err != nil {
+					return err
+				}
+			}
 			t.putTasks(m.ID, tasks)
 			return t.failure
 		}
@@ -201,6 +209,7 @@ func (t *Tx) reports(m Mission, selected []leaseRow, out []Outcome) error {
 		x.ReadyAt = t.Now
 		x.Turn++
 		if m.Mode == Evaluation {
+			t.clearProgress(&m, &x)
 			sum := r.Grade.Tally()
 			x.Tally = &sum
 			m.addGrade(sum)

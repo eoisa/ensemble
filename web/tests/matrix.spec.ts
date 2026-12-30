@@ -83,3 +83,56 @@ test('matrix confirmation binds the source and grades each distinct invitation',
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375)
   expect((await page.pageErrors()).map((error) => error.message)).toEqual([])
 })
+
+test('provisional cases are visible before grading and vanish when paused', async ({ page }) => {
+  test.setTimeout(50000)
+  await page.goto('/')
+  await page.getByLabel('Demo identity').selectOption('3')
+  await page.getByRole('button', { name: 'Continue' }).click()
+  await page.getByRole('link', { name: 'Workspace', exact: true }).click()
+  const b = await (await page.request.get('/invitation-matrix.ndjson')).json()
+  b.name = 'Long invitation check'
+  b.matrix.axes[2].range = [0, 63]
+  b.matrix.axes[3].range = [1, 64]
+  b.jobs = 1
+  b.matrix.jobSeconds = 180
+  b.cases = 393216
+  await page.getByLabel('Choose corpus').setInputFiles({
+    name: 'expiry.ndjson',
+    mimeType: 'application/x-ndjson',
+    buffer: Buffer.from(JSON.stringify(b)),
+  })
+  const [registered] = await Promise.all([
+    page.waitForResponse((r) => r.request().method() === 'POST' && r.url().endsWith('/corpora')),
+    page.getByRole('button', { name: 'Register corpus' }).click(),
+  ])
+  expect(registered.status()).toBe(200)
+  const { id } = await registered.json()
+  await page.goto('/#home')
+  await page.getByRole('button', { name: 'Local run', exact: true }).click()
+  await page.getByLabel('Product source').selectOption(id)
+  await page.getByRole('checkbox', { name: /Run all 393,216 cases/ }).check()
+  await page.getByRole('button', { name: 'Start mission' }).click()
+  const pending = page.getByRole('status', { name: 'Provisional progress' })
+  await expect(pending).toBeVisible({ timeout: 26000 })
+  const mid = page.url().split('/').pop()
+  const before = await (await page.request.get('/v1/missions/' + mid)).json()
+  expect(before.mission.partial.cases).toBeGreaterThan(0)
+  expect(before.mission.partial.cases).toBeLessThan(393216)
+  expect(before.mission.tally).toBeUndefined()
+  await expect(pending).toContainText('unfinished job')
+  await expect(pending).toContainText('393,216')
+  const live = await (await page.request.get('/v1/missions/' + mid + '/activity')).json()
+  expect(live.summary.peakActive).toBe(0)
+  await page.setViewportSize({ width: 375, height: 812 })
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375)
+  await page.getByRole('button', { name: 'Pause', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Resume' })).toBeVisible()
+  await expect(pending).toHaveCount(0)
+  const after = await (await page.request.get('/v1/missions/' + mid)).json()
+  expect(after.mission.partial).toBeUndefined()
+  expect(after.mission.tally).toBeUndefined()
+  await page.getByRole('button', { name: 'Stop', exact: true }).click()
+  await page.getByRole('button', { name: 'Stop mission' }).click()
+  expect((await page.pageErrors()).map((error) => error.message)).toEqual([])
+})

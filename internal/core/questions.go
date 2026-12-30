@@ -120,7 +120,7 @@ func (t *Tx) answer(m Mission, text string) (string, []string) {
 	change := mentions("changed changes change edit edits fix fixed patch diff implementation files")
 	extremes := mentions("highest lowest smallest largest maximum minimum best worst")
 	measure := extremes || mentions("impact activation better improved improvement improve real live data baseline rate rates percentage cohort cohorts metric metrics hypothesis measure measured onboarding why")
-	if m.Mode == Evaluation && m.Corpus != nil && (checks || change || measure || mentions("jobs mismatch mismatches failure failures failed fail examples progress")) {
+	if m.Mode == Evaluation && m.Corpus != nil && (checks || change || measure || mentions("jobs mismatch mismatches failure failures failed fail examples progress cases checked")) {
 		summary := fmt.Sprintf("%d distinct jobs cover %d protected examples.", m.Corpus.Jobs, m.Corpus.Cases)
 		if m.Tally != nil {
 			summary = fmt.Sprintf("%d of %d jobs finished. %d of %d evaluated examples passed.", m.Tally.Jobs, m.Corpus.Jobs, m.Tally.Passed, m.Tally.Cases)
@@ -131,6 +131,9 @@ func (t *Tx) answer(m Mission, text string) (string, []string) {
 					summary += fmt.Sprintf(" The first mismatch is in job %d with %d of %d passing. Inspect the remaining jobs under Evidence.", first.Number, first.Passed, first.Count)
 				}
 			}
+		}
+		if p := m.Partial; p != nil {
+			summary += fmt.Sprintf(" The latest report covers %d additional cases across %d unfinished jobs. Their grades and activity are pending.", p.Cases, p.Jobs)
 		}
 		sections = append(sections, summary+" The test file and expected answers were fixed before this run. No product files were changed.")
 		if m.State == "delivered" {

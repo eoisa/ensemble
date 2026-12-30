@@ -107,6 +107,10 @@ func (e *Engine) turn(ctx context.Context, j core.Job) error {
 	}
 	call, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
+	var progress func() int
+	if j.Matrix != nil && j.Task.Pack != nil {
+		call, progress = observed.TrackPages(call)
+	}
 	var clock observed.Sample
 	var gated bool
 	var gateErr error
@@ -136,7 +140,11 @@ func (e *Engine) turn(ctx context.Context, j core.Job) error {
 			case <-call.Done():
 				return
 			case <-ticker.C:
-				if e.persist(call, j, nil, nil) != nil {
+				renewal := j
+				if progress != nil {
+					renewal.PageCases = progress()
+				}
+				if e.persist(call, renewal, nil, nil) != nil {
 					cancel()
 					return
 				}

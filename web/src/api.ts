@@ -69,6 +69,7 @@ export type Mission = {
   fullTopics?: string[]
   corpus?: Corpus & { checker: string }
   matrixRetries?: number
+  partial?: { jobs: number; cases: number; at: string }
   tally?: Tally
   checks?: { path: string; function: string; count: number; digest: string }
   helpers?: { path: string; function: string }[]
@@ -110,6 +111,7 @@ export type Entry = {
 }
 type Prerequisite = { id: string; name: string; evidence?: string; check?: string }
 export type Task = {
+  partial?: number
   tally?: Tally
   pack?: { number: number; count: number; digest: string }
   needs?: Prerequisite[]

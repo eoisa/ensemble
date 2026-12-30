@@ -292,6 +292,17 @@ func (m *Matrix) Compile(manifest Manifest) (*Table, error) {
 	return t, nil
 }
 
+// PageBoundary checks a provisional count mathematically without expanding
+// any cases. The last page is the grade and can never be reported early.
+func (e Entry) PageBoundary(completed int) bool {
+	if completed < 1 || completed >= e.Count || e.Count > MaxMatrixBatch || strconv.IntSize != 64 {
+		return false
+	}
+	pages := (e.Count + 95) / 96
+	next := (completed*pages + e.Count - 1) / e.Count
+	return next*e.Count/pages == completed
+}
+
 // Walk materializes at most 96 cases per protected invocation. Balance a
 // short tail across pages so no invocation has just one example.
 func (t *Table) Walk(entry Entry, visit func(*project.FunctionChecks) error) error {

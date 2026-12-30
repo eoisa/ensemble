@@ -170,8 +170,12 @@ function TaskInfo({
       {t.pack && (
         <div className="functionChecks">
           <p>
-            Protected group {t.pack.number.toLocaleString()} · {t.pack.count} examples
+            Protected group {t.pack.number.toLocaleString()} · {t.pack.count.toLocaleString()}{' '}
+            examples
           </p>
+          {!!t.partial && t.state === 'running' && (
+            <p>{t.partial.toLocaleString()} cases reported so far. Grade pending.</p>
+          )}
           <p>
             <code>{t.pack.digest}</code>
           </p>
@@ -793,6 +797,28 @@ export function MissionPage({ id, o, refresh }: { id: string; o: Overview; refre
           </strong>
         </div>
       </div>
+      {m.corpus?.matrix && m.state === 'running' && m.partial && (
+        <section className="pendingChecks" role="status" aria-label="Provisional progress">
+          <div className="row spread">
+            <strong>Cases checked</strong>
+            <span>
+              {((m.tally?.cases ?? 0) + m.partial.cases).toLocaleString()} of{' '}
+              {m.corpus.cases.toLocaleString()}
+            </span>
+          </div>
+          <progress
+            aria-label="Cases checked"
+            max={m.corpus.cases}
+            value={(m.tally?.cases ?? 0) + m.partial.cases}
+          />
+          <p>
+            At {new Date(m.partial.at).toLocaleTimeString()}, {m.partial.cases.toLocaleString()} of
+            these cases were in {m.partial.jobs.toLocaleString()} unfinished{' '}
+            {m.partial.jobs === 1 ? 'job' : 'jobs'}. They count toward grades and activity only
+            after completion.
+          </p>
+        </section>
+      )}
       {error && <p role="alert">{error}</p>}
       {pending.map((a) => (
         <section className="approval" key={a.id}>

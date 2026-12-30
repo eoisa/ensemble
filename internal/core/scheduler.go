@@ -190,6 +190,7 @@ func (t *Tx) expire(m *Mission) {
 			t.fail(err)
 			return
 		}
+		t.clearProgress(m, &x)
 		x.Epoch++
 		x.Failures++
 		x.State = "ready"
@@ -255,6 +256,7 @@ func (s *Store) Complete(ctx context.Context, j Job, out Outcome) error {
 		}
 		if !ok {
 			if x.Attempt == j.Task.Attempt && x.State == "running" {
+				t.clearProgress(&m, &x)
 				x.State = "ready"
 				x.Epoch++
 				x.Until = time.Time{}
@@ -265,6 +267,10 @@ func (s *Store) Complete(ctx context.Context, j Job, out Outcome) error {
 			status = ErrStale
 			return nil
 		}
+		if j.PageCases != 0 {
+			return ErrInvalid
+		}
+		t.clearProgress(&m, &x)
 		x.Until = time.Time{}
 		x.Turn++
 		if out.Failure != "" {

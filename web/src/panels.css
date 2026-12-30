@@ -30,6 +30,28 @@
   flex-shrink: 0;
   gap: 6px;
 }
+.pendingChecks {
+  margin: -4px 0 22px;
+  color: var(--muted);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.pendingChecks .row {
+  flex-wrap: wrap;
+  row-gap: 4px;
+}
+.pendingChecks strong {
+  color: var(--dark);
+}
+.pendingChecks p {
+  margin: 0;
+  line-height: 1.5;
+}
+.pendingChecks progress {
+  display: block;
+  width: 100%;
+  margin: 10px 0;
+}
 .stats {
   display: grid;
   grid-template-columns: repeat(4, 1fr);

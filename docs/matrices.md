@@ -48,6 +48,12 @@ The host computes expected answers in Go. A worker generates at most 96 examples
 
 **Distinct tuples can still be redundant.** A rule author could introduce an irrelevant comparison, or a program could ignore an argument. Separately review the relevance of the dimensions, expected results, ownership of the supplied material and resource consumption before authorizing a large run.
 
+## Follow unfinished jobs
+
+The console, `isa watch MISSION_ID` and questions such as “How many cases are in progress?” show provisional counts during longer jobs. The worker reports the most recent complete page at lease renewal, ordinarily every ten seconds. These are counts of attempts at checking cases. They disclose no grades or inputs. They can lag, especially around a crash. The browser combines this provisional figure with already graded cases in the **Cases checked** bar.
+
+The counter is scoped to the current executor and attempt. It can only advance to a valid page boundary before the final grade. Equal reports change nothing. A regression, a partial page or an invalid lease rejects the whole renewal group. Once a job settles its provisional count leaves the total in the same transaction. An interruption can decrease the count. Pausing discards unfinished progress. Only complete grades contribute to **Evidence** and **Activity**.
+
 ## Bound the cost
 
 Hosted workspaces default to matrix execution disabled. Set the following `matrix` object inside a workspace’s pinned `evaluator` configuration to enable a small run.

@@ -287,7 +287,7 @@ func (t *Tx) record(e Event) {
 	t.exec("INSERT INTO isa.events(tenant,space,seq,mission,data) VALUES ($1,$2,$3,$4,$5)", t.Tenant, t.Space, e.Seq, e.Mission, e)
 	// Coalesce a transaction into one work notification. Private forum
 	// activity, session events and informational chat cannot wake a model.
-	if e.Mission != "" && !e.Private && !t.dirty && !strings.HasPrefix(e.Kind, "conversation.") && !strings.HasPrefix(e.Kind, "forum.") {
+	if e.Mission != "" && !e.Private && !t.dirty && e.Kind != "evaluation.progress" && !strings.HasPrefix(e.Kind, "conversation.") && !strings.HasPrefix(e.Kind, "forum.") {
 		t.exec("INSERT INTO isa.outbox(tenant,space,seq) VALUES ($1,$2,$3)", t.Tenant, t.Space, e.Seq)
 		t.dirty = true
 	}

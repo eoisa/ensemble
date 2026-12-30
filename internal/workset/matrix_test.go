@@ -182,3 +182,20 @@ func TestLargestMatrixRanges(t *testing.T) {
 		t.Fatal("unbudgeted retry")
 	}
 }
+
+func TestPageBoundaries(t *testing.T) {
+	for _, n := range []int{2, 3, 95, 96, 97, 190, 191, 192, 193, 500, 1048576, MaxMatrixBatch} {
+		pages := (n + 95) / 96
+		e := Entry{Count: n}
+		next := 1
+		for k := range n + 1 {
+			expected := next < pages && k == next*n/pages
+			if e.PageBoundary(k) != expected {
+				t.Fatal(n, k)
+			}
+			if expected {
+				next++
+			}
+		}
+	}
+}

@@ -373,6 +373,7 @@ func (t *Tx) canControl(m Mission) bool {
 }
 func (t *Tx) invalidate(m *Mission, state, reason string) {
 	m.Generation++
+	m.Partial = nil
 	m.CheckOnly = ""
 	m.State = state
 	m.Result = reason
@@ -383,7 +384,7 @@ func (t *Tx) invalidate(m *Mission, state, reason string) {
       THEN '{"state":"settled","reference":"unpaid local attempt invalidated"}'::jsonb
       ELSE '{"state":"unknown"}'::jsonb END
     WHERE e.mission=$1 AND e.data->>'state'='held'`, m.ID)
-	t.exec(`UPDATE isa.tasks SET data=data || jsonb_build_object(
+	t.exec(`UPDATE isa.tasks SET data=(data-'partial') || jsonb_build_object(
       'state',CASE WHEN $3 THEN 'cancelled' ELSE 'ready' END,
       'epoch',(data->>'epoch')::int+1,'until','0001-01-01T00:00:00Z')
     WHERE mission=$1 AND (data->>'revision')::int=$2
