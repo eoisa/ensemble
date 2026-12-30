@@ -18,6 +18,10 @@ type releaseCase struct {
 
 func seedRelease(t *testing.T, audience string) releaseCase {
 	t.Helper()
+	return seedReleaseFor(t, audience, "")
+}
+func seedReleaseFor(t *testing.T, audience, snapshot string) releaseCase {
+	t.Helper()
 	s := database(t)
 	p := seed(t, s)
 	f := releaseCase{store: s, proposer: Principal{p.Scope, "sam"}, admin: p, reviewer: Principal{p.Scope, "zoe"}, visitor: Principal{p.Scope, "bot"}}
@@ -35,7 +39,7 @@ func seedRelease(t *testing.T, audience string) releaseCase {
 		if err != nil {
 			return err
 		}
-		r, err := tx.ProposeRelease(post.ID, NewRelease{Revision: 1, Target: f.release.Target, Audience: audience, Summary: "40 people lost an invite destination.", Limitation: "A sample of returning users only."})
+		r, err := tx.ProposeRelease(post.ID, NewRelease{Revision: 1, Target: f.release.Target, Audience: audience, AgentSnapshot: snapshot, Summary: "40 people lost an invite destination.", Limitation: "A sample of returning users only."})
 		if err != nil {
 			return err
 		}

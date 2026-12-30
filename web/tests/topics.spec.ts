@@ -30,6 +30,8 @@ test('follow selected public topics and inspect their contribution to the missio
     intent: 'finding',
     text: 'Approved observation from the signup cohort.',
     allowAgents: true,
+    agentSnapshot: 'studio-demo',
+    route: 'models',
   })
   const unrelated = await submit(member, 'workspaces/product/threads', { title: 'Other team' })
   const omitted = await submit(member, 'threads/' + unrelated + '/posts', {
@@ -95,6 +97,13 @@ test('follow selected public topics and inspect their contribution to the missio
     '#forum/' + selected,
   )
   await expect(info).toContainText(reference)
+  const pin = info.locator('.inputBoundary').filter({ hasText: 'studio-demo' }).first()
+  await expect(pin).toContainText('Local, OpenAI and Anthropic')
+  await expect(pin.locator('[title]')).toHaveAttribute('title', /^[a-f0-9]{64}$/)
+  await page.setViewportSize({ width: 375, height: 812 })
+  await expect
+    .poll(() => info.evaluate((e) => e.scrollWidth - e.clientWidth))
+    .toBeLessThanOrEqual(1)
   await expect(info).not.toContainText(omitted)
   expect(await page.pageErrors()).toEqual([])
 })

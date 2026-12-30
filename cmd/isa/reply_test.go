@@ -32,3 +32,26 @@ func TestReplyAudience(t *testing.T) {
 		}
 	}
 }
+
+func TestReplySnapshot(t *testing.T) {
+	for _, args := range [][]string{
+		{"--audience", "models", "--snapshot", "src_a", "thread", "-"},
+		{"--snapshot", "src_a", "--audience", "models", "thread", "--snapshot", "src_b"},
+	} {
+		id, p, err := parseReply(args, strings.NewReader("--snapshot src_b\n"))
+		if err != nil || id != "thread" || !p.AllowAgents || p.Route != "models" || p.AgentSnapshot != "src_a" || p.Text != "--snapshot src_b" {
+			t.Fatal(args, p, err)
+		}
+	}
+	for _, args := range [][]string{
+		{"--snapshot", "src_a", "thread", "counts"},
+		{"--audience", "members", "--snapshot", "src_a", "thread", "counts"},
+		{"--snapshot", "src_a", "--snapshot", "src_b", "--audience", "all", "thread", "counts"},
+		{"--audience", "all", "--snapshot", "bad/id", "thread", "counts"},
+	} {
+		_, p, err := parseReply(args, strings.NewReader(""))
+		if err == nil || p.AgentSnapshot != "" || p.AllowAgents {
+			t.Fatal(args, p, err)
+		}
+	}
+}

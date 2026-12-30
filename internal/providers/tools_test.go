@@ -45,7 +45,7 @@ func TestAnalysisWorkflow(t *testing.T) {
 	if err = s.Provision(ctx, w.Scope, core.Workspace{ID: w.Space, Name: "Example", Budget: 5_000_000, MaxWorkers: 32}, testkit.AudienceMembers(p)); err != nil {
 		t.Fatal(err)
 	}
-	audience := testkit.NewAudience(t, s, p)
+	audience := testkit.NewAudienceFor(t, s, p, policy.Spec.Snapshot)
 	var id string
 	if err = s.Write(ctx, p, func(tx *core.Tx) error {
 		spec := policy.Spec
@@ -151,6 +151,8 @@ func TestAnalysisWorkflow(t *testing.T) {
 				if in.Request != nil || in.Snapshot != projected.Hash() || len(in.Direct)+len(in.Artifacts)+len(in.Messages) > 0 || x.Artifact != g.Result {
 					t.Fatal("unsafe input", in)
 				}
+			} else if len(in.ForumInputs) != 1 || in.ForumInputs[0].ID != audience.Output || in.ForumInputs[0].AgentSnapshot != policy.Spec.Snapshot || in.ForumInputs[0].AgentVersion != fixture.Source().Hash() || in.ForumInputs[0].Route != "models" {
+				t.Fatal("wrong restriction on selected finding", in.ForumInputs)
 			} else if in.Request == nil || len(in.Request.Forum) != 1 || in.Request.Forum[0].ID != audience.Output || len(in.Request.Tools) != 1 || in.Request.Tools[0].Artifact != g.Result {
 				t.Fatal("missing count receipt", x.Role)
 			}

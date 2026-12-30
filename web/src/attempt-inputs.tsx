@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { ChevronDown, ScanSearch } from 'lucide-react'
+import { destinationName } from './audience'
 import { api, date, human } from './api'
 import type { Exposure } from './api'
 import { Dialog, Notice } from './shared'
@@ -251,6 +252,23 @@ function RecordView({ mode, attempt, task, mission, names }: Props) {
                   )}
                 </div>
                 <code>{id}</code>
+                {(item?.agentSnapshot || item?.route) && (
+                  <div className="inputBoundary">
+                    {item.route && <small>{destinationName(item.route)}</small>}
+                    {item.agentSnapshot && (
+                      <small>
+                        Snapshot · <code>{item.agentSnapshot}</code>
+                        {item.agentVersion && (
+                          <>
+                            {' '}
+                            ·{' '}
+                            <code title={item.agentVersion}>{item.agentVersion.slice(0, 12)}</code>
+                          </>
+                        )}
+                      </small>
+                    )}
+                  </div>
+                )}
               </div>
             )
           })}

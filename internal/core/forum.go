@@ -23,6 +23,8 @@ type Discussion struct {
 	Posts       []Post     `json:"posts"`
 }
 type Post struct {
+	AgentSnapshot string    `json:"agentSnapshot,omitempty"`
+	AgentVersion  string    `json:"agentVersion,omitempty"`
 	ScreenVersion int       `json:"screenVersion,omitempty"`
 	Screening     string    `json:"screening,omitempty"`
 	Challenges    string    `json:"challenges,omitempty"`
@@ -48,11 +50,12 @@ type NewThread struct {
 	Members []string `json:"members"`
 }
 type NewPost struct {
-	Route       string   `json:"route,omitempty"`
-	Intent      string   `json:"intent"`
-	Text        string   `json:"text"`
-	References  []string `json:"references,omitempty"`
-	AllowAgents bool     `json:"allowAgents"`
+	AgentSnapshot string   `json:"agentSnapshot,omitempty"`
+	Route         string   `json:"route,omitempty"`
+	Intent        string   `json:"intent"`
+	Text          string   `json:"text"`
+	References    []string `json:"references,omitempty"`
+	AllowAgents   bool     `json:"allowAgents"`
 }
 type Review struct {
 	ID       string    `json:"id"`
@@ -229,6 +232,9 @@ func (t *Tx) post(th Thread, in NewPost, author, mission, attempt string) (Recei
 	if in.Route != "" && (!in.AllowAgents || !slices.Contains([]string{"local", "openai", "anthropic", "models"}, in.Route)) {
 		return Receipt{}, ErrInvalid
 	}
+	if err := t.checkBoardSource(in.AgentSnapshot, in.AllowAgents); err != nil {
+		return Receipt{}, err
+	}
 	var references []string
 	for _, id := range in.References {
 		if slices.Contains(references, id) {
@@ -250,13 +256,18 @@ func (t *Tx) post(th Thread, in NewPost, author, mission, attempt string) (Recei
 				return Receipt{}, err
 			}
 		}
+		if in.AllowAgents || mission != "" {
+			if err := in.inheritSnapshot(source); err != nil {
+				return Receipt{}, err
+			}
+		}
 		in.Route = intersect(in.Route, source.Route)
 	}
 	in.References = references
 	if !t.allowPost(th.Private, author, mission, in.Text) {
 		return Receipt{}, ErrLimit
 	}
-	p := Post{Route: in.Route, ID: ID("post"), Thread: th.ID, Author: author, Created: t.Now, Text: in.Text, Intent: in.Intent, Mission: mission, Attempt: attempt, References: in.References, AllowAgents: in.AllowAgents}
+	p := Post{AgentSnapshot: in.AgentSnapshot, AgentVersion: agentVersion(in.AgentSnapshot), Route: in.Route, ID: ID("post"), Thread: th.ID, Author: author, Created: t.Now, Text: in.Text, Intent: in.Intent, Mission: mission, Attempt: attempt, References: in.References, AllowAgents: in.AllowAgents}
 	if author == "isa-system" && mission == "" {
 		p.Reviewed = true
 		p.Label = "Reviewed finding"
@@ -275,8 +286,8 @@ func (t *Tx) post(th Thread, in NewPost, author, mission, attempt string) (Recei
 		}
 		p.Label = task.Name
 		p.Derived = slices.Clone(m.Context)
-		for _, route := range list[string](t, "SELECT DISTINCT data->>'route' FROM isa.posts WHERE id=ANY($1) AND data ? 'route'", m.Context) {
-			p.Route = intersect(p.Route, route)
+		if err := t.inheritBoardAudience(&p, m); err != nil {
+			return Receipt{}, err
 		}
 	}
 	if err := t.saveScreened(th, p); err != nil {
@@ -424,10 +435,10 @@ func (t *Tx) Promote(id, reason string) (Receipt, error) {
 		return Receipt{}, ErrConflict
 	}
 	m, err := t.Mission(p.Mission)
-	if err != nil || !t.sourcesClear(m) || m.Topic != p.Thread {
+	if err != nil || !t.sourcesClear(m) || m.Topic != p.Thread || !p.permitsSnapshot(m.Snapshot) {
 		return Receipt{}, ErrDenied
 	}
-	if !t.eligible(p.References, delivery{Workspace: true}) {
+	if !t.eligible(p.References, delivery{Workspace: true, Snapshot: p.AgentSnapshot}) {
 		return Receipt{}, invalid("clear cited posts for agents before sharing a reply")
 	}
 	if err := t.releaseTrail(p); err != nil {

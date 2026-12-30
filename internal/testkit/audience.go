@@ -26,6 +26,11 @@ func AudienceMembers(owner core.Principal) []core.Member {
 
 func NewAudience(t *testing.T, s *core.Store, owner core.Principal) Audience {
 	t.Helper()
+	return NewAudienceFor(t, s, owner, "")
+}
+
+func NewAudienceFor(t *testing.T, s *core.Store, owner core.Principal, snapshot string) Audience {
+	t.Helper()
 	var a Audience
 	var release core.Release
 	observer := core.Principal{Scope: owner.Scope, User: "observer"}
@@ -45,7 +50,7 @@ func NewAudience(t *testing.T, s *core.Store, owner core.Principal) Audience {
 		if err != nil {
 			return err
 		}
-		proposal, err := tx.ProposeRelease(post.ID, core.NewRelease{Revision: 1, Target: dst.ID, Audience: "models",
+		proposal, err := tx.ProposeRelease(post.ID, core.NewRelease{Revision: 1, Target: dst.ID, Audience: "models", AgentSnapshot: snapshot,
 			Summary: "Invitation links need an independent check. " + a.Aggregate, Limitation: "Opt-in sample."})
 		if err != nil {
 			return err
@@ -76,10 +81,30 @@ func NewAudience(t *testing.T, s *core.Store, owner core.Principal) Audience {
 			return fmt.Errorf("missing released summary")
 		}
 		post := view.Discussion.Posts[0]
-		if !post.Reviewed || !post.AllowAgents || post.Route != "models" || !bytes.Contains([]byte(post.Text), []byte(a.Aggregate)) {
+		if !post.Reviewed || !post.AllowAgents || post.Route != "models" || post.AgentSnapshot != snapshot || !bytes.Contains([]byte(post.Text), []byte(a.Aggregate)) {
 			return fmt.Errorf("wrong audience or summary")
 		}
 		a.Output = post.ID
+		if snapshot != "" {
+			// Newer eligible-looking observations for a separate import
+			// of exactly these files must be excluded before the limit.
+			src, err := tx.Snapshot(snapshot)
+			if err != nil {
+				return err
+			}
+			other, err := tx.Import(src)
+			if err != nil {
+				return err
+			}
+			for range 3 {
+				decoy := core.ID("other_snapshot")
+				r, err := tx.Post(a.Topic, core.NewPost{Intent: "finding", Text: "Another observation. " + decoy, AllowAgents: true, Route: "models", AgentSnapshot: other.ID})
+				if err != nil {
+					return err
+				}
+				a.private = append(a.private, decoy, r.ID)
+			}
+		}
 		return nil
 	})
 	if err != nil {

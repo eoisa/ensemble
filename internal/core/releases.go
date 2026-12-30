@@ -9,30 +9,32 @@ import (
 // A release authorizes one exact, independently reviewed summary. The
 // private source and human identities are kept in a separate relation.
 type NewRelease struct {
-	Revision   int    `json:"revision"`
-	Target     string `json:"target"`
-	Summary    string `json:"summary"`
-	Limitation string `json:"limitation"`
-	Audience   string `json:"audience"`
+	AgentSnapshot string `json:"agentSnapshot,omitempty"`
+	Revision      int    `json:"revision"`
+	Target        string `json:"target"`
+	Summary       string `json:"summary"`
+	Limitation    string `json:"limitation"`
+	Audience      string `json:"audience"`
 }
 type Release struct {
 	NewRelease
-	Rendered    string    `json:"rendered"`
-	ID          string    `json:"id"`
-	Source      string    `json:"source"`
-	Thread      string    `json:"thread"`
-	Destination string    `json:"destination"`
-	Requester   string    `json:"requester"`
-	Approver    string    `json:"approver,omitempty"`
-	Digest      string    `json:"digest"`
-	State       string    `json:"state"`
-	Output      string    `json:"output,omitempty"`
-	Created     time.Time `json:"created"`
-	Expires     time.Time `json:"expires"`
+	AgentVersion string    `json:"agentVersion,omitempty"`
+	Rendered     string    `json:"rendered"`
+	ID           string    `json:"id"`
+	Source       string    `json:"source"`
+	Thread       string    `json:"thread"`
+	Destination  string    `json:"destination"`
+	Requester    string    `json:"requester"`
+	Approver     string    `json:"approver,omitempty"`
+	Digest       string    `json:"digest"`
+	State        string    `json:"state"`
+	Output       string    `json:"output,omitempty"`
+	Created      time.Time `json:"created"`
+	Expires      time.Time `json:"expires"`
 }
 
 func (r NewRelease) render() NewPost {
-	out := NewPost{Intent: "finding", Text: r.Summary + "\n\nLimitations\n" + r.Limitation, AllowAgents: r.Audience != "workspace"}
+	out := NewPost{AgentSnapshot: r.AgentSnapshot, Intent: "finding", Text: r.Summary + "\n\nLimitations\n" + r.Limitation, AllowAgents: r.Audience != "workspace"}
 	if out.AllowAgents && r.Audience != "all" {
 		out.Route = r.Audience
 	}
@@ -84,6 +86,9 @@ func (t *Tx) ProposeRelease(source string, in NewRelease) (Receipt, error) {
 	if err := t.releaseTrail(ctx.Source); err != nil {
 		return Receipt{}, err
 	}
+	if err := t.checkBoardSource(in.AgentSnapshot, in.Audience != "workspace"); err != nil {
+		return Receipt{}, err
+	}
 	if in.Revision != ctx.Thread.Revision {
 		return Receipt{}, ErrConflict
 	}
@@ -108,7 +113,7 @@ func (t *Tx) ProposeRelease(source string, in NewRelease) (Receipt, error) {
 	}
 	t.exec(`UPDATE isa.releases SET data=data||'{"state":"expired"}'::jsonb
    WHERE source_id=$1 AND data->>'state'='pending' AND (data->>'expires')::timestamptz<=$2`, source, t.Now)
-	r := Release{NewRelease: in, Rendered: in.render().Text, ID: ID("release"), Source: source, Thread: ctx.Thread.ID, Destination: ctx.Destination.Title,
+	r := Release{NewRelease: in, AgentVersion: agentVersion(in.AgentSnapshot), Rendered: in.render().Text, ID: ID("release"), Source: source, Thread: ctx.Thread.ID, Destination: ctx.Destination.Title,
 		Requester: t.Actor.ID, Created: t.Now, Expires: t.Now.Add(15 * time.Minute), State: "pending"}
 	r.Digest = t.releaseDigest(r, ctx)
 	t.save("releases", r.ID, r)
@@ -138,6 +143,9 @@ func (t *Tx) DecideRelease(id string, in Response) (Receipt, error) {
 	r.Approver = t.Actor.ID
 	r.State = "rejected"
 	if in.Accept {
+		if r.AgentVersion != agentVersion(r.AgentSnapshot) {
+			return Receipt{}, ErrConflict
+		}
 		if err := t.releaseTrail(ctx.Source); err != nil {
 			return Receipt{}, err
 		}

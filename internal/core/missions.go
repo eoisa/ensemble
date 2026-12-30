@@ -43,6 +43,7 @@ func (t *Tx) sourceRecord(id string) (storedSource, error) {
 }
 
 type Source struct {
+	AgentVersion   string            `json:"agentVersion,omitempty"`
 	Corpus         *workset.Manifest `json:"corpus,omitempty"`
 	ProtectedCases int               `json:"protectedCases,omitempty"`
 	Measurements   int               `json:"measurements,omitempty"`
@@ -53,7 +54,7 @@ type Source struct {
 
 func (t *Tx) Sources() []Source {
 	f := fixture.Source()
-	return append([]Source{{ID: f.ID, Name: f.Name, Base: f.Base}}, list[Source](t, `SELECT jsonb_build_object(
+	return append([]Source{{ID: f.ID, Name: f.Name, Base: f.Base, AgentVersion: agentVersion(f.ID)}}, list[Source](t, `SELECT jsonb_build_object(
    'id',id,'name',data->'name','base',data->'base','corpus',data->'corpus',
    'protectedCases',coalesce(jsonb_array_length(data->'checks'->'cases'),0),
    'measurements',coalesce(jsonb_array_length(data->'baselines'),0)) FROM isa.snapshots ORDER BY id`)...)

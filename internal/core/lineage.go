@@ -11,6 +11,7 @@ import (
 // Delivery is built by the runtime. An individual permission can never be
 // substituted for permission to disclose to the whole workspace.
 type delivery struct {
+	Snapshot  string
 	Recipient string
 	Provider  string
 	Workspace bool
@@ -40,7 +41,7 @@ func (t *Tx) eligible(ids []string, to delivery) bool {
     'legacy',jsonb_agg(p.data->>'text') FILTER(WHERE $2 AND (p.data->>'screenVersion') IS DISTINCT FROM $9))
   FROM unnest($1::text[]) wanted(id)
   CROSS JOIN LATERAL (
-     SELECT id,topic_id,data FROM isa.posts
+     SELECT id,topic_id,data,agent_source FROM isa.posts
        WHERE tenant=$7 AND space=$8 AND id=wanted.id OFFSET 0
   ) p CROSS JOIN LATERAL (
      SELECT data FROM isa.threads
@@ -48,13 +49,14 @@ func (t *Tx) eligible(ids []string, to delivery) bool {
   ) th
   WHERE p.data->>'held'='false'
    AND (NOT $2 OR NOT p.data?'screening')
+   AND (NOT $2 OR p.agent_source='' OR p.agent_source=$10)
    AND (th.data->>'private'='false' OR (NOT $2 AND th.data->'members' ? $3))
    AND (NOT $2 OR p.data->>'allowAgents'='true' OR
         ($4<>'' AND p.data->>'mission'=$4 AND p.topic_id=$5))
    AND ($6='' OR p.data->>'route'=$6 OR
         (th.data->>'private'='false' AND (coalesce(p.data->>'route','')='' OR
             (p.data->>'route'='models' AND $6 IN ('openai','anthropic')))))`,
-		&result, ids, to.Workspace, to.Recipient, to.Mission, to.Topic, to.Provider, t.Tenant, t.Space, strconv.Itoa(boardScreenVersion))
+		&result, ids, to.Workspace, to.Recipient, to.Mission, to.Topic, to.Provider, t.Tenant, t.Space, strconv.Itoa(boardScreenVersion), boardSnapshot(to.Snapshot))
 	if t.failure != nil || result.Total != len(ids) {
 		return false
 	}
@@ -87,7 +89,7 @@ func (t *Tx) sourcesClear(m Mission) bool {
 	if len(m.Context) == 0 {
 		return true
 	}
-	return t.eligible(m.Context, delivery{Workspace: true, Mission: m.ID, Topic: m.Topic, Provider: m.boardDestination()})
+	return t.eligible(m.Context, delivery{Workspace: true, Snapshot: m.Snapshot, Mission: m.ID, Topic: m.Topic, Provider: m.boardDestination()})
 }
 
 // Version 2 commits to the source map by its own canonical digest. The
@@ -172,7 +174,7 @@ func (t *Tx) allows(e Exposure, j Job) bool {
 	if j.Mission.Mode == Local || provider == "wasi" || provider == "local" {
 		provider = ""
 	}
-	return t.eligible(e.Sources, delivery{Workspace: true, Provider: provider, Mission: e.Mission, Topic: j.Mission.Topic})
+	return t.eligible(e.Sources, delivery{Workspace: true, Snapshot: j.Mission.Snapshot, Provider: provider, Mission: e.Mission, Topic: j.Mission.Topic})
 }
 
 func (t *Tx) Inputs(id string) (Exposure, error) {

@@ -177,7 +177,14 @@ export type Exposure = {
   mission: string
   at: string
   firstObservation?: boolean
-  forumInputs?: { id: string; thread: string; reason: 'team' | 'recent' | 'followed' }[]
+  forumInputs?: {
+    agentSnapshot?: string
+    agentVersion?: string
+    route?: string
+    id: string
+    thread: string
+    reason: 'team' | 'recent' | 'followed'
+  }[]
   request?: {
     digest: string
     bytes: number
@@ -387,6 +394,7 @@ export type Overview = {
   demo: boolean
   missions: Mission[]
   sources: {
+    agentVersion?: string
     id: string
     name: string
     base: string
@@ -418,6 +426,8 @@ export type Thread = {
   created: string
 }
 export type Post = {
+  agentSnapshot?: string
+  agentVersion?: string
   screenVersion?: number
   screening?: 'suppression' | 'identity'
   challenges?: 'open' | 'limited' | 'answered'
@@ -438,6 +448,8 @@ export type Post = {
 }
 export type Discussion = { thread: Thread; posts: Post[]; accessUntil?: string }
 export type Release = {
+  agentSnapshot?: string
+  agentVersion?: string
   id: string
   source: string
   thread: string

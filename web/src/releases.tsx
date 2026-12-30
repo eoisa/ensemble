@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { ShieldCheck } from 'lucide-react'
 import { api, errorText, human, short, time } from './api'
 import type { ForumPage, Overview, Post, Release, Thread } from './api'
+import { SnapshotChoice, SnapshotLabel, currentSnapshot } from './agent-snapshot'
 import { publicationNotice } from './audience'
 import { Dialog, Notice } from './shared'
 
@@ -31,6 +32,7 @@ function Proposal({ o, source, thread, send, busy, close }: Props & { close: () 
   const [summary, describe] = useState('')
   const [limit, qualify] = useState('')
   const [audience, choose] = useState('workspace')
+  const [snapshot, pin] = useState('')
   const after = cursors.at(-1)
   function reset(stack: string[], term = query) {
     move(stack)
@@ -76,6 +78,7 @@ function Proposal({ o, source, thread, send, busy, close }: Props & { close: () 
               summary,
               limitation: limit,
               audience,
+              agentSnapshot: audience !== 'workspace' && snapshot ? snapshot : undefined,
             })
           )
             close()
@@ -153,7 +156,13 @@ function Proposal({ o, source, thread, send, busy, close }: Props & { close: () 
         </label>
         <label>
           Audience
-          <select value={audience} onChange={(e) => choose(e.target.value)}>
+          <select
+            value={audience}
+            onChange={(e) => {
+              choose(e.target.value)
+              if (e.target.value === 'workspace') pin('')
+            }}
+          >
             {audiences.map(([id, label]) => (
               <option value={id} key={id}>
                 {label}
@@ -162,7 +171,10 @@ function Proposal({ o, source, thread, send, busy, close }: Props & { close: () 
           </select>
         </label>
         {audience !== 'workspace' && (
-          <Notice>{publicationNotice(audience === 'all' ? '' : audience)}</Notice>
+          <>
+            <SnapshotChoice sources={o.sources} value={snapshot} onChange={pin} />
+            <Notice>{publicationNotice(audience === 'all' ? '' : audience)}</Notice>
+          </>
         )}
         <button
           className="primary big"
@@ -230,6 +242,14 @@ export function Releases(props: Props) {
                 <> · {publicationNotice(active.audience === 'all' ? '' : active.audience)}</>
               )}
             </strong>
+            {active.audience !== 'workspace' && (
+              <>
+                <span>Agent access</span>
+                <strong>
+                  <SnapshotLabel policy={active} sources={o.sources} />
+                </strong>
+              </>
+            )}
             <span>Decision</span>
             <strong>
               {human(active.state)}
@@ -253,7 +273,7 @@ export function Releases(props: Props) {
                 {[false, true].map((accept) => (
                   <button
                     key={String(accept)}
-                    disabled={busy || (accept && limited)}
+                    disabled={busy || (accept && (limited || !currentSnapshot(o.sources, active)))}
                     className={accept ? 'primary' : ''}
                     onClick={async () => {
                       if (

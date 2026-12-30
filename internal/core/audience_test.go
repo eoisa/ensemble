@@ -87,7 +87,11 @@ func TestModelAudiences(t *testing.T) {
 }
 
 func TestModelMissionKeepsUncitedRestrictions(t *testing.T) {
-	f := seedRelease(t, "models")
+	t.Run("all", func(t *testing.T) { checkUncitedRestrictions(t, "") })
+	t.Run("snapshot", func(t *testing.T) { checkUncitedRestrictions(t, demoBoardID) })
+}
+func checkUncitedRestrictions(t *testing.T, pin string) {
+	f := seedReleaseFor(t, "models", pin)
 	if err := f.respond(t, f.admin, true); err != nil {
 		t.Fatal(err)
 	}
@@ -111,7 +115,7 @@ func TestModelMissionKeepsUncitedRestrictions(t *testing.T) {
 		return j
 	}
 	j := claim()
-	if j.Mission.ID != mid || len(j.Posts) != 1 || j.Posts[0].ID != summary {
+	if j.Mission.ID != mid || len(j.Posts) != 1 || j.Posts[0].ID != summary || j.Posts[0].AgentSnapshot != pin || j.Posts[0].AgentVersion != agentVersion(pin) {
 		t.Fatal("missing summary")
 	}
 	complete(t, s, j, Action{Kind: "post", Intent: "finding", Text: "Run a separate test for mobile."}, 1)
@@ -126,14 +130,19 @@ func TestModelMissionKeepsUncitedRestrictions(t *testing.T) {
 		}
 		post = page.Discussion.Posts[0].ID
 		var raw Post
-		if !tx.get("posts", post, &raw) || raw.Route != "models" || !slices.Contains(raw.Derived, summary) || len(raw.References) > 0 {
+		if !tx.get("posts", post, &raw) || raw.Route != "models" || raw.AgentSnapshot != pin || raw.AgentVersion != agentVersion(pin) || !slices.Contains(raw.Derived, summary) || len(raw.References) > 0 {
 			t.Fatal("lost uncited dependency", raw)
 		}
 		if _, err = tx.Promote(post, "Review in another team"); err != nil {
 			return err
 		}
-		if tx.eligible([]string{post}, delivery{Workspace: true, Provider: "external"}) {
+		if tx.eligible([]string{post}, delivery{Workspace: true, Snapshot: demoBoardID, Provider: "external"}) {
 			t.Fatal("promotion widened inherited route")
+		}
+		for _, id := range []string{"", demoBoardID, "src_other"} {
+			if tx.eligible([]string{post}, delivery{Workspace: true, Snapshot: id, Provider: "anthropic"}) != (pin == "" || pin == id) {
+				t.Fatal("wrong promotion scope", id)
+			}
 		}
 		return nil
 	})

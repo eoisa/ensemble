@@ -24,9 +24,12 @@ func (in NewMission) ValidateForum() error {
 // An input receipt distinguishes an approved source, its reason for
 // inclusion, and the separately recorded excerpt actually sent to a model.
 type PostSelection struct {
-	ID     string `json:"id"`
-	Thread string `json:"thread"`
-	Reason string `json:"reason"`
+	AgentSnapshot string `json:"agentSnapshot,omitempty"`
+	AgentVersion  string `json:"agentVersion,omitempty"`
+	Route         string `json:"route,omitempty"`
+	ID            string `json:"id"`
+	Thread        string `json:"thread"`
+	Reason        string `json:"reason"`
 }
 
 func (m Mission) selection(p Post) PostSelection {
@@ -36,7 +39,7 @@ func (m Mission) selection(p Post) PostSelection {
 	} else if slices.Contains(m.Follow, p.Thread) {
 		reason = "followed"
 	}
-	return PostSelection{ID: p.ID, Thread: p.Thread, Reason: reason}
+	return PostSelection{ID: p.ID, Thread: p.Thread, Reason: reason, AgentSnapshot: p.AgentSnapshot, AgentVersion: p.AgentVersion, Route: p.Route}
 }
 
 // Check the entire mission before selecting a post. Every job can influence
@@ -80,17 +83,24 @@ func (t *Tx) expose(m *Mission, task Task) []Post {
 	}
 	prior := len(m.Context)
 	routes := m.boardRoutes()
+	// Probe each eligible route and source independently, then merge by
+	// recency. An incompatible snapshot must never displace a useful item.
+	scopes := []string{""}
+	if m.Snapshot != "" {
+		scopes = append(scopes, boardSnapshot(m.Snapshot))
+	}
 	// A single, immutable selection for the legacy workspace feed. Even an
 	// empty first read is final. A later promotion must not turn it into a
 	// live subscription.
 	if !m.ForumSeeded && len(m.Context) == 0 && !m.TeamOnly && len(m.Follow) == 0 {
 		m.Context = list[string](t, `SELECT chosen.id FROM unnest($3::text[]) route(value)
+    CROSS JOIN unnest($5::text[]) scope(source)
     CROSS JOIN LATERAL (
      SELECT p.id,p.accepted_at FROM isa.posts p
-     WHERE p.tenant=$1 AND p.space=$2 AND p.board_route=route.value AND (p.data->>'created')::timestamptz<=$4
+     WHERE p.tenant=$1 AND p.space=$2 AND p.board_route=route.value AND p.agent_source=scope.source AND (p.data->>'created')::timestamptz<=$4
        AND EXISTS(SELECT 1 FROM isa.threads th WHERE th.tenant=$1 AND th.space=$2 AND th.id=p.topic_id AND th.data->>'private'='false' OFFSET 0)
      ORDER BY p.accepted_at DESC,p.id DESC LIMIT 6
-    ) chosen ORDER BY chosen.accepted_at DESC,chosen.id DESC LIMIT 6`, t.Tenant, t.Space, routes, m.Created)
+    ) chosen ORDER BY chosen.accepted_at DESC,chosen.id DESC LIMIT 6`, t.Tenant, t.Space, routes, m.Created, scopes)
 	}
 	m.ForumSeeded = true
 	counts := map[string]int{}
@@ -108,13 +118,14 @@ func (t *Tx) expose(m *Mission, task Task) []Post {
 				continue
 			}
 			ids := list[string](t, `SELECT chosen.id FROM unnest($3::text[]) route(value)
+    CROSS JOIN unnest($6::text[]) scope(source)
     CROSS JOIN LATERAL (
      SELECT p.id,p.accepted_at FROM isa.posts p
      WHERE p.tenant=$1 AND p.space=$2 AND p.topic_id=$4
-       AND p.board_route=route.value
+       AND p.board_route=route.value AND p.agent_source=scope.source
        AND EXISTS (SELECT 1 FROM isa.threads th WHERE th.tenant=$1 AND th.space=$2 AND th.id=$4 AND th.data->>'private'='false')
      ORDER BY p.accepted_at DESC,p.id DESC LIMIT $5
-    ) chosen ORDER BY chosen.accepted_at DESC,chosen.id DESC LIMIT $5`, t.Tenant, t.Space, routes, thread, topicWindow)
+    ) chosen ORDER BY chosen.accepted_at DESC,chosen.id DESC LIMIT $5`, t.Tenant, t.Space, routes, thread, topicWindow, scopes)
 			for _, id := range ids {
 				if !slices.Contains(m.Context, id) && len(m.Context) < maxContext {
 					m.Context = append(m.Context, id)
@@ -135,11 +146,12 @@ func (t *Tx) expose(m *Mission, task Task) []Post {
 	}
 	if m.Topic != "" && space > 0 {
 		ids := list[string](t, `SELECT chosen.id FROM unnest($5::text[]) route(value)
+    CROSS JOIN unnest($6::text[]) scope(source)
     CROSS JOIN LATERAL (
      SELECT p.id,p.accepted_at FROM isa.posts p WHERE p.tenant=$1 AND p.space=$2 AND p.topic_id=$3
-     AND p.team_route=route.value AND (p.data->>'mission'=$4 OR p.data->>'allowAgents'='true')
+     AND p.team_route=route.value AND p.agent_source=scope.source AND (p.data->>'mission'=$4 OR p.data->>'allowAgents'='true')
      ORDER BY p.accepted_at DESC,p.id DESC LIMIT 26
-    ) chosen ORDER BY chosen.accepted_at DESC,chosen.id DESC LIMIT 26`, t.Tenant, t.Space, m.Topic, m.ID, routes)
+    ) chosen ORDER BY chosen.accepted_at DESC,chosen.id DESC LIMIT 26`, t.Tenant, t.Space, m.Topic, m.ID, routes, scopes)
 		for _, id := range ids {
 			if !slices.Contains(m.Context, id) {
 				m.Context = append(m.Context, id)
@@ -159,6 +171,12 @@ func (t *Tx) expose(m *Mission, task Task) []Post {
         CROSS JOIN LATERAL (
           SELECT data,accepted_at FROM isa.posts WHERE tenant=$1 AND space=$2 AND id=w.id OFFSET 0
         ) p ORDER BY p.accepted_at,w.id`, t.Tenant, t.Space, m.Context)
+	for _, p := range posts {
+		if !p.permitsSnapshot(m.Snapshot) {
+			t.fail(ErrDenied)
+			return nil
+		}
+	}
 	posts = t.screenSelection(m, prior, posts)
 	return prioritizeTopics(*m, posts)
 }

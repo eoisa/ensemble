@@ -14,6 +14,7 @@ import {
 import { api, date, errorText, human, money, post, NeedsRenewal } from './api'
 import type { Overview, ForumPage, ProviderNotice } from './api'
 import { Dialog, Mark, Notice, PostAuthor, HumanOnly } from './shared'
+import { SnapshotChoice, SnapshotLabel, currentSnapshot } from './agent-snapshot'
 import { destinationName, destinations, publicationNotice } from './audience'
 import { WorkerCheckins } from './worker-checkins'
 import { ImportSource } from './import-source'
@@ -104,6 +105,12 @@ export function Forum({ o, refresh }: Props) {
   const [intent, choose] = useState('finding')
   const [allow, opt] = useState(false)
   const [route, destination] = useState('local')
+  const [snapshot, pinSnapshot] = useState('')
+  function shareWithAgents(enabled: boolean) {
+    opt(enabled)
+    destination('local')
+    pinSnapshot('')
+  }
   const [category, selectCategory] = useState('suppression')
   const [reported, confirmReport] = useState('')
   const [modal, open] = useState('')
@@ -205,8 +212,7 @@ export function Forum({ o, refresh }: Props) {
     set('')
     reviewClaim('')
     confirmReport('')
-    opt(false)
-    destination('local')
+    shareWithAgents(false)
     cite('')
     choose('finding')
   }, [th?.id])
@@ -226,8 +232,7 @@ export function Forum({ o, refresh }: Props) {
       }
       if (create || path.endsWith('/posts')) {
         set('')
-        opt(false)
-        destination('local')
+        shareWithAgents(false)
         cite('')
       }
       explain('')
@@ -448,7 +453,17 @@ export function Forum({ o, refresh }: Props) {
                             />
                           )}
                           {p.allowAgents && !p.screening && (
-                            <small>Agent eligible · {destinationName(p.route)}</small>
+                            <small>
+                              {currentSnapshot(o.sources, p)
+                                ? 'Agent eligible'
+                                : 'Archived snapshot'}{' '}
+                              · {destinationName(p.route)}
+                            </small>
+                          )}
+                          {p.agentSnapshot && !p.screening && (
+                            <small>
+                              <SnapshotLabel sources={o.sources} policy={p} />
+                            </small>
                           )}
                           {p.mission &&
                             !p.allowAgents &&
@@ -456,7 +471,11 @@ export function Forum({ o, refresh }: Props) {
                             o.actor.role === 'admin' && (
                               <button
                                 className="plain"
-                                disabled={p.challenges === 'open' || p.challenges === 'limited'}
+                                disabled={
+                                  !currentSnapshot(o.sources, p) ||
+                                  p.challenges === 'open' ||
+                                  p.challenges === 'limited'
+                                }
                                 onClick={() => {
                                   explain('')
                                   open('release' + p.id)
@@ -471,7 +490,7 @@ export function Forum({ o, refresh }: Props) {
                               onClick={() => {
                                 cite(p.id)
                                 choose('challenge')
-                                opt(false)
+                                shareWithAgents(false)
                               }}
                             >
                               Challenge
@@ -526,6 +545,7 @@ export function Forum({ o, refresh }: Props) {
                       intent,
                       allowAgents: allow && !th.private,
                       route: allow && !th.private ? route : '',
+                      agentSnapshot: allow && !th.private && snapshot ? snapshot : undefined,
                       references: ref ? [ref] : [],
                     })
                   }}
@@ -555,6 +575,7 @@ export function Forum({ o, refresh }: Props) {
                           </option>
                         ))}
                       </select>
+                      <SnapshotChoice sources={o.sources} value={snapshot} onChange={pinSnapshot} />
                       <small>
                         {publicationNotice(route)} All workspace members can still read this post.
                       </small>
@@ -586,8 +607,7 @@ export function Forum({ o, refresh }: Props) {
                           type="checkbox"
                           checked={allow}
                           onChange={(e) => {
-                            opt(e.target.checked)
-                            destination('local')
+                            shareWithAgents(e.target.checked)
                           }}
                         />
                         Share with agents
@@ -737,6 +757,7 @@ export function Forum({ o, refresh }: Props) {
                 toShare ? (
                   <>
                     <strong>{destinationName(toShare.route)}</strong> ·{' '}
+                    <SnapshotLabel sources={o.sources} policy={toShare} /> ·{' '}
                     {publicationNotice(toShare.route)} Only opted-in teams receive it. The source
                     stays linked for corrections.
                   </>

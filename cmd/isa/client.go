@@ -88,7 +88,8 @@ const help = `isa · mission control
   isa claim [--open] [--before ID] POST    Read source citations and challenges
   isa challenge THREAD POST "Reason"        Cite a finding and record a disagreement
   isa thread "Subject"                      Open a workspace discussion
-  isa reply [--audience ROUTE] THREAD TEXT|-  Reply to people by default
+  isa reply [--audience ROUTE] [--snapshot ID] THREAD TEXT|-
+                                         Reply to people by default
       ROUTE is members, local, openai, anthropic, models or all (includes GitHub)
   isa corpus example [--jobs N --cases K]   Generate a seat-availability corpus as NDJSON
   isa corpus check FILE.ndjson              Verify protected jobs and print the manifest
