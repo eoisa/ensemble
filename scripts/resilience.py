@@ -10,6 +10,13 @@ from fleet import Fleet, require
 
 
 class Recovery(Fleet):
+    interrupts_plan = False
+
+    @classmethod
+    def review(cls, directory, sustained):
+        audit(directory, read_receipt(directory, cls), sustained=sustained,
+              published=False, profile=cls)
+
     slots = 4
     limit = Fleet.workers * slots
     quick_days, days, quick_limit, quick_loss = 36, 105, 300, 12

@@ -3,6 +3,7 @@ package execution
 import (
 	"context"
 	"errors"
+	"strings"
 	"time"
 
 	"github.com/eoisa/isa-harness/internal/core"
@@ -11,6 +12,7 @@ import (
 
 type Engine struct {
 	batch         collector
+	returns       collector
 	watches       watchers
 	Store         *core.Store
 	Scopes        []core.Scope
@@ -149,7 +151,7 @@ func (e *Engine) turn(ctx context.Context, j core.Job) error {
 	local := j.Mission.Mode == core.Local && j.Mission.LocalModel == ""
 	if local || e.Dispatch == nil {
 		if err := authorize(nil); err != nil {
-			return err
+			return e.rejectedGate(ctx, j, err)
 		}
 	}
 	done := make(chan struct{})
@@ -198,7 +200,7 @@ func (e *Engine) turn(ctx context.Context, j core.Job) error {
 	cancel(nil)
 	<-done
 	if gateErr != nil {
-		return gateErr
+		return e.rejectedGate(ctx, j, gateErr)
 	}
 	// Preparation errors can close an unsent job at zero cost. Never allow
 	// an adapter to commit a result without first passing the gate.
@@ -207,6 +209,12 @@ func (e *Engine) turn(ctx context.Context, j core.Job) error {
 	}
 	end, finish := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 	defer finish()
+	// A confirmed fence has already settled a free local attempt. Keep
+	// paid or uncertain receipts on the ordinary charge path, even when late.
+	if errors.Is(context.Cause(call), observed.ErrRevoked) && j.Reservation == 0 && strings.HasPrefix(j.Task.Provider, "local/") &&
+		out.Charge == 0 && !out.Uncertain && out.Throttle == nil && e.confirmReturn(end, j) == nil {
+		return core.ErrStale
+	}
 	out.Clock = clock
 	return e.persist(end, j, &out, nil)
 }

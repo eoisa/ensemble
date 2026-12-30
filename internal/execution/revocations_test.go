@@ -182,6 +182,13 @@ func TestInFlightRecall(t *testing.T) {
 		if d.Mission.State != "paused" || d.Mission.Spent != 60 || d.Mission.Held != 0 || len(d.Artifacts) != 0 || d.Counts.Accepted != 0 || len(d.Expenses) != 1 || d.Expenses[0].State != "settled" {
 			return errors.New("stale dispatch moved mission or lost receipt")
 		}
+		r, err := tx.Recall(id, 0, "")
+		if err != nil {
+			return err
+		}
+		if r.Assigned != 1 || r.Returned != 1 || r.UnknownBills != 0 || r.AtRisk != 0 || r.LastResolution == nil || r.LastReturn == nil || r.Maximum != 0 || len(r.Work.Items) != 1 || r.Work.Items[0].Resolution != "worker" {
+			return errors.New("missing worker return or charge resolution")
+		}
 		return nil
 	}); err != nil {
 		t.Fatal(err)

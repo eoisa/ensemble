@@ -203,6 +203,23 @@ func (s *Server) Handler(ctx context.Context) (http.Handler, error) {
 		case "analysis":
 			records, err := t.ToolAudits(m)
 			return map[string]any{"mission": m.ID, "revision": m.Revision, "items": records}, err
+		case "recall":
+			var generation int64
+			if q.Has("generation") {
+				generation, err = strconv.ParseInt(q.Get("generation"), 10, 32)
+				if err != nil || generation < 1 || len(q["generation"]) != 1 || strconv.FormatInt(generation, 10) != q.Get("generation") {
+					return nil, core.ErrInvalid
+				}
+			}
+			if len(q["after"]) > 1 || q.Has("after") && after == "" {
+				return nil, core.ErrInvalid
+			}
+			for k := range q {
+				if k != "generation" && k != "after" {
+					return nil, core.ErrInvalid
+				}
+			}
+			return t.Recall(m.ID, int(generation), after)
 		case "executors":
 			return t.Executors(m, after)
 		case "mismatches":

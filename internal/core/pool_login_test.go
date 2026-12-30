@@ -158,6 +158,23 @@ func TestLoginBoundaries(t *testing.T) {
 			}
 		}
 	}
+	// A different login for this same workspace cannot confirm a stopped
+	// worker, even with its correct attempt ID and the privilege to write
+	// receipts for its own jobs.
+	central, err := s.Bind(ctx, []Deployment{a})
+	if err != nil {
+		t.Fatal(err)
+	}
+	claim := take(t, central, p, 5)
+	runCommand(t, central, p, id, Control{Action: "pause"})
+	_, err = raw.Exec(ctx, `INSERT INTO isa.recalled_work(tenant,space,mission,generation,attempt,returned_at)
+ VALUES($1,$2,$3,2,$4,clock_timestamp())`, a.Tenant, a.Space, id, claim.Task.Attempt)
+	expectSQLDenied(t, err)
+	if err = central.ReturnRecalled(ctx, []Job{claim}); err != nil {
+		t.Fatal(err)
+	}
+	_, err = raw.Exec(ctx, `UPDATE isa.recalled_work SET returned_at=clock_timestamp() WHERE attempt=$1`, claim.Task.Attempt)
+	expectSQLDenied(t, err)
 	for _, label := range []string{"", "shared", ID("pool")} {
 		_, err := raw.Exec(ctx, `INSERT INTO isa.exposures(tenant,space,id,data)
          VALUES($1,$2,'x',jsonb_build_object('poolTag',$3::text))`, a.Tenant, a.Space, label)
@@ -309,6 +326,13 @@ func TestLoginPolicies(t *testing.T) {
 	for _, stmt := range []string{
 		"DROP POLICY pool_boundary ON isa.posts",
 		"DROP POLICY pool_boundary ON isa.live_leases",
+		"DROP POLICY pool_boundary ON isa.recall_pages",
+		"GRANT UPDATE ON isa.recalls TO isa_runtime",
+		"GRANT UPDATE(attempt) ON isa.recalled_work TO isa_runtime",
+		"ALTER FUNCTION isa.capture_recall(text,text,text,integer) SECURITY DEFINER",
+		"ALTER FUNCTION isa.keep_first_return() RESET search_path",
+		"ALTER FUNCTION isa.task_lease_change() RESET ALL",
+		"ALTER TABLE isa.recalled_work DISABLE TRIGGER keep_first_return",
 		"ALTER VIEW isa.live_tasks SET (security_invoker=false)",
 		"GRANT UPDATE ON isa.live_tasks TO isa_runtime",
 		"ALTER TABLE isa.tasks DISABLE TRIGGER task_lease_update",

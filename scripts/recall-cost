@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# Alternate two revisions in fresh, Unix-socket-only database clusters.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+umask 077
+export GOMAXPROCS=3 GOFLAGS=-p=2
+first=3130a1d4b1ca236f3635c1c2025f264bdaca6710
+second=$(git log -1 --diff-filter=A --format=%H -- internal/core/migrations/052_recalls.sql)
+if ! git cat-file -e "$first^{commit}" 2>/dev/null || [[ -z "$second" ]]; then
+ echo 'Use a clone with history through migration 052' >&2
+ exit 1
+fi
+work=$(mktemp -d /tmp/isa-stop.XXXXXXXX)
+trap 'rm -rf -- "$work"' EXIT
+for key in a b; do
+ rev=$first
+ if [[ "$key" == b ]]; then rev=$second; fi
+ mkdir "$work/$key"
+ git archive "$rev" | tar -xf - -C "$work/$key"
+done
+cp "$work/b/internal/core/recall_cost_test.go" "$work/a/internal/core/"
+cp "$work/b/scripts/residents" "$work/a/scripts/"
+for key in a1 b1 b2 a2 b3 a3 a4 b4; do
+ echo "Starting $key" | tee -a "$work/result"
+ file="$work/$key.log"
+ if ! (cd "$work/${key:0:1}" && nice -n 8 scripts/residents recall-cost) > "$file" 2>&1; then
+  tail -n 15 "$file"
+  exit 1
+ fi
+ grep 'stop-cost ns=' "$file" | tee -a "$work/result"
+done
+python3 scripts/recall_cost.py "$work/result"

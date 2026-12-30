@@ -131,7 +131,11 @@ def exercise(path, sustained, run, save, require, fleet=None):
         fleet.check(run, mid, save, jobs)
     save("latencies.json", dict(firstMission=wall, otherMission=peer_time))
     print(f"All combinations matched in {wall:.3f}s including CLI polling", flush=True)
-    for mode in ("elapsed", "planned"):
+    interrupted = fleet is not None and fleet.interrupts_plan
+    if interrupted:
+        run("activity", "--planned", mid, failure="409")
+        run("intervals", "--planned", mid, failure="409")
+    for mode in (("elapsed",) if interrupted else ("elapsed", "planned")):
         flags = ["--planned"] if mode == "planned" else []
         key = ["--plan-id", plan] if flags else []
         result = save(mode + ".json", run("activity", *flags, mid))["summary"]
@@ -154,7 +158,9 @@ def exercise(path, sustained, run, save, require, fleet=None):
         # independent of the concurrency or timing in the first execution.
         width = min(jobs, 6)
         timeout = limit * ((jobs + width - 1) // width) + 120
-        replay = ["corpus", "replay", "--workers", str(width), "--plan-id", plan]
+        replay = ["corpus", "replay", "--workers", str(width)]
+        if not interrupted:
+            replay.extend(["--plan-id", plan])
         run(*replay, str(path), str(trace), failure="requires --matrix-id")
         log = path.parent / "replay-progress.log"
         print(f"Comparison progress every 30 seconds in {log}", flush=True)
@@ -174,10 +180,9 @@ def exercise(path, sustained, run, save, require, fleet=None):
                 "different offline grade")
         save("replayed.json", proof)
         if fleet is not None:
-            from resilience import audit, read_receipt
-            audit(path.parent, read_receipt(path.parent, type(fleet)), sustained=sustained,
-                  published=False, profile=type(fleet))
-        print(f"{cases:,} checks passed twice. Predeclared overlap met: {result['meetsOverlap']}", flush=True)
+            fleet.review(path.parent, sustained)
+        outcome = "Plan invalidated by pause." if interrupted else f"Predeclared overlap met: {result['meetsOverlap']}"
+        print(f"{cases:,} checks passed twice. {outcome}", flush=True)
 
     return compare
 

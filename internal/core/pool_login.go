@@ -218,10 +218,18 @@ func verifyBoundaries(ctx context.Context, db interface {
    AND EXISTS(SELECT 1 FROM pg_catalog.pg_class WHERE oid='isa.live_tasks'::regclass
       AND relkind='v' AND reloptions @> ARRAY['security_invoker=true']
       AND NOT pg_catalog.has_table_privilege('isa_runtime',oid,'INSERT,UPDATE,DELETE'))
-   AND (SELECT count(*)=4 AND bool_and(NOT p.prosecdef AND p.proconfig @> ARRAY['search_path=pg_catalog'])
+   -- tgtype 23 is a per-row BEFORE INSERT OR UPDATE trigger.
+   AND EXISTS(SELECT 1 FROM pg_catalog.pg_trigger WHERE tgrelid='isa.recalled_work'::regclass
+      AND tgname='keep_first_return' AND tgenabled IN ('O','A')
+      AND tgfoid='isa.keep_first_return()'::regprocedure AND tgtype=23)
+   AND NOT EXISTS(SELECT 1 FROM pg_catalog.pg_class WHERE oid IN ('isa.recalls'::regclass,'isa.recall_pages'::regclass)
+      AND pg_catalog.has_any_column_privilege('isa_runtime',oid,'UPDATE'))
+   AND NOT pg_catalog.has_column_privilege('isa_runtime','isa.recalled_work','attempt','UPDATE')
+   AND (SELECT count(*)=6 AND bool_and(NOT p.prosecdef AND (p.proconfig @> ARRAY['search_path=pg_catalog']) IS TRUE)
       FROM pg_catalog.pg_proc p WHERE p.oid IN ('isa.task_lease_change()'::regprocedure,
        'isa.task_clock(text,text,text,text,text,integer)'::regprocedure,
        'isa.fence_work(text,text,text,integer,boolean)'::regprocedure,
+       'isa.capture_recall(text,text,text,integer)'::regprocedure,'isa.keep_first_return()'::regprocedure,
        'isa.record_model_starts(text,text,text[],timestamptz)'::regprocedure))
    AND (SELECT count(*)=2 FROM pg_catalog.pg_trigger WHERE tgrelid='isa.tasks'::regclass
       AND tgname IN ('task_lease_insert','task_lease_update') AND tgenabled IN ('O','A')

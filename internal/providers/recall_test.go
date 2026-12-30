@@ -121,6 +121,14 @@ func TestPauseInterruptsHTTP(t *testing.T) {
 			len(d.Expenses) != 1 || d.Expenses[0].State != "unknown" || d.Mission.Held <= 0 || d.Mission.Held != d.Expenses[0].Reserved {
 			return errors.New("lost provider acknowledgment was retried or released")
 		}
+		r, err := tx.Recall(id, 0, "")
+		if err != nil {
+			return err
+		}
+		if r.Returned != 1 || r.Assigned != 1 || r.UnknownBills != 1 || r.AtRisk != d.Mission.Held || r.LastReturn == nil || r.LastResolution != nil {
+			return errors.New("HTTP cancellation and unsettled bill were conflated")
+		}
+		t.Log("transaction start to fence", r.FencedAt.Sub(r.StartedAt), "to local acknowledgment", r.LastReturn.Sub(r.StartedAt), "pending", r.UnknownBills)
 		return nil
 	}); err != nil {
 		t.Fatal(err)

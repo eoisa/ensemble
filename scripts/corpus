@@ -146,12 +146,16 @@ def exercise(env, out, large, fleet=None, table=None):
 
 
 def main():
-    modes = ([], ["--fleet"], ["--matrix"], ["--resilience"], ["--expansion"])
-    if sys.argv[1:] not in modes and sys.argv[1:] not in [mode + ["--large"] for mode in modes]:
-        sys.exit("use make corpus-report, corpus-scale, fleet, fleet-scale, matrix, matrix-window, resilience, resilience-window, expansion or expansion-window")
+    modes = [[], ["--fleet"], ["--matrix"], ["--resilience"], ["--expansion"]]
+    commands = modes + [["--recall"]] + [mode + ["--large"] for mode in modes]
+    if sys.argv[1:] not in commands:
+        sys.exit("use make corpus-report, corpus-scale, fleet, fleet-scale, matrix, matrix-window, resilience, resilience-window, expansion, expansion-window or recall")
     sys.dont_write_bytecode = True
     from resilience import Recovery, Expansion
     recovery = Recovery if "--resilience" in sys.argv else Expansion if "--expansion" in sys.argv else None
+    if "--recall" in sys.argv:
+        from recall import Recall
+        recovery = Recall
     isolated = bool(recovery) or "--fleet" in sys.argv
     os.umask(0o077)
     root = Path(__file__).resolve().parents[1]

@@ -1,0 +1,55 @@
+{
+  "source": "replayed_grades_unverified_timing",
+  "result": {
+    "coverage": {
+      "assigned": 36,
+      "finished": {
+        "jobs": 36,
+        "passing": 36,
+        "cases": 442368,
+        "passed": 442368
+      },
+      "complete": true
+    },
+    "window": {
+      "tenant": "evaluation-northstar",
+      "workspace": "product",
+      "principal": "alex",
+      "mission": "mission_njmopdcerfs2godokfcmkcbnhp",
+      "corpus": {
+        "retries": 36,
+        "matrix": "d4327dd5b9498bd2d4112c053a51f0050d0c982dbe3eb5686234dcf7404a1b75",
+        "jobSeconds": 300,
+        "digest": "0a988a73b2610a3c8e020e16eec9210584f05bfe68ef46095ef30e0df871aaa2",
+        "program": "4d9ed4eae3d82347bc3e96243f3b8039af4d25055b0e35adb1bfae5b6f05fb9c",
+        "path": "queue.js",
+        "function": "invite",
+        "provenance": "Synthetic queues covering every tier, waiting time, seat count and verification status",
+        "jobs": 36,
+        "cases": 442368,
+        "checker": "7bded3c8ebc99a953101badf156f08f021be37f9eb5f63dd1906e5675fcc6ab4"
+      },
+      "final": {
+        "jobs": 36,
+        "passing": 36,
+        "cases": 442368,
+        "passed": 442368
+      },
+      "target": 25000,
+      "durationNs": 89448881000,
+      "maxGapNs": 1000000000,
+      "assignments": 37
+    },
+    "distinctWorkersWithEvidence": 36,
+    "eligibleIntervals": 36,
+    "excludedIntervals": 0,
+    "minimumActive": 0,
+    "peakActive": 36,
+    "averageActive": 26.622485536515544,
+    "meanWorkersOnModels": 0,
+    "meanWorkersOnTools": 26.622485536515544,
+    "belowTargetNs": 89448881000,
+    "firstDipNs": 0,
+    "meetsOverlap": false
+  }
+}

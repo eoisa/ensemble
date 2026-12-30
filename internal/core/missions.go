@@ -400,6 +400,8 @@ func (t *Tx) canControl(m Mission) bool {
 }
 func (t *Tx) invalidate(m *Mission, state, reason string) {
 	m.Generation++
+	m.LastRecall = m.Generation
+	captured := t.captureRecall(*m)
 	m.Partial = nil
 	m.CheckOnly = ""
 	m.State = state
@@ -412,6 +414,7 @@ func (t *Tx) invalidate(m *Mission, state, reason string) {
 	t.exec(`UPDATE isa.effects SET data=data || '{"state":"unknown"}'::jsonb WHERE mission=$1 AND data->>'state'='dispatching'`, m.ID)
 	t.putMission(m)
 	t.Event(m.ID, "mission."+state, reason)
+	t.recordRecall(*m, captured)
 }
 func (t *Tx) CommandMission(id string, c Control) (Receipt, error) {
 	m, err := t.Mission(id)

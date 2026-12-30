@@ -1,0 +1,249 @@
+{
+  "requestNs": 225233583,
+  "firstSeen": 0,
+  "receipt": {
+    "actor": "alex",
+    "assigned": 36,
+    "atRisk": 0,
+    "earlierMissing": 0,
+    "fencedAt": "2026-12-30T18:11:26.737054+01:00",
+    "generation": 2,
+    "lastReturn": "2026-12-30T18:11:27.944269+01:00",
+    "lockedAt": "2026-12-30T18:11:26.724526+01:00",
+    "maximum": 0,
+    "mission": "mission_njmopdcerfs2godokfcmkcbnhp",
+    "returned": 36,
+    "revision": 1,
+    "startedAt": "2026-12-30T18:11:26.515323+01:00",
+    "state": "paused",
+    "unknownBills": 0,
+    "unknownEffects": 0,
+    "work": {
+      "items": [
+        {
+          "attempt": "attempt_2vrojpppplvuk5dpdfa34eo76j",
+          "bill": "settled",
+          "returnedAt": "2026-12-30T18:11:27.920414+01:00",
+          "task": "task_sfpdgglkzfq5ndhtpmqprnlhkj"
+        },
+        {
+          "attempt": "attempt_4dx54q7fovvdpokbis2ysny3tr",
+          "bill": "settled",
+          "returnedAt": "2026-12-30T18:11:27.263765+01:00",
+          "task": "task_ulf5lu26gd7kgplqgxfrkhb6kh"
+        },
+        {
+          "attempt": "attempt_4gh73flk44k2mbknefxdevmnao",
+          "bill": "settled",
+          "returnedAt": "2026-12-30T18:11:27.920414+01:00",
+          "task": "task_xnssaweccetrgifc62c2cwodor"
+        },
+        {
+          "attempt": "attempt_4xy3fw5qf3zgiyanqqvvfobtkp",
+          "bill": "settled",
+          "returnedAt": "2026-12-30T18:11:27.924758+01:00",
+          "task": "task_hwfj66hji37mpokoix54ceuwpa"
+        },
+        {
+          "attempt": "attempt_5cg4ar4irctmcbgbu4himcqirn",
+          "bill": "settled",
+          "returnedAt": "2026-12-30T18:11:27.924758+01:00",
+          "task": "task_k6ntwkcxgck4damphrvps4q63q"
+        },
+        {
+          "attempt": "attempt_5frgqobmdc5uaz5wzruhq65qix",
+          "bill": "settled",
+          "returnedAt": "2026-12-30T18:11:27.924758+01:00",
+          "task": "task_ljfdjh3fk4ab2mcf3me52wmrdy"
+        },
+        {
+          "attempt": "attempt_7lpv4cl6tklzuhcn3qcpqs7lp5",
+          "bill": "settled",
+          "returnedAt": "2026-12-30T18:11:27.924758+01:00",
+          "task": "task_m24r6lfeeaautgej5zqzei6u7s"
+        },
+        {
+          "attempt": "attempt_7nqk47zxhhrhzlyigaacpinkxc",
+          "bill": "settled",
+          "returnedAt": "2026-12-30T18:11:27.262007+01:00",
+          "task": "task_rze7hbkugrf7kqqa7lsfl4moex"
+        },
+        {
+          "attempt": "attempt_a4kupbf23vtifjv2hktvty46y3",
+          "bill": "settled",
+          "returnedAt": "2026-12-30T18:11:27.25905+01:00",
+          "task": "task_yt5nteeygi6ceo7b4h24fyn6m6"
+        },
+        {
+          "attempt": "attempt_ao7c2zfcawkmlqz6vp5bhw7o53",
+          "bill": "settled",
+          "returnedAt": "2026-12-30T18:11:27.917584+01:00",
+          "task": "task_bwirvyz2tjh3pjpsv5tgg6bxh6"
+        },
+        {
+          "attempt": "attempt_btbmbr5d5erxvcks27k7aevamm",
+          "bill": "settled",
+          "returnedAt": "2026-12-30T18:11:27.935832+01:00",
+          "task": "task_4nog7yz73ox2r37b6epol3bjox"
+        },
+        {
+          "attempt": "attempt_bujwbw6hvpzxesorsjy5xods3v",
+          "bill": "settled",
+          "returnedAt": "2026-12-30T18:11:27.25905+01:00",
+          "task": "task_t4g4ozpg7tjs62qejvjpy2fkuk"
+        },
+        {
+          "attempt": "attempt_cvdav3j4kwqgzl2ngkmjlfxwmb",
+          "bill": "settled",
+          "returnedAt": "2026-12-30T18:11:27.930084+01:00",
+          "task": "task_i2ek4ujvyywstaladl2yyelhdy"
+        },
+        {
+          "attempt": "attempt_djxykwtveeryi4ecouumngzqw6",
+          "bill": "settled",
+          "returnedAt": "2026-12-30T18:11:27.927255+01:00",
+          "task": "task_bujgayop6brvvg4663bnjzv3or"
+        },
+        {
+          "attempt": "attempt_dwhiu2ygteqxensqvotsqwd6w6",
+          "bill": "settled",
+          "returnedAt": "2026-12-30T18:11:27.924758+01:00",
+          "task": "task_fksknakc2xzbkarlip7bxlvdo5"
+        },
+        {
+          "attempt": "attempt_eqwxuembwquyhdc5s3yf2mlyks",
+          "bill": "settled",
+          "returnedAt": "2026-12-30T18:11:27.940132+01:00",
+          "task": "task_a3zrgcisujfye3dwusfipizmqo"
+        },
+        {
+          "attempt": "attempt_exqwc6ivgrqz6prlcrjl5y3c6a",
+          "bill": "settled",
+          "returnedAt": "2026-12-30T18:11:27.941974+01:00",
+          "task": "task_lsi2u4t42sw4heo3z7fykwlqph"
+        },
+        {
+          "attempt": "attempt_i3qibusle6np5gavnc5qyzgc6y",
+          "bill": "settled",
+          "returnedAt": "2026-12-30T18:11:27.935832+01:00",
+          "task": "task_2f5e2gqfp677wuzceapbbq4sjw"
+        },
+        {
+          "attempt": "attempt_iecrto37zbzgj4a75ypagvv7ng",
+          "bill": "settled",
+          "returnedAt": "2026-12-30T18:11:27.25905+01:00",
+          "task": "task_z3eannwtqqemmxdobwgf7x4aja"
+        },
+        {
+          "attempt": "attempt_j2inty6ob5234d7d5skkg2e4e7",
+          "bill": "settled",
+          "returnedAt": "2026-12-30T18:11:27.42288+01:00",
+          "task": "task_ylbkxu33b7s5mtkdqomycq7jrm"
+        },
+        {
+          "attempt": "attempt_j56fi373nxfjtx7h7jzsywrzht",
+          "bill": "settled",
+          "returnedAt": "2026-12-30T18:11:27.924758+01:00",
+          "task": "task_iun6mi2iuojma6z6se2ansgkkv"
+        },
+        {
+          "attempt": "attempt_jnkqgrwobiss5yn6zexdoulmys",
+          "bill": "settled",
+          "returnedAt": "2026-12-30T18:11:27.938372+01:00",
+          "task": "task_mvovhr4mpkpv7b542l2ilxi5er"
+        },
+        {
+          "attempt": "attempt_kswrnslscvrckao5kdosixrk7g",
+          "bill": "settled",
+          "returnedAt": "2026-12-30T18:11:27.909407+01:00",
+          "task": "task_opss7uet34pieod7uenupxzu7f"
+        },
+        {
+          "attempt": "attempt_mmcqh475wnj5yqoins4p5tmjyu",
+          "bill": "settled",
+          "returnedAt": "2026-12-30T18:11:27.944269+01:00",
+          "task": "task_erksatgoo44rmsx5k3ykdjhv37"
+        },
+        {
+          "attempt": "attempt_nqryfewidvn5wcoggtycdtczmb",
+          "bill": "settled",
+          "returnedAt": "2026-12-30T18:11:27.935832+01:00",
+          "task": "task_3b6hjgn3bija3p65i4esx3tvf4"
+        },
+        {
+          "attempt": "attempt_oek67f2qbxvrekfeptxjvgpxue",
+          "bill": "settled",
+          "returnedAt": "2026-12-30T18:11:27.934132+01:00",
+          "task": "task_msflvp2s33vs6e7ly3fjv277eo"
+        },
+        {
+          "attempt": "attempt_p66zembr3flfeo2qsmmnlppfji",
+          "bill": "settled",
+          "returnedAt": "2026-12-30T18:11:27.917584+01:00",
+          "task": "task_7rpl2dll6hhz4era2rdiedw2rl"
+        },
+        {
+          "attempt": "attempt_q4t6rgty7cb4lqez5h2mznbase",
+          "bill": "settled",
+          "returnedAt": "2026-12-30T18:11:27.909407+01:00",
+          "task": "task_nx475lh6or7chnr2jtoxdrqi4m"
+        },
+        {
+          "attempt": "attempt_raktx42udfzigrfuh6qkkcnfgz",
+          "bill": "settled",
+          "returnedAt": "2026-12-30T18:11:27.265557+01:00",
+          "task": "task_pybc2yeet7rhzmeioaxeknwih7"
+        },
+        {
+          "attempt": "attempt_vqx4pvqjc4o5z7fjj4ws227ua6",
+          "bill": "settled",
+          "returnedAt": "2026-12-30T18:11:27.931865+01:00",
+          "task": "task_e3w4nv3fsvprlbjcex25tjspmd"
+        },
+        {
+          "attempt": "attempt_vyhclkhphshatwulrnr4was6n5",
+          "bill": "settled",
+          "returnedAt": "2026-12-30T18:11:27.42288+01:00",
+          "task": "task_zd2rsced3v3dh5tvo3irhamox4"
+        },
+        {
+          "attempt": "attempt_xxn5lvnel23ffdyz4auker73si",
+          "bill": "settled",
+          "returnedAt": "2026-12-30T18:11:27.935832+01:00",
+          "task": "task_cm77ro63nzj7tth77rq6uz5r7j"
+        },
+        {
+          "attempt": "attempt_y4kv27kqvveo5jewmoe2fr2k6h",
+          "bill": "settled",
+          "returnedAt": "2026-12-30T18:11:27.935832+01:00",
+          "task": "task_6juhehz6f2mmb4yovj2ti3aziy"
+        },
+        {
+          "attempt": "attempt_zittqjl4aw3kjzfll4w4cjnxe3",
+          "bill": "settled",
+          "returnedAt": "2026-12-30T18:11:27.924758+01:00",
+          "task": "task_gq7hgzt3r7y7qs5ehbkvbgkddo"
+        },
+        {
+          "attempt": "attempt_zvt7ywfkv3nhiwgcxhteavnzkr",
+          "bill": "settled",
+          "returnedAt": "2026-12-30T18:11:27.924758+01:00",
+          "task": "task_h2k4ypd4vacwjpj33aruj7ggkd"
+        },
+        {
+          "attempt": "attempt_zypnim2hrujsuizj5wsbsspiji",
+          "bill": "settled",
+          "returnedAt": "2026-12-30T18:11:27.940132+01:00",
+          "task": "task_agruaxasb75r5a4tjc2q6ja4b2"
+        }
+      ],
+      "revision": 1
+    }
+  },
+  "provisional": {
+    "at": "2026-12-30T18:11:25.612844+01:00",
+    "cases": 58368,
+    "jobs": 36,
+    "notified": "2026-12-30T18:11:20.879623+01:00"
+  }
+}

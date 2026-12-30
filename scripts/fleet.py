@@ -20,6 +20,7 @@ class Fleet:
     # Three processes, one login per process. Two more slots belong solely
     # to the other customer and are never included in the measured window.
     workers = 3
+    peer_delay = "0ms"
     slots = 8
     limit = workers * slots
 
@@ -73,7 +74,8 @@ class Fleet:
         # The worker has no administrative connection or API credentials.
         opts = dict(self.env, ISA_CONFIG=str(file), ISA_POOL_LOGIN=name,
                     ISA_DATABASE_URL=self.runtime.replace("user=isa_runtime", "user="+name),
-                    ISA_WORKERS=str(self.slots if not customer else 2), ISA_DEMO_DELAY="0ms")
+                    ISA_WORKERS=str(self.slots if not customer else 2),
+                    ISA_DEMO_DELAY=self.peer_delay if customer else "0ms")
         if self.limit > 24:
             # Give authorization checks and renewals room to run even when
             # every assigned worker is inside a CPU-intensive guest.

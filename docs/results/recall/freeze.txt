@@ -1,0 +1,16 @@
+Starting a1
+    recall_cost_test.go:120: stop-cost ns=5773245875 wal=133710568 quiet=877750 busy=969500 n=9458
+Starting b1
+    recall_cost_test.go:120: stop-cost ns=6030436500 wal=134738840 quiet=899792 busy=1010584 n=9908
+Starting b2
+    recall_cost_test.go:120: stop-cost ns=7326391625 wal=134734496 quiet=704209 busy=1344417 n=9192
+Starting a2
+    recall_cost_test.go:120: stop-cost ns=6952745917 wal=133710568 quiet=649167 busy=1151875 n=9356
+Starting b3
+    recall_cost_test.go:120: stop-cost ns=5506945041 wal=134738840 quiet=880084 busy=827958 n=10190
+Starting a3
+    recall_cost_test.go:120: stop-cost ns=7369187667 wal=133710568 quiet=1174584 busy=1584000 n=8237
+Starting a4
+    recall_cost_test.go:120: stop-cost ns=7119023583 wal=133693752 quiet=958500 busy=1178166 n=9434
+Starting b4
+    recall_cost_test.go:120: stop-cost ns=6274447500 wal=134738840 quiet=728917 busy=972417 n=9657

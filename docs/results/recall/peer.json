@@ -1,0 +1,33 @@
+{
+  "requestNs": 351220542,
+  "firstSeen": 0,
+  "receipt": {
+    "actor": "alex",
+    "assigned": 1,
+    "atRisk": 0,
+    "earlierMissing": 0,
+    "fencedAt": "2026-12-30T18:11:17.618751+01:00",
+    "generation": 2,
+    "lastReturn": "2026-12-30T18:11:18.697514+01:00",
+    "lockedAt": "2026-12-30T18:11:17.510711+01:00",
+    "maximum": 0,
+    "mission": "mission_5zjpg4bv2pdb362bb2n54r2yhg",
+    "returned": 1,
+    "revision": 1,
+    "startedAt": "2026-12-30T18:11:17.509983+01:00",
+    "state": "paused",
+    "unknownBills": 0,
+    "unknownEffects": 0,
+    "work": {
+      "items": [
+        {
+          "attempt": "attempt_54xofnkg7szjtbnmcovtiyw2jt",
+          "bill": "settled",
+          "returnedAt": "2026-12-30T18:11:18.697514+01:00",
+          "task": "task_2smgj3kl4z2sn3uyeysen7stf4"
+        }
+      ],
+      "revision": 1
+    }
+  }
+}

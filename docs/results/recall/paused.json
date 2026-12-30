@@ -1,0 +1,28 @@
+{
+  "counts": {
+    "accepted": 0,
+    "leased": 0,
+    "ready": 36,
+    "total": 37
+  },
+  "mission": {
+    "generation": 2,
+    "held": 0,
+    "spent": 0,
+    "measurement": {
+      "afterSeconds": 5,
+      "context": "fe9235079dea7fdae2c6ea48173663efdea6e99a30cdb10ae9908f9344f2b5c2",
+      "created": "2026-12-30T17:11:09.885465Z",
+      "durationSeconds": 30,
+      "generation": 1,
+      "id": "4e827a3f210f568b1739d902a5e580bc45d35198696b9fa93e37c1351a5c9866",
+      "maxGapNs": 1000000000,
+      "revision": 1,
+      "target": 24,
+      "work": "318b1a513e9167bba944fc33cff6cd80576707832ee39196f36d763868f68456"
+    },
+    "lastRecall": 2,
+    "slots": 36,
+    "state": "paused"
+  }
+}

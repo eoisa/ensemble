@@ -130,6 +130,7 @@ func TestScaleFixture(t *testing.T) {
 	t.Logf("SYNTHETIC PostgreSQL drill · 35,000 resident leases / 1,436 coordinators / 0 model calls")
 	t.Logf("seed=%v first_tenant_freeze=%v second_tenant_pause=%v", seedTime, result.Elapsed, smallPause)
 	t.Logf("second_tenant_reads=%d per cohort, isolated_p95=%v concurrent_p95=%v ratio=%.3f", samples, baseline, parallel, float64(parallel)/float64(baseline))
+	checkRecallWave(t, s, p, id, renewed)
 	impactDrill(t, s, p, id)
 }
 
@@ -361,4 +362,38 @@ func seedTree(t *testing.T, s *Store, p Principal, id, leafState string) {
 		}
 		return tx.failure
 	})
+}
+
+func checkRecallWave(t *testing.T, s *Store, p Principal, id string, jobs []Job) {
+	t.Helper()
+	started := time.Now()
+	receipt := stopRecord(t, s, p, id, 0, "")
+	if receipt.Assigned != 35000 || receipt.Returned != 0 || receipt.UnknownBills != 0 || receipt.Work.Next == "" || len(receipt.Work.Items) != PageSize {
+		t.Fatal("wrong initial recall", receipt.Assigned, receipt.Returned, receipt.UnknownBills, len(receipt.Work.Items))
+	}
+	t.Logf("35,000 synthetic leases captured · transaction start to fence %v · first receipt page %v", receipt.FencedAt.Sub(receipt.StartedAt), time.Since(started))
+	// Only the leases actually issued by ClaimBatch have a verifiable
+	// executor. In the shorter run, all remaining returns must stay missing.
+	const lanes = 8
+	batches := slices.Collect(slices.Chunk(jobs, MaxBatch))
+	started = time.Now()
+	var wg sync.WaitGroup
+	for i := range lanes {
+		wg.Go(func() {
+			for k := i; k < len(batches); k += lanes {
+				if err := s.ReturnRecalled(t.Context(), batches[k]); err != nil {
+					t.Error(err)
+					return
+				}
+			}
+		})
+	}
+	wg.Wait()
+	elapsed := time.Since(started)
+	started = time.Now()
+	after := stopRecord(t, s, p, id, receipt.Generation, receipt.Work.Next)
+	if after.Assigned != 35000 || after.Returned != len(jobs) || after.UnknownBills != 0 || after.LastReturn == nil || after.FencedAt != receipt.FencedAt || len(after.Work.Items) != PageSize || after.Work.Next <= receipt.Work.Next {
+		t.Fatal("wrong return count or sequence", after.Returned, after.Assigned, after.LastReturn)
+	}
+	t.Logf("%d synthetic returns, 8 callers · %v · recorded %v from transaction start · next page %v", after.Returned, elapsed, after.LastReturn.Sub(after.StartedAt), time.Since(started))
 }

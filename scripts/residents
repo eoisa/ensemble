@@ -3,11 +3,12 @@
 # short-lived private database clusters with no network listeners.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-unset ISA_RESIDENT_TEST ISA_STAGGER_TEST ISA_PEER_URL ISA_PEER_ADMIN_URL
+unset ISA_STOP_COST ISA_RESIDENT_TEST ISA_STAGGER_TEST ISA_PEER_URL ISA_PEER_ADMIN_URL
 case "${1:-}" in
+  recall-cost) export ISA_STOP_COST=private;;
   quick|window) export ISA_RESIDENT_TEST="$1";;
   stagger|steady|forum-load|forum-window|forum-isolated) export ISA_STAGGER_TEST="$1";;
-  *) echo "Use scripts/residents quick|window|stagger|steady|forum-load|forum-window|forum-isolated" >&2; exit 2;;
+  *) echo "Use scripts/residents recall-cost|quick|window|stagger|steady|forum-load|forum-window|forum-isolated" >&2; exit 2;;
 esac
 umask 077
 work=$(mktemp -d /tmp/isa-residents.XXXXXXXX)
@@ -46,6 +47,10 @@ export ISA_ADMIN_URL="$base user=isa_setup" ISA_DATABASE_URL="$base user=isa_run
 if [[ "${ISA_STAGGER_TEST:-}" == forum-isolated ]]; then
   cluster "$work/peer"
   export ISA_PEER_ADMIN_URL="$base user=isa_setup" ISA_PEER_URL="$base user=isa_runtime"
+fi
+if [[ -n "${ISA_STOP_COST:-}" ]]; then
+  go test ./internal/core -run '^TestRecallCost$' -count=1 -timeout 2m -v
+  exit
 fi
 if [[ -n "${ISA_STAGGER_TEST:-}" ]]; then
   go test ./internal/execution -run '^TestStaggeredControl$' -count=1 -timeout 12m -v

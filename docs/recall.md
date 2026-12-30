@@ -1,0 +1,77 @@
+# What happened after Stop?
+
+Open the mission and select **Stop receipt**. The first number tells you when the service recorded the stop in its database. The second tells you how many workers returned. Check the current charges and GitHub actions separately before deciding whether to resume.
+
+* **Pause** closes admission and invalidates outstanding grants. A resume gives workers fresh attempts within the remaining time, cost and retry allowances. The old measurement window is invalid.
+* **Stop** also cancels queued work. The mission cannot resume. Outside services may still finish a request they already received.
+* A **return** means the local adapter exited or its dispatch gate rejected the attempt. A worker that died or lost its database access can stay unconfirmed indefinitely. A lease timeout, zero balance or second stop cannot clear that warning.
+* An **unknown charge** retains the reservation. A valid late bill can settle it once. An administrator can [accept the reserved maximum](connected.md) after review. Neither action authorizes a result. GitHub calls have a separate read-back process.
+
+The owner, workspace administrators and security reviewers can inspect the records. The same access rules apply to a linked terminal. A rejected or unavailable refresh removes the previous status from the receipt view. No new model call is made.
+
+![A phone showing six of six worker returns, 32 milliseconds to admission closure and 241 milliseconds to the last return](screenshots/recall.png)
+
+The screenshot comes from a separate demo run. Its eight jobs shared an eight-slot process with two other workspaces. The scheduler reserved a slot for each peer. Only six assignments were active leases at pause. The two queued jobs needed no retry. All 186,624 cases passed after resume.
+
+## Inspect the record
+
+```sh
+isa recall MISSION_ID
+isa recall MISSION_ID GENERATION
+isa recall MISSION_ID GENERATION NEXT
+```
+
+Use the generation returned by this command, which identifies the closure. `previous` links to an earlier one. `work.items` contains at most 64 attempts. To read further, supply the marker in `work.next` with that same generation. The HTTP equivalent is `GET /v1/missions/{id}/recall?generation=2&after=ATTEMPT_ID`. Omit both parameters for the latest record.
+
+| Field | What it measures |
+| --- | --- |
+| `startedAt` | Database transaction start. Connection acquisition and network travel precede it. |
+| `lockedAt` | Database clock after the writer acquired the workspace lock and checked access. |
+| `fencedAt` | Database clock after the work was invalidated inside the transaction. Commit follows. A rejected or rolled-back command creates no receipt. |
+| `assigned` | Number of live leases captured just before invalidation. Some may never have reached a model or tool. |
+| `returned` and `lastReturn` | First confirmed return of each captured attempt and the latest of those times. This includes observation and database latency. |
+| `earlierMissing` | Outstanding confirmations from earlier stops on this mission. |
+| `lastResolution` and `maximum` | Most recent late charge resolution and number settled at the maximum by an operator for this stop. |
+| `unknownBills`, `atRisk` and `unknownEffects` | Currently unresolved charges, held microdollars and unknown GitHub actions across the mission, even when viewing an earlier stop. |
+
+The service uses a single database clock. Clock adjustments can invalidate elapsed times. If you need end-to-end control latency, also measure the client request through the successful response. A remote cancellation time requires separate evidence from that provider.
+
+## How the evidence survives a restart
+
+[Migration 052](../internal/core/migrations/052_recalls.sql) adds workspace and pool restrictions to all three tables. The controller snapshots the live attempt IDs into sorted pages under the same writer lock as the stop. Each page contains at most 64 IDs. An unused slot costs no receipt row. Existing missions acquire a history only on their next stop. No return history is inferred for older actions.
+
+The [worker return path](../internal/core/recall.go) verifies the original input digest, process and pool. PostgreSQL independently checks the authenticated pool against the original dispatch record before accepting a return or worker charge resolution. It checks exact membership inside the appropriate page before recording the first return. Replaying a receipt preserves its time. Late charges and local acknowledgments have separate timestamps. A replacement attempt on the same task has a new identity. A worker cannot supply a neighboring attempt as its own or use a late result to advance the mission.
+
+## Measure the cost of the stop
+
+Run `make recall-cost` from a checkout with history and a local PostgreSQL installation. The same test runs eight times, each against a fresh database listening on a private Unix socket. A uses [the release before stop receipts](https://github.com/eoisa/isa-harness/commit/3130a1d4b1ca236f3635c1c2025f264bdaca6710). B uses the revision that introduced migration 052. The test pauses a synthetic workspace of 35,000 resident leases. It measures the stop through commit and the growth of PostgreSQL's write-ahead log. A second customer reads its own mission and cursor, first 1,000 times in isolation and then continuously during the stop.
+
+| Four trials each | Median freeze | Median log bytes | Second customer p95 ratios by run | Within 20% |
+| --- | ---: | ---: | --- | ---: |
+| A · Before | 7.036 s | 133,710,568 | 1.105, 1.774, 1.349, 1.229 | 1/4 |
+| B · With receipts | 6.152 s | 134,738,840 | 1.123, 1.909, 0.941, 1.334 | 2/4 |
+
+The [raw results](results/recall/freeze.txt) show **1,028,272 additional log bytes** at the median. Timing varied across trials on the same laptop. These observations cannot establish a speedup or a dependable latency guarantee. The second customer missed the goal on two of four runs with receipts. The probes here are reads. The [staggered renewal study](staggered-renewals.md) separately measures control writes.
+
+Use `python3 scripts/recall_cost.py` for a fresh calculation. `make wave` separately assigns 35,000 synthetic leases through admission, renews each four times, freezes them and verifies the returned identities. The smaller `make scale` issues only part of the tree and checks that every other confirmation remains missing. The full wave captured 35,000 synthetic leases in a 5.501-second freeze. The first page took 5.35 ms. Eight callers submitted all 35,000 return confirmations in 2.304 seconds. Neither workload represents active tool or model work.
+
+## Pause real tool work and resume it
+
+`make recall` starts three 12-slot worker processes, a separate customer process and a loopback API in a disposable database. A simulated owner approves the requested move from 16 to 36. Each worker receives a distinct part of a synthetic invitation test. The pilot also pauses a single assignment on the other customer's process. Attempt IDs from one customer cannot retrieve the other customer's receipt.
+
+In the recorded run, every main worker reported provisional progress, totaling 58,368 cases. The owner paused the mission. The [stop record](results/recall/stop.json) preserves each return time. The first client read found **zero confirmed returns**, even though admission had already closed.
+
+| Observation | Elapsed from database transaction start |
+| --- | ---: |
+| Workspace writer acquired and access checked | 209.203 ms |
+| Stop recorded, before commit | 221.731 ms |
+| First local return confirmed | 743.727 ms |
+| Last of 36 local returns confirmed | 1,428.946 ms |
+
+The local HTTP client measured **225.234 ms** for the separate request and response round trip. In the [other workspace](results/recall/peer.json) the stop was recorded after 108.768 ms and the single local adapter returned after 1,187.531 ms. That adapter had a deliberate 750 ms delay. These are individual samples from one laptop, with no paid calls or real GitHub writes.
+
+Two seconds after receiving all returns, [the paused mission](results/recall/paused.json) had 36 ready assignments, zero live leases, zero accepted results and zero credit for the interrupted work. The server rejected the invalidated generation's planned activity export, including after resume. After the simulated owner resumed, each job used one of 36 previously authorized retries. The [attempt pairs](results/recall/pairs.json) match each cancelled attempt to the worker's new grade. All 442,368 cases passed on the replacements. The lead used two more turns for partitioning and submission, bringing the ledger to 74 settlements.
+
+The [elapsed trace](results/recall/elapsed.ndjson) spans 89.449 seconds. Its minimum was zero, its peak 36 and its average 26.622 active tool workers. It fails the continuous 25,000-worker requirement. A [fresh replay](results/recall/replayed.json) checked every replacement result again without service credentials. V8 and an independent rank calculation agreed on 108,288 selections and 334,080 denials.
+
+Run `make recall-audit` to check the published records, original decision digest, identity mapping, Go and Python interval counts, V8 outcome check and freeze comparison. The archive documents a local test. A recount cannot independently attest to the original clocks or worker host.

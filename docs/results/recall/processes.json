@@ -1,0 +1,50 @@
+{
+  "items": [
+    {
+      "charged": 0,
+      "executor": "executor_a40aab88c1a15607cf66422afb0cd941",
+      "expired": 0,
+      "first": "2026-12-30T18:11:10.816046+01:00",
+      "graded": 12,
+      "issued": 25,
+      "last": "2026-12-30T18:12:39.318711+01:00",
+      "outstanding": 0,
+      "poolTag": "d97d8f09-0262-4171-bb86-fe96fe1e2393",
+      "recorded": 12,
+      "reserved": 0,
+      "settled": 25,
+      "unknown": 0
+    },
+    {
+      "charged": 0,
+      "executor": "executor_d128e5c2b71806b0c1817bb362bab7d9",
+      "expired": 0,
+      "first": "2026-12-30T18:11:13.900817+01:00",
+      "graded": 12,
+      "issued": 24,
+      "last": "2026-12-30T18:11:31.397355+01:00",
+      "outstanding": 0,
+      "poolTag": "932cf306-ddd4-4daa-9390-4da11053dcf6",
+      "recorded": 12,
+      "reserved": 0,
+      "settled": 24,
+      "unknown": 0
+    },
+    {
+      "charged": 0,
+      "executor": "executor_de78a725e66c197bd9f19e39aeb2f1b3",
+      "expired": 0,
+      "first": "2026-12-30T18:11:10.773827+01:00",
+      "graded": 12,
+      "issued": 25,
+      "last": "2026-12-30T18:11:31.173534+01:00",
+      "outstanding": 0,
+      "poolTag": "b3e916af-433a-41c2-983d-0a9df7bd6e7f",
+      "recorded": 12,
+      "reserved": 0,
+      "settled": 25,
+      "unknown": 0
+    }
+  ],
+  "revision": 1
+}

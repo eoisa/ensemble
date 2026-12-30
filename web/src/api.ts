@@ -99,6 +99,7 @@ export type CrossCheck = {
 }
 
 export type Mission = {
+  lastRecall?: number
   requireCheck?: boolean
   repeatPost?: string
   crossCheck?: CrossCheck

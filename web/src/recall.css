@@ -1,0 +1,123 @@
+.recallStrip {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: var(--faint);
+  padding: 8px 11px;
+  margin: 0 0 15px;
+  border-radius: 10px;
+  line-height: 1.45;
+  font-size: 13px;
+}
+.recallStrip > svg {
+  color: var(--green);
+  flex: none;
+}
+.recallStrip.pending > svg,
+.recallBody > strong {
+  color: var(--yellow);
+}
+.recallStrip button {
+  flex: none;
+  margin-left: auto;
+  border: none;
+  box-shadow: none;
+  background: transparent;
+  color: var(--purple);
+  padding: 5px;
+  font-weight: 600;
+  gap: 3px;
+}
+.recallStrip button:hover {
+  background: var(--lav);
+}
+.recallBody {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  overflow-wrap: anywhere;
+}
+.recallBody p,
+.recallBody summary {
+  font-size: 13px;
+}
+.recallBody p {
+  margin: 0;
+  color: #535967;
+}
+.recallNumbers {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  font-size: 12px;
+  background: var(--faint);
+  border-radius: 11px;
+  padding: 12px 0;
+  color: #535967;
+}
+.recallNumbers > div {
+  padding-inline: 13px;
+  border-inline-start: 1px solid var(--line);
+}
+.recallNumbers > div:first-child {
+  border: 0;
+}
+.recallNumbers strong {
+  display: block;
+  color: var(--dark);
+  font-size: 17px;
+  font-variant-numeric: tabular-nums;
+}
+.recallCosts {
+  border-block: 1px solid var(--line);
+  padding-block: 12px;
+}
+.recallCosts p {
+  margin-top: 4px;
+}
+.recallAttempts summary {
+  cursor: pointer;
+  padding: 7px 0;
+}
+.recallAttempts > summary {
+  color: var(--primary);
+  font-weight: 600;
+}
+.recallAttempts details {
+  border-top: 1px solid var(--line);
+  padding-block: 4px;
+}
+.recallAttempts summary strong {
+  float: right;
+  font-variant-numeric: tabular-nums;
+}
+.recallAttempts details p {
+  font-size: 12px;
+}
+@media (max-width: 570px) {
+  .recallStrip {
+    padding: 7px 6px;
+    gap: 5px;
+    font-size: 12px;
+  }
+  .recallStrip > svg {
+    display: none;
+  }
+  .recallNumbers {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+  }
+  .recallNumbers > div {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    justify-content: space-between;
+    border: 0;
+  }
+  .recallNumbers strong {
+    font-size: 14px;
+  }
+  .recallAttempts summary strong {
+    font-size: 12px;
+  }
+}

@@ -120,6 +120,9 @@ func (t *Tx) charge(m *Mission, e *Expense, ref string, charge int64) error {
 	if charge < 0 || charge > e.Reserved {
 		return ErrLimit
 	}
+	if e.State == "unknown" {
+		t.resolvedRecall(*e)
+	}
 	e.State = "settled"
 	e.Reference = ref
 	e.Charged = charge
@@ -241,15 +244,26 @@ func (s *Store) Complete(ctx context.Context, j Job, out Outcome) error {
 			if !t.get("exposures", j.Task.Attempt, &e) || !t.issued(e, j, digest) {
 				return ErrStale
 			}
+			t.returnedRecall(j.Mission, []string{j.Task.Attempt})
 		}
 		var e Expense
-		if !t.get("expenses", j.Task.Attempt, &e) || e.Mission != m.ID || e.Task != j.Task.ID || e.State != "held" && e.State != "unknown" {
+		if !t.get("expenses", j.Task.Attempt, &e) || e.Mission != m.ID || e.Task != j.Task.ID {
+			return ErrStale
+		}
+		if e.State != "held" && e.State != "unknown" {
+			// A zero-cost local lease is settled during the fence. Retain the
+			// authenticated worker's later return while discarding its result.
+			if !ok && e.State == "settled" {
+				status = ErrStale
+				return nil
+			}
 			return ErrStale
 		}
 		if out.Uncertain || out.Charge > e.Reserved || out.Charge < 0 {
 			t.markUnknown(e.Attempt)
 			if ok {
 				t.invalidate(&m, "paused", "Provider receipt missing or above reserved maximum")
+				t.returnedRecall(j.Mission, []string{j.Task.Attempt})
 			}
 			return nil
 		}

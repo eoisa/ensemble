@@ -37,6 +37,7 @@ import {
 } from './api'
 import type { Artifact, Baseline, Detail, Mission, Overview, Task } from './api'
 import { Dialog, Events, Mark, Notice, SafeLink } from './shared'
+import { StopReceipt } from './recall'
 import { Dictation, Speak } from './voice'
 
 import { CapacityCheck, CapacityPreview } from './forecast'
@@ -843,6 +844,9 @@ export function MissionPage({ id, o, refresh }: { id: string; o: Overview; refre
           </strong>
         </div>
       </div>
+      {!!m.lastRecall && (canEdit || o.actor.role === 'security') && (
+        <StopReceipt key={scope + '/recall/' + m.lastRecall} id={m.id} last={m.lastRecall} />
+      )}
       {m.corpus?.matrix && m.state === 'running' && m.partial && (
         <section className="pendingChecks" role="status" aria-label="Provisional progress">
           <div className="row spread">

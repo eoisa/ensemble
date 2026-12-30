@@ -191,3 +191,35 @@ func (e *Engine) persist(ctx context.Context, j core.Job, r *core.Outcome, sampl
 	}
 	return g.err
 }
+
+// Collect only proofs that the local adapter returned. This collector is
+// independent of renewal, preflight and all forms of settlement.
+func (e *Engine) confirmReturn(ctx context.Context, j core.Job) error {
+	call, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	defer cancel()
+	if e.Slots < 2 {
+		return e.Store.ReturnRecalled(call, []core.Job{j})
+	}
+	k := gatherKey{scope: j.Scope, mission: j.Mission.ID, generation: j.Mission.Generation, reporting: true}
+	g, first := e.returns.join(k, j, nil)
+	if first {
+		e.returns.seal(call, k, g, e.Slots)
+		g.err = e.Store.ReturnRecalled(call, g.jobs)
+		close(g.done)
+	} else {
+		e.returns.wait(call, k, g)
+	}
+	if len(g.jobs) > 1 && errors.Is(g.err, core.ErrStale) {
+		return e.Store.ReturnRecalled(call, []core.Job{j})
+	}
+	return g.err
+}
+
+func (e *Engine) rejectedGate(ctx context.Context, j core.Job, err error) error {
+	// A denied gate cannot start a call. A missing receipt is safer than
+	// inferring that a process returned from an elapsed lease.
+	if errors.Is(err, core.ErrStale) || errors.Is(err, context.Canceled) {
+		_ = e.confirmReturn(ctx, j)
+	}
+	return err
+}

@@ -7,7 +7,7 @@ A lead can meet a hard concurrency limit while it still has a large backlog. The
 1. Sign in as a workspace administrator. In the new mission settings, choose **Suggest larger limits when all worker slots are in use**. The option starts off. It is unavailable for on-device model runs or a workspace capped at 16 slots or fewer.
 2. Enter the highest limit worth considering. An evaluation cannot ask for more slots than it has jobs. Above 1,000 the operator must have enabled large runs and you must confirm the extra checkbox. Confirm the selected input and any separate publication, matrix or measurement options.
 3. Start the mission. In a hosted workspace use a fresh browser sign-in. Open **Review queue** to see a request. The mission view shows the amount, why it is proposed, a forecast and its expiration.
-4. Choose **Approve increase** to authorize only that step. **Decline** ends the sequence. **End suggestions** cancels an outstanding suggestion and turns off future ones. It leaves existing limits and work unchanged. To halt work use **Pause** or **Stop**.
+4. Choose **Approve increase** to authorize only that step. **Decline** ends the sequence. **End suggestions** cancels an outstanding suggestion and turns off future ones. It leaves existing limits and work unchanged. To halt work use **Pause** or **Stop**. Check [individual returns](recall.md) and outstanding charges afterward.
 
 For a registered corpus on the local demo, an example is `isa run --corpus SOURCE --review-slots 24 "Check every invitation"`. Substitute the source ID. A decision matrix still needs `--matrix-id DIGEST`. Use `--review-large` only for a ceiling above 1,000. Linked hosted terminals cannot opt in or approve. Use `isa decisions MISSION_ID` to locate the browser review.
 

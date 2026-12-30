@@ -148,6 +148,18 @@ expansion expansion-window: .local/inference/invitecheck.wasm
 	go build -trimpath -o .local/bin/isa ./cmd/isa
 	scripts/scale corpus --expansion $(if $(filter expansion-window,$@),--large,)
 
+.PHONY: recall
+recall: .local/inference/invitecheck.wasm
+	go build -trimpath -o .local/bin/isa ./cmd/isa
+	scripts/scale corpus --recall
+
+.PHONY: recall-audit
+recall-audit:
+	go build -trimpath -o .local/bin/isa ./cmd/isa
+	python3 scripts/recall.py
+	node scripts/verify-queue.mjs --recall
+	python3 scripts/recall_cost.py
+
 .PHONY: expansion-audit
 expansion-audit:
 	go build -trimpath -o .local/bin/isa ./cmd/isa
@@ -204,6 +216,10 @@ verify:
 	$(MAKE) pools
 	$(MAKE) e2e
 
+.PHONY: recall-cost
+recall-cost:
+	scripts/recall-cost
+
 .PHONY: wave lifecycle
 wave:
 	scripts/scale wave
@@ -239,4 +255,5 @@ comparison-report:
 	$(MAKE) matrix-audit
 	$(MAKE) resilience-audit
 	$(MAKE) expansion-audit
+	$(MAKE) recall-audit
 	cat docs/results/tables.md

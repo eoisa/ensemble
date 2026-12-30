@@ -13,6 +13,7 @@ import (
 	"net/url"
 	"os"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -75,6 +76,7 @@ const help = `isa · mission control
   isa share-request MISSION POST REASON     Share a delivered count request as a demo admin
   isa run --device --tool DIGEST --repeat POST
                                             Authorize a separate comparison
+  isa recall MISSION [GENERATION [AFTER]]  Inspect a stop, local returns and outstanding liabilities
   isa executors MISSION [AFTER]             Inspect process, pool, lease and settlement totals
   isa forecast MISSION                      Inspect slot, account and spending headroom
   isa activity [--planned] MISSION          Count observed work in the chosen window
@@ -403,6 +405,24 @@ func client(ctx context.Context, file string, args []string) error {
 		}
 		path = "/v1/posts/" + args[2] + "/promote"
 		payload = map[string]string{"reason": strings.Join(args[3:], " ")}
+	case "recall":
+		if len(args) < 2 || len(args) > 4 || !core.ValidID(id) {
+			return errors.New("use isa recall MISSION [GENERATION [AFTER]]")
+		}
+		path = "/v1/missions/" + id + "/recall"
+		if len(args) >= 3 {
+			g, err := strconv.ParseInt(args[2], 10, 32)
+			if err != nil || g < 1 || strconv.FormatInt(g, 10) != args[2] {
+				return errors.New("provide a positive generation from a stop receipt")
+			}
+			path += "?generation=" + args[2]
+		}
+		if len(args) == 4 {
+			if !core.ValidID(args[3]) {
+				return errors.New("provide a next marker from this stop receipt")
+			}
+			path += "&after=" + url.QueryEscape(args[3])
+		}
 	case "analysis":
 		if len(args) != 2 || !core.ValidID(id) {
 			return errors.New("use isa analysis MISSION")

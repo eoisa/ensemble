@@ -36,6 +36,12 @@ const archives = {
     84,
     36,
   ],
+  "--recall": [
+    "recall/matrix.ndjson",
+    "983ca232b45924fcb46022286744e0a98446f9ef7f0f4fd29413cbd8ba1bb041",
+    24,
+    36,
+  ],
   "--expansion-short": [
     "expansion-short/matrix.ndjson",
     "d4df933445723dea4f8e2a6cd534f595f1fe75a9e1220ba66c94f57834034bbe",

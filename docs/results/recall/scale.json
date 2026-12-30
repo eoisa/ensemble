@@ -1,0 +1,41 @@
+{
+  "decision": {
+    "digest": "6918e90f615992204cac823139e56a8efa85c64940535bd63b0c18b51eb6c17e",
+    "expires": "2026-12-30T18:26:10.876019+01:00",
+    "forecast": {
+      "at": "2026-12-30T18:11:10.876019+01:00",
+      "available": 5000000,
+      "budget": 5000000,
+      "budgetLimited": 0,
+      "considered": 20,
+      "fits": 20,
+      "free": 20,
+      "generation": 1,
+      "leased": 16,
+      "maxTurn": 0,
+      "mission": "mission_njmopdcerfs2godokfcmkcbnhp",
+      "rateLimited": 0,
+      "ready": 20,
+      "remaining": 5000000,
+      "reserve": 0,
+      "revision": 1,
+      "slots": 36,
+      "state": "running",
+      "unpriced": 0,
+      "workspaceRemaining": 100000000
+    },
+    "generation": 1,
+    "id": "decision_ow7qoepma6fhewbasipt5yzr42",
+    "kind": "scale",
+    "mission": "mission_njmopdcerfs2godokfcmkcbnhp",
+    "proposed": 36,
+    "rationale": "All 16 slots are leased. The forecast fits 20 additional assignments under current limits. Processes reported 36 slots in the last 30 seconds. Some may be shared or no longer available.",
+    "requester": "isa-system",
+    "responder": "alex",
+    "reviewThrough": 36,
+    "revision": 1,
+    "state": "approved"
+  },
+  "after": 1.5397641670424491,
+  "source": "src_c67sesklofzn5aa7bjjdljmyhp"
+}
