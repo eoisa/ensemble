@@ -122,6 +122,8 @@ func (t *Tx) InspectImpact(id, after string) (Impact, error) {
 }
 
 type ImpactDelivery struct {
+	Request  string    `json:"request,omitempty"`
+	Usage    bool      `json:"usage"`
 	Attempt  string    `json:"attempt"`
 	At       time.Time `json:"at"`
 	Role     string    `json:"role"`
@@ -134,6 +136,10 @@ type ImpactDelivery struct {
 	Outputs  []string  `json:"outputs"`
 }
 type ImpactLedger struct {
+	Requests       int `json:"requests"`
+	SourceRequests int `json:"sourceRequests"`
+	LinkedRequests int `json:"linkedRequests"`
+	Usage          int `json:"usage"`
 	Page[ImpactDelivery]
 	At         time.Time `json:"at"`
 	Total      int       `json:"total"`
@@ -181,10 +187,16 @@ func (t *Tx) ImpactDeliveries(id, mission string, revision int, after string) (I
     AND e.data->'sources' ?| $6
  ), affected AS (
    SELECT l.*,s.attempt IS NOT NULL AS gate,c.data->>'state' AS cost,
+     CASE WHEN req.id IS NULL THEN ''
+          WHEN req.data->'forum' @> jsonb_build_array(jsonb_build_object('id',$5::text)) THEN 'direct'
+          WHEN EXISTS(SELECT 1 FROM jsonb_array_elements(req.data->'forum') v WHERE v->>'id'=ANY($6::text[])) THEN 'descendant'
+          ELSE 'absent' END AS request,
+     req.id IS NOT NULL AND coalesce((c.data->>'input')::int,0)>0 AND c.data->>'state'='settled' AS usage,
      coalesce((c.data->>'charged')::bigint,0) AS charged,
      CASE WHEN c.data->>'state' IN ('held','unknown') THEN (c.data->>'reserved')::bigint ELSE 0 END AS reserved
    FROM linked l LEFT JOIN isa.expenses c ON c.tenant=$1 AND c.space=$2 AND c.id=l.id AND c.mission=$3
     LEFT JOIN isa.model_starts s ON s.tenant=$1 AND s.space=$2 AND s.attempt=l.id
+    LEFT JOIN isa.model_requests req ON req.tenant=$1 AND req.space=$2 AND req.id=l.id
  ), outputs AS (
    SELECT a.data->>'author' AS attempt,a.data->>'kind' AS kind,coalesce((a.data->>'passed')::boolean,false) AS passed
    FROM isa.artifacts a WHERE a.tenant=$1 AND a.space=$2 AND a.mission=$3 AND a.evidence_revision=$4
@@ -195,13 +207,15 @@ func (t *Tx) ImpactDeliveries(id, mission string, revision int, after string) (I
  SELECT jsonb_build_object(
   'total',count(*),'direct',count(*) FILTER(WHERE link='direct'),
   'descendant',count(*) FILTER(WHERE link='descendant'),'context',count(*) FILTER(WHERE link='context'),
+  'requests',count(*) FILTER(WHERE request<>''),'sourceRequests',count(*) FILTER(WHERE request='direct'),
+  'linkedRequests',count(*) FILTER(WHERE request='descendant'),'usage',count(*) FILTER(WHERE usage),
   'gates',count(*) FILTER(WHERE gate),'charged',coalesce(sum(charged),0),'reserved',coalesce(sum(reserved),0),
   'outputs',(SELECT count(*) FROM outputs),'patches',(SELECT count(*) FROM outputs WHERE kind='patch'),
   'passed',(SELECT count(*) FROM outputs WHERE kind='verdict' AND passed),
   'failed',(SELECT count(*) FROM outputs WHERE kind='verdict' AND NOT passed),
   'items',coalesce((SELECT jsonb_agg(jsonb_build_object(
      'attempt',s.id,'at',s.at,'role',x.data->>'role','link',s.link,'provider',s.provider,
-     'gate',s.gate,'cost',s.cost,'charged',s.charged,'reserved',s.reserved,
+     'request',s.request,'usage',s.usage,'gate',s.gate,'cost',s.cost,'charged',s.charged,'reserved',s.reserved,
      'outputs',coalesce((SELECT jsonb_agg(o.kind ORDER BY o.kind) FROM outputs o WHERE o.attempt=s.id),'[]'::jsonb)
    ) ORDER BY s.id) FROM selected s JOIN isa.tasks x ON x.tenant=$1 AND x.space=$2 AND x.id=s.task AND x.mission=$3),'[]'::jsonb)
  ) FROM affected`, &out, t.Tenant, t.Space, mission, revision, p.ID, sources, after, DeliveryPageSize+1)

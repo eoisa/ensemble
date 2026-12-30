@@ -225,7 +225,7 @@ func deviceStream(r io.Reader, result *deviceReply) error {
 	return nil
 }
 
-func (d *Device) perform(ctx context.Context, j core.Job) core.Outcome {
+func (d *Device) perform(ctx context.Context, j core.Job, approve core.DispatchGate) core.Outcome {
 	if j.Mission.Mode != core.Local || j.Mission.Publish || j.Mission.LocalModel != core.DeviceModel ||
 		j.Task.Provider != "local/"+core.DeviceModel || j.Reservation != 0 {
 		return core.Outcome{Failure: "Local route was not authorized"}
@@ -239,6 +239,9 @@ func (d *Device) perform(ctx context.Context, j core.Job) core.Outcome {
 	body, options, err := devicePrompt(j)
 	if err != nil {
 		return core.Outcome{Failure: "The on-device input is too large. Narrow the supplied snapshot."}
+	}
+	if !approveBody(j, body, approve) {
+		return core.Outcome{Failure: "Local model dispatch declined"}
 	}
 	var result deviceReply
 	if err = d.request(ctx, "/v1/chat/completions", body, &result); err != nil {

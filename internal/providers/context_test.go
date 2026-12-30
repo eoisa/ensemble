@@ -92,6 +92,17 @@ func TestBoundedConnectedInput(t *testing.T) {
 					t.Fatal(err)
 				}
 				f := unpack(t, b, r)
+				sending := j
+				sending.Task.Provider = r.Provider + "/" + r.Model
+				var record *core.ModelRequest
+				if !approveBody(sending, b, func(v *core.ModelRequest) error { record = v; return nil }) || record.Digest != core.Digest(b) || record.Bytes != len(b) || len(record.Forum) != len(f.Forum) {
+					t.Fatal("final body did not match authorized envelope")
+				}
+				for i, row := range record.Forum {
+					if row.ID != f.Forum[i].ID || row.Bytes != 480 || row.Total != 2000 || row.ID == "post_31" {
+						t.Fatal("incorrect source lengths", row)
+					}
+				}
 				if !slices.Equal(f.Permissions.Delegate, []string{"analyst", "builder"}) || f.Objective != j.Mission.Goal || len(f.History) != 1 || f.Role != "lead" {
 					t.Fatal("lost objective, role, reads or grant")
 				}

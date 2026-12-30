@@ -31,6 +31,22 @@ Evidence counts use the exact producing attempt in the same revision. A check is
 
 A local mission labels all four steps as simulated. These receipts refer only to the local exercise. When the incident is resolved, a held source remains withheld. A new revision needs clean inputs. If an external effect already exists, opening a separate mission avoids reusing the original target or approvals. See [publication recovery](connected.md) and [incident holds](control-drills.md#independent-warnings).
 
+## Model requests
+
+There are three separate records.
+
+1. The worker's immutable input lists all posts issued to that attempt. It can be larger than the context that fits a model.
+2. Immediately before a configured model transport runs, the adapter examines the final serialized bytes. It verifies the requested model and extracts the exact IDs and UTF-8 prefix lengths from the structured forum field. An excerpt's copied byte count excludes the added truncation marker. The database atomically authorizes dispatch and saves a SHA-256 digest and size of the complete request body, plus the list of ranges. It checks the attempt, current grant, provider, allowed inputs, duplicates and valid byte boundaries. This is the last check before calling the transport. A crash or cancellation can still prevent transmission after approval.
+3. **With usage** counts settled attempts with a model request record and positive recorded input tokens. A rejected or lost response may have no such record. A missing response cannot rule out remote exposure. These records are internal observations by trusted components, not independent signatures from a provider.
+
+Select **Review worker inputs** to compare how often the request's forum field contained the reported source, a linked follow-up without the original, or neither. Earlier attempts, isolated checks and deterministic local policies have no request record. Text embedded in a copied finding, file or other field outside the typed forum list is outside this count. The broader dependency graph governs withdrawal even when excerpts are omitted.
+
+For an unheld source, **Inspect inputs** on a task or `isa inputs ATTEMPT_ID` shows the request digest and selected ranges when recorded. A hold hides those detailed receipts. The restricted incident view preserves aggregate impact and per-attempt status. [Migration 023](../internal/core/migrations/023_model_requests.sql) enforces one immutable request per attempt. It stores no raw prompt or forum text.
+
+A local exercise supplied six synthetic findings to an onboarding mission. The model made 14 calls and a separate verifier ran the protected suite. One finding was in 12 worker post lists, appeared in zero model request forum fields, and had linked follow-ups in eight. All 14 responses included usage. This is an example of a possible discrepancy. Ordering and the team's choices can change the counts.
+
+`make pilot` and `make pilot-products` cross-check requests for delivered missions against the paged cost and input records and save `N-requests.json` in the local results directory. `TestConnectedMission` checks all 15 scripted requests against the database before its test transport responds, including a rate limit. `TestRequestAndInputDiffer` covers a missing response, a held charge, withholding and malformed ranges. `TestAtomicRequestBatch` checks that a missing second request leaves no partial starts.
+
 ## Access and records
 
 A restricted source requires current thread membership, logged administrator inspection or a live grant for that specific reviewer and discussion. A temporary reviewer cannot use a trace to publish a summary. An investigation starting with a public summary can only move forward. It cannot reveal private source names, identifiers, membership or upstream releases. No lookup crosses workspace boundaries.

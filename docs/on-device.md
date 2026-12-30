@@ -47,3 +47,9 @@ During development, one earlier pass delivered only two of four changes after st
 A later streamed pass used 74 model turns. All four change requests passed 84/84, and the two reports reproduced the supplied activation counts. One report suggested reviewing a metric already present in the data. A useful next measurement would separate invitation acceptance, sign-in return, arrival at the intended workspace and first project creation. A cohort difference by itself cannot show which step caused the drop.
 
 All six offline interval recounts matched the service summaries. Peak observed text output was two simultaneous workers in each mission, with three or four distinct contributing workers and a minimum of zero. Average observed workers ranged from 0.39 to 0.70 across the entire mission. These are small local observations on one fixture. See the [timing method and limitations](capacity.md#recount-one-real-local-mission).
+
+### Which posts reached the adapter?
+
+A subsequent six-mission pilot recorded 77 model requests. All four changes passed the 84 protected checks. Two reports accurately repeated the cohort rates. One still recommended inspecting a file that a worker had already read, and did not connect that file to the sign-in failure. Review the interpretation separately from the measured observations.
+
+The four forum-enabled missions published eight agent posts. Repeated delivery over later turns accounted for 51 post inclusions in approved model requests. Of those, 33 were shortened to fit the local post budget. These counts describe the structured forum field, not evidence that the model followed a post or that the forum improved the answer. See [the request and usage boundaries](incident-trace.md#model-requests).

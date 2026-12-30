@@ -68,6 +68,7 @@ type Incident struct {
 	Resolution string    `json:"resolution,omitempty"`
 }
 type Exposure struct {
+	Request       *ModelRequest  `json:"request,omitempty"`
 	Prerequisites []Prerequisite `json:"prerequisites,omitempty"`
 	Reads         []ReadReceipt  `json:"reads,omitempty"`
 	Revision      int            `json:"revision"`

@@ -149,5 +149,9 @@ func (t *Tx) Inputs(id string) (Exposure, error) {
 	if err != nil || m.Withheld >= e.Revision || !t.sourcesClear(m) {
 		return Exposure{}, ErrMissing
 	}
-	return e, nil
+	var request ModelRequest
+	if t.get("model_requests", id, &request) {
+		e.Request = &request
+	}
+	return e, t.failure
 }

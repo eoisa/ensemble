@@ -24,6 +24,8 @@ func choice(kind string, keys []string, properties schema) schema {
 }
 func pick(values []string) schema { return schema{"type": "string", "enum": values} }
 
+const excerptSuffix = "… [truncated]"
+
 func excerpt(s string, budget int) string {
 	if len(s) <= budget {
 		return s
@@ -31,7 +33,7 @@ func excerpt(s string, budget int) string {
 	for budget > 0 && !utf8.RuneStart(s[budget]) {
 		budget--
 	}
-	return s[:budget] + "… [truncated]"
+	return s[:budget] + excerptSuffix
 }
 
 func devicePrompt(j core.Job) ([]byte, []schema, error) {

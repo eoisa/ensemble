@@ -230,6 +230,9 @@ type Action struct {
 	Thread   string              `json:"thread,omitempty"`
 }
 type Job struct {
+	// Added by the trusted adapter at check-in only. It is not part of
+	// the job originally issued to the worker or any model input.
+	Request     *ModelRequest           `json:"-"`
 	Checks      *project.FunctionChecks `json:"checks,omitempty"`
 	Scope       Scope
 	Mission     Mission

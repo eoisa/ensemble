@@ -131,6 +131,9 @@ func (s *Store) returns(ctx context.Context, jobs []Job, out []Outcome, sample *
 				if err != nil || deferred {
 					return err
 				}
+				if err := t.sealRequests(jobs, selected); err != nil {
+					return err
+				}
 				*sample = t.clock
 			}
 			tasks := make([]Task, len(jobs))

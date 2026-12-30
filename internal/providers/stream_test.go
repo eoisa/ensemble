@@ -89,12 +89,12 @@ func TestHostedStreams(t *testing.T) {
 				res.Header.Set("Content-Type", media)
 				return res, nil
 			})
-			o := g.Perform(t.Context(), j)
+			o := g.Dispatch(t.Context(), j, admitFixture)
 			if o.Uncertain || o.Failure != "" || o.Input != 100 || o.Output != 40 || o.Charge != 600 || o.Action.Kind != "note" || o.Action.Text != "progress" || o.Stream.Empty() {
 				t.Fatal(o)
 			}
 			media = "application/json"
-			if !g.Perform(t.Context(), j).Uncertain || calls != 2 {
+			if !g.Dispatch(t.Context(), j, admitFixture).Uncertain || calls != 2 {
 				t.Fatal("unexpected media type trusted or retried")
 			}
 			for _, bad := range []string{"", test.raw[:len(test.raw)-1], test.raw + test.raw, strings.Replace(test.raw, `"output_tokens":40`, `"output_tokens":99999`, 1), strings.Replace(test.raw, `"output_tokens":40`, `"output_tokens":40,"output_tokens":40`, 1)} {

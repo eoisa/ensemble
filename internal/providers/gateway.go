@@ -105,13 +105,19 @@ type reply struct {
 	Usage *usage `json:"usage"`
 }
 
-func (g *Gateway) Perform(ctx context.Context, j core.Job) core.Outcome {
+func (g *Gateway) Dispatch(ctx context.Context, j core.Job, approve core.DispatchGate) core.Outcome {
+	if approve == nil {
+		return core.Outcome{Failure: "Dispatch authorization is required"}
+	}
 	w := g.Config.Workspace(j.Scope)
 	quote, err := g.Price(j.Scope, j.Mission, j.Task)
 	if err != nil || (j.Mission.Mode != core.Connected && j.Mission.LocalModel == "") || quote.Provider != j.Task.Provider || quote.MaxCost != j.Reservation {
 		return core.Outcome{Failure: "Route or price changed"}
 	}
 	if j.Task.Role == "verifier" {
+		if approve(nil) != nil {
+			return core.Outcome{Failure: "Checker dispatch declined"}
+		}
 		if j.Mission.LocalModel != "" {
 			profile := g.Device.checker
 			if j.Mission.Checks != nil {
@@ -125,7 +131,7 @@ func (g *Gateway) Perform(ctx context.Context, j core.Job) core.Outcome {
 		return sandbox.Verify(ctx, *w.Sandbox, j)
 	}
 	if j.Mission.LocalModel != "" {
-		return g.Device.perform(ctx, j)
+		return g.Device.perform(ctx, j, approve)
 	}
 	r := w.Routes[j.Task.Role]
 	key := os.Getenv(r.Secret)
@@ -155,6 +161,9 @@ func (g *Gateway) Perform(ctx context.Context, j core.Job) core.Outcome {
 		req.Header.Set("anthropic-version", "2026-10-21")
 	}
 	cl := &http.Client{Transport: g.Transport, Timeout: 140 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	if !approveBody(j, b, approve) {
+		return core.Outcome{Failure: "Model dispatch declined"}
+	}
 	res, err := cl.Do(req)
 	if err != nil {
 		return core.Outcome{Uncertain: true}

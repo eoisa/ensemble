@@ -65,6 +65,47 @@ def assess(d, kind, forum, product=None):
     return "verified change", posts
 
 
+def verify_requests(cli, mission, detail, output):
+    # Compare independent ledgers. Rejected actions and retried model calls
+    # still have a receipt. A protected verifier never receives a model body.
+    charges = list(detail["expenses"])
+    after = detail["next"].get("expenses")
+    while after:
+        page = cli("expenses", mission, after)
+        charges.extend(page["items"])
+        after = page.get("next")
+    seen, approved = set(), []
+    issued = selected = clipped = 0
+    for expense in charges:
+        attempt = expense["attempt"]
+        if attempt in seen:
+            raise RuntimeError("Duplicate attempt in the cost ledger")
+        seen.add(attempt)
+        manifest = cli("inputs", attempt)
+        if manifest["attempt"] != attempt or manifest["mission"] != mission:
+            raise RuntimeError("Mismatched worker input")
+        record = manifest.get("request")
+        if expense["provider"] != "local/isa-qwen3-4b":
+            if record or manifest.get("direct"):
+                raise RuntimeError("Protected checker had a model body or forum feed")
+            continue
+        direct = manifest.get("direct") or []
+        if not record or len(record["digest"]) != 64 or record["bytes"] <= 0:
+            raise RuntimeError("Missing request record")
+        entries = record["forum"]
+        if (len(entries) > 5 or len({p["id"] for p in entries}) != len(entries)
+                or any(p["id"] not in direct or not 0 < p["bytes"] <= p["total"] for p in entries)):
+            raise RuntimeError("Unexpected post range")
+        issued += len(direct)
+        selected += len(entries)
+        clipped += sum(p["bytes"] < p["total"] for p in entries)
+        approved.append(dict(attempt=attempt, issued=direct, request=record))
+    if len(approved) != detail["mission"]["deviceTurns"]:
+        raise RuntimeError("Model requests and independent expenses disagree")
+    output.write_text(json.dumps(approved, indent=2))
+    return dict(approved=len(approved), issuedPosts=issued, selectedPosts=selected, clippedPosts=clipped)
+
+
 def evaluate(env, out, number, case, product=None):
     kind, forum, goal = case
 
@@ -87,7 +128,9 @@ def evaluate(env, out, number, case, product=None):
     m = d["mission"]
     timing = cli("activity", mission)
     summary = timing["summary"]
+    requests = None
     if m["state"] == "delivered":
+        requests = verify_requests(cli, mission, d, out / f"{number}-requests.json")
         records = out / f"{number}.ndjson"
         with records.open("wb") as file:
             sp.run(["isa", "intervals", mission], env=env, stdout=file, timeout=30, check=True)
@@ -102,7 +145,7 @@ def evaluate(env, out, number, case, product=None):
             outcome = "failed additional checks"
     row = dict(case=number, goal=goal, seconds=duration, forum=forum, posts=posts, **extra,
                calls=m["deviceTurns"], assignments=d["counts"]["total"],
-               outcome=outcome, timing=timing, result=m.get("result", ""))
+               outcome=outcome, timing=timing, requests=requests, result=m.get("result", ""))
     print(f"{number}  {duration:5.1f}s  {row['calls']:2} calls  {posts} posts  {outcome}", flush=True)
     return row
 

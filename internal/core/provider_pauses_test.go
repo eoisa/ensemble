@@ -45,6 +45,11 @@ func readNotices(t *testing.T, s *Store, p Principal) []ProviderNotice {
 	}
 	return n
 }
+func billingRequest() *ModelRequest {
+	const body = `{"model":"approved","input":"synthetic"}`
+	return &ModelRequest{Bytes: len(body), Digest: Digest([]byte(body)), Forum: []PostRange{}}
+}
+
 func TestStartOnceAndAccountPause(t *testing.T) {
 	db := database(t)
 	s, p, d, price := limitFixture(t, db)
@@ -59,6 +64,10 @@ func TestStartOnceAndAccountPause(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if _, err := s.CheckIn(ctx, []Job{lead}); !errors.Is(err, ErrInvalid) {
+		t.Fatal("missing model request approved", err)
+	}
+	lead.Request = billingRequest()
 	var starts atomic.Int32
 	var wg sync.WaitGroup
 	for i := range 16 {
@@ -83,6 +92,9 @@ func TestStartOnceAndAccountPause(t *testing.T) {
 	jobs, err := s.ClaimBatch(ctx, p.Scope, price, 4)
 	if err != nil || len(jobs) != 4 {
 		t.Fatal(len(jobs), err)
+	}
+	for i := range jobs {
+		jobs[i].Request = billingRequest()
 	}
 	// Bring together one pool's calls. The last job uses a different pool.
 	slices.SortFunc(jobs, func(a, b Job) int { return strings.Compare(b.Task.Role, a.Task.Role) })
@@ -168,6 +180,7 @@ func TestProviderReviewIsExplicitAndBound(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	j.Request = billingRequest()
 	if _, err = s.CheckIn(ctx, []Job{j}); err != nil {
 		t.Fatal(err)
 	}

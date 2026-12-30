@@ -94,11 +94,11 @@ func TestGatewayBoundaries(t *testing.T) {
 		res.Header.Set("Location", "https://example.test/")
 		return res, nil
 	})
-	if !g.Perform(t.Context(), j).Uncertain || reqs != 1 {
+	if !g.Dispatch(t.Context(), j, admitFixture).Uncertain || reqs != 1 {
 		t.Fatal("ambiguous response followed or released")
 	}
 	cfg.Workspaces[0].Routes["lead"] = w.Routes["reviewer"]
-	if g.Perform(t.Context(), j).Failure == "" || reqs != 1 {
+	if g.Dispatch(t.Context(), j, admitFixture).Failure == "" || reqs != 1 {
 		t.Fatal("configuration change accepted")
 	}
 }
@@ -189,7 +189,7 @@ func exerciseMixed(t *testing.T, stream bool) {
 		b, _ := json.Marshal(reply)
 		return response(string(b), 200), nil
 	})
-	e := execution.Engine{Store: s, Pricing: g.Price, Perform: g.Perform}
+	e := execution.Engine{Store: s, Pricing: g.Price, Dispatch: g.Dispatch}
 	for i := 0; i < 15; i++ {
 		err = e.Step(context.Background(), p.Scope)
 		if errors.Is(err, core.ErrIdle) {
@@ -247,7 +247,9 @@ func TestWrongModelKeyAtDispatch(t *testing.T) {
 	if _, err = g.Price(w.Scope, m, task); !errors.Is(err, core.ErrDenied) {
 		t.Fatal("changed key was admitted", err)
 	}
-	if actual := g.Perform(t.Context(), j); actual.Failure == "" || actual.Charge != 0 || actual.Uncertain {
+	if actual := g.Dispatch(t.Context(), j, admitFixture); actual.Failure == "" || actual.Charge != 0 || actual.Uncertain {
 		t.Fatal("missing definitive local rejection", actual)
 	}
 }
+
+func admitFixture(*core.ModelRequest) error { return nil }

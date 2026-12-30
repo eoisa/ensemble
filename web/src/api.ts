@@ -102,6 +102,7 @@ export type Task = {
   }
 }
 export type Exposure = {
+  request?: { digest: string; bytes: number; forum: { id: string; bytes: number; total: number }[] }
   prerequisites?: Prerequisite[]
   attempt: string
   task: string

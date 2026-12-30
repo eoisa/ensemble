@@ -245,6 +245,28 @@ function TaskInfo({
             <code>{inputs.snapshot}</code>
             <span>Input digest</span>
             <code>{inputs.inputDigest}</code>
+            {inputs.request && (
+              <>
+                <span>Model request</span>
+                <code>{inputs.request.bytes.toLocaleString()} bytes · approved for dispatch</code>
+                <span>Request SHA-256</span>
+                <code>{inputs.request.digest}</code>
+                <span>Forum excerpts</span>
+                <div>
+                  {inputs.request.forum.length === 0
+                    ? 'None'
+                    : inputs.request.forum.map((p) => (
+                        <div key={p.id}>
+                          <code>{p.id}</code>
+                          <br />
+                          <small>
+                            {p.bytes} of {p.total} source bytes
+                          </small>
+                        </div>
+                      ))}
+                </div>
+              </>
+            )}
             <span>Forum posts supplied</span>
             <code>{inputs.direct?.join(', ') || 'None'}</code>
             <span>All source restrictions</span>

@@ -34,6 +34,8 @@ type Delivery = {
   role: string
   link: 'direct' | 'descendant' | 'context'
   provider: string
+  request?: 'direct' | 'descendant' | 'absent'
+  usage: boolean
   gate: boolean
   cost: string
   charged: number
@@ -46,6 +48,10 @@ type Ledger = {
   direct: number
   descendant: number
   context: number
+  requests: number
+  sourceRequests: number
+  linkedRequests: number
+  usage: number
   gates: number
   outputs: number
   patches: number
@@ -61,6 +67,11 @@ const origins = {
   direct: 'Source included',
   descendant: 'Follow-up included',
   context: 'Context only',
+}
+const selection = {
+  direct: 'Source in request',
+  descendant: 'Follow-up only in request',
+  absent: 'No linked forum excerpt',
 }
 const target: Record<string, string> = {
   '1-branch': 'Branch',
@@ -88,6 +99,19 @@ function DeliveryList({ data }: { data: Ledger }) {
         alone does not mean the worker received the text.
       </p>
       <dl>
+        {data.requests > 0 && (
+          <>
+            <dt>Request records</dt>
+            <dd>
+              {data.requests} approved · {data.usage} with usage
+            </dd>
+            <dt>Forum excerpts</dt>
+            <dd>
+              {data.sourceRequests} source · {data.linkedRequests} follow-up only ·{' '}
+              {data.requests - data.linkedRequests - data.sourceRequests} neither
+            </dd>
+          </>
+        )}
         <dt>Attributed evidence</dt>
         <dd>
           {data.outputs} records · {data.patches} {data.patches === 1 ? 'patch' : 'patches'}
@@ -103,6 +127,12 @@ function DeliveryList({ data }: { data: Ledger }) {
           {money(data.charged)} · {money(data.reserved)} held
         </dd>
       </dl>
+      {data.requests > 0 && (
+        <p>
+          These counts cover the forum field of each request, including shortened posts. Usage
+          confirms a metered response. Neither can establish how a model used the information.
+        </p>
+      )}
       <h4>Worker inputs · {data.total}</h4>
       {data.items.map((row) => (
         <article className="traceLine" key={row.attempt}>
@@ -113,6 +143,11 @@ function DeliveryList({ data }: { data: Ledger }) {
             <small>{origins[row.link]}</small>
           </div>
           <code>{row.attempt}</code>
+          {row.request && (
+            <div>
+              {selection[row.request]} · {row.usage ? 'Usage recorded' : 'No usage recorded'}
+            </div>
+          )}
           <div>
             {date(row.at)} ·{' '}
             {row.outputs.length ? row.outputs.map(human).join(', ') : 'No evidence saved'}

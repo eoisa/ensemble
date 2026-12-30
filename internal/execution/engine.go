@@ -15,11 +15,15 @@ type Engine struct {
 	Scopes  []core.Scope
 	Slots   int
 	Pricing core.Pricing
-	Perform func(context.Context, core.Job) core.Outcome
-	Publish func(context.Context, core.Dispatch) core.Result
-	Delay   time.Duration
-	Signal  chan struct{}
-	Hints   chan core.Scope
+	// Dispatch prepares the exact request, then calls the one-use gate
+	// immediately before the model or isolated checker. Perform is for
+	// fixed local policies and test workloads with no model transport.
+	Dispatch func(context.Context, core.Job, core.DispatchGate) core.Outcome
+	Perform  func(context.Context, core.Job) core.Outcome
+	Publish  func(context.Context, core.Dispatch) core.Result
+	Delay    time.Duration
+	Signal   chan struct{}
+	Hints    chan core.Scope
 }
 
 func (e *Engine) Wake() {
@@ -98,8 +102,23 @@ func (e *Engine) turn(ctx context.Context, j core.Job) error {
 	call, cancel := context.WithTimeout(ctx, 3*time.Minute)
 	defer cancel()
 	var clock observed.Sample
-	if err := e.persist(call, j, nil, &clock); err != nil {
-		return err
+	var gated bool
+	var gateErr error
+	authorize := func(request *core.ModelRequest) error {
+		if gated {
+			return core.ErrStale
+		}
+		gated = true
+		issued := j
+		issued.Request = request
+		gateErr = e.persist(call, issued, nil, &clock)
+		return gateErr
+	}
+	local := j.Mission.Mode == core.Local && j.Mission.LocalModel == ""
+	if local || e.Dispatch == nil {
+		if err := authorize(nil); err != nil {
+			return err
+		}
 	}
 	done := make(chan struct{})
 	go func() {
@@ -119,7 +138,7 @@ func (e *Engine) turn(ctx context.Context, j core.Job) error {
 		}
 	}()
 	var out core.Outcome
-	if j.Mission.Mode == core.Local && j.Mission.LocalModel == "" {
+	if local {
 		if e.Delay > 0 {
 			select {
 			case <-time.After(e.Delay):
@@ -127,6 +146,8 @@ func (e *Engine) turn(ctx context.Context, j core.Job) error {
 			}
 		}
 		out = Local(call, j)
+	} else if e.Dispatch != nil {
+		out = e.Dispatch(call, j, authorize)
 	} else if e.Perform != nil {
 		out = e.Perform(call, j)
 	} else {
@@ -134,6 +155,14 @@ func (e *Engine) turn(ctx context.Context, j core.Job) error {
 	}
 	cancel()
 	<-done
+	if gateErr != nil {
+		return gateErr
+	}
+	// Preparation errors can close an unsent job at zero cost. Never allow
+	// an adapter to commit a result without first passing the gate.
+	if !gated && (out.Failure == "" || out.Charge != 0 || out.Uncertain || out.Reference != "" || out.Throttle != nil) {
+		return core.ErrInvalid
+	}
 	end, finish := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 	defer finish()
 	out.Clock = clock

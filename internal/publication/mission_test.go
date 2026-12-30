@@ -25,6 +25,7 @@ import (
 // model transports and the remote repository are substituted. The engine,
 // ledger, worker messages, protected WASI checks and broker all run normally.
 type modelPeers struct {
+	inspect                func([]byte, turn)
 	t                      *testing.T
 	turns                  map[string]int
 	requests, open, claude int
@@ -47,7 +48,11 @@ func (s *modelPeers) RoundTrip(req *http.Request) (*http.Response, error) {
 		Messages []struct{ Content string }
 		Store    *bool
 	}
-	if err := json.NewDecoder(req.Body).Decode(&in); err != nil {
+	rawInput, err := io.ReadAll(req.Body)
+	if err != nil {
+		s.t.Fatal(err)
+	}
+	if err := json.Unmarshal(rawInput, &in); err != nil {
 		s.t.Fatal(err)
 	}
 	var prompt string
@@ -74,6 +79,7 @@ func (s *modelPeers) RoundTrip(req *http.Request) (*http.Response, error) {
 	if (inTurn.Role == "builder" || inTurn.Role == "reviewer") != (in.Input == "") {
 		s.t.Fatal("incorrect routing", inTurn.Role)
 	}
+	s.inspect(rawInput, inTurn)
 	s.turns[inTurn.Role]++
 	if inTurn.Role == "reviewer" && s.turns["reviewer"] == 1 {
 		return &http.Response{StatusCode: 429, Header: make(http.Header), Body: io.NopCloser(strings.NewReader("{}"))}, nil
@@ -249,8 +255,40 @@ func TestConnectedMission(t *testing.T) {
 		return s.AuthorizeRelease(ctx, d)
 	}
 	peers := &modelPeers{t: t, turns: map[string]int{}}
+	// At the transport boundary, independently read what was approved.
+	// Even a rate-limited request must already have an immutable manifest.
+	peers.inspect = func(raw []byte, turn turn) {
+		if err := s.View(t.Context(), p, func(tx *core.Tx) error {
+			view, err := tx.Detail(remote.mission)
+			if err != nil {
+				return err
+			}
+			for _, charge := range view.Expenses {
+				if charge.State != "held" {
+					continue
+				}
+				record, err := tx.Inputs(charge.Attempt)
+				if err != nil {
+					return err
+				}
+				seal := record.Request
+				if seal == nil || seal.Digest != core.Digest(raw) || seal.Bytes != len(raw) || len(seal.Forum) != len(turn.Forum) {
+					return fmt.Errorf("unmatched transport receipt for role %s", turn.Role)
+				}
+				for i, p := range turn.Forum {
+					if seal.Forum[i].ID != p.ID || seal.Forum[i].Bytes != len(p.Text) {
+						return fmt.Errorf("unmatched post for role %s", turn.Role)
+					}
+				}
+				return nil
+			}
+			return fmt.Errorf("request crossed boundary without reservation")
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
 	g := providers.Gateway{Config: broker.Config, Transport: peers}
-	engine := execution.Engine{Store: s, Pricing: g.Price, Perform: g.Perform, Publish: broker.Publish}
+	engine := execution.Engine{Store: s, Pricing: g.Price, Dispatch: g.Dispatch, Publish: broker.Publish}
 	deadline := time.Now().Add(45 * time.Second)
 	var d core.Detail
 	for time.Now().Before(deadline) {

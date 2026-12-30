@@ -90,7 +90,7 @@ func TestDeviceUsesPrivateSocketOnly(t *testing.T) {
 	j := deviceJob()
 	j.Mission.Binding = d.Binding()
 	g := Gateway{Device: d, Config: &config.Config{Demo: true, Workspaces: []config.Workspace{{Scope: j.Scope}}}}
-	out := g.Perform(t.Context(), j)
+	out := g.Dispatch(t.Context(), j, admitFixture)
 	if out.Action.Kind != "read" || out.Input != 250 || out.Output != 12 || out.Charge != 0 || !strings.Contains(out.Observation, "0/6") {
 		t.Fatal(out)
 	}
@@ -105,12 +105,12 @@ func TestDeviceUsesPrivateSocketOnly(t *testing.T) {
 	} {
 		copy := j
 		change(&copy)
-		if g.Perform(t.Context(), copy).Failure == "" {
+		if g.Dispatch(t.Context(), copy, admitFixture).Failure == "" {
 			t.Fatal("unapproved model access")
 		}
 	}
 	g.Config.Demo = false
-	if g.Perform(t.Context(), j).Failure == "" || calls.Load() != 2 {
+	if g.Dispatch(t.Context(), j, admitFixture).Failure == "" || calls.Load() != 2 {
 		t.Fatal("hosted route reached a local model")
 	}
 }

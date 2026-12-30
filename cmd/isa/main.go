@@ -169,7 +169,7 @@ func serve(ctx context.Context, cfg *config.Config, store *core.Store, workerOnl
 		}
 		gateway := &providers.Gateway{Config: cfg, Device: device}
 		engine.Pricing = gateway.Price
-		engine.Perform = gateway.Perform
+		engine.Dispatch = gateway.Dispatch
 		if err = publication.Validate(cfg); err != nil {
 			return err
 		}
