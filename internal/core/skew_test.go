@@ -143,3 +143,50 @@ func skewCheck(t *testing.T, big, small Principal, jobs []Job) {
 		}
 	}
 }
+
+// Exercise the actual foreign-key checks used for a paid preflight on an
+// un-analyzed burst, before the rest of the drill refreshes planner statistics.
+// A normal EXPLAIN of the outer INSERT may hide trigger work. Read per-
+// transaction counters inside an isolated rollback. Do not start any model.
+func preflightReads(t *testing.T, big Principal, jobs []Job) {
+	t.Helper()
+	ctx := t.Context()
+	db, err := pgx.Connect(ctx, os.Getenv("ISA_DATABASE_URL"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close(ctx)
+	if !strings.HasPrefix(db.Config().Database, "isa_drill_") {
+		t.Fatal("preflight drill requires scratch database")
+	}
+	tx, err := db.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(ctx)
+	if _, err := tx.Exec(ctx, "SELECT set_config('isa.tenant',$1,true),set_config('isa.space',$2,true),set_config('plan_cache_mode','force_generic_plan',true)", big.Tenant, big.Space); err != nil {
+		t.Fatal(err)
+	}
+	var attempts []string
+	for _, j := range jobs[:MaxBatch] {
+		attempts = append(attempts, j.Task.Attempt)
+	}
+	for _, expected := range []int64{MaxBatch, 0} {
+		result, err := tx.Exec(ctx, `INSERT INTO isa.model_starts(tenant,space,attempt,started_at)
+   SELECT $1,$2,unnest($3::text[]),now() ON CONFLICT DO NOTHING`, big.Tenant, big.Space, attempts)
+		if err != nil || result.RowsAffected() != expected {
+			t.Fatalf("expected %d authorized starts, received %d: %v", expected, result.RowsAffected(), err)
+		}
+	}
+	for _, table := range []string{"expenses", "exposures"} {
+		var reads, seq int64
+		err := tx.QueryRow(ctx, `SELECT coalesce(idx_tup_fetch,0),seq_tup_read FROM pg_stat_xact_user_tables WHERE schemaname='isa' AND relname=$1`, table).Scan(&reads, &seq)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Logf("Dispatch preflight · %d unique starts · %s index fetches %d, sequential reads %d", MaxBatch, table, reads, seq)
+		if reads+seq > MaxBatch*8 {
+			t.Errorf("unbounded %s preflight", table)
+		}
+	}
+}

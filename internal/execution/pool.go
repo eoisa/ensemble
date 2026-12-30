@@ -22,6 +22,52 @@ type update struct {
 	more   bool
 }
 
+// A shared pool with enough capacity keeps one place per customer. A
+// customer can spend its own place on any workspace and borrow all surplus,
+// but never the final free place of an idle peer. Capacity smaller than the
+// number of customers must use queue rotation alone.
+type places struct {
+	free, idle int
+	held       map[string]int
+}
+
+func newPlaces(limit, customers int) places {
+	p := places{free: limit}
+	if customers > 1 && limit >= customers {
+		p.idle = customers
+		p.held = make(map[string]int, customers)
+	}
+	return p
+}
+func (p places) available(tenant string) int {
+	n := p.free - p.idle
+	if p.held != nil && p.held[tenant] == 0 {
+		n++
+	}
+	return n
+}
+func (p *places) take(tenant string, n int) {
+	p.free -= n
+	if p.held != nil {
+		if p.held[tenant] == 0 {
+			p.idle--
+		}
+		p.held[tenant] += n
+	}
+}
+func (p *places) release(tenant string, n int) {
+	if n == 0 {
+		return
+	}
+	p.free += n
+	if p.held != nil {
+		p.held[tenant] -= n
+		if p.held[tenant] == 0 {
+			p.idle++
+		}
+	}
+}
+
 // At most one picker per workspace. A slow workspace or a frozen database
 // row must not serialize the other customers in this process. Reserve a
 // bounded share of the process slots before entering the database. Return
@@ -30,9 +76,11 @@ func runPool(ctx context.Context, scopes []core.Scope, slots int, signal <-chan 
 	if len(scopes) == 0 || slots <= 0 {
 		return
 	}
+	tenants := make(map[string]struct{})
 	lanes := make(map[core.Scope]*lane, len(scopes))
 	for _, scope := range scopes {
 		lanes[scope] = &lane{scope: scope}
+		tenants[scope.Tenant] = struct{}{}
 	}
 	queue := make([]*lane, 0, len(lanes))
 	schedule := func(l *lane) {
@@ -64,17 +112,36 @@ func runPool(ctx context.Context, scopes []core.Scope, slots int, signal <-chan 
 	defer wg.Wait()
 	poll := time.NewTicker(1200 * time.Millisecond)
 	defer poll.Stop()
-	available, picking := slots, 0
+	workers := newPlaces(slots, len(tenants))
+	pickers := newPlaces(maxPickers, len(tenants))
 	scan()
 	for ctx.Err() == nil {
-		for available > 0 && len(queue) > 0 && picking < maxPickers && ctx.Err() == nil {
-			l := queue[0]
-			queue = queue[1:]
+		for workers.free > 0 && len(queue) > 0 && pickers.free > 0 && ctx.Err() == nil {
+			// Leave saturated tenants in place. A later eligible workspace can use
+			// its own reserve immediately without reordering other entries.
+			i := 0
+			for i < len(queue) {
+				tenant := queue[i].scope.Tenant
+				if workers.available(tenant) > 0 && pickers.available(tenant) > 0 {
+					break
+				}
+				i++
+			}
+			if i == len(queue) {
+				break
+			}
+			l := queue[i]
+			if i == 0 {
+				queue = queue[1:]
+			} else {
+				queue = append(queue[:i], queue[i+1:]...)
+			}
 			l.queued = false
 			l.picking = true
-			picking++
-			n := min(burst, available)
-			available -= n
+			tenant := l.scope.Tenant
+			n := min(burst, workers.available(tenant))
+			pickers.take(tenant, 1)
+			workers.take(tenant, n)
 			wg.Go(func() {
 				work, err := pick(ctx, l.scope, n)
 				if err != nil && !errors.Is(err, core.ErrIdle) && ctx.Err() == nil {
@@ -101,10 +168,11 @@ func runPool(ctx context.Context, scopes []core.Scope, slots int, signal <-chan 
 		case <-poll.C:
 			scan()
 		case u := <-updates:
-			available += u.free
+			tenant := u.lane.scope.Tenant
+			workers.release(tenant, u.free)
 			if u.picked {
 				u.lane.picking = false
-				picking--
+				pickers.release(tenant, 1)
 				u.more = u.more || u.lane.again
 				u.lane.again = false
 			}

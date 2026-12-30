@@ -43,3 +43,11 @@ The polling fallback remains enabled. The consumer acknowledges a wakeup when th
 ## Reproduce the outage drill
 
 `make pools` builds the binary, installs a pinned `nats-server` in the checkout if required, creates synthetic identities and starts an ephemeral loopback broker, API and two worker processes on random ports. It verifies a stored message has no payload, replays its deduplication ID, completes a mission, stops one pool and the broker, runs another mission through database polling, restarts the broker, checks the outbox and completes a third mission. Every publication is simulated. The test shuts down its own child processes.
+
+## Capacity for a quiet customer
+
+In a pool with at least as many execution slots as distinct customers, the scheduler keeps one slot available per customer. A busy customer may use every surplus slot. It can spend its reserved slot on any of its workspaces. Adding more workspaces for the same customer cannot increase its reservation. The scheduler separately applies the same rule to the eight simultaneous workspace lookups. Both reservations are local to the worker process. They cover scheduler admission only. Model quotas, database access, infrastructure and upstream outages can still delay a request.
+
+For example, one pool with four slots and two customers allows either to occupy three slots while leaving the other a way to start. A pool with three slots and four customers rotates queued workspaces without a dedicated execution slot. Size pools or partition customers so that guaranteed capacity fits both limits. When there is only one customer, all slots are usable.
+
+`TestCustomerReserve` exercises both blocked lookups and blocked execution. The busy customer controls 18 workspaces. A quiet customer must still complete 20 requests before any of the long operations return. `TestCustomerUnderSaturation` holds simulated provider calls in a real database workflow, then starts another customer's onboarding mission. It checks all four simulated publication receipts before pausing the first mission and reconciling its late returns.

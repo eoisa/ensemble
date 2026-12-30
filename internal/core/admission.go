@@ -25,7 +25,7 @@ func (t *Tx) usage(account string) accountUse {
     FROM isa.account_seconds WHERE account=$1 AND bucket>date_trunc('second',$2::timestamptz)
  ), edge AS (
     SELECT count(*) AS r,coalesce(sum((data->>'tokens')::bigint),0) AS t
-    FROM isa.expenses WHERE data->>'account'=$1 AND reserved_at>$2
+    FROM isa.expenses WHERE quota_account=$1 AND reserved_at>$2
       AND reserved_at<date_trunc('second',$2::timestamptz)+interval '1 second'
  )
  SELECT jsonb_build_object('Requests',complete.r+edge.r,'Tokens',complete.t+edge.t,

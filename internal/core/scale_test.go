@@ -121,6 +121,7 @@ func TestScaleFixture(t *testing.T) {
 	drillRenewals(t, s, p, id, renewed)
 	verify(35000)
 	assertBoundedProjection(t, s, p, id)
+	preflightReads(t, p, renewed)
 	skewCheck(t, p, q, renewed)
 	// Exercise the secondary stop while the first tenant's reservations are full.
 	start = time.Now()

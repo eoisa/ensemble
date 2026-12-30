@@ -107,3 +107,66 @@ func TestPoolSlotAccounting(t *testing.T) {
 		})
 	}
 }
+
+// The first tenant has many workspaces and enough long calls to occupy the
+// process. A quiet customer must still be able to start one urgent job without
+// waiting for any of the first customer's calls to return.
+func TestCustomerReserve(t *testing.T) {
+	for _, blockPicker := range []bool{false, true} {
+		t.Run(fmt.Sprintf("blocked-pickers-%v", blockPicker), func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				ctx, cancel := context.WithCancel(t.Context())
+				defer cancel()
+				const slots = 12
+				var scopes []core.Scope
+				for i := range 18 {
+					scopes = append(scopes, core.Scope{Tenant: "busy", Space: fmt.Sprint(i)})
+				}
+				quiet := core.Scope{Tenant: "quiet", Space: "one"}
+				scopes = append(scopes, quiet)
+				hints := make(chan core.Scope, 100)
+				var occupied, completed atomic.Int32
+				var issue atomic.Bool
+				go runPool(ctx, scopes, slots, nil, hints, func(ctx context.Context, s core.Scope, n int) ([]func() error, error) {
+					if s == quiet {
+						if issue.Swap(false) {
+							return []func() error{func() error { completed.Add(1); return nil }}, nil
+						}
+						return nil, core.ErrIdle
+					}
+					if n != 1 {
+						t.Errorf("reservation size %d", n)
+					}
+					if blockPicker {
+						occupied.Add(1)
+						<-ctx.Done()
+						return nil, ctx.Err()
+					}
+					return []func() error{func() error {
+						occupied.Add(1)
+						<-ctx.Done()
+						return nil
+					}}, nil
+				})
+				synctest.Wait()
+				expected := int32(slots - 1)
+				if blockPicker {
+					expected = 7
+				}
+				if n := occupied.Load(); n != expected {
+					t.Fatalf("busy tenant occupied %d, want %d", n, expected)
+				}
+				for i := range 20 {
+					issue.Store(true)
+					for _, s := range scopes {
+						hints <- s
+					}
+					synctest.Wait()
+					if completed.Load() != int32(i+1) || occupied.Load() != expected {
+						t.Fatal("customer could not use its reservation", occupied.Load(), completed.Load())
+					}
+				}
+			})
+		})
+	}
+}
