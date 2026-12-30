@@ -158,10 +158,19 @@ func (t *Tx) admit(m Mission, ready []Task, pricing Pricing) ([]Job, error) {
 	charges := make([]Expense, 0, len(ready))
 	remaining := min(m.Budget-m.Held-m.Spent, t.Workspace.Budget-t.Workspace.Held-t.Workspace.Spent)
 	var reserved int64
-	var turns, matrixRetries int
+	var turns, matrixRetries, partitions int
 	// Stage changes before writing any live lease or increasing any hold. An
 	// invalid later sibling must never leave a partially issued earlier job.
 	for _, x := range ready {
+		// A single partition return may insert 40 children. Unlike a
+		// grade these writes cannot share a settlement transaction. Keep
+		// the per-pool queue short enough for check-ins and approvals.
+		if m.Corpus != nil && m.Corpus.Matrix != "" && x.Pack == nil && !x.Divided {
+			if partitions == 2 {
+				break
+			}
+			partitions++
+		}
 		if m.LocalModel != "" && x.Role != "tool" && x.Role != "verifier" && m.DeviceTurns+turns >= DeviceCalls {
 			if len(selected) > 0 {
 				break

@@ -30,6 +30,9 @@ type Fleet struct {
 	Next           string          `json:"next,omitempty"`
 }
 
+const MaxPoolSlots = 512
+const MaxPolicySlots = 4096
+
 var executorID = regexp.MustCompile("^executor_[a-f0-9]{32}$")
 
 // ReportWorker only accepts a bound deployment. Derive the executor, login,
@@ -40,7 +43,8 @@ func (s *Store) ReportWorker(ctx context.Context, scope Scope, slots, assigned i
 	if !ok || !executorID.MatchString(s.executorFor(scope)) || s.poolTag == "" {
 		return ErrDenied
 	}
-	if slots < 1 || slots > 512 || assigned < 0 || assigned > slots {
+	if slots < 1 || slots > MaxPolicySlots || assigned < 0 || assigned > slots ||
+		slots > MaxPoolSlots && (s.poolTag == "shared" || len(s.pins) != 1) {
 		return ErrInvalid
 	}
 	return s.system(ctx, scope, func(t *Tx) error {

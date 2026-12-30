@@ -298,3 +298,36 @@ class PolicyCapacity(PolicyTrial):
         print(f"Other workspace stopped and resumed · pause CLI {receipt['requestNs']/1e6:.3f} ms · "
               f"p95 ratio {after['p95Ns']/self.before['p95Ns']:.3f}", flush=True)
         return round(elapsed, 3)
+
+class PolicyReserve(PolicyCapacity):
+    # The same 27,000 jobs, with room for completed slots to turn over.
+    # Intermediate pool sizes reduce both competing writers and the
+    # number of active jobs on each single-threaded checker.
+    workers, slots = 20, 1300
+    limit = workers * slots
+    additional_jobs = 1000
+    supervisors = supervisors(limit + additional_jobs)
+
+class PolicyWindow(PolicyCapacity):
+    workers, slots = 20, 1400
+    limit = workers * slots
+    additional_jobs = 2000
+    supervisors = supervisors(limit + additional_jobs)
+    ticks, seconds = 704, 3600
+    plan = 25000, 150, 1800
+
+    def recover(self, run, first, save, sustained, started):
+        from recall import stamp
+        elapsed = super().recover(run, first, save, sustained, started)
+        plan = first["measurement"]
+        at = stamp(plan["created"]).timestamp()+plan["afterSeconds"]
+        peer = json.loads((self.out / "peer.json").read_bytes())
+        peer["later"] = []
+        for offset in (600, 1200, 1740):
+            while time.time() < at + offset:
+                if run("status", first["id"])["mission"]["state"] != "running":
+                    return elapsed
+                time.sleep(max(0, min(15, at+offset-time.time())))
+            peer["later"].append(self.read_probes(self.before["mission"]))
+            save("peer.json", peer)
+        return elapsed

@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/eoisa/isa-harness/internal/core"
 	"github.com/eoisa/isa-harness/internal/observed"
 	"github.com/eoisa/isa-harness/internal/workset"
 )
@@ -43,8 +44,12 @@ type matrixProcess struct {
 }
 
 // startChild runs only during initialization, before the worker is ready.
+func childSlots(engine string, slots, threads int) bool {
+	return slots >= 1 && (slots <= core.MaxPoolSlots || engine == workset.PolicyEngine && threads == 1 && slots <= core.MaxPolicySlots)
+}
+
 func (e *Evaluator) startChild(ctx context.Context, wasm []byte, parallelism, slots int) error {
-	if parallelism < 1 || parallelism > 512 || slots < 1 || slots > 512 {
+	if parallelism < 1 || parallelism > 512 || !childSlots(e.engine, slots, parallelism) {
 		return errEngine
 	}
 	exe, err := os.Executable()

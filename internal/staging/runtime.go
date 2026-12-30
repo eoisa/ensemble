@@ -91,8 +91,7 @@ func Check(c *config.Config, command, raw string, get func(string) string) error
 		if !matrixThreadLimit(w, b.MatrixThreads) || get("ISA_MATRIX_CHILD_THREADS") != expected {
 			return errors.New("staged worker matrix settings differ from the deployment")
 		}
-		if command != "worker" || get("ISA_API_ONLY") != "" || get("ISA_LISTEN") != "" || b.Slots < 1 || b.Slots > 512 ||
-			b.Slots > w.Policy.MaxWorkers || get("ISA_WORKERS") != strconv.Itoa(b.Slots) || get(c.OIDC.Secret) != "" {
+		if command != "worker" || get("ISA_API_ONLY") != "" || get("ISA_LISTEN") != "" || !w.AllowsSlots(b.Slots, b.MatrixThreads) || get("ISA_WORKERS") != strconv.Itoa(b.Slots) || get(c.OIDC.Secret) != "" {
 			return errors.New("staged worker settings differ from the deployment")
 		}
 		for _, v := range workerKeys(w) {

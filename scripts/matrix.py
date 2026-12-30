@@ -7,6 +7,31 @@ import subprocess as sp
 import time
 
 
+def run_timed(args, *, timeout, window=86400, **kwargs):
+    """Keep long CLI timeouts representable by a signed millisecond poll."""
+    if timeout <= window:
+        return sp.run(args, timeout=timeout, **kwargs)
+    # A matrix can have thousands of waves. Polling its full worst-case
+    # duration at once overflows on some platforms, even on an immediate
+    # response. Rejoin the same process, retaining all output and deadline.
+    with sp.Popen(args, **kwargs) as child:
+        deadline = time.monotonic() + timeout
+        try:
+            while True:
+                left = deadline - time.monotonic()
+                if left <= 0:
+                    raise sp.TimeoutExpired(args, timeout)
+                try:
+                    out, err = child.communicate(timeout=min(window, left))
+                except sp.TimeoutExpired:
+                    continue
+                return sp.CompletedProcess(args, child.returncode, out, err)
+        except BaseException:
+            child.kill()
+            child.wait()
+            raise
+
+
 def definition(days, seconds):
     # Sort in the product. Derive the expected winner from comparisons,
     # including the losing tie for the last person to join the queue.
@@ -370,5 +395,22 @@ def audit_archive():
     print("Both traces agree with the archived summaries. Timing is operator supplied.")
 
 
+def check_long_timeout():
+    import sys
+    command = [sys.executable, "-c", "import time; print(1, flush=True); time.sleep(.06); print(2)"]
+    for window in (86400, .01):
+        result = run_timed(command, timeout=16200120, window=window, stdout=sp.PIPE, stderr=sp.PIPE)
+        ensure(result.returncode == 0 and result.stdout == b"1\n2\n" and not result.stderr,
+               "lost output during long poll")
+    try:
+        run_timed([sys.executable, "-c", "import time; time.sleep(30)"],
+                  timeout=.04, window=.01, stdout=sp.PIPE)
+    except sp.TimeoutExpired as e:
+        ensure(e.timeout == .04, "changed total deadline")
+    else:
+        raise RuntimeError("deadline did not terminate child")
+
+
 if __name__ == "__main__":
+    check_long_timeout()
     audit_archive()

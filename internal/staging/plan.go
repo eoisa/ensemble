@@ -167,8 +167,8 @@ func (p Plan) validate(c *config.Config) error {
 	if p.API.MatrixThreads != 0 || !matrixThreadLimit(w, p.Workers.MatrixThreads) {
 		return errors.New("matrix child threads require an opted-in matrix worker and are mandatory for CEL")
 	}
-	if p.API.Slots != 0 || p.Workers.Slots < 1 || p.Workers.Slots > 512 || p.Workers.Slots*p.Workers.Replicas > w.Policy.MaxWorkers {
-		return errors.New("only workers may have slots, with 1 to 512 per replica within the workspace limit")
+	if p.API.Slots != 0 || !w.AllowsSlots(p.Workers.Slots, p.Workers.MatrixThreads) || p.Workers.Slots*p.Workers.Replicas > w.Policy.MaxWorkers {
+		return errors.New("choose slots within the process and workspace limits. Only a dedicated one-thread policy checker may exceed 512")
 	}
 	need := int64(p.Workers.Connections)*int64(p.Workers.Replicas) + int64(p.API.Connections)*int64(p.API.Replicas)
 	if !p.Database.valid() || need > int64(p.Database.Connections) {

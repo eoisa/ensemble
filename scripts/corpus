@@ -29,8 +29,9 @@ def exercise(env, out, large, fleet=None, table=None):
                 # service credentials, administrative URL or database login.
                 opts = dict(PATH=env["PATH"], HOME=str(out), ISA_EVALUATOR=env["ISA_EVALUATOR"])
                 workdir = out
-            res = sp.run(["isa", *args], env=opts, cwd=workdir,
-                         stdout=stream, stderr=log, timeout=seconds)
+            from matrix import run_timed
+            res = run_timed(["isa", *args], env=opts, cwd=workdir,
+                            stdout=stream, stderr=log, timeout=seconds)
         if failure:
             require(res.returncode != 0 and failure.encode() in res.stderr,
                     "expected rejection of " + args[0])
@@ -149,10 +150,10 @@ def exercise(env, out, large, fleet=None, table=None):
 
 def main():
     modes = [[], ["--fleet"], ["--matrix"], ["--resilience"], ["--expansion"], ["--paired"], ["--policy"], ["--policy-capacity"]]
-    commands = modes + [["--recall"], ["--policy-browser"], ["--policy-spread"]]
+    commands = modes + [["--recall"], ["--policy-browser"], ["--policy-spread"], ["--policy-reserve"], ["--policy-window"]]
     commands += [mode + ["--large"] for mode in modes if mode != ["--policy-capacity"]]
     if sys.argv[1:] not in commands:
-        sys.exit("use make corpus-report, corpus-scale, fleet, fleet-scale, matrix, matrix-window, resilience, resilience-window, expansion, expansion-window, paired, paired-window, policy-browser, policy-trial, policy-scale, policy-spread, policy-capacity or recall")
+        sys.exit("use make corpus-report, corpus-scale, fleet, fleet-scale, matrix, matrix-window, resilience, resilience-window, expansion, expansion-window, paired, paired-window, policy-browser, policy-trial, policy-scale, policy-spread, policy-capacity, policy-reserve, policy-window or recall")
     sys.dont_write_bytecode = True
     from resilience import Recovery, Expansion
     recovery = Recovery if "--resilience" in sys.argv else Expansion if "--expansion" in sys.argv else None
@@ -165,6 +166,12 @@ def main():
     if "--policy-spread" in sys.argv:
         from policy_cases import PolicySpread
         recovery = PolicySpread
+    if "--policy-reserve" in sys.argv:
+        from policy_cases import PolicyReserve
+        recovery = PolicyReserve
+    if "--policy-window" in sys.argv:
+        from policy_cases import PolicyWindow
+        recovery = PolicyWindow
     if "--policy-capacity" in sys.argv:
         from policy_cases import PolicyCapacity
         recovery = PolicyCapacity
@@ -187,7 +194,7 @@ def main():
     env.update(ISA_CONFIG=str(out / "config.json"), ISA_ORIGIN=f"http://127.0.0.1:{port}",
                ISA_TEST_NAMESPACE="evaluation-", ISA_WORKERS="12", NO_PROXY="127.0.0.1",
                ISA_EVALUATOR=str(root / ".local/inference/invitecheck.wasm"))
-    if {"--policy", "--policy-browser", "--policy-spread", "--policy-capacity"}.intersection(sys.argv):
+    if {"--policy", "--policy-browser", "--policy-spread", "--policy-capacity", "--policy-reserve", "--policy-window"}.intersection(sys.argv):
         env["ISA_EVALUATOR"] = ""
     try:
         sp.run(["isa", "init"], env=env, check=True)

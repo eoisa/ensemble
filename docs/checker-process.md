@@ -35,3 +35,15 @@ The [collector](../internal/observed/transit.go) uses elapsed offsets measured i
 * Drop uncertain or too-short spans. Never bridge a gap over one second with a progress report, reservation, queue wait or communication timestamp. These observations measure completed test activity. They do not prove continuous execution on dedicated hardware.
 
 Run `make checker` for a real process test with four simultaneous jobs, in-flight cancellation, reuse and abrupt death. Run `make test` for the frame, gap, timing and authority checks. Run `make paired-audit` to [recount the published trials](paired.md).
+
+## Larger policy pools
+
+The [policy trials](policy-trials.md) test more than 512 simultaneous evaluations in one process. A worker can request up to 4,096 slots only when all of these conditions hold.
+
+* It starts as a standalone worker with one workspace and its dedicated database login.
+* Its matrix evaluator uses `cel-v1`, with checker parallelism fixed at one. The workspace has no model routes, analysis tools, GitHub publisher or repair sandbox.
+* Its slot count fits the workspace cap. The staging planner checks the total across all replicas.
+
+The worker still claims bounded batches and the lead still needs every intervening scale decision. The [revocation watcher](worker-pools.md) splits large lists of distinct mission generations into pages under one deadline. [Migration 054](../internal/core/migrations/054_policy_workers.sql) widens the limit for dedicated fleet samples. Recording a sample grants no work.
+
+A larger pool shares one thread among more jobs. It increases the time between completed checks and the impact of a checker failure. Measure both before increasing this setting. [Ten pools of 2,600](policy-trials.md#ten-larger-pools-stopped-during-admission) lost lease renewals. Treat 4,096 as an input ceiling.

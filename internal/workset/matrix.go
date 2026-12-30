@@ -310,11 +310,10 @@ func (e Entry) PageBoundary(completed int) bool {
 	return next*e.Count/pages == completed
 }
 
-// Walk materializes at most 96 cases per protected invocation. Balance a
-// short tail across pages so no invocation has just one example.
-func (t *Table) Walk(entry Entry, visit func(*project.FunctionChecks) error) error {
-	m := t.manifest
-	s, ok := m.Shard(entry.Number)
+// Both execution engines use the same validated, balanced page boundaries.
+// Avoid a one-case tail and keep the provisional counter deterministic.
+func (t *Table) walkPages(entry Entry, visit func(first, end int) error) error {
+	s, ok := t.manifest.Shard(entry.Number)
 	if !ok || s.Entry() != entry {
 		return errors.New("matrix assignment does not match the approved shard")
 	}
@@ -322,21 +321,72 @@ func (t *Table) Walk(entry Entry, visit func(*project.FunctionChecks) error) err
 	for page := 0; page < pages; page++ {
 		first := s.First + page*s.Count/pages
 		end := s.First + (page+1)*s.Count/pages
-		c := &project.FunctionChecks{Path: m.Path, Function: m.Function, Cases: make([]project.FunctionCase, 0, end-first)}
-		for index := first; index < end; index++ {
-			pos := index
-			args := make([]project.Scalar, len(t.spec.Axes))
-			for k, a := range t.spec.Axes {
-				args[k] = a.at(pos % a.size())
-				pos /= a.size()
-			}
-			c.Cases = append(c.Cases, project.FunctionCase{Args: args, Expect: project.Scalar{Value: t.answer(args)}})
-		}
-		if err := visit(c); err != nil {
+		if err := visit(first, end); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+func (t *Table) combination(index int, args []project.Scalar) bool {
+	for k, a := range t.spec.Axes {
+		args[k] = a.at(index % a.size())
+		index /= a.size()
+	}
+	return t.answer(args)
+}
+
+// Walk materializes at most 96 cases per protected invocation. The WASI
+// boundary needs an independent copy of the arguments for every test.
+func (t *Table) Walk(entry Entry, visit func(*project.FunctionChecks) error) error {
+	m := t.manifest
+	return t.walkPages(entry, func(first, end int) error {
+		c := &project.FunctionChecks{Path: m.Path, Function: m.Function, Cases: make([]project.FunctionCase, 0, end-first)}
+		for index := first; index < end; index++ {
+			args := make([]project.Scalar, len(t.spec.Axes))
+			expected := t.combination(index, args)
+			c.Cases = append(c.Cases, project.FunctionCase{Args: args, Expect: project.Scalar{Value: expected}})
+		}
+		return visit(c)
+	})
+}
+
+// PolicyPage expands one tuple at a time for the in-process CEL evaluator.
+// Only the current call to the visitor owns the cursor. A call to Next
+// replaces the previous tuple. No guest receives a reference to it.
+type PolicyPage struct {
+	table    *Table
+	args     []project.Scalar
+	pos, end int
+}
+
+func (p *PolicyPage) Remaining() int { return p.end - p.pos }
+func (p *PolicyPage) Next() (args []project.Scalar, expected bool, ok bool) {
+	if p.pos >= p.end {
+		return nil, false, false
+	}
+	expected = p.table.combination(p.pos, p.args)
+	p.pos++
+	return p.args, expected, true
+}
+
+// WalkPolicy keeps one argument buffer per job even for thousands of
+// simultaneous invocations. An unfinished page is never counted.
+func (t *Table) WalkPolicy(entry Entry, visit func(*PolicyPage) error) error {
+	if t.manifest.Engine != PolicyEngine {
+		return errors.New("a policy cursor requires a policy matrix")
+	}
+	p := &PolicyPage{table: t, args: make([]project.Scalar, len(t.spec.Axes))}
+	return t.walkPages(entry, func(first, end int) error {
+		p.pos, p.end = first, end
+		if err := visit(p); err != nil {
+			return err
+		}
+		if p.pos != end {
+			return errors.New("policy page ended before its last combination")
+		}
+		return nil
+	})
 }
 
 func prepareMatrix(d Definition) (*Prepared, error) {

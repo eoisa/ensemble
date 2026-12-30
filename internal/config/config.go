@@ -167,6 +167,22 @@ func (w *Workspace) EvaluationEngine() string {
 	}
 	return w.Evaluator.Engine
 }
+
+// More slots per checker let a CPU-bound policy campaign reserve
+// physical cores for the API, database and other tenants. Require an
+// isolated policy deployment without paid routes or publication.
+func (w Workspace) AllowsSlots(slots, threads int) bool {
+	if slots < 1 || slots > w.Policy.MaxWorkers {
+		return false
+	}
+	if slots <= core.MaxPoolSlots {
+		return true
+	}
+	return slots <= core.MaxPolicySlots && threads == 1 &&
+		w.EvaluationEngine() == workset.PolicyEngine && w.Evaluator.Matrix != nil &&
+		len(w.Routes) == 0 && len(w.Tools) == 0 && w.GitHub == nil && w.Sandbox == nil
+}
+
 func (c *Config) Scopes() []core.Scope {
 	var out []core.Scope
 	for _, w := range c.Workspaces {

@@ -2,7 +2,7 @@
 
 One person gives a lead agent a goal. The lead can form teams, give a sublead its own workers and return a verified result. A separate service owns identity, budgets, pause, publication and review. A forum lets teams share findings without turning a message into an authorization.
 
-**Development build.** The default configuration works offline after setup. It uses synthetic workspaces, deterministic agent policies, real PostgreSQL transactions, a small JavaScript application and simulated publication. The 25,000-worker objective is a capacity target. See the [evidence and release gates](docs/status.md) and [security policy](SECURITY.md).
+**Development build.** The default configuration works offline after setup. It uses synthetic workspaces, deterministic agent policies, real PostgreSQL transactions, a small JavaScript application and simulated publication. A [one-minute trial](docs/policy-trials.md#a-minute-above-25000) measured at least 25,997 concurrent tool jobs on one time-shared machine. A second workspace missed its latency target. Hosted capacity remains unverified. See the [evidence and release gates](docs/status.md) and [security policy](SECURITY.md).
 
 ![A local onboarding mission with the lead conversation, four specialists and an independent checker](docs/screenshots/mission.png)
 
@@ -40,7 +40,7 @@ To let a lead [run approved analysis tools](docs/analysis-tools.md), try `make a
 
 For [protected evaluations](docs/evaluations.md), use `make start-checks`. Register a single JavaScript function with up to 35,000 distinct test groups in **Workspace** and choose the resulting product source in a new mission. The lead splits the work, checks complete coverage and reports mismatches. Recheck every grade locally with `isa corpus replay`. This mode needs no model account. All 35,000 groups reproduced in [one local run](docs/evaluations.md#one-full-local-run) and in a [second run with a process failure](docs/processes.md#full-interruption-drill). Measured overlap peaked at 11 and 20 active workers respectively. The 25,000-worker target remains unverified.
 
-You can also [check private thread permissions](docs/policy-checks.md) against a separate decision table. `make policy-browser` reproduces a grant expiring one instant too late and lets you inspect the incorrect input locally. The [measured tool trials](docs/policy-trials.md) include 5,000 concurrent workers for two minutes on one time-shared machine. Run `make policy-audit` to recount both successful windows and check the two failed attempts.
+You can also [check private thread permissions](docs/policy-checks.md) against a separate decision table. `make policy-browser` reproduces a grant expiring one instant too late and lets you inspect the incorrect input locally. The [measured tool trials](docs/policy-trials.md) include 5,000 concurrent workers for two minutes and over 25,000 for a minute. Run `make policy-audit` to recount the windows and check failed attempts.
 
 [Input matrices](docs/matrices.md) let you check every combination of a bounded set of arguments against independent rules. The example detects 30 invitations that should have been denied at the seat limit. Use `make matrix` to time and replay a larger queue. [Four workers sustained a measured 30 minutes](docs/matrices.md#a-measured-half-hour) on 15,185,664 combinations. Inspect the traces and independently rerun every case with `make matrix-audit`.
 
@@ -154,7 +154,7 @@ The [control drills](docs/control-drills.md) exercise 94 event orders, session r
 
 ## Capacity
 
-One [measured half hour](docs/expansion.md#thirty-minutes-through-a-failure) sustained **at least 24 active tool workers**, averaged 35.31 and peaked at 36 through the loss of a process running 12 jobs. All 18,966,528 cases passed in the service and again offline. A second customer completed 30 missions. A [harder two-pool trial](docs/paired.md#the-half-hour-missed-32) averaged 54.66 workers but fell to five. The target of **25,000 simultaneously active workers** remains unproven.
+One [measured half hour](docs/expansion.md#thirty-minutes-through-a-failure) sustained **at least 24 active tool workers**, averaged 35.31 and peaked at 36 through the loss of a process running 12 jobs. All 18,966,528 cases passed in the service and again offline. A second customer completed 30 missions. A [harder two-pool trial](docs/paired.md#the-half-hour-missed-32) averaged 54.66 workers but fell to five. On the private-thread test, [26,000 slots](docs/policy-trials.md#a-minute-above-25000) sustained at least 25,997 jobs for 60 seconds under a one-second progress rule. The minimum fell to 24,858 under a 400 ms rule. The acceptance test requires **25,000 active workers for 30 minutes** and service isolation for another customer.
 
 Try `isa capacity plan --config examples/sizing/accounts.json examples/sizing/load.json` to [size a workload](docs/capacity.md#size-a-proposed-workload) under fictional customer quotas and a hard budget. It prints per-account shortfalls and a smaller feasible mix when one exists.
 

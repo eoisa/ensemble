@@ -215,3 +215,51 @@ func TestMatrixAtScale(t *testing.T) {
 		return nil
 	})
 }
+
+func TestMatrixPartitionPressure(t *testing.T) {
+	s := database(t)
+	p := seed(t, s)
+	ctx := t.Context()
+	data, err := os.ReadFile("../../web/public/invitation-matrix.ndjson")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Five coordinators precede the leaf work. Each partition can
+	// insert 40 children. Exercise bulk claims through the real store.
+	set, err := workset.Parse(strings.NewReader(strings.Replace(string(data), `"jobs":4`, `"jobs":200`, 1)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	src := registerCorpus(t, s, p, set)
+	in := NewMission{Mode: Evaluation, Binding: "test-profile", Goal: "Evaluate every invitation", Evaluator: Digest([]byte("matrix checker")), Snapshot: src, MatrixID: set.Manifest().Digest, MatrixLimits: workset.MatrixLimits{Cases: 1536, JobSeconds: 30, WorkerSeconds: 201 * 30}}
+	mustWrite(t, s, p, func(tx *Tx) error { _, err := tx.Create(in); return err })
+	evaluationLead(t, s, p, "partition")
+	var planners []Job
+	for _, want := range []int{2, 2, 1} {
+		batch, err := s.ClaimBatch(ctx, p.Scope, evaluationPrice, MaxBatch)
+		if err != nil || len(batch) != want {
+			t.Fatalf("got %d coordinators, want %d: %v", len(batch), want, err)
+		}
+		for _, j := range batch {
+			if j.Task.Pack != nil || j.Task.Divided {
+				t.Fatal("unexpected leaf or reduction")
+			}
+		}
+		planners = append(planners, batch...)
+	}
+	if _, err = s.CheckIn(ctx, planners); err != nil {
+		t.Fatal(err)
+	}
+	for _, j := range planners {
+		complete(t, s, j, Action{Kind: "partition"}, 0)
+	}
+	leaves, err := s.ClaimBatch(ctx, p.Scope, evaluationPrice, MaxBatch)
+	if err != nil || len(leaves) != 16 {
+		t.Fatal("leaf concurrency was reduced", len(leaves), err)
+	}
+	for _, j := range leaves {
+		if j.Task.Pack == nil {
+			t.Fatal("missing leaf")
+		}
+	}
+}

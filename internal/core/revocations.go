@@ -61,7 +61,7 @@ const checkWatches = `WITH intent AS MATERIALIZED (
 // holds the assignments. No clock is extended and no bill is touched.
 // The caller supplies its distinct watches, bounded by the process limit.
 func (s *Store) Revoked(ctx context.Context, scope Scope, watches []Watch) ([]Watch, error) {
-	if len(watches) < 1 || len(watches) > 512 {
+	if len(watches) < 1 || len(watches) > MaxPoolSlots {
 		return nil, ErrInvalid
 	}
 	ids := make([]string, len(watches))

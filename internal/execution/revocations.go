@@ -94,7 +94,20 @@ func (w *watchers) poll(ctx context.Context, scope core.Scope, g *watchGroup, ch
 	// A broken read path is not a reason to continue spending. Limit the
 	// timeout to a single check and settle all late responses independently.
 	read, stop := context.WithTimeout(ctx, 2*time.Second)
-	revoked, err := check(read, scope, keys)
+	// The watcher API bounds each query independently. A large
+	// policy pool still has one time limit across all of its missions.
+	var revoked []core.Watch
+	var err error
+	for len(keys) > 0 {
+		n := min(core.MaxPoolSlots, len(keys))
+		var page []core.Watch
+		page, err = check(read, scope, keys[:n])
+		revoked = append(revoked, page...)
+		if err != nil || read.Err() != nil {
+			break
+		}
+		keys = keys[n:]
+	}
 	readErr := read.Err()
 	stop()
 	if ctx.Err() != nil {

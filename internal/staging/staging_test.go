@@ -416,3 +416,60 @@ func TestMatrixBinding(t *testing.T) {
 	e.Matrix = nil
 	invalid()
 }
+
+func TestWidePolicyBinding(t *testing.T) {
+	c, p := example(t)
+	w := &c.Workspaces[0]
+	routes := w.Routes
+	w.Sandbox, w.Routes = nil, nil
+	w.Policy.MaxWorkers, w.Policy.AllowLarge = 26000, true
+	w.Evaluator = &config.Evaluator{Engine: workset.PolicyEngine, Digest: strings.Repeat("c", 64), Matrix: &workset.MatrixLimits{Cases: 4096, JobSeconds: 60, WorkerSeconds: 960}}
+	p.Providers = nil
+	p.CheckersClaim = ""
+	p.Workers.Replicas, p.Workers.Slots, p.Workers.MatrixThreads = 20, 1300, 1
+	p.Database.Connections = p.API.Connections*p.API.Replicas + p.Workers.Connections*p.Workers.Replicas
+	_ = manifest(t, c, p)
+	env := map[string]string{"ISA_MATRIX_CHILD_THREADS": "1", "ISA_WORKERS": "1300", "ISA_POOL_LOGIN": p.Workers.Login, "ISA_DATABASE_URL": dsn(p, p.Workers)}
+	check := func() error {
+		raw := p.binding(c.Installation()[0].Digest, worker, p.Workers)
+		return Check(c, "worker", raw, func(k string) string { return env[k] })
+	}
+	if err := check(); err != nil {
+		t.Fatal(err)
+	}
+	env["ISA_WORKERS"] = "1301"
+	if err := check(); err == nil {
+		t.Fatal("worker exceeded reviewed allocation")
+	}
+	env["ISA_WORKERS"] = "1300"
+	invalid := func() {
+		t.Helper()
+		var out bytes.Buffer
+		if err := Render(&out, c, p); err == nil || out.Len() != 0 {
+			t.Fatal("rendered a forbidden wide worker")
+		}
+	}
+	p.Workers.Replicas++
+	invalid()
+	p.Workers.Replicas = 1
+	p.Workers.MatrixThreads = 2
+	env["ISA_MATRIX_CHILD_THREADS"] = "2"
+	invalid()
+	if err := check(); err == nil {
+		t.Fatal("worker exceeded single-thread scope")
+	}
+	p.Workers.MatrixThreads = 1
+	env["ISA_MATRIX_CHILD_THREADS"] = "1"
+	w.Routes = routes
+	invalid()
+	if err := check(); err == nil {
+		t.Fatal("wide checker had paid routes")
+	}
+	w.Routes = nil
+	p.Workers.Slots = 4097
+	env["ISA_WORKERS"] = "4097"
+	invalid()
+	if err := check(); err == nil {
+		t.Fatal("too many policy slots")
+	}
+}

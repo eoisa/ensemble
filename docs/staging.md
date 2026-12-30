@@ -53,6 +53,7 @@ Create uniquely named, [immutable, versioned Secrets](https://kubernetes.io/docs
 | `configSecret` | `config.json` mounted at `/run/isa/config/config.json` for both roles. Optional `database-ca.pem` in the same directory if `database.caSha256` is set to the SHA-256 of its exact PEM bytes. |
 | `api.secret` | `ISA_DATABASE_URL` for the API login and the key named by `oidc.secretEnv`. |
 | `workers.secret` | `ISA_DATABASE_URL` for the worker login, every distinct route's `secretEnv` and the GitHub App `keyEnv` only if publishing. |
+| `workers.slots` | 1–512 per replica, or up to 4,096 for a [dedicated policy pool](checker-process.md#larger-policy-pools). All replicas together must fit the workspace cap. |
 | `workers.matrixChildThreads` | Optional parallelism from 1 to 512 for a [dedicated matrix checker](checker-process.md). Requires a configured matrix budget. Mandatory for [CEL](policy-checks.md). The API rejects this option. |
 | `checkersClaim` | Read-only files directly under `/run/isa/checks` for the worker only. Required exactly when there are WebAssembly modules to mount. A built-in CEL evaluator alone uses no volume. Match each module's digest, allow the worker UID to read it and select storage compatible with the intended placement. |
 

@@ -80,4 +80,4 @@ When reproducing the entire recorded run, use `isa corpus replay --matrix-id MAN
 
 ## Concurrency
 
-The [measured trials](policy-trials.md) extend the same expression across larger grids, record progress by assignment and replay every decision after shutdown. Use `make policy-audit` to check those records offline.
+The [measured trials](policy-trials.md) extend the same expression across larger grids, record progress by assignment and replay every decision after shutdown. Use `make policy-audit` to check those records offline. The largest profiles use [dedicated pools](checker-process.md#larger-policy-pools) with one checker thread each.

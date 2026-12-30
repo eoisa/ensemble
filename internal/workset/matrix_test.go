@@ -3,7 +3,9 @@ package workset
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"os"
+	"reflect"
 	"strconv"
 	"strings"
 	"testing"
@@ -197,5 +199,81 @@ func TestPageBoundaries(t *testing.T) {
 				next++
 			}
 		}
+	}
+}
+
+func TestStreamingPolicyPage(t *testing.T) {
+	raw, err := os.ReadFile("../../web/public/private-policy.ndjson")
+	var d Definition
+	if err != nil || json.Unmarshal(raw, &d) != nil {
+		t.Fatal("private policy", err)
+	}
+	for _, jobs := range []int{1, 2, 7, 23, 42, 43, 51, 100} {
+		d.Jobs = jobs
+		set, err := parseTable(d)
+		if err != nil {
+			t.Fatal(err)
+		}
+		table, err := set.Matrix().Compile(set.Manifest())
+		if err != nil {
+			t.Fatal(err)
+		}
+		for i := 1; i <= jobs; i++ {
+			entry, ok := set.Entry(i)
+			if !ok {
+				t.Fatal("missing entry")
+			}
+			var pages []*project.FunctionChecks
+			if err = table.Walk(entry, func(c *project.FunctionChecks) error { pages = append(pages, c); return nil }); err != nil {
+				t.Fatal(err)
+			}
+			walked := 0
+			err = table.WalkPolicy(entry, func(p *PolicyPage) error {
+				if len(pages) == 0 || p.Remaining() != len(pages[0].Cases) {
+					t.Fatal("page length")
+				}
+				for _, expected := range pages[0].Cases {
+					args, want, more := p.Next()
+					if !more || want != expected.Expect.Value || !reflect.DeepEqual(args, expected.Args) {
+						t.Fatal("different decision", jobs, i, walked)
+					}
+					walked++
+				}
+				if _, _, more := p.Next(); more || p.Remaining() != 0 {
+					t.Fatal("crossed page boundary")
+				}
+				if walked < entry.Count && !entry.PageBoundary(walked) {
+					t.Fatal("unreportable count", walked)
+				}
+				pages = pages[1:]
+				return nil
+			})
+			if err != nil || len(pages) != 0 || walked != entry.Count {
+				t.Fatal("missing combination", err)
+			}
+			if err = table.WalkPolicy(entry, func(*PolicyPage) error { return nil }); err == nil {
+				t.Fatal("accepted unfinished page")
+			}
+			stop := errors.New("stop")
+			if err = table.WalkPolicy(entry, func(*PolicyPage) error { return stop }); !errors.Is(err, stop) {
+				t.Fatal("lost early termination")
+			}
+			entry.Count++
+			if err = table.WalkPolicy(entry, func(*PolicyPage) error { t.Fatal("accepted unbound entry"); return nil }); err == nil {
+				t.Fatal("unbound entry")
+			}
+		}
+	}
+	set, err := parseTable(matrixSample(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	table, err := set.Matrix().Compile(set.Manifest())
+	if err != nil {
+		t.Fatal(err)
+	}
+	entry, _ := set.Entry(1)
+	if err := table.WalkPolicy(entry, func(*PolicyPage) error { t.Fatal("wrong engine"); return nil }); err == nil {
+		t.Fatal("non-policy engine")
 	}
 }

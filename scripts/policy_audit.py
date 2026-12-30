@@ -79,7 +79,10 @@ def check_peer(receipt, plan):
     probe = receipt["probe"]
     stop = probe["stop"]
     active, baseline = probe["active"], receipt["baseline"]
-    for row in (active, baseline):
+    later = probe.get("later", [])
+    offsets = (600, 1200, 1740) if plan["durationSeconds"] == 1800 else ()
+    require(len(later) == len(offsets), "incomplete peer time series")
+    for row in (active, baseline, *later):
         times = row["samplesNs"]
         require(len(times) == 1000 and min(times) > 0 and sorted(times)[949] == row["p95Ns"]
                 and sum(times) <= row["endedNs"] - row["startedNs"], "inconsistent peer observations")
@@ -96,6 +99,15 @@ def check_peer(receipt, plan):
     passed = in_window and relative <= 1.2 and active["p95Ns"] <= 100_000_000 and stop["requestNs"] <= 2_000_000_000
     print(f"Peer · p95 {baseline['p95Ns']/1e6:.3f} → {active['p95Ns']/1e6:.3f} ms · {relative:.3f}× · "
           f"pause CLI {stop['requestNs']/1e6:.3f} ms · within window {in_window} · peer target met {passed}")
+    last = active["endedNs"]
+    for row, offset in zip(later, offsets):
+        require(row["mission"] == baseline["mission"] and last < row["startedNs"]
+                and start + offset*10**9 <= row["startedNs"] < row["endedNs"], "wrong follow-up sample")
+        relative = row["p95Ns"] / baseline["p95Ns"]
+        last = row["endedNs"]
+        met = last <= end and relative <= 1.2 and row["p95Ns"] <= 100_000_000
+        print(f"Peer at +{offset} s · {row['p95Ns']/1e6:.3f} ms · {relative:.3f}× · met {met}")
+        passed = passed and met
     return passed
 
 
@@ -126,13 +138,13 @@ def analyze(header, rows, activity, directory, source, mode):
         require(abs(stats[k] - v) < 1e-8, f"different {k}")
     if mode == "planned":
         lower = []
-        for ms in (100, 200, 250, 500):
+        for ms in (100, 200, 250, 350, 400, 420, 500):
             strict = independently_count(header, rows, jobs_expected=jobs, batch=None, supervisors=supervisors(jobs),
                                          strict_gap_ns=ms*10**6)
             lower.append(strict["minimumActive"])
         require(lower == sorted(lower) and lower[-1] <= independent["minimumActive"],
                 "stricter gaps improved concurrent progress")
-        print("Conservative minima under 100/200/250/500 ms gap limits ·", *lower)
+        print("Conservative minima under 100/200/250/350/400/420/500 ms gap limits ·", *lower)
     spans = [s for row in rows for a in row["attempts"] for s in a["spans"]]
     longest = max(s["maxGapNs"] for s in spans)
     require(len(spans) == stats["eligibleIntervals"] + stats["excludedIntervals"], "lost span")
@@ -238,6 +250,7 @@ def read_archive(path, digest):
 
 
 ARCHIVES = {
+    "private-read-25000": "cb21c845c0f72c27c72b2478f01d3e1fb6a0dd4215225047832e7879c6544857",
     "private-read-5000": "0a21679b3a03e2508b4f2556659db8f041bcaf992c3d4dcbc8ba4157d2c9d920",
     "private-read-500": "98c044bd9bf86246c798f0c3429a4d20db1e758ee6f8257caad4fdf6b5c45a73",
 }
@@ -269,7 +282,86 @@ def check_starts(file):
     print("Both earlier attempts retained · missing settlements and insufficient backlog")
 
 
+def check_window_start(results):
+    path = results / "policy-window-start.json"
+    require(hashlib.sha256(path.read_bytes()).hexdigest() ==
+            "7291dfcf20c590deb13e0becc9db07ea3b36ae4ec2f4f26e3dbcf63f1ed1cd7e", "changed window diagnostic")
+    item = load(path)
+    plan, final = item["plan"], item["last"]
+    require(item["pools"] == 20 and item["owner"] == final["owner"] == "alex"
+            and plan["target"] == 25000 and plan["afterSeconds"] == 150 and plan["durationSeconds"] == 1800
+            and final["id"] == item["mission"] and final["slots"] == 28000 and final["state"] == "blocked"
+            and item["corpus"]["digest"] == "073d62b8514198c22c637fe04cbd8944daf47ed301bde01d92c46175c5d3fcde"
+            and final["spent"] == final["held"] == 0 and final["counts"]["leased"] == 0
+            and final["counts"]["accepted"] == final["tally"]["jobs"] == 6 and final["tally"]["passed"] == 4466097
+            and item["firstStops"] == {"the lease renewal timed out": 20}
+            and sum(item["turnTimeouts"].values()) == 27805 and sum(item["missedReports"].values()) == 60
+            and item["peakReservation"]["leased"] == 27808 and item["ramp"]["leased"] == 0 and "probe" not in item,
+            "unexpected window stop")
+    require([d["proposed"] for d in item["grants"]] == [100, 1000, 5000, 10000, 25000, 28000] and all(
+        d["mission"] == item["mission"] and d["requester"] == "isa-system" and d["responder"] == "alex"
+        and d["state"] == "approved" for d in item["grants"]), "missing window scale decision")
+    print("Half-hour admission failed after 27,808 reservations. No overlap credited.")
+
+
+def check_capacity_stops(results):
+    attempts = {
+        "policy-background": ("b7d1df4b184ed69a1d35aacd16d443bd675ebc503f8135fcd8b7a49ba9c1c42b", 0, 0),
+        "policy-reserve-stop": ("ad6737cc0e24fa198e08c587e1096031fc3934262e6684844b2cdf0115a3c209", 25830, 32),
+        "policy-admission": ("6ffa41d8d76f320b2d3206a8d9f29b64f953e6514053efb78627f3dbc9ccee33", 227, 24),
+        "policy-settlement": ("21ce21070a0e49790643c32b5f666487f36592cc743d9f1e22fd9a1ab921a2cc", 6381, 92),
+    }
+    distinct = set()
+    for name, (digest, deadlines, reports) in attempts.items():
+        path = results / (name + ".json")
+        require(hashlib.sha256(path.read_bytes()).hexdigest() == digest, "changed diagnostic")
+        item = load(path)
+        plan, final = item["plan"], item["last"]
+        distinct.add(item["mission"])
+        require(item["pools"] == {"policy-reserve-stop": 10, "policy-background": 20}.get(name, 50) and item["owner"] == final["owner"] == "alex"
+                and plan["target"] == 25000 and plan["afterSeconds"] == 120
+                and plan["durationSeconds"] == 60 and item["mission"] == final["id"]
+                and item["corpus"]["digest"] == "b3f11afc9a15118d2d15a19435dfec6b8860fc9e2ad8c52e8a78f43c1b964624"
+                and sum(item["turnTimeouts"].values()) == deadlines and sum(item["missedReports"].values()) == reports
+                and final["spent"] == final["held"] == 0 and final.get("tally", {}).get("jobs", 0) < 27000,
+                "unexpected scale diagnostic")
+        grants = item["grants"]
+        require([d["proposed"] for d in grants] == [100, 1000, 5000, 10000, 25000, 26000][:len(grants)]
+                and final["slots"] == grants[-1]["proposed"] and all(
+                    d["mission"] == item["mission"] and d["requester"] == "isa-system" and d["responder"] == "alex"
+                    and d["state"] == "approved" for d in grants), "missing owner decision")
+        if name == "policy-admission":
+            samples = [e for page in item["executorPages"] for e in page]
+            require(len({e["poolTag"] for e in samples}) == 50 and sum(e["expired"] for e in samples) == 227
+                    and final["state"] == "running" and final["slots"] == 10000
+                    and final["tally"]["jobs"] == 2007 and "ramp" not in item,
+                    "changed admission failure")
+        elif name == "policy-background":
+            require(final["slots"] == 10000 and final["state"] == "blocked" and "tally" not in final
+                    and final["counts"]["accepted"] == final["counts"]["leased"] == 0
+                    and "one page reached its six-second checker limit" in final["result"]
+                    and item["firstStops"] == {"authorization was withdrawn": 3,
+                                               "one page reached its six-second checker limit": 17}
+                    and "probe" not in item and "ramp" not in item, "unexpected scheduling failure")
+        elif name == "policy-reserve-stop":
+            require(item["peakReservation"]["leased"] == 25832 and final["state"] == "running"
+                    and final["slots"] == 26000 and item["ramp"]["leased"] == final["counts"]["leased"] == 8694
+                    and final["tally"]["jobs"] == 30 and final["tally"]["passed"] == 5119382
+                    and "probe" not in item, "changed interrupted allocation")
+        else:
+            require(item["ramp"]["leased"] == 25000 and final["state"] == "blocked"
+                    and final["tally"]["jobs"] == 17997 and "renewal timed out" in final["result"]
+                    and not check_peer(item, plan), "expected incomplete settlement and peer latency miss")
+            for series in item["laterLatencies"].values():
+                require(len(series) == 160 and all(sum(v[1:5]) == v[5] and min(v) >= 0 for v in series),
+                        "changed diagnostic timings")
+    require(len(distinct) == len(attempts), "repeated mission")
+    print(f"{len(attempts)} scale failures retained. No overlap credited.")
+
+
 if __name__ == "__main__":
+    check_window_start(Path(__file__).resolve().parents[1] / "docs" / "results")
+    check_capacity_stops(Path(__file__).resolve().parents[1] / "docs" / "results")
     check_starts(Path(__file__).resolve().parents[1] / "docs" / "results" / "private-read-attempts.json")
     require(ARCHIVES, "no reference trial")
     for folder, checksum in ARCHIVES.items():

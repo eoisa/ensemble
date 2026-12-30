@@ -147,16 +147,16 @@ corpus-report corpus-scale: .local/inference/invitecheck.wasm
 	go build -trimpath -o .local/bin/isa ./cmd/isa
 	scripts/scale corpus $(if $(filter corpus-scale,$@),--large,)
 
-.PHONY: policy-browser policy-audit policy-trial policy-scale policy-spread policy-capacity
+.PHONY: policy-browser policy-audit policy-trial policy-scale policy-spread policy-capacity policy-reserve policy-window
 policy-browser: build
 	scripts/scale corpus --policy-browser
 policy-audit:
 	go build -trimpath -o .local/bin/isa ./cmd/isa
 	python3 -B scripts/policy_cases.py
 	python3 -B scripts/policy_audit.py
-policy-trial policy-scale policy-spread policy-capacity:
+policy-trial policy-scale policy-spread policy-capacity policy-reserve policy-window:
 	go build -trimpath -o .local/bin/isa ./cmd/isa
-	scripts/scale corpus $(if $(filter policy-spread policy-capacity,$@),--$@,--policy $(if $(filter policy-scale,$@),--large,))
+	scripts/scale corpus $(if $(filter policy-spread policy-capacity policy-reserve policy-window,$@),--$@,--policy $(if $(filter policy-scale,$@),--large,))
 
 .PHONY: matrix matrix-window
 matrix matrix-window: .local/inference/invitecheck.wasm

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"sync"
 	"time"
 
@@ -19,6 +20,7 @@ import (
 // Share the compiled trusted checker, never an instance or guest memory.
 // Each invocation gets its own anonymous instance and host progress record.
 type Evaluator struct {
+	stopped  sync.Once
 	engine   string
 	policies policyCache
 	digest   string
@@ -132,6 +134,21 @@ func (e *Evaluator) Run(ctx context.Context, j core.Job, approve core.DispatchGa
 			// job. The controller checks live authority and the remaining
 			// shared allowance again before issuing a new attempt.
 			_, hostExpired := err.(matrixHostTimeout)
+			// Expose the first stop per checker even when large-scale
+			// cancellation prevents settlement. Never log inputs or guest errors.
+			e.stopped.Do(func() {
+				var detail matrixStop
+				if t, ok := err.(matrixHostTimeout); ok {
+					detail, _ = t.error.(matrixStop)
+				} else {
+					detail, _ = err.(matrixStop)
+				}
+				if detail.reason != "" {
+					slog.Warn("first matrix stop", "reason", detail.reason, "completed", detail.completed, "count", detail.count)
+				} else {
+					slog.Warn("first matrix stop", "reason", "checker unavailable")
+				}
+			})
 			return core.Outcome{Failure: err.Error(), Retryable: hostExpired && m.MatrixRetries < m.Corpus.Retries}
 		}
 		return core.Outcome{Action: core.Action{Kind: "grade"}, Tests: [2]observed.Capture{progress, {}}, Grade: &workset.Grade{Entry: *x.Pack, Checker: e.digest, Passed: passed}}
@@ -238,29 +255,34 @@ func (e *Evaluator) walk(ctx context.Context, source project.Snapshot, table *wo
 	} else if table.PolicyKey() != "" {
 		return 0, observed.Capture{}, errEngine
 	}
-	err := table.Walk(entry, func(page *project.FunctionChecks) error {
-		if err := deadline.Err(); err != nil {
-			return err
-		}
-		var n int
-		var batch observed.Capture
-		var err error
-		if job != nil {
-			n, batch, err = checkPolicyPage(deadline, job, page)
-		} else {
-			n, batch, err = e.check(deadline, source, page)
-		}
+	accept := func(count, n int, batch observed.Capture, err error) error {
 		if err != nil {
 			return err
 		}
 		progress.AppendSuite(batch)
-		total += len(page.Cases)
+		total += count
 		passed += n
 		if total < entry.Count && deadline.Err() == nil {
 			completed(total)
 		}
 		return deadline.Err()
-	})
+	}
+	var err error
+	if job != nil {
+		err = table.WalkPolicy(entry, func(page *workset.PolicyPage) error {
+			count := page.Remaining()
+			n, batch, err := checkPolicyPage(deadline, job, page)
+			return accept(count, n, batch, err)
+		})
+	} else {
+		err = table.Walk(entry, func(page *project.FunctionChecks) error {
+			if err := deadline.Err(); err != nil {
+				return err
+			}
+			n, batch, err := e.check(deadline, source, page)
+			return accept(len(page.Cases), n, batch, err)
+		})
+	}
 	if err != nil || total != entry.Count || deadline.Err() != nil {
 		window := deadline.Err()
 		if failed != nil {
@@ -277,6 +299,14 @@ func (e *Evaluator) walk(ctx context.Context, source project.Snapshot, table *wo
 // Bind retry policy to the stop observed inside the checker. A later
 // cancellation must not turn a failed grade into a retryable timeout.
 type matrixHostTimeout struct{ error }
+type matrixStop struct {
+	reason           string
+	completed, count int
+}
+
+func (s matrixStop) Error() string {
+	return fmt.Sprintf("Protected matrix job stopped after %d of %d checks because %s. No grade issued.", s.completed, s.count, s.reason)
+}
 
 // Only return counters and a known category. A guest exception or input
 // validation error can contain source material. No partial grade escapes.
@@ -304,7 +334,7 @@ func matrixFailure(parent, window, page error, completed, count int) error {
 	case page == nil:
 		reason = "the input ended early"
 	}
-	failure := fmt.Errorf("Protected matrix job stopped after %d of %d checks because %s. No grade issued.", completed, count, reason)
+	failure := matrixStop{reason: reason, completed: completed, count: count}
 	if (parent == observed.ErrControlTimeout || parent == observed.ErrRenewalTimeout) && window == context.Canceled && page == context.Canceled {
 		return matrixHostTimeout{failure}
 	}

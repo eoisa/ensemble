@@ -189,13 +189,16 @@ func serve(ctx context.Context, cfg *config.Config, store *core.Store, workerOnl
 	slots := 0
 	if !apiOnly {
 		slots, err = strconv.Atoi(env("ISA_WORKERS", "8"))
-		if err != nil || slots < 1 || slots > 512 {
-			return errors.New("choose 1 to 512 worker slots per process")
+		if err != nil || slots < 1 || slots > core.MaxPolicySlots {
+			return errors.New("invalid worker process size")
 		}
 	}
 	threads, err := matrixParallelism(cfg, workerOnly)
 	if err != nil {
 		return err
+	}
+	if slots > core.MaxPoolSlots && (!workerOnly || len(cfg.Workspaces) != 1 || !cfg.Workspaces[0].AllowsSlots(slots, threads)) {
+		return errors.New("more than 512 slots requires a dedicated policy worker with one checker thread and sufficient workspace capacity")
 	}
 	if err := checks.Open(ctx, cfg, slots, threads); err != nil {
 		return err

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"os"
+	"runtime"
 	"sync"
 	"syscall"
 	"time"
@@ -28,7 +29,7 @@ func MatrixChild() error {
 		return errEngine
 	}
 	var start engineStart
-	if readFrame(os.Stdin, &start) != nil || start.Slots < 1 || start.Slots > 512 || len(start.Digest) != 64 {
+	if readFrame(os.Stdin, &start) != nil || !childSlots(start.Engine, start.Slots, runtime.GOMAXPROCS(0)) || len(start.Digest) != 64 {
 		return errEngine
 	}
 	ctx, cancel := context.WithCancel(context.Background())

@@ -245,3 +245,57 @@ func TestHostDeadline(t *testing.T) {
 		}
 	}
 }
+
+func TestWidePolicyRevocations(t *testing.T) {
+	for _, fail := range []bool{false, true} {
+		synctest.Test(t, func(t *testing.T) {
+			var w watchers
+			const total = core.MaxPolicySlots
+			var checked int
+			first := map[string]bool{}
+			later := map[string]bool{}
+			scope := core.Scope{Tenant: "alpha", Space: "home"}
+			check := func(ctx context.Context, s core.Scope, items []core.Watch) ([]core.Watch, error) {
+				if len(items) != core.MaxPoolSlots || s != scope {
+					t.Fatal("unbounded revocation read")
+				}
+				checked++
+				if checked == 1 {
+					for _, k := range items {
+						first[k.Mission] = true
+					}
+					return items, nil
+				}
+				if fail {
+					return nil, core.ErrDenied
+				}
+				for _, k := range items {
+					later[k.Mission] = true
+				}
+				return items, nil
+			}
+			calls := map[string]context.Context{}
+			for i := range total {
+				m := core.Mission{ID: fmt.Sprintf("job%d", i), Revision: 1, Generation: 1}
+				request, cancel := context.WithCancelCause(t.Context())
+				defer cancel(nil)
+				calls[m.ID] = request
+				defer w.join(scope, m, false, cancel, check)()
+			}
+			time.Sleep(watchPeriod)
+			synctest.Wait()
+			if fail && checked != 2 || !fail && (checked != total/core.MaxPoolSlots || len(first)+len(later) != total) {
+				t.Fatal("missing or duplicate reads", checked)
+			}
+			for id, c := range calls {
+				want := observed.ErrRevoked
+				if fail && !first[id] {
+					want = observed.ErrControlRead
+				}
+				if context.Cause(c) != want {
+					t.Fatalf("call %s: %v, want %v", id, context.Cause(c), want)
+				}
+			}
+		})
+	}
+}

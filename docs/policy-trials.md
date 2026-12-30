@@ -45,6 +45,54 @@ The same 5,000 workers still count through the full two minutes if the maximum p
 | 500 | 250 | 500 | 500 | 500 | 500 |
 | 5,000 | 0 | 2,672 | 5,000 | 5,000 | 5,000 |
 
+## Trials targeting 25,000
+
+The next trials used exactly the same 27,000 disjoint jobs and 4,607,442,944 cases. Each mission declared the same 120-second ramp and 60-second window when created. The exercise requires all 27,000 outcomes before it can count active workers. There is no credit for incomplete missions even when workers reported progress during the window.
+
+### Two attempts with 50 pools
+
+* [Admission](results/policy-admission.json) began at `2026-12-30T20:27:51.937219Z`. Each of 50 one-thread checkers had 500 places. The system proposed four increases and reached the 10,000 band. Operators observed 227 turn deadlines and 24 missed process reports. A later sweep over the 50 executor records counted 227 expired leases. That sweep paged through a changing mission. Matching counts do not identify a one-to-one relationship. By the last read, 2,007 jobs had finished. Fewer than 25,000 ungraded ranges remained and the driver stopped. No measurement is available.
+* [Settlement](results/policy-settlement.json) began at `2026-12-30T20:31:29.831228Z` with the same limits. The scheduler now issued at most two new partitioning tasks in each claim. Each can create as many as 40 child tasks in its own transaction. The number of completed partitions and the ordinary leaf batch size stayed unchanged. All five increases succeeded. The driver observed 25,000 reservations at 76.189 s and the system reported progress on 25,000 unfinished jobs before the window. Later, after 17,997 accepted jobs and 3,071,116,697 accepted comparisons, the mission blocked on a renewal timeout. The last job reported 84,459 comparisons. It did not receive a grade. There were 6,381 turn deadlines and 92 missed process reports across the entire attempt, including cleanup. Several database notices identified a cancelled wait for the workspace writer. The logs do not establish which transaction caused it. No overlap is reported.
+
+The second customer's pause completed in 46.950 ms including the CLI. Its worker confirmed return in 942.001 ms. Its p95 read latency rose from 13.622 ms to 128.850 ms, failing both the 100 ms and 1.2× limits. An additional diagnostic after the window alternated 160 reads each of health, readiness and that same delivered mission. Respective total p95 values were 4.300, 10.093 and 110.241 ms. Waiting for headers accounted for 109.088 ms at p95 in the mission group. These are separate distributions. The recorded rows are start offset, request send time, wait for headers, body read, client verification, total duration (all in ns), then body bytes. The diagnostic never affects the declared result.
+
+### Ten larger pools stopped during admission
+
+[The third attempt](results/policy-reserve-stop.json) used ten pools of 2,600 slots. The test owner approved an extra 1,000 slots beyond the minimum. The highest recorded reservation count was 25,832 at +127.028 s. The last sample at +209.427 s showed only 8,694 remaining. The service had accepted 30 jobs and 5,119,382 comparisons. The driver stopped before the peer experiment. The logs show 25,830 turn timeouts including cleanup and 32 missed process reports. They do not identify the first failure. No measured concurrency is claimed.
+
+### A minute above 25,000
+
+[The fourth attempt](results/private-read-25000/receipt.json) began at `2026-12-30T20:53:07.228555Z` with twenty pools of 1,300 slots each. Each pool had its own PostgreSQL identity, worker process and single-threaded CEL checker process on one laptop. The CPU evaluator streamed one input tuple at a time instead of retaining a full page per job. The independently computed expectation and its comparison still precede every progress observation. The signed-in synthetic principal approved six scale increases through 26,000. All reservations filled by +64.654 s.
+
+| Clock | Minimum | Mean | Peak | Time below 25,000 |
+| --- | ---: | ---: | ---: | ---: |
+| Declared minute at +120 s | **25,997** | 25,999.943 | 26,000 | 0 s |
+| Full 603.698 s | 0 | 22,892.018 | 26,000 | 165.652 s |
+
+The [trace](results/private-read-25000/planned.ndjson.gz) includes 26,005 qualifying jobs and 995 excluded intervals in the planned window. Intervals describe overlapping work by authorized logical workers sharing processors. A worker can be descheduled between completed comparisons. The records do not show 25,997 instructions running on different physical cores or any simultaneous model calls.
+
+A stricter test discards the entire span of a job if its longest gap between outputs exceeded a chosen cutoff, even outside the selected minute.
+
+| Maximum gap | 100 ms | 250 ms | 350 ms | 400 ms | 420 ms | 500 ms | 1 s |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Minimum concurrent jobs | 0 | 9 | 21,037 | 24,858 | 25,753 | 25,997 | 25,997 |
+
+The longest observed gap was 463.441 ms. Every pool completed between 1,332 and 1,366 jobs. All 27,000 disjoint jobs passed, with 698 supervisors and 28,396 settled attempts including the two supervisor turns each. There were no expired attempts, paid calls or repository effects for this workload.
+
+After shutdown, all 4,607,442,944 outcomes matched again in six-way local replay. The controller's first offline launch overflowed the operating system's signed millisecond poll timeout before the first progress record. The original, unchanged checker was relaunched offline with the saved manifest digest, plan ID and trace, and no service credentials. The new runner bounds each poll without extending the overall deadline or restarting a job. Replay checks outcomes. It cannot verify the historical clock.
+
+**The peer latency requirement failed.** The other customer paused in 50.390 ms including CLI overhead. Its interrupted assignment returned within 928.674 ms and the customer resumed successfully. The p95 of 1,000 authenticated reads went from 3.170 ms to 41.184 ms. The latter is below 100 ms but 12.99 times baseline. This trial also covers only a minute of the requested half hour.
+
+### Testing lower priority
+
+A [repeat with 20 pools](results/policy-background.json) tested batched reads and the macOS background scheduling class on checker children. The mission stopped during the 10,000-slot step. Seventeen children reported a six-second page limit as their first stop. The other three reported loss of authority. No job earned a grade. The runner keeps the normal reduced priority and omits the background class. The peer comparison never began.
+
+### The first half-hour attempt stopped during admission
+
+[This run](results/policy-window-start.json) began at `2026-12-30T21:25:05.717521Z` with the normal scheduling class, batched mission reads and 20 pools of 1,400. It required 25,000 for the full half hour after a 150-second ramp. The owner simulator granted each increase through 28,000. The largest observed reservation count was 27,808 after 110.478 seconds. All 20 pools reported a lease renewal timeout as their first checker stop.
+
+The observer recorded 27,805 turn deadlines, 60 missed check-ins and no remaining leases at +155.992 s. Only six jobs completed, with 4,466,097 decisions. The matrix allowed no retries and blocked. No concurrent work is credited and no loaded peer reading was obtained.
+
 ## Recount the records
 
 Run `make policy-audit`. The [audit](../scripts/policy_audit.py) checks the source, process identities, approvals, dispositions, partitions, archive hashes and recorded replay. It reconstructs the whole-mission clock from the declared offset and checks both views with the Go recount and a separate [Python interval sweep](../scripts/matrix.py). Each receipt includes the minimum for every second. The compressed records contain synthetic identities and measured spans.
@@ -70,7 +118,9 @@ Use a private development machine with the [local toolchain](../README.md#run-lo
 | `make policy-scale` | 5,000 / 5,000 | 2,097,152,000 | 5,000 for 120 s after 35 s |
 | `make policy-spread` | 5,000 / 5,400 | 2,097,152,000 | 5,000 for 120 s after 35 s |
 | `make policy-capacity` | 25,000 / 27,000 | 4,607,442,944 | 25,000 for 60 s after 120 s |
+| `make policy-reserve` | 26,000 / 27,000 | 4,607,442,944 | 25,000 for 60 s after 120 s |
+| `make policy-window` | 28,000 / 30,000 | 22,330,474,496 | 25,000 for 1,800 s after 150 s |
 
-The last profile is an experiment. Its 50 dedicated processes each have 500 slots, a separate one-thread checker and at most two database connections. The service must propose 100, 1,000, 5,000, 10,000 and 25,000 in order. A waiting worker or a slot reservation earns no credit.
+The three largest profiles exercise 50 pools of 500 slots or 20 pools of 1,300 or 1,400. Each has a separate one-thread checker and at most two database connections. The service must propose 100, 1,000, 5,000, 10,000 and 25,000 in order. The larger allocations require one more decision for 26,000 or 28,000. A waiting worker or a slot reservation earns no credit.
 
-That profile also measures 1,000 authenticated reads of the same delivered peer mission before launch and 1,000 during the declared window. It times a pause request separately, requires a receipt and resumes a different mission belonging to the peer. The peer has two dedicated slots and a one-second demonstration delay so that the stop can catch an assignment. The peer's work never contributes to the target. Read latency includes the local HTTP connection, response and JSON checks. The pause includes the CLI. Require a p95 of at most 100 ms and at most 1.2 times baseline, plus a pause within two seconds. Report a miss independently of the main mission. This is a local comparison and a short window. A customer acceptance trial still requires the longer [capacity protocol](design/capacity.md#what-counts), customer controls, independent observation and representative tasks.
+Each of those profiles also measures 1,000 authenticated reads of the same delivered peer mission before launch and 1,000 during the declared window. It times a pause request separately, requires a receipt and resumes a different mission belonging to the peer. The peer has two dedicated slots and a one-second demonstration delay so that the stop can catch an assignment. The peer's work never contributes to the target. Read latency includes the local HTTP connection, response and JSON checks. The pause includes the CLI. Require a p95 of at most 100 ms and at most 1.2 times baseline, plus a pause within two seconds. Report a miss independently of the main mission. The half-hour profile repeats those 1,000 reads at minutes 10, 20 and 29. Each batch must meet the same thresholds and finish inside the window. A customer acceptance trial still requires the longer [capacity protocol](design/capacity.md#what-counts), customer controls, independent observation and representative tasks.
