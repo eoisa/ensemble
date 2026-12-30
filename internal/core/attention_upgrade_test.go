@@ -1,0 +1,83 @@
+package core
+
+import (
+	"os"
+	"strings"
+	"testing"
+
+	"github.com/jackc/pgx/v5"
+)
+
+// Exercise upgrades on populated tables. scripts/scale provides an empty
+// throwaway database. Keep the whole exercise in a rollback transaction.
+func TestAttentionUpgrade(t *testing.T) {
+	if os.Getenv("ISA_UPGRADE_TEST") != "yes" {
+		t.Skip("make scale")
+	}
+	ctx := t.Context()
+	conn, err := pgx.Connect(ctx, os.Getenv("ISA_ADMIN_URL"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close(ctx)
+	tx, err := conn.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(ctx)
+	var empty bool
+	if err = tx.QueryRow(ctx, `SELECT to_regnamespace('isa') IS NULL`).Scan(&empty); err != nil || !empty {
+		t.Fatal("requires an empty test database", err)
+	}
+	exec := func(sql string, args ...any) {
+		t.Helper()
+		if _, err := tx.Exec(ctx, sql, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	files, err := migrations.ReadDir("migrations")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range files {
+		sql, err := migrations.ReadFile("migrations/" + f.Name())
+		if err != nil {
+			t.Fatal(err)
+		}
+		exec(string(sql))
+		if strings.HasPrefix(f.Name(), "034_") {
+			exec(`INSERT INTO isa.workspaces(tenant,space,data)
+    SELECT n,'studio','{"id":"studio","budget":300,"spent":0,"held":120}'::jsonb
+    FROM unnest(ARRAY['alpha','beta']) n;
+    INSERT INTO isa.missions(tenant,space,id,data)
+    SELECT tenant,space,'one',jsonb_build_object('id','one','state','paused','owner',tenant,
+       'created',now(),'updated',now(),'expires',now()+interval '10 minutes','revision',1,'generation',2)
+    FROM isa.workspaces;
+    INSERT INTO isa.decisions(tenant,space,id,mission,data)
+    SELECT tenant,space,'offer_'||n,id,jsonb_build_object('id','offer_'||n,'mission',id,'state','pending',
+      'revision',1,'generation',n,'expires',now() + interval '20 minutes')
+    FROM isa.missions CROSS JOIN generate_series(1,2) n WHERE n=1 OR tenant='alpha';
+    INSERT INTO isa.expenses(tenant,space,id,mission,data)
+    SELECT tenant,space,'bill_'||n,id,jsonb_build_object('id','bill_'||n,'mission',id,
+       'state',CASE WHEN n=3 THEN 'settled' ELSE 'unknown' END,'reserved',60,'at',now())
+    FROM isa.missions CROSS JOIN generate_series(1,3) n WHERE tenant='beta';
+    INSERT INTO isa.effects(tenant,space,id,mission,data)
+    SELECT tenant,space,'write',id,jsonb_build_object('id','write','mission',id,'state','unknown','target','1-change')
+    FROM isa.missions WHERE tenant='beta'`)
+		}
+		if strings.HasPrefix(f.Name(), "035_") {
+			break
+		}
+	}
+	if err = verifyBoundaries(ctx, tx); err != nil {
+		t.Fatal(err)
+	}
+	var ok bool
+	err = tx.QueryRow(ctx, `SELECT count(*)=2 AND bool_and(owner_id=tenant AND state='paused' AND opened_at=now() AND (
+  (tenant='alpha' AND priority=3 AND due_at=now()+interval '10 minutes' AND bills=0 AND bill_limit=0 AND writes=0) OR
+  (tenant='beta' AND priority=1 AND due_at IS NULL AND bills=2 AND bill_limit=120 AND writes=1)))
+  FROM isa.owner_attention`).Scan(&ok)
+	if err != nil || !ok {
+		t.Fatal("backfill lost or crossed workspaces", err)
+	}
+}

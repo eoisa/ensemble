@@ -147,6 +147,9 @@ func TestTerminalRights(t *testing.T) {
 			return expect(t, request(a.first, nil, method, path, data, "Authorization", "Bearer "+token), status)
 		}
 		call("GET", "/v1/overview", "", 200)
+		call("GET", "/v1/attention", "", 200)
+		call("GET", "/v1/attention?kind=paused", "", 200)
+		call("GET", "/v1/attention?kind=other", "", 400)
 		call("GET", "/v1/audit", "", 200)
 		call("GET", "/auth/session", "", 401)
 		call("GET", "/v1/terminals", "", 403)

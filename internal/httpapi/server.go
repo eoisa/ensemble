@@ -150,11 +150,15 @@ func (s *Server) Handler(ctx context.Context) (http.Handler, error) {
 			"evaluator": s.Evaluators[t.Scope] != "" && t.Actor.Admin(),
 			"demo":      s.Config.Demo, "device": s.Config.Demo && s.DeviceBinding != "" && t.Actor.Admin(),
 			"tenant": t.Tenant, "workspace": t.Workspace, "actor": t.Actor, "members": t.Members(),
-			"missions": t.Missions(), "sources": t.Sources(), "cursor": t.Head(), "routes": routes,
+			"attention": t.NeedsAttention(), "missions": t.Missions(), "sources": t.Sources(), "cursor": t.Head(), "routes": routes,
 			"voice":      s.Voice != nil && (s.Config.Demo || c.Voice) && t.Actor.Role != "service",
 			"publishing": destination != nil, "destination": destination, "verifiable": verifiable,
 			"providerNotices": t.ProviderNotices(), "incidents": inbox.Items, "boardHead": t.BoardHead(), "reviews": reviews.Items,
 		}, nil
+	}))
+	mux.HandleFunc("GET /v1/attention", s.query(false, func(t *core.Tx, r *http.Request) (any, error) {
+		q := r.URL.Query()
+		return t.Attention(q.Get("kind"), q.Get("after"))
 	}))
 	mux.HandleFunc("GET /v1/missions/{id}", s.query(false, func(t *core.Tx, r *http.Request) (any, error) { return t.Detail(r.PathValue("id")) }))
 	mux.HandleFunc("GET /v1/missions/{id}/{collection}", s.query(false, func(t *core.Tx, r *http.Request) (any, error) {

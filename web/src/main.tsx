@@ -15,6 +15,7 @@ import {
   CircleX,
   FolderKanban,
   GitBranch,
+  Inbox,
   Layers,
   ListFilter,
   LogOut,
@@ -48,6 +49,7 @@ import {
 import type { Overview, Options, Mission } from './api'
 import { Dialog, Logo, Mark, Notice } from './shared'
 import { Forum, Workspace } from './workspace'
+import { ReviewQueue } from './attention'
 import { Oversight } from './oversight'
 import { MissionPage } from './mission'
 import { Dictation } from './voice'
@@ -707,6 +709,7 @@ function Home({ o, refresh }: { o: Overview; refresh: () => void }) {
 }
 const destinations = [
   { id: 'home', name: 'Missions', Icon: FolderKanban },
+  { id: 'attention', name: 'Review queue', Icon: Inbox },
   { id: 'forum', name: 'Forum', Icon: MessageSquareText },
   { id: 'oversight', name: 'Oversight', Icon: ShieldCheck },
   { id: 'workspace', name: 'Workspace', Icon: Settings2 },
@@ -749,6 +752,7 @@ function Side({
       </button>
       <nav>
         {destinations
+          .filter((d) => d.id !== 'attention' || o.actor.role !== 'service')
           .filter((d) => d.id !== 'oversight' || ['admin', 'security'].includes(o.actor.role))
           .map(({ id, name, Icon }) => (
             <a
@@ -759,6 +763,9 @@ function Side({
             >
               <Icon size={17} />
               {name}
+              {id === 'attention' && o.attention && (
+                <span className="reviewDot" role="img" aria-label="Review needed" />
+              )}
               {id === 'oversight' && alerts > 0 && <span className="alertCount">{alerts}</span>}
             </a>
           ))}
@@ -917,6 +924,15 @@ function App() {
       document.removeEventListener('visibilitychange', check)
     }
   }, [expires, refresh, o])
+  // Proposals can expire without a workspace event. Refresh the indicator
+  // while lit, even if the owner is looking at a different mission.
+  useEffect(() => {
+    if (!o?.attention) return
+    const timer = setInterval(() => {
+      if (!document.hidden) void refresh()
+    }, 30000)
+    return () => clearInterval(timer)
+  }, [scope, o?.attention, refresh])
   async function logout() {
     try {
       await post('/auth/logout')
@@ -998,6 +1014,8 @@ function App() {
             <p>Reconnect to check which discussions are still available.</p>
             <button onClick={() => void refresh()}>Check access</button>
           </main>
+        ) : page === 'attention' && o.actor.role !== 'service' ? (
+          <ReviewQueue o={o} />
         ) : page === 'forum' ? (
           <Forum o={o} refresh={refresh} />
         ) : page === 'workspace' ? (

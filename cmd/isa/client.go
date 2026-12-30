@@ -53,6 +53,7 @@ const help = `isa · mission control
                                            Rebuild and compare without any upload
   isa evaluate SOURCE.json CANDIDATE.patch  Recheck a local function patch offline
   isa watch MISSION                         Follow status through delivery
+  isa attention [--paused] [AFTER]          Review your decisions, blockers and unsettled calls
   isa tasks|expenses|messages|artifacts MISSION [AFTER]
                                            Read the next page of mission records
   isa executors MISSION [AFTER]             Inspect process, pool, lease and settlement totals
@@ -294,6 +295,18 @@ func client(ctx context.Context, file string, args []string) error {
 			}
 			path += "/commands"
 			payload = core.Control{Action: args[0], Revision: d.Mission.Revision, Generation: d.Mission.Generation, Text: strings.Join(args[2:], " ")}
+		}
+	case "attention":
+		kind, markers := "required", args[1:]
+		if len(markers) > 0 && markers[0] == "--paused" {
+			kind, markers = "paused", markers[1:]
+		}
+		if len(markers) > 1 || len(markers) == 1 && !core.ValidID(markers[0]) {
+			return errors.New("use isa attention [--paused] [AFTER]")
+		}
+		path = "/v1/attention?kind=" + kind
+		if len(markers) > 0 {
+			path += "&after=" + url.QueryEscape(markers[0])
 		}
 	case "tasks", "expenses", "messages", "artifacts", "mismatches", "executors":
 		if !core.ValidID(id) || len(args) > 3 || len(args) == 3 && !core.ValidID(args[2]) {

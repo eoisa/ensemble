@@ -1747,3 +1747,93 @@ summary::-webkit-details-marker {
 .corrections code {
   font-size: 12px;
 }
+
+.reviewDot {
+  display: block;
+  margin-left: auto;
+  width: 7px;
+  height: 7px;
+  background: #b86512;
+  border-radius: 50%;
+}
+.reviewViews {
+  display: flex;
+  gap: 24px;
+  border-bottom: 1px solid var(--line);
+}
+.reviewViews button.plain {
+  font-size: 13px;
+  font-weight: 550;
+  padding: 10px 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  color: #5f6572;
+}
+.reviewViews button.plain[aria-pressed='true'] {
+  color: var(--purple);
+  border-bottom-color: currentColor;
+}
+.reviewQueue > [role] + [role] {
+  margin-top: 16px;
+}
+.reviewItem {
+  display: grid;
+  align-items: start;
+  grid-template-columns: 20px minmax(0, 1fr) 18px;
+  gap: 13px;
+  padding: 19px 8px;
+  border-bottom: 1px solid var(--line);
+  color: var(--dark);
+  overflow-wrap: anywhere;
+}
+.reviewItem:hover {
+  background: var(--faint);
+}
+.reviewItem > svg {
+  margin-top: 3px;
+  color: var(--muted);
+}
+.reviewItem.receipt > svg:first-child,
+.reviewItem.blocked > svg:first-child {
+  color: var(--yellow);
+}
+.reviewItem.approval > svg:first-child {
+  color: var(--purple);
+}
+.reviewItem strong {
+  font-weight: 590;
+  font-size: 15px;
+}
+.reviewItem p {
+  font-size: 13px;
+  color: #4f5665;
+  margin-top: 3px;
+}
+.reviewItem small {
+  display: block;
+  color: #616976;
+  font-size: 12px;
+  margin-top: 7px;
+}
+.reviewEmpty {
+  text-align: center;
+  padding: 64px 10px;
+}
+.reviewEmpty > svg {
+  color: var(--green);
+}
+.reviewEmpty h2 {
+  margin-top: 12px;
+  font-size: 17px;
+}
+.reviewEmpty p {
+  font-size: 13px;
+  color: var(--muted);
+  margin: 6px auto;
+  max-width: 370px;
+}
+.reviewPages {
+  margin-top: 20px;
+  font-size: 12px;
+  color: var(--muted);
+}

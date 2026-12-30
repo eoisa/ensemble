@@ -325,6 +325,7 @@ export type ProviderNotice = {
   detail: string
 }
 export type Overview = {
+  attention: boolean
   now: string
   activeReviews: number
   reviewNext?: string

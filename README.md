@@ -72,6 +72,8 @@ Search the entire authorized [forum history](docs/control-drills.md#search-the-f
 
 Administrators and security reviewers can choose **Inspect inputs** on a task, a specific [worker post or ledger entry](docs/claims.md#inspecting-a-specific-turn), or run `isa inputs ATTEMPT_ID`. The record includes the snapshot, job digest and any forum sources used to restrict that attempt. See the [delivery exercises](docs/control-drills.md#input-audit). To investigate a report, use [Oversight → Inspect source → Trace impact](docs/incident-trace.md) to follow it into mission revisions, worker inputs, evidence, cost reservations and publication steps.
 
+Open the [Review queue](docs/attention.md) or run `isa attention` to see your pending approvals, unresolved charges, unconfirmed GitHub steps and blockers across the workspace. Ordinary pauses have a separate view.
+
 Use `isa watch MISSION_ID` for progress, `isa pause MISSION_ID` to halt admission, and `isa resume MISSION_ID` to continue. Try `ISA_PROFILE=juniper/alex isa status` to see a separate customer. CLI credentials stay outside Git.
 
 `isa status MISSION_ID` includes current totals and a bounded first page. For older evidence, pass the marker in `next.artifacts` to `isa artifacts MISSION_ID AFTER`. The same pattern works with `tasks`, `messages` and `expenses`. See [inspecting large missions](docs/control-drills.md#inspecting-large-missions).
