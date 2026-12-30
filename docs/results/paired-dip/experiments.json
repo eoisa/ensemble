@@ -1,0 +1,321 @@
+[
+  {
+    "plan": "792fdf3951471aab60489c34eb42b3e428a0d520581265fa9ce8ac8c052e95fc",
+    "work": "7b75ffbb2e6844e68d84308e52d8b954c4eeeeaf411f9e9aae8ff0fd5d66caba",
+    "corpus": "df11c464f80b9476d7bf8e85cc1fbdb7a0896ffc2064f9734f9184bfa81a55c7",
+    "created": "2026-12-30T18:20:11.756417Z",
+    "parallelism": 3,
+    "workerNice": 10,
+    "controlNice": 0,
+    "approvalAfter": 1.1438114999327809,
+    "outcome": "lease_timeout",
+    "ramp": [
+      {
+        "after": 1.1732527919812128,
+        "leased": 16
+      },
+      {
+        "after": 1.5939251669915393,
+        "leased": 28
+      },
+      {
+        "after": 2.029802249977365,
+        "leased": 40
+      },
+      {
+        "after": 2.743105666944757,
+        "leased": 50
+      },
+      {
+        "after": 3.4923312079627067,
+        "leased": 60
+      }
+    ],
+    "final": {
+      "state": "blocked",
+      "spent": 0,
+      "held": 0,
+      "matrixRetries": 20,
+      "slots": 60,
+      "result": "Protected matrix job stopped after 3072 of 14400 checks because the lease renewal timed out. No grade issued.",
+      "updated": "2026-12-30T19:20:59.061833+01:00",
+      "counts": {
+        "accepted": 0,
+        "leased": 0,
+        "ready": 60,
+        "total": 63
+      }
+    },
+    "missedReports": 11,
+    "failedTurns": 4,
+    "isolation": "shared process · yielded every eighth case"
+  },
+  {
+    "plan": "01fdb66cc775d9fd095f5aea3d983884a79a7f6d2e278f81c7d4c2cfe2b5b38c",
+    "work": "7b75ffbb2e6844e68d84308e52d8b954c4eeeeaf411f9e9aae8ff0fd5d66caba",
+    "corpus": "df11c464f80b9476d7bf8e85cc1fbdb7a0896ffc2064f9734f9184bfa81a55c7",
+    "created": "2026-12-30T18:35:13.799069Z",
+    "parallelism": 12,
+    "workerNice": 10,
+    "controlNice": 0,
+    "approvalAfter": 0.7776472500991076,
+    "outcome": "mixed_recovery",
+    "ramp": [
+      {
+        "after": 0.8271311670541763,
+        "leased": 16
+      },
+      {
+        "after": 1.0493994581047446,
+        "leased": 26
+      },
+      {
+        "after": 1.205003833048977,
+        "leased": 36
+      },
+      {
+        "after": 1.6674064580583945,
+        "leased": 40
+      },
+      {
+        "after": 1.8002321250969544,
+        "leased": 50
+      },
+      {
+        "after": 1.9508385830558836,
+        "leased": 60
+      }
+    ],
+    "missedReports": 0,
+    "failedTurns": 0,
+    "isolation": "separate checker · eager secondary compilation",
+    "old": [
+      {
+        "poolTag": "c5757cbf-d91f-4c90-8372-0748d035c81f",
+        "issued": 10,
+        "expired": 0,
+        "graded": 0,
+        "outstanding": 10,
+        "settled": 0,
+        "charged": 0,
+        "unknown": 0
+      },
+      {
+        "poolTag": "4b2c3d0d-c341-49cd-b9fb-8fe49b3856f4",
+        "issued": 10,
+        "expired": 0,
+        "graded": 0,
+        "outstanding": 10,
+        "settled": 0,
+        "charged": 0,
+        "unknown": 0
+      },
+      {
+        "poolTag": "7c04d5a4-418a-4ba7-8865-70f2c2eeeb9c",
+        "issued": 10,
+        "expired": 0,
+        "graded": 0,
+        "outstanding": 10,
+        "settled": 0,
+        "charged": 0,
+        "unknown": 0
+      },
+      {
+        "poolTag": "3ed30e70-f55d-422a-9fe2-bc1bc75481bc",
+        "issued": 10,
+        "expired": 0,
+        "graded": 0,
+        "outstanding": 10,
+        "settled": 0,
+        "charged": 0,
+        "unknown": 0
+      },
+      {
+        "poolTag": "8bd7cc51-4cf7-43e8-bd92-72b102a56bd5",
+        "issued": 10,
+        "expired": 0,
+        "graded": 0,
+        "outstanding": 10,
+        "settled": 0,
+        "charged": 0,
+        "unknown": 0
+      },
+      {
+        "poolTag": "d1b83930-9e53-4fc9-9d65-6b48e32db9cc",
+        "issued": 13,
+        "expired": 0,
+        "graded": 0,
+        "outstanding": 10,
+        "settled": 3,
+        "charged": 0,
+        "unknown": 0
+      }
+    ],
+    "observed": [
+      {
+        "poolTag": "c5757cbf-d91f-4c90-8372-0748d035c81f",
+        "issued": 11,
+        "expired": 0,
+        "graded": 10,
+        "outstanding": 1,
+        "settled": 10,
+        "charged": 0,
+        "unknown": 0
+      },
+      {
+        "poolTag": "ce12829c-0a52-48dd-a926-1ea5aef38f98",
+        "issued": 7,
+        "expired": 0,
+        "graded": 0,
+        "outstanding": 7,
+        "settled": 0,
+        "charged": 0,
+        "unknown": 0
+      },
+      {
+        "poolTag": "d763cf4f-6f8d-4475-b784-aff5585503f8",
+        "issued": 10,
+        "expired": 0,
+        "graded": 0,
+        "outstanding": 10,
+        "settled": 0,
+        "charged": 0,
+        "unknown": 0
+      },
+      {
+        "poolTag": "4b2c3d0d-c341-49cd-b9fb-8fe49b3856f4",
+        "issued": 10,
+        "expired": 10,
+        "graded": 0,
+        "outstanding": 0,
+        "settled": 10,
+        "charged": 0,
+        "unknown": 0
+      },
+      {
+        "poolTag": "7c04d5a4-418a-4ba7-8865-70f2c2eeeb9c",
+        "issued": 11,
+        "expired": 0,
+        "graded": 10,
+        "outstanding": 1,
+        "settled": 10,
+        "charged": 0,
+        "unknown": 0
+      },
+      {
+        "poolTag": "3ed30e70-f55d-422a-9fe2-bc1bc75481bc",
+        "issued": 11,
+        "expired": 0,
+        "graded": 10,
+        "outstanding": 1,
+        "settled": 10,
+        "charged": 0,
+        "unknown": 0
+      },
+      {
+        "poolTag": "8bd7cc51-4cf7-43e8-bd92-72b102a56bd5",
+        "issued": 10,
+        "expired": 0,
+        "graded": 10,
+        "outstanding": 0,
+        "settled": 10,
+        "charged": 0,
+        "unknown": 0
+      },
+      {
+        "poolTag": "d1b83930-9e53-4fc9-9d65-6b48e32db9cc",
+        "issued": 13,
+        "expired": 10,
+        "graded": 0,
+        "outstanding": 0,
+        "settled": 13,
+        "charged": 0,
+        "unknown": 0
+      }
+    ],
+    "later": [
+      {
+        "poolTag": "c5757cbf-d91f-4c90-8372-0748d035c81f",
+        "issued": 11,
+        "expired": 0,
+        "graded": 11,
+        "outstanding": 0,
+        "settled": 11,
+        "charged": 0,
+        "unknown": 0
+      },
+      {
+        "poolTag": "ce12829c-0a52-48dd-a926-1ea5aef38f98",
+        "issued": 7,
+        "expired": 0,
+        "graded": 0,
+        "outstanding": 7,
+        "settled": 0,
+        "charged": 0,
+        "unknown": 0
+      },
+      {
+        "poolTag": "d763cf4f-6f8d-4475-b784-aff5585503f8",
+        "issued": 10,
+        "expired": 0,
+        "graded": 0,
+        "outstanding": 10,
+        "settled": 0,
+        "charged": 0,
+        "unknown": 0
+      },
+      {
+        "poolTag": "4b2c3d0d-c341-49cd-b9fb-8fe49b3856f4",
+        "issued": 10,
+        "expired": 10,
+        "graded": 0,
+        "outstanding": 0,
+        "settled": 10,
+        "charged": 0,
+        "unknown": 0
+      },
+      {
+        "poolTag": "7c04d5a4-418a-4ba7-8865-70f2c2eeeb9c",
+        "issued": 11,
+        "expired": 0,
+        "graded": 11,
+        "outstanding": 0,
+        "settled": 11,
+        "charged": 0,
+        "unknown": 0
+      },
+      {
+        "poolTag": "3ed30e70-f55d-422a-9fe2-bc1bc75481bc",
+        "issued": 11,
+        "expired": 0,
+        "graded": 11,
+        "outstanding": 0,
+        "settled": 11,
+        "charged": 0,
+        "unknown": 0
+      },
+      {
+        "poolTag": "8bd7cc51-4cf7-43e8-bd92-72b102a56bd5",
+        "issued": 10,
+        "expired": 0,
+        "graded": 10,
+        "outstanding": 0,
+        "settled": 10,
+        "charged": 0,
+        "unknown": 0
+      },
+      {
+        "poolTag": "d1b83930-9e53-4fc9-9d65-6b48e32db9cc",
+        "issued": 13,
+        "expired": 10,
+        "graded": 0,
+        "outstanding": 0,
+        "settled": 13,
+        "charged": 0,
+        "unknown": 0
+      }
+    ],
+    "asof": "2026-12-30T19:36:41.345171+01:00",
+    "retries": 20
+  }
+]

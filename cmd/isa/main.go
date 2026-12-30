@@ -24,6 +24,7 @@ import (
 	"github.com/eoisa/isa-harness/internal/httpapi"
 	"github.com/eoisa/isa-harness/internal/providers"
 	"github.com/eoisa/isa-harness/internal/publication"
+	"github.com/eoisa/isa-harness/internal/sandbox"
 	"github.com/eoisa/isa-harness/internal/staging"
 	"github.com/eoisa/isa-harness/internal/ui"
 	"github.com/eoisa/isa-harness/internal/voice"
@@ -36,6 +37,12 @@ func env(key, defaultValue string) string {
 	return defaultValue
 }
 func main() {
+	if len(os.Args) == 2 && os.Args[1] == sandbox.MatrixPipeArgument {
+		if sandbox.MatrixChild() != nil {
+			os.Exit(1)
+		}
+		return
+	}
 	ctx, done := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer done()
 	if err := run(ctx, os.Args[1:]); err != nil && !errors.Is(err, context.Canceled) {
@@ -176,7 +183,18 @@ func serve(ctx context.Context, cfg *config.Config, store *core.Store, workerOnl
 	if err != nil || apiOnly && workerOnly {
 		return errors.New("choose ISA_API_ONLY=true with serve, or run worker separately")
 	}
-	if err := checks.Open(ctx, cfg, apiOnly); err != nil {
+	slots := 0
+	if !apiOnly {
+		slots, err = strconv.Atoi(env("ISA_WORKERS", "8"))
+		if err != nil || slots < 1 || slots > 512 {
+			return errors.New("choose 1 to 512 worker slots per process")
+		}
+	}
+	threads, err := matrixParallelism(cfg, workerOnly)
+	if err != nil {
+		return err
+	}
+	if err := checks.Open(ctx, cfg, slots, threads); err != nil {
 		return err
 	}
 	var device *providers.Device
@@ -192,12 +210,7 @@ func serve(ctx context.Context, cfg *config.Config, store *core.Store, workerOnl
 	}
 	var engine *execution.Engine
 	var wake func()
-	slots := 0
 	if !apiOnly {
-		slots, err = strconv.Atoi(env("ISA_WORKERS", "8"))
-		if err != nil || slots < 1 || slots > 512 {
-			return errors.New("choose 1 to 512 worker slots per process")
-		}
 		engine = &execution.Engine{Store: store, Scopes: cfg.Scopes(), Slots: slots, ReportWorkers: true, Signal: make(chan struct{}, 1), Hints: make(chan core.Scope, 128)}
 		if cfg.Demo {
 			engine.Delay, err = time.ParseDuration(env("ISA_DEMO_DELAY", "1050ms"))
@@ -258,6 +271,9 @@ func serve(ctx context.Context, cfg *config.Config, store *core.Store, workerOnl
 				case <-ctx.Done():
 					return nil
 				case <-ticker.C:
+					if !checks.ready() {
+						return errors.New("the isolated checker stopped")
+					}
 					poll, stop := context.WithTimeout(ctx, 3*time.Second)
 					err := store.Ready(poll)
 					stop()

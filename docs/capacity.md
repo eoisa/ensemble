@@ -54,6 +54,8 @@ For a connected WASI profile, only enable `"testProgress":true` after separately
 
 The average includes the entire elapsed mission window, from creation through the observed end, up to 24 hours. Results describe the current revision. An objective change can therefore leave earlier time at zero. The default historical diagnostic has no fixed start delay. Use a planned window to set the clock in advance.
 
+A [dedicated matrix checker](checker-process.md) sends independent monotonic offsets. The controller adds a margin for the uncertain start and end across that process boundary. Receipt of a page, a lease renewal and child startup do not extend the observed interval. The [two-pool interruption trial](paired.md) includes two complete misses and a passing minute.
+
 ## Declare a window before work starts
 
 Open **Local run → Measure activity over a fixed window**. Choose the simultaneous worker target, delay from creation and duration in seconds. You can also use the CLI. This example starts a short on-device investigation with the same model and checker as the onboarding exercise.

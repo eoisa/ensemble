@@ -146,13 +146,16 @@ def exercise(env, out, large, fleet=None, table=None):
 
 
 def main():
-    modes = [[], ["--fleet"], ["--matrix"], ["--resilience"], ["--expansion"]]
+    modes = [[], ["--fleet"], ["--matrix"], ["--resilience"], ["--expansion"], ["--paired"]]
     commands = modes + [["--recall"]] + [mode + ["--large"] for mode in modes]
     if sys.argv[1:] not in commands:
-        sys.exit("use make corpus-report, corpus-scale, fleet, fleet-scale, matrix, matrix-window, resilience, resilience-window, expansion, expansion-window or recall")
+        sys.exit("use make corpus-report, corpus-scale, fleet, fleet-scale, matrix, matrix-window, resilience, resilience-window, expansion, expansion-window, paired, paired-window or recall")
     sys.dont_write_bytecode = True
     from resilience import Recovery, Expansion
     recovery = Recovery if "--resilience" in sys.argv else Expansion if "--expansion" in sys.argv else None
+    if "--paired" in sys.argv:
+        from resilience import Paired
+        recovery = Paired
     if "--recall" in sys.argv:
         from recall import Recall
         recovery = Recall

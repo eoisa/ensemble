@@ -4,6 +4,8 @@ One synthetic owner started a measured mission with 16 available slots. Three pr
 
 These are CPU-intensive, independent [invitation checks](matrices.md) on one 18-core Mac. Each worker tests distinct combinations through the WebAssembly checker. The [activity rule](capacity.md) requires verified outcomes and observed progress. A worker can be active while sharing a core. This measures overlapping tool activity, with no inference calls or external writes. It does not show 25,000 simultaneous workers.
 
+The [two-pool trial](paired.md) tests a larger tree and simultaneous loss of 20 jobs. Its short and long windows have different declared minimums from the runs below.
+
 ## Thirty minutes through a failure
 
 On December 30, 2026 the team sustained **at least 24 active workers at every instant for 1,800 seconds**. The first run verified all 18,966,528 distinct inputs. The API and test workers then shut down and the driver removed temporary credentials. A fresh process repeated every execution and matched all 36 grades. The second pass took about 85 minutes. A separate V8 execution and ranking calculation agreed on 4,713,408 allowed and 14,253,120 denied outcomes.

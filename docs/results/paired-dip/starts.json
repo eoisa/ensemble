@@ -1,0 +1,177 @@
+[
+  {
+    "plan": "8537067ec0662ffe3a95d0abc6c8684cdc9a5e17c8686e2822a9c51a3789eddd",
+    "work": "7b75ffbb2e6844e68d84308e52d8b954c4eeeeaf411f9e9aae8ff0fd5d66caba",
+    "corpus": "df11c464f80b9476d7bf8e85cc1fbdb7a0896ffc2064f9734f9184bfa81a55c7",
+    "created": "2026-12-30T17:45:33.86014Z",
+    "parallelism": 12,
+    "workerNice": 10,
+    "controlNice": 10,
+    "approvalAfter": 1.862340125022456,
+    "outcome": "incomplete_ramp",
+    "missedReports": 10,
+    "failedTurns": 4
+  },
+  {
+    "plan": "1790db4fdebe9d5a935ea98a6b0b4e838437a67d5fff4e342e2ba8c99610867c",
+    "work": "7b75ffbb2e6844e68d84308e52d8b954c4eeeeaf411f9e9aae8ff0fd5d66caba",
+    "corpus": "df11c464f80b9476d7bf8e85cc1fbdb7a0896ffc2064f9734f9184bfa81a55c7",
+    "created": "2026-12-30T17:46:54.957374Z",
+    "parallelism": 12,
+    "workerNice": 10,
+    "controlNice": 10,
+    "approvalAfter": 3.310454042046331,
+    "outcome": "retry_limit",
+    "ramp": [
+      {
+        "after": 3.359542499994859,
+        "leased": 16
+      },
+      {
+        "after": 3.8487616250058636,
+        "leased": 26
+      },
+      {
+        "after": 6.888705709017813,
+        "leased": 40
+      },
+      {
+        "after": 8.011633625021204,
+        "leased": 50
+      },
+      {
+        "after": 10.538340709055774,
+        "leased": 60
+      }
+    ],
+    "final": {
+      "state": "blocked",
+      "tally": {
+        "cases": 273600,
+        "jobs": 19,
+        "passed": 273600,
+        "passing": 19
+      },
+      "spent": 0,
+      "held": 0,
+      "matrixRetries": 20,
+      "slots": 60,
+      "result": "Matrix retry allowance reached. Register a new run to authorize more attempts.",
+      "updated": "2026-12-30T18:48:19.095368+01:00",
+      "counts": {
+        "accepted": 19,
+        "leased": 0,
+        "ready": 41,
+        "total": 63
+      }
+    },
+    "missedReports": 21,
+    "failedTurns": 7
+  },
+  {
+    "plan": "d0e6b8484860e5d5430cd500fe6e3de689f703009078d8601b0078d8f19acbe3",
+    "work": "7b75ffbb2e6844e68d84308e52d8b954c4eeeeaf411f9e9aae8ff0fd5d66caba",
+    "corpus": "df11c464f80b9476d7bf8e85cc1fbdb7a0896ffc2064f9734f9184bfa81a55c7",
+    "created": "2026-12-30T17:48:36.757975Z",
+    "parallelism": 3,
+    "workerNice": 10,
+    "controlNice": 10,
+    "approvalAfter": 2.1514955000020564,
+    "outcome": "lease_timeout",
+    "ramp": [
+      {
+        "after": 2.197555167018436,
+        "leased": 26
+      },
+      {
+        "after": 2.382693749968894,
+        "leased": 36
+      },
+      {
+        "after": 3.7361444579437375,
+        "leased": 40
+      },
+      {
+        "after": 6.854805083014071,
+        "leased": 50
+      },
+      {
+        "after": 7.3591629170114174,
+        "leased": 60
+      }
+    ],
+    "final": {
+      "state": "blocked",
+      "tally": {
+        "cases": 14400,
+        "jobs": 1,
+        "passed": 14400,
+        "passing": 1
+      },
+      "spent": 0,
+      "held": 0,
+      "matrixRetries": 20,
+      "slots": 60,
+      "result": "Protected matrix job stopped after 7968 of 14400 checks because the lease renewal timed out. No grade issued.",
+      "updated": "2026-12-30T18:49:42.336518+01:00",
+      "counts": {
+        "accepted": 1,
+        "leased": 0,
+        "ready": 59,
+        "total": 63
+      }
+    },
+    "missedReports": 6,
+    "failedTurns": 8
+  },
+  {
+    "plan": "7a1bb2a8fb6875ea2feed4bbd90fb178c2001eb84be5a9a869b1196b38190931",
+    "work": "7b75ffbb2e6844e68d84308e52d8b954c4eeeeaf411f9e9aae8ff0fd5d66caba",
+    "corpus": "df11c464f80b9476d7bf8e85cc1fbdb7a0896ffc2064f9734f9184bfa81a55c7",
+    "created": "2026-12-30T17:49:58.69494Z",
+    "parallelism": 3,
+    "workerNice": 10,
+    "controlNice": 0,
+    "approvalAfter": 3.0387046249816194,
+    "outcome": "lease_timeout",
+    "ramp": [
+      {
+        "after": 3.079089583014138,
+        "leased": 16
+      },
+      {
+        "after": 3.2250228750053793,
+        "leased": 26
+      },
+      {
+        "after": 3.4373496250482276,
+        "leased": 56
+      },
+      {
+        "after": 3.8978875000029802,
+        "leased": 58
+      },
+      {
+        "after": 5.282471250044182,
+        "leased": 60
+      }
+    ],
+    "final": {
+      "state": "blocked",
+      "spent": 0,
+      "held": 0,
+      "matrixRetries": 20,
+      "slots": 60,
+      "result": "Protected matrix job stopped after 2496 of 14400 checks because the lease renewal timed out. No grade issued.",
+      "updated": "2026-12-30T18:50:43.634317+01:00",
+      "counts": {
+        "accepted": 0,
+        "leased": 0,
+        "ready": 60,
+        "total": 63
+      }
+    },
+    "missedReports": 13,
+    "failedTurns": 1
+  }
+]

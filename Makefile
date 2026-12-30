@@ -97,7 +97,7 @@ pilot-analysis: db build device .local/inference/activation.wasm
 pilot-repeat: db build device .local/inference/activation.wasm
 	scripts/with-device scripts/pilot --repeat
 checker: .local/inference/invitecheck.wasm
-	ISA_TEST_INVITE_MODULE="$(CURDIR)/$<" go test ./internal/sandbox -run '^TestIsolated(Invitation|Function|Joint|Corpus|Matrix)Checker$$' -count=1 -v
+	ISA_TEST_INVITE_MODULE="$(CURDIR)/$<" go test ./internal/sandbox -run '^TestIsolated(Invitation|Function|Joint|Corpus|Matrix|Process)Checker$$' -count=1 -v
 	ISA_TEST_INVITE_MODULE="$(CURDIR)/$<" go test ./cmd/isa -run '^Test(EvaluateFunction|ReviewFunction|SolvePortfolio)$$' -count=1 -v
 	ISA_TEST_INVITE_MODULE="$(CURDIR)/$<" scripts/scale matrix-recovery
 device: .local/inference/invitecheck.wasm
@@ -150,6 +150,21 @@ resilience resilience-window: .local/inference/invitecheck.wasm
 expansion expansion-window: .local/inference/invitecheck.wasm
 	go build -trimpath -o .local/bin/isa ./cmd/isa
 	scripts/scale corpus --expansion $(if $(filter expansion-window,$@),--large,)
+
+.PHONY: paired paired-window
+paired paired-window: .local/inference/invitecheck.wasm
+	go build -trimpath -o .local/bin/isa ./cmd/isa
+	scripts/scale corpus --paired $(if $(filter paired-window,$@),--large,)
+
+.PHONY: paired-audit
+paired-audit:
+	go build -trimpath -o .local/bin/isa ./cmd/isa
+	python3 scripts/resilience.py paired-dip
+	node scripts/verify-queue.mjs --paired-dip
+	python3 scripts/resilience.py paired-priority
+	cmp docs/results/paired-dip/matrix.ndjson docs/results/paired-priority/matrix.ndjson
+	python3 scripts/resilience.py paired-short
+	cmp docs/results/paired-dip/matrix.ndjson docs/results/paired-short/matrix.ndjson
 
 .PHONY: recall
 recall: .local/inference/invitecheck.wasm
@@ -258,5 +273,6 @@ comparison-report:
 	$(MAKE) matrix-audit
 	$(MAKE) resilience-audit
 	$(MAKE) expansion-audit
+	$(MAKE) paired-audit
 	$(MAKE) recall-audit
 	cat docs/results/tables.md

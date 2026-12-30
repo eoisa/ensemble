@@ -1,0 +1,74 @@
+# Losing two worker pools during a nested evaluation
+
+How much verified work continues when one third of the team disappears? A single synthetic mission owner asked the harness to test the invitation queue. The lead delegated jobs 1–30 and 31–60 to two coordinators. Each short job tests 14,400 distinct combinations. None of the three supervisors, the control customer or the load driver can earn worker credit.
+
+## Protocol
+
+* Use the [same matrix](results/paired-dip/matrix.ndjson) for each short attempt. Each worker tests the actual JavaScript function inside the approved WebAssembly checker. A host-side rule supplies the expected result for each combination. The full mission covers 864,000 inputs with no publication and no provider charges.
+* Offer six worker processes with ten slots and one database login per process. Start at 16 slots. A scripted **test owner** accepts the service's [request for 60](scale-reviews.md) only after saturation and verifies the signed-in identity and bound terms. A separate customer's process has two slots.
+* Starting 25 seconds after mission creation, require **32 distinct active workers throughout 60 seconds**. Keep the [one-second evidence rule](capacity.md) and clock margins unchanged. A missing second of observations cannot be filled with a heartbeat. Even a moment below the target fails the window.
+* From +40 seconds, wait for provisional progress from all 60 workers before any final grade. Send kill signals to the first two evaluation processes without waiting between them. Require both exits, revoke the two logins and run the other customer's onboarding mission. Launch two fresh processes. No restart may inherit an interrupted attempt's identity, partial work or timing credit.
+* Exactly twenty replacements are authorized. Do not retry an uncertain release, raise the allowance, change the input or shift the window. Every completed run must have 60 unique grades and 86 settled attempts. Those include 20 expired attempts and two turns apiece for the lead and both coordinators.
+* After stopping the service and removing the temporary credentials, replay **all** outcomes in a new checker process. Independently run the source in V8 against an arithmetic ranking rule. For this workload both approaches yield 212,400 allowed and 651,600 denied.
+
+## Failed starts
+
+The [four early records](results/paired-dip/starts.json) are projections from the test harness. The first attempt recorded the approval and process warnings but retained no final snapshot. Subsequent attempts recorded the ramp and last observed state. There is no verified overlap claim for an abandoned attempt.
+
+| Attempt | Go parallelism per evaluation process | Niceness for control / evaluation | Last observed result |
+| --- | ---: | --- | --- |
+| 1 | 12 | 10 / 10 | Never observed all 60 reservations together |
+| 2 | 12 | 10 / 10 | Reached 60, exhausted the retry allowance, 19 jobs verified |
+| 3 | 3 | 10 / 10 | Lease renewal timed out after 7,968 cases in one job, one job verified |
+| 4 | 3 | 0 / 10 | Lease renewal timed out after 2,496 cases in one job, zero jobs verified |
+
+A database sample during the fourth attempt showed clients waiting for the workspace writer and others idle in an open transaction. The first four failures happened before the deliberate process loss. CPU-intensive checking, the worker's own authorization reads and its renewals share a process. Changing priority for the database alone did not prevent that failure.
+
+## Two complete runs that missed the target
+
+The next two attempts used Go parallelism 12 in each evaluation process and default scheduling for PostgreSQL, the API and the small customer. These observations came from a shared 18-core Mac. Other system load varied. They do not establish that a priority setting caused a particular result.
+
+| Recorded run | Evaluation niceness | Window minimum / mean / peak | Below 32 | Expiry and replacement | Other customer |
+| --- | ---: | --- | ---: | ---: | ---: |
+| [5](results/paired-dip/receipt.json) | 10 | 31 / 41.385 / 60 | 0.152659 s | 30.207 s | 1.561 s |
+| [6](results/paired-priority/receipt.json) | 4 | 23 / 34.442 / 44 | 15.847701 s | 44.459 s | 2.476 s |
+
+In [attempt 5](results/paired-dip/planned.ndjson), the shortfall lasted from 4.449832283 to 4.602491099 seconds after the window opened. The interruption came later. The complete [elapsed trace](results/paired-dip/elapsed.ndjson) spans 161.710 seconds. [Attempt 6](results/paired-priority/planned.ndjson) reached 60 during the [whole mission](results/paired-priority/elapsed.ndjson). Only 44 overlapped at its measured peak. Both completed all 864,000 checks.
+
+The other customer's times include polling and the delivery of a simulated pull request and issue update. One sample per attempt supports a functional check only. The physical machine, operating system and database were shared across pools. A process loss does not test a host, region or provider failure.
+
+## Separate control and evaluation
+
+The [next two attempts](results/paired-dip/experiments.json) also failed their predeclared tests.
+
+* **7.** After every eighth completed test the process voluntarily yielded to other goroutines. The worker still missed a lease renewal after 3,072 of 14,400 checks. The mission exhausted its allowance and stopped with no accepted grades. The production checker omits this change.
+* **8.** Each dedicated worker ran the expensive evaluations in a [separate process](checker-process.md). Forty jobs passed on the surviving pools. All twenty lost jobs were reassigned. Three went to survivors and seventeen to the two new pools. The test required all twenty on fresh pools before the surviving jobs completed. At the last sample, 43 jobs had passed. The driver stopped the run. There is no final grade or activity claim for it.
+
+The eighth attempt paid twice for compilation at startup. The controller prepared a copy for fixed corpora and the child prepared another for matrices. In the ninth, the worker authenticated the fixed checker bytes but deferred compiling that copy until the first fixed job. That kept recovery from waiting on an unused runner.
+
+## One minute through two failures
+
+[Attempt 9](results/paired-short/receipt.json) held at least **37 workers** at every instant in the [declared minute](results/paired-short/planned.ndjson). It averaged 44.228 and peaked at 60. The timing margin includes the uncertainty of crossing process boundaries. A Go limit of two processors applied to each controller and twelve to each child. This is scheduler parallelism on a shared machine.
+
+| From launch | Observation |
+| ---: | --- |
+| 2.200 s | All 60 reservations observed |
+| 25 s | Measurement opened |
+| 40.094 s | Both workers stopped with 20 jobs outstanding, 194,112 provisional comparisons across the mission and zero grades |
+| 70.451 s | Two replacement pools held all 20 jobs |
+| 85 s | Measurement closed |
+| 146.694 s | Mission complete, 864,000 checks passed |
+
+The two kill signals were 55,375 ns apart. The small customer delivered in 2.341 seconds including polling. Each replacement had a unique attempt and the original work digest. The audit matched 60 graded attempts, 20 interrupted attempts and six planning or reconciliation turns to 86 settlements. A new process then replayed every job without service credentials.
+
+The [elapsed record](results/paired-short/elapsed.ndjson) includes startup, recovery and the tail. It averaged 41.936, peaked at 60 and had a minimum of zero. It fails the continuous 25,000-worker requirement. None of these trials establishes sustained external inference capacity, host-failure tolerance or performance on another customer's workload.
+
+## Recount
+
+Run `make paired-audit` from the repository root after setup. It requires no service, credentials or customer data. It checks the stored inputs, decision digest, tree, parent and child tallies, 20 distinct expired assignments, exact replacement digests, ledger totals and both interval exports. It also checks that changing the sublead, substituting a duplicate grade, changing the receiving pool or delaying the second kill signal fails review.
+
+The audit uses two implementations for the interval sweep and two independent rules for the expected outcomes. The raw timing, settings, process termination and completed WebAssembly replay are operator-supplied records. Recounting cannot prove their origin. Run a fresh trial to observe those events directly.
+
+For a new trial choose `make paired`. Allow time for setup, execution, process replacement and independent replay. The driver uses its own database, API listener, synthetic credentials and database roles. The output shows the record directory under `.local`. Do not copy raw customer records into a public report.
+
+Use `make paired-window` for the separate half-hour experiment. It predeclares 16,384,000 cases across 60 jobs with a one-hour job limit. The measurement requires 32 workers at every instant from +25 to +1,825 seconds. The driver attempts the two interruptions after +100 seconds and exercises the second customer 30 times. A later replay checks the entire corpus. This is a substantial CPU workload.

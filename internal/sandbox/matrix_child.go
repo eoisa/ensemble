@@ -1,0 +1,125 @@
+package sandbox
+
+import (
+	"context"
+	"errors"
+	"io"
+	"os"
+	"sync"
+	"syscall"
+	"time"
+
+	"github.com/eoisa/isa-harness/internal/core"
+	"github.com/tetratelabs/wazero"
+)
+
+// MatrixChild is an internal entry point of the same executable. It runs
+// before the ordinary CLI reads a configuration or opens a database.
+// Losing the worker's input pipe terminates the child even after SIGKILL.
+func MatrixChild() error {
+	for _, f := range []*os.File{os.Stdin, os.Stdout} {
+		info, err := f.Stat()
+		if err != nil || info.Mode()&os.ModeNamedPipe == 0 {
+			return errEngine
+		}
+	}
+	if syscall.Setpriority(syscall.PRIO_PROCESS, 0, 10) != nil {
+		return errEngine
+	}
+	var start engineStart
+	if readFrame(os.Stdin, &start) != nil || start.Slots < 1 || start.Slots > 512 || len(start.Digest) != 64 {
+		return errEngine
+	}
+	wasm, err := readBlock(os.Stdin, moduleLimit)
+	if err != nil || core.Digest(wasm) != start.Digest {
+		return errEngine
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	r, module, err := compileChecker(ctx, wasm, wazero.NewRuntimeConfig())
+	if err != nil {
+		return errEngine
+	}
+	engine := &Evaluator{digest: start.Digest, runtime: r, module: module}
+	if err = sendFrame(os.Stdout, start); err != nil {
+		return err
+	}
+	// Exclusive child lifetime. No attempt is kept running after the input
+	// pipe closes. The executable exits immediately when this loop returns.
+	var state, writes sync.Mutex
+	tasks := map[uint64]context.CancelFunc{}
+	send := func(msg engineEvent) {
+		writes.Lock()
+		defer writes.Unlock()
+		if err := sendFrame(os.Stdout, msg); err != nil {
+			cancel()
+			_ = os.Stdin.Close()
+		}
+	}
+	for {
+		var req engineCall
+		if err := readFrame(os.Stdin, &req); err != nil {
+			if errors.Is(err, io.EOF) {
+				return nil
+			}
+			return errEngine
+		}
+		if req.ID == 0 || ctx.Err() != nil {
+			return errEngine
+		}
+		state.Lock()
+		if req.Input == nil {
+			// A completion can cross its cancellation on the second pipe.
+			if stop := tasks[req.ID]; stop != nil {
+				stop()
+			}
+			state.Unlock()
+			continue
+		}
+		if _, exists := tasks[req.ID]; exists || len(tasks) >= start.Slots {
+			state.Unlock()
+			return errEngine
+		}
+		call, stop := context.WithCancel(ctx)
+		tasks[req.ID] = stop
+		state.Unlock()
+		go func() {
+			defer stop()
+			final := engine.compute(call, req, send)
+			state.Lock()
+			delete(tasks, req.ID)
+			state.Unlock()
+			send(final)
+		}()
+	}
+}
+
+func (e *Evaluator) compute(ctx context.Context, req engineCall, send func(engineEvent)) engineEvent {
+	out := engineEvent{ID: req.ID, Kind: badPage}
+	in := req.Input
+	table, err := in.Matrix.Compile(in.Manifest)
+	shard, ok := in.Manifest.Shard(in.Entry.Number)
+	if err != nil || !ok || shard.Entry() != in.Entry || in.Source.Validate() != nil || in.Source.Hash() != in.Manifest.Program {
+		return out
+	}
+	start := time.Now()
+	passed, timing, err := e.walk(ctx, in.Source, table, in.Entry, in.Manifest.JobSeconds, func(n int) {
+		send(engineEvent{ID: req.ID, Kind: pageDone, Count: n})
+	}, func(window, page error) {
+		switch {
+		case window == context.Canceled && page == context.Canceled:
+			out.Kind = cancelledJob
+		case window == context.DeadlineExceeded:
+			out.Kind = expiredJob
+		case errors.Is(page, errPageTimeout):
+			out.Kind = expiredPage
+		}
+	})
+	if err == nil {
+		proof := timing.Export(start, time.Now())
+		out.Kind = doneGrading
+		out.Count = passed
+		out.Timing = &proof
+	}
+	return out
+}

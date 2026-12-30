@@ -100,12 +100,28 @@ def exercise(path, sustained, run, save, require, fleet=None):
     if fleet and jobs > 16:
         approval = fleet.increase(run, initial)
         save("scale.json", dict(decision=approval, after=time.monotonic() - started, source=initial["snapshot"]))
+    observations = []
     for _ in range(100):
-        if run("status", mid)["counts"]["leased"] == jobs:
+        latest = run("status", mid)
+        count = latest["counts"]["leased"]
+        if not observations or observations[-1]["leased"] != count:
+            observations.append(dict(after=time.monotonic() - started, leased=count))
+        if count == jobs:
             break
+        if latest["mission"]["state"] != "running":
+            save("stopped.json", latest)
+            save("ledger.json", run("executors", mid))
+            save("ramp.json", observations)
+            raise RuntimeError(f"stopped before full admission after reaching {max(r['leased'] for r in observations)} leases")
         time.sleep(0.1)
     else:
+        save("stopped.json", latest)
+        save("ledger.json", run("executors", mid))
+        save("ramp.json", observations)
         raise RuntimeError("no concurrent reservations")
+    if jobs > 40:
+        save("ramp.json", observations)
+        print(f"Observed all {jobs} reservations at +{observations[-1]['after']:.3f}s", flush=True)
     if fleet:
         peer_time = fleet.recover(run, initial, save, sustained, started)
     else:
@@ -124,7 +140,7 @@ def exercise(path, sustained, run, save, require, fleet=None):
     want = dict(jobs=jobs, passing=jobs, cases=cases, passed=cases)
     require(m["state"] == "delivered" and m["measurement"]["id"] == plan and
             m["tally"] == want and m["spent"] == m["held"] == 0 and not m["forum"] and
-            not m["publish"] and not detail["effects"] and detail["counts"]["accepted"] == jobs + 1,
+            not m["publish"] and not detail["effects"] and detail["counts"]["accepted"] == jobs + (fleet.supervisors if fleet else 1),
             "incomplete matrix or unexpected effect")
     if fleet:
         require(m["slots"] == max(16, jobs) and not m.get("partial"), "changed slots or leftover progress")
@@ -199,7 +215,7 @@ def ensure(ok, message):
         raise ValueError(message)
 
 
-def independently_count(header, rows, *, jobs_expected=4, batch=3796416, recovered=frozenset()):
+def independently_count(header, rows, *, jobs_expected=4, batch=3796416, recovered=frozenset(), supervisors=1):
     duration = header["durationNs"]
     target = header["target"]
     steps = {0: 0, duration: 0}
@@ -210,7 +226,12 @@ def independently_count(header, rows, *, jobs_expected=4, batch=3796416, recover
             ensure(row["attempts"] == [], "supervisor credited")
             continue
         job = row["job"]
-        ensure(job["count"] == job["passed"] == batch, "incomplete partition")
+        n = job["number"]
+        size = batch
+        if size is None:
+            cases = header["corpus"]["cases"]
+            size = n * cases // jobs_expected - (n - 1) * cases // jobs_expected
+        ensure(job["count"] == job["passed"] == size, "incomplete partition")
         jobs.add(job["number"])
         attempt, = row["attempts"]
         epoch = 3 if job["attempt"] in recovered else 1
@@ -231,7 +252,7 @@ def independently_count(header, rows, *, jobs_expected=4, batch=3796416, recover
                 steps[start] = steps.get(start, 0) + 1
                 steps[end] = steps.get(end, 0) - 1
     ensure(jobs == set(range(1, jobs_expected + 1)) and len(seen) == jobs_expected
-           and len(rows) == jobs_expected + 1, "incomplete manifest")
+           and len(rows) == jobs_expected + supervisors and len({r["id"] for r in rows}) == len(rows), "incomplete manifest")
     previous = current = peak = below = area = 0
     low = len(seen)
     for at, delta in sorted(steps.items()):

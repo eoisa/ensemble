@@ -28,6 +28,8 @@ The scheduler takes an initial sample and then one roughly every nine seconds, i
 
 [Migration 041](../internal/core/migrations/041_worker_checkins.sql) applies PostgreSQL [row policies](https://www.postgresql.org/docs/17/sql-createpolicy.html) and [column permissions](https://www.postgresql.org/docs/17/sql-grant.html) to the samples. A dedicated login can only report against its own active pool tag. The service derives a different process ID for each workspace. The public readiness probe, model inputs and event feed receive no process reports.
 
+An optional [separate matrix checker](checker-process.md) lets a dedicated worker renew leases and receive stops while its child evaluates JavaScript. The [two-pool interruption test](paired.md) exercises the process boundary.
+
 ## Stopping an in-flight call
 
 A committed pause, stop or freeze invalidates the affected grants in PostgreSQL. A stale result cannot advance that mission. A second mechanism tries to end expensive work early, even when the API and worker have no shared memory or broker.

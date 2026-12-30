@@ -21,6 +21,9 @@ class Fleet:
     # to the other customer and are never included in the measured window.
     workers = 3
     peer_delay = "0ms"
+    child_threads = 0
+    worker_threads = 0
+    worker_nice = 0
     slots = 8
     limit = workers * slots
 
@@ -42,7 +45,8 @@ class Fleet:
         self.paths = []
         self.roles = []
         self.tags = {}
-        self.affected = ""
+        self.affected = ()
+        self.lost = {}
         self.other = None
 
     def sql(self, stmt, admin=False):
@@ -79,10 +83,13 @@ class Fleet:
         if self.limit > 24:
             # Give authorization checks and renewals room to run even when
             # every assigned worker is inside a CPU-intensive guest.
-            opts["GOMAXPROCS"] = str(self.slots + 2 if not customer else 2)
+            opts["GOMAXPROCS"] = str(2 if customer else self.worker_threads or self.slots + 2)
+        if self.child_threads and not customer:
+            opts["ISA_MATRIX_CHILD_THREADS"] = str(self.child_threads)
         log = self.out / f"worker-{index}.log"
         with log.open("wb") as stream:
-            self.processes[tag] = sp.Popen(["isa", "worker"], env=opts, stdout=stream, stderr=stream)
+            priority = ["nice", "-n", str(self.worker_nice)] if not customer and self.worker_nice else []
+            self.processes[tag] = sp.Popen(priority+["isa", "worker"], env=opts, stdout=stream, stderr=stream)
         return tag
 
     def __enter__(self):
@@ -183,23 +190,33 @@ class Fleet:
             time.sleep(.04)
         require(self.affected, "no live worker to interrupt")
         stopped = save("interrupted.json", run("executors", mid))["items"]
-        lost = next(r for r in stopped if r["poolTag"] == self.affected)
+        lost = next(r for r in stopped if r["poolTag"] in self.affected)
         require(lost["outstanding"] > 0 and lost["graded"] > 0, "no unfinished work at crash")
         self.retire(lost)
         self.peer_seconds = self.probe(run, first)
         print(f"Second customer delivered during recovery in {self.peer_seconds:.3f}s including CLI polling", flush=True)
-        self.replacement = self.launch(0)
+        self.replacements = [self.launch(0)]
 
-    def interrupt(self, tag):
-        self.affected = tag
-        p = self.processes[self.affected]
-        p.kill()
-        require(p.wait(timeout=10) == -signal.SIGKILL, "expected abrupt pool exit")
+    def interrupt(self, *tags):
+        require(not self.affected and tags and self.other not in tags and len(set(tags)) == len(tags),
+                "invalid fault targets")
+        self.affected = tags
+        children = [self.processes[t] for t in tags]
+        require(all(p.poll() is None for p in children), "process already stopped")
+        # Send all signals before waiting for even the first exit.
+        before = time.monotonic_ns()
+        for p in children:
+            p.kill()
+        self.signal_span = time.monotonic_ns() - before
+        for p in children:
+            require(p.wait(timeout=10) == -signal.SIGKILL, "expected abrupt pool exit")
 
     def retire(self, lost):
-        self.lost = lost
-        grant = self.access("revoke", self.tags[self.affected], "POOL-LOSS")
-        require(grant["poolTag"] == self.affected and grant["retirement"] == "POOL-LOSS", "retirement failed")
+        tag = lost["poolTag"]
+        require(tag in self.affected and tag not in self.lost, "unexpected retirement")
+        self.lost[tag] = lost
+        grant = self.access("revoke", self.tags[tag], "POOL-LOSS")
+        require(grant["poolTag"] == tag and grant["retirement"] == "POOL-LOSS", "retirement failed")
         print(f"Stopped one process with {lost['graded']} grades and {lost['outstanding']} open attempts", flush=True)
 
     def probe(self, run, first):
@@ -223,13 +240,14 @@ class Fleet:
 
     def check(self, run, mid, save, jobs):
         rows = save("processes.json", run("executors", mid))["items"]
-        dead = next(r for r in rows if r["poolTag"] == self.affected)
-        require(len(rows) == self.workers + 1 and len({r["executor"] for r in rows}) == len(rows)
+        dead = {r["poolTag"]: r for r in rows if r["expired"]}
+        expired = sum(r["expired"] for r in rows)
+        require(len(rows) == self.workers + len(self.lost) and len({r["executor"] for r in rows}) == len(rows)
                 and {r["poolTag"] for r in rows} == set(self.tags) - {self.other}
-                and dead["expired"] == self.lost["outstanding"] and dead["issued"] == self.lost["issued"]
-                and dead["graded"] == self.lost["graded"]
-                and sum(r["expired"] for r in rows) == dead["expired"]
-                and all(r["issued"] == r["settled"] and (r["graded"] > 0 or r is dead)
+                and set(dead) == set(self.lost) == set(self.affected)
+                and all(r["expired"] == self.lost[t]["outstanding"] and r["issued"] == self.lost[t]["issued"]
+                        and r["graded"] == self.lost[t]["graded"] for t, r in dead.items())
+                and all(r["issued"] == r["settled"] and (r["graded"] > 0 or r["poolTag"] in dead)
                         and r["outstanding"] == r["reserved"]
                         == r["unknown"] == r["charged"] == 0 for r in rows)
                 and sum(r["graded"] for r in rows) == jobs, "missing or duplicated process receipts")
@@ -253,40 +271,56 @@ class Fleet:
         COMMIT;
         """
         pairs = json.loads(self.sql(sql))
-        require(len(pairs) == dead["expired"] and len({p["after"] for p in pairs}) == len(pairs),
+        require(len(pairs) == expired and len({p["after"] for p in pairs}) == len(pairs),
                 "failed to prove reassignment of every interrupted grade")
         for p in pairs:
             a = run("inputs", p["before"])
             b = run("inputs", p["after"])
-            require(a["task"] == b["task"] and a["pack"] == b["pack"] and a["poolTag"] == self.affected
-                    and b["poolTag"] in self.tags and b["poolTag"] != self.affected,
+            require(a["task"] == b["task"] and a["pack"] == b["pack"] and a["poolTag"] in dead
+                    and b["poolTag"] in self.tags and b["poolTag"] not in dead and b["poolTag"] != self.other,
                     "worker and pack did not match across expiry")
-        save("handoff.json", dict(interrupted=dead["expired"], recovered=len(pairs),
-                                  otherSeconds=self.peer_seconds, replacement=self.replacement, pairs=pairs))
+            if len(dead) > 1:
+                p.update(oldPool=a["poolTag"], newPool=b["poolTag"], job=b["pack"]["number"],
+                         task=b["task"], digest=b["pack"]["digest"])
+        changed = dict(replacement=self.replacements[0]) if len(dead) == 1 else dict(
+            replacements=self.replacements, signalSpanNs=self.signal_span)
+        save("handoff.json", dict(interrupted=expired, recovered=len(pairs),
+                                  otherSeconds=self.peer_seconds, pairs=pairs, **changed))
         print(f"Recovered {len(pairs)} expired leases with new attempts on different processes", flush=True)
 
 
-def check_processes(values, limit, slots):
+def check_processes(values, limit, slots, failures=1):
     rows = values["processes"]["items"]
     before = values["interrupted"]["items"]
     handoff = values["handoff"]
-    require(values["replay"] == "replayed_grades_unverified_timing" and values["slots"] == limit
-            and len(rows) == 4 and len(before) == 3, "missing process evidence")
+    workers, remainder = divmod(limit, slots)
+    require(not remainder and values["replay"] == "replayed_grades_unverified_timing" and values["slots"] == limit
+            and len(rows) == workers + failures and len(before) == workers, "missing process evidence")
     by_tag = {r["poolTag"]: r for r in rows}
     previous = {r["poolTag"]: r for r in before}
-    require(len(by_tag) == len({r["executor"] for r in rows}) == 4
-            and set(by_tag) - set(previous) == {handoff["replacement"]}, "repeated pool or process")
+    replacements = [handoff["replacement"]] if failures == 1 else handoff["replacements"]
+    require(len(by_tag) == len({r["executor"] for r in rows}) == len(rows)
+            and len(replacements) == len(set(replacements)) == failures and len(previous) == workers
+            and set(by_tag) - set(previous) == set(replacements), "repeated pool or process")
     for tag, old in previous.items():
         new = by_tag[tag]
         require(old["executor"] == new["executor"] and old["graded"] <= new["graded"]
                 and old["issued"] <= new["issued"], "inconsistent process history")
-    dead, = [r for r in rows if r["expired"]]
-    lost = previous[dead["poolTag"]]
-    require(dead["issued"] == lost["issued"] and dead["graded"] == lost["graded"]
-            and dead["expired"] == lost["outstanding"] == handoff["interrupted"] == handoff["recovered"]
-            and 0 < dead["expired"] == len(handoff["pairs"]) <= slots
+    dead = {r["poolTag"]: r for r in rows if r["expired"]}
+    total = sum(r["expired"] for r in dead.values())
+    require(len(dead) == failures and all(tag in previous and r["issued"] == previous[tag]["issued"]
+            and r["graded"] == previous[tag]["graded"] and 0 < r["expired"] == previous[tag]["outstanding"] <= slots
+            for tag, r in dead.items()) and total == handoff["interrupted"] == handoff["recovered"] == len(handoff["pairs"])
             and len({attempt for pair in handoff["pairs"] for attempt in (pair["before"], pair["after"])})
-            == 2 * dead["expired"], "inconsistent recovery")
+            == 2 * total, "inconsistent recovery")
+    if failures > 1:
+        from collections import Counter
+        pairs = handoff["pairs"]
+        require(0 < handoff["signalSpanNs"] < 10**9
+                and Counter(p["oldPool"] for p in pairs) == {t: r["expired"] for t, r in dead.items()}
+                and Counter(p["newPool"] for p in pairs) == {t: slots for t in replacements}
+                and all(len({p[key] for p in pairs}) == total for key in ("job", "task", "digest")),
+                "unproven simultaneous replacement")
     require(all(r["issued"] == r["settled"] and r["graded"] >= r["recorded"]
                 and r["charged"] == r["reserved"] == r["unknown"] == r["outstanding"] == 0
                 for r in rows), "unresolved attempt or charge")
@@ -327,7 +361,7 @@ def history():
         timings = [v[key] for v in samples]
         print(key, "median", round(median(timings), 3), "p95", round(quantiles(timings, n=20)[18], 3),
               "maximum", max(timings))
-    print(dead["expired"], "expired attempts recovered ·", tally["passed"], "checks")
+    print(sum(r["expired"] for r in dead.values()), "expired attempts recovered ·", tally["passed"], "checks")
 
 
 if __name__ == "__main__":

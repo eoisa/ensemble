@@ -36,6 +36,12 @@ const archives = {
     84,
     36,
   ],
+  "--paired-dip": [
+    "paired-dip/matrix.ndjson",
+    "6ecb08592419295d003cb210542dc3aa65cfc590720d40d31013fb32ec2a60d7",
+    30,
+    60,
+  ],
   "--recall": [
     "recall/matrix.ndjson",
     "983ca232b45924fcb46022286744e0a98446f9ef7f0f4fd29413cbd8ba1bb041",

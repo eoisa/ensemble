@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sync"
 	"time"
 
 	"github.com/eoisa/isa-harness/internal/config"
@@ -20,6 +21,8 @@ type Evaluator struct {
 	digest  string
 	runtime wazero.Runtime
 	module  wazero.CompiledModule
+	process *matrixProcess
+	lazy    func() error
 }
 
 func ValidateEvaluator(c config.Evaluator) error {
@@ -35,10 +38,40 @@ func OpenEvaluator(ctx context.Context, c config.Evaluator) (*Evaluator, error) 
 	if err != nil {
 		return nil, err
 	}
-	return &Evaluator{c.Digest, r, m}, nil
+	return &Evaluator{digest: c.Digest, runtime: r, module: m}, nil
 }
 
-func (e *Evaluator) Close()         { _ = e.runtime.Close(context.Background()) }
+// OpenMatrixWorker authenticates one module. The child compiles the
+// approved checker before readiness. Only a separate, fixed corpus would
+// also need the in-process runtime. Do not delay matrix recovery for it.
+func OpenMatrixWorker(ctx context.Context, c config.Evaluator, parallelism, slots int) (*Evaluator, error) {
+	b, err := readModule(config.Sandbox{Module: c.Module, Digest: c.Digest})
+	if err != nil {
+		return nil, errors.New("unable to authenticate evaluation module")
+	}
+	e := &Evaluator{digest: c.Digest}
+	if err := e.startChild(ctx, b, parallelism, slots); err != nil {
+		return nil, err
+	}
+	e.lazy = sync.OnceValue(func() error {
+		r, m, err := compileChecker(ctx, b, wazero.NewRuntimeConfig())
+		if err == nil {
+			e.runtime = r
+			e.module = m
+		}
+		return err
+	})
+	return e, nil
+}
+
+func (e *Evaluator) Close() {
+	if e.process != nil {
+		e.process.close()
+	}
+	if e.runtime != nil {
+		_ = e.runtime.Close(context.Background())
+	}
+}
 func (e *Evaluator) Digest() string { return e.digest }
 
 func (e *Evaluator) Run(ctx context.Context, j core.Job, approve core.DispatchGate) core.Outcome {
@@ -64,7 +97,13 @@ func (e *Evaluator) Run(ctx context.Context, j core.Job, approve core.DispatchGa
 		if err != nil || j.Checks != nil || j.Snapshot.ID != m.Snapshot || j.Snapshot.Hash() != m.Corpus.Program || !m.Corpus.Accepts(*x.Pack) || approve(nil) != nil {
 			return deny
 		}
-		passed, progress, err := e.series(ctx, j.Snapshot, table, *x.Pack, m.Corpus.JobSeconds)
+		var passed int
+		var progress observed.Capture
+		if e.process == nil {
+			passed, progress, err = e.series(ctx, j.Snapshot, table, *x.Pack, m.Corpus.JobSeconds)
+		} else {
+			passed, progress, err = e.process.run(ctx, matrixInput{Source: j.Snapshot, Matrix: j.Matrix, Manifest: m.Corpus.Manifest, Entry: *x.Pack})
+		}
 		if err != nil {
 			// Abandon every interrupted page. Only the two host deadlines
 			// can propose a new start of this immutable, side-effect-free
@@ -92,6 +131,9 @@ func (e *Evaluator) Run(ctx context.Context, j core.Job, approve core.DispatchGa
 }
 
 func (e *Evaluator) check(ctx context.Context, source project.Snapshot, checks *project.FunctionChecks) (int, observed.Capture, error) {
+	if e.lazy != nil && e.lazy() != nil {
+		return 0, observed.Capture{}, errEngine
+	}
 	var s suite
 	grade, err := invoke(context.WithValue(ctx, progressKey{}, &s), e.runtime, e.module, source, checks)
 	progress := s.finish(len(checks.Cases))
@@ -114,7 +156,7 @@ func OpenBaseline(ctx context.Context, c config.Evaluator) (*Evaluator, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Evaluator{c.Digest, r, module}, nil
+	return &Evaluator{digest: c.Digest, runtime: r, module: module}, nil
 }
 
 // Baseline reproduces one defect before selecting an area of work. The
@@ -154,6 +196,9 @@ func (e *Evaluator) Replay(ctx context.Context, set *workset.Prepared, n int) (i
 // A matrix job runs pages in order on one executor. An incomplete page,
 // a deadline or a cancellation prevents the entire grade from settling.
 func (e *Evaluator) series(ctx context.Context, source project.Snapshot, table *workset.Table, entry workset.Entry, seconds int) (int, observed.Capture, error) {
+	return e.walk(ctx, source, table, entry, seconds, func(n int) { observed.PageComplete(ctx, n) }, nil)
+}
+func (e *Evaluator) walk(ctx context.Context, source project.Snapshot, table *workset.Table, entry workset.Entry, seconds int, completed func(int), failed func(error, error)) (int, observed.Capture, error) {
 	deadline, cancel := context.WithTimeout(ctx, time.Duration(seconds)*time.Second)
 	defer cancel()
 	var progress observed.Capture
@@ -170,12 +215,16 @@ func (e *Evaluator) series(ctx context.Context, source project.Snapshot, table *
 		total += len(page.Cases)
 		passed += n
 		if total < entry.Count && deadline.Err() == nil {
-			observed.PageComplete(deadline, total)
+			completed(total)
 		}
 		return deadline.Err()
 	})
 	if err != nil || total != entry.Count || deadline.Err() != nil {
-		return 0, observed.Capture{}, matrixFailure(context.Cause(ctx), deadline.Err(), err, total, entry.Count)
+		window := deadline.Err()
+		if failed != nil {
+			failed(window, err)
+		}
+		return 0, observed.Capture{}, matrixFailure(context.Cause(ctx), window, err, total, entry.Count)
 	}
 	if progress.Empty() {
 		return 0, observed.Capture{}, errors.New("incomplete matrix timing records")

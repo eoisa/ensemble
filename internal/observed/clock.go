@@ -34,6 +34,7 @@ type sequence struct {
 type Capture struct {
 	parts   []sequence
 	invalid bool
+	transit time.Duration
 }
 
 // Output records an observed nonempty text delta. Pings and empty frames
@@ -87,7 +88,7 @@ func (c Capture) project(origin time.Time, before, after Sample, limit time.Dura
 	skew := (elapsed - wall).Abs()
 	// Allow a millisecond of scheduling uncertainty plus 100 parts per
 	// million for drift within the interval. Discard discontinuities.
-	uncertainty := before.radius + after.radius + skew + time.Millisecond + elapsed/10000
+	uncertainty := before.radius + after.radius + skew + time.Millisecond + elapsed/10000 + c.transit
 	if uncertainty > MaxGap {
 		return nil
 	}
@@ -115,7 +116,7 @@ func (s Sample) At() time.Time { return s.database }
 // invocation. Preserve every gap across page boundaries. Once invalid,
 // scheduling or a later page can never restore timing credit.
 func (c *Capture) AppendSuite(page Capture) {
-	if c.invalid || page.Empty() {
+	if c.invalid || page.Empty() || page.transit != 0 || c.transit != 0 {
 		c.invalid = true
 		return
 	}

@@ -5,10 +5,12 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strconv"
 
 	"github.com/eoisa/isa-harness/internal/config"
 	"github.com/eoisa/isa-harness/internal/core"
 	"github.com/eoisa/isa-harness/internal/sandbox"
+	"github.com/eoisa/isa-harness/internal/staging"
 )
 
 // Hosted workspaces pin an operator-approved path and digest in the
@@ -25,7 +27,7 @@ func (e *evaluators) Close() {
 	}
 }
 
-func (e *evaluators) Open(ctx context.Context, cfg *config.Config, apiOnly bool) error {
+func (e *evaluators) Open(ctx context.Context, cfg *config.Config, slots, threads int) error {
 	e.profiles = map[core.Scope]string{}
 	e.modules = map[core.Scope]*sandbox.Evaluator{}
 	e.opened = map[string]*sandbox.Evaluator{}
@@ -46,14 +48,23 @@ func (e *evaluators) Open(ctx context.Context, cfg *config.Config, apiOnly bool)
 			profile = demo
 		}
 		if profile == nil {
+			if threads != 0 {
+				return errors.New("matrix child needs an approved evaluator")
+			}
 			continue
 		}
 		e.profiles[w.Scope] = profile.Digest
-		if apiOnly {
+		if slots == 0 {
 			continue
 		}
 		if _, ok := e.opened[profile.Digest]; !ok {
-			runner, err := sandbox.OpenEvaluator(ctx, *profile)
+			var runner *sandbox.Evaluator
+			var err error
+			if threads == 0 {
+				runner, err = sandbox.OpenEvaluator(ctx, *profile)
+			} else {
+				runner, err = sandbox.OpenMatrixWorker(ctx, *profile, threads, slots)
+			}
 			if err != nil {
 				return err
 			}
@@ -62,4 +73,29 @@ func (e *evaluators) Open(ctx context.Context, cfg *config.Config, apiOnly bool)
 		e.modules[w.Scope] = e.opened[profile.Digest]
 	}
 	return nil
+}
+
+func matrixParallelism(cfg *config.Config, workerOnly bool) (int, error) {
+	raw := os.Getenv("ISA_MATRIX_CHILD_THREADS")
+	if raw == "" {
+		return 0, nil
+	}
+	_, staged := os.LookupEnv(staging.Environment)
+	if !workerOnly || len(cfg.Workspaces) != 1 || os.Getenv("ISA_POOL_LOGIN") == "" || staged {
+		return 0, errors.New("matrix child requires an independent single-workspace worker and dedicated login")
+	}
+	n, err := strconv.Atoi(raw)
+	if err != nil || n < 1 || n > 512 {
+		return 0, errors.New("invalid ISA_MATRIX_CHILD_THREADS")
+	}
+	return n, nil
+}
+
+func (e *evaluators) ready() bool {
+	for _, runner := range e.opened {
+		if !runner.MatrixReady() {
+			return false
+		}
+	}
+	return true
 }
