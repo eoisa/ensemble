@@ -70,6 +70,21 @@ func TestTopicBurst(t *testing.T) {
 			if cost > 256 {
 				t.Errorf("unbounded %s with a cold plan, read %d rows", variant, cost)
 			}
+			before = reads()
+			again := tx.expose(&m, Task{Grant: Grant{Forum: true}})
+			if len(again) != n || !tx.sourcesClear(m) {
+				t.Fatal("repeat delivery lost source eligibility", variant, tx.failure)
+			}
+			for i, post := range again {
+				if post.ID != got[i].ID {
+					t.Fatal("unstable repeated selection", variant)
+				}
+			}
+			repeatCost := reads() - before
+			t.Logf("35,000 posts · %s · repeated selection with authorization read %d rows", variant, repeatCost)
+			if repeatCost > 256 {
+				t.Errorf("unbounded repeated %s, read %d rows", variant, repeatCost)
+			}
 		}
 		return rollback
 	})

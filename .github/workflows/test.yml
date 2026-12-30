@@ -32,6 +32,7 @@ jobs:
         run: |
           pg=$(find /usr/lib/postgresql/ -name pg_ctl -type f | sort -V | tail -1)
           test -x "$pg"
+          "$pg" --version
           dirname "$pg" >> "$GITHUB_PATH"
       - name: Install dependencies
         run: |
@@ -78,6 +79,7 @@ jobs:
         run: |
           pg=$(find /usr/lib/postgresql/ -name pg_ctl -type f | sort -V | tail -1)
           test -x "$pg"
+          "$pg" --version
           dirname "$pg" >> "$GITHUB_PATH"
       - name: Run the image as a separate API and worker without network access
         run: make image-test

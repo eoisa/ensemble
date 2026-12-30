@@ -70,7 +70,7 @@ func (t *Tx) expose(m *Mission, task Task) []Post {
 	counts := map[string]int{}
 	if len(m.Follow) > 0 {
 		if len(m.Context) > 0 {
-			for _, thread := range list[string](t, `SELECT topic_id FROM isa.posts WHERE tenant=$1 AND space=$2 AND id=ANY($3)`, t.Tenant, t.Space, m.Context) {
+			for _, thread := range list[string](t, `SELECT (SELECT topic_id FROM isa.posts WHERE tenant=$1 AND space=$2 AND id=w.id) FROM unnest($3::text[]) w(id)`, t.Tenant, t.Space, m.Context) {
 				counts[thread]++
 			}
 		}
@@ -127,7 +127,12 @@ func (t *Tx) expose(m *Mission, task Task) []Post {
 	if len(m.Context) == 0 {
 		return nil
 	}
-	posts := list[Post](t, `SELECT data FROM isa.posts WHERE tenant=$1 AND space=$2 AND id=ANY($3) ORDER BY accepted_at,id`, t.Tenant, t.Space, m.Context)
+	// Keep the sort outside the point lookups. A generic ANY plan can
+	// prefer walking the entire workspace timeline in acceptance order.
+	posts := list[Post](t, `SELECT p.data FROM unnest($3::text[]) w(id)
+        CROSS JOIN LATERAL (
+          SELECT data,accepted_at FROM isa.posts WHERE tenant=$1 AND space=$2 AND id=w.id OFFSET 0
+        ) p ORDER BY p.accepted_at,w.id`, t.Tenant, t.Space, m.Context)
 	return prioritizeTopics(*m, posts)
 }
 
