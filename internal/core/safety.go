@@ -82,6 +82,7 @@ func (t *Tx) Safety(c SafetyChange) (Receipt, error) {
 		if t.Workspace.Frozen {
 			return Receipt{ID: t.Space, State: "frozen"}, nil
 		}
+		t.signalStop("freeze")
 		t.Workspace.Frozen = true
 		for _, m := range list[Mission](t, `SELECT data FROM isa.missions WHERE data->>'state' NOT IN ('cancelled','delivered','failed','archived')`) {
 			t.invalidate(&m, "paused", "Workspace admission suspended")

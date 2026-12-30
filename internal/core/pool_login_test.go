@@ -378,3 +378,42 @@ func TestLoginPolicies(t *testing.T) {
 		t.Fatal("non-owner approved", err)
 	}
 }
+
+// Exercise the fallback with a real ACL change inside the disposable drill
+// database. Leave the cluster, role memberships and other databases alone.
+func TestLoginLockVisibility(t *testing.T) {
+	s, admin := poolFixture(t)
+	ctx := t.Context()
+	if !s.stopHints {
+		t.Fatal("expected ordinary PostgreSQL monitoring privileges in the drill")
+	}
+	p := seed(t, s)
+	id := makeMission(t, s, p, Micro, false)
+	if _, err := admin.Exec(ctx, "REVOKE SELECT ON pg_catalog.pg_locks FROM PUBLIC"); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if _, err := admin.Exec(context.Background(), "GRANT SELECT ON pg_catalog.pg_locks TO PUBLIC"); err != nil {
+			t.Error(err)
+		}
+	})
+	limited, err := Open(ctx, os.Getenv("ISA_DATABASE_URL"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer limited.Pool.Close()
+	if limited.stopHints {
+		t.Fatal("unreadable pg_locks was enabled")
+	}
+	if _, err = limited.Pool.Exec(ctx, "SELECT 1 FROM pg_catalog.pg_locks LIMIT 0"); err == nil {
+		t.Fatal("lock metadata still accessible")
+	}
+	watch := []Watch{{Mission: id, Revision: 1, Generation: 1}}
+	if stopped, err := limited.Revoked(ctx, p.Scope, watch); err != nil || len(stopped) != 0 {
+		t.Fatal("unexpected cancellation", stopped, err)
+	}
+	runCommand(t, limited, p, id, Control{Action: "pause"})
+	if stopped, err := limited.Revoked(ctx, p.Scope, watch); err != nil || len(stopped) != 1 || stopped[0] != watch[0] {
+		t.Fatal("missing durable stop", stopped, err)
+	}
+}

@@ -93,30 +93,76 @@ func TestScaleFixture(t *testing.T) {
 		t.Fatal("secondary pause failed", err)
 	}
 	verify(35000)
+	watch := Watch{Mission: id, Revision: renewed[0].Mission.Revision, Generation: renewed[0].Mission.Generation}
+	if initial, err := s.Revoked(t.Context(), p.Scope, []Watch{watch}); err != nil || len(initial) != 0 {
+		t.Fatal("already stopped", err, initial)
+	}
 	type outcome struct {
 		Elapsed time.Duration
 		Err     error
 	}
 	finished := make(chan outcome, 1)
-	launched := make(chan struct{})
+	launched := make(chan time.Time)
 	go func() {
 		begin := time.Now()
 		err := s.Write(t.Context(), p, func(tx *Tx) error {
-			close(launched)
+			launched <- begin
 			_, err := tx.Safety(SafetyChange{Action: "freeze", Reason: "End of drill"})
 			return err
 		})
 		finished <- outcome{time.Since(begin), err}
 	}()
+	var issued time.Time
 	select {
-	case <-launched:
+	case issued = <-launched:
 	case result := <-finished:
 		t.Fatal("freeze failed to start", result.Err)
 	case <-time.After(5 * time.Second):
 		t.Fatal("control lock unavailable")
 	}
+	// Stagger one read per logical watcher through an ordinary poll
+	// interval. These are control samples through a shared database pool.
+	// None are worker returns, remote cancellations or capacity evidence.
+	const clients = 70
+	type probe struct {
+		outcome
+		Missed int
+	}
+	probes := make(chan probe, clients)
+	for index := range clients {
+		go func() {
+			time.Sleep(time.Until(issued.Add(time.Duration(index+1) * 750 * time.Millisecond / clients)))
+			for n := 0; ; n++ {
+				stopped, err := s.Revoked(t.Context(), p.Scope, []Watch{watch})
+				if err == nil && len(stopped) == 0 && n < 3 {
+					time.Sleep(750 * time.Millisecond)
+					continue
+				}
+				if err == nil && (len(stopped) != 1 || stopped[0] != watch) {
+					err = errors.New("missing stop signal")
+				}
+				probes <- probe{outcome{time.Since(issued), err}, n}
+				return
+			}
+		}()
+	}
 	parallel := observe()
 	result := <-finished
+	var timings []time.Duration
+	beforeReturn, missed := 0, 0
+	for range clients {
+		v := <-probes
+		if v.Err != nil {
+			t.Fatal("stop hint", v.Err)
+		}
+		timings = append(timings, v.Elapsed)
+		if v.Elapsed < result.Elapsed {
+			beforeReturn++
+		}
+		missed += v.Missed
+	}
+	slices.Sort(timings)
+	t.Logf("%d of %d watchers signalled before freeze returned · missed polls %d · first %v · p95 %v · last %v", beforeReturn, clients, missed, timings[0], timings[(clients*95-1)/100], timings[clients-1])
 	if result.Err != nil {
 		t.Fatal(result.Err)
 	}
@@ -143,6 +189,21 @@ func assertBoundedProjection(t *testing.T, s *Store, p Principal, id string) {
 		t.Fatal("unbounded or incomplete projection", err, len(b), len(d.Tasks), len(d.Expenses), d.Counts)
 	}
 	t.Logf("Mission detail at 36,436 assignments · %d tasks, %d charges, %d events, %d bytes in %v", len(d.Tasks), len(d.Expenses), len(d.Events), len(b), time.Since(start))
+}
+
+// The last request is often smaller than a full batch. Even with extra
+// ready work, the caller must consume only the requested sample.
+func TestAdmissionDrillTail(t *testing.T) {
+	s := database(t)
+	p := seed(t, s)
+	id := makeMission(t, s, p, 100, false)
+	complete(t, s, take(t, s, p, 0), Action{Kind: "fork", Team: []Assignment{
+		{"first", "analyst", "Read the brief"}, {"second", "analyst", "Check the paths"},
+	}}, 0)
+	got := drillAdmissions(t, s, p, id, MaxBatch, 1, 0)
+	if len(got) != 1 || take(t, s, p, 0).Task.ID == got[0].Task.ID {
+		t.Fatal("expected one distinct assignment to remain ready")
+	}
 }
 
 // Re-open existing assignments to exercise the actual serialized admission
@@ -175,14 +236,17 @@ func drillAdmissions(t *testing.T, s *Store, p Principal, id string, batch, n, o
 		Time time.Duration
 		Err  error
 	}
-	out := make(chan sample, n)
+	// Each lane may finish out of order. When early leases expire they can
+	// return to the ready queue before the final batch is requested. Reserve
+	// enough room to report a duplicate even if a full tail batch arrives.
+	out := make(chan sample, ((n+batch-1)/batch)*batch)
 	var group sync.WaitGroup
 	start := time.Now()
 	for lane := range 8 {
 		group.Go(func() {
 			for i := lane * batch; i < n; i += 8 * batch {
 				at := time.Now()
-				jobs, err := s.ClaimBatch(t.Context(), p.Scope, price, batch)
+				jobs, err := s.ClaimBatch(t.Context(), p.Scope, price, min(batch, n-i))
 				dt := time.Since(at)
 				if err != nil {
 					out <- sample{Job{}, dt, err}
@@ -202,7 +266,7 @@ func drillAdmissions(t *testing.T, s *Store, p Principal, id string, batch, n, o
 	var claimed []Job
 	for r := range out {
 		if r.Err != nil || r.Job.Task.ID == "" || ids[r.Job.Task.ID] {
-			t.Fatal("admission failed or duplicate", r)
+			t.Fatalf("admission failed or duplicate after %s · %d unique claims · task=%q · error=%v", wall, len(ids), r.Job.Task.ID, r.Err)
 		}
 		ids[r.Job.Task.ID] = true
 		claimed = append(claimed, r.Job)

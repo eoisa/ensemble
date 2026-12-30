@@ -443,6 +443,7 @@ func (t *Tx) CommandMission(id string, c Control) (Receipt, error) {
 		if c.Action == "stop" {
 			state = "cancelled"
 		}
+		t.signalStop("mission:" + m.ID)
 		t.invalidate(&m, state, "Admission closed by "+t.Actor.Name)
 	case "resume":
 		if m.CrossCheck != nil && m.CrossCheck.State == "different" {

@@ -42,6 +42,33 @@ The service uses a single database clock. Clock adjustments can invalidate elaps
 
 The [worker return path](../internal/core/recall.go) verifies the original input digest, process and pool. PostgreSQL independently checks the authenticated pool against the original dispatch record before accepting a return or worker charge resolution. It checks exact membership inside the appropriate page before recording the first return. Replaying a receipt preserves its time. Late charges and local acknowledgments have separate timestamps. A replacement attempt on the same task has a new identity. A worker cannot supply a neighboring attempt as its own or use a late result to advance the mission.
 
+## Interrupt calls while a stop is being recorded
+
+A large stop can spend seconds closing individual leases. Once the service has the writer lock and has authorized a human pause, stop or workspace freeze, it attempts to signal the matching local adapters immediately. This is a cancellation hint. Only a **committed** decision changes authority. Until commit, another reader can still see the previous state. Dispatch, renewal, charging and publication follow the ordinary authorization checks throughout.
+
+* The transaction tries two [transaction-scoped advisory locks](https://www.postgresql.org/docs/17/functions-admin.html#FUNCTIONS-ADVISORY-LOCKS). One signals a stop in this workspace. The other identifies the mission or the whole workspace. Both operations are nonblocking. A busy reader cannot delay the actual stop. When the transaction ends, the hints disappear.
+* The [worker watcher](../internal/execution/revocations.go) checks the committed state every 750 ms. It tries one shared guard for up to 512 watches. Only a busy guard triggers a [lock table](https://www.postgresql.org/docs/17/view-pg-locks.html) lookup. The query compares only matching keys in the same database. A missing privilege for this optional lookup at startup leaves committed-state polling enabled. No wider database role is required.
+* A poll can miss the signal because of timing, contention, a stalled worker or a lost connection. No authorization depends on observing it. A collision or rollback may interrupt a local call unnecessarily. A disconnected provider may still bill. A missing response opens its own accounting hold even if the human command rolls back.
+* `make test` checks that an authorized pause can interrupt a request to a local HTTPS server **before commit**, a denied pause sends no hint, a stalled watcher cannot delay a pause, and a rollback creates no human receipt. In the rollback test the live worker returns while the bill remains unknown. The resulting stop names `isa-system`. The client never retries the request.
+* `make wave` also staggers 70 independent reads across one poll period through a shared database pool. It reports misses, time from command start to each observed hint or durable stop, and how many reads finished before the freeze returned. These timings describe local control visibility. They cannot establish remote cancellation or worker execution.
+
+### Local timing under load
+
+All these runs used **synthetic** reservations. The watchers were separate reads through a shared database pool. Neither the reservations nor the watchers count toward the active worker goal.
+
+| Trial | Signal observations before freeze returned | Last observation | Freeze round trip |
+| --- | ---: | ---: | ---: |
+| Initial implementation | 70 of 70 | 751 ms | 3.851 s |
+| Nonblocking guard | 70 of 70 | 752 ms | 4.551 s |
+| Final rerun | 70 of 70 | 751 ms | 3.998 s |
+
+The second run also exceeded a separate storage read bound in the [receipt test](lease-storage.md). The insertion path now uses indexed lookups. Two more runs on the shared machine failed before reaching the freeze.
+
+* With low scheduling priority during a separate replay, a third renewal sweep took 20.955 seconds after two sweeps of 7.443 and 11.251 seconds. Some leases had already expired. Renewal was denied.
+* With ordinary priority under heavy CPU contention, the first and last starts were 68.922 seconds apart. The audit showed 35,008 starts for 30,760 distinct assignments and 4,248 expirations. The fixture waited for the entire cohort before renewing. Expired work was eligible again. The results buffer filled because the last request could ask for eight excess assignments and the test timed out. The fixture now bounds the last request and explicitly tests an excess of ready work. A repeated assignment still fails the test.
+
+On the final rerun, 35,000 distinct starts took 14.214 seconds. Four renewal sweeps took 6.798, 10.390, 8.908 and 8.003 seconds. All 70 watchers saw the signal on their first poll. The 95th percentile was 720 ms. All 35,000 synthetic returns were recorded 6.073 seconds from transaction start. The adjacent customer's pause took 7.726 ms. These are individual samples from one laptop with variable load. The [staggered drill](staggered-renewals.md) exercises the runtime's recurring renewal schedule.
+
 ## Measure the cost of the stop
 
 Run `make recall-cost` from a checkout with history and a local PostgreSQL installation. The same test runs eight times, each against a fresh database listening on a private Unix socket. A uses [the release before stop receipts](https://github.com/eoisa/isa-harness/commit/3130a1d4b1ca236f3635c1c2025f264bdaca6710). B uses the revision that introduced migration 052. The test pauses a synthetic workspace of 35,000 resident leases. It measures the stop through commit and the growth of PostgreSQL's write-ahead log. A second customer reads its own mission and cursor, first 1,000 times in isolation and then continuously during the stop.

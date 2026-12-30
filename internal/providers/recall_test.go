@@ -19,7 +19,10 @@ import (
 // Dispatch through the real request and body-sealing path to a private
 // loopback server. Lose the response after the server read the request.
 // The worker has no broker or in-memory wake link to the control process.
-func TestPauseInterruptsHTTP(t *testing.T) {
+func TestPauseInterruptsHTTP(t *testing.T)      { pauseHTTP(t, false, false) }
+func TestPauseCancelsBeforeCommit(t *testing.T) { pauseHTTP(t, true, false) }
+func TestPauseRollbackAfterCancel(t *testing.T) { pauseHTTP(t, true, true) }
+func pauseHTTP(t *testing.T, beforeCommit, rollback bool) {
 	if testing.Short() || os.Getenv("ISA_DATABASE_URL") == "" {
 		t.Skip("use make test")
 	}
@@ -91,19 +94,40 @@ func TestPauseInterruptsHTTP(t *testing.T) {
 	case <-ctx.Done():
 		t.Fatal("no request")
 	}
-	if err = controller.Write(ctx, p, func(tx *core.Tx) error {
+	cancelled := errors.New("simulate aborted command")
+	err = controller.Write(ctx, p, func(tx *core.Tx) error {
+		start := time.Now()
 		_, err := tx.CommandMission(id, core.Control{Action: "pause"})
+		if err == nil && beforeCommit {
+			select {
+			case <-lost:
+				t.Log("pause command to HTTP disconnect, before COMMIT", time.Since(start))
+			case <-time.After(4 * time.Second):
+				return errors.New("transport still active with stop pending")
+			}
+			select {
+			case <-done:
+				return errors.New("worker returned without committed billing decision")
+			default:
+			}
+			if rollback {
+				return cancelled
+			}
+		}
 		return err
-	}); err != nil {
-		t.Fatal(err)
+	})
+	if rollback && !errors.Is(err, cancelled) || !rollback && err != nil {
+		t.Fatalf("unexpected result on abort=%v: %v", rollback, err)
 	}
-	paused := time.Now()
-	select {
-	case <-lost:
-	case <-time.After(4 * time.Second):
-		t.Fatal("transport continued after pause")
+	if !beforeCommit {
+		paused := time.Now()
+		select {
+		case <-lost:
+		case <-time.After(4 * time.Second):
+			t.Fatal("transport continued after pause")
+		}
+		t.Log("pause commit to observed HTTP disconnect", time.Since(paused))
 	}
-	t.Log("pause commit to observed HTTP disconnect", time.Since(paused))
 	select {
 	case err = <-done:
 		if err != nil && !errors.Is(err, core.ErrStale) {
@@ -127,6 +151,13 @@ func TestPauseInterruptsHTTP(t *testing.T) {
 		}
 		if r.Returned != 1 || r.Assigned != 1 || r.UnknownBills != 1 || r.AtRisk != d.Mission.Held || r.LastReturn == nil || r.LastResolution != nil {
 			return errors.New("HTTP cancellation and unsettled bill were conflated")
+		}
+		if rollback {
+			if r.Actor != "isa-system" || r.Generation != 2 || d.Mission.Result != "Provider receipt missing or above reserved maximum" {
+				return errors.New("rolled back human decision confused with the billing hold")
+			}
+		} else if r.Actor != p.User {
+			return errors.New("human stop missing")
 		}
 		t.Log("transaction start to fence", r.FencedAt.Sub(r.StartedAt), "to local acknowledgment", r.LastReturn.Sub(r.StartedAt), "pending", r.UnknownBills)
 		return nil

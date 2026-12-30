@@ -111,13 +111,14 @@ type Event struct {
 	Subject string    `json:"subject,omitempty"`
 }
 type Store struct {
-	instance string
-	poolTag  string
-	textMode int
-	writers  *writers
-	pins     map[Scope]configPin
-	Pool     *pgxpool.Pool
-	Wake     func(Scope)
+	instance  string
+	poolTag   string
+	textMode  int
+	stopHints bool
+	writers   *writers
+	pins      map[Scope]configPin
+	Pool      *pgxpool.Pool
+	Wake      func(Scope)
 }
 
 func Open(ctx context.Context, url string) (*Store, error) {
@@ -148,8 +149,15 @@ func Open(ctx context.Context, url string) (*Store, error) {
 		return nil, err
 	}
 	var tag string
+	// A restricted service may lack access to lock metadata. Keep its
+	// existing committed-state watcher without requiring extra privileges.
+	var hints bool
 	err = p.QueryRow(ctx, `SELECT CASE WHEN session_user='isa_runtime' THEN 'shared'
-      ELSE coalesce((SELECT pool_tag::text FROM isa.pool_logins WHERE principal=session_user),'') END`).Scan(&tag)
+      ELSE coalesce((SELECT pool_tag::text FROM isa.pool_logins WHERE principal=session_user),'') END,
+    pg_catalog.has_table_privilege('pg_catalog.pg_locks','SELECT')
+    AND pg_catalog.has_table_privilege('pg_catalog.pg_database','SELECT')
+    AND pg_catalog.has_function_privilege('pg_catalog.pg_lock_status()','EXECUTE')
+    AND pg_catalog.has_function_privilege('pg_catalog.pg_try_advisory_xact_lock_shared(bigint)','EXECUTE')`).Scan(&tag, &hints)
 	if err != nil || tag == "" {
 		p.Close()
 		if err != nil {
@@ -157,7 +165,7 @@ func Open(ctx context.Context, url string) (*Store, error) {
 		}
 		return nil, ErrPoolLogin
 	}
-	return &Store{Pool: p, writers: &writers{}, textMode: mode, instance: ID("process"), poolTag: tag}, nil
+	return &Store{Pool: p, writers: &writers{}, textMode: mode, instance: ID("process"), poolTag: tag, stopHints: hints}, nil
 }
 
 // Tx keeps the first database failure. All writes including pending receipts
