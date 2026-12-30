@@ -201,11 +201,18 @@ test('thread membership, removal and logged reviewer access', async ({ page, bro
   await reviewer.getByRole('button', { name: 'Begin inspection' }).click()
   await expect(reviewer.locator('.posts')).toContainText('Confidential cohort')
   await expect(reviewer.getByLabel('Forum post')).toHaveCount(0)
-  await reviewer.getByRole('button', { name: 'Hold', exact: true }).click()
-  await reviewer.getByLabel('Reason').fill('Withdrawn data')
-  await reviewer.getByRole('button', { name: 'Hold and alert' }).click()
+  await expect(reviewer.getByText(/Read-only review until/)).toBeVisible()
+  await expect(reviewer.getByRole('button', { name: 'Hold', exact: true })).toHaveCount(0)
+  await reviewer.getByRole('button', { name: 'Report', exact: true }).click()
+  await reviewer.getByLabel('Concern').selectOption('privacy')
+  await reviewer.getByRole('button', { name: 'Send report' }).click()
+  await expect(reviewer.getByText('Received by Oversight')).toBeVisible()
+  await page.getByRole('button', { name: 'Hold', exact: true }).click()
+  await page.getByLabel('Reason').fill('Withdrawn data')
+  await page.getByRole('button', { name: 'Hold and alert' }).click()
   await reviewer.getByRole('link', { name: /Oversight/ }).click()
   await expect(reviewer.getByRole('heading', { name: 'Withdrawn data' })).toBeVisible()
+  await expect(reviewer.getByRole('button', { name: 'Resolve incident' })).toHaveCount(0)
   await expect(reviewer.locator('.events')).toContainText('Private inspected')
   await reviewer.getByRole('link', { name: 'Forum' }).click()
   await reviewer.getByLabel('Inspect restricted threads').click()
@@ -884,11 +891,28 @@ test('trace a shared claim into a delivered patch and end a separate restricted 
     case: 'REVIEW-1234',
   })
   await card(restricted).getByRole('button', { name: 'Inspect source' }).click()
+  await expect(card(restricted).getByRole('button', { name: 'Resolve incident' })).toHaveCount(0)
+  await expect(
+    dialog.getByRole('button', { name: 'Hold source and pause affected work' }),
+  ).toHaveCount(0)
+  await expect(dialog).toContainText('Read-only review')
+  const report = incidents.find((i) => i.source === restricted)!
+  const act = async (target: string, code: number) => {
+    const res = await reviewer.request.post('/v1/' + target, {
+      data: { reason: 'temporary review' },
+      headers: { 'Idempotency-Key': crypto.randomUUID(), Origin: 'http://127.0.0.1:7312' },
+    })
+    expect(res.status()).toBe(code)
+  }
+  await act('incidents/' + report.id + '/resolve', 403)
+  await act('posts/' + restricted + '/hold', 403)
   await dialog.getByRole('button', { name: 'Trace impact' }).click()
   await expect(dialog).toContainText('No mission received')
   await write('reviews/' + grant + '/revoke', { reason: 'Investigation completed' })
   await expect(dialog).not.toBeVisible()
   await expect(reviewer.getByText('Restricted evidence for participants')).toHaveCount(0)
+  await act('incidents/' + report.id + '/resolve', 404)
+  await act('posts/' + restricted + '/hold', 404)
   expect((await reviewer.request.get(state(restricted))).status()).toBe(404)
   expect((await reviewer.request.get(state(restricted) + '/' + mission + '/1')).status()).toBe(404)
   expect(await reviewer.pageErrors()).toEqual([])

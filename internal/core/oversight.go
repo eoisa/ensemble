@@ -13,9 +13,9 @@ func (t *Tx) notifyThread(th Thread) {
 		t.exec("UPDATE isa.workspaces SET forum_cursor=forum_cursor+1")
 		return
 	}
-	t.exec(`UPDATE isa.members SET forum_cursor=forum_cursor+1 WHERE id=ANY($1)
+	t.exec(`UPDATE isa.members SET forum_cursor=forum_cursor+1 WHERE data->>'role'<>'service' AND (id=ANY($1)
  OR id IN (SELECT reviewer FROM isa.reviews
-  WHERE topic_id=$2 AND valid_until>$3)`, th.Members, th.ID, t.Now)
+  WHERE topic_id=$2 AND valid_until>$3))`, th.Members, th.ID, t.Now)
 }
 func (t *Tx) notifyViewer(user string) {
 	t.exec("UPDATE isa.members SET forum_cursor=forum_cursor+1 WHERE id=$1", user)

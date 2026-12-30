@@ -133,6 +133,15 @@ func TestReportPrivacyAndThrottle(t *testing.T) {
 		if err != nil || reviewed.Text != "private-source-marker" {
 			t.Fatal("inspection", err)
 		}
+		if _, err := tx.Resolve(caseID, "Only a temporary viewer"); !errors.Is(err, ErrDenied) {
+			t.Fatal("reviewer resolved a report", err)
+		}
+		if _, err := tx.Hold(post, "Only a temporary viewer"); !errors.Is(err, ErrDenied) {
+			t.Fatal("reviewer withdrew a source", err)
+		}
+		return nil
+	})
+	mustWrite(t, s, p, func(tx *Tx) error {
 		if _, err := tx.Resolve(caseID, "Reviewed against recorded policy"); err != nil {
 			t.Fatal(err)
 		}

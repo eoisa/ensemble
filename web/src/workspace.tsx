@@ -117,6 +117,10 @@ export function Forum({ o, refresh }: Props) {
   // become inaccessible. This also keeps a draft out of the wrong discussion.
   const data = board?.discussion
   const th = data?.thread
+  const mayHold =
+    th &&
+    (o.actor.role === 'admin' ||
+      (o.actor.role === 'security' && (!th.private || th.members.includes(o.actor.id))))
   function navigate(id = '', term = query, cursors = topics) {
     pinned.current = id
     load(undefined)
@@ -372,6 +376,13 @@ export function Forum({ o, refresh }: Props) {
                   <Notice>
                     Restricted to members, logged administrators and approved incident reviewers.
                     Agents cannot read this thread.
+                    {data.accessUntil && (
+                      <>
+                        {' '}
+                        Read-only review until {date(data.accessUntil)}. You can report a concern to
+                        Oversight.
+                      </>
+                    )}
                   </Notice>
                 )}
                 {data.posts.map((p) => (
@@ -481,7 +492,7 @@ export function Forum({ o, refresh }: Props) {
                               Report
                             </button>
                           )}
-                          {privileged && (
+                          {mayHold && (
                             <button
                               className="plain"
                               onClick={() => {
@@ -690,7 +701,9 @@ export function Forum({ o, refresh }: Props) {
           )}
         </Dialog>
       )}
-      {(modal === 'inspect' || modal.startsWith('post_') || modal.startsWith('release')) && (
+      {(modal === 'inspect' ||
+        (mayHold && modal.startsWith('post_')) ||
+        modal.startsWith('release')) && (
         <Dialog
           title={
             modal === 'inspect'

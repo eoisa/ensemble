@@ -164,7 +164,7 @@ export function Oversight({ o, refresh }: Props) {
   }, [active])
   const [note, set] = useState('')
   const [modal, open] = useState('')
-  const resolving = queue.items.find((i) => i.id === modal)
+  const resolving = queue.items.find((i) => i.id === modal && i.state === 'open' && !i.accessUntil)
   const revoking = grants.items.find((g) => g.id === revoke)
   useEffect(() => {
     if (modal && !resolving) {
@@ -224,13 +224,13 @@ export function Oversight({ o, refresh }: Props) {
             )}
             {i.accessUntil && (
               <p>
-                <small>Temporary access until {date(i.accessUntil)}</small>
+                <small>Temporary access until {date(i.accessUntil)} · Read only</small>
               </p>
             )}
             {i.state === 'closed' && <p className="caseResolution">{i.resolution}</p>}
             <div className="row caseControls">
               <button onClick={() => inspect(i.id)}>Inspect source</button>
-              {i.state === 'open' && (
+              {i.state === 'open' && !i.accessUntil && (
                 <button
                   className="plain"
                   onClick={() => {
@@ -297,10 +297,17 @@ export function Oversight({ o, refresh }: Props) {
               closed.
             </Notice>
           )}
+          {active.accessUntil && (
+            <p>
+              Read-only review. An administrator or a security reviewer in the discussion can hold
+              the source or resolve this incident.
+            </p>
+          )}
           {inspection.held ? (
             <p>Withheld for review</p>
           ) : (
-            active.state === 'open' && (
+            active.state === 'open' &&
+            !active.accessUntil && (
               <button
                 className="primary"
                 onClick={async () => {

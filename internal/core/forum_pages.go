@@ -95,7 +95,7 @@ func (t *Tx) topicPage(q ForumQuery) (ForumPage, error) {
              AND strpos(lower((p.data->>'text') COLLATE pg_catalog."unicode"),lower($7 COLLATE pg_catalog."unicode"))>0)
      ELSE false END
    ORDER BY th.accepted_at DESC,th.id DESC LIMIT $11`
-	topics := list[Topic](t, t.forumSQL(query), t.Tenant, t.Space, t.Actor.ID, t.Actor.Admin() && q.Purpose != "", t.Actor.Security() && q.Purpose != "", t.Now, q.Search, after, q.After, t.Actor.Security(), TopicLimit+1, q.PublicOnly)
+	topics := list[Topic](t, t.forumSQL(query), t.Tenant, t.Space, t.Actor.ID, t.Actor.Admin() && q.Purpose != "", t.Actor.Security() && q.Purpose != "", t.Now, q.Search, after, q.After, t.Actor.Security(), TopicLimit+1, q.PublicOnly || !t.Actor.human())
 	page := ForumPage{Topics: topics}
 	if len(topics) > TopicLimit {
 		page.Topics = topics[:TopicLimit]

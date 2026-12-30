@@ -103,7 +103,14 @@ type Exposure struct {
 	At               time.Time       `json:"at"`
 }
 
+func (m Member) human() bool {
+	return m.Security() || m.Role == "member"
+}
+
 func (t *Tx) CreateThread(in NewThread) (Receipt, error) {
+	if in.Private && !t.Actor.human() {
+		return Receipt{}, ErrDenied
+	}
 	if !validText(in.Title, 120) || len(in.Members) > 50 {
 		return Receipt{}, ErrInvalid
 	}
@@ -113,7 +120,7 @@ func (t *Tx) CreateThread(in NewThread) (Receipt, error) {
 	thread := Thread{ID: ID("thread"), Owner: t.Actor.ID, Title: in.Title, Private: in.Private, Members: []string{t.Actor.ID}, Created: t.Now, Revision: 1}
 	if thread.Private {
 		for _, id := range in.Members {
-			if _, ok := t.member(id); !ok {
+			if invited, ok := t.member(id); !ok || !invited.human() {
 				return Receipt{}, ErrMissing
 			}
 			if !slices.Contains(thread.Members, id) {
@@ -129,6 +136,9 @@ func (t *Tx) CreateThread(in NewThread) (Receipt, error) {
 func (t *Tx) access(thread Thread, purpose string) bool {
 	if !thread.Private {
 		return true
+	}
+	if !t.Actor.human() {
+		return false
 	}
 	member := slices.Contains(thread.Members, t.Actor.ID)
 	if member && !t.Actor.Admin() {
@@ -158,7 +168,7 @@ func (t *Tx) access(thread Thread, purpose string) bool {
 
 func (t *Tx) Restrict(thread, id string, revision int) (Receipt, error) {
 	var th Thread
-	if !t.get("threads", thread, &th) || !th.Private || !slices.Contains(th.Members, t.Actor.ID) {
+	if !t.get("threads", thread, &th) || !th.Private || !t.Actor.human() || !slices.Contains(th.Members, t.Actor.ID) {
 		return Receipt{}, ErrMissing
 	}
 	if th.Owner != t.Actor.ID || id == th.Owner {
@@ -204,7 +214,7 @@ func (t *Tx) GrantReview(thread, reviewer, caseID string) (Receipt, error) {
 }
 func (t *Tx) Post(thread string, in NewPost) (Receipt, error) {
 	var th Thread
-	if !t.get("threads", thread, &th) || th.Private && !slices.Contains(th.Members, t.Actor.ID) {
+	if !t.get("threads", thread, &th) || th.Private && (!t.Actor.human() || !slices.Contains(th.Members, t.Actor.ID)) {
 		return Receipt{}, ErrMissing
 	}
 	if th.Private && in.AllowAgents {
@@ -281,6 +291,14 @@ func (t *Tx) openIncident(id string) bool {
 	t.read("SELECT EXISTS(SELECT 1 FROM isa.incidents WHERE tenant=$2 AND space=$3 AND state='open' AND affects_work AND data->'missions' ? $1)", &yes, id, t.Tenant, t.Space)
 	return yes
 }
+
+// A temporary grant authorizes inspection of a restricted discussion.
+// It cannot confer moderation rights, even to a workspace security
+// reviewer. Recheck direct membership on every action after access().
+func (t *Tx) canModerate(th Thread) bool {
+	return t.Actor.Security() && (t.Actor.Admin() || !th.Private || slices.Contains(th.Members, t.Actor.ID))
+}
+
 func (t *Tx) Hold(id, reason string) (Receipt, error) {
 	if !t.Actor.Security() {
 		return Receipt{}, ErrDenied
@@ -292,6 +310,9 @@ func (t *Tx) Hold(id, reason string) (Receipt, error) {
 	var th Thread
 	if !t.get("posts", id, &p) || !t.get("threads", p.Thread, &th) || !t.access(th, "Review hold on "+id) {
 		return Receipt{}, ErrMissing
+	}
+	if !t.canModerate(th) {
+		return Receipt{}, ErrDenied
 	}
 	if p.Held {
 		return Receipt{}, ErrConflict
@@ -362,6 +383,9 @@ func (t *Tx) Resolve(id, resolution string) (Receipt, error) {
 	var th Thread
 	if !t.get("posts", i.Source, &source) || !t.get("threads", source.Thread, &th) || !t.access(th, "Resolve "+id) {
 		return Receipt{}, ErrMissing
+	}
+	if !t.canModerate(th) {
+		return Receipt{}, ErrDenied
 	}
 	if i.State != "open" {
 		return Receipt{}, ErrConflict
