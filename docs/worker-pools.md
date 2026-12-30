@@ -28,6 +28,17 @@ The scheduler takes an initial sample and then one roughly every nine seconds, i
 
 [Migration 041](../internal/core/migrations/041_worker_checkins.sql) applies PostgreSQL [row policies](https://www.postgresql.org/docs/17/sql-createpolicy.html) and [column permissions](https://www.postgresql.org/docs/17/sql-grant.html) to the samples. A dedicated login can only report against its own active pool tag. The service derives a different process ID for each workspace. The public readiness probe, model inputs and event feed receive no process reports.
 
+## Stopping an in-flight call
+
+A committed pause, stop or freeze invalidates the affected grants in PostgreSQL. A stale result cannot advance that mission. A second mechanism tries to end expensive work early, even when the API and worker have no shared memory or broker.
+
+* While a real adapter is busy, the [worker](../internal/execution/revocations.go) checks the active generations for that workspace every 750 ms. Calls sharing a generation and phase use one entry in one read per process and workspace. With 500 assignments for one mission, the query checks a single mission. A process has at most 512 slots. An idle process does no cancellation polling.
+* The [read](../internal/core/revocations.go) checks the deployment and workspace, the mission phase, revision, generation and expiration. A missing mission, revoked generation, frozen workspace, read failure or two-second read timeout signals cancellation on the calls present at the start of the check. Later calls have their own cancellation handles. A failed read can interrupt legitimate work. The scheduler treats uncertain receipts conservatively.
+* A poll only requests cancellation. It cannot grant permission or renew an assignment. The normal preflight, 10-second renewal, receipt checks and per-request publication constraints still apply. A provider might finish or charge a cancelled request. An accepted write can still become visible after a pause. Never infer that a disconnected socket reversed a remote action.
+* A known late charge still settles. The result is discarded. A missing receipt keeps its maximum reservation. An uncertain GitHub effect requires read-back. Follow the [connected service runbook](connected.md#provider-waits-and-hard-limits) before resuming.
+
+`TestWatchBoundary` checks cross-customer isolation, pause and immediate resume, publication, expiry and malformed input. `TestWatchCoalescing` runs 500 calls, a concurrent replacement, a second customer and a delayed response with a virtual clock. `TestInFlightRecall` uses two PostgreSQL pools without notifications. Its synthetic adapter returns a known late charge. `TestPauseInterruptsHTTP` sends a model-shaped request with a synthetic key to a loopback TLS server, waits until the server has read it, then pauses from the second pool and observes the disconnect. It requires exactly one request and the entire outstanding reservation. Run `make test` to repeat these checks.
+
 ## Local exercise
 
 Run `make setup` first. In the first terminal, start an API without a worker. Stop any previous listener on this checkout's port first.

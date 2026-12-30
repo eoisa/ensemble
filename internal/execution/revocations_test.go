@@ -1,0 +1,156 @@
+package execution
+
+import (
+	"context"
+	"errors"
+	"os"
+	"sync/atomic"
+	"testing"
+	"testing/synctest"
+	"time"
+
+	"github.com/eoisa/isa-harness/internal/core"
+)
+
+// One process has 500 workers for a customer and one for another.
+// Delaying a check must not hold the map lock or cancel replacement
+// calls even when the customer and generation are identical.
+func TestWatchCoalescing(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		a := core.Scope{Tenant: "alpha", Space: "home"}
+		b := core.Scope{Tenant: "beta", Space: "home"}
+		m := core.Mission{ID: "first", Revision: 1, Generation: 3}
+		var w watchers
+		barrier := make(chan struct{})
+		probed := make(chan struct{})
+		var ac, bc atomic.Int32
+		check := func(ctx context.Context, s core.Scope, keys []core.Watch) ([]core.Watch, error) {
+			if len(keys) != 1 || keys[0].Mission != m.ID || keys[0].Generation != 3 {
+				t.Error("wrong watches", keys)
+			}
+			if s == b {
+				bc.Add(1)
+				return nil, nil
+			}
+			if ac.Add(1) == 1 {
+				close(probed)
+				<-barrier
+				return keys, nil
+			}
+			<-ctx.Done()
+			return nil, ctx.Err()
+		}
+		other, stop := context.WithCancel(t.Context())
+		defer stop()
+		leaveB := w.join(b, m, false, stop, check)
+		var calls []context.Context
+		var exits []func()
+		for range 500 {
+			ctx, cancel := context.WithCancel(t.Context())
+			calls = append(calls, ctx)
+			exits = append(exits, w.join(a, m, false, cancel, check))
+		}
+		<-probed
+		replacement, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		leave := w.join(a, m, false, cancel, check)
+		close(barrier)
+		synctest.Wait()
+		for i, call := range calls {
+			if call.Err() == nil {
+				t.Fatalf("missed cancellation %d", i)
+			}
+			exits[i]()
+		}
+		if replacement.Err() != nil || other.Err() != nil || ac.Load() != 1 || bc.Load() != 1 {
+			t.Fatal("crossed poll boundary", ac.Load(), bc.Load(), other.Err(), replacement.Err())
+		}
+		time.Sleep(watchPeriod + 2*time.Second)
+		synctest.Wait()
+		if replacement.Err() == nil || other.Err() != nil {
+			t.Fatal("failed read did not cancel its own group only")
+		}
+		leave()
+		leaveB()
+		synctest.Wait()
+		if len(w.groups) != 0 {
+			t.Fatal("poller leaked")
+		}
+	})
+}
+
+// Control comes through a second DB pool. No notification is sent.
+// The adapter returns a real charge after cancellation. Discard its
+// finding while settling the bill exactly once.
+func TestInFlightRecall(t *testing.T) {
+	engine, p, previous := start(t)
+	ctx, cancel := context.WithTimeout(t.Context(), 6*time.Second)
+	defer cancel()
+	control, err := core.Open(ctx, os.Getenv("ISA_DATABASE_URL"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer control.Pool.Close()
+	var id string
+	if err = control.Write(ctx, p, func(tx *core.Tx) error {
+		if _, err := tx.CommandMission(previous, core.Control{Action: "stop"}); err != nil {
+			return err
+		}
+		r, err := tx.Create(core.NewMission{Mode: core.Connected, Goal: "Inspect current onboarding", Deliverable: "report", Roles: []string{"lead", "analyst"}})
+		id = r.ID
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	engine.Pricing = func(scope core.Scope, m core.Mission, x core.Task) (core.Quote, error) {
+		return core.Quote{Provider: "mock/check", Account: "billing", MaxCost: 100, Tokens: 500, RequestsPerMinute: 20, TokensPerMinute: 4000, Concurrent: 6}, nil
+	}
+	entered := make(chan error, 1)
+	engine.Dispatch = func(call context.Context, j core.Job, authorize core.DispatchGate) core.Outcome {
+		if err := authorize(nil); err != nil {
+			entered <- err
+			return core.Outcome{}
+		}
+		entered <- nil
+		<-call.Done()
+		return core.Outcome{Action: core.Action{Kind: "report", Text: "discard me"}, Reference: j.Task.Attempt, Charge: 60}
+	}
+	end := make(chan error, 1)
+	go func() { end <- engine.Step(ctx, p.Scope) }()
+	select {
+	case err = <-entered:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-ctx.Done():
+		t.Fatal("dispatch never started")
+	}
+	if err = control.Write(ctx, p, func(tx *core.Tx) error {
+		_, err := tx.CommandMission(id, core.Control{Action: "pause"})
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	from := time.Now()
+	select {
+	case err = <-end:
+		if !errors.Is(err, core.ErrStale) {
+			t.Fatal(err)
+		}
+	case <-time.After(4 * time.Second):
+		t.Fatal("call continued after pause")
+	}
+	t.Log("pause commit to discarded result and settled receipt", time.Since(from))
+	if err = control.View(ctx, p, func(tx *core.Tx) error {
+		d, err := tx.Detail(id)
+		if err != nil {
+			return err
+		}
+		if d.Mission.State != "paused" || d.Mission.Spent != 60 || d.Mission.Held != 0 || len(d.Artifacts) != 0 || d.Counts.Accepted != 0 || len(d.Expenses) != 1 || d.Expenses[0].State != "settled" {
+			return errors.New("stale dispatch moved mission or lost receipt")
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+}

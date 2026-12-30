@@ -1,0 +1,111 @@
+package execution
+
+import (
+	"context"
+	"sync"
+	"time"
+
+	"github.com/eoisa/isa-harness/internal/core"
+)
+
+// One poll per busy workspace per process, with one entry per generation
+// regardless of fan-out. A missed notification must not keep an external
+// call running until its next lease renewal.
+const watchPeriod = 750 * time.Millisecond
+
+type checkWatches func(context.Context, core.Scope, []core.Watch) ([]core.Watch, error)
+
+type watchers struct {
+	mu     sync.Mutex
+	groups map[core.Scope]*watchGroup
+}
+type watchGroup struct {
+	stop  context.CancelFunc
+	calls map[core.Watch]map[*watchedCall]struct{}
+}
+type watchedCall struct{ cancel context.CancelFunc }
+
+func (w *watchers) join(scope core.Scope, m core.Mission, publishing bool, cancel context.CancelFunc, check checkWatches) func() {
+	key := core.Watch{Mission: m.ID, Generation: m.Generation, Revision: m.Revision, Publishing: publishing}
+	c := &watchedCall{cancel: cancel}
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.groups == nil {
+		w.groups = map[core.Scope]*watchGroup{}
+	}
+	g := w.groups[scope]
+	if g == nil {
+		ctx, stop := context.WithCancel(context.Background())
+		g = &watchGroup{stop: stop, calls: map[core.Watch]map[*watchedCall]struct{}{}}
+		w.groups[scope] = g
+		go w.run(ctx, scope, g, check)
+	}
+	if g.calls[key] == nil {
+		g.calls[key] = map[*watchedCall]struct{}{}
+	}
+	g.calls[key][c] = struct{}{}
+	return func() {
+		w.mu.Lock()
+		defer w.mu.Unlock()
+		if w.groups[scope] != g {
+			return
+		}
+		delete(g.calls[key], c)
+		if len(g.calls[key]) == 0 {
+			delete(g.calls, key)
+		}
+		if len(g.calls) == 0 {
+			delete(w.groups, scope)
+			g.stop()
+		}
+	}
+}
+
+func (w *watchers) run(ctx context.Context, scope core.Scope, g *watchGroup, check checkWatches) {
+	ticker := time.NewTicker(watchPeriod)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			w.poll(ctx, scope, g, check)
+		}
+	}
+}
+
+func (w *watchers) poll(ctx context.Context, scope core.Scope, g *watchGroup, check checkWatches) {
+	w.mu.Lock()
+	keys := make([]core.Watch, 0, len(g.calls))
+	batches := make(map[core.Watch][]*watchedCall, len(g.calls))
+	for k, calls := range g.calls {
+		keys = append(keys, k)
+		list := make([]*watchedCall, 0, len(calls))
+		for call := range calls {
+			list = append(list, call)
+		}
+		batches[k] = list
+	}
+	w.mu.Unlock()
+	if len(keys) == 0 {
+		return
+	}
+	// A broken read path is not a reason to continue spending. Limit the
+	// timeout to a single check and settle all late responses independently.
+	read, stop := context.WithTimeout(ctx, 2*time.Second)
+	revoked, err := check(read, scope, keys)
+	stop()
+	if ctx.Err() != nil {
+		return
+	}
+	if err != nil {
+		revoked = keys
+	}
+	// A completed read may race a replacement. Only the exact calls in
+	// that snapshot may be signalled. Cancellation is safe after departure.
+	for _, key := range revoked {
+		for _, c := range batches[key] {
+			c.cancel()
+		}
+	}
+}

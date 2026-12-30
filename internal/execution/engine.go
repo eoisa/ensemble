@@ -11,6 +11,7 @@ import (
 
 type Engine struct {
 	batch         collector
+	watches       watchers
 	Store         *core.Store
 	Scopes        []core.Scope
 	Slots         int
@@ -86,7 +87,9 @@ func (e *Engine) pick(ctx context.Context, scope core.Scope, limit int) ([]func(
 			if d.Mission.Mode == core.Local {
 				r = LocalPublish(d)
 			} else if e.Publish != nil {
+				leave := e.watches.join(scope, d.Mission, true, cancel, e.Store.Revoked)
 				r = e.Publish(call, d)
+				leave()
 			} else {
 				r = core.Result{Failed: true, Detail: "External publication is disabled"}
 			}
@@ -178,7 +181,9 @@ func (e *Engine) turn(ctx context.Context, j core.Job) error {
 		}
 		out = Local(call, j)
 	} else if e.Dispatch != nil {
+		leave := e.watches.join(j.Scope, j.Mission, false, cancel, e.Store.Revoked)
 		out = e.Dispatch(call, j, authorize)
+		leave()
 	} else if e.Perform != nil {
 		out = e.Perform(call, j)
 	} else {

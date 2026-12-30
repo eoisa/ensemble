@@ -1,0 +1,128 @@
+package providers
+
+import (
+	"context"
+	"errors"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"os"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/eoisa/isa-harness/internal/core"
+	"github.com/eoisa/isa-harness/internal/execution"
+)
+
+// Dispatch through the real request and body-sealing path to a private
+// loopback server. Lose the response after the server read the request.
+// The worker has no broker or in-memory wake link to the control process.
+func TestPauseInterruptsHTTP(t *testing.T) {
+	if testing.Short() || os.Getenv("ISA_DATABASE_URL") == "" {
+		t.Skip("use make test")
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 8*time.Second)
+	defer cancel()
+	open := func() *core.Store {
+		s, err := core.Open(ctx, os.Getenv("ISA_DATABASE_URL"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(s.Pool.Close)
+		return s
+	}
+	controller, worker := open(), open()
+	cfg := configs(t)
+	w := cfg.Workspaces[0]
+	p := core.Principal{Scope: w.Scope, User: "owner"}
+	if err := controller.Provision(ctx, p.Scope, core.Workspace{ID: "home", Name: "Acme", Budget: 5_000_000, MaxWorkers: 32}, []core.Member{{ID: p.User, Name: "Owner", Role: "admin"}}); err != nil {
+		t.Fatal(err)
+	}
+	var id string
+	if err := controller.Write(ctx, p, func(tx *core.Tx) error {
+		r, err := tx.Create(core.NewMission{Goal: "Keep invitation context through sign-in", Mode: core.Connected, Binding: w.Binding(), Budget: 1_000_000})
+		id = r.ID
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	arrived, lost := make(chan struct{}, 1), make(chan struct{}, 1)
+	var calls atomic.Int32
+	server := httptest.NewTLSServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+		if calls.Add(1) != 1 || r.Method != http.MethodPost || r.URL.Path != "/v1/responses" {
+			t.Error("unexpected request")
+			return
+		}
+		if n, err := io.Copy(io.Discard, r.Body); err != nil || n < 1 {
+			t.Error("empty request")
+			return
+		}
+		arrived <- struct{}{}
+		select {
+		case <-r.Context().Done():
+			lost <- struct{}{}
+		case <-ctx.Done():
+		}
+	}))
+	t.Cleanup(server.Close)
+	endpoint, err := url.Parse(server.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tr := server.Client().Transport.(*http.Transport).Clone()
+	tr.Proxy = nil
+	defer tr.CloseIdleConnections()
+	g := &Gateway{Config: cfg, Transport: roundtrip(func(req *http.Request) (*http.Response, error) {
+		local := req.Clone(req.Context())
+		local.URL.Scheme = endpoint.Scheme
+		local.URL.Host = endpoint.Host
+		local.Host = endpoint.Host
+		return tr.RoundTrip(local)
+	})}
+	e := execution.Engine{Store: worker, Pricing: g.Price, Dispatch: g.Dispatch}
+	done := make(chan error, 1)
+	go func() { done <- e.Step(ctx, p.Scope) }()
+	select {
+	case <-arrived:
+	case err = <-done:
+		t.Fatal("worker returned before request", err)
+	case <-ctx.Done():
+		t.Fatal("no request")
+	}
+	if err = controller.Write(ctx, p, func(tx *core.Tx) error {
+		_, err := tx.CommandMission(id, core.Control{Action: "pause"})
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	paused := time.Now()
+	select {
+	case <-lost:
+	case <-time.After(4 * time.Second):
+		t.Fatal("transport continued after pause")
+	}
+	t.Log("pause commit to observed HTTP disconnect", time.Since(paused))
+	select {
+	case err = <-done:
+		if err != nil && !errors.Is(err, core.ErrStale) {
+			t.Fatal(err)
+		}
+	case <-ctx.Done():
+		t.Fatal("missing settlement")
+	}
+	if err = controller.View(ctx, p, func(tx *core.Tx) error {
+		d, err := tx.Detail(id)
+		if err != nil {
+			return err
+		}
+		if calls.Load() != 1 || d.Mission.State != "paused" || d.Mission.Spent != 0 || len(d.Artifacts) != 0 || d.Counts.Leased != 0 ||
+			len(d.Expenses) != 1 || d.Expenses[0].State != "unknown" || d.Mission.Held <= 0 || d.Mission.Held != d.Expenses[0].Reserved {
+			return errors.New("lost provider acknowledgment was retried or released")
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
