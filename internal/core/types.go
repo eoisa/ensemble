@@ -237,7 +237,8 @@ type Job struct {
 	Reservation int64
 }
 type Outcome struct {
-	Throttle    *Throttle `json:"-"`
+	Tests       [2]observed.Capture `json:"-"`
+	Throttle    *Throttle           `json:"-"`
 	Clock       observed.Sample
 	Stream      observed.Capture
 	Observation string

@@ -7,10 +7,13 @@ type Count = {
   revision: number
   settledAttempts: number
   recordedAttempts: number
+  testAttempts?: number
   summary: {
     window: { mission: string; durationNs: number; maxGapNs: number }
     peakActive: number
     averageActive: number
+    meanWorkersOnModels: number
+    meanWorkersOnTools: number
     distinctWorkersWithEvidence: number
     eligibleIntervals: number
   }
@@ -49,7 +52,7 @@ export function Observations({ m }: { m: Mission }) {
       <div className="row spread">
         <h3 className="row">
           <Activity size={16} />
-          Model activity
+          Worker activity
         </h3>
         {(!finished(m) || error) && (
           <button
@@ -86,7 +89,14 @@ export function Observations({ m }: { m: Mission }) {
               {(stats.window.durationNs / 1e9).toLocaleString(undefined, {
                 maximumFractionDigits: 2,
               })}{' '}
-              s. {finished(m) ? '' : 'Update for newly settled turns.'}
+              s.{' '}
+              {result.testAttempts ? (
+                <>
+                  Mean of {stats.meanWorkersOnModels.toFixed(2)} on models and{' '}
+                  {stats.meanWorkersOnTools.toFixed(2)} on protected tests.{' '}
+                </>
+              ) : null}
+              {finished(m) ? '' : 'Update for newly settled turns.'}
             </p>
           </>
         ) : (
@@ -94,7 +104,7 @@ export function Observations({ m }: { m: Mission }) {
             No eligible worker output recorded.{' '}
             {m.mode === 'local' && !m.localModel
               ? 'This local exercise runs without a streaming model.'
-              : 'Only settled streams with measurable output count.'}
+              : 'Only settled turns with measured output or test progress count.'}
           </p>
         ))}
       {result && stats && (
@@ -102,13 +112,14 @@ export function Observations({ m }: { m: Mission }) {
           <summary>How the count works</summary>
           <p>
             {result.recordedAttempts.toLocaleString()} of {result.settledAttempts.toLocaleString()}{' '}
-            settled turns have stream timing records, including leads.
+            settled turns have timing records, including leads.{' '}
+            {result.testAttempts ? <>{result.testAttempts} from protected tests.</> : null}
           </p>
           <p>
-            Each worker counts once between observed text updates. The count excludes planners,
-            verifiers, queued requests, revoked results, clock uncertainty and gaps over{' '}
-            {stats.window.maxGapNs / 1e9} second. The average includes idle time from the start of
-            the mission.
+            Each worker counts once between observed text updates or completed cases in a measured
+            test suite. The count excludes planners, queued requests, revoked results, clock
+            uncertainty and gaps over {stats.window.maxGapNs / 1e9} second. The average includes
+            idle time from the start of the mission.
           </p>
         </details>
       )}

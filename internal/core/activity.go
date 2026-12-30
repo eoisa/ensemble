@@ -8,48 +8,75 @@ import (
 	"github.com/eoisa/isa-harness/internal/observed"
 )
 
-// Only the trusted provider adapter can produce progress. Neither Action nor
+// Only the trusted model and checker adapters can produce progress. Neither Action nor
 // a chat or board payload includes a timing field. This runs after the
 // application has accepted the action and before the transaction commits.
 func (t *Tx) observe(m Mission, x Task, r Outcome) {
-	if r.Stream.Empty() || r.Failure != "" || r.Uncertain || r.Output <= 0 || !ValidID(r.Reference) || x.Revision != m.Revision ||
-		m.Withheld >= m.Revision || r.Clock.At().IsZero() || !r.Clock.At().Before(t.Now) {
+	if r.Failure != "" || r.Uncertain || x.Revision != m.Revision || m.Withheld >= m.Revision ||
+		r.Clock.At().IsZero() || !r.Clock.At().Before(t.Now) {
 		return
 	}
 	provider, _, _ := strings.Cut(x.Provider, "/")
-	connected := m.Mode == Connected && (provider == "openai" || provider == "anthropic")
-	device := m.Mode == Local && m.LocalModel == DeviceModel && x.Provider == "local/"+DeviceModel
-	if !connected && !device {
-		return
-	}
-	spans := r.Stream.Project(m.Created, r.Clock, t.clock)
-	if len(spans) == 0 {
-		return
-	}
-	role := x.Role
-	switch role {
-	case "analyst", "builder", "researcher", "reviewer":
-		role = "worker"
-	case "coordinator", "lead":
-	default:
-		return
+	role, reference := x.Role, r.Reference
+	var spans []capacity.Span
+	if role == "verifier" {
+		local := m.Mode == Local && m.LocalModel == DeviceModel && x.Provider == "local/wasi-invite-checker"
+		hosted := m.Mode == Connected && x.Provider == "wasi/approved-checker"
+		if !local && !hosted || !x.Grant.Verify || !ValidID(x.Artifact) || r.Action.Kind != "verdict" || !r.Stream.Empty() {
+			return
+		}
+		// The host measures two independent complete suites. Never bridge the
+		// pause between processes, count compilation, or credit a second check
+		// of the same candidate. A genuine failing test can still be useful work.
+		for _, suite := range r.Tests {
+			part := suite.Project(m.Created, r.Clock, t.clock)
+			if len(part) == 0 {
+				return
+			}
+			if len(spans) > 0 && part[0].StartNS < spans[len(spans)-1].EndNS {
+				return
+			}
+			for i := range part {
+				part[i].Evidence = "test_progress"
+			}
+			spans = append(spans, part...)
+		}
+		role, provider, reference = "worker", "wasi-checks", x.Artifact
+	} else {
+		connected := m.Mode == Connected && (provider == "openai" || provider == "anthropic")
+		device := m.Mode == Local && m.LocalModel == DeviceModel && x.Provider == "local/"+DeviceModel
+		if !connected && !device || r.Output <= 0 || !ValidID(reference) || !r.Tests[0].Empty() || !r.Tests[1].Empty() {
+			return
+		}
+		spans = r.Stream.Project(m.Created, r.Clock, t.clock)
+		if len(spans) == 0 {
+			return
+		}
+		switch role {
+		case "analyst", "builder", "researcher", "reviewer":
+			role = "worker"
+		case "coordinator", "lead":
+		default:
+			return
+		}
 	}
 	a := capacity.Attempt{Worker: x.ID, Role: role, Generation: x.Epoch,
 		GrantedNS: r.Clock.At().Sub(m.Created).Nanoseconds(), UntilNS: t.Now.Sub(m.Created).Nanoseconds(), Spans: spans}
 	// A replay of one provider receipt, even on a different worker, cannot
 	// contribute a second interval. Keep the financial record independent.
-	receipt := fingerprint([]string{provider, r.Reference})
+	receipt := fingerprint([]string{provider, reference})
 	t.exec(`INSERT INTO isa.observations(tenant,space,mission,revision,task,attempt,epoch,receipt,data)
   VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT DO NOTHING`,
 		t.Tenant, t.Space, m.ID, m.Revision, x.ID, x.Attempt, x.Epoch, receipt, a)
 }
 
 type Activity struct {
-	Revision int              `json:"revision"`
-	Status   string           `json:"status"`
-	Settled  int              `json:"settledAttempts"`
-	Recorded int              `json:"recordedAttempts"`
-	Summary  capacity.Summary `json:"summary"`
+	Revision     int              `json:"revision"`
+	Status       string           `json:"status"`
+	Settled      int              `json:"settledAttempts"`
+	Recorded     int              `json:"recordedAttempts"`
+	TestAttempts int              `json:"testAttempts"`
+	Summary      capacity.Summary `json:"summary"`
 }
 type Intervals struct {
 	Revision int                   `json:"revision"`
@@ -118,6 +145,12 @@ func (t *Tx) Activity(m Mission) (Activity, error) {
 	}
 	err = t.eachAssignment(m, w, "", w.Assignments+1, func(a capacity.Assignment) error {
 		result.Recorded += len(a.Attempts)
+		for _, attempt := range a.Attempts {
+			if len(attempt.Spans) > 0 && attempt.Spans[0].Evidence == "test_progress" {
+				result.TestAttempts++
+				result.Status = "observed_streams_and_tests"
+			}
+		}
 		return ledger.Add(a)
 	})
 	if err != nil {

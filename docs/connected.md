@@ -109,6 +109,8 @@ Amounts are integer millionths of a US dollar. The illustrative rate card is **n
 
 The same account must use consistent rate limits across roles. Admission uses an atomic rolling minute of request counts and conservative token reservations. A route change invalidates the mission’s binding. The harness does not control other applications using a vendor account, vendor-side accounting changes, infrastructure charges or taxes. Host-side spending policies remain necessary.
 
+For optional protected test telemetry, see [the WASI progress contract](capacity.md#protected-test-progress). Previously configured modules do not opt in automatically.
+
 ## Provider waits and hard limits
 
 When a model account returns HTTP 429 the gateway checks documented error codes for billing and spend limits. OpenAI can return a billing error under HTTP 429, and Claude can identify the monthly cap under `error.details.error_code`. [OpenAI rate limit guidance](https://developers.openai.com/api/docs/guides/rate-limits) · [Claude error codes](https://platform.claude.com/docs/en/api/errors)

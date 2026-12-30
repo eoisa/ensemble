@@ -57,9 +57,10 @@ type GitHub struct {
 	Private      bool             `json:"private"`
 }
 type Sandbox struct {
-	Module   string `json:"module"`
-	Digest   string `json:"sha256"`
-	Snapshot string `json:"snapshot"`
+	TestProgress bool   `json:"testProgress,omitempty"`
+	Module       string `json:"module"`
+	Digest       string `json:"sha256"`
+	Snapshot     string `json:"snapshot"`
 }
 type Workspace struct {
 	core.Scope

@@ -13,6 +13,9 @@ import (
 	"github.com/dop251/goja"
 )
 
+//go:wasmimport isa_checker completed
+func completed(ordinal uint32)
+
 func main() {
 	b, err := os.ReadFile("/src/invite.js")
 	if err != nil || len(b) > 16<<10 {
@@ -81,6 +84,8 @@ func main() {
 					passed++
 					groups[n].passed++
 				}
+				// Only the protected host language reports completed checks.
+				completed(uint32(total))
 			}
 		}
 	}

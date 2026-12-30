@@ -14,6 +14,7 @@ import (
 
 	"github.com/eoisa/isa-harness/internal/config"
 	"github.com/eoisa/isa-harness/internal/core"
+	"github.com/eoisa/isa-harness/internal/observed"
 	"github.com/eoisa/isa-harness/internal/project"
 	"github.com/eoisa/isa-harness/internal/strictjson"
 	"github.com/tetratelabs/wazero"
@@ -98,6 +99,9 @@ func Verify(ctx context.Context, c config.Sandbox, j core.Job) core.Outcome {
 	defer cancel()
 	r := wazero.NewRuntimeWithConfig(deadline, wazero.NewRuntimeConfigInterpreter().WithMemoryLimitPages(2048).WithCloseOnContextDone(true))
 	defer r.Close(context.Background())
+	if err = registerProgress(deadline, r); err != nil {
+		return core.Outcome{Failure: "Unable to initialize the checker host"}
+	}
 	if _, err = wasi_snapshot_preview1.Instantiate(deadline, r); err != nil {
 		return core.Outcome{Failure: "Unable to initialize WASI"}
 	}
@@ -105,15 +109,25 @@ func Verify(ctx context.Context, c config.Sandbox, j core.Job) core.Outcome {
 	if err != nil {
 		return core.Outcome{Failure: "Checker compilation failed"}
 	}
-	before, err := invoke(deadline, r, module, j.Snapshot)
+	baseRun, patchedRun := deadline, deadline
+	var baseSuite, patchedSuite suite
+	if c.TestProgress {
+		baseRun = context.WithValue(deadline, progressKey{}, &baseSuite)
+		patchedRun = context.WithValue(deadline, progressKey{}, &patchedSuite)
+	}
+	before, err := invoke(baseRun, r, module, j.Snapshot)
 	if err != nil {
 		return core.Outcome{Failure: "Protected baseline checks did not return valid evidence"}
 	}
-	after, err := invoke(deadline, r, module, candidate)
+	after, err := invoke(patchedRun, r, module, candidate)
 	if err != nil {
 		return core.Outcome{Action: core.Action{Kind: "verdict", Text: "The candidate failed to return valid evidence"}}
 	}
-	return core.Outcome{
+	var checks [2]observed.Capture
+	if c.TestProgress && before.Checks == after.Checks {
+		checks = [2]observed.Capture{baseSuite.finish(before.Checks), patchedSuite.finish(after.Checks)}
+	}
+	return core.Outcome{Tests: checks,
 		Action:   core.Action{Kind: "verdict", Text: fmt.Sprintf("Baseline %d/%d · Candidate %d/%d · %s · checker %s", before.Passed, before.Checks, after.Passed, after.Checks, after.Summary, c.Digest)},
 		Verified: before.Checks == after.Checks && after.Passed == after.Checks && before.Passed < before.Checks,
 	}

@@ -72,7 +72,7 @@ func OpenDevice(ctx context.Context, socket, module string) (*Device, error) {
 	if err != nil || len(b) > 32<<20 || !bytes.HasPrefix(b, []byte("\x00asm")) {
 		return nil, errors.New("invalid WASI checker")
 	}
-	checker := config.Sandbox{Module: module, Snapshot: fixture.Source().ID, Digest: core.Digest(b)}
+	checker := config.Sandbox{TestProgress: true, Module: module, Snapshot: fixture.Source().ID, Digest: core.Digest(b)}
 	if err := sandbox.Validate(checker); err != nil {
 		return nil, err
 	}

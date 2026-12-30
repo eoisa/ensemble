@@ -42,6 +42,14 @@ The adapter timestamps complete, nonempty output deltas with the worker process'
 
 Only successful, permission-checked turns can add measurements. Receipt digests deduplicate replays within a workspace. Observations commit with the corresponding task and expense. Earlier completed work stays historical after a pause. A result returned after loss of authority receives no credit. Lead and coordinator streams can have timing records but never count as workers. The server records only timing and associations in this table. It leaves out content and raw provider IDs. A zero for older or deterministic missions can reflect a lack of instrumentation.
 
+### Protected test progress
+
+The [on-device invitation checker](../examples/invitecheck/main.go) signals the host immediately after each test completes through the single integer WebAssembly import `isa_checker.completed`. Only the pinned checker calls this function. The JavaScript under test receives no clock or progress function. The [host callback](../internal/sandbox/progress.go) records its own monotonic timestamps. See the [Go Wasm import contract](https://pkg.go.dev/cmd/compile#hdr-WebAssembly_Directives) and [wazero host functions](https://pkg.go.dev/github.com/tetratelabs/wazero#HostFunctionBuilder).
+
+Both the baseline and candidate must provide the exact ordinal sequence from one to the returned check count with at least two checks, equal suite sizes and valid checker outputs. The service measures each run separately between observed completions. It applies the same timing uncertainty and gap limits as for model output. Reading files, compiling the module, reaching the first completion, the time between runs and settling the receipt receive no credit. A checker that returns an actual failing verdict may have done measurable work. Invalid results, duplicate or overlapping sequences, stale returns and mixed model and tool records receive no credit. The candidate artifact ID deduplicates replayed checks.
+
+For a connected WASI profile, only enable `"testProgress":true` after separately reviewing the pinned module, its test independence and the location of each progress call. Existing checkers continue to work without emitting timings. A counter based on test progress assumes the trusted harness reports completed work faithfully. It cannot prove uninterrupted CPU residency between events. The offline evidence type is `test_progress`. The dashboard and `isa activity` expose both mean model and tool occupancy. Local deterministic exercises that lack this instrumentation may show zero measured activity.
+
 The average includes the entire elapsed mission window, from creation through the observed end, up to 24 hours. Results describe the current revision. An objective change can therefore leave earlier time at zero. This historical diagnostic does not use a precommitted 30-minute acceptance window.
 
 ## Run the schedule experiment
