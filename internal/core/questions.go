@@ -121,7 +121,7 @@ func (t *Tx) answer(m Mission, text string) (string, []string) {
 	measure := mentions("impact activation better improved improvement improve real live data baseline rate rates percentage cohort cohorts metric metrics hypothesis measure measured onboarding why")
 	if checks || change || measure {
 		// Bound even a large team to a handful of current, attributable records.
-		found := false
+		found, hasRates := false, false
 		for _, kind := range []string{"patch", "finding", "verdict"} {
 			if kind == "patch" && !change || kind == "finding" && !measure || kind == "verdict" && !checks && !change && !measure {
 				continue
@@ -133,9 +133,15 @@ func (t *Tx) answer(m Mission, text string) (string, []string) {
 			if kind == "finding" {
 				items = list[Artifact](t, `SELECT data FROM isa.artifacts WHERE mission=$1 AND
         (data->>'revision')::int=$2 AND data->>'kind' IN ('finding','baseline')
-        ORDER BY (data->>'kind'='baseline') DESC, (lower(data->>'title') LIKE '%baseline%') DESC,logged_at,id LIMIT 4`, m.ID, m.Revision)
+        ORDER BY (data?'baseline') DESC,(data->>'kind'='baseline') DESC, (lower(data->>'title') LIKE '%baseline%') DESC,logged_at,id LIMIT 4`, m.ID, m.Revision)
+				hasRates = len(items) > 0 && items[0].Baseline != nil
+				if hasRates {
+					items = slices.DeleteFunc(items, func(a Artifact) bool { return a.Baseline == nil })
+				} else if len(items) > 2 {
+					items = items[:2]
+				}
 			}
-			if len(items) == 0 && kind == "verdict" {
+			if len(items) == 0 && kind == "verdict" && (checks || !hasRates) {
 				sections = append(sections, "No independent verdict is recorded for this revision yet.")
 			}
 			for _, a := range items {

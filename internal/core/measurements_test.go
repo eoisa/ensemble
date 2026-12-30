@@ -57,12 +57,16 @@ func TestMeasurementIsolation(t *testing.T) {
 	}
 	complete(t, s, j, Action{Kind: "note", Text: "I have checked the baseline."}, 1)
 	mustWrite(t, s, p, func(tx *Tx) error {
+		tx.artifact(j.Mission, j.Task, Artifact{Kind: "finding", Title: "Opinion", Body: "67/100 again"})
+		return tx.failure
+	})
+	mustWrite(t, s, p, func(tx *Tx) error {
 		_, err := tx.Ask(mission, Question{Revision: 1, Text: "What are the measured rates?"})
 		return err
 	})
 	d := inspect(t, s, p, mission)
 	answer := d.Messages[len(d.Messages)-1]
-	if answer.Kind != "answer" || !strings.Contains(answer.Text, "67/100") || len(answer.Evidence) != 1 || answer.Evidence[0] != j.Artifacts[0].ID {
+	if answer.Kind != "answer" || strings.Count(answer.Text, "67/100") != 1 || strings.Contains(answer.Text, "verdict") || len(answer.Evidence) != 1 || answer.Evidence[0] != j.Artifacts[0].ID {
 		t.Fatal(answer)
 	}
 	mustWrite(t, s, p, func(tx *Tx) error {
