@@ -49,8 +49,8 @@ func fail(w http.ResponseWriter, err error) {
 		code = 401
 		msg = "Sign in to continue"
 	case errors.Is(err, core.ErrStepUp):
-		code = 403
-		msg = "Sign in again to confirm this decision"
+		send(w, 403, map[string]string{"code": "reauthenticate", "error": "Confirm your identity and resubmit this decision"})
+		return
 	case errors.Is(err, core.ErrInvalid):
 		code = 400
 		msg = err.Error()
@@ -112,6 +112,8 @@ func (s *Server) Handler(ctx context.Context) (http.Handler, error) {
 	})
 	mux.HandleFunc("GET /auth/options", s.auth.options)
 	mux.HandleFunc("POST /auth/login", s.auth.signin)
+	mux.HandleFunc("GET /auth/session", s.auth.session)
+	mux.HandleFunc("POST /auth/confirm", s.auth.confirm)
 	mux.HandleFunc("GET /auth/callback", s.auth.callback)
 	mux.HandleFunc("POST /auth/logout", s.auth.logout)
 	mux.HandleFunc("GET /v1/events", s.stream)

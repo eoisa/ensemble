@@ -300,3 +300,36 @@ func TestForumLookup(t *testing.T) {
 	expect(t, request(a.first, a.user, "POST", path, q, "Origin", "https://other.invalid"), 403)
 	expect(t, request(a.first, a.user, "POST", "/v1/workspaces/other/forum", q), 404)
 }
+
+func TestDemoSessionConfirmation(t *testing.T) {
+	a := setup(t)
+	expect(t, request(a.first, nil, "POST", "/auth/confirm", "{}"), 401)
+	expect(t, request(a.first, nil, "POST", "/auth/confirm", "{}", "Authorization", "Bearer "+a.service), 401)
+	expect(t, request(a.first, a.admin, "POST", "/auth/confirm", `{"user":"sam"}`), 400)
+	expect(t, request(a.first, a.admin, "POST", "/auth/confirm", "{}", "Origin", "https://other.invalid"), 403)
+	before := request(a.first, a.admin, "GET", "/auth/session", "")
+	expect(t, before, 200)
+	var v struct {
+		Tag       string         `json:"tag"`
+		Fresh     bool           `json:"fresh"`
+		Principal core.Principal `json:"principal"`
+	}
+	if json.Unmarshal(before.Body.Bytes(), &v) != nil || v.Tag == "" || !v.Fresh || v.Principal.User != "alex" {
+		t.Fatal("bad session projection")
+	}
+	r := request(a.second, a.admin, "POST", "/auth/confirm", "{}")
+	expect(t, r, 200)
+	if !strings.Contains(r.Body.String(), v.Tag) || strings.Contains(r.Body.String(), a.admin.Value) || strings.Contains(r.Body.String(), core.Digest([]byte(a.admin.Value))) {
+		t.Fatal("invalid confirmation response")
+	}
+	replaced := r.Result().Cookies()
+	if len(replaced) != 1 || replaced[0].Value == a.admin.Value || !replaced[0].HttpOnly || replaced[0].SameSite != http.SameSiteStrictMode {
+		t.Fatal("unprotected rotation")
+	}
+	expect(t, request(a.first, a.admin, "GET", "/auth/session", ""), 401)
+	next := request(a.first, replaced[0], "GET", "/auth/session", "")
+	expect(t, next, 200)
+	if strings.Contains(next.Body.String(), v.Tag) {
+		t.Fatal("tag did not change")
+	}
+}

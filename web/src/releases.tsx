@@ -17,7 +17,7 @@ type Props = {
   source: Post
   reviews: Release[]
   busy: boolean
-  send: (path: string, body: object) => Promise<void>
+  send: (path: string, body: object) => Promise<boolean | undefined>
 }
 
 function Proposal({ o, source, thread, send, busy, close }: Props & { close: () => void }) {
@@ -67,14 +67,16 @@ function Proposal({ o, source, thread, send, busy, close }: Props & { close: () 
         onSubmit={async (e) => {
           e.preventDefault()
           if (!page?.topics.some((t) => t.thread.id === target && !t.thread.private)) return
-          await send('/v1/posts/' + source.id + '/releases', {
-            revision: thread.revision,
-            target,
-            summary,
-            limitation: limit,
-            audience,
-          })
-          close()
+          if (
+            await send('/v1/posts/' + source.id + '/releases', {
+              revision: thread.revision,
+              target,
+              summary,
+              limitation: limit,
+              audience,
+            })
+          )
+            close()
         }}
       >
         <Notice>
@@ -241,11 +243,13 @@ export function Releases(props: Props) {
                     disabled={busy}
                     className={accept ? 'primary' : ''}
                     onClick={async () => {
-                      await send('/v1/releases/' + active.id + '/responses', {
-                        digest: active.digest,
-                        accept,
-                      })
-                      close()
+                      if (
+                        await send('/v1/releases/' + active.id + '/responses', {
+                          digest: active.digest,
+                          accept,
+                        })
+                      )
+                        close()
                     }}
                   >
                     {accept ? 'Approve and share' : 'Decline'}

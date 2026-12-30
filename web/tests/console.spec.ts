@@ -521,3 +521,50 @@ test('publish only the approved summary and withdraw its source', async ({ page,
   await observer.close()
   await admin.close()
 })
+
+test('renew the browser identity and wait for an explicit new decision', async ({ page }) => {
+  await login(page)
+  await page.getByLabel('Mission goal').fill('Make onboarding better')
+  await page.getByRole('button', { name: 'Start mission' }).click()
+  await page.getByRole('button', { name: 'Pause', exact: true }).click()
+  await page.getByRole('button', { name: 'Resume' }).waitFor()
+  const form = page.getByLabel('Question for the lead')
+  await form.fill('Draft about this request')
+  await expect(form).toHaveValue('Draft about this request')
+  await page.getByLabel('Adjust limits').click()
+  await page
+    .getByLabel('What will the increase accomplish?')
+    .fill('Confirm this request separately')
+  await page.getByRole('button', { name: 'Request increase' }).click()
+  await expect(page.getByRole('button', { name: 'Approve increase' })).toBeVisible()
+  await expect(form).toHaveValue('Draft about this request')
+  const initial = await (await page.request.get('/auth/session')).json()
+  let attempts = 0
+  await page.route('**/v1/decisions/*/responses', async (route) => {
+    attempts++
+    if (attempts === 1)
+      await route.fulfill({
+        status: 403,
+        json: { code: 'reauthenticate', error: 'Confirm your identity' },
+      })
+    else await route.continue()
+  })
+  const approve = page.getByRole('button', { name: 'Approve increase' })
+  await approve.click()
+  const renew = page.getByRole('dialog', { name: 'Confirm your identity' })
+  await renew.getByRole('button', { name: 'Confirm demo identity' }).click()
+  await page.getByRole('button', { name: 'Return to review' }).click()
+  const current = await (await page.request.get('/auth/session')).json()
+  expect(current.tag).not.toEqual(initial.tag)
+  expect(current.principal).toEqual(initial.principal)
+  expect(attempts).toEqual(1)
+  await expect(form).toHaveValue('Draft about this request')
+  await expect(page.locator('.stats')).toContainText('16 slots')
+  await approve.click()
+  await expect(page.locator('.stats')).toContainText('100 slots')
+  expect(attempts).toEqual(2)
+  await expect(form).toHaveValue('Draft about this request')
+  await page.getByRole('button', { name: 'Stop', exact: true }).click()
+  await page.getByRole('button', { name: 'Stop mission' }).click()
+  await expect(page.locator('.meta')).toContainText('Cancelled')
+})

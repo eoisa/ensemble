@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 
@@ -139,10 +140,13 @@ func (a *identities) credential(r *http.Request) (viewer, bool) {
 	return viewer{}, false
 }
 
-func (a *identities) issue(w http.ResponseWriter, r *http.Request, p core.Principal, account config.Account) bool {
+func (a *identities) issue(w http.ResponseWriter, r *http.Request, p core.Principal, account config.Account, signedAt time.Time, prior string) bool {
 	key := strings.Join([]string{p.Tenant, p.Space, p.User, rand.Text() + rand.Text()}, "/")
 	err := a.store.Write(r.Context(), p, func(t *core.Tx) error {
-		return t.StartSession(core.Digest([]byte(key)), a.binding(account), account.Role)
+		if signedAt.IsZero() && a.config.Demo {
+			signedAt = t.Now
+		}
+		return t.StartAuthenticatedSession(core.Digest([]byte(key)), a.binding(account), account.Role, signedAt, prior)
 	})
 	if err != nil {
 		fail(w, err)
@@ -183,29 +187,12 @@ func (a *identities) signin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !a.config.Demo {
-		if a.verifier == nil {
-			fail(w, core.ErrDenied)
-			return
-		}
-		state := rand.Text() + rand.Text()
-		verifier, nonce := oauth2.GenerateVerifier(), rand.Text()
-		envelope := strings.Join([]string{p.Tenant, p.Space, state, verifier, nonce}, "/")
-		// Bind an optional in-app reference to the one-use challenge.
-		// Never accept a URL or send the mission ID to the identity provider.
-		if in.Mission != "" {
-			envelope += "/" + in.Mission
-		}
-		if err := a.store.BeginLogin(r.Context(), p.Scope, core.Digest([]byte(envelope))); err != nil {
-			fail(w, err)
-			return
-		}
-		http.SetCookie(w, a.cookie("isa_state", envelope, 300))
-		send(w, 200, map[string]string{"location": a.oauth.AuthCodeURL(state, oauth2.S256ChallengeOption(verifier), oidc.Nonce(nonce), oauth2.SetAuthURLParam("max_age", "0"))})
+		a.authorize(w, r, p.Scope, in.Mission, "")
 		return
 	}
 	for _, v := range ws.Accounts {
 		if !v.Disabled && v.ID == p.User && v.Role != "service" {
-			if !a.issue(w, r, p, v) {
+			if !a.issue(w, r, p, v, time.Time{}, "") {
 				return
 			}
 			send(w, 200, p)
@@ -225,6 +212,18 @@ func (a *identities) callback(w http.ResponseWriter, r *http.Request) {
 	}
 	fields := strings.Split(cookie.Value, "/")
 	destination := "/"
+	var prior string
+	var started int64
+	if len(fields) == 8 && fields[5] == "renew" && len(fields[6]) == 64 {
+		stamp, err := strconv.ParseInt(fields[7], 10, 64)
+		if err != nil || stamp < 1 {
+			fail(w, core.ErrDenied)
+			return
+		}
+		prior, started = fields[6], stamp
+		destination = "/#confirmed"
+		fields = fields[:5]
+	}
 	if len(fields) == 6 && strings.HasPrefix(fields[5], "mission_") && core.ValidID(fields[5]) {
 		destination += "#mission/" + fields[5]
 		fields = fields[:5]
@@ -256,13 +255,13 @@ func (a *identities) callback(w http.ResponseWriter, r *http.Request) {
 		AuthTime        int64  `json:"auth_time"`
 		AuthorizedParty string `json:"azp"`
 	}
-	if id.Claims(&claims) != nil || (claims.AuthorizedParty != "" && claims.AuthorizedParty != a.oauth.ClientID) || claims.AuthTime < time.Now().Add(-5*time.Minute).Unix() || claims.AuthTime > time.Now().Add(time.Minute).Unix() {
+	if id.Claims(&claims) != nil || prior != "" && claims.AuthTime < started-60 || (claims.AuthorizedParty != "" && claims.AuthorizedParty != a.oauth.ClientID) || claims.AuthTime < time.Now().Add(-5*time.Minute).Unix() || claims.AuthTime > time.Now().Add(time.Minute).Unix() {
 		fail(w, core.ErrDenied)
 		return
 	}
 	for _, v := range ws.Accounts {
 		if v.Subject == id.Subject && !v.Disabled && v.Role != "service" {
-			if !a.issue(w, r, core.Principal{Scope: scope, User: v.ID}, v) {
+			if !a.issue(w, r, core.Principal{Scope: scope, User: v.ID}, v, time.Unix(claims.AuthTime, 0), prior) {
 				return
 			}
 			http.Redirect(w, r, destination, http.StatusSeeOther)

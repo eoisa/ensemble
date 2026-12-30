@@ -25,7 +25,8 @@ import '@fontsource-variable/inter'
 import '@fontsource-variable/jetbrains-mono'
 import './styles.css'
 import './panels.css'
-import { api, ApiError, date, errorText, money, post, running } from './api'
+import { Renewal, ConfirmedTab } from './renewal'
+import { api, ApiError, date, errorText, money, post, running, requestConfirmation } from './api'
 import type { Overview, Options, Mission } from './api'
 import { Dialog, Logo, Mark, Notice } from './shared'
 import { Forum, Oversight, Workspace } from './workspace'
@@ -530,6 +531,17 @@ function Side({
             <b>{o.actor.name}</b>
             <small>{o.actor.role}</small>
           </div>
+          <button
+            className="icon"
+            title="Confirm identity"
+            aria-label="Confirm identity"
+            onClick={() => {
+              close()
+              requestConfirmation()
+            }}
+          >
+            <ShieldCheck size={16} />
+          </button>
           <button className="icon" title="Sign out" aria-label="Sign out" onClick={logout}>
             <LogOut size={16} />
           </button>
@@ -545,6 +557,7 @@ function App() {
   const [modal, open] = useState(false)
   const [mobile, slide] = useState(false)
   const [online, connect] = useState(false)
+  const [sessionVersion, rotate] = useState(0)
   const serial = useRef(0)
   const refresh = useCallback(async () => {
     const n = ++serial.current
@@ -569,6 +582,10 @@ function App() {
     window.addEventListener('hashchange', hash)
     void refresh()
     return () => window.removeEventListener('hashchange', hash)
+  }, [refresh])
+  const rotated = useCallback(() => {
+    rotate((n) => n + 1)
+    void refresh()
   }, [refresh])
   const scope = o ? JSON.stringify([o.tenant, o.workspace.id, o.actor.id, o.actor.role]) : ''
   useEffect(() => {
@@ -597,7 +614,7 @@ function App() {
       window.removeEventListener('keydown', keys)
       window.removeEventListener('focus', focus)
     }
-  }, [scope, refresh])
+  }, [scope, refresh, sessionVersion])
   const reviewsExpire = o?.reviews.reduce((at, g) => Math.min(at, Date.parse(g.expires)), Infinity)
   useEffect(() => {
     if (!reviewsExpire || !Number.isFinite(reviewsExpire)) return
@@ -634,6 +651,7 @@ function App() {
   const m: Mission | undefined = o.missions.find((v) => v.id === id)
   return (
     <div key={scope} className={'shell ' + (mobile ? 'drawer' : '')}>
+      <Renewal o={o} rotated={rotated} />
       {mobile && (
         <button className="scrim" aria-label="Dismiss menu" onClick={() => slide(false)} />
       )}
@@ -692,4 +710,6 @@ function App() {
     </div>
   )
 }
-createRoot(document.getElementById('root')!).render(<App />)
+createRoot(document.getElementById('root')!).render(
+  location.hash === '#confirmed' ? <ConfirmedTab /> : <App />,
+)

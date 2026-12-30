@@ -289,9 +289,17 @@ export class ApiError extends Error {
     this.status = status
   }
 }
+export class NeedsRenewal extends ApiError {}
+export function requestConfirmation() {
+  window.dispatchEvent(new Event('isa:confirm'))
+}
 export async function api<T>(url: string, options: RequestInit = {}): Promise<T> {
   const res = await fetch(url, { ...options, cache: 'no-store', credentials: 'same-origin' })
   const data = await res.json().catch(() => ({}))
+  if (res.status === 403 && data.code === 'reauthenticate') {
+    requestConfirmation()
+    throw new NeedsRenewal(res.status, data.error)
+  }
   if (!res.ok) throw new ApiError(res.status, data.error ?? 'Unable to reach the service')
   return data as T
 }

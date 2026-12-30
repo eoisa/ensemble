@@ -72,6 +72,10 @@ func TestHostedSignInAcrossInstances(t *testing.T) {
 		now := time.Now()
 		claims := jwt.MapClaims{"sub": "named-subject", "iss": issuer, "aud": client, "azp": client, "exp": now.Add(time.Hour).Unix(), "iat": now.Unix(), "auth_time": now.Unix(), "nonce": a.nonce}
 		switch a.mode {
+		case "listedWrong":
+			claims["sub"] = "second-subject"
+		case "recentButPrior":
+			claims["auth_time"] = now.Add(-3 * time.Minute).Unix()
 		case "other":
 			claims["sub"] = "unlisted"
 		case "nonce":
@@ -103,6 +107,7 @@ func TestHostedSignInAcrossInstances(t *testing.T) {
 		Workspaces: []config.Workspace{{Scope: core.Scope{Tenant: core.ID("customer"), Space: "product"},
 			Policy:   core.Workspace{ID: "product", Name: "Studio", Budget: 5000, MaxWorkers: 16},
 			Accounts: []config.Account{{Member: core.Member{ID: "operator", Name: "Operator", Role: "admin"}, Subject: "named-subject"}}}}}
+	cfg.Workspaces[0].Accounts = append(cfg.Workspaces[0].Accounts, config.Account{Member: core.Member{ID: "second", Name: "Another administrator", Role: "admin"}, Subject: "second-subject"})
 	if err = cfg.Validate(); err != nil {
 		t.Fatal(err)
 	}
@@ -154,10 +159,18 @@ func TestHostedSignInAcrossInstances(t *testing.T) {
 		expect(t, perform(0, "POST", "/auth/login", string(payload), nil), 400)
 	}
 	target := core.ID("mission")
-	challenge := func(mode string) (string, *http.Cookie) {
+	challenge := func(mode string, sessions ...*http.Cookie) (string, *http.Cookie) {
 		t.Helper()
 		payload, _ := json.Marshal(map[string]string{"tenant": workspace.Tenant, "space": workspace.Space, "mission": target})
-		r := perform(0, "POST", "/auth/login", string(payload), nil)
+		var r *httptest.ResponseRecorder
+		if len(sessions) == 0 {
+			r = perform(0, "POST", "/auth/login", string(payload), nil)
+		} else {
+			r = perform(0, "POST", "/auth/confirm", "{}", sessions[0])
+			if strings.Contains(r.Body.String(), sessions[0].Value) || strings.Contains(r.Body.String(), core.Digest([]byte(sessions[0].Value))) {
+				t.Fatal("credential material escaped")
+			}
+		}
 		expect(t, r, 200)
 		var location struct {
 			Location string `json:"location"`
@@ -217,6 +230,37 @@ func TestHostedSignInAcrossInstances(t *testing.T) {
 	}
 	session := cookie(first, "isa_session", http.SameSiteStrictMode)
 	expect(t, perform(0, "GET", "/v1/overview", "", session), 200)
-	expect(t, perform(1, "POST", "/auth/logout", "{}", session), 200)
-	expect(t, perform(0, "GET", "/v1/overview", "", session), 401)
+	for _, tc := range []struct {
+		mode string
+		code int
+	}{{"recentButPrior", 403}, {"other", 403}, {"listedWrong", 401}, {"nonce", 403}} {
+		path, state := challenge(tc.mode, session)
+		expect(t, perform(1, "GET", path, "", state), tc.code)
+		expect(t, perform(0, "GET", "/auth/session", "", session), 200)
+	}
+	// Two independently issued challenges name the same prior session.
+	// Exactly one can replace it, even with separate authorization codes.
+	firstPath, firstState := challenge("valid", session)
+	secondPath, secondState := challenge("valid", session)
+	go func() { results <- perform(0, "GET", firstPath, "", firstState) }()
+	go func() { results <- perform(1, "GET", secondPath, "", secondState) }()
+	won, lost := <-results, <-results
+	if lost.Code == 303 {
+		won, lost = lost, won
+	}
+	expect(t, won, 303)
+	expect(t, lost, 401)
+	if won.Header().Get("Location") != "/#confirmed" {
+		t.Fatal("unexpected confirmation destination")
+	}
+	renewed := cookie(won, "isa_session", http.SameSiteStrictMode)
+	if renewed.Value == session.Value {
+		t.Fatal("no session rotation")
+	}
+	expect(t, perform(1, "GET", "/v1/overview", "", session), 401)
+	expect(t, perform(1, "GET", "/auth/session", "", renewed), 200)
+	pending, proof := challenge("valid", renewed)
+	expect(t, perform(1, "POST", "/auth/logout", "{}", renewed), 200)
+	expect(t, perform(0, "GET", pending, "", proof), 401)
+	expect(t, perform(0, "GET", "/v1/overview", "", renewed), 401)
 }

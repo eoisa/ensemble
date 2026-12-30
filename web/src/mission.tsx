@@ -22,7 +22,19 @@ import {
   Square,
   Workflow,
 } from 'lucide-react'
-import { api, date, errorText, finished, human, money, post, running, short, time } from './api'
+import {
+  api,
+  NeedsRenewal,
+  date,
+  errorText,
+  finished,
+  human,
+  money,
+  post,
+  running,
+  short,
+  time,
+} from './api'
 import type { Artifact, Detail, Exposure, Mission, Overview, Task } from './api'
 import { Dialog, Events, Mark, Notice, SafeLink } from './shared'
 import { Dictation, Speak } from './voice'
@@ -549,11 +561,16 @@ export function MissionPage({ id, o, refresh }: { id: string; o: Overview; refre
     setError('')
     try {
       await post(path, payload)
-      set('')
-      revise(false)
+      // Controls and approvals have their own input. Leave a concurrent
+      // question or draft alone, including text typed during the request.
+      if (path.endsWith('/questions') || ('action' in payload && payload.action === 'steer')) {
+        set((value) => (value === text ? '' : value))
+        revise(false)
+      }
       open('')
       refresh()
     } catch (e) {
+      if (e instanceof NeedsRenewal) return
       setError(errorText(e))
       open('')
     } finally {

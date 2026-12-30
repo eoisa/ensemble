@@ -11,12 +11,37 @@ var (
 )
 
 func (t *Tx) StartSession(id, binding, role string) error {
+	return t.StartAuthenticatedSession(id, binding, role, t.Now, "")
+}
+
+// StartAuthenticatedSession measures recent authentication from the
+// issuer's signed event. Renewal replaces the exact previous session only
+// while that same member, binding and session remain authorized.
+func (t *Tx) StartAuthenticatedSession(id, binding, role string, authenticated time.Time, prior string) error {
+	if authenticated.Before(t.Now.Add(-5*time.Minute)) || authenticated.After(t.Now.Add(time.Minute)) {
+		return ErrDenied
+	}
+	if authenticated.After(t.Now) {
+		authenticated = t.Now
+	}
 	if role == "service" || role != t.Actor.Role || len(id) != 64 || len(binding) != 64 {
 		return ErrDenied
 	}
+	if prior != "" {
+		if prior == id || t.CheckSession(prior, binding, false) != nil {
+			return ErrSignIn
+		}
+		if err := t.EndSession(prior); err != nil {
+			return err
+		}
+	}
 	t.exec(`INSERT INTO isa.sessions(tenant,space,id,member,role,binding,created,expires,fresh_until)
- VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`, t.Tenant, t.Space, id, t.Actor.ID, t.Actor.Role, binding, t.Now, t.Now.Add(8*time.Hour), t.Now.Add(10*time.Minute))
-	t.record(Event{Kind: "session.opened", Private: true})
+ VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`, t.Tenant, t.Space, id, t.Actor.ID, t.Actor.Role, binding, t.Now, t.Now.Add(8*time.Hour), authenticated.Add(10*time.Minute))
+	kind := "session.opened"
+	if prior != "" {
+		kind = "session.renewed"
+	}
+	t.record(Event{Kind: kind, Private: true})
 	return t.failure
 }
 func (t *Tx) CheckSession(id, binding string, fresh bool) error {

@@ -12,7 +12,7 @@ import {
   ShieldCheck,
   Upload,
 } from 'lucide-react'
-import { api, date, errorText, human, money, post } from './api'
+import { api, date, errorText, human, money, post, NeedsRenewal } from './api'
 import type { Overview, ForumPage, Entry } from './api'
 import { Dialog, Events, Mark, Notice } from './shared'
 import { Releases } from './releases'
@@ -210,20 +210,24 @@ export function Forum({ o, refresh }: Props) {
         refresh()
         return
       }
-      set('')
-      opt(false)
-      destination('')
-      cite('')
+      if (create || path.endsWith('/posts')) {
+        set('')
+        opt(false)
+        destination('')
+        cite('')
+      }
       explain('')
       open('')
       update((x) => x + 1)
       refresh()
     } catch (e) {
+      if (e instanceof NeedsRenewal) return false
       setError(errorText(e))
       open('')
     } finally {
       work(false)
     }
+    return true
   }
   return (
     <main className="page">
