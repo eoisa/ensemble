@@ -5,6 +5,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"runtime"
 	"strconv"
 	"sync"
 	"time"
@@ -67,7 +68,7 @@ func (e *Evaluator) startChild(ctx context.Context, wasm []byte, parallelism, sl
 		_ = p.input.Close()
 		return errEngine
 	}
-	if cmd.Start() != nil {
+	if startCheckerProcess(cmd) != nil {
 		return errEngine
 	}
 	start := engineStart{e.engine, e.digest, slots}
@@ -274,4 +275,25 @@ func (p *matrixProcess) run(ctx context.Context, in matrixInput) (int, observed.
 			return 0, none, errEngine
 		}
 	}
+}
+
+// Linux schedules individual threads. Starting a Go executable and only
+// then renicing its main thread leaves the rest of the runtime at the
+// worker's priority. Inherit the lower priority at fork, before the child
+// starts any threads. Retire this one launch thread instead of putting it
+// back in the worker's scheduler.
+func startCheckerProcess(cmd *exec.Cmd) error {
+	if runtime.GOOS != "linux" {
+		return cmd.Start()
+	}
+	done := make(chan error, 1)
+	go func() {
+		runtime.LockOSThread() // Exiting while locked terminates this OS thread.
+		err := lowerCheckerPriority()
+		if err == nil {
+			err = cmd.Start()
+		}
+		done <- err
+	}()
+	return <-done
 }

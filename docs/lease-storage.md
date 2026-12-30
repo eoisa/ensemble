@@ -147,3 +147,15 @@ The strict `make steady` experiment starts renewals only **after all 35,000 synt
 * Across 1,200 control cycles per condition, the second workspace's p95 database pause time rose from 1.251 to 1.297 ms, a ratio of 1.037. The full control cycle p95 went from 5.726 to 4.992 ms. Renewal log volume was 226.352 MB. These measurements cover database operations in one cluster. See the [separate HTTP exercise](forum-load.md) for application latency.
 
 The host and software state differed between the attempts. The later pass cannot establish what caused the earlier delay. Both trials earn **zero active-worker credit**. `python3 scripts/check_storage.py` checks the interrupted counts and includes the completed run outside the original four-run comparison.
+
+## Concurrent matrix renewals
+
+The [first half-hour policy test](policy-trials.md#the-first-half-hour-attempt-stopped-during-admission) lost lease renewals in all 20 processes. Every heartbeat waited in the same exclusive workspace queue as a new claim, even when two processes held independent, already admitted jobs.
+
+Only a check-in or renewal for existing evaluation matrix jobs with zero reservation and no model request may now share that workspace lock. A claim, paid call, settlement, authority change, stop and configuration update still require exclusive access. An attempt must still belong to that executor. The [transaction](../internal/core/store.go) checks the deployment and workspace under a [PostgreSQL key-share lock](https://www.postgresql.org/docs/17/explicit-locking.html#LOCKING-ROWS) so unrelated heartbeat batches can coexist with a progress event incrementing the cursor.
+
+Each heartbeat validates the full input, delegation, permission and live expense record. It [updates clocks](../internal/core/returns.go) by task ID in a stable order. Every pending row must still match its attempt, epoch, previous progress count and an unexpired lease. The update refuses to shorten an existing lease. Any mismatch rolls back the batch. The [progress update](../internal/core/progress.go) locks the mission after the clocks, reloads the committed total and adds only the new checks. A partial checkpoint still gives zero capacity credit.
+
+A large checker pool groups initial permission checks for up to 20 ms, or until a batch of 32 fills. No observation time starts during collection. A paid call continues to use the ordinary collection window. An empty publication queue can be detected under a read-only snapshot. A positive hint always requires a second, exclusive transaction before dispatch. A publication that arrives during a negative check waits for a new poll.
+
+The [tests](../internal/core/parallel_clocks_test.go) hold one transaction open while a second pool renews, check exclusion of a workspace writer, reject an impersonating process, issue a pause, race four independent reporters and replay the same four assignments in reverse order. A duplicate may be stale or may repeat a checkpoint without adding to the total. Run them with a private test database using `make test`.

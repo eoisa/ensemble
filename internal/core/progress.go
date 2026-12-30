@@ -15,10 +15,11 @@ type MatrixProgress struct {
 	Notified time.Time `json:"notified"`
 }
 
-// Only the authenticated executor of a current lease can advance the
-// sample. The immutable input, renewal deadline and plan do not change.
-func (t *Tx) sampleProgress(m *Mission, tasks []Task, jobs []Job) error {
-	changed := false
+// Validate progress before touching any clocks. A job contributes to
+// this delta only when its previous value still matches under row lock.
+func (t *Tx) renewProgress(m Mission, tasks []Task, jobs []Job) error {
+	var delta MatrixProgress
+	var progress map[string]int
 	for i, j := range jobs {
 		n := j.PageCases
 		if n == 0 {
@@ -32,22 +33,37 @@ func (t *Tx) sampleProgress(m *Mission, tasks []Task, jobs []Job) error {
 		if n == x.Partial {
 			continue
 		}
-		if m.Partial == nil {
-			m.Partial = &MatrixProgress{}
+		if progress == nil {
+			progress = make(map[string]int, len(tasks))
 		}
-		p := m.Partial
 		if x.Partial == 0 {
-			p.Jobs++
+			delta.Jobs++
 		}
-		p.Cases += n - x.Partial
-		x.Partial = n
-		p.At = t.Now
-		changed = true
+		delta.Cases += n - x.Partial
+		progress[x.ID] = n
 	}
-	if !changed {
-		return nil
+	if err := t.advanceLeases(tasks, progress); err != nil || len(progress) == 0 {
+		return err
+	}
+	// The shared workspace lock excludes new claims, returns, controller
+	// changes and every other writer except a matrix check-in. Lock
+	// this mission only after all of the group's lease updates succeeded.
+	// Use a fresh value so we add to the latest committed sibling count.
+	var latest Mission
+	if !t.read(lookup("missions")+" FOR UPDATE", &latest, m.ID, t.Tenant, t.Space) ||
+		latest.ID != m.ID || latest.Generation != m.Generation || latest.Revision != m.Revision || latest.State != "running" {
+		return ErrStale
+	}
+	m = latest
+	if m.Partial == nil {
+		m.Partial = &MatrixProgress{}
 	}
 	p := m.Partial
+	p.Jobs += delta.Jobs
+	p.Cases += delta.Cases
+	if t.Now.After(p.At) {
+		p.At = t.Now
+	}
 	gradedJobs, gradedCases := 0, 0
 	if m.Tally != nil {
 		gradedJobs, gradedCases = m.Tally.Jobs, m.Tally.Cases
@@ -61,7 +77,7 @@ func (t *Tx) sampleProgress(m *Mission, tasks []Task, jobs []Job) error {
 	}
 	// Preserve the scheduler's last state-transition time. A long-running
 	// mission should not change queue position at every heartbeat.
-	t.save("missions", m.ID, m)
+	t.save("missions", m.ID, &m)
 	return t.failure
 }
 

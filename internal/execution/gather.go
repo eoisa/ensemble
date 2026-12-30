@@ -20,6 +20,7 @@ type gatherKey struct {
 	reporting   bool
 	preflight   bool
 	matrixGrade bool
+	matrixStart bool
 }
 
 type gathering struct {
@@ -64,6 +65,12 @@ func (c *collector) join(key gatherKey, j core.Job, r *core.Outcome) (*gathering
 // Group only free, successful checker receipts, separately from renewals,
 // preflight calls, findings, paid returns and stop acknowledgments.
 func (k gatherKey) window(slots int) time.Duration {
+	// Gather one free matrix dispatch wave before requesting permission.
+	// The measurement clock starts after this window. A full batch or
+	// cancellation still closes it immediately.
+	if k.matrixStart && k.preflight && !k.reporting && slots >= core.MaxBatch {
+		return 20 * time.Millisecond
+	}
 	if k.matrixGrade && k.reporting && !k.preflight && slots >= core.MaxBatch {
 		return 500 * time.Millisecond
 	}
@@ -154,6 +161,7 @@ func (e *Engine) persist(ctx context.Context, j core.Job, r *core.Outcome, sampl
 		return single()
 	}
 	k := gatherKey{scope: j.Scope, mission: j.Mission.ID, generation: j.Mission.Generation, reporting: r != nil, preflight: sample != nil,
+		matrixStart: sample != nil && r == nil && j.Mission.Mode == core.Evaluation && j.Matrix != nil && j.Task.Pack != nil && j.Reservation == 0 && j.Request == nil,
 		matrixGrade: graded && j.Matrix != nil && j.Reservation == 0 && r.Charge == 0 && r.Throttle == nil}
 	g, first := e.batch.join(k, j, r)
 	if first {

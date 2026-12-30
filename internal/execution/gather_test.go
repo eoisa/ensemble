@@ -182,3 +182,25 @@ func TestMatrixGradeCollection(t *testing.T) {
 		t.Fatal("cancelled the wrong pass")
 	}
 }
+
+func TestMatrixCheckInCollection(t *testing.T) {
+	key := gatherKey{mission: "same", matrixStart: true, preflight: true}
+	other := key
+	other.matrixStart = false
+	if key.window(32) != 20*time.Millisecond || key.window(31) != 250*time.Microsecond || other.window(500) != 250*time.Microsecond {
+		t.Fatal("matrix check-in changed timing of ordinary calls")
+	}
+	var c collector
+	g, _ := c.join(key, core.Job{}, nil)
+	if ordinary, first := c.join(other, core.Job{}, nil); !first || ordinary == g {
+		t.Fatal("ordinary calls sharing free gate")
+	}
+	for i := 1; i < core.MaxBatch; i++ {
+		c.join(key, core.Job{}, nil)
+	}
+	select {
+	case <-g.full:
+	default:
+		t.Fatal("full batch waiting on timer")
+	}
+}

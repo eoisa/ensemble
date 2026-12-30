@@ -321,6 +321,7 @@ const (
 	txRead txMode = iota
 	txSetup
 	txWorker
+	txMatrixRenew
 	txClaim
 	txCommand
 	txIntervention
@@ -354,7 +355,14 @@ func (s *Store) run(ctx context.Context, p Principal, mode txMode, fn func(*Tx) 
 		const setScope = "SELECT set_config('isa.tenant',$1,true),set_config('isa.space',$2,true)"
 		if write {
 			a, b := p.Scope.writerLane()
-			t.exec(setScope+",pg_advisory_xact_lock($3::int,$4::int)", p.Tenant, p.Space, a, b)
+			// Only check-ins on existing free matrix jobs may overlap.
+			// A grant, pause, recovery or any other writer still takes
+			// the same exclusive lock before reading workspace state.
+			lock := ",pg_advisory_xact_lock($3::int,$4::int)"
+			if mode == txMatrixRenew {
+				lock = ",pg_advisory_xact_lock_shared($3::int,$4::int)"
+			}
+			t.exec(setScope+lock, p.Tenant, p.Space, a, b)
 		} else {
 			t.exec(setScope, p.Tenant, p.Space)
 		}
@@ -370,7 +378,11 @@ func (s *Store) run(ctx context.Context, p Principal, mode txMode, fn func(*Tx) 
 			t.binding = pin.Binding
 			t.prices = pin.Prices
 		}
-		if write {
+		if mode == txMatrixRenew {
+			// Protect the binding while allowing a progress event to
+			// increment the workspace cursor without a lock upgrade.
+			q += " FOR KEY SHARE"
+		} else if write {
 			q += " FOR UPDATE"
 		}
 		ok := t.read(q, &t.Workspace, args...)
@@ -407,6 +419,9 @@ func (s *Store) run(ctx context.Context, p Principal, mode txMode, fn func(*Tx) 
 			return err
 		}
 		if t.Workspace != before && !setup {
+			if mode == txMatrixRenew {
+				return ErrDenied
+			}
 			t.exec("UPDATE isa.workspaces SET data=$1", t.Workspace)
 		}
 		return t.failure

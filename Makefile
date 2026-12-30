@@ -153,6 +153,7 @@ policy-browser: build
 policy-audit:
 	go build -trimpath -o .local/bin/isa ./cmd/isa
 	python3 -B scripts/policy_cases.py
+	python3 -B scripts/placement_test.py
 	python3 -B scripts/policy_audit.py
 policy-trial policy-scale policy-spread policy-capacity policy-reserve policy-window:
 	go build -trimpath -o .local/bin/isa ./cmd/isa

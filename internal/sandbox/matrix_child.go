@@ -25,7 +25,7 @@ func MatrixChild() error {
 			return errEngine
 		}
 	}
-	if syscall.Setpriority(syscall.PRIO_PROCESS, 0, 10) != nil {
+	if lowerCheckerPriority() != nil {
 		return errEngine
 	}
 	var start engineStart
@@ -134,4 +134,17 @@ func (e *Evaluator) compute(ctx context.Context, req engineCall, send func(engin
 		out.Timing = &proof
 	}
 	return out
+}
+
+func lowerCheckerPriority() error {
+	const niceness = 10
+	if runtime.GOOS == "linux" {
+		// The Linux syscall reports 20 - nice. Preserve a stricter
+		// inherited setting without trying to increase CPU priority.
+		raw, err := syscall.Getpriority(syscall.PRIO_PROCESS, 0)
+		if err != nil || raw <= 20-niceness {
+			return err
+		}
+	}
+	return syscall.Setpriority(syscall.PRIO_PROCESS, 0, niceness)
 }

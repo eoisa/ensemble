@@ -93,6 +93,18 @@ A [repeat with 20 pools](results/policy-background.json) tested batched reads an
 
 The observer recorded 27,805 turn deadlines, 60 missed check-ins and no remaining leases at +155.992 s. Only six jobs completed, with 4,466,097 decisions. The matrix allowed no retries and blocked. No concurrent work is credited and no loaded peer reading was obtained.
 
+### The second half-hour attempt stopped during returns
+
+The [next attempt](results/policy-window-return.json) used the same 30,000-job workload with [concurrent renewals](lease-storage.md#concurrent-matrix-renewals). Its plan began at `2026-12-30T22:13:20.251901Z`. It reached all 28,000 leases at +49.864 s and collected all four sets of peer observations. The other workspace paused in 52.942 ms including CLI overhead. Its p95 read latency rose from 1.163 ms before launch to 63.271 ms near the beginning of the window, then 34.152, 31.849 and 66.801 ms. Every loaded sample missed the relative limit.
+
+The window ended at +1,950 s. At roughly +2,914 s, during a burst of results, worker turns began timing out. All 20 pools reported a lease renewal timeout as their first checker stop. The observer counted 19,823 turn deadlines and 72 missed worker reports. The mission exhausted its retry allowance. The last receipt shows 10,197 accepted grades covering 7,590,128,295 comparisons, 115 other accepted tasks and zero outstanding leases or charges. The machine also ran unrelated work, including a separate local model exercise. The observations do not establish a single cause.
+
+**No capacity credit.** Even though the error occurred after the planned window, there is no complete replay for these jobs. A partial count cannot establish simultaneous work. The next comparison needs to protect live check-ins while other jobs are returning results, then verify every grade and interval.
+
+## Repeat on Linux
+
+A [Linux guest](linux-capacity.md) ran the same 500-slot experiment with the concurrent lease renewal implementation. Its [saved trace](results/private-read-linux/receipt.json) comes from an isolated three-vCPU system. It reached all 500 assignments after 4.693 seconds, completed 262,144,000 checks in 148.380 seconds including CLI polling, and sustained all 500 through the declared minute. The longest observed comparison gap was 47.547 ms. The peer finished in 1.555 seconds. The Linux guest replayed all decisions. A separate macOS process checked the receipts and independently reconstructed the interval counts from the transferred evidence.
+
 ## Recount the records
 
 Run `make policy-audit`. The [audit](../scripts/policy_audit.py) checks the source, process identities, approvals, dispositions, partitions, archive hashes and recorded replay. It reconstructs the whole-mission clock from the declared offset and checks both views with the Go recount and a separate [Python interval sweep](../scripts/matrix.py). Each receipt includes the minimum for every second. The compressed records contain synthetic identities and measured spans.

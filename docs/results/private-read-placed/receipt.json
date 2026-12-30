@@ -1,0 +1,426 @@
+{
+  "measurements": {
+    "elapsed": {
+      "recordedAttempts": 500,
+      "revision": 1,
+      "settledAttempts": 528,
+      "status": "observed_streams_and_tests",
+      "summary": {
+        "averageActive": 483.99858645721565,
+        "belowTargetNs": 201250964000,
+        "coverage": {
+          "assigned": 500,
+          "complete": true,
+          "finished": {
+            "cases": 262144000,
+            "jobs": 500,
+            "passed": 262144000,
+            "passing": 500
+          }
+        },
+        "distinctWorkersWithEvidence": 500,
+        "eligibleIntervals": 500,
+        "excludedIntervals": 0,
+        "firstDipNs": 0,
+        "meanWorkersOnModels": 0,
+        "meanWorkersOnTools": 483.99858645721565,
+        "meetsOverlap": false,
+        "minimumActive": 0,
+        "peakActive": 500,
+        "window": {
+          "assignments": 514,
+          "corpus": {
+            "cases": 262144000,
+            "checker": "193d185e22398c7bfd9ffedb238d8907da8dcea284e15815a797769d27b029ec",
+            "digest": "193af06162e7e5bc82b31673208efd7b587dbf456d6c728cdd06f3a6e6fe586c",
+            "engine": "cel-v1",
+            "function": "allow",
+            "jobSeconds": 900,
+            "jobs": 500,
+            "matrix": "b97d271f8cb3c87fee2913477ab0d5dfc5d48d6bd13927939d2784de3457cea4",
+            "path": "private.cel",
+            "program": "881abbe930d76d2380135205b507792ee17da8add8f5aee57bd0166b38722528",
+            "provenance": "Synthetic membership, purpose, workspace and two expiry boundaries"
+          },
+          "durationNs": 201250964000,
+          "final": {
+            "cases": 262144000,
+            "jobs": 500,
+            "passed": 262144000,
+            "passing": 500
+          },
+          "maxGapNs": 1000000000,
+          "mission": "mission_bgxkoyzjh72gahksdos3hosj2t",
+          "principal": "alex",
+          "target": 25000,
+          "tenant": "evaluation-northstar",
+          "workspace": "product"
+        }
+      },
+      "testAttempts": 500
+    },
+    "grants": [
+      {
+        "digest": "44cb21e84fdbe70fb6def20df205eea1ff5658edee3a3d75f5071e2c2b4e78e8",
+        "expires": "2026-12-30T22:03:48.06384Z",
+        "forecast": {
+          "at": "2026-12-30T21:48:48.06384Z",
+          "available": 5000000,
+          "budget": 5000000,
+          "budgetLimited": 0,
+          "considered": 84,
+          "fits": 84,
+          "free": 84,
+          "generation": 1,
+          "leased": 16,
+          "maxTurn": 0,
+          "mission": "mission_bgxkoyzjh72gahksdos3hosj2t",
+          "rateLimited": 0,
+          "ready": 484,
+          "remaining": 5000000,
+          "reserve": 0,
+          "revision": 1,
+          "slots": 100,
+          "state": "running",
+          "unpriced": 0,
+          "workspaceRemaining": 100000000
+        },
+        "generation": 1,
+        "id": "decision_lyeg7bt3y536xqv5wvro2lrnlg",
+        "kind": "scale",
+        "mission": "mission_bgxkoyzjh72gahksdos3hosj2t",
+        "proposed": 100,
+        "rationale": "All 16 slots are leased. The forecast fits 84 additional assignments under current limits. Processes reported 500 slots in the last 30 seconds. Some may be shared or no longer available.",
+        "requester": "isa-system",
+        "responder": "alex",
+        "reviewThrough": 500,
+        "revision": 1,
+        "state": "approved"
+      },
+      {
+        "digest": "1e3770f6b147151404378aa77478180a8236392ed21dda17335ebf5eeb8f606b",
+        "expires": "2026-12-30T22:03:49.093333Z",
+        "forecast": {
+          "at": "2026-12-30T21:48:49.093333Z",
+          "available": 5000000,
+          "budget": 5000000,
+          "budgetLimited": 0,
+          "considered": 400,
+          "fits": 400,
+          "free": 400,
+          "generation": 1,
+          "leased": 100,
+          "maxTurn": 0,
+          "mission": "mission_bgxkoyzjh72gahksdos3hosj2t",
+          "rateLimited": 0,
+          "ready": 400,
+          "remaining": 5000000,
+          "reserve": 0,
+          "revision": 1,
+          "slots": 500,
+          "state": "running",
+          "unpriced": 0,
+          "workspaceRemaining": 100000000
+        },
+        "generation": 1,
+        "id": "decision_ikvfx7ynqgejdxdwbwspgpfvsv",
+        "kind": "scale",
+        "mission": "mission_bgxkoyzjh72gahksdos3hosj2t",
+        "proposed": 500,
+        "rationale": "All 100 slots are leased. The forecast fits 400 additional assignments under current limits. Processes reported 500 slots in the last 30 seconds. Some may be shared or no longer available.",
+        "requester": "isa-system",
+        "responder": "alex",
+        "reviewThrough": 500,
+        "revision": 1,
+        "state": "approved"
+      }
+    ],
+    "peers": {
+      "firstMission": 201.980655222,
+      "otherMission": 1.57
+    },
+    "placement": {
+      "binarySha256": "193d185e22398c7bfd9ffedb238d8907da8dcea284e15815a797769d27b029ec",
+      "kernel": "6.18.71-0-virt",
+      "machine": "aarch64",
+      "observedLaunches": {
+        "api": 1,
+        "peer": 1,
+        "replay": 2,
+        "worker": 2
+      },
+      "observedPostgres": [
+        1
+      ],
+      "postgres": "postgres (PostgreSQL) 17.12",
+      "profile": "policy-trial",
+      "requested": {
+        "control": [
+          0
+        ],
+        "database": [
+          1
+        ],
+        "workers": [
+          2,
+          3
+        ]
+      },
+      "succeeded": true
+    },
+    "planned": {
+      "phase": "complete",
+      "recordedAttempts": 500,
+      "revision": 1,
+      "settledAttempts": 528,
+      "status": "observed_streams_and_tests",
+      "summary": {
+        "averageActive": 500,
+        "belowTargetNs": 0,
+        "coverage": {
+          "assigned": 500,
+          "complete": true,
+          "finished": {
+            "cases": 262144000,
+            "jobs": 500,
+            "passed": 262144000,
+            "passing": 500
+          }
+        },
+        "distinctWorkersWithEvidence": 500,
+        "eligibleIntervals": 500,
+        "excludedIntervals": 0,
+        "meanWorkersOnModels": 0,
+        "meanWorkersOnTools": 500,
+        "meetsOverlap": true,
+        "minimumActive": 500,
+        "peakActive": 500,
+        "window": {
+          "assignments": 514,
+          "corpus": {
+            "cases": 262144000,
+            "checker": "193d185e22398c7bfd9ffedb238d8907da8dcea284e15815a797769d27b029ec",
+            "digest": "193af06162e7e5bc82b31673208efd7b587dbf456d6c728cdd06f3a6e6fe586c",
+            "engine": "cel-v1",
+            "function": "allow",
+            "jobSeconds": 900,
+            "jobs": 500,
+            "matrix": "b97d271f8cb3c87fee2913477ab0d5dfc5d48d6bd13927939d2784de3457cea4",
+            "path": "private.cel",
+            "program": "881abbe930d76d2380135205b507792ee17da8add8f5aee57bd0166b38722528",
+            "provenance": "Synthetic membership, purpose, workspace and two expiry boundaries"
+          },
+          "durationNs": 60000000000,
+          "final": {
+            "cases": 262144000,
+            "jobs": 500,
+            "passed": 262144000,
+            "passing": 500
+          },
+          "maxGapNs": 1000000000,
+          "mission": "mission_bgxkoyzjh72gahksdos3hosj2t",
+          "plan": {
+            "afterSeconds": 15,
+            "context": "34d4b878b4fcd627f42a33f2b3220638b334ebde38b0264172e4c17830c1686d",
+            "created": "2026-12-30T21:48:46.557535Z",
+            "durationSeconds": 60,
+            "generation": 1,
+            "id": "1deca626c32b817d2d9b83f3e5615b9ecefe0dc51cd07a03f68d7a8d63dddcc6",
+            "maxGapNs": 1000000000,
+            "revision": 1,
+            "target": 500,
+            "work": "598704bcbf4079ce93182e0318e628cd4d47cd0b180df214903817c9ba688449"
+          },
+          "principal": "alex",
+          "target": 500,
+          "tenant": "evaluation-northstar",
+          "workspace": "product"
+        }
+      },
+      "testAttempts": 500
+    },
+    "processes": [
+      {
+        "charged": 0,
+        "executor": "executor_918a0e0ca16a9fbaed3422cf9f0ed280",
+        "expired": 0,
+        "first": "2026-12-30T21:48:48.780419Z",
+        "graded": 250,
+        "issued": 253,
+        "last": "2026-12-30T21:52:07.319958Z",
+        "outstanding": 0,
+        "poolTag": "89c75e5f-b517-4acd-b9dc-e743bcf3f3c3",
+        "recorded": 250,
+        "reserved": 0,
+        "settled": 253,
+        "unknown": 0
+      },
+      {
+        "charged": 0,
+        "executor": "executor_e401e3c9ef4b6b0b05acde8cdfe7b4b6",
+        "expired": 0,
+        "first": "2026-12-30T21:48:47.519443Z",
+        "graded": 250,
+        "issued": 275,
+        "last": "2026-12-30T21:52:07.78505Z",
+        "outstanding": 0,
+        "poolTag": "bf69a35f-8b03-40d4-ac36-2bf02550f489",
+        "recorded": 250,
+        "reserved": 0,
+        "settled": 275,
+        "unknown": 0
+      }
+    ],
+    "ramp": {
+      "after": 5.1830724199999985,
+      "leased": 500
+    },
+    "replay": {
+      "result": {
+        "averageActive": 500,
+        "belowTargetNs": 0,
+        "coverage": {
+          "assigned": 500,
+          "complete": true,
+          "finished": {
+            "cases": 262144000,
+            "jobs": 500,
+            "passed": 262144000,
+            "passing": 500
+          }
+        },
+        "distinctWorkersWithEvidence": 500,
+        "eligibleIntervals": 500,
+        "excludedIntervals": 0,
+        "meanWorkersOnModels": 0,
+        "meanWorkersOnTools": 500,
+        "meetsOverlap": true,
+        "minimumActive": 500,
+        "peakActive": 500,
+        "window": {
+          "assignments": 514,
+          "corpus": {
+            "cases": 262144000,
+            "checker": "193d185e22398c7bfd9ffedb238d8907da8dcea284e15815a797769d27b029ec",
+            "digest": "193af06162e7e5bc82b31673208efd7b587dbf456d6c728cdd06f3a6e6fe586c",
+            "engine": "cel-v1",
+            "function": "allow",
+            "jobSeconds": 900,
+            "jobs": 500,
+            "matrix": "b97d271f8cb3c87fee2913477ab0d5dfc5d48d6bd13927939d2784de3457cea4",
+            "path": "private.cel",
+            "program": "881abbe930d76d2380135205b507792ee17da8add8f5aee57bd0166b38722528",
+            "provenance": "Synthetic membership, purpose, workspace and two expiry boundaries"
+          },
+          "durationNs": 60000000000,
+          "final": {
+            "cases": 262144000,
+            "jobs": 500,
+            "passed": 262144000,
+            "passing": 500
+          },
+          "maxGapNs": 1000000000,
+          "mission": "mission_bgxkoyzjh72gahksdos3hosj2t",
+          "plan": {
+            "afterSeconds": 15,
+            "context": "34d4b878b4fcd627f42a33f2b3220638b334ebde38b0264172e4c17830c1686d",
+            "created": "2026-12-30T21:48:46.557535Z",
+            "durationSeconds": 60,
+            "generation": 1,
+            "id": "1deca626c32b817d2d9b83f3e5615b9ecefe0dc51cd07a03f68d7a8d63dddcc6",
+            "maxGapNs": 1000000000,
+            "revision": 1,
+            "target": 500,
+            "work": "598704bcbf4079ce93182e0318e628cd4d47cd0b180df214903817c9ba688449"
+          },
+          "principal": "alex",
+          "target": 500,
+          "tenant": "evaluation-northstar",
+          "workspace": "product"
+        }
+      },
+      "source": "replayed_grades_unverified_timing"
+    },
+    "terminal": {
+      "cases": 262144000,
+      "comparedCases": 262144000,
+      "comparedJobs": 500,
+      "jobs": 500,
+      "phase": "compared",
+      "unfinished": {}
+    }
+  },
+  "parameters": {
+    "duration": 60,
+    "jobs": 500,
+    "limit": 900,
+    "offset": 15,
+    "pools": 2,
+    "seats": 500,
+    "target": 500,
+    "ticks": 160
+  },
+  "perSecondMinima": [
+    500,
+    500,
+    500,
+    500,
+    500,
+    500,
+    500,
+    500,
+    500,
+    500,
+    500,
+    500,
+    500,
+    500,
+    500,
+    500,
+    500,
+    500,
+    500,
+    500,
+    500,
+    500,
+    500,
+    500,
+    500,
+    500,
+    500,
+    500,
+    500,
+    500,
+    500,
+    500,
+    500,
+    500,
+    500,
+    500,
+    500,
+    500,
+    500,
+    500,
+    500,
+    500,
+    500,
+    500,
+    500,
+    500,
+    500,
+    500,
+    500,
+    500,
+    500,
+    500,
+    500,
+    500,
+    500,
+    500,
+    500,
+    500,
+    500,
+    500
+  ],
+  "traceSHA256": "9a164702e03436aecde83500114d265e8b8c53020f3c9f9c27836a63b7de85c2"
+}

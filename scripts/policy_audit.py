@@ -31,6 +31,8 @@ def read_session(directory):
     extra = {}
     if (directory / "peer.json").exists():
         extra = dict(probe=load(directory / "peer.json"), baseline=load(directory / "baseline.json"))
+    if (directory / "placement.json").exists():
+        extra["placement"] = load(directory / "placement.json")
     return dict(processes=load(directory / "processes.json")["items"], **extra,
                 grants=scale if isinstance(scale, list) else [scale],
                 peers=load(directory / "latencies.json"),
@@ -72,6 +74,28 @@ def check_admission(receipt, jobs, pools, mission, seats):
     require(sum(p["graded"] for p in processes) == jobs, "unverified assignments")
     require(sum(p["settled"] for p in processes) == jobs + 2 * supervisors(jobs),
             "different number of settlements")
+
+
+def check_placement(record, seats, pools, duration, jobs):
+    profile = {(500, 60): "policy-trial", (5000, 120): "policy-spread" if jobs == 5400 else "policy-scale",
+               (25000, 60): "policy-capacity", (26000, 60): "policy-reserve", (28000, 1800): "policy-window"}
+    require(record["succeeded"] is True and record["profile"] == profile[(seats, duration)]
+            and re.fullmatch(r"[a-f0-9]{64}", record["binarySha256"])
+            and re.fullmatch(r"[A-Za-z0-9._+-]{1,80}", record["machine"])
+            and re.fullmatch(r"[A-Za-z0-9._+-]{1,100}", record["kernel"])
+            and record["postgres"].startswith("postgres (PostgreSQL) "), "changed placement profile")
+    groups = record["requested"]
+    launches = record["observedLaunches"]
+    require(set(groups) == {"database", "control", "workers"}
+            and record["observedPostgres"] == groups["database"]
+            and launches == dict(api=1, peer=1, worker=pools, replay=launches["replay"])
+            and launches["replay"] >= 1, "wrong placement observations")
+    seen = set()
+    for group in groups.values():
+        require(group and sorted(set(group)) == group and all(type(n) is int and n >= 0 for n in group)
+                and seen.isdisjoint(group), "invalid or overlapping CPU sets")
+        seen.update(group)
+    print(f"Linux · {record['machine']} · {record['profile']} · {len(seen)} logical CPUs")
 
 
 def check_peer(receipt, plan):
@@ -186,6 +210,8 @@ def verify(directory, receipt, *, ticks, jobs, pools, limit, target, offset, dur
             and header["final"] == dict(jobs=jobs, passing=jobs, cases=cases, passed=cases),
             "wrong mission, owner, target or totals")
     check_admission(receipt, jobs, pools, header["mission"], seats or jobs)
+    if "placement" in receipt:
+        check_placement(receipt["placement"], seats or jobs, pools, duration, jobs)
     if target == 25000 or "probe" in receipt:
         check_peer(receipt, plan)
     require(receipt["replay"] == dict(source="replayed_grades_unverified_timing",
@@ -250,6 +276,8 @@ def read_archive(path, digest):
 
 
 ARCHIVES = {
+    "private-read-placed": "a1067fb0ecd251ba3131d657506cd380271539f976e62e5454ff32a39fdac4c7",
+    "private-read-linux": "dea562a6500dd67384206344ff3f1d1956883cace5a97f16ec872d094c4503bd",
     "private-read-25000": "cb21c845c0f72c27c72b2478f01d3e1fb6a0dd4215225047832e7879c6544857",
     "private-read-5000": "0a21679b3a03e2508b4f2556659db8f041bcaf992c3d4dcbc8ba4157d2c9d920",
     "private-read-500": "98c044bd9bf86246c798f0c3429a4d20db1e758ee6f8257caad4fdf6b5c45a73",
@@ -303,6 +331,31 @@ def check_window_start(results):
         and d["state"] == "approved" for d in item["grants"]), "missing window scale decision")
     print("Half-hour admission failed after 27,808 reservations. No overlap credited.")
 
+    # A second trial completed admission and collected every peer
+    # sample, then lost renewals during settlement. Never infer activity
+    # from occupancy, provisional page counts or even passing fragments.
+    record = results / "policy-window-return.json"
+    require(hashlib.sha256(record.read_bytes()).hexdigest() ==
+            "ec843d9203fb960290bb4e08cb344151f72168f056cc28fd8516ce7d0f41853f", "changed return diagnostic")
+    retry = load(record)
+    p, last = retry["plan"], retry["last"]
+    require(retry["mission"] != item["mission"] and retry["corpus"] ==
+            dict(item["corpus"], checker="c87dc9b70e9cce003a922a93f8b7d12f699cabce82519e02ea92eb879d9fde03")
+            and retry["pools"] == 20 and retry["owner"] == last["owner"] == "alex"
+            and retry["mission"] == last["id"] and last["state"] == "blocked"
+            and p["target"] == 25000 and p["afterSeconds"] == 150 and p["durationSeconds"] == 1800
+            and p["maxGapNs"] == 10**9 and retry["ramp"]["leased"] == last["slots"] == 28000
+            and retry["ramp"]["after"] < p["afterSeconds"] and last["spent"] == last["held"] == 0
+            and last["counts"] == dict(accepted=10312, ready=19823, leased=0, total=30780)
+            and last["tally"] == dict(jobs=10197, passing=10197, cases=7590128295, passed=7590128295)
+            and retry["firstStops"] == {"the lease renewal timed out": 20}
+            and sum(retry["turnTimeouts"].values()) == 19823 and sum(retry["missedReports"].values()) == 72
+            and not check_peer(retry, p), "unexpected settlement diagnostic")
+    require([d["proposed"] for d in retry["grants"]] == [100, 1000, 5000, 10000, 25000, 28000] and all(
+        d["mission"] == retry["mission"] and d["requester"] == "isa-system" and d["responder"] == "alex"
+        and d["state"] == "approved" for d in retry["grants"]), "missing settlement trial scale decision")
+    print("Half-hour settlement failed after 10,197 graded jobs. No overlap credited.")
+
 
 def check_capacity_stops(results):
     attempts = {
@@ -311,6 +364,17 @@ def check_capacity_stops(results):
         "policy-admission": ("6ffa41d8d76f320b2d3206a8d9f29b64f953e6514053efb78627f3dbc9ccee33", 227, 24),
         "policy-settlement": ("21ce21070a0e49790643c32b5f666487f36592cc743d9f1e22fd9a1ab921a2cc", 6381, 92),
     }
+    linux = {
+        "policy-linux-start": ("668867c667faf78003beda39d056770051ac33332722e489b597fac08c7d48c4", 1586, 49,
+                                     5000, 750, 127984531, "Matrix retry allowance reached"),
+        "policy-linux-queue": ("939560894926d81d9a009260a94b4f57fcf0f52561472d2ba6c9b3883d1a03b9", 543, 21,
+                                     5000, 105, 17917835, "the lease renewal timed out"),
+        "policy-linux-nice": ("cb73462b2ea7ee0a3ae8d9a4a20a00f796f3c658c4a5346c83bffc87e181b2b3", 190, 9,
+                                     5000, 125, 21330753, "the lease renewal timed out"),
+        "policy-linux-gates": ("2c9f3b04eaa9369799dd228075b402f63a5408107f7afd89c7b0b217b46fd87a", 18578, 76,
+                                     25000, 187, 31910810, "the lease renewal timed out"),
+    }
+    attempts.update({key: row[:3] for key, row in linux.items()})
     distinct = set()
     for name, (digest, deadlines, reports) in attempts.items():
         path = results / (name + ".json")
@@ -318,7 +382,7 @@ def check_capacity_stops(results):
         item = load(path)
         plan, final = item["plan"], item["last"]
         distinct.add(item["mission"])
-        require(item["pools"] == {"policy-reserve-stop": 10, "policy-background": 20}.get(name, 50) and item["owner"] == final["owner"] == "alex"
+        require(item["pools"] == {"policy-reserve-stop": 10, "policy-background": 20}.get(name, 20 if name in linux else 50) and item["owner"] == final["owner"] == "alex"
                 and plan["target"] == 25000 and plan["afterSeconds"] == 120
                 and plan["durationSeconds"] == 60 and item["mission"] == final["id"]
                 and item["corpus"]["digest"] == "b3f11afc9a15118d2d15a19435dfec6b8860fc9e2ad8c52e8a78f43c1b964624"
@@ -330,7 +394,19 @@ def check_capacity_stops(results):
                 and final["slots"] == grants[-1]["proposed"] and all(
                     d["mission"] == item["mission"] and d["requester"] == "isa-system" and d["responder"] == "alex"
                     and d["state"] == "approved" for d in grants), "missing owner decision")
-        if name == "policy-admission":
+        if name in linux:
+            band, graded, cases, reason = linux[name][3:]
+            record = item["placement"]
+            require(record["succeeded"] is False and record["profile"] == "policy-reserve"
+                    and record["observedLaunches"] == dict(api=1, peer=1, worker=20)
+                    and record["observedPostgres"] == [2, 3, 4, 5]
+                    and record["requested"] == dict(control=[0, 1], database=list(range(2, 6)), workers=list(range(6, 14)))
+                    and final["state"] == "blocked" and final["slots"] == band
+                    and final.get("tally", {}).get("jobs", 0) == graded
+                    and final.get("tally", {}).get("passed", 0) == cases
+                    and reason in final["result"] and "probe" not in item,
+                    "changed Linux failure")
+        elif name == "policy-admission":
             samples = [e for page in item["executorPages"] for e in page]
             require(len({e["poolTag"] for e in samples}) == 50 and sum(e["expired"] for e in samples) == 227
                     and final["state"] == "running" and final["slots"] == 10000
@@ -359,7 +435,24 @@ def check_capacity_stops(results):
     print(f"{len(attempts)} scale failures retained. No overlap credited.")
 
 
+def linux_receipt(directory):
+    from policy_cases import PolicyQuick, PolicyTrial, PolicySpread, PolicyCapacity, PolicyReserve, PolicyWindow
+    profiles = {"policy-trial": PolicyQuick, "policy-scale": PolicyTrial, "policy-spread": PolicySpread,
+                "policy-capacity": PolicyCapacity, "policy-reserve": PolicyReserve, "policy-window": PolicyWindow}
+    meta = load(directory / "placement.json")
+    require(meta.get("profile") in profiles and meta.get("succeeded") is True,
+            "no successful placement to recount")
+    profiles[meta["profile"]].review(directory, False)
+
+
 if __name__ == "__main__":
+    import argparse
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--linux", type=Path, help="check a completed linux-capacity evidence directory")
+    args = parser.parse_args()
+    if args.linux:
+        linux_receipt(args.linux)
+        raise SystemExit(0)
     check_window_start(Path(__file__).resolve().parents[1] / "docs" / "results")
     check_capacity_stops(Path(__file__).resolve().parents[1] / "docs" / "results")
     check_starts(Path(__file__).resolve().parents[1] / "docs" / "results" / "private-read-attempts.json")

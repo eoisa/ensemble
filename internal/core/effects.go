@@ -42,7 +42,23 @@ func (t *Tx) validEffect(m Mission, e Effect) (Artifact, Artifact, bool) {
 }
 func (s *Store) NextEffect(ctx context.Context, scope Scope) (Dispatch, error) {
 	var d Dispatch
-	err := s.system(ctx, scope, func(t *Tx) error {
+	// An empty publication queue is the common case during dispatch.
+	// A negative snapshot can miss a newly queued effect for at most a
+	// poll. A positive snapshot never authorizes or reserves a write.
+	var pending bool
+	err := s.run(ctx, Principal{Scope: scope}, txRead, func(t *Tx) error {
+		if !t.Workspace.Frozen {
+			t.read("SELECT EXISTS(SELECT 1 FROM isa.missions WHERE data->>'state'='publishing')", &pending)
+		}
+		return t.failure
+	})
+	if err != nil {
+		return d, err
+	}
+	if !pending {
+		return d, ErrIdle
+	}
+	err = s.system(ctx, scope, func(t *Tx) error {
 		if t.Workspace.Frozen {
 			return nil
 		}

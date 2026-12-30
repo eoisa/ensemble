@@ -3,6 +3,7 @@ package core
 import (
 	"context"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -116,8 +117,14 @@ func (s *Store) returns(ctx context.Context, jobs []Job, out []Outcome, sample *
 		}
 	}
 	wg.Wait()
+	mode := txWorker
+	if out == nil && !slices.ContainsFunc(jobs, func(j Job) bool {
+		return j.Mission.Mode != Evaluation || j.Matrix == nil || j.Task.Pack == nil || j.Reservation != 0 || j.Request != nil
+	}) {
+		mode = txMatrixRenew
+	}
 	var deferred bool
-	err := s.system(ctx, first.Scope, func(t *Tx) error {
+	err := s.run(ctx, Principal{Scope: first.Scope}, mode, func(t *Tx) error {
 		t.settlementKeys()
 		m, err := t.Mission(first.Mission.ID)
 		active := err == nil && t.activeMission(m)
@@ -164,6 +171,9 @@ func (s *Store) returns(ctx context.Context, jobs []Job, out []Outcome, sample *
 			}
 		}
 		if out == nil {
+			if mode == txMatrixRenew && (m.Mode != Evaluation || m.Corpus == nil || m.Corpus.Matrix == "") {
+				return ErrStale
+			}
 			if sample != nil {
 				deferred, err = t.startModels(m, selected)
 				if err != nil || deferred {
@@ -179,9 +189,7 @@ func (s *Store) returns(ctx context.Context, jobs []Job, out []Outcome, sample *
 				tasks[i] = row.task
 			}
 			if sample == nil {
-				if err := t.sampleProgress(&m, tasks, jobs); err != nil {
-					return err
-				}
+				return t.renewProgress(m, tasks, jobs)
 			}
 			return t.extendLeases(tasks)
 		}
@@ -270,17 +278,26 @@ func (t *Tx) reports(m Mission, selected []leaseRow, out []Outcome) error {
 // in the same locked transaction. Require one live row per job before a
 // dispatch can begin or a heartbeat can report success.
 func (t *Tx) extendLeases(tasks []Task) error {
+	return t.advanceLeases(tasks, nil)
+}
+
+func (t *Tx) advanceLeases(tasks []Task, progress map[string]int) error {
 	if t.failure != nil {
 		return t.failure
 	}
 	// A multi-row UPDATE with unnest can scan every clock for each
 	// group on a new workspace. Pipeline bounded primary-key updates
 	// in one database round trip under the existing transaction.
+	// Concurrent refreshes must lock the same jobs in the same order.
+	// Compare the previous checkpoint and never shorten a lease. A
+	// concurrent update of even one member invalidates the whole batch.
+	slices.SortFunc(tasks, func(a, b Task) int { return strings.Compare(a.ID, b.ID) })
 	batch := &pgx.Batch{}
 	for _, x := range tasks {
+		next := max(x.Partial, progress[x.ID])
 		batch.Queue(`UPDATE isa.live_leases SET lease_end=$1,partial=$2
    WHERE tenant=$3 AND space=$4 AND id=$5 AND attempt=$6 AND epoch=$7
-    AND lease_end>$8 AND partial<=$2`, t.Now.Add(Lease), x.Partial, t.Tenant, t.Space, x.ID, x.Attempt, x.Epoch, t.Now).Exec(func(tag pgconn.CommandTag) error {
+    AND lease_end>$8 AND lease_end<=$1 AND partial=$9`, t.Now.Add(Lease), next, t.Tenant, t.Space, x.ID, x.Attempt, x.Epoch, t.Now, x.Partial).Exec(func(tag pgconn.CommandTag) error {
 			if tag.RowsAffected() != 1 {
 				return ErrStale
 			}
