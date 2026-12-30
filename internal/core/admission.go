@@ -407,6 +407,7 @@ func (t *Tx) admit(m Mission, ready []Task, pricing Pricing) ([]Job, error) {
 		inputs = append(inputs, t.inputs(j, given))
 		events = append(events, Event{Actor: x.Attempt, Kind: "task.started", Mission: m.ID, Subject: x.ID, Detail: x.Name + " · " + x.Provider})
 	}
+	t.settlementKeys()
 	t.putTasks(m.ID, selected)
 	t.exec(`INSERT INTO isa.expenses(tenant,space,id,mission,data)
     SELECT $1,$2,value->>'id',$3,value FROM jsonb_array_elements($4::jsonb)`, t.Tenant, t.Space, m.ID, charges)

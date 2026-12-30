@@ -67,10 +67,10 @@ type leaseRow struct {
 	expense Expense
 }
 
-// Both single and batched return paths have complete primary keys.
-// The first observations on a connection can cache sequential plans for
-// the four foreign keys and reuse them as a quiet workspace grows. Set
-// the preference before the first receipt. It ends with the transaction.
+// Admission and settlement both have complete parent keys. A small
+// analyzed directory can prime a cached workspace scan for every exposure,
+// just as the first observations can prime scans of task and bill history.
+// Set this before the first receipt. It ends with the transaction.
 func (t *Tx) settlementKeys() {
 	t.exec("SELECT set_config('enable_seqscan','off',true),set_config('enable_bitmapscan','off',true)")
 }

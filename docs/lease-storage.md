@@ -103,6 +103,12 @@ One local run of the raw SQL preflight test on 17.12 read 1,124,752 expense rows
 
 The [worker](../internal/core/provider_pauses.go) now invokes a caller-rights statement for the two immediate foreign keys. Planner preferences end with the function. The [preflight test](../internal/core/skew_test.go) uses the worker method including account pauses, attempts the identical batch twice, requires the second call to fail as stale, verifies the recorded count and measures the triggers through transaction-local counters. It runs both on a separate connection and inside the preceding burst with changes invisible to the statistics collector. In the latter test on both local versions, 32 starts fetched 32 expenses and 32 exposure records by index with zero sequential reads. The test validates these operations without contacting a model provider.
 
+### Assignment history in a small workspace directory
+
+One run of `make wave` used 350,132 cumulative row reads to insert 35,005 synthetic exposure records. The same fixture had used 35,015. The [growth test](../internal/core/activity_scale_test.go) now starts with an analyzed directory of twelve workspaces and adds a thirteenth. With the old settings, the foreign key on the exposure scanned the workspace directory for each record. PostgreSQL reported 455,490 sequential workspace row reads before the test stopped.
+
+[Admission](../internal/core/admission.go) now applies the same transaction-local preference for key lookups as [settlement](../internal/core/returns.go) before the first assignment writes. Repeating the growth test used 35,494 cumulative row reads after loading exposures, 247,678 after loading all four tables and a further 70,010 for the recount. The original fixture returned to 35,015 reads at the first checkpoint. These are row access counts for a synthetic batch. The test kept the original 350,000-row ceiling.
+
 ## Freezing the whole workspace
 
 The one-row update loop in 045 fixed the small pause and [timed out during a 35,000-job freeze](https://github.com/eoisa/isa-harness/actions/runs/52735717726). A local 16.16 run also hit the 15-second statement deadline while updating charges. Each single-row update invoked the statement triggers that maintain account totals, owner attention and task counts.

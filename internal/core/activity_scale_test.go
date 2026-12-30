@@ -39,7 +39,15 @@ func TestReceiptGrowth(t *testing.T) {
 	if !strings.HasPrefix(admin.Config().Database, "isa_drill_") {
 		t.Fatal("requires a fresh disposable database")
 	}
+	// A small, analyzed workspace directory can make the exposure
+	// foreign key cache a scan of every customer for each insertion.
+	for range 10 {
+		seed(t, s)
+	}
 	p, q := seed(t, s), seed(t, s)
+	if _, err := admin.Exec(ctx, "ANALYZE isa.workspaces"); err != nil {
+		t.Fatal(err)
+	}
 	makeMission(t, s, p, Micro, false)
 	makeMission(t, s, q, Micro, false)
 	take(t, s, q, 0)
@@ -88,7 +96,7 @@ func checkReceiptBurst(t *testing.T, s *Store, growing bool) {
 						var stats map[string][]int64
 						tx.read(`SELECT jsonb_object_agg(s.relname,jsonb_build_array(coalesce(s.seq_tup_read,0),coalesce(s.idx_tup_fetch,0),c.relpages,c.reltuples::bigint))
                      FROM pg_stat_xact_user_tables s JOIN pg_class c ON c.oid=s.relid
-                     WHERE s.schemaname='isa' AND s.relname IN ('tasks','exposures','expenses','missions')`, &stats)
+                     WHERE s.schemaname='isa' AND s.relname IN ('tasks','exposures','expenses','missions','workspaces')`, &stats)
 						for k, v := range stats {
 							if v[0]+v[1] > 350000 {
 								return fmt.Errorf("loading %s at row %d: excessive reads of %s (sequential, index, pages, estimate): %v", table, hi, k, stats)
@@ -107,6 +115,7 @@ func checkReceiptBurst(t *testing.T, s *Store, growing bool) {
 				}
 				return tx.failure
 			}
+			tx.settlementKeys()
 			if err := fill("exposures", 35005, `INSERT INTO isa.exposures(tenant,space,id,data)
     SELECT $1,$2,'attempt_'||n,$5::jsonb||jsonb_build_object(
       'task','worker_'||n,'id','attempt_'||n,'attempt','attempt_'||n,
@@ -127,7 +136,6 @@ func checkReceiptBurst(t *testing.T, s *Store, growing bool) {
     FROM generate_series($3::int,$4::int) n`, Task{Mission: m.ID, State: "accepted", Role: "analyst", Revision: 2, Created: tx.Now, ReadyAt: tx.Now}); err != nil {
 				return err
 			}
-			tx.settlementKeys()
 			if err := fill("observations", 35000, `INSERT INTO isa.observations(tenant,space,mission,revision,task,attempt,epoch,receipt,data)
     SELECT $1,$2,'recount',2,'worker_'||n,'attempt_'||n,1,'receipt_'||n,
       jsonb_build_object('worker','worker_'||n,'role','worker','generation',1,'grantedNs',1,'untilNs',2,'spans','[]'::jsonb)
