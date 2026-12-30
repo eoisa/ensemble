@@ -59,6 +59,25 @@ The engine gathers preflight checks, heartbeats or successful findings from one 
 
 `TestGroupedReturns` checks four different charges, partial completion, remaining sibling holds, eight competing returns, exact findings, audit attribution, settled totals, account usage and parent wakeup. `TestGroupedRollback` checks forged identities, bad sources, unauthorized actions, unknown charges and late settlement after a pause. `TestGatheringBounds` checks concurrent collection across identities, generations and operations.
 
+## Thirty minutes of reservations
+
+`make residents` runs three 10-second periods with a fresh, socket-only PostgreSQL cluster. `make residents-window` runs 180 periods and needs more than half an hour. It seeds the hierarchy, then each of 70 independent clients claims 500 assignments through the scheduler under the same owner, workspace, mission and quota. Each client owns a separate database session and executor identity. They run in a single test process with the shared runtime login. These are synthetic reservations. There is **no** model dispatch, tool execution or active capacity credit.
+
+The test checks the actual ledger after every period. It challenges an active lease from the wrong executor, writes four forum posts during each burst, and exercises a second customer's mission start, claim, pause, refused renewal and isolation checks. It fails on a missed 10-second renewal cycle, expired lease, wrong owner, missing hold or incorrect visibility. A final freeze races a new batch from each client. Every post-freeze probe must fail and all 35,000 holds must remain accounted for as unknown, with no spend.
+
+The [archived run](results/residents.json) used one Apple M5 Max, PostgreSQL 17.12 and Go 1.27.5. Other local tests ran on this machine during part of the window. All 6,300,000 renewals completed. The slowest cycle took 6.096 seconds. After each full burst the least remaining lease time was at least 23.639 seconds. The final freeze took 2.607 seconds, including waiting for the workspace writer.
+
+| Local operation | Observations | Nearest-rank p95 |
+| --- | ---: | ---: |
+| Renew all 35,000 while serving both customers | 180 | 3.636 s |
+| Four ordered posts in the busy workspace | 180 | 454.72 ms |
+| Second customer's control cycle before synchronized renewals | 30 | 5.27 ms |
+| Same control cycle during synchronized renewals | 180 | 19.92 ms |
+
+The second customer's p95 rose by a factor of 3.78. The samples differ in size and order. The shared hardware also handled other work. This comparison cannot establish a customer latency guarantee or attribute the full difference to contention.
+
+Run `python3 scripts/control.py` to check every archived row and recompute the table. To check a fresh run, save the output of either make target and pass `--log FILE`. Timing and success observations come from the operator. [Worker interruption](processes.md) is a separate exercise with real process exits, dedicated database logins and protected tool executions.
+
 ## Two customer workflows
 
 Run `make lifecycle` against a disposable PostgreSQL database. The test imports 500 different text files. A lead sends 20 coordinators to assign the individual files to 500 analysts. Each analyst must count its document and return a SHA-256 digest. The parents independently recalculate each result. A test outside the engine reads every evidence page, checks all 500 reports, reconciles the 542 receipts from 521 assignments, and checks for remaining leases and holds.

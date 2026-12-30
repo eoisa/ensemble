@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# The 70 contenders each have a connection of their own. Run this in
+# a separate short-lived database cluster with no network listener.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+case "${1:-}" in
+  quick|window) export ISA_RESIDENT_TEST="$1";;
+  *) echo "Use scripts/residents quick or scripts/residents window" >&2; exit 2;;
+esac
+umask 077
+work=$(mktemp -d /tmp/isa-residents.XXXXXXXX)
+cleanup(){
+  if test -f "$work/data/postmaster.pid"; then
+    pg_ctl -D "$work/data" -m fast -w stop >/dev/null || return 1
+  fi
+  rm -rf -- "$work"
+}
+trap cleanup EXIT
+unset PGOPTIONS PGHOSTADDR PGDATABASE PGSERVICE PGSERVICEFILE
+initdb -D "$work/data" -U isa_setup --auth-local=trust --auth-host=reject --encoding=UTF8 --locale=C >/dev/null
+cat >>"$work/data/postgresql.conf" <<END
+listen_addresses = ''
+unix_socket_directories = '$work'
+max_connections = 100
+port = 5432
+END
+pg_ctl -D "$work/data" -l "$work/log" -w start >/dev/null
+base="host=$work port=5432 dbname=postgres sslmode=disable"
+export ISA_ADMIN_URL="$base user=isa_setup" ISA_DATABASE_URL="$base user=isa_runtime"
+psql -X -v ON_ERROR_STOP=1 "$ISA_ADMIN_URL" -c 'CREATE ROLE isa_runtime LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS'
+go test ./internal/core -run '^TestResidentControl$' -count=1 -timeout 36m -v

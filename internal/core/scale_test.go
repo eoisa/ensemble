@@ -43,48 +43,9 @@ func TestScaleFixture(t *testing.T) {
 		return elapsed[949]
 	}
 	baseline := observe()
-	id := makeMission(t, s, p, Micro, false)
-	for _, band := range []int64{100, 1000, 5000, 10000, 25000, 35000} {
-		runCommand(t, s, p, id, Control{Action: "scale", Proposed: band, OptIn: true, Text: "Synthetic resident drill"})
-		for _, d := range inspect(t, s, p, id).Decisions {
-			if d.State == "pending" {
-				mustWrite(t, s, p, func(tx *Tx) error { _, err := tx.Respond(d.ID, Response{Accept: true, Digest: d.Digest}); return err })
-			}
-		}
-	}
+	id := scaleMission(t, s, p)
 	start := time.Now()
-	mustWrite(t, s, p, func(tx *Tx) error {
-		m, err := tx.Mission(id)
-		if err != nil {
-			return err
-		}
-		root := tx.tasks(id)[0]
-		root.State = "waiting"
-		tx.putTask(&root)
-		for _, level := range []struct {
-			prefix, parent         string
-			depth, total, children int
-		}{{"branch", root.ID, 2, 35, 35}, {"team", "branch", 3, 1400, 40}, {"worker", "team", 4, 35000, 25}} {
-			role, state := "coordinator", "waiting"
-			if level.depth == 4 {
-				role, state = "analyst", "running"
-			}
-			body := Task{Mission: id, Revision: 1, Role: role, State: state, Depth: level.depth, Grant: grant(role, false), Provider: "local/drill", Epoch: 1, Created: tx.Now, ReadyAt: tx.Now, Until: tx.Now.Add(5 * time.Minute)}
-			tx.exec(`INSERT INTO isa.tasks(tenant,space,id,mission,data)
-       SELECT $1,$2,$3||i,$4,$5::jsonb||jsonb_build_object(
-        'id',$3||i,'attempt','attempt_'||$3||i,'name','Synthetic '||i,
-        'parent',CASE WHEN $6::int=2 THEN $7::text ELSE $7||((i-1)/$8::int+1) END)
-       FROM generate_series(1,$9::int) i`, p.Tenant, p.Space, level.prefix, id, body, level.depth, level.parent, level.children, level.total)
-		}
-		tx.exec(`INSERT INTO isa.expenses(tenant,space,id,mission,data)
-       SELECT $1,$2,data->>'attempt',$3,$4::jsonb||jsonb_build_object(
-        'id',data->>'attempt','attempt',data->>'attempt','task',id)
-       FROM isa.tasks WHERE mission=$3 AND data->>'state'='running'`, p.Tenant, p.Space, id, Expense{Mission: id, State: "held", Provider: "local/drill", At: tx.Now, Account: "one-provider", Tokens: 1000})
-		if tx.slots(m) {
-			return errors.New("additional slot available at ceiling")
-		}
-		return tx.failure
-	})
+	seedTree(t, s, p, id, "running")
 	seedTime := time.Since(start)
 	if admission(t, s, p, 0) {
 		t.Fatal("capacity overflow")
@@ -342,6 +303,61 @@ func assertDeepPaging(t *testing.T, s *Store, p Principal, id string) {
 			if n != PageSize || cost > 800 {
 				t.Errorf("unbounded mission history %s: %d items, %d rows", state, n, cost)
 			}
+		}
+		return tx.failure
+	})
+}
+
+func scaleMission(t *testing.T, s *Store, p Principal) string {
+	t.Helper()
+	id := makeMission(t, s, p, Micro, false)
+	for _, band := range []int64{100, 1000, 5000, 10000, 25000, 35000} {
+		runCommand(t, s, p, id, Control{Action: "scale", Proposed: band, OptIn: true, Text: "Synthetic resident drill"})
+		for _, d := range inspect(t, s, p, id).Decisions {
+			if d.State == "pending" {
+				mustWrite(t, s, p, func(tx *Tx) error { _, err := tx.Respond(d.ID, Response{Accept: true, Digest: d.Digest}); return err })
+			}
+		}
+	}
+	return id
+}
+
+// Only the synthetic tree is inserted directly. For renewal and control
+// exercises, leafState=ready takes every assignment through ClaimBatch.
+func seedTree(t *testing.T, s *Store, p Principal, id, leafState string) {
+	t.Helper()
+	mustWrite(t, s, p, func(tx *Tx) error {
+		m, err := tx.Mission(id)
+		if err != nil {
+			return err
+		}
+		root := tx.tasks(id)[0]
+		root.State = "waiting"
+		tx.putTask(&root)
+		for _, level := range []struct {
+			prefix, parent         string
+			depth, total, children int
+		}{{"branch", root.ID, 2, 35, 35}, {"team", "branch", 3, 1400, 40}, {"worker", "team", 4, 35000, 25}} {
+			role, state := "coordinator", "waiting"
+			if level.depth == 4 {
+				role, state = "analyst", leafState
+			}
+			body := Task{Mission: id, Revision: 1, Role: role, State: state, Depth: level.depth, Grant: grant(role, false), Provider: "local/drill", Epoch: 1, Created: tx.Now, ReadyAt: tx.Now, Until: tx.Now.Add(5 * time.Minute)}
+			tx.exec(`INSERT INTO isa.tasks(tenant,space,id,mission,data)
+       SELECT $1,$2,$3||i,$4,$5::jsonb||jsonb_build_object(
+        'id',$3||i,'attempt','attempt_'||$3||i,'name','Synthetic '||i,
+        'parent',CASE WHEN $6::int=2 THEN $7::text ELSE $7||((i-1)/$8::int+1) END)
+       FROM generate_series(1,$9::int) i`, p.Tenant, p.Space, level.prefix, id, body, level.depth, level.parent, level.children, level.total)
+		}
+		if leafState == "ready" {
+			return tx.failure
+		}
+		tx.exec(`INSERT INTO isa.expenses(tenant,space,id,mission,data)
+       SELECT $1,$2,data->>'attempt',$3,$4::jsonb||jsonb_build_object(
+        'id',data->>'attempt','attempt',data->>'attempt','task',id)
+       FROM isa.tasks WHERE mission=$3 AND data->>'state'='running'`, p.Tenant, p.Space, id, Expense{Mission: id, State: "held", Provider: "local/drill", At: tx.Now, Account: "one-provider", Tokens: 1000})
+		if tx.slots(m) {
+			return errors.New("additional slot available at ceiling")
 		}
 		return tx.failure
 	})

@@ -47,6 +47,10 @@ isolation:
 scale:
 	scripts/scale
 
+.PHONY: residents residents-window
+residents residents-window:
+	scripts/residents $(if $(filter residents-window,$@),window,quick)
+
 .PHONY: pools
 pools: db
 	command -v nats-server >/dev/null || go install github.com/nats-io/nats-server/v2@v2.15.4
@@ -160,5 +164,6 @@ comparison-report:
 	set -o pipefail; scripts/summarize-comparison docs/results/{decisions,measured,visible-stop,ranges,assessment,scope}.ndjson | diff -u docs/results/tables.md -
 	scripts/pilot --history
 	python3 scripts/fleet.py
+	python3 scripts/control.py
 	$(MAKE) matrix-audit
 	cat docs/results/tables.md

@@ -1,0 +1,1853 @@
+{
+  "summary": {
+    "afterWindowMarginNS": 19975819000,
+    "beforeWindowMarginNS": 17866232000,
+    "clients": 70,
+    "elapsedNS": 1800001059041,
+    "filledNS": 11964066292,
+    "freezeNS": 2607036792,
+    "kind": "synthetic-reservations",
+    "leaseNS": 30000000000,
+    "maxBatch": 32,
+    "perClient": 500,
+    "periodNS": 10000000000,
+    "quietPeerNS": [
+      9892917,
+      4818375,
+      3953834,
+      5249250,
+      5270208,
+      4667917,
+      2536542,
+      3358833,
+      3325458,
+      3078834,
+      2577375,
+      2679917,
+      2726209,
+      2540459,
+      2996416,
+      3156542,
+      2455083,
+      2515917,
+      2487333,
+      2962917,
+      4175541,
+      3378125,
+      3904500,
+      2572875,
+      2413958,
+      2866000,
+      3113292,
+      3678959,
+      3378709,
+      3920917
+    ],
+    "renewals": 6300000,
+    "rounds": 180,
+    "unknownAfterFreeze": 35000,
+    "windowUTC": "2026-12-30T07:59:27.279817Z"
+  },
+  "samples": [
+    {
+      "round": 1,
+      "renewed": 35000,
+      "durationNS": 2793348291,
+      "batchP95NS": 205265417,
+      "batchMaxNS": 215629542,
+      "peerPauseCycleNS": 7356584,
+      "fourPostsNS": 301225833,
+      "shortestLeaseRemainingNS": 27179627000
+    },
+    {
+      "round": 2,
+      "renewed": 35000,
+      "durationNS": 2593878208,
+      "batchP95NS": 186370958,
+      "batchMaxNS": 190291167,
+      "peerPauseCycleNS": 9724917,
+      "fourPostsNS": 230146167,
+      "shortestLeaseRemainingNS": 27384619000
+    },
+    {
+      "round": 3,
+      "renewed": 35000,
+      "durationNS": 2624916291,
+      "batchP95NS": 192184625,
+      "batchMaxNS": 202750208,
+      "peerPauseCycleNS": 8424875,
+      "fourPostsNS": 250642084,
+      "shortestLeaseRemainingNS": 27348451000
+    },
+    {
+      "round": 4,
+      "renewed": 35000,
+      "durationNS": 2752653875,
+      "batchP95NS": 194502959,
+      "batchMaxNS": 203022500,
+      "peerPauseCycleNS": 8421042,
+      "fourPostsNS": 247684667,
+      "shortestLeaseRemainingNS": 27219259000
+    },
+    {
+      "round": 5,
+      "renewed": 35000,
+      "durationNS": 2899594625,
+      "batchP95NS": 206551208,
+      "batchMaxNS": 212147625,
+      "peerPauseCycleNS": 9932666,
+      "fourPostsNS": 282924083,
+      "shortestLeaseRemainingNS": 27068756000
+    },
+    {
+      "round": 6,
+      "renewed": 35000,
+      "durationNS": 3044762250,
+      "batchP95NS": 275835833,
+      "batchMaxNS": 296845584,
+      "peerPauseCycleNS": 14055791,
+      "fourPostsNS": 334208167,
+      "shortestLeaseRemainingNS": 26932780000
+    },
+    {
+      "round": 7,
+      "renewed": 35000,
+      "durationNS": 3216070208,
+      "batchP95NS": 287297667,
+      "batchMaxNS": 393915959,
+      "peerPauseCycleNS": 20628792,
+      "fourPostsNS": 448541833,
+      "shortestLeaseRemainingNS": 26751905000
+    },
+    {
+      "round": 8,
+      "renewed": 35000,
+      "durationNS": 2878775791,
+      "batchP95NS": 194942042,
+      "batchMaxNS": 200528208,
+      "peerPauseCycleNS": 9540416,
+      "fourPostsNS": 276566000,
+      "shortestLeaseRemainingNS": 27063327000
+    },
+    {
+      "round": 9,
+      "renewed": 35000,
+      "durationNS": 2580680333,
+      "batchP95NS": 183123666,
+      "batchMaxNS": 191763209,
+      "peerPauseCycleNS": 7821667,
+      "fourPostsNS": 236854291,
+      "shortestLeaseRemainingNS": 27366755000
+    },
+    {
+      "round": 10,
+      "renewed": 35000,
+      "durationNS": 2670859416,
+      "batchP95NS": 197830958,
+      "batchMaxNS": 209548084,
+      "peerPauseCycleNS": 7525167,
+      "fourPostsNS": 223317042,
+      "shortestLeaseRemainingNS": 27260641000
+    },
+    {
+      "round": 11,
+      "renewed": 35000,
+      "durationNS": 2537658125,
+      "batchP95NS": 176025583,
+      "batchMaxNS": 183400958,
+      "peerPauseCycleNS": 6722500,
+      "fourPostsNS": 233698417,
+      "shortestLeaseRemainingNS": 27369947000
+    },
+    {
+      "round": 12,
+      "renewed": 35000,
+      "durationNS": 3621462625,
+      "batchP95NS": 309831166,
+      "batchMaxNS": 334048583,
+      "peerPauseCycleNS": 10408958,
+      "fourPostsNS": 319992083,
+      "shortestLeaseRemainingNS": 25767223000
+    },
+    {
+      "round": 13,
+      "renewed": 35000,
+      "durationNS": 3434705375,
+      "batchP95NS": 271886042,
+      "batchMaxNS": 295586084,
+      "peerPauseCycleNS": 13761917,
+      "fourPostsNS": 381962875,
+      "shortestLeaseRemainingNS": 26510463000
+    },
+    {
+      "round": 14,
+      "renewed": 35000,
+      "durationNS": 3213774958,
+      "batchP95NS": 271072250,
+      "batchMaxNS": 314139583,
+      "peerPauseCycleNS": 10306625,
+      "fourPostsNS": 271436334,
+      "shortestLeaseRemainingNS": 26736135000
+    },
+    {
+      "round": 15,
+      "renewed": 35000,
+      "durationNS": 3457450708,
+      "batchP95NS": 288879833,
+      "batchMaxNS": 297200875,
+      "peerPauseCycleNS": 10209458,
+      "fourPostsNS": 352484250,
+      "shortestLeaseRemainingNS": 26503127000
+    },
+    {
+      "round": 16,
+      "renewed": 35000,
+      "durationNS": 3000630291,
+      "batchP95NS": 201334292,
+      "batchMaxNS": 205625667,
+      "peerPauseCycleNS": 9675416,
+      "fourPostsNS": 274260250,
+      "shortestLeaseRemainingNS": 26957811000
+    },
+    {
+      "round": 17,
+      "renewed": 35000,
+      "durationNS": 2875371458,
+      "batchP95NS": 206724750,
+      "batchMaxNS": 212885833,
+      "peerPauseCycleNS": 8585041,
+      "fourPostsNS": 312144333,
+      "shortestLeaseRemainingNS": 27077198000
+    },
+    {
+      "round": 18,
+      "renewed": 35000,
+      "durationNS": 2613648666,
+      "batchP95NS": 237336584,
+      "batchMaxNS": 280726042,
+      "peerPauseCycleNS": 10807500,
+      "fourPostsNS": 371877958,
+      "shortestLeaseRemainingNS": 27343302000
+    },
+    {
+      "round": 19,
+      "renewed": 35000,
+      "durationNS": 2895462625,
+      "batchP95NS": 237476875,
+      "batchMaxNS": 271158625,
+      "peerPauseCycleNS": 7844541,
+      "fourPostsNS": 237762833,
+      "shortestLeaseRemainingNS": 27067265000
+    },
+    {
+      "round": 20,
+      "renewed": 35000,
+      "durationNS": 2509795583,
+      "batchP95NS": 166513292,
+      "batchMaxNS": 169807292,
+      "peerPauseCycleNS": 9182333,
+      "fourPostsNS": 229513917,
+      "shortestLeaseRemainingNS": 27446838000
+    },
+    {
+      "round": 21,
+      "renewed": 35000,
+      "durationNS": 2527181500,
+      "batchP95NS": 176653292,
+      "batchMaxNS": 182831334,
+      "peerPauseCycleNS": 8162750,
+      "fourPostsNS": 231751958,
+      "shortestLeaseRemainingNS": 27422139000
+    },
+    {
+      "round": 22,
+      "renewed": 35000,
+      "durationNS": 2588060416,
+      "batchP95NS": 177338500,
+      "batchMaxNS": 184670958,
+      "peerPauseCycleNS": 10092750,
+      "fourPostsNS": 222417375,
+      "shortestLeaseRemainingNS": 27362546000
+    },
+    {
+      "round": 23,
+      "renewed": 35000,
+      "durationNS": 2607395625,
+      "batchP95NS": 176715666,
+      "batchMaxNS": 182676459,
+      "peerPauseCycleNS": 8246792,
+      "fourPostsNS": 247465250,
+      "shortestLeaseRemainingNS": 27304611000
+    },
+    {
+      "round": 24,
+      "renewed": 35000,
+      "durationNS": 2636540291,
+      "batchP95NS": 204338625,
+      "batchMaxNS": 258739833,
+      "peerPauseCycleNS": 12339792,
+      "fourPostsNS": 322440166,
+      "shortestLeaseRemainingNS": 27326370000
+    },
+    {
+      "round": 25,
+      "renewed": 35000,
+      "durationNS": 2520649666,
+      "batchP95NS": 167023417,
+      "batchMaxNS": 181703208,
+      "peerPauseCycleNS": 11248334,
+      "fourPostsNS": 264713084,
+      "shortestLeaseRemainingNS": 27441660000
+    },
+    {
+      "round": 26,
+      "renewed": 35000,
+      "durationNS": 2743217500,
+      "batchP95NS": 203191958,
+      "batchMaxNS": 241183041,
+      "peerPauseCycleNS": 16691834,
+      "fourPostsNS": 310073625,
+      "shortestLeaseRemainingNS": 27211100000
+    },
+    {
+      "round": 27,
+      "renewed": 35000,
+      "durationNS": 3022206041,
+      "batchP95NS": 278459667,
+      "batchMaxNS": 296186125,
+      "peerPauseCycleNS": 8987958,
+      "fourPostsNS": 286612917,
+      "shortestLeaseRemainingNS": 26930444000
+    },
+    {
+      "round": 28,
+      "renewed": 35000,
+      "durationNS": 2534396000,
+      "batchP95NS": 172133875,
+      "batchMaxNS": 173917583,
+      "peerPauseCycleNS": 9857417,
+      "fourPostsNS": 227236834,
+      "shortestLeaseRemainingNS": 27429391000
+    },
+    {
+      "round": 29,
+      "renewed": 35000,
+      "durationNS": 2460741916,
+      "batchP95NS": 162536000,
+      "batchMaxNS": 165679292,
+      "peerPauseCycleNS": 8421875,
+      "fourPostsNS": 249423625,
+      "shortestLeaseRemainingNS": 27500189000
+    },
+    {
+      "round": 30,
+      "renewed": 35000,
+      "durationNS": 2586689583,
+      "batchP95NS": 201593750,
+      "batchMaxNS": 258614375,
+      "peerPauseCycleNS": 11274584,
+      "fourPostsNS": 340001416,
+      "shortestLeaseRemainingNS": 27378013000
+    },
+    {
+      "round": 31,
+      "renewed": 35000,
+      "durationNS": 2510986333,
+      "batchP95NS": 177186000,
+      "batchMaxNS": 185626625,
+      "peerPauseCycleNS": 9255000,
+      "fourPostsNS": 223173791,
+      "shortestLeaseRemainingNS": 27447137000
+    },
+    {
+      "round": 32,
+      "renewed": 35000,
+      "durationNS": 2918039208,
+      "batchP95NS": 259212334,
+      "batchMaxNS": 305516042,
+      "peerPauseCycleNS": 8351125,
+      "fourPostsNS": 231351209,
+      "shortestLeaseRemainingNS": 27038338000
+    },
+    {
+      "round": 33,
+      "renewed": 35000,
+      "durationNS": 2587006583,
+      "batchP95NS": 172826292,
+      "batchMaxNS": 174704417,
+      "peerPauseCycleNS": 9339750,
+      "fourPostsNS": 234506708,
+      "shortestLeaseRemainingNS": 27373645000
+    },
+    {
+      "round": 34,
+      "renewed": 35000,
+      "durationNS": 2588306041,
+      "batchP95NS": 173289250,
+      "batchMaxNS": 177785875,
+      "peerPauseCycleNS": 8952375,
+      "fourPostsNS": 261129208,
+      "shortestLeaseRemainingNS": 27374615000
+    },
+    {
+      "round": 35,
+      "renewed": 35000,
+      "durationNS": 2786832541,
+      "batchP95NS": 188542583,
+      "batchMaxNS": 195684416,
+      "peerPauseCycleNS": 8522542,
+      "fourPostsNS": 271626375,
+      "shortestLeaseRemainingNS": 27163701000
+    },
+    {
+      "round": 36,
+      "renewed": 35000,
+      "durationNS": 2786885666,
+      "batchP95NS": 210187792,
+      "batchMaxNS": 252398291,
+      "peerPauseCycleNS": 11641375,
+      "fourPostsNS": 338991041,
+      "shortestLeaseRemainingNS": 27172967000
+    },
+    {
+      "round": 37,
+      "renewed": 35000,
+      "durationNS": 2520232208,
+      "batchP95NS": 164947583,
+      "batchMaxNS": 166836083,
+      "peerPauseCycleNS": 7689334,
+      "fourPostsNS": 242470375,
+      "shortestLeaseRemainingNS": 27442136000
+    },
+    {
+      "round": 38,
+      "renewed": 35000,
+      "durationNS": 2491735666,
+      "batchP95NS": 164917833,
+      "batchMaxNS": 166202375,
+      "peerPauseCycleNS": 9234958,
+      "fourPostsNS": 216597459,
+      "shortestLeaseRemainingNS": 27468350000
+    },
+    {
+      "round": 39,
+      "renewed": 35000,
+      "durationNS": 2500866500,
+      "batchP95NS": 168080250,
+      "batchMaxNS": 174735459,
+      "peerPauseCycleNS": 10630083,
+      "fourPostsNS": 222842291,
+      "shortestLeaseRemainingNS": 27457984000
+    },
+    {
+      "round": 40,
+      "renewed": 35000,
+      "durationNS": 2678324666,
+      "batchP95NS": 212738625,
+      "batchMaxNS": 221890958,
+      "peerPauseCycleNS": 8734584,
+      "fourPostsNS": 238688292,
+      "shortestLeaseRemainingNS": 27279662000
+    },
+    {
+      "round": 41,
+      "renewed": 35000,
+      "durationNS": 2572407250,
+      "batchP95NS": 173104583,
+      "batchMaxNS": 175871542,
+      "peerPauseCycleNS": 11269583,
+      "fourPostsNS": 227962542,
+      "shortestLeaseRemainingNS": 27375977000
+    },
+    {
+      "round": 42,
+      "renewed": 35000,
+      "durationNS": 2525980708,
+      "batchP95NS": 198852917,
+      "batchMaxNS": 257265750,
+      "peerPauseCycleNS": 11472083,
+      "fourPostsNS": 326332542,
+      "shortestLeaseRemainingNS": 27437124000
+    },
+    {
+      "round": 43,
+      "renewed": 35000,
+      "durationNS": 2860200166,
+      "batchP95NS": 191528166,
+      "batchMaxNS": 195645875,
+      "peerPauseCycleNS": 8051541,
+      "fourPostsNS": 284834541,
+      "shortestLeaseRemainingNS": 27101316000
+    },
+    {
+      "round": 44,
+      "renewed": 35000,
+      "durationNS": 2754509708,
+      "batchP95NS": 180994584,
+      "batchMaxNS": 185511875,
+      "peerPauseCycleNS": 8152250,
+      "fourPostsNS": 241804333,
+      "shortestLeaseRemainingNS": 27206037000
+    },
+    {
+      "round": 45,
+      "renewed": 35000,
+      "durationNS": 3086055541,
+      "batchP95NS": 225365291,
+      "batchMaxNS": 250118000,
+      "peerPauseCycleNS": 8587250,
+      "fourPostsNS": 316723792,
+      "shortestLeaseRemainingNS": 26866126000
+    },
+    {
+      "round": 46,
+      "renewed": 35000,
+      "durationNS": 2913583166,
+      "batchP95NS": 205713458,
+      "batchMaxNS": 210854084,
+      "peerPauseCycleNS": 8639083,
+      "fourPostsNS": 256353708,
+      "shortestLeaseRemainingNS": 27043673000
+    },
+    {
+      "round": 47,
+      "renewed": 35000,
+      "durationNS": 2518378250,
+      "batchP95NS": 172882250,
+      "batchMaxNS": 182337500,
+      "peerPauseCycleNS": 8288875,
+      "fourPostsNS": 227650041,
+      "shortestLeaseRemainingNS": 27438170000
+    },
+    {
+      "round": 48,
+      "renewed": 35000,
+      "durationNS": 2592916458,
+      "batchP95NS": 203286792,
+      "batchMaxNS": 250884667,
+      "peerPauseCycleNS": 12847833,
+      "fourPostsNS": 334349334,
+      "shortestLeaseRemainingNS": 27369379000
+    },
+    {
+      "round": 49,
+      "renewed": 35000,
+      "durationNS": 2513751083,
+      "batchP95NS": 172705791,
+      "batchMaxNS": 180032458,
+      "peerPauseCycleNS": 7740750,
+      "fourPostsNS": 212430041,
+      "shortestLeaseRemainingNS": 27448982000
+    },
+    {
+      "round": 50,
+      "renewed": 35000,
+      "durationNS": 2973531416,
+      "batchP95NS": 216006708,
+      "batchMaxNS": 219774542,
+      "peerPauseCycleNS": 9565458,
+      "fourPostsNS": 276184292,
+      "shortestLeaseRemainingNS": 26982507000
+    },
+    {
+      "round": 51,
+      "renewed": 35000,
+      "durationNS": 3336073000,
+      "batchP95NS": 229946542,
+      "batchMaxNS": 235400917,
+      "peerPauseCycleNS": 12932084,
+      "fourPostsNS": 356173042,
+      "shortestLeaseRemainingNS": 26618526000
+    },
+    {
+      "round": 52,
+      "renewed": 35000,
+      "durationNS": 3419700291,
+      "batchP95NS": 231474625,
+      "batchMaxNS": 237149250,
+      "peerPauseCycleNS": 9905083,
+      "fourPostsNS": 313186625,
+      "shortestLeaseRemainingNS": 26531243000
+    },
+    {
+      "round": 53,
+      "renewed": 35000,
+      "durationNS": 3202207875,
+      "batchP95NS": 216748791,
+      "batchMaxNS": 225531833,
+      "peerPauseCycleNS": 10095458,
+      "fourPostsNS": 307940792,
+      "shortestLeaseRemainingNS": 26750235000
+    },
+    {
+      "round": 54,
+      "renewed": 35000,
+      "durationNS": 3417696833,
+      "batchP95NS": 276507709,
+      "batchMaxNS": 352558250,
+      "peerPauseCycleNS": 14997417,
+      "fourPostsNS": 461661791,
+      "shortestLeaseRemainingNS": 26539521000
+    },
+    {
+      "round": 55,
+      "renewed": 35000,
+      "durationNS": 3108961375,
+      "batchP95NS": 206917333,
+      "batchMaxNS": 212789333,
+      "peerPauseCycleNS": 8959125,
+      "fourPostsNS": 287901791,
+      "shortestLeaseRemainingNS": 26846595000
+    },
+    {
+      "round": 56,
+      "renewed": 35000,
+      "durationNS": 3047531208,
+      "batchP95NS": 200517584,
+      "batchMaxNS": 207733792,
+      "peerPauseCycleNS": 9557792,
+      "fourPostsNS": 302370167,
+      "shortestLeaseRemainingNS": 26907620000
+    },
+    {
+      "round": 57,
+      "renewed": 35000,
+      "durationNS": 3038519166,
+      "batchP95NS": 201598291,
+      "batchMaxNS": 204068916,
+      "peerPauseCycleNS": 11051084,
+      "fourPostsNS": 279039667,
+      "shortestLeaseRemainingNS": 26919727000
+    },
+    {
+      "round": 58,
+      "renewed": 35000,
+      "durationNS": 3121707416,
+      "batchP95NS": 215729500,
+      "batchMaxNS": 224301291,
+      "peerPauseCycleNS": 10657375,
+      "fourPostsNS": 303861375,
+      "shortestLeaseRemainingNS": 26835801000
+    },
+    {
+      "round": 59,
+      "renewed": 35000,
+      "durationNS": 3117535583,
+      "batchP95NS": 210343041,
+      "batchMaxNS": 215120500,
+      "peerPauseCycleNS": 10843833,
+      "fourPostsNS": 273886125,
+      "shortestLeaseRemainingNS": 26833548000
+    },
+    {
+      "round": 60,
+      "renewed": 35000,
+      "durationNS": 2917192000,
+      "batchP95NS": 217160250,
+      "batchMaxNS": 268085417,
+      "peerPauseCycleNS": 11830375,
+      "fourPostsNS": 347649958,
+      "shortestLeaseRemainingNS": 27041210000
+    },
+    {
+      "round": 61,
+      "renewed": 35000,
+      "durationNS": 2904385416,
+      "batchP95NS": 202093375,
+      "batchMaxNS": 208016708,
+      "peerPauseCycleNS": 10602875,
+      "fourPostsNS": 290184542,
+      "shortestLeaseRemainingNS": 27053348000
+    },
+    {
+      "round": 62,
+      "renewed": 35000,
+      "durationNS": 3180557833,
+      "batchP95NS": 219716917,
+      "batchMaxNS": 235272250,
+      "peerPauseCycleNS": 9526375,
+      "fourPostsNS": 284001167,
+      "shortestLeaseRemainingNS": 26762232000
+    },
+    {
+      "round": 63,
+      "renewed": 35000,
+      "durationNS": 2764190625,
+      "batchP95NS": 199910125,
+      "batchMaxNS": 211630667,
+      "peerPauseCycleNS": 10555875,
+      "fourPostsNS": 291538666,
+      "shortestLeaseRemainingNS": 27195116000
+    },
+    {
+      "round": 64,
+      "renewed": 35000,
+      "durationNS": 2813808208,
+      "batchP95NS": 190955292,
+      "batchMaxNS": 199901750,
+      "peerPauseCycleNS": 11214750,
+      "fourPostsNS": 231418792,
+      "shortestLeaseRemainingNS": 27144330000
+    },
+    {
+      "round": 65,
+      "renewed": 35000,
+      "durationNS": 4359620208,
+      "batchP95NS": 352787666,
+      "batchMaxNS": 370970875,
+      "peerPauseCycleNS": 11670750,
+      "fourPostsNS": 446928541,
+      "shortestLeaseRemainingNS": 25595391000
+    },
+    {
+      "round": 66,
+      "renewed": 35000,
+      "durationNS": 4490372458,
+      "batchP95NS": 343758167,
+      "batchMaxNS": 405090041,
+      "peerPauseCycleNS": 13668083,
+      "fourPostsNS": 524159125,
+      "shortestLeaseRemainingNS": 25452999000
+    },
+    {
+      "round": 67,
+      "renewed": 35000,
+      "durationNS": 2649512750,
+      "batchP95NS": 190815875,
+      "batchMaxNS": 201352917,
+      "peerPauseCycleNS": 8531125,
+      "fourPostsNS": 248746959,
+      "shortestLeaseRemainingNS": 27310646000
+    },
+    {
+      "round": 68,
+      "renewed": 35000,
+      "durationNS": 2974316708,
+      "batchP95NS": 212732250,
+      "batchMaxNS": 224315625,
+      "peerPauseCycleNS": 13082709,
+      "fourPostsNS": 299234042,
+      "shortestLeaseRemainingNS": 26984692000
+    },
+    {
+      "round": 69,
+      "renewed": 35000,
+      "durationNS": 3456462791,
+      "batchP95NS": 226767250,
+      "batchMaxNS": 231631916,
+      "peerPauseCycleNS": 15021791,
+      "fourPostsNS": 315917583,
+      "shortestLeaseRemainingNS": 26490972000
+    },
+    {
+      "round": 70,
+      "renewed": 35000,
+      "durationNS": 3578314541,
+      "batchP95NS": 315572500,
+      "batchMaxNS": 320045584,
+      "peerPauseCycleNS": 16466500,
+      "fourPostsNS": 326961750,
+      "shortestLeaseRemainingNS": 26370297000
+    },
+    {
+      "round": 71,
+      "renewed": 35000,
+      "durationNS": 3246117625,
+      "batchP95NS": 234297167,
+      "batchMaxNS": 249947833,
+      "peerPauseCycleNS": 8259250,
+      "fourPostsNS": 279440125,
+      "shortestLeaseRemainingNS": 26698151000
+    },
+    {
+      "round": 72,
+      "renewed": 35000,
+      "durationNS": 3653563666,
+      "batchP95NS": 287062500,
+      "batchMaxNS": 351517583,
+      "peerPauseCycleNS": 14235000,
+      "fourPostsNS": 485066708,
+      "shortestLeaseRemainingNS": 26294423000
+    },
+    {
+      "round": 73,
+      "renewed": 35000,
+      "durationNS": 3976551750,
+      "batchP95NS": 329119958,
+      "batchMaxNS": 338358250,
+      "peerPauseCycleNS": 11574500,
+      "fourPostsNS": 348419541,
+      "shortestLeaseRemainingNS": 25956914000
+    },
+    {
+      "round": 74,
+      "renewed": 35000,
+      "durationNS": 3445662333,
+      "batchP95NS": 226743958,
+      "batchMaxNS": 230703375,
+      "peerPauseCycleNS": 13887167,
+      "fourPostsNS": 319948250,
+      "shortestLeaseRemainingNS": 26500688000
+    },
+    {
+      "round": 75,
+      "renewed": 35000,
+      "durationNS": 3365945375,
+      "batchP95NS": 227217875,
+      "batchMaxNS": 236478333,
+      "peerPauseCycleNS": 10603042,
+      "fourPostsNS": 296226000,
+      "shortestLeaseRemainingNS": 26580095000
+    },
+    {
+      "round": 76,
+      "renewed": 35000,
+      "durationNS": 3461920041,
+      "batchP95NS": 239933708,
+      "batchMaxNS": 256007917,
+      "peerPauseCycleNS": 10728500,
+      "fourPostsNS": 319001500,
+      "shortestLeaseRemainingNS": 26488776000
+    },
+    {
+      "round": 77,
+      "renewed": 35000,
+      "durationNS": 3350917250,
+      "batchP95NS": 225100333,
+      "batchMaxNS": 232559750,
+      "peerPauseCycleNS": 9191958,
+      "fourPostsNS": 319213166,
+      "shortestLeaseRemainingNS": 26598597000
+    },
+    {
+      "round": 78,
+      "renewed": 35000,
+      "durationNS": 3366223958,
+      "batchP95NS": 249708083,
+      "batchMaxNS": 316635667,
+      "peerPauseCycleNS": 12924167,
+      "fourPostsNS": 433724458,
+      "shortestLeaseRemainingNS": 26579587000
+    },
+    {
+      "round": 79,
+      "renewed": 35000,
+      "durationNS": 3119054208,
+      "batchP95NS": 210144041,
+      "batchMaxNS": 213283375,
+      "peerPauseCycleNS": 8860291,
+      "fourPostsNS": 284135792,
+      "shortestLeaseRemainingNS": 26841414000
+    },
+    {
+      "round": 80,
+      "renewed": 35000,
+      "durationNS": 3362677875,
+      "batchP95NS": 239344708,
+      "batchMaxNS": 248102167,
+      "peerPauseCycleNS": 8945750,
+      "fourPostsNS": 324340833,
+      "shortestLeaseRemainingNS": 26591456000
+    },
+    {
+      "round": 81,
+      "renewed": 35000,
+      "durationNS": 3262840000,
+      "batchP95NS": 244775458,
+      "batchMaxNS": 257169417,
+      "peerPauseCycleNS": 10777917,
+      "fourPostsNS": 312282958,
+      "shortestLeaseRemainingNS": 26676610000
+    },
+    {
+      "round": 82,
+      "renewed": 35000,
+      "durationNS": 3056398541,
+      "batchP95NS": 211702333,
+      "batchMaxNS": 214571791,
+      "peerPauseCycleNS": 12251667,
+      "fourPostsNS": 335544000,
+      "shortestLeaseRemainingNS": 26900002000
+    },
+    {
+      "round": 83,
+      "renewed": 35000,
+      "durationNS": 3574357291,
+      "batchP95NS": 261641334,
+      "batchMaxNS": 268586083,
+      "peerPauseCycleNS": 14755667,
+      "fourPostsNS": 379207500,
+      "shortestLeaseRemainingNS": 26376157000
+    },
+    {
+      "round": 84,
+      "renewed": 35000,
+      "durationNS": 3431290458,
+      "batchP95NS": 307126125,
+      "batchMaxNS": 326335916,
+      "peerPauseCycleNS": 13721167,
+      "fourPostsNS": 421610833,
+      "shortestLeaseRemainingNS": 26524632000
+    },
+    {
+      "round": 85,
+      "renewed": 35000,
+      "durationNS": 3370522250,
+      "batchP95NS": 252770958,
+      "batchMaxNS": 269996208,
+      "peerPauseCycleNS": 11744584,
+      "fourPostsNS": 286247083,
+      "shortestLeaseRemainingNS": 26573767000
+    },
+    {
+      "round": 86,
+      "renewed": 35000,
+      "durationNS": 3218615291,
+      "batchP95NS": 211865208,
+      "batchMaxNS": 216018125,
+      "peerPauseCycleNS": 8490208,
+      "fourPostsNS": 329468292,
+      "shortestLeaseRemainingNS": 26734474000
+    },
+    {
+      "round": 87,
+      "renewed": 35000,
+      "durationNS": 3353531541,
+      "batchP95NS": 249013166,
+      "batchMaxNS": 255839542,
+      "peerPauseCycleNS": 11430958,
+      "fourPostsNS": 263610667,
+      "shortestLeaseRemainingNS": 26576716000
+    },
+    {
+      "round": 88,
+      "renewed": 35000,
+      "durationNS": 3091204958,
+      "batchP95NS": 220740292,
+      "batchMaxNS": 225809667,
+      "peerPauseCycleNS": 9861875,
+      "fourPostsNS": 319638375,
+      "shortestLeaseRemainingNS": 26861025000
+    },
+    {
+      "round": 89,
+      "renewed": 35000,
+      "durationNS": 2935692625,
+      "batchP95NS": 226873500,
+      "batchMaxNS": 235422541,
+      "peerPauseCycleNS": 12185625,
+      "fourPostsNS": 373746416,
+      "shortestLeaseRemainingNS": 27025061000
+    },
+    {
+      "round": 90,
+      "renewed": 35000,
+      "durationNS": 3079412666,
+      "batchP95NS": 255828458,
+      "batchMaxNS": 326165000,
+      "peerPauseCycleNS": 12561500,
+      "fourPostsNS": 447551542,
+      "shortestLeaseRemainingNS": 26882019000
+    },
+    {
+      "round": 91,
+      "renewed": 35000,
+      "durationNS": 2965660916,
+      "batchP95NS": 197240250,
+      "batchMaxNS": 200698875,
+      "peerPauseCycleNS": 9617167,
+      "fourPostsNS": 296988375,
+      "shortestLeaseRemainingNS": 26990680000
+    },
+    {
+      "round": 92,
+      "renewed": 35000,
+      "durationNS": 2826838916,
+      "batchP95NS": 188254208,
+      "batchMaxNS": 192510958,
+      "peerPauseCycleNS": 8793208,
+      "fourPostsNS": 272432084,
+      "shortestLeaseRemainingNS": 27131997000
+    },
+    {
+      "round": 93,
+      "renewed": 35000,
+      "durationNS": 2327336083,
+      "batchP95NS": 152236042,
+      "batchMaxNS": 153935708,
+      "peerPauseCycleNS": 8468166,
+      "fourPostsNS": 194923917,
+      "shortestLeaseRemainingNS": 27633923000
+    },
+    {
+      "round": 94,
+      "renewed": 35000,
+      "durationNS": 2261450833,
+      "batchP95NS": 147494625,
+      "batchMaxNS": 148738583,
+      "peerPauseCycleNS": 9429583,
+      "fourPostsNS": 197620208,
+      "shortestLeaseRemainingNS": 27704266000
+    },
+    {
+      "round": 95,
+      "renewed": 35000,
+      "durationNS": 2252720875,
+      "batchP95NS": 154068208,
+      "batchMaxNS": 157322958,
+      "peerPauseCycleNS": 13978041,
+      "fourPostsNS": 199740041,
+      "shortestLeaseRemainingNS": 27717348000
+    },
+    {
+      "round": 96,
+      "renewed": 35000,
+      "durationNS": 2248052750,
+      "batchP95NS": 173162666,
+      "batchMaxNS": 219571167,
+      "peerPauseCycleNS": 11054041,
+      "fourPostsNS": 270989375,
+      "shortestLeaseRemainingNS": 27724985000
+    },
+    {
+      "round": 97,
+      "renewed": 35000,
+      "durationNS": 2241359875,
+      "batchP95NS": 145523375,
+      "batchMaxNS": 149399625,
+      "peerPauseCycleNS": 13448584,
+      "fourPostsNS": 193937375,
+      "shortestLeaseRemainingNS": 27725999000
+    },
+    {
+      "round": 98,
+      "renewed": 35000,
+      "durationNS": 2245735250,
+      "batchP95NS": 149015417,
+      "batchMaxNS": 151335709,
+      "peerPauseCycleNS": 12219625,
+      "fourPostsNS": 192203542,
+      "shortestLeaseRemainingNS": 27719158000
+    },
+    {
+      "round": 99,
+      "renewed": 35000,
+      "durationNS": 2242701291,
+      "batchP95NS": 145093625,
+      "batchMaxNS": 149605209,
+      "peerPauseCycleNS": 13369875,
+      "fourPostsNS": 195211625,
+      "shortestLeaseRemainingNS": 27727484000
+    },
+    {
+      "round": 100,
+      "renewed": 35000,
+      "durationNS": 2189704000,
+      "batchP95NS": 146413500,
+      "batchMaxNS": 149347916,
+      "peerPauseCycleNS": 13356708,
+      "fourPostsNS": 194810375,
+      "shortestLeaseRemainingNS": 27782752000
+    },
+    {
+      "round": 101,
+      "renewed": 35000,
+      "durationNS": 2190902291,
+      "batchP95NS": 143405416,
+      "batchMaxNS": 145944375,
+      "peerPauseCycleNS": 11847667,
+      "fourPostsNS": 191167208,
+      "shortestLeaseRemainingNS": 27773651000
+    },
+    {
+      "round": 102,
+      "renewed": 35000,
+      "durationNS": 2176321416,
+      "batchP95NS": 171958542,
+      "batchMaxNS": 224568333,
+      "peerPauseCycleNS": 15755041,
+      "fourPostsNS": 270873875,
+      "shortestLeaseRemainingNS": 27796778000
+    },
+    {
+      "round": 103,
+      "renewed": 35000,
+      "durationNS": 2245797083,
+      "batchP95NS": 179061084,
+      "batchMaxNS": 201075875,
+      "peerPauseCycleNS": 11635500,
+      "fourPostsNS": 185759125,
+      "shortestLeaseRemainingNS": 27724801000
+    },
+    {
+      "round": 104,
+      "renewed": 35000,
+      "durationNS": 2244930916,
+      "batchP95NS": 152539958,
+      "batchMaxNS": 158349375,
+      "peerPauseCycleNS": 6197875,
+      "fourPostsNS": 193667541,
+      "shortestLeaseRemainingNS": 27721064000
+    },
+    {
+      "round": 105,
+      "renewed": 35000,
+      "durationNS": 2191578125,
+      "batchP95NS": 157166750,
+      "batchMaxNS": 162158083,
+      "peerPauseCycleNS": 12665917,
+      "fourPostsNS": 190010208,
+      "shortestLeaseRemainingNS": 27776535000
+    },
+    {
+      "round": 106,
+      "renewed": 35000,
+      "durationNS": 2242698583,
+      "batchP95NS": 150447583,
+      "batchMaxNS": 152101666,
+      "peerPauseCycleNS": 7069083,
+      "fourPostsNS": 201201125,
+      "shortestLeaseRemainingNS": 27722224000
+    },
+    {
+      "round": 107,
+      "renewed": 35000,
+      "durationNS": 2277736541,
+      "batchP95NS": 152804250,
+      "batchMaxNS": 156250792,
+      "peerPauseCycleNS": 6456959,
+      "fourPostsNS": 205720000,
+      "shortestLeaseRemainingNS": 27685939000
+    },
+    {
+      "round": 108,
+      "renewed": 35000,
+      "durationNS": 2178837541,
+      "batchP95NS": 169078916,
+      "batchMaxNS": 218828666,
+      "peerPauseCycleNS": 15597458,
+      "fourPostsNS": 252914833,
+      "shortestLeaseRemainingNS": 27793945000
+    },
+    {
+      "round": 109,
+      "renewed": 35000,
+      "durationNS": 2193534750,
+      "batchP95NS": 143460125,
+      "batchMaxNS": 155424125,
+      "peerPauseCycleNS": 7096958,
+      "fourPostsNS": 206856458,
+      "shortestLeaseRemainingNS": 27771396000
+    },
+    {
+      "round": 110,
+      "renewed": 35000,
+      "durationNS": 2134002333,
+      "batchP95NS": 138729500,
+      "batchMaxNS": 141725959,
+      "peerPauseCycleNS": 11803125,
+      "fourPostsNS": 187502666,
+      "shortestLeaseRemainingNS": 27830276000
+    },
+    {
+      "round": 111,
+      "renewed": 35000,
+      "durationNS": 2141224916,
+      "batchP95NS": 141305708,
+      "batchMaxNS": 143119500,
+      "peerPauseCycleNS": 13236666,
+      "fourPostsNS": 191466750,
+      "shortestLeaseRemainingNS": 27824116000
+    },
+    {
+      "round": 112,
+      "renewed": 35000,
+      "durationNS": 3104967333,
+      "batchP95NS": 288964958,
+      "batchMaxNS": 298115417,
+      "peerPauseCycleNS": 14874667,
+      "fourPostsNS": 248717250,
+      "shortestLeaseRemainingNS": 26854632000
+    },
+    {
+      "round": 113,
+      "renewed": 35000,
+      "durationNS": 2281136625,
+      "batchP95NS": 155969375,
+      "batchMaxNS": 159363375,
+      "peerPauseCycleNS": 15541250,
+      "fourPostsNS": 206926375,
+      "shortestLeaseRemainingNS": 27688163000
+    },
+    {
+      "round": 114,
+      "renewed": 35000,
+      "durationNS": 2363249166,
+      "batchP95NS": 178168792,
+      "batchMaxNS": 227396292,
+      "peerPauseCycleNS": 15516292,
+      "fourPostsNS": 280111709,
+      "shortestLeaseRemainingNS": 27601996000
+    },
+    {
+      "round": 115,
+      "renewed": 35000,
+      "durationNS": 2401254500,
+      "batchP95NS": 180142250,
+      "batchMaxNS": 197665583,
+      "peerPauseCycleNS": 7188458,
+      "fourPostsNS": 200253625,
+      "shortestLeaseRemainingNS": 27564427000
+    },
+    {
+      "round": 116,
+      "renewed": 35000,
+      "durationNS": 2255031500,
+      "batchP95NS": 152076541,
+      "batchMaxNS": 158350750,
+      "peerPauseCycleNS": 12797917,
+      "fourPostsNS": 203043250,
+      "shortestLeaseRemainingNS": 27713752000
+    },
+    {
+      "round": 117,
+      "renewed": 35000,
+      "durationNS": 2252537375,
+      "batchP95NS": 145146834,
+      "batchMaxNS": 146312625,
+      "peerPauseCycleNS": 12806167,
+      "fourPostsNS": 190158875,
+      "shortestLeaseRemainingNS": 27714788000
+    },
+    {
+      "round": 118,
+      "renewed": 35000,
+      "durationNS": 2346819833,
+      "batchP95NS": 162064834,
+      "batchMaxNS": 163633500,
+      "peerPauseCycleNS": 6965584,
+      "fourPostsNS": 201139500,
+      "shortestLeaseRemainingNS": 27617529000
+    },
+    {
+      "round": 119,
+      "renewed": 35000,
+      "durationNS": 2239804250,
+      "batchP95NS": 154285333,
+      "batchMaxNS": 158104875,
+      "peerPauseCycleNS": 4945584,
+      "fourPostsNS": 211433250,
+      "shortestLeaseRemainingNS": 27725340000
+    },
+    {
+      "round": 120,
+      "renewed": 35000,
+      "durationNS": 2373176500,
+      "batchP95NS": 193429667,
+      "batchMaxNS": 253979334,
+      "peerPauseCycleNS": 16335833,
+      "fourPostsNS": 304376834,
+      "shortestLeaseRemainingNS": 27595569000
+    },
+    {
+      "round": 121,
+      "renewed": 35000,
+      "durationNS": 2238673166,
+      "batchP95NS": 148619042,
+      "batchMaxNS": 157379000,
+      "peerPauseCycleNS": 12673625,
+      "fourPostsNS": 207981375,
+      "shortestLeaseRemainingNS": 27729449000
+    },
+    {
+      "round": 122,
+      "renewed": 35000,
+      "durationNS": 2360170833,
+      "batchP95NS": 169317833,
+      "batchMaxNS": 174316125,
+      "peerPauseCycleNS": 14491250,
+      "fourPostsNS": 222056542,
+      "shortestLeaseRemainingNS": 27601418000
+    },
+    {
+      "round": 123,
+      "renewed": 35000,
+      "durationNS": 2330495375,
+      "batchP95NS": 158642708,
+      "batchMaxNS": 162826542,
+      "peerPauseCycleNS": 16635750,
+      "fourPostsNS": 209693958,
+      "shortestLeaseRemainingNS": 27638839000
+    },
+    {
+      "round": 124,
+      "renewed": 35000,
+      "durationNS": 2262240208,
+      "batchP95NS": 153533792,
+      "batchMaxNS": 156592750,
+      "peerPauseCycleNS": 13683333,
+      "fourPostsNS": 211919417,
+      "shortestLeaseRemainingNS": 27705272000
+    },
+    {
+      "round": 125,
+      "renewed": 35000,
+      "durationNS": 2386327250,
+      "batchP95NS": 181962041,
+      "batchMaxNS": 199222250,
+      "peerPauseCycleNS": 6511875,
+      "fourPostsNS": 196064750,
+      "shortestLeaseRemainingNS": 27570707000
+    },
+    {
+      "round": 126,
+      "renewed": 35000,
+      "durationNS": 2513573041,
+      "batchP95NS": 180984333,
+      "batchMaxNS": 219211458,
+      "peerPauseCycleNS": 10690917,
+      "fourPostsNS": 273834792,
+      "shortestLeaseRemainingNS": 27444676000
+    },
+    {
+      "round": 127,
+      "renewed": 35000,
+      "durationNS": 2304100500,
+      "batchP95NS": 152946458,
+      "batchMaxNS": 166811792,
+      "peerPauseCycleNS": 15311042,
+      "fourPostsNS": 215616916,
+      "shortestLeaseRemainingNS": 27661549000
+    },
+    {
+      "round": 128,
+      "renewed": 35000,
+      "durationNS": 2506970958,
+      "batchP95NS": 172436292,
+      "batchMaxNS": 184213875,
+      "peerPauseCycleNS": 8997125,
+      "fourPostsNS": 224233583,
+      "shortestLeaseRemainingNS": 27443904000
+    },
+    {
+      "round": 129,
+      "renewed": 35000,
+      "durationNS": 2806590916,
+      "batchP95NS": 195630584,
+      "batchMaxNS": 202354584,
+      "peerPauseCycleNS": 9815917,
+      "fourPostsNS": 250165834,
+      "shortestLeaseRemainingNS": 27139406000
+    },
+    {
+      "round": 130,
+      "renewed": 35000,
+      "durationNS": 2428442000,
+      "batchP95NS": 159138333,
+      "batchMaxNS": 173962792,
+      "peerPauseCycleNS": 18922750,
+      "fourPostsNS": 218931625,
+      "shortestLeaseRemainingNS": 27525961000
+    },
+    {
+      "round": 131,
+      "renewed": 35000,
+      "durationNS": 2402352083,
+      "batchP95NS": 169891750,
+      "batchMaxNS": 178723375,
+      "peerPauseCycleNS": 19883708,
+      "fourPostsNS": 223898666,
+      "shortestLeaseRemainingNS": 27558471000
+    },
+    {
+      "round": 132,
+      "renewed": 35000,
+      "durationNS": 2433111000,
+      "batchP95NS": 200940458,
+      "batchMaxNS": 275361417,
+      "peerPauseCycleNS": 25796916,
+      "fourPostsNS": 316809833,
+      "shortestLeaseRemainingNS": 27534521000
+    },
+    {
+      "round": 133,
+      "renewed": 35000,
+      "durationNS": 2276638666,
+      "batchP95NS": 149920875,
+      "batchMaxNS": 169184875,
+      "peerPauseCycleNS": 19025333,
+      "fourPostsNS": 206848250,
+      "shortestLeaseRemainingNS": 27686180000
+    },
+    {
+      "round": 134,
+      "renewed": 35000,
+      "durationNS": 2557330666,
+      "batchP95NS": 231505375,
+      "batchMaxNS": 261433917,
+      "peerPauseCycleNS": 7842542,
+      "fourPostsNS": 205638792,
+      "shortestLeaseRemainingNS": 27400585000
+    },
+    {
+      "round": 135,
+      "renewed": 35000,
+      "durationNS": 2249725541,
+      "batchP95NS": 151049625,
+      "batchMaxNS": 153226541,
+      "peerPauseCycleNS": 6981458,
+      "fourPostsNS": 199200125,
+      "shortestLeaseRemainingNS": 27703050000
+    },
+    {
+      "round": 136,
+      "renewed": 35000,
+      "durationNS": 2295825416,
+      "batchP95NS": 150763458,
+      "batchMaxNS": 165561125,
+      "peerPauseCycleNS": 18060250,
+      "fourPostsNS": 212165500,
+      "shortestLeaseRemainingNS": 27670794000
+    },
+    {
+      "round": 137,
+      "renewed": 35000,
+      "durationNS": 2282993791,
+      "batchP95NS": 165714500,
+      "batchMaxNS": 170638708,
+      "peerPauseCycleNS": 7003041,
+      "fourPostsNS": 188561750,
+      "shortestLeaseRemainingNS": 27677218000
+    },
+    {
+      "round": 138,
+      "renewed": 35000,
+      "durationNS": 2469737208,
+      "batchP95NS": 225772333,
+      "batchMaxNS": 230828083,
+      "peerPauseCycleNS": 17883291,
+      "fourPostsNS": 280617458,
+      "shortestLeaseRemainingNS": 27490918000
+    },
+    {
+      "round": 139,
+      "renewed": 35000,
+      "durationNS": 2257949875,
+      "batchP95NS": 171771625,
+      "batchMaxNS": 179059625,
+      "peerPauseCycleNS": 6710625,
+      "fourPostsNS": 196122875,
+      "shortestLeaseRemainingNS": 27685574000
+    },
+    {
+      "round": 140,
+      "renewed": 35000,
+      "durationNS": 2346006291,
+      "batchP95NS": 156676292,
+      "batchMaxNS": 158892375,
+      "peerPauseCycleNS": 7036542,
+      "fourPostsNS": 201123750,
+      "shortestLeaseRemainingNS": 27610412000
+    },
+    {
+      "round": 141,
+      "renewed": 35000,
+      "durationNS": 2290457125,
+      "batchP95NS": 156661166,
+      "batchMaxNS": 171529916,
+      "peerPauseCycleNS": 19857208,
+      "fourPostsNS": 207620375,
+      "shortestLeaseRemainingNS": 27671877000
+    },
+    {
+      "round": 142,
+      "renewed": 35000,
+      "durationNS": 2249924375,
+      "batchP95NS": 153104542,
+      "batchMaxNS": 165382667,
+      "peerPauseCycleNS": 18059917,
+      "fourPostsNS": 207762875,
+      "shortestLeaseRemainingNS": 27708700000
+    },
+    {
+      "round": 143,
+      "renewed": 35000,
+      "durationNS": 3045959250,
+      "batchP95NS": 258826916,
+      "batchMaxNS": 290925458,
+      "peerPauseCycleNS": 17463167,
+      "fourPostsNS": 320778000,
+      "shortestLeaseRemainingNS": 26858951000
+    },
+    {
+      "round": 144,
+      "renewed": 35000,
+      "durationNS": 6096396208,
+      "batchP95NS": 527826292,
+      "batchMaxNS": 589038125,
+      "peerPauseCycleNS": 26666084,
+      "fourPostsNS": 876973666,
+      "shortestLeaseRemainingNS": 23638917000
+    },
+    {
+      "round": 145,
+      "renewed": 35000,
+      "durationNS": 2403796625,
+      "batchP95NS": 160158166,
+      "batchMaxNS": 174112875,
+      "peerPauseCycleNS": 25380084,
+      "fourPostsNS": 219320958,
+      "shortestLeaseRemainingNS": 27553104000
+    },
+    {
+      "round": 146,
+      "renewed": 35000,
+      "durationNS": 2372627000,
+      "batchP95NS": 182395708,
+      "batchMaxNS": 199086208,
+      "peerPauseCycleNS": 9220583,
+      "fourPostsNS": 197514000,
+      "shortestLeaseRemainingNS": 27581273000
+    },
+    {
+      "round": 147,
+      "renewed": 35000,
+      "durationNS": 3014134833,
+      "batchP95NS": 292557416,
+      "batchMaxNS": 354801333,
+      "peerPauseCycleNS": 10164542,
+      "fourPostsNS": 215312625,
+      "shortestLeaseRemainingNS": 26945306000
+    },
+    {
+      "round": 148,
+      "renewed": 35000,
+      "durationNS": 3218885000,
+      "batchP95NS": 263464125,
+      "batchMaxNS": 348171166,
+      "peerPauseCycleNS": 23152792,
+      "fourPostsNS": 407287959,
+      "shortestLeaseRemainingNS": 26704540000
+    },
+    {
+      "round": 149,
+      "renewed": 35000,
+      "durationNS": 5400226083,
+      "batchP95NS": 430777292,
+      "batchMaxNS": 461965042,
+      "peerPauseCycleNS": 17900125,
+      "fourPostsNS": 504205833,
+      "shortestLeaseRemainingNS": 24473001000
+    },
+    {
+      "round": 150,
+      "renewed": 35000,
+      "durationNS": 2602003666,
+      "batchP95NS": 222442625,
+      "batchMaxNS": 300108416,
+      "peerPauseCycleNS": 24256708,
+      "fourPostsNS": 356604125,
+      "shortestLeaseRemainingNS": 27362558000
+    },
+    {
+      "round": 151,
+      "renewed": 35000,
+      "durationNS": 5225501083,
+      "batchP95NS": 481051625,
+      "batchMaxNS": 558877042,
+      "peerPauseCycleNS": 45606208,
+      "fourPostsNS": 632104250,
+      "shortestLeaseRemainingNS": 24717127000
+    },
+    {
+      "round": 152,
+      "renewed": 35000,
+      "durationNS": 2495561166,
+      "batchP95NS": 179241750,
+      "batchMaxNS": 197595583,
+      "peerPauseCycleNS": 9201041,
+      "fourPostsNS": 220329250,
+      "shortestLeaseRemainingNS": 27456890000
+    },
+    {
+      "round": 153,
+      "renewed": 35000,
+      "durationNS": 2691105958,
+      "batchP95NS": 203935209,
+      "batchMaxNS": 218756584,
+      "peerPauseCycleNS": 10095584,
+      "fourPostsNS": 207100750,
+      "shortestLeaseRemainingNS": 27263996000
+    },
+    {
+      "round": 154,
+      "renewed": 35000,
+      "durationNS": 3090655166,
+      "batchP95NS": 218442708,
+      "batchMaxNS": 227041750,
+      "peerPauseCycleNS": 10270833,
+      "fourPostsNS": 255332459,
+      "shortestLeaseRemainingNS": 26861907000
+    },
+    {
+      "round": 155,
+      "renewed": 35000,
+      "durationNS": 2360839000,
+      "batchP95NS": 159830625,
+      "batchMaxNS": 164405917,
+      "peerPauseCycleNS": 8377917,
+      "fourPostsNS": 219491709,
+      "shortestLeaseRemainingNS": 27593939000
+    },
+    {
+      "round": 156,
+      "renewed": 35000,
+      "durationNS": 2915298291,
+      "batchP95NS": 227853917,
+      "batchMaxNS": 301106334,
+      "peerPauseCycleNS": 13956459,
+      "fourPostsNS": 372312459,
+      "shortestLeaseRemainingNS": 27044538000
+    },
+    {
+      "round": 157,
+      "renewed": 35000,
+      "durationNS": 3251683791,
+      "batchP95NS": 233162000,
+      "batchMaxNS": 241911667,
+      "peerPauseCycleNS": 14930000,
+      "fourPostsNS": 343327375,
+      "shortestLeaseRemainingNS": 26701099000
+    },
+    {
+      "round": 158,
+      "renewed": 35000,
+      "durationNS": 3151532083,
+      "batchP95NS": 219185209,
+      "batchMaxNS": 224067666,
+      "peerPauseCycleNS": 9490875,
+      "fourPostsNS": 273838291,
+      "shortestLeaseRemainingNS": 26790843000
+    },
+    {
+      "round": 159,
+      "renewed": 35000,
+      "durationNS": 3345322291,
+      "batchP95NS": 229390625,
+      "batchMaxNS": 232816250,
+      "peerPauseCycleNS": 9635916,
+      "fourPostsNS": 296688292,
+      "shortestLeaseRemainingNS": 26588753000
+    },
+    {
+      "round": 160,
+      "renewed": 35000,
+      "durationNS": 3367890500,
+      "batchP95NS": 261915000,
+      "batchMaxNS": 269045750,
+      "peerPauseCycleNS": 9486583,
+      "fourPostsNS": 285297625,
+      "shortestLeaseRemainingNS": 26579946000
+    },
+    {
+      "round": 161,
+      "renewed": 35000,
+      "durationNS": 3332788666,
+      "batchP95NS": 236778084,
+      "batchMaxNS": 242057041,
+      "peerPauseCycleNS": 10000250,
+      "fourPostsNS": 320627500,
+      "shortestLeaseRemainingNS": 26604374000
+    },
+    {
+      "round": 162,
+      "renewed": 35000,
+      "durationNS": 3356286916,
+      "batchP95NS": 293061666,
+      "batchMaxNS": 356700208,
+      "peerPauseCycleNS": 11675458,
+      "fourPostsNS": 474528792,
+      "shortestLeaseRemainingNS": 26596097000
+    },
+    {
+      "round": 163,
+      "renewed": 35000,
+      "durationNS": 3440118000,
+      "batchP95NS": 277726417,
+      "batchMaxNS": 287419583,
+      "peerPauseCycleNS": 8356792,
+      "fourPostsNS": 261398792,
+      "shortestLeaseRemainingNS": 26495394000
+    },
+    {
+      "round": 164,
+      "renewed": 35000,
+      "durationNS": 3636198958,
+      "batchP95NS": 274607875,
+      "batchMaxNS": 331539375,
+      "peerPauseCycleNS": 9414917,
+      "fourPostsNS": 440648167,
+      "shortestLeaseRemainingNS": 26310272000
+    },
+    {
+      "round": 165,
+      "renewed": 35000,
+      "durationNS": 3998911541,
+      "batchP95NS": 274256875,
+      "batchMaxNS": 280845208,
+      "peerPauseCycleNS": 12962500,
+      "fourPostsNS": 404544667,
+      "shortestLeaseRemainingNS": 25936016000
+    },
+    {
+      "round": 166,
+      "renewed": 35000,
+      "durationNS": 3474898458,
+      "batchP95NS": 241364417,
+      "batchMaxNS": 244779000,
+      "peerPauseCycleNS": 10030750,
+      "fourPostsNS": 305809625,
+      "shortestLeaseRemainingNS": 26460795000
+    },
+    {
+      "round": 167,
+      "renewed": 35000,
+      "durationNS": 4830884500,
+      "batchP95NS": 390491500,
+      "batchMaxNS": 508445833,
+      "peerPauseCycleNS": 43745959,
+      "fourPostsNS": 653402291,
+      "shortestLeaseRemainingNS": 25123357000
+    },
+    {
+      "round": 168,
+      "renewed": 35000,
+      "durationNS": 3548977375,
+      "batchP95NS": 352588667,
+      "batchMaxNS": 448370250,
+      "peerPauseCycleNS": 19920875,
+      "fourPostsNS": 572812084,
+      "shortestLeaseRemainingNS": 26415779000
+    },
+    {
+      "round": 169,
+      "renewed": 35000,
+      "durationNS": 2755890375,
+      "batchP95NS": 221092375,
+      "batchMaxNS": 230281292,
+      "peerPauseCycleNS": 13715458,
+      "fourPostsNS": 251013125,
+      "shortestLeaseRemainingNS": 27207833000
+    },
+    {
+      "round": 170,
+      "renewed": 35000,
+      "durationNS": 2965075166,
+      "batchP95NS": 220159167,
+      "batchMaxNS": 222698417,
+      "peerPauseCycleNS": 8321375,
+      "fourPostsNS": 223919291,
+      "shortestLeaseRemainingNS": 26970668000
+    },
+    {
+      "round": 171,
+      "renewed": 35000,
+      "durationNS": 3445055000,
+      "batchP95NS": 236725083,
+      "batchMaxNS": 245660666,
+      "peerPauseCycleNS": 12398458,
+      "fourPostsNS": 454716667,
+      "shortestLeaseRemainingNS": 26499548000
+    },
+    {
+      "round": 172,
+      "renewed": 35000,
+      "durationNS": 2883683000,
+      "batchP95NS": 231262416,
+      "batchMaxNS": 247283375,
+      "peerPauseCycleNS": 11480333,
+      "fourPostsNS": 304453250,
+      "shortestLeaseRemainingNS": 27077658000
+    },
+    {
+      "round": 173,
+      "renewed": 35000,
+      "durationNS": 2291144041,
+      "batchP95NS": 151418250,
+      "batchMaxNS": 155057417,
+      "peerPauseCycleNS": 6950875,
+      "fourPostsNS": 206048250,
+      "shortestLeaseRemainingNS": 27671731000
+    },
+    {
+      "round": 174,
+      "renewed": 35000,
+      "durationNS": 2703399166,
+      "batchP95NS": 220256292,
+      "batchMaxNS": 241630708,
+      "peerPauseCycleNS": 10483541,
+      "fourPostsNS": 304089584,
+      "shortestLeaseRemainingNS": 27253646000
+    },
+    {
+      "round": 175,
+      "renewed": 35000,
+      "durationNS": 2315659875,
+      "batchP95NS": 172698458,
+      "batchMaxNS": 184829375,
+      "peerPauseCycleNS": 7240333,
+      "fourPostsNS": 192545708,
+      "shortestLeaseRemainingNS": 27646379000
+    },
+    {
+      "round": 176,
+      "renewed": 35000,
+      "durationNS": 2282898791,
+      "batchP95NS": 151332292,
+      "batchMaxNS": 171040166,
+      "peerPauseCycleNS": 18973417,
+      "fourPostsNS": 227799583,
+      "shortestLeaseRemainingNS": 27691983000
+    },
+    {
+      "round": 177,
+      "renewed": 35000,
+      "durationNS": 2253791875,
+      "batchP95NS": 145566542,
+      "batchMaxNS": 157406500,
+      "peerPauseCycleNS": 14010875,
+      "fourPostsNS": 206867000,
+      "shortestLeaseRemainingNS": 27706311000
+    },
+    {
+      "round": 178,
+      "renewed": 35000,
+      "durationNS": 2256078333,
+      "batchP95NS": 145504667,
+      "batchMaxNS": 168253375,
+      "peerPauseCycleNS": 20405584,
+      "fourPostsNS": 209611459,
+      "shortestLeaseRemainingNS": 27711471000
+    },
+    {
+      "round": 179,
+      "renewed": 35000,
+      "durationNS": 2412664916,
+      "batchP95NS": 203474584,
+      "batchMaxNS": 215730125,
+      "peerPauseCycleNS": 14862709,
+      "fourPostsNS": 208713500,
+      "shortestLeaseRemainingNS": 27562986000
+    },
+    {
+      "round": 180,
+      "renewed": 35000,
+      "durationNS": 2189243583,
+      "batchP95NS": 166741334,
+      "batchMaxNS": 203385334,
+      "peerPauseCycleNS": 8897417,
+      "fourPostsNS": 255658083,
+      "shortestLeaseRemainingNS": 27779090000
+    }
+  ]
+}
