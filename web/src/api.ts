@@ -36,6 +36,9 @@ export type ActivityPlan = ActivityRequest & {
   generation: number
 }
 export type Corpus = {
+  matrix?: string
+  retries?: number
+  jobSeconds?: number
   digest: string
   program: string
   path: string
@@ -65,6 +68,7 @@ export type Mission = {
   follow?: string[]
   fullTopics?: string[]
   corpus?: Corpus & { checker: string }
+  matrixRetries?: number
   tally?: Tally
   checks?: { path: string; function: string; count: number; digest: string }
   helpers?: { path: string; function: string }[]

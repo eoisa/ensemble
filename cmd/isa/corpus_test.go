@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -63,5 +64,38 @@ func TestCorpusCommand(t *testing.T) {
 	}
 	if err := c.importCorpus(ctx, "/", file, io.Discard); err == nil || requests.Load() != 2 {
 		t.Fatal("truncated file sent")
+	}
+}
+
+func TestMatrixCommand(t *testing.T) {
+	t.Setenv("ISA_SNAPSHOT", "other")
+	const path = "../../web/public/invitation-matrix.ndjson"
+	var b bytes.Buffer
+	if err := corpusCommand(t.Context(), []string{"check", path}, &b); err != nil {
+		t.Fatal(err)
+	}
+	var result struct {
+		Digest     string `json:"digest"`
+		Matrix     string `json:"matrix"`
+		JobSeconds int    `json:"jobSeconds"`
+		Jobs       int    `json:"jobs"`
+		Retries    int    `json:"retries"`
+	}
+	if err := json.Unmarshal(b.Bytes(), &result); err != nil || len(result.Digest) != 64 || len(result.Matrix) != 64 || result.Digest == result.Matrix || result.JobSeconds*(result.Jobs+result.Retries) != 150 {
+		t.Fatal(err, result)
+	}
+	m, err := missionRequest([]string{"--corpus", "src", "--matrix-id", result.Digest, "Evaluate the invitations"})
+	if err != nil || m.MatrixID != result.Digest || m.Mode != core.Evaluation || m.Snapshot != "src" {
+		t.Fatal(err, m)
+	}
+	for _, args := range [][]string{{"--matrix-id", result.Digest, "Goal"}, {"--corpus", "src", "--matrix-id", "wrong", "Goal"}, {"--corpus", "src", "--matrix-id", result.Digest, "--device", "Goal"}} {
+		if _, err := missionRequest(args); err == nil {
+			t.Fatal(args)
+		}
+	}
+	for _, args := range [][]string{{path, "absent"}, {"--matrix-id", result.Matrix, path, "absent"}, {"--matrix-id", strings.Repeat("a", 64), path, "absent"}} {
+		if err := replay(t.Context(), args, io.Discard); err == nil || !strings.Contains(err.Error(), "requires --matrix-id") {
+			t.Fatal("missing confirmation", err)
+		}
 	}
 }

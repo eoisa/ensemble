@@ -67,12 +67,21 @@ func (c *Capture) Output(now time.Time) {
 // disagreement, both clock brackets and an extra margin. This is diagnostic
 // telemetry, not a certificate of a remote provider's execution clock.
 func (c Capture) Project(origin time.Time, before, after Sample) []capacity.Span {
+	return c.project(origin, before, after, 4*time.Minute)
+}
+
+// ProjectMatrix retains the same clock guard and one-second gap tolerance.
+// Only a timed, exhaustive evaluation may have a longer execution window.
+func (c Capture) ProjectMatrix(origin time.Time, before, after Sample) []capacity.Span {
+	return c.project(origin, before, after, time.Hour+time.Minute)
+}
+func (c Capture) project(origin time.Time, before, after Sample, limit time.Duration) []capacity.Span {
 	if c.invalid || len(c.parts) == 0 || before.local.IsZero() || after.local.IsZero() || origin.IsZero() {
 		return nil
 	}
 	elapsed := after.local.Sub(before.local)
 	wall := after.database.Sub(before.database)
-	if elapsed <= 0 || elapsed > 4*time.Minute || wall <= 0 || before.database.Before(origin) {
+	if elapsed <= 0 || elapsed > limit || wall <= 0 || before.database.Before(origin) {
 		return nil
 	}
 	skew := (elapsed - wall).Abs()
@@ -101,3 +110,33 @@ func (c Capture) Project(origin time.Time, before, after Sample) []capacity.Span
 }
 func (c Capture) Empty() bool  { return c.invalid || len(c.parts) == 0 }
 func (s Sample) At() time.Time { return s.database }
+
+// AppendSuite joins ordered, completed pages from one continuous checker
+// invocation. Preserve every gap across page boundaries. Once invalid,
+// scheduling or a later page can never restore timing credit.
+func (c *Capture) AppendSuite(page Capture) {
+	if c.invalid || page.Empty() {
+		c.invalid = true
+		return
+	}
+	for _, next := range page.parts {
+		if len(c.parts) > 0 {
+			prior := &c.parts[len(c.parts)-1]
+			gap := next.first.Sub(prior.last)
+			if gap < 0 {
+				c.invalid = true
+				return
+			}
+			if gap <= MaxGap {
+				prior.last = next.last
+				prior.gap = max(prior.gap, next.gap, gap)
+				continue
+			}
+		}
+		if len(c.parts) >= maxSegments {
+			c.invalid = true
+			return
+		}
+		c.parts = append(c.parts, next)
+	}
+}

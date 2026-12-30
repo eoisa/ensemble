@@ -164,6 +164,9 @@ function Composer({ o, refresh, close }: { o: Overview; refresh: () => void; clo
   const [release, setRelease] = useState<{ destination: string; limit: number }>()
   const selectedSource = o.sources.find((s) => s.id === source)
   const corpus = selectedSource?.corpus
+  const [approval, approve] = useState('')
+  const matrix = corpus?.matrix && !!corpus.jobSeconds ? source + '/' + corpus.digest : ''
+  const needsMatrix = !!corpus?.matrix && (!matrix || approval !== matrix)
   const onDevice = mode === 'device'
   const connected = mode === 'connected'
   const protectedCases = o.sources.find((s) => s.id === source)?.protectedCases
@@ -212,6 +215,11 @@ function Composer({ o, refresh, close }: { o: Overview; refresh: () => void; clo
   }
   async function start() {
     if (!text.trim() || busy || o.workspace.frozen) return
+    if (needsMatrix) {
+      toggle(true)
+      setError('Review the number of cases and confirm the time limit.')
+      return
+    }
     if (needsTopic) {
       toggle(true)
       setError('Select a public discussion or change the forum setting.')
@@ -231,6 +239,7 @@ function Composer({ o, refresh, close }: { o: Overview; refresh: () => void; clo
           goal: text.trim(),
           budget: corpus ? undefined : Math.round(budget * 1e6),
           snapshot: source,
+          matrixId: matrix && approval === matrix ? corpus?.digest : undefined,
           mode: onDevice ? 'local' : mode,
           localModel: onDevice ? 'isa-qwen3-4b' : undefined,
           deliverable: outcome,
@@ -288,7 +297,7 @@ function Composer({ o, refresh, close }: { o: Overview; refresh: () => void; clo
             <Dictation enabled={!!o.voice} accept={(s) => update([text, s].join(' ').trim())} />
             <button
               className="primary send"
-              disabled={!text.trim() || busy || o.workspace.frozen || needsTopic}
+              disabled={!text.trim() || busy || o.workspace.frozen || needsTopic || needsMatrix}
               onClick={start}
               aria-label="Start mission"
             >
@@ -320,6 +329,7 @@ function Composer({ o, refresh, close }: { o: Overview; refresh: () => void; clo
                     select('local')
                     if (autoTitle) update('')
                   }
+                  approve('')
                   pick(chosen.id)
                   releases(false)
                 }}
@@ -347,6 +357,50 @@ function Composer({ o, refresh, close }: { o: Overview; refresh: () => void; clo
                   The title labels this run. Every job uses the registered function and fixed
                   examples. No model calls, forum posts or GitHub writes.
                 </small>
+                {matrix && corpus.jobSeconds && (
+                  <>
+                    <details>
+                      <summary>Review the input matrix</summary>
+                      <p>{corpus.provenance}</p>
+                      <p>
+                        Function <code>{corpus.function}</code> in <code>{corpus.path}</code>
+                      </p>
+                      <p>
+                        Manifest <code>{corpus.digest}</code>
+                      </p>
+                      <p>
+                        Program <code>{corpus.program}</code>
+                      </p>
+                    </details>
+                    <small>
+                      Each job can run for {corpus.jobSeconds.toLocaleString()} seconds.{' '}
+                      {corpus.retries
+                        ? 'The whole run has ' +
+                          corpus.retries.toLocaleString() +
+                          (corpus.retries === 1 ? ' retry.' : ' retries.')
+                        : 'No retries are allowed.'}{' '}
+                      Resuming interrupted work uses a retry.
+                    </small>
+                    <label className="check">
+                      <input
+                        type="checkbox"
+                        checked={!needsMatrix}
+                        onChange={(e) => {
+                          approve(e.target.checked ? matrix : '')
+                          setError('')
+                        }}
+                      />
+                      <span>
+                        Run all {corpus.cases.toLocaleString()} cases with a combined limit of{' '}
+                        {(
+                          (corpus.jobs + (corpus.retries ?? 0)) *
+                          corpus.jobSeconds
+                        ).toLocaleString()}{' '}
+                        worker-seconds.
+                      </span>
+                    </label>
+                  </>
+                )}
               </div>
             ) : (
               <div className="cols">

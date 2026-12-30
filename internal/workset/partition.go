@@ -54,8 +54,18 @@ type Grade struct {
 	Passed  int    `json:"passed"`
 }
 
-func (g Grade) Matches(e Entry, profile string) bool {
-	return g.Entry == e && g.Passed >= 0 && g.Passed <= e.Count && e.Count >= 2 && e.Count <= 96 && g.Checker == profile
+func (m Manifest) Accepts(e Entry) bool {
+	if !m.ValidSize() || e.Number < 1 || e.Number > m.Jobs || e.Count < 2 || !Fingerprint(e.Digest) {
+		return false
+	}
+	if m.Matrix == "" {
+		return e.Count <= 96
+	}
+	shard, ok := m.Shard(e.Number)
+	return ok && shard.Entry() == e
+}
+func (g Grade) Matches(e Entry, profile Profile) bool {
+	return g.Entry == e && g.Passed >= 0 && g.Passed <= e.Count && profile.Accepts(e) && g.Checker == profile.Checker
 }
 
 type Tally struct {
@@ -78,8 +88,15 @@ func (t *Tally) Add(s Tally) {
 	t.Cases += s.Cases
 	t.Passed += s.Passed
 }
-func (t Tally) Valid(r Range) bool {
+func (t Tally) Valid(r Range, m Manifest) bool {
+	if !m.ValidSize() || !r.Within(m.Jobs) {
+		return false
+	}
+	if m.Matrix != "" && t.Cases != r.Last*m.Cases/m.Jobs-(r.First-1)*m.Cases/m.Jobs {
+		return false
+	}
+	limit := m.MaxPerJob()
 	return t.Jobs == r.Size() && t.Passing >= 0 && t.Passing <= t.Jobs &&
-		t.Cases >= t.Jobs*2 && t.Cases <= t.Jobs*96 && t.Passed >= 2*t.Passing && t.Passed <= t.Cases &&
-		t.Cases-t.Passed >= t.Jobs-t.Passing && t.Cases-t.Passed <= 96*(t.Jobs-t.Passing)
+		t.Cases >= t.Jobs*2 && t.Cases <= t.Jobs*limit && t.Passed >= 2*t.Passing && t.Passed <= t.Cases &&
+		t.Cases-t.Passed >= t.Jobs-t.Passing && t.Cases-t.Passed <= limit*(t.Jobs-t.Passing)
 }

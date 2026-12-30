@@ -22,10 +22,14 @@ func (t *Tx) observe(m Mission, x Task, r Outcome) {
 	var spans []capacity.Span
 	if m.Mode == Evaluation {
 		if role != "analyst" || x.Pack == nil || m.Corpus == nil || x.State != "accepted" || x.Provider != CorpusChecker || !x.Grant.Verify ||
-			r.Grade == nil || !r.Grade.Matches(*x.Pack, m.Corpus.Checker) || !r.Stream.Empty() || !r.Tests[1].Empty() {
+			r.Grade == nil || !r.Grade.Matches(*x.Pack, *m.Corpus) || !r.Stream.Empty() || !r.Tests[1].Empty() {
 			return
 		}
-		spans = r.Tests[0].Project(m.Created, r.Clock, t.clock)
+		if m.Corpus.Matrix != "" {
+			spans = r.Tests[0].ProjectMatrix(m.Created, r.Clock, t.clock)
+		} else {
+			spans = r.Tests[0].Project(m.Created, r.Clock, t.clock)
+		}
 		if len(spans) == 0 {
 			return
 		}
@@ -273,7 +277,7 @@ func (t *Tx) evaluations(m Mission, w capacity.Window, after string, limit int, 
 			a.Job = &capacity.Evaluation{Entry: *entry}
 		}
 		if grade != nil {
-			if !accepted || entry == nil || !grade.Matches(*entry, m.Corpus.Checker) {
+			if !accepted || entry == nil || !grade.Matches(*entry, *m.Corpus) {
 				return ErrConflict
 			}
 			a.Job.Attempt = attempt

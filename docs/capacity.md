@@ -2,6 +2,8 @@
 
 The engineering target is 25,000 distinct authorized workers performing real model or tool work at once, under one person. The proposed demonstration uses one mission over a continuous 30-minute window and a concurrent small workload in a second customer account. This repository includes a schedule simulator and an offline interval counter. A passing simulation or recount alone cannot certify live capacity. The [35,000-job local evaluation](evaluations.md#one-full-local-run) peaked at 11 workers and missed the planned target throughout.
 
+[Input matrices](matrices.md#measure-sustained-work) let a protected evaluation do more than 96 checks per assigned worker. The original upper bound of 35,000 single-page jobs at six seconds each permits at most 210,000 worker-seconds. The 25,000-worker demonstration requires at least 45 million. Longer jobs remove that particular constraint. They still require enough independent work, real execution capacity and evidence coverage across the window. The [four-process interruption drill](processes.md#full-interruption-drill) reached a measured peak of 20.
+
 ## Size a proposed workload
 
 The sizing command reads a deployment file and a workload on the local machine. This example uses a fictional issuer, placeholder model names and synthetic account limits. Every rate is an assumption. No credential lookup, network connection or PostgreSQL service is needed.

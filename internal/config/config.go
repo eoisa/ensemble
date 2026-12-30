@@ -13,10 +13,10 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/eoisa/isa-harness/internal/project"
-
 	"github.com/eoisa/isa-harness/internal/core"
+	"github.com/eoisa/isa-harness/internal/project"
 	"github.com/eoisa/isa-harness/internal/strictjson"
+	"github.com/eoisa/isa-harness/internal/workset"
 )
 
 type Account struct {
@@ -65,8 +65,9 @@ type Sandbox struct {
 	Snapshot     string `json:"snapshot"`
 }
 type Evaluator struct {
-	Module string `json:"module"`
-	Digest string `json:"sha256"`
+	Matrix *workset.MatrixLimits `json:"matrix,omitempty"`
+	Module string                `json:"module"`
+	Digest string                `json:"sha256"`
 }
 type Workspace struct {
 	Evaluator *Evaluator `json:"evaluator,omitempty"`
@@ -119,6 +120,22 @@ func (w Workspace) Binding() string {
 	data, _ := json.Marshal(parts)
 	return core.Digest(data)
 }
+
+// MatrixLimits is opt-in in hosted deployments. Loopback exercises are
+// bounded even when the device checker is enabled.
+func (c *Config) MatrixLimits(scope core.Scope) workset.MatrixLimits {
+	w := c.Workspace(scope)
+	if w == nil {
+		return workset.MatrixLimits{}
+	}
+	if w.Evaluator != nil && w.Evaluator.Matrix != nil {
+		return *w.Evaluator.Matrix
+	}
+	if c.Demo {
+		return workset.MatrixLimits{Cases: 2_000_000, JobSeconds: 180, WorkerSeconds: 3600}
+	}
+	return workset.MatrixLimits{}
+}
 func (c *Config) Scopes() []core.Scope {
 	var out []core.Scope
 	for _, w := range c.Workspaces {
@@ -153,6 +170,9 @@ func (c Config) Validate() error {
 		seen[w.Scope] = true
 		if w.Evaluator != nil && (!filepath.IsAbs(w.Evaluator.Module) || !digestPattern.MatchString(w.Evaluator.Digest)) {
 			return errors.New("provide an absolute path and SHA-256 for the protected evaluator")
+		}
+		if w.Evaluator != nil && w.Evaluator.Matrix != nil && !w.Evaluator.Matrix.Valid() {
+			return errors.New("invalid matrix case or runtime limits")
 		}
 		if c.Demo && (len(w.Routes) > 0 || w.GitHub != nil || w.Sandbox != nil) {
 			return errors.New("demo sign-in and live integrations are mutually exclusive")

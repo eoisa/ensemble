@@ -1,0 +1,85 @@
+import { test, expect } from '@playwright/test'
+import type { Overview } from '../src/api'
+
+test('matrix confirmation binds the source and grades each distinct invitation', async ({
+  page,
+}) => {
+  await page.goto('/')
+  await page.getByLabel('Demo identity').selectOption('3')
+  await page.getByRole('button', { name: 'Continue' }).click()
+  await page.getByRole('link', { name: 'Workspace', exact: true }).click()
+  const before: Overview = await (await page.request.get('/v1/overview')).json()
+  const [sample] = await Promise.all([
+    page.waitForEvent('download'),
+    page.getByRole('link', { name: 'Input matrix' }).click(),
+  ])
+  expect(sample.suggestedFilename()).toBe('invitation-matrix.ndjson')
+  const file = page.getByLabel('Choose corpus')
+  await file.setInputFiles(await sample.path())
+  const [registered] = await Promise.all([
+    page.waitForResponse((r) => r.request().method() === 'POST' && r.url().endsWith('/corpora')),
+    page.getByRole('button', { name: 'Register corpus' }).click(),
+  ])
+  expect(registered.status()).toBe(200)
+  const snapshot: Overview = await (await page.request.get('/v1/overview')).json()
+  const added = snapshot.sources.filter(
+    (s) =>
+      !before.sources.some((prior) => prior.id === s.id) &&
+      s.name === 'Invitation eligibility' &&
+      s.corpus?.matrix,
+  )
+  expect(added).toHaveLength(1)
+  const { id, corpus: manifest } = added[0]
+  if (!manifest || !manifest.matrix) throw new Error('Matrix was not registered')
+  expect(manifest.cases).toBe(1536)
+  expect(manifest.retries).toBe(1)
+  await expect(page.locator('.memberLine').filter({ hasText: id })).toBeVisible()
+  await page.goto('/#home')
+  await page.getByRole('button', { name: 'Local run', exact: true }).click()
+  const source = page.getByLabel('Product source')
+  await source.selectOption(id)
+  const start = page.getByRole('button', { name: 'Start mission' })
+  const check = page.getByRole('checkbox', { name: /Run all 1,536 cases/ })
+  const options = page.locator('.corpusChoice')
+  const requests: string[] = []
+  page.on('request', (req) => {
+    if (req.method() === 'POST' && req.url().endsWith('/missions'))
+      requests.push(req.postDataJSON().matrixId)
+  })
+  await expect(start).toBeDisabled()
+  await page.getByLabel('Mission goal').press('Enter')
+  await expect(page.getByRole('alert')).toContainText('confirm the time limit')
+  await expect(options).toContainText('150 worker-seconds')
+  await expect(options).toContainText('1 retry')
+  await check.check()
+  await expect(start).toBeEnabled()
+  await source.selectOption({ index: 0 })
+  await source.selectOption(id)
+  await expect(check).not.toBeChecked()
+  await expect(start).toBeDisabled()
+  await page.setViewportSize({ width: 375, height: 812 })
+  await options.getByText('Review the input matrix').click()
+  await expect(options).toContainText(manifest.digest)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375)
+  await check.check()
+  expect(requests).toEqual([])
+  await start.click()
+  await expect(page.getByText('Evaluation complete', { exact: true })).toBeVisible({
+    timeout: 20000,
+  })
+  expect(requests).toEqual([manifest.digest])
+  const data = await (await page.request.get('/v1/missions/' + page.url().split('/').pop())).json()
+  expect(data.mission.tally).toEqual({ jobs: 4, passing: 1, cases: 1536, passed: 1506 })
+  expect(data.effects).toEqual([])
+  expect(JSON.stringify(data)).not.toContain('anyOf')
+  await page.locator('.tabs button').filter({ hasText: 'Evidence' }).click()
+  const panel = page.getByRole('region', { name: 'Protected evaluation' })
+  await expect(panel).toContainText('1,506 of 1,536')
+  await expect(panel).toContainText('Retries used 0 of 1')
+  await panel.getByText('Registered inputs and checker').click()
+  await expect(panel).toContainText(manifest.matrix)
+  await expect(panel.locator('.mismatches summary')).toHaveCount(3)
+  for (const n of [1, 2, 3]) await expect(panel).toContainText('Job ' + n + ' · 374 of 384 passed')
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375)
+  expect((await page.pageErrors()).map((error) => error.message)).toEqual([])
+})

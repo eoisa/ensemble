@@ -54,6 +54,10 @@ func (s *Server) corpusImporter() http.HandlerFunc {
 			fail(w, fmt.Errorf("%w: %s", core.ErrInvalid, err))
 			return
 		}
+		if !s.Config.MatrixLimits(v.p.Scope).Permits(set.Manifest()) {
+			fail(w, core.ErrDenied)
+			return
+		}
 		var result core.Receipt
 		err = s.Store.Write(ctx, v.p, func(t *core.Tx) error {
 			if err := check(t); err != nil {

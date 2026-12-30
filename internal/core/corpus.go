@@ -19,7 +19,7 @@ func (t *Tx) ImportCorpus(in *workset.Prepared) (Receipt, error) {
 	manifest := in.Manifest()
 	source := in.Source()
 	source.ID = ID("src")
-	t.save("snapshots", source.ID, storedSource{PathPolicy: project.PathPolicy, Snapshot: source, Corpus: &manifest})
+	t.save("snapshots", source.ID, storedSource{PathPolicy: project.PathPolicy, Snapshot: source, Corpus: &manifest, Matrix: in.Matrix()})
 	if err := in.Batches(func(rows json.RawMessage) error {
 		t.exec(`INSERT INTO isa.corpus_jobs(tenant,space,source,ordinal,digest,examples,data)
    SELECT $1,$2,$3,number,digest,count,data
@@ -76,7 +76,7 @@ func (t *Tx) partition(m Mission, x *Task) error {
 	for i, r := range ranges {
 		a := Assignment{Role: "coordinator", Name: fmt.Sprintf("Jobs %d–%d", r.First, r.Last), Goal: "Divide the assigned jobs and verify complete coverage."}
 		if entries != nil {
-			if entries[i].Number != r.First || r.Size() != 1 {
+			if entries[i].Number != r.First || r.Size() != 1 || !m.Corpus.Accepts(entries[i]) {
 				return ErrConflict
 			}
 			a = Assignment{Role: "analyst", Name: fmt.Sprintf("Job %d", r.First), Goal: fmt.Sprintf("Evaluate %d examples in the protected checker.", entries[i].Count)}
@@ -119,14 +119,14 @@ func (t *Tx) reduce(m Mission, x Task) (workset.Tally, error) {
 	}
 	for i, child := range children {
 		r := expected[i]
-		if child.State != "accepted" || child.Partition == nil || *child.Partition != r || child.Tally == nil || !child.Tally.Valid(r) ||
+		if child.State != "accepted" || child.Partition == nil || *child.Partition != r || child.Tally == nil || !child.Tally.Valid(r, m.Corpus.Manifest) ||
 			(r.Size() == 1 && (child.Role != "analyst" || child.Pack == nil || child.Pack.Number != r.First || child.Pack.Count != child.Tally.Cases)) ||
 			(r.Size() > 1 && (child.Role != "coordinator" || !child.Divided || child.Pack != nil)) {
 			return sum, ErrConflict
 		}
 		sum.Add(*child.Tally)
 	}
-	if !sum.Valid(*x.Partition) {
+	if !sum.Valid(*x.Partition, m.Corpus.Manifest) {
 		return sum, ErrConflict
 	}
 	if x.Role == "lead" {
@@ -152,7 +152,7 @@ func (m Mission) acceptsEvaluation(x Task, out Outcome) bool {
 		return false
 	}
 	if x.Pack != nil {
-		return out.Action.Kind == "grade" && out.Grade != nil && out.Grade.Matches(*x.Pack, m.Corpus.Checker) && !out.Tests[0].Empty()
+		return out.Action.Kind == "grade" && out.Grade != nil && out.Grade.Matches(*x.Pack, *m.Corpus) && !out.Tests[0].Empty()
 	}
 	return out.Grade == nil && out.Tests[0].Empty() && ((!x.Divided && out.Action.Kind == "partition") || (x.Divided && out.Action.Kind == "reduce"))
 }
@@ -212,6 +212,22 @@ func (t *Tx) corpusPacks(m Mission, src storedSource, selected []Task) (map[int]
 		}
 		wanted[n] = *task.Pack
 		numbers = append(numbers, n)
+	}
+	if m.Corpus.Matrix != "" {
+		// The immutable range is derived directly from the approved product and
+		// job number. The final reduction joins the durable grade to that row.
+		if _, err := src.Matrix.Compile(m.Corpus.Manifest); err != nil {
+			return nil, ErrDenied
+		}
+		for _, entry := range wanted {
+			if !m.Corpus.Accepts(entry) {
+				return nil, ErrDenied
+			}
+		}
+		return nil, nil
+	}
+	if src.Matrix != nil {
+		return nil, ErrDenied
 	}
 	packs := map[int]*project.FunctionChecks{}
 	if len(numbers) == 0 {

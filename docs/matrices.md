@@ -1,0 +1,71 @@
+# Test every combination of a finite input set
+
+A short file can describe millions of JavaScript calls. The service requires a fresh administrator, an explicit choice of that exact set and a time limit. Registration only stores the job definitions. **Starting the evaluation and replaying it both execute the supplied code.** Use a reviewed checker in an isolated worker environment, following the [deployment guidance for protected evaluations](evaluations.md#controls-and-receipts).
+
+Use an input matrix when every combination is valid and an independent rule can predict a Boolean answer. For irregular input sets or a result such as a seat count, use [listed cases](evaluations.md#how-to-supply-cases).
+
+## Try a seat limit
+
+With `make start-checks` running, go to **Workspace → Protected evaluations**. Download **Input matrix**, choose the [file](../web/public/invitation-matrix.ndjson) and register it. In a new mission, open **Local run → Product source** and choose **Invitation eligibility**. Inspect the manifest and confirm the combined worker time. Starting the mission hands the lead four jobs.
+
+The program admits someone when `used <= limit`. The rule requires `used < limit`. Only active accounts with consent and an unexpired invitation can expose this mistake. There are ten valid combinations of day and expiration, and three combinations where used seats exactly equal the limit. Expect **30 mismatches** among 1,536 combinations. **Evidence** should show 1,506 passes. Jobs 1–3 each have 374 of 384 correct. Job 4 has all 384 correct. The offline replay should succeed even though the program contains a bug.
+
+For the loopback CLI, inspect the exact file and its manifest before importing. Keep the `digest` value from `check` separately. Compare the receipt. The ID to approve is the full manifest digest, which covers both the program and expected outcomes.
+
+```sh
+export PATH="$PWD/.local/bin:$PATH"
+source_file=web/public/invitation-matrix.ndjson
+isa corpus check "$source_file"
+isa corpus import "$source_file"
+isa run --corpus SOURCE_ID --matrix-id MANIFEST_DIGEST "Check invitation eligibility"
+isa watch MISSION_ID
+isa mismatches MISSION_ID
+isa intervals MISSION_ID > .local/invitations.trace
+isa capacity recount --corpus "$source_file" .local/invitations.trace
+isa corpus replay --matrix-id MANIFEST_DIGEST "$source_file" .local/invitations.trace
+```
+
+The API uses the [same endpoints](evaluations.md#controls-and-receipts) and adds `matrixId` to the launch body. Neither a checker digest, a program digest nor the hash of the input rules alone starts a run. Replacing the product source in the console clears the confirmation. The terminal pairing flow cannot authorize this work. For a predeclared measurement use `--planned` on the export and `--plan-id PLAN_ID` on recount and replay.
+
+## Define the expected outcomes
+
+The upload is one UTF-8 NDJSON record. Use the same name, brief, base, one-file program, path, function, authorization, provenance, jobs and cases fields as a listed evaluation. Add a `matrix` object. Omit case lines. The first record can contain up to 96 KiB and the canonical matrix up to 32 KiB.
+
+| Field | Requirement |
+| --- | --- |
+| `axes` | One to eight arguments in function order. Give each a unique ASCII name starting with a letter, followed by letters, digits or underscores, up to 48 characters total. |
+| `values` | One option for an axis. List 2–128 distinct strings, exact integers or booleans. Use one type per axis and at most 48 bytes per value in canonical JSON. |
+| `range` | The other option. Two inclusive integer endpoints within ±1 billion, in increasing order. Include at least two and at most ten million values. |
+| `anyOf` | One to 16 alternatives. Each contains one to 16 comparisons that must all hold. Every axis must occur in a comparison. |
+| Comparison | Supply `left` as an axis name and `op` as `eq`, `ne`, `lt`, `le`, `gt` or `ge`. Supply either `right` as a different axis name or `value` as a constant. Types must match. Only integers can be ordered. |
+| `allow` and `deny` | One in-domain tuple for each expected outcome. Registration evaluates both against the rules. These examples need no additional jobs. |
+| `jobSeconds` | Integer from 1 through 3,600. Every attempt has its own wall-clock deadline. |
+| `retries` | Optional shared allowance of zero through the lesser of 1,000 or the number of jobs. Defaults to zero. |
+
+Use 1–35,000 jobs, with 2–4,000,000 cases in each. The declared case count must equal the product of the axis sizes. Index the tuples from zero with the first axis varying fastest. Job `j`, numbered from one, starts at `floor((j-1) × cases / jobs)` and ends immediately before `floor(j × cases / jobs)`. Every worker receives an independent copy of the input rules and a specific range. The controller checks the range against the precommitted digest at partitioning, issue, acceptance and offline recount. Coordinators receive neither the program nor the rules.
+
+The host computes expected answers in Go. A worker generates at most 96 examples at once. Each page uses a new anonymous WASI instance with an additional six-second timeout and 128 MiB of guest linear memory. Each case uses a fresh JavaScript VM. Job progress must arrive in order. A bad page, interruption or timeout prevents a partial grade from counting. No model or GitHub route is available. The program and test inputs stay out of public receipts.
+
+**Distinct tuples can still be redundant.** A rule author could introduce an irrelevant comparison, or a program could ignore an argument. Separately review the relevance of the dimensions, expected results, ownership of the supplied material and resource consumption before authorizing a large run.
+
+## Bound the cost
+
+Hosted workspaces default to matrix execution disabled. Set the following `matrix` object inside a workspace’s pinned `evaluator` configuration to enable a small run.
+
+```json
+{"cases":1536,"jobSeconds":30,"workerSeconds":150}
+```
+
+These are per-mission upper limits for case count, time per attempt and total authorized worker time. The operator must allow at least `(jobs + retries) × jobSeconds`. Four jobs with one retry at 30 seconds need 150 worker-seconds. This is a conservative execution ceiling for the checker. It excludes registration, orchestration, storage and offline replay. Multiple missions can consume additional resources. The demo defaults to 2 million cases, 180 seconds per attempt and 3,600 worker-seconds per mission. The existing workspace concurrency limit, scale approvals, lease renewals and emergency controls remain in effect. Configure infrastructure limits separately. Tool usage does not debit a model account.
+
+An interrupted job must restart from its first case, and the allowance is consumed when the controller issues the replacement lease. Pausing does not restore retries. An exhausted allowance blocks incomplete work once outstanding attempts have settled. A predeclared measurement becomes invalid on pause. Resuming the same mission cannot restore that measurement.
+
+[Migration 034](../internal/core/migrations/034_matrix.sql) replaces validation constraints on the job and grade tables. Allow time to validate existing rows under lock. The 64-bit implementation can represent up to 140 billion cases. A disposable registration test persisted 35,000 ranges with that combined size in 0.74 seconds and 5,504,300 bytes of range payload. This measures registration only. The test never executed those cases.
+
+## Measure sustained work
+
+`make matrix` uses a local disposable database. Four workers check 32,000 combinations in a three-person invitation queue, then a separate process replays each group. The implementation sorts the queue by tier, waiting time and arrival order. The expected result comes from comparisons between the last applicant and each earlier applicant. The test also submits a small onboarding request in a second workspace while the four reservations are live.
+
+`make matrix-window` is an intentionally long local drill. It enables 15,185,664 combinations on the disposable first workspace and authorizes four jobs for up to one hour each with no retries. It predeclares a 30-minute window starting 15 seconds after launch and a target of **three** simultaneous workers. Offline replay can take another hour. Both commands keep reports under the printed `.local/corpus-…` path. Check `planned.json` for time below target and `replayed.json` for reproduced grades. A successful command can report a missed overlap target. The two outcomes are separate.
+
+Only fully accepted worker grades can contribute to the [activity ledger](capacity.md). Each worker can count once at an instant. The collector compares host-observed timestamps of completed checks across pages and splits at gaps above one second. It trims clock uncertainty, including drift over the whole invocation. Queued work, heartbeat packets, parent reductions and offline replays earn no credit. These measurements rely on a trusted collector. They cannot establish exact CPU occupancy between observations or validate 25,000-worker scale.

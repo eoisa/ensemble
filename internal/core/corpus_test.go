@@ -214,7 +214,7 @@ func evaluationFixture(t *testing.T, s *Store, p Principal, jobs int) (string, *
 func evaluationLead(t *testing.T, s *Store, p Principal, kind string) {
 	t.Helper()
 	j, err := s.Claim(t.Context(), p.Scope, evaluationPrice)
-	if err != nil || j.Task.Pack != nil || j.Checks != nil || len(j.Snapshot.Files)+len(j.Artifacts)+len(j.Posts)+len(j.Messages)+len(j.Children) > 0 ||
+	if err != nil || j.Task.Pack != nil || j.Checks != nil || j.Matrix != nil || len(j.Snapshot.Files)+len(j.Artifacts)+len(j.Posts)+len(j.Messages)+len(j.Children) > 0 ||
 		j.Task.Provider != CorpusCoordinator || j.Task.Grant.Read || !j.Task.Grant.Plan || j.Task.Divided != (kind == "reduce") {
 		t.Fatal("wrong coordinator", err)
 	}

@@ -36,6 +36,8 @@ Recount checks the ordered corpus, identity, assignment count, one receipt per c
 
 A successful replay means the grades reproduced. An evaluation that found product bugs can replay successfully. Look at `result.coverage.finished.passed` versus `cases`, `passing` versus `jobs`, and the separate `meetsOverlap` result. For a run with no plan use `isa intervals MISSION_ID` and omit `--plan-id`. Replay requires all jobs. Recount also accepts a partial terminal run and reports incomplete coverage.
 
+For a finite product of argument values and an independent Boolean rule, see [input matrices](matrices.md). That format uses a single bounded definition, requires an explicit confirmation of the manifest and executes each assigned range in pages.
+
 ## How to supply cases
 
 Use UTF-8 NDJSON. The first line is a definition, then exactly one object per numbered job. Each line is a single JSON object. Job numbers start at one and follow file order. The following valid file evaluates four independent cases.
@@ -70,7 +72,7 @@ A host measures strictly ordered check completions. A fast job can finish with z
 
 For a hosted worker, build the trusted module using `make .local/inference/invitecheck.wasm`. Pin an `evaluator` object on the workspace with `module` set to an absolute operator-controlled path and `sha256` set to the lowercase file digest. Follow the [deployment procedure](deployment.md) to review and install changes. Mount the matching file read-only on each worker. The API-only process needs the approved profile. The demo-only `ISA_EVALUATOR` shortcut does not apply to hosted workers. Grant no one who submits jobs control of the checker, its configuration, workers or storage.
 
-Workers share compiled checker code by digest within one process. Every job instantiates a fresh anonymous WASI instance, with read-only in-memory source, six seconds of execution time and at most 128 MiB of guest linear memory. Each case creates a new JS VM. The host tracks job progress separately. Size worker pools for guest memory **and** runtime overhead. Run workers inside a dedicated isolation boundary with external CPU, memory and egress controls before considering untrusted input. See the [wazero concurrent instantiation example](https://github.com/wazero/wazero/blob/main/examples/concurrent-instantiation/main.go) and [runtime settings](https://pkg.go.dev/github.com/tetratelabs/wazero#RuntimeConfig).
+Workers share compiled checker code by digest within one process. Every listed job or matrix page instantiates a fresh anonymous WASI instance, with read-only in-memory source, six seconds of execution time and at most 128 MiB of guest linear memory. Each case creates a new JS VM. The host tracks job progress separately. Size worker pools for guest memory **and** runtime overhead. Run workers inside a dedicated isolation boundary with external CPU, memory and egress controls before considering untrusted input. See the [wazero concurrent instantiation example](https://github.com/wazero/wazero/blob/main/examples/concurrent-instantiation/main.go) and [runtime settings](https://pkg.go.dev/github.com/tetratelabs/wazero#RuntimeConfig).
 
 ## Repeat the drills
 

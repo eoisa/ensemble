@@ -18,6 +18,7 @@ import (
 	"github.com/eoisa/isa-harness/internal/capacity"
 	"github.com/eoisa/isa-harness/internal/config"
 	"github.com/eoisa/isa-harness/internal/core"
+	"github.com/eoisa/isa-harness/internal/workset"
 )
 
 const help = `isa · mission control
@@ -41,6 +42,7 @@ const help = `isa · mission control
   isa run --follow ID [--follow ID] GOAL     Also follow up to four public discussions
   isa run --device [--change] [--forum] GOAL  Use the optional on-device model
   isa run --corpus SOURCE [GOAL]            Evaluate every registered job without model calls
+  isa run --corpus SOURCE --matrix-id ID    Run a reviewed decision matrix by manifest digest
   isa run --measure N --after SEC --seconds SEC GOAL
                                            Declare a clock window before starting
   isa status [MISSION]                      Inspect workspace or a single mission
@@ -474,6 +476,7 @@ func missionRequest(args []string) (core.NewMission, error) {
 		in.Follow = append(in.Follow, v)
 		return nil
 	})
+	f.StringVar(&in.MatrixID, "matrix-id", "", "approve the exact decision matrix manifest digest")
 	corpus := f.String("corpus", "", "ID of a registered evaluation corpus")
 	device := f.Bool("device", false, "use the optional on-device model")
 	change := f.Bool("change", false, "require a verified change")
@@ -518,6 +521,9 @@ func missionRequest(args []string) (core.NewMission, error) {
 		in.Deliverable = "report"
 	}
 	in.Goal = strings.Join(f.Args(), " ")
+	if in.MatrixID != "" && (!evaluating || !workset.Fingerprint(in.MatrixID)) {
+		return in, errors.New("use --matrix-id with a reviewed corpus manifest digest and --corpus")
+	}
 	if evaluating {
 		if !core.ValidID(*corpus) || *device || *report || *change || in.Forum {
 			return in, errors.New("use a corpus ID without a model, forum or deliverable")

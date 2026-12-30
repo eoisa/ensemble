@@ -58,7 +58,7 @@ pools: db
 	mkdir -p .local/inference
 	GOOS=wasip1 GOARCH=wasm CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o $@ ./examples/invitecheck
 checker: .local/inference/invitecheck.wasm
-	ISA_TEST_INVITE_MODULE="$(CURDIR)/$<" go test ./internal/sandbox -run '^TestIsolated(Invitation|Function|Joint|Corpus)Checker$$' -count=1 -v
+	ISA_TEST_INVITE_MODULE="$(CURDIR)/$<" go test ./internal/sandbox -run '^TestIsolated(Invitation|Function|Joint|Corpus|Matrix)Checker$$' -count=1 -v
 	ISA_TEST_INVITE_MODULE="$(CURDIR)/$<" go test ./cmd/isa -run '^TestEvaluateFunction$$' -count=1 -v
 device: .local/inference/invitecheck.wasm
 	scripts/fetch-device
@@ -89,6 +89,11 @@ start-full: setup voice device
 corpus-report corpus-scale: .local/inference/invitecheck.wasm
 	go build -trimpath -o .local/bin/isa ./cmd/isa
 	scripts/scale corpus $(if $(filter corpus-scale,$@),--large,)
+
+.PHONY: matrix matrix-window
+matrix matrix-window: .local/inference/invitecheck.wasm
+	go build -trimpath -o .local/bin/isa ./cmd/isa
+	scripts/scale corpus --matrix $(if $(filter matrix-window,$@),--large,)
 
 .PHONY: fleet fleet-scale
 fleet fleet-scale: .local/inference/invitecheck.wasm

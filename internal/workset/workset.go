@@ -28,12 +28,13 @@ const (
 // upload even when the last visible job ends at a valid line boundary.
 type Definition struct {
 	project.Snapshot
-	Path       string `json:"path"`
-	Function   string `json:"function"`
-	Provenance string `json:"provenance"`
-	Authorized bool   `json:"authorized"`
-	Jobs       int    `json:"jobs"`
-	Cases      int    `json:"cases"`
+	Matrix     *Matrix `json:"matrix,omitempty"`
+	Path       string  `json:"path"`
+	Function   string  `json:"function"`
+	Provenance string  `json:"provenance"`
+	Authorized bool    `json:"authorized"`
+	Jobs       int     `json:"jobs"`
+	Cases      int     `json:"cases"`
 }
 type Group struct {
 	Cases []project.FunctionCase `json:"cases"`
@@ -42,6 +43,9 @@ type Group struct {
 // Manifest is safe to show the workspace. Its digest commits the complete
 // definition (including the use grant) and every expected answer in order.
 type Manifest struct {
+	Retries    int    `json:"retries,omitempty"`
+	Matrix     string `json:"matrix,omitempty"`
+	JobSeconds int    `json:"jobSeconds,omitempty"`
 	Digest     string `json:"digest"`
 	Program    string `json:"program"`
 	Path       string `json:"path"`
@@ -64,6 +68,7 @@ type pack struct {
 // Prepared owns canonical bytes. Callers can't change inputs between
 // validation, the idempotency lookup and the final transaction.
 type Prepared struct {
+	matrix   json.RawMessage
 	manifest Manifest
 	source   project.Snapshot
 	packs    []pack
@@ -106,8 +111,8 @@ func (p *Prepared) Batches(fn func(json.RawMessage) error) error {
 	return nil
 }
 
-// Parse accepts a single definition and exactly one protected group per
-// line. Bound individual records before allocating their argument arrays.
+// Parse accepts a single matrix definition or a definition followed by one
+// protected group per line. Bound each record before decoding its arrays.
 func Parse(r io.Reader) (*Prepared, error) {
 	stream := &io.LimitedReader{R: r, N: MaxBytes + 1}
 	reader := bufio.NewReaderSize(stream, maxLine)
@@ -133,6 +138,12 @@ func Parse(r io.Reader) (*Prepared, error) {
 	}
 	if d.ID != "" || len(d.Files) != 1 || d.Validate() != nil || len(d.Brief) > 4096 {
 		return nil, errors.New("supply one JavaScript file, a name and a brief of at most 4 KiB without a stored ID")
+	}
+	if d.Matrix != nil {
+		if _, err := reader.ReadByte(); err != io.EOF || stream.N == 0 {
+			return nil, errors.New("a matrix is defined in one record, with no trailing groups")
+		}
+		return prepareMatrix(d)
 	}
 	if d.Jobs < 1 || d.Jobs > MaxJobs || d.Cases < 2*d.Jobs || d.Cases > 96*d.Jobs || d.Cases > MaxCases {
 		return nil, errors.New("declare 1 to 35,000 jobs, with 2 to 96 cases per job and at most 1,000,000 cases")
@@ -189,6 +200,9 @@ func Parse(r io.Reader) (*Prepared, error) {
 
 // Checks returns a fresh copy for local re-evaluation after registration.
 func (p *Prepared) Checks(number int) (*project.FunctionChecks, error) {
+	if p.manifest.Matrix != "" {
+		return nil, errors.New("matrix checks must be expanded one page at a time")
+	}
 	if _, ok := p.Entry(number); !ok {
 		return nil, errors.New("job outside the corpus")
 	}

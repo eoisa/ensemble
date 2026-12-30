@@ -117,7 +117,7 @@ func (t *Tx) admit(m Mission, ready []Task, pricing Pricing) ([]Job, error) {
 	charges := make([]Expense, 0, len(ready))
 	remaining := min(m.Budget-m.Held-m.Spent, t.Workspace.Budget-t.Workspace.Held-t.Workspace.Spent)
 	var reserved int64
-	var turns int
+	var turns, matrixRetries int
 	// Stage changes before writing any live lease or increasing any hold. An
 	// invalid later sibling must never leave a partially issued earlier job.
 	for _, x := range ready {
@@ -174,6 +174,19 @@ func (t *Tx) admit(m Mission, ready []Task, pricing Pricing) ([]Job, error) {
 		if m.LocalModel != "" && x.Role != "verifier" {
 			turns++
 		}
+		if m.Corpus != nil && m.Corpus.Matrix != "" && x.Pack != nil && x.Attempt != "" {
+			if m.MatrixRetries+matrixRetries >= m.Corpus.Retries {
+				if len(selected) > 0 {
+					break
+				}
+				if t.counts(m).Leased > 0 {
+					return nil, t.failure
+				}
+				t.invalidate(&m, "blocked", "Matrix retry allowance reached. Register a new run to authorize more attempts.")
+				return nil, t.failure
+			}
+			matrixRetries++
+		}
 		reserved += q.MaxCost
 		x.State = "running"
 		x.Epoch++
@@ -215,6 +228,7 @@ func (t *Tx) admit(m Mission, ready []Task, pricing Pricing) ([]Job, error) {
 		return nil, ErrDenied
 	}
 	m.DeviceTurns += turns
+	m.MatrixRetries += matrixRetries
 	m.Held += reserved
 	t.Workspace.Held += reserved
 	t.putMission(&m)
@@ -242,9 +256,13 @@ func (t *Tx) admit(m Mission, ready []Task, pricing Pricing) ([]Job, error) {
 		}
 		if m.Mode == Evaluation {
 			if x.Pack != nil {
-				j.Checks = packs[x.Pack.Number]
-				if j.Checks == nil {
-					return nil, ErrDenied
+				if record.Matrix != nil {
+					j.Matrix = record.Matrix.Clone()
+				} else {
+					j.Checks = packs[x.Pack.Number]
+					if j.Checks == nil {
+						return nil, ErrDenied
+					}
 				}
 			} else {
 				j.Snapshot = project.Snapshot{}

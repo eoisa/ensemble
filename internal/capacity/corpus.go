@@ -44,9 +44,8 @@ func (l *Ledger) prepare() error {
 		return nil
 	}
 	if !workset.Fingerprint(c.Digest) || !workset.Fingerprint(c.Checker) || !workset.Fingerprint(c.Program) ||
-		!valid(c.Function) || c.Path == "" || c.Provenance == "" || c.Jobs < 1 || c.Jobs > workset.MaxJobs ||
-		c.Cases < 2*c.Jobs || c.Cases > 96*c.Jobs || c.Cases > workset.MaxCases ||
-		final && (!w.Final.Valid(workset.Range{First: 1, Last: c.Jobs}) || w.Final.Cases != c.Cases) {
+		!valid(c.Function) || c.Path == "" || c.Provenance == "" || !c.ValidSize() ||
+		final && (!w.Final.Valid(workset.Range{First: 1, Last: c.Jobs}, c.Manifest) || w.Final.Cases != c.Cases) {
 		return errors.New("invalid declared jobs or final tally")
 	}
 	l.jobs = map[int]bool{}
@@ -79,8 +78,7 @@ func (l *Ledger) credit(a Assignment) error {
 		}
 		return nil
 	}
-	if job.Number < 1 || job.Number > l.window.Corpus.Jobs || job.Count < 2 || job.Count > 96 ||
-		!workset.Fingerprint(job.Digest) || l.jobs[job.Number] || l.receipts[job.Digest] {
+	if !l.window.Corpus.Accepts(job.Entry) || l.jobs[job.Number] || l.receipts[job.Digest] {
 		return errors.New("invalid or duplicate job number or digest")
 	}
 	if set := l.verified; set != nil {

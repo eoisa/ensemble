@@ -3,6 +3,7 @@ package sandbox
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/eoisa/isa-harness/internal/config"
 	"github.com/eoisa/isa-harness/internal/core"
@@ -48,7 +49,7 @@ func (e *Evaluator) Run(ctx context.Context, j core.Job, approve core.DispatchGa
 		return deny
 	}
 	if x.Pack == nil {
-		if j.Checks != nil || j.Snapshot.ID != "" || len(j.Snapshot.Files) > 0 || approve(nil) != nil {
+		if j.Checks != nil || j.Matrix != nil || j.Snapshot.ID != "" || len(j.Snapshot.Files) > 0 || approve(nil) != nil {
 			return deny
 		}
 		kind := "partition"
@@ -56,6 +57,20 @@ func (e *Evaluator) Run(ctx context.Context, j core.Job, approve core.DispatchGa
 			kind = "reduce"
 		}
 		return core.Outcome{Action: core.Action{Kind: kind}}
+	}
+	if m.Corpus.Matrix != "" {
+		table, err := j.Matrix.Compile(m.Corpus.Manifest)
+		if err != nil || j.Checks != nil || j.Snapshot.ID != m.Snapshot || j.Snapshot.Hash() != m.Corpus.Program || !m.Corpus.Accepts(*x.Pack) || approve(nil) != nil {
+			return deny
+		}
+		passed, progress, err := e.series(ctx, j.Snapshot, table, *x.Pack, m.Corpus.JobSeconds)
+		if err != nil {
+			return core.Outcome{Failure: err.Error()}
+		}
+		return core.Outcome{Action: core.Action{Kind: "grade"}, Tests: [2]observed.Capture{progress, {}}, Grade: &workset.Grade{Entry: *x.Pack, Checker: e.digest, Passed: passed}}
+	}
+	if j.Matrix != nil {
+		return deny
 	}
 	info, err := j.Checks.Inspect(j.Snapshot)
 	if err != nil || j.Snapshot.ID != m.Snapshot || j.Snapshot.Hash() != m.Corpus.Program || info.Count != x.Pack.Count ||
@@ -83,10 +98,48 @@ func (e *Evaluator) check(ctx context.Context, source project.Snapshot, checks *
 // Replay runs a previously registered group offline. These results have
 // no connection to the issued worker, request ledger or activity count.
 func (e *Evaluator) Replay(ctx context.Context, set *workset.Prepared, n int) (int, error) {
+	if m := set.Manifest(); m.Matrix != "" {
+		table, err := set.Matrix().Compile(m)
+		entry, ok := set.Entry(n)
+		if err != nil || !ok {
+			return 0, errors.New("invalid matrix or group")
+		}
+		passed, _, err := e.series(ctx, set.Source(), table, entry, m.JobSeconds)
+		return passed, err
+	}
 	checks, err := set.Checks(n)
 	if err != nil {
 		return 0, err
 	}
 	pass, _, err := e.check(ctx, set.Source(), checks)
 	return pass, err
+}
+
+// A matrix job runs pages in order on one executor. An incomplete page,
+// a deadline or a cancellation prevents the entire grade from settling.
+func (e *Evaluator) series(ctx context.Context, source project.Snapshot, table *workset.Table, entry workset.Entry, seconds int) (int, observed.Capture, error) {
+	deadline, cancel := context.WithTimeout(ctx, time.Duration(seconds)*time.Second)
+	defer cancel()
+	var progress observed.Capture
+	total, passed := 0, 0
+	err := table.Walk(entry, func(page *project.FunctionChecks) error {
+		if err := deadline.Err(); err != nil {
+			return err
+		}
+		n, batch, err := e.check(deadline, source, page)
+		if err != nil {
+			return err
+		}
+		progress.AppendSuite(batch)
+		total += len(page.Cases)
+		passed += n
+		return deadline.Err()
+	})
+	if err != nil || total != entry.Count || deadline.Err() != nil {
+		return 0, observed.Capture{}, errors.New("a protected matrix job was interrupted, incomplete or exceeded its time limit")
+	}
+	if progress.Empty() {
+		return 0, observed.Capture{}, errors.New("incomplete matrix timing records")
+	}
+	return passed, progress, nil
 }

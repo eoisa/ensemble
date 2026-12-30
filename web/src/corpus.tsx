@@ -1,15 +1,15 @@
 import { useEffect, useState } from 'react'
 import { Upload, Download } from 'lucide-react'
-import { api, errorText } from './api'
+import { api, errorText, viewFor } from './api'
 import type { Corpus, Mission, Overview } from './api'
 
 export function CorpusImport({ o, refresh }: { o: Overview; refresh: () => void }) {
-  const [chosen, pick] = useState<{ file: File; key: string }>()
+  const [chosen, pick] = useState<{ file: File; key: string; view: string }>()
   const [busy, work] = useState(false)
   const [error, warn] = useState('')
   const [saved, record] = useState<Corpus>()
   async function upload() {
-    if (!chosen || busy || o.workspace.frozen) return
+    if (!chosen || busy || o.workspace.frozen || chosen.view !== viewFor(o)) return
     work(true)
     warn('')
     try {
@@ -17,7 +17,11 @@ export function CorpusImport({ o, refresh }: { o: Overview; refresh: () => void 
         '/v1/workspaces/' + o.workspace.id + '/corpora',
         {
           method: 'POST',
-          headers: { 'Content-Type': 'application/x-ndjson', 'Idempotency-Key': chosen.key },
+          headers: {
+            'Content-Type': 'application/x-ndjson',
+            'Idempotency-Key': chosen.key,
+            'X-Isa-View': chosen.view,
+          },
           body: chosen.file,
         },
       )
@@ -55,15 +59,18 @@ export function CorpusImport({ o, refresh }: { o: Overview; refresh: () => void 
                 return
               }
               warn('')
-              pick({ file, key: crypto.randomUUID() })
+              pick({ file, key: crypto.randomUUID(), view: viewFor(o) })
             }}
           />
         </label>
         <a href="/seat-checks.ndjson" download="seat-checks.ndjson">
           <Download size={14} /> Sample file
         </a>
+        <a href="/invitation-matrix.ndjson" download="invitation-matrix.ndjson">
+          <Download size={14} /> Input matrix
+        </a>
       </div>
-      {chosen && (
+      {chosen && chosen.view === viewFor(o) && (
         <div>
           <small>
             {chosen.file.name} ·{' '}
@@ -192,9 +199,21 @@ export function CorpusEvidence({ m }: { m: Mission }) {
         {(n?.passed ?? 0).toLocaleString()} of {(n?.cases ?? 0).toLocaleString()} evaluated examples
         passed. The full set has {c.cases.toLocaleString()} examples.
       </p>
+      {c.matrix && c.jobSeconds && (
+        <p>
+          Jobs run for up to {c.jobSeconds.toLocaleString()} seconds each. Retries used{' '}
+          {(m.matrixRetries ?? 0).toLocaleString()} of {(c.retries ?? 0).toLocaleString()}. Only
+          finished jobs contribute activity.
+        </p>
+      )}
       <details>
         <summary>Registered inputs and checker</summary>
         <p>{c.provenance}</p>
+        {c.matrix && (
+          <p>
+            Input matrix <code>{c.matrix}</code>
+          </p>
+        )}
         <p>
           Corpus <code>{c.digest}</code>
         </p>

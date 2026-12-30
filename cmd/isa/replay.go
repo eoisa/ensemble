@@ -21,12 +21,13 @@ func replay(ctx context.Context, args []string, out io.Writer) error {
 	f.SetOutput(out)
 	module := f.String("module", env("ISA_EVALUATOR", env("ISA_DEVICE_CHECKER", ".local/inference/invitecheck.wasm")), "trusted local checker file")
 	planID := f.String("plan-id", "", "require a separately saved plan digest")
+	matrix := f.String("matrix-id", "", "approve the exact manifest digest and local execution time")
 	workers := f.Int("workers", 4, "parallel local rechecks (1–16)")
 	if err := f.Parse(args); err != nil {
 		return err
 	}
 	if f.NArg() != 2 || *workers < 1 || *workers > 16 {
-		return errors.New("use isa corpus replay [--module FILE] [--workers N] [--plan-id DIGEST] CORPUS.ndjson TRACE.ndjson")
+		return errors.New("use isa corpus replay [--module FILE] [--workers N] [--plan-id DIGEST] [--matrix-id DIGEST] CORPUS.ndjson TRACE.ndjson")
 	}
 	source, err := os.Open(f.Arg(0))
 	if err != nil {
@@ -36,6 +37,9 @@ func replay(ctx context.Context, args []string, out io.Writer) error {
 	set, err := workset.Parse(source)
 	if err != nil {
 		return err
+	}
+	if m := set.Manifest(); (m.Matrix != "" && *matrix != m.Digest) || (m.Matrix == "" && *matrix != "") {
+		return errors.New("matrix replay requires --matrix-id with the approved manifest digest from isa corpus check")
 	}
 	trace, err := os.Open(f.Arg(1))
 	if err != nil {

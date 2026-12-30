@@ -32,6 +32,8 @@ To try your own testable change, [import a small JavaScript function](docs/funct
 
 For [protected evaluations](docs/evaluations.md), use `make start-checks`. Register a single JavaScript function with up to 35,000 distinct test groups in **Workspace** and choose the resulting product source in a new mission. The lead splits the work, checks complete coverage and reports mismatches. Recheck every grade locally with `isa corpus replay`. This mode needs no model account. All 35,000 groups reproduced in [one local run](docs/evaluations.md#one-full-local-run) and in a [second run with a process failure](docs/processes.md#full-interruption-drill). Measured overlap peaked at 11 and 20 active workers respectively. The 25,000-worker target remains unverified.
 
+[Input matrices](docs/matrices.md) let you check every combination of a bounded set of arguments against independent rules. The example detects 30 invitations that should have been denied at the seat limit. Use `make matrix` to time and replay a larger queue.
+
 For optional [voice input](docs/voice.md), run `make start-voice` after setup. Dictate a request, edit the transcript, then send it. Spoken input alone never changes a limit or starts work. Use `make start-full` for voice and the on-device model together.
 
 ## Try the CLI

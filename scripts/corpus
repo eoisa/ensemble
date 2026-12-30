@@ -18,7 +18,7 @@ def require(ok, message):
         raise RuntimeError(message)
 
 
-def exercise(env, out, large, fleet=None):
+def exercise(env, out, large, fleet=None, table=None):
     def run(*args, output=None, failure="", seconds=120, profile="northstar/alex"):
         with (out / output).open("wb") if output else nullcontext(sp.PIPE) as stream:
             res = sp.run(["isa", *args], env=dict(env, ISA_PROFILE=profile),
@@ -35,6 +35,10 @@ def exercise(env, out, large, fleet=None):
     def save(name, value):
         (out / name).write_text(json.dumps(value, indent=2) + "\n")
         return value
+
+    if table is not None:
+        import matrix
+        return matrix.exercise(table, large, run, save, require)
 
     def execute(filename, goal, planned=False):
         path = str(out / filename)
@@ -128,8 +132,8 @@ def exercise(env, out, large, fleet=None):
 
 
 def main():
-    if sys.argv[1:] not in ([], ["--large"], ["--fleet"], ["--fleet", "--large"]):
-        sys.exit("use make corpus-report, corpus-scale, fleet or fleet-scale")
+    if sys.argv[1:] not in ([], ["--large"], ["--fleet"], ["--fleet", "--large"], ["--matrix"], ["--matrix", "--large"]):
+        sys.exit("use make corpus-report, corpus-scale, fleet, fleet-scale, matrix or matrix-window")
     os.umask(0o077)
     root = Path(__file__).resolve().parents[1]
     require("dbname=isa_drill_" in os.environ["ISA_DATABASE_URL"], "use scripts/scale corpus")
@@ -144,6 +148,13 @@ def main():
                ISA_EVALUATOR=str(root / ".local/inference/invitecheck.wasm"))
     try:
         sp.run(["isa", "init"], env=env, check=True)
+        table = None
+        if "--matrix" in sys.argv:
+            sys.dont_write_bytecode = True
+            import matrix
+            table = matrix.prepare(env, out, "--large" in sys.argv)
+            env["ISA_WORKERS"] = "5"
+            env["ISA_DEMO_DELAY"] = "0"
         del env["ISA_ADMIN_URL"]
         fleet = nullcontext()
         if "--fleet" in sys.argv:
@@ -163,7 +174,7 @@ def main():
                 else:
                     raise RuntimeError("local API unavailable")
                 with fleet as processes:
-                    exercise(env, out, "--large" in sys.argv, processes)
+                    exercise(env, out, "--large" in sys.argv, processes, table)
             finally:
                 server.terminate()
                 server.wait(timeout=20)

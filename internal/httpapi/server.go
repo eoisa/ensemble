@@ -278,6 +278,7 @@ func (s *Server) Handler(ctx context.Context) (http.Handler, error) {
 		if in.Mode == core.Evaluation {
 			in.Binding = c.Binding()
 			in.Evaluator = s.Evaluators[t.Scope]
+			in.MatrixLimits = s.Config.MatrixLimits(t.Scope)
 		}
 		if in.Mode == core.Connected {
 			in.Binding = c.Binding()

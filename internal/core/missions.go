@@ -16,6 +16,7 @@ func validText(s string, limit int) bool {
 }
 
 type storedSource struct {
+	Matrix     *workset.Matrix   `json:"matrix,omitempty"`
 	PathPolicy int               `json:"pathPolicy,omitempty"`
 	Corpus     *workset.Manifest `json:"corpus,omitempty"`
 	project.Snapshot
@@ -264,8 +265,21 @@ func (t *Tx) Create(in NewMission) (Receipt, error) {
 			in.Forum || in.Publish || in.Deliverable != "" || in.LocalModel != "" || len(in.Roles)+len(in.Editable)+len(in.Providers) > 0 || source.Hash() != source.Corpus.Program {
 			return Receipt{}, ErrDenied
 		}
+		if !in.MatrixLimits.Permits(*source.Corpus) {
+			return Receipt{}, ErrDenied
+		}
+		if source.Corpus.Matrix != "" {
+			if source.Matrix == nil || in.MatrixID != source.Corpus.Digest {
+				return Receipt{}, invalid("review and confirm the exact matrix digest before starting")
+			}
+			if _, err := source.Matrix.Compile(*source.Corpus); err != nil {
+				return Receipt{}, ErrDenied
+			}
+		} else if in.MatrixID != "" || source.Matrix != nil {
+			return Receipt{}, ErrDenied
+		}
 		corpus = &workset.Profile{Manifest: *source.Corpus, Checker: in.Evaluator}
-	} else if source.Corpus != nil || in.Evaluator != "" {
+	} else if source.Corpus != nil || in.Evaluator != "" || in.MatrixID != "" {
 		return Receipt{}, ErrDenied
 	}
 	if in.Deliverable != "" && in.Deliverable != "change" && in.Deliverable != "report" {

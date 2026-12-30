@@ -1391,6 +1391,17 @@ summary::-webkit-details-marker {
   border-radius: 11px;
   background: #f9f8ff;
 }
+.corpusChoice p {
+  margin: 6px 0 0;
+}
+.corpusChoice summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.corpusChoice code {
+  line-height: 1.4;
+  font-size: 11px;
+}
 .corpusChoice b {
   color: var(--purple);
 }

@@ -99,7 +99,13 @@ func (e *Engine) Step(ctx context.Context, scope core.Scope) error {
 	return f[0]()
 }
 func (e *Engine) turn(ctx context.Context, j core.Job) error {
-	call, cancel := context.WithTimeout(ctx, 3*time.Minute)
+	limit := 3 * time.Minute
+	if j.Mission.Mode == core.Evaluation && j.Task.Pack != nil {
+		if m := j.Mission.Corpus; m != nil && m.Matrix != "" && m.ValidSize() {
+			limit = time.Duration(m.JobSeconds) * time.Second
+		}
+	}
+	call, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
 	var clock observed.Sample
 	var gated bool
