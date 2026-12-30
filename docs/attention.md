@@ -33,3 +33,23 @@ The migration backfills one projection per mission. PostgreSQL [transition relat
 `make scale` checks the upgrade with colliding mission IDs in two workspaces. It then measures first, middle, late, paused and empty views with 35,000 synthetic missions under a generic query plan. The test counts rows read by the transaction, including the indicator lookup. These counts do not measure dashboard latency or the number of active workers.
 
 `make test` exercises expiry without a write, stale generation, separate owners, multiple proposals, repeated delivery of an uncertain result and final settlement after cancellation. `make e2e` checks phone and desktop navigation and confirms that granting more capacity leaves a paused mission paused.
+
+## Find an older mission
+
+The home page shows your workspace’s 12 most recently updated missions. Use **Browse mission history**, or type directly in **Search missions**, to search the entire workspace. Results appear in order of creation with the newest first, so an update to a mission does not move its start date. Use **My missions** for the current identity or the filter icon for running and publishing work. Use **Back to recent** to return to the short list. Your unsent objective stays in place.
+
+```sh
+isa history --mine --running
+isa history 'onboarding'
+isa history --after MISSION_ID 'onboarding'
+```
+
+Use `-` as the search term to read a line from standard input. Search text goes in the body of `POST /v1/workspaces/{space}/history`. A read-only signed-in terminal can make this request. The browser and API return a maximum of 16 results plus a `next` marker for the next page. Repeat the same filters and put the marker in `after`. A marker outside the viewer’s workspace or current filter returns a missing-object response. If the mission has changed state or objective, start again.
+
+```json
+{"search":"onboarding","mine":true,"running":false}
+```
+
+Text matches are literal, case-insensitive substrings of an ID, objective, execution mode or state. The search string is limited to 240 UTF-8 bytes. Results show up to 240 characters of the objective. The service skips the objective of a withheld revision. It never searches reports, private threads, evidence or conversation content for this endpoint. A revision remains subject to ordinary access checks when opened. These pages are live views, so new results can appear before the marker.
+
+[Migration 038](../internal/core/migrations/038_mission_history.sql) backfills update times and adds indexes for the recent and historical views. Allow for the schema lock, backfill, temporary disk usage and index builds. On 35,000 synthetic missions with a generic query plan, one local test counted 200 row reads for the 200-record overview, 36 for a deep 16-item page including marker validation, and zero for an owner with no missions. `TestHistoryBurst` exercises these paths in `make scale`. Free-text searches may scan every matching workspace row to find a rare term.

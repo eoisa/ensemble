@@ -79,7 +79,10 @@ func (t *Tx) ImportSubmission(in project.Submission) (Receipt, error) {
 	return Receipt{ID: s.ID}, nil
 }
 func (t *Tx) Missions() []Mission {
-	return list[Mission](t, "SELECT data-'withheldSeq'-'repairs' FROM isa.missions ORDER BY (data->>'updated')::timestamptz DESC LIMIT 200")
+	return list[Mission](t, `SELECT CASE WHEN `+titleHeld+`
+   THEN (data-'withheldSeq'-'repairs') || '{"goal":"Withheld mission"}'::jsonb
+   ELSE data-'withheldSeq'-'repairs' END FROM isa.missions
+   WHERE tenant=$1 AND space=$2 AND touched_at<='infinity' ORDER BY touched_at DESC,id DESC LIMIT 200`, t.Tenant, t.Space)
 }
 func (t *Tx) Mission(id string) (Mission, error) {
 	var m Mission

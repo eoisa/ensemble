@@ -236,6 +236,7 @@ func (s *Server) Handler(ctx context.Context) (http.Handler, error) {
 		}
 		return t.Events(q.Get("mission"), after, 500), nil
 	}))
+	mux.HandleFunc("POST /v1/workspaces/{space}/history", s.historyPage)
 	mux.HandleFunc("POST /v1/workspaces/{space}/forum", s.forumPage)
 	mux.HandleFunc("POST /v1/workspaces/{space}/claim", s.claimPage)
 	mux.HandleFunc("POST /v1/posts/{id}/answer", command(s, true, func(t *core.Tx, id string, in core.Disposition) (core.Receipt, error) {
@@ -443,6 +444,19 @@ func (s *Server) forumPage(w http.ResponseWriter, r *http.Request) {
 	s.read(w, r, v, v.role == "admin" || v.role == "security", func(t *core.Tx, _ *http.Request) (any, error) {
 		return t.Forum(in)
 	})
+}
+
+// Keep mission queries out of proxy URLs and out of the team record.
+func (s *Server) historyPage(w http.ResponseWriter, r *http.Request) {
+	v, ok := s.principal(w, r)
+	if !ok {
+		return
+	}
+	var in core.HistoryQuery
+	if !decode(w, r, &in) {
+		return
+	}
+	s.read(w, r, v, false, func(t *core.Tx, _ *http.Request) (any, error) { return t.History(in) })
 }
 
 func (s *Server) claimPage(w http.ResponseWriter, r *http.Request) {

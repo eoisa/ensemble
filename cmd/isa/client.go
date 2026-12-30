@@ -45,6 +45,8 @@ const help = `isa · mission control
   isa run --corpus SOURCE --matrix-id ID    Run a reviewed decision matrix by manifest digest
   isa run --measure N --after SEC --seconds SEC GOAL
                                            Declare a clock window before starting
+  isa history [--mine] [--running] [--after ID] [SEARCH]
+                                           Find older missions by ID, goal, mode or state
   isa status [MISSION]                      Inspect workspace or a single mission
   isa patch MISSION > change.patch          Export the selected verified change
   isa snapshot prepare [--repo DIR] [--commit FULL_ID] [--out NEW] PLAN.json
@@ -296,6 +298,31 @@ func client(ctx context.Context, file string, args []string) error {
 			path += "/commands"
 			payload = core.Control{Action: args[0], Revision: d.Mission.Revision, Generation: d.Mission.Generation, Text: strings.Join(args[2:], " ")}
 		}
+	case "history":
+		path = ws + "/history"
+		f := flag.NewFlagSet("history", flag.ContinueOnError)
+		var q core.HistoryQuery
+		f.StringVar(&q.After, "after", "", "mission marker from next")
+		f.BoolVar(&q.Mine, "mine", false, "only missions I own")
+		f.BoolVar(&q.Running, "running", false, "only running or publishing missions")
+		if err := f.Parse(args[1:]); err != nil {
+			if errors.Is(err, flag.ErrHelp) {
+				return nil
+			}
+			return err
+		}
+		q.Search = strings.Join(f.Args(), " ")
+		if q.Search == "-" {
+			b, err := io.ReadAll(io.LimitReader(os.Stdin, 242))
+			if err != nil {
+				return err
+			}
+			q.Search = strings.TrimSuffix(string(b), "\n")
+		}
+		if q.After != "" && !core.ValidID(q.After) || len(q.Search) > 240 {
+			return core.ErrInvalid
+		}
+		payload = q
 	case "attention":
 		kind, markers := "required", args[1:]
 		if len(markers) > 0 && markers[0] == "--paused" {

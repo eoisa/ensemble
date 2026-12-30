@@ -204,6 +204,15 @@ func TestBrowserTerminal(t *testing.T) {
 	if err = client.call(ctx, "/v1/overview", nil, &data); err != nil || data.Tenant != p.Tenant || data.Actor.ID != p.User {
 		t.Fatal("bad identity")
 	}
+	var history core.HistoryPage
+	if err = client.call(ctx, "/v1/workspaces/"+p.Space+"/history", core.HistoryQuery{Mine: true}, &history); err != nil {
+		t.Fatal("unable to read own history", err)
+	}
+	for _, row := range history.Items {
+		if row.Owner != p.User {
+			t.Fatal("mission outside filter")
+		}
+	}
 	fmt.Println("Terminal authenticated through the API")
 	if control {
 		for {

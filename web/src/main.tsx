@@ -17,12 +17,10 @@ import {
   GitBranch,
   Inbox,
   Layers,
-  ListFilter,
   LogOut,
   Menu,
   MessageSquareText,
   Plus,
-  Search,
   Settings2,
   ShieldCheck,
   X,
@@ -47,7 +45,8 @@ import {
   requestConfirmation,
 } from './api'
 import type { Overview, Options, Mission } from './api'
-import { Dialog, Logo, Mark, Notice } from './shared'
+import { Dialog, Logo, Notice } from './shared'
+import { ProjectList, modeLabel } from './history'
 import { Forum, Workspace } from './workspace'
 import { ReviewQueue } from './attention'
 import { Oversight } from './oversight'
@@ -585,16 +584,6 @@ function Composer({ o, refresh, close }: { o: Overview; refresh: () => void; clo
     </>
   )
 }
-function modeLabel(m: Mission) {
-  return m.corpus
-    ? 'Evaluation'
-    : m.localModel
-      ? 'On-device'
-      : m.mode === 'connected'
-        ? 'Connected'
-        : 'Local'
-}
-
 function RecentMission({ m, active, close }: { m: Mission; active: boolean; close: () => void }) {
   const Icon = running(m)
     ? CircleDot
@@ -630,67 +619,6 @@ function RecentMission({ m, active, close }: { m: Mission; active: boolean; clos
         </small>
       </span>
     </a>
-  )
-}
-function ProjectList({ o }: { o: Overview }) {
-  const [query, setQuery] = useState('')
-  const [active, filter] = useState(false)
-  const visible = o.missions.filter(
-    (m) =>
-      [m.goal, m.id, modeLabel(m), m.state].some((value) =>
-        value.toLowerCase().includes(query.trim().toLowerCase()),
-      ) &&
-      (!active || running(m)),
-  )
-  return (
-    <section className="recents">
-      <div className="row spread">
-        <h3>Recent missions</h3>
-        <div className="row">
-          <label className="search">
-            <Search size={15} />
-            <input
-              aria-label="Search missions"
-              placeholder="Search"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-            />
-          </label>
-          <button
-            className={'icon ' + (active ? 'active' : '')}
-            aria-label="Only running missions"
-            aria-pressed={active}
-            onClick={() => filter(!active)}
-          >
-            <ListFilter size={17} />
-          </button>
-        </div>
-      </div>
-      {visible.map((m) => (
-        <a className="missionRow" key={m.id} href={'#mission/' + m.id}>
-          <div className={'missionGlyph ' + (running(m) ? 'on' : '')}>
-            <GitBranch size={17} />
-          </div>
-          <div>
-            <b>{m.goal}</b>
-            <small>
-              {o.members.find((a) => a.id === m.owner)?.name ?? m.owner} · {modeLabel(m)} ·{' '}
-              {date(m.updated)}
-            </small>
-          </div>
-          <Mark state={m.state} />
-          <span className="tabular">{money(m.spent)}</span>
-          <ChevronRight size={16} />
-        </a>
-      ))}
-      {!visible.length && (
-        <p className="empty">
-          {o.missions.length
-            ? 'No matching missions.'
-            : 'Start a mission above. Your work will appear here.'}
-        </p>
-      )}
-    </section>
   )
 }
 function Home({ o, refresh }: { o: Overview; refresh: () => void }) {

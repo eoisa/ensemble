@@ -1859,3 +1859,41 @@ summary::-webkit-details-marker {
   padding-left: 9px;
   border-left: 2px solid #d59d57;
 }
+
+.recents {
+  scroll-margin-top: 85px;
+}
+.historyFilters {
+  display: flex;
+  align-items: center;
+  gap: 5px 16px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+.historyFilters .check {
+  margin: 0;
+  font-size: 12px;
+}
+.historyFilters .plain {
+  margin-left: auto;
+}
+.browseHistory {
+  margin-top: 5px;
+  padding-left: 0;
+}
+@media (max-width: 480px) {
+  .historyFilters small {
+    order: 1;
+    width: 100%;
+  }
+  .recents > .row {
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .recents .search {
+    width: 102px;
+  }
+  .missionRow small {
+    overflow-wrap: anywhere;
+  }
+}

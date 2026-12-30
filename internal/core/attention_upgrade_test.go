@@ -65,7 +65,7 @@ func TestAttentionUpgrade(t *testing.T) {
     SELECT tenant,space,'write',id,jsonb_build_object('id','write','mission',id,'state','unknown','target','1-change')
     FROM isa.missions WHERE tenant='beta'`)
 		}
-		if strings.HasPrefix(f.Name(), "035_") {
+		if strings.HasPrefix(f.Name(), "038_") {
 			break
 		}
 	}
@@ -73,6 +73,10 @@ func TestAttentionUpgrade(t *testing.T) {
 		t.Fatal(err)
 	}
 	var ok bool
+	err = tx.QueryRow(ctx, `SELECT count(*)=2 AND bool_and(touched_at=now()) FROM isa.missions`).Scan(&ok)
+	if err != nil || !ok {
+		t.Fatal("mission date backfill", err)
+	}
 	err = tx.QueryRow(ctx, `SELECT count(*)=2 AND bool_and(owner_id=tenant AND state='paused' AND opened_at=now() AND (
   (tenant='alpha' AND priority=3 AND due_at=now()+interval '10 minutes' AND bills=0 AND bill_limit=0 AND writes=0) OR
   (tenant='beta' AND priority=1 AND due_at IS NULL AND bills=2 AND bill_limit=120 AND writes=1)))
