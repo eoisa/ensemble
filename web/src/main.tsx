@@ -1,3 +1,5 @@
+import { TopicInputs } from './topic-inputs'
+import type { Feed } from './topic-inputs'
 import { createRoot } from 'react-dom/client'
 import { useEffect, useCallback, useState, useRef } from 'react'
 import {
@@ -173,6 +175,13 @@ function Composer({ o, refresh, close }: { o: Overview; refresh: () => void; clo
       : undefined
   const [budget, amount] = useState(Math.min(5, o.workspace.budget / 1e6))
   const [forum, opt] = useState(false)
+  const [feed, setFeed] = useState<Feed>({ kind: 'recent', selected: [] })
+  const needsTopic = forum && !corpus && feed.kind === 'follow' && feed.selected.length === 0
+  function changeFeed(next: Feed) {
+    setFeed(next)
+    releases(false)
+    request.current = crypto.randomUUID()
+  }
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const field = useRef<HTMLTextAreaElement>(null)
@@ -187,6 +196,11 @@ function Composer({ o, refresh, close }: { o: Overview; refresh: () => void; clo
   }
   async function start() {
     if (!text.trim() || busy || o.workspace.frozen) return
+    if (needsTopic) {
+      toggle(true)
+      setError('Select a public discussion or change the forum setting.')
+      return
+    }
     if (measurement && !validWindow(measurement)) {
       toggle(true)
       setError('Enter whole numbers within the measurement limits.')
@@ -206,6 +220,9 @@ function Composer({ o, refresh, close }: { o: Overview; refresh: () => void; clo
           deliverable: outcome,
           measurement,
           forum: corpus ? false : forum,
+          teamOnly: (!corpus && forum && feed.kind === 'team') || undefined,
+          follow:
+            !corpus && forum && feed.kind === 'follow' ? feed.selected.map((t) => t.id) : undefined,
           publish: !!target && publish,
         },
         request.current,
@@ -254,7 +271,7 @@ function Composer({ o, refresh, close }: { o: Overview; refresh: () => void; clo
             <Dictation enabled={!!o.voice} accept={(s) => update([text, s].join(' ').trim())} />
             <button
               className="primary send"
-              disabled={!text.trim() || busy || o.workspace.frozen}
+              disabled={!text.trim() || busy || o.workspace.frozen || needsTopic}
               onClick={start}
               aria-label="Start mission"
             >
@@ -280,6 +297,7 @@ function Composer({ o, refresh, close }: { o: Overview; refresh: () => void; clo
                   if (chosen.corpus) {
                     select('evaluation')
                     opt(false)
+                    changeFeed({ kind: 'recent', selected: [] })
                     if (!text.trim() || autoTitle) update('Evaluate ' + chosen.name)
                   } else if (corpus) {
                     select('local')
@@ -388,9 +406,19 @@ function Composer({ o, refresh, close }: { o: Overview; refresh: () => void; clo
             )}
             {!corpus && (
               <label className="check">
-                <input type="checkbox" checked={forum} onChange={(e) => opt(e.target.checked)} />
+                <input
+                  type="checkbox"
+                  checked={forum}
+                  onChange={(e) => {
+                    opt(e.target.checked)
+                    changeFeed({ kind: 'recent', selected: [] })
+                  }}
+                />
                 Open a team thread and include posts cleared for agents
               </label>
+            )}
+            {!corpus && forum && (
+              <TopicInputs space={o.workspace.id} value={feed} update={changeFeed} />
             )}
             {o.actor.role !== 'service' && (
               <MeasurementFields value={measurement} update={measure} />

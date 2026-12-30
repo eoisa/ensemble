@@ -227,6 +227,8 @@ func (t *Tx) admit(m Mission, ready []Task, pricing Pricing) ([]Job, error) {
 		if len(selected) > 1 {
 			j.Snapshot.Files = maps.Clone(snapshot.Files)
 			j.Mission.Context = slices.Clone(m.Context)
+			j.Mission.Follow = slices.Clone(m.Follow)
+			j.Mission.FullTopics = slices.Clone(m.FullTopics)
 			j.Mission.Providers = slices.Clone(m.Providers)
 			j.Mission.Roles = slices.Clone(m.Roles)
 			j.Mission.Editable = slices.Clone(m.Editable)

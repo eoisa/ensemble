@@ -21,6 +21,10 @@ const (
 )
 
 type Mission struct {
+	Follow      []string           `json:"follow,omitempty"`
+	TeamOnly    bool               `json:"teamOnly,omitempty"`
+	ForumSeeded bool               `json:"forumSeeded,omitempty"`
+	FullTopics  []string           `json:"fullTopics,omitempty"`
 	Corpus      *workset.Profile   `json:"corpus,omitempty"`
 	Tally       *workset.Tally     `json:"tally,omitempty"`
 	Checks      *project.CheckInfo `json:"checks,omitempty"`
@@ -179,18 +183,21 @@ type Effect struct {
 	Detail         string    `json:"detail,omitempty"`
 }
 type Detail struct {
-	Counts    Counts            `json:"counts"`
-	Next      map[string]string `json:"next"`
-	Mission   Mission           `json:"mission"`
-	Tasks     []Task            `json:"tasks"`
-	Messages  []Message         `json:"messages"`
-	Artifacts []Artifact        `json:"artifacts"`
-	Decisions []Decision        `json:"decisions"`
-	Expenses  []Expense         `json:"expenses"`
-	Effects   []Effect          `json:"effects"`
-	Events    []Event           `json:"events"`
+	TopicNames map[string]string `json:"topicNames,omitempty"`
+	Counts     Counts            `json:"counts"`
+	Next       map[string]string `json:"next"`
+	Mission    Mission           `json:"mission"`
+	Tasks      []Task            `json:"tasks"`
+	Messages   []Message         `json:"messages"`
+	Artifacts  []Artifact        `json:"artifacts"`
+	Decisions  []Decision        `json:"decisions"`
+	Expenses   []Expense         `json:"expenses"`
+	Effects    []Effect          `json:"effects"`
+	Events     []Event           `json:"events"`
 }
 type NewMission struct {
+	Follow      []string          `json:"follow,omitempty"`
+	TeamOnly    bool              `json:"teamOnly,omitempty"`
 	Evaluator   string            `json:"-"`
 	Measurement *capacity.Request `json:"measurement,omitempty"`
 	Roles       []string          `json:"-"`

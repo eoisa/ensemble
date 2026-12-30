@@ -23,3 +23,19 @@ func TestStartOptions(t *testing.T) {
 		t.Fatal(in, err)
 	}
 }
+
+func TestTopicOptions(t *testing.T) {
+	for _, input := range []string{"--team-only --follow a Work", "--follow a --follow a Work", "--follow a --follow b --follow c --follow d --follow e Work", "--follow a --corpus corpus1 Work", "--team-only --corpus corpus1 Work"} {
+		if _, err := missionRequest(strings.Fields(input)); err == nil {
+			t.Fatal(input)
+		}
+	}
+	got, err := missionRequest(strings.Fields("--follow a --follow b Investigate"))
+	if err != nil || !got.Forum || got.TeamOnly || strings.Join(got.Follow, ",") != "a,b" {
+		t.Fatal(got, err)
+	}
+	got, err = missionRequest(strings.Fields("--team-only Investigate"))
+	if err != nil || !got.Forum || !got.TeamOnly || len(got.Follow) != 0 {
+		t.Fatal(got, err)
+	}
+}

@@ -113,6 +113,7 @@ func (t *Tx) inputs(j Job, files string) Exposure {
 	}
 	for _, p := range j.Posts {
 		e.Direct = append(e.Direct, p.ID)
+		e.ForumInputs = append(e.ForumInputs, m.selection(p))
 	}
 	for _, v := range x.History {
 		e.History = append(e.History, Digest([]byte(v)))

@@ -72,26 +72,27 @@ type Incident struct {
 	Resolution string     `json:"resolution,omitempty"`
 }
 type Exposure struct {
-	Pack          *workset.Entry `json:"pack,omitempty"`
-	Request       *ModelRequest  `json:"request,omitempty"`
-	Prerequisites []Prerequisite `json:"prerequisites,omitempty"`
-	Reads         []ReadReceipt  `json:"reads,omitempty"`
-	Revision      int            `json:"revision"`
-	Snapshot      string         `json:"snapshot"`
-	InputVersion  int            `json:"inputVersion,omitempty"`
-	InputDigest   string         `json:"inputDigest"`
-	Direct        []string       `json:"direct,omitempty"`
-	Messages      []string       `json:"messages,omitempty"`
-	Artifacts     []string       `json:"artifacts,omitempty"`
-	Children      []string       `json:"children,omitempty"`
-	History       []string       `json:"history,omitempty"`
-	ID            string         `json:"id"`
-	Mission       string         `json:"mission"`
-	Task          string         `json:"task"`
-	Attempt       string         `json:"attempt"`
-	Sources       []string       `json:"sources"`
-	Provider      string         `json:"provider"`
-	At            time.Time      `json:"at"`
+	ForumInputs   []PostSelection `json:"forumInputs,omitempty"`
+	Pack          *workset.Entry  `json:"pack,omitempty"`
+	Request       *ModelRequest   `json:"request,omitempty"`
+	Prerequisites []Prerequisite  `json:"prerequisites,omitempty"`
+	Reads         []ReadReceipt   `json:"reads,omitempty"`
+	Revision      int             `json:"revision"`
+	Snapshot      string          `json:"snapshot"`
+	InputVersion  int             `json:"inputVersion,omitempty"`
+	InputDigest   string          `json:"inputDigest"`
+	Direct        []string        `json:"direct,omitempty"`
+	Messages      []string        `json:"messages,omitempty"`
+	Artifacts     []string        `json:"artifacts,omitempty"`
+	Children      []string        `json:"children,omitempty"`
+	History       []string        `json:"history,omitempty"`
+	ID            string          `json:"id"`
+	Mission       string          `json:"mission"`
+	Task          string          `json:"task"`
+	Attempt       string          `json:"attempt"`
+	Sources       []string        `json:"sources"`
+	Provider      string          `json:"provider"`
+	At            time.Time       `json:"at"`
 }
 
 func (t *Tx) CreateThread(in NewThread) (Receipt, error) {
@@ -349,42 +350,6 @@ func (t *Tx) Resolve(id, resolution string) (Receipt, error) {
 	}
 	t.record(Event{Kind: "incident.closed", Private: true, Subject: id, Detail: detail})
 	return Receipt{ID: id, State: i.State}, nil
-}
-func (t *Tx) expose(m *Mission, task Task) []Post {
-	if !task.Grant.Forum || !m.Forum {
-		return nil
-	}
-	// Reproducible, bounded opt-in. The mission receives the newest approved posts
-	// once. Independent checks and protected fixtures never read peer conclusions.
-	allowed := "none"
-	if m.Mode == Local {
-		allowed = "*"
-	} else if !m.Publish && len(m.Providers) == 1 {
-		allowed = m.Providers[0]
-	}
-	if len(m.Context) == 0 {
-		m.Context = list[string](t, `SELECT p.id FROM isa.posts p JOIN isa.threads th ON th.id=p.topic_id
-  WHERE th.data->>'private'='false' AND p.data->>'held'='false' AND p.data->>'allowAgents'='true'
-  AND ($2='*' OR coalesce(p.data->>'route','') IN ('',$2))
-  AND (p.data->>'created')::timestamptz <= $1 ORDER BY p.data->>'created' DESC,p.id LIMIT 6`, m.Created, allowed)
-	}
-	// An opted-in mission team can exchange new findings as it works.
-	// Imported claims remain bounded. Agent posts never opt other missions in.
-	if m.Topic != "" && len(m.Context) < 32 {
-		ids := list[string](t, `SELECT id FROM isa.posts WHERE topic_id=$1
-   AND data->>'held'='false' AND (data->>'mission'=$2 OR data->>'allowAgents'='true')
-   AND ($3='*' OR coalesce(data->>'route','') IN ('',$3))
-   ORDER BY (data->>'created')::timestamptz DESC,id LIMIT 26`, m.Topic, m.ID, allowed)
-		for _, id := range ids {
-			if !slices.Contains(m.Context, id) && len(m.Context) < 32 {
-				m.Context = append(m.Context, id)
-			}
-		}
-	}
-	if len(m.Context) == 0 {
-		return nil
-	}
-	return list[Post](t, "SELECT data FROM isa.posts WHERE id=ANY($1) ORDER BY id", m.Context)
 }
 
 // Promote allows a named human to release a workspace-visible agent finding to

@@ -46,6 +46,9 @@ export type Corpus = {
 }
 export type Tally = { jobs: number; passing: number; cases: number; passed: number }
 export type Mission = {
+  teamOnly?: boolean
+  follow?: string[]
+  fullTopics?: string[]
   corpus?: Corpus & { checker: string }
   tally?: Tally
   checks?: { path: string; function: string; count: number; digest: string }
@@ -116,6 +119,7 @@ export type Task = {
   }
 }
 export type Exposure = {
+  forumInputs?: { id: string; thread: string; reason: 'team' | 'recent' | 'followed' }[]
   request?: { digest: string; bytes: number; forum: { id: string; bytes: number; total: number }[] }
   prerequisites?: Prerequisite[]
   attempt: string
@@ -220,6 +224,7 @@ export type Decision = {
 }
 export type ResultPage<T> = { items: T[]; next?: string; revision: number }
 export type Detail = {
+  topicNames?: Record<string, string>
   counts: { total: number; leased: number; ready: number; accepted: number }
   next: Record<string, string>
   mission: Mission

@@ -39,6 +39,8 @@ const help = `isa · mission control
   isa worker                                Start a worker pool without an API listener
   isa probe                                 Check local API readiness and embedded console
   isa run [--forum] "Make onboarding better."   Start a local mission
+  isa run --team-only GOAL                   Include the mission discussion only
+  isa run --follow ID [--follow ID] GOAL     Also follow up to four public discussions
   isa run --device [--change] [--forum] GOAL  Use the optional on-device model
   isa run --corpus SOURCE [GOAL]            Evaluate every registered job without model calls
   isa run --measure N --after SEC --seconds SEC GOAL
@@ -452,6 +454,11 @@ func missionRequest(args []string) (core.NewMission, error) {
 	in := core.NewMission{Snapshot: os.Getenv("ISA_SNAPSHOT")}
 	f := flag.NewFlagSet("run", flag.ContinueOnError)
 	f.BoolVar(&in.Forum, "forum", false, "open a team thread and include approved posts")
+	f.BoolVar(&in.TeamOnly, "team-only", false, "open a team thread without other discussions")
+	f.Func("follow", "follow a public topic, up to four distinct IDs", func(v string) error {
+		in.Follow = append(in.Follow, v)
+		return nil
+	})
 	corpus := f.String("corpus", "", "ID of a registered evaluation corpus")
 	device := f.Bool("device", false, "use the optional on-device model")
 	change := f.Bool("change", false, "require a verified change")
@@ -462,6 +469,12 @@ func missionRequest(args []string) (core.NewMission, error) {
 	f.IntVar(&r.After, "after", 0, "start counting this many seconds after mission creation")
 	f.IntVar(&r.Seconds, "seconds", 1800, "length of the planned window in seconds")
 	if err := f.Parse(args); err != nil {
+		return in, err
+	}
+	if in.TeamOnly || len(in.Follow) > 0 {
+		in.Forum = true
+	}
+	if err := in.ValidateForum(); err != nil {
 		return in, err
 	}
 	f.Visit(func(v *flag.Flag) {

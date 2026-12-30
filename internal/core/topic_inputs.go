@@ -1,0 +1,160 @@
+package core
+
+import "slices"
+
+const (
+	maxTopics   = 4
+	perTopic    = 4
+	topicWindow = 2
+	maxContext  = 32
+)
+
+func (in NewMission) ValidateForum() error {
+	if (!in.Forum && (in.TeamOnly || len(in.Follow) > 0)) || in.TeamOnly && len(in.Follow) > 0 || len(in.Follow) > maxTopics {
+		return invalid("choose the team thread, recent posts, or up to four public discussions")
+	}
+	for i, id := range in.Follow {
+		if !ValidID(id) || slices.Contains(in.Follow[:i], id) {
+			return invalid("choose distinct public discussions")
+		}
+	}
+	return nil
+}
+
+// An input receipt distinguishes an approved source, its reason for
+// inclusion, and the separately recorded excerpt actually sent to a model.
+type PostSelection struct {
+	ID     string `json:"id"`
+	Thread string `json:"thread"`
+	Reason string `json:"reason"`
+}
+
+func (m Mission) selection(p Post) PostSelection {
+	reason := "recent"
+	if p.Thread == m.Topic {
+		reason = "team"
+	} else if slices.Contains(m.Follow, p.Thread) {
+		reason = "followed"
+	}
+	return PostSelection{ID: p.ID, Thread: p.Thread, Reason: reason}
+}
+
+func (m Mission) boardRoutes() []string {
+	if m.Mode == Local {
+		return []string{"", "local", "openai", "anthropic"}
+	}
+	if !m.Publish && len(m.Providers) == 1 && (m.Providers[0] == "openai" || m.Providers[0] == "anthropic") {
+		return []string{"", m.Providers[0]}
+	}
+	return []string{""}
+}
+
+func (t *Tx) expose(m *Mission, task Task) []Post {
+	if !task.Grant.Forum || !m.Forum {
+		return nil
+	}
+	routes := m.boardRoutes()
+	// A single, immutable selection for the legacy workspace feed. Even an
+	// empty first read is final. A later promotion must not turn it into a
+	// live subscription.
+	if !m.ForumSeeded && len(m.Context) == 0 && !m.TeamOnly && len(m.Follow) == 0 {
+		m.Context = list[string](t, `SELECT chosen.id FROM unnest($3::text[]) route(value)
+    CROSS JOIN LATERAL (
+     SELECT p.id,p.accepted_at FROM isa.posts p
+     WHERE p.tenant=$1 AND p.space=$2 AND p.board_route=route.value AND (p.data->>'created')::timestamptz<=$4
+       AND EXISTS(SELECT 1 FROM isa.threads th WHERE th.tenant=$1 AND th.space=$2 AND th.id=p.topic_id AND th.data->>'private'='false' OFFSET 0)
+     ORDER BY p.accepted_at DESC,p.id DESC LIMIT 6
+    ) chosen ORDER BY chosen.accepted_at DESC,chosen.id DESC LIMIT 6`, t.Tenant, t.Space, routes, m.Created)
+	}
+	m.ForumSeeded = true
+	counts := map[string]int{}
+	if len(m.Follow) > 0 {
+		if len(m.Context) > 0 {
+			for _, thread := range list[string](t, `SELECT topic_id FROM isa.posts WHERE tenant=$1 AND space=$2 AND id=ANY($3)`, t.Tenant, t.Space, m.Context) {
+				counts[thread]++
+			}
+		}
+		// The same limits apply to all chosen discussions. Selection is based
+		// on the database acceptance order, without a timestamp supplied by the
+		// author. An unlisted public post never enters this mission's feed.
+		for _, thread := range m.Follow {
+			if counts[thread] >= perTopic {
+				continue
+			}
+			ids := list[string](t, `SELECT chosen.id FROM unnest($3::text[]) route(value)
+    CROSS JOIN LATERAL (
+     SELECT p.id,p.accepted_at FROM isa.posts p
+     WHERE p.tenant=$1 AND p.space=$2 AND p.topic_id=$4
+       AND p.board_route=route.value
+       AND EXISTS (SELECT 1 FROM isa.threads th WHERE th.tenant=$1 AND th.space=$2 AND th.id=$4 AND th.data->>'private'='false')
+     ORDER BY p.accepted_at DESC,p.id DESC LIMIT $5
+    ) chosen ORDER BY chosen.accepted_at DESC,chosen.id DESC LIMIT $5`, t.Tenant, t.Space, routes, thread, topicWindow)
+			for _, id := range ids {
+				if !slices.Contains(m.Context, id) && len(m.Context) < maxContext {
+					m.Context = append(m.Context, id)
+					counts[thread]++
+					if counts[thread] == perTopic {
+						m.FullTopics = append(m.FullTopics, thread)
+						break
+					}
+				}
+			}
+		}
+	}
+	// Reserve room in the ledger for the entire lifetime allowance of each
+	// followed discussion. Never evict a dependency to make space.
+	space := maxContext - len(m.Context)
+	for _, thread := range m.Follow {
+		space -= max(0, perTopic-counts[thread])
+	}
+	if m.Topic != "" && space > 0 {
+		ids := list[string](t, `SELECT chosen.id FROM unnest($5::text[]) route(value)
+    CROSS JOIN LATERAL (
+     SELECT p.id,p.accepted_at FROM isa.posts p WHERE p.tenant=$1 AND p.space=$2 AND p.topic_id=$3
+     AND p.team_route=route.value AND (p.data->>'mission'=$4 OR p.data->>'allowAgents'='true')
+     ORDER BY p.accepted_at DESC,p.id DESC LIMIT 26
+    ) chosen ORDER BY chosen.accepted_at DESC,chosen.id DESC LIMIT 26`, t.Tenant, t.Space, m.Topic, m.ID, routes)
+		for _, id := range ids {
+			if !slices.Contains(m.Context, id) {
+				m.Context = append(m.Context, id)
+				space--
+				if space == 0 {
+					break
+				}
+			}
+		}
+	}
+	if len(m.Context) == 0 {
+		return nil
+	}
+	posts := list[Post](t, `SELECT data FROM isa.posts WHERE tenant=$1 AND space=$2 AND id=ANY($3) ORDER BY accepted_at,id`, t.Tenant, t.Space, m.Context)
+	return prioritizeTopics(*m, posts)
+}
+
+// The local adapter keeps the last five posts. The hosted adapter reads
+// backwards until its input budget runs out. Give each selected topic one
+// chance, including the team's own most recent observation, before repeats.
+func prioritizeTopics(m Mission, posts []Post) []Post {
+	if len(m.Follow) == 0 {
+		return posts
+	}
+	last := make(map[string]int, len(m.Follow)+1)
+	for i, p := range posts {
+		last[p.Thread] = i
+	}
+	out := make([]Post, 0, len(posts))
+	for i, p := range posts {
+		if last[p.Thread] != i {
+			out = append(out, p)
+		}
+	}
+	for _, topic := range slices.Backward(m.Follow) {
+		if i, ok := last[topic]; ok {
+			out = append(out, posts[i])
+		}
+	}
+	if i, ok := last[m.Topic]; ok {
+		out = append(out, posts[i])
+	}
+	return out
+}

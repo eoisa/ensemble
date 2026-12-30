@@ -38,7 +38,7 @@ func (t *Tx) live(m Mission, x Task) bool {
 }
 
 func (j Job) matches(m Mission, x Task) bool {
-	return j.Mission.ID == m.ID && j.Mission.Generation == m.Generation && j.Mission.Revision == m.Revision &&
+	return j.Mission.Forum == m.Forum && j.Mission.TeamOnly == m.TeamOnly && slices.Equal(j.Mission.Follow, m.Follow) && j.Mission.Topic == m.Topic && j.Mission.ID == m.ID && j.Mission.Generation == m.Generation && j.Mission.Revision == m.Revision &&
 		x.ID == j.Task.ID && x.Attempt == j.Task.Attempt && x.Epoch == j.Task.Epoch && x.Turn == j.Task.Turn &&
 		x.Parent == j.Task.Parent && x.Role == j.Task.Role && x.Provider == j.Task.Provider &&
 		sameValue(j.Mission.Corpus, m.Corpus) && sameValue(x.Partition, j.Task.Partition) && sameValue(x.Pack, j.Task.Pack) && x.Divided == j.Task.Divided &&

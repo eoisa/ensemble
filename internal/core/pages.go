@@ -163,6 +163,12 @@ func (t *Tx) Detail(id string) (Detail, error) {
 	d.Decisions = list[Decision](t, `SELECT data FROM isa.decisions WHERE mission=$1 ORDER BY
   (data->>'state'='pending' AND (data->>'expires')::timestamptz>$2) DESC,(data->>'expires')::timestamptz DESC,id LIMIT 100`, id, t.Now)
 	d.Mission.WithheldSeq = 0
+	// Resolve only selected public thread labels for human navigation.
+	// The title is never part of a worker's source selection or prompt.
+	if len(m.Follow) > 0 {
+		t.read(`SELECT coalesce(jsonb_object_agg(id,data->>'title'),'{}'::jsonb) FROM isa.threads
+            WHERE tenant=$1 AND space=$2 AND id=ANY($3) AND data->>'private'='false'`, &d.TopicNames, t.Tenant, t.Space, m.Follow)
+	}
 	for i := range d.Effects {
 		d.Effects[i].DispatchDigest = ""
 	}

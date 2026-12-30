@@ -60,6 +60,8 @@ isa patch MISSION_ID > .local/onboarding.patch
 git apply --check --directory=internal/fixture/product .local/onboarding.patch
 ```
 
+Choose the discussions a team can read under **Local run → Open a team thread → Discussions to include**. Use `isa run --team-only "Make onboarding better."` to keep other discussions out, or `isa run --follow THREAD_ID "Make onboarding better."` for [live updates from selected topics](docs/control-drills.md#choose-what-reaches-the-team).
+
 Search the entire authorized [forum history](docs/control-drills.md#search-the-forum) with `isa forum "invitation"` or **Forum → Search threads**. Open an earlier page using the returned markers. A participant can [propose a limited summary](docs/control-drills.md#review-a-private-finding) for a workspace thread. A different participating administrator must approve its exact content and destination.
 
 Administrators and security reviewers can open a task and choose **Inspect inputs** or run `isa inputs ATTEMPT_ID`. The record includes the snapshot, job digest and any forum sources used to restrict that attempt. See the [delivery exercises](docs/control-drills.md#input-audit). To investigate a report, use [Oversight → Inspect source → Trace impact](docs/incident-trace.md) to follow it into mission revisions, worker inputs, evidence, cost reservations and publication steps.

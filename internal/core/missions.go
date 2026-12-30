@@ -226,6 +226,15 @@ func (t *Tx) Create(in NewMission) (Receipt, error) {
 	if !validText(in.Goal, 4000) {
 		return Receipt{}, invalid("enter a goal without credentials")
 	}
+	if err := in.ValidateForum(); err != nil {
+		return Receipt{}, err
+	}
+	for _, id := range in.Follow {
+		var th Thread
+		if !t.get("threads", id, &th) || th.Private {
+			return Receipt{}, ErrMissing
+		}
+	}
 	if in.Mode == "" {
 		in.Mode = Local
 	}
@@ -295,7 +304,7 @@ func (t *Tx) Create(in NewMission) (Receipt, error) {
 		(in.Deliverable == "change" && !slices.Contains(in.Roles, "builder"))) {
 		return Receipt{}, invalid("a verified change requires a builder route and an approved checker for this snapshot")
 	}
-	m := Mission{Corpus: corpus, Checks: checks, Roles: slices.Clone(in.Roles), Editable: slices.Clone(in.Editable), LocalModel: in.LocalModel, Deliverable: in.Deliverable, Providers: in.Providers, Binding: in.Binding, ID: ID("mission"), Owner: t.Actor.ID, Goal: in.Goal, Revision: 1, Generation: 1, Slots: slots, Mode: in.Mode, Snapshot: in.Snapshot, State: "running", Created: t.Now, Expires: t.Now.Add(24 * time.Hour), BaseBudget: in.Budget, Budget: in.Budget, Forum: in.Forum, Publish: in.Publish}
+	m := Mission{TeamOnly: in.TeamOnly, Follow: slices.Clone(in.Follow), Corpus: corpus, Checks: checks, Roles: slices.Clone(in.Roles), Editable: slices.Clone(in.Editable), LocalModel: in.LocalModel, Deliverable: in.Deliverable, Providers: in.Providers, Binding: in.Binding, ID: ID("mission"), Owner: t.Actor.ID, Goal: in.Goal, Revision: 1, Generation: 1, Slots: slots, Mode: in.Mode, Snapshot: in.Snapshot, State: "running", Created: t.Now, Expires: t.Now.Add(24 * time.Hour), BaseBudget: in.Budget, Budget: in.Budget, Forum: in.Forum, Publish: in.Publish}
 	if in.Measurement != nil {
 		if err := t.declareActivity(&m, *in.Measurement, source); err != nil {
 			return Receipt{}, err
@@ -438,6 +447,8 @@ func (t *Tx) CommandMission(id string, c Control) (Receipt, error) {
 			m.Result = "Reconcile the previous revision's outstanding calls before resuming."
 		}
 		m.Context = nil
+		m.ForumSeeded = false
+		m.FullTopics = nil
 		if m.Forum {
 			topic, err := t.CreateThread(NewThread{Title: fmt.Sprintf("Mission · %s · Revision %d", m.ID, m.Revision)})
 			if err != nil {

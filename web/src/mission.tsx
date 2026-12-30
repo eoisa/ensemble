@@ -281,7 +281,25 @@ function TaskInfo({
               </>
             )}
             <span>Forum posts supplied</span>
-            <code>{inputs.direct?.join(', ') || 'None'}</code>
+            {inputs.forumInputs?.length ? (
+              <div>
+                {inputs.forumInputs.map((item) => (
+                  <div key={item.id}>
+                    <a className="link" href={'#forum/' + item.thread}>
+                      {item.reason === 'team'
+                        ? 'Team thread'
+                        : item.reason === 'followed'
+                          ? 'Followed topic · ' + (d.topicNames?.[item.thread] || item.thread)
+                          : 'Recent post'}
+                    </a>
+                    <br />
+                    <code>{item.id}</code>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <code>{inputs.direct?.join(', ') || 'None'}</code>
+            )}
             <span>All source restrictions</span>
             <code>{inputs.sources?.join(', ') || 'None'}</code>
             <span>Messages</span>
@@ -1032,7 +1050,28 @@ export function MissionPage({ id, o, refresh }: { id: string; o: Overview; refre
             <span>Expires</span>
             <span>{date(m.expires)}</span>
             <span>Forum</span>
-            <span>{m.forum ? 'Approved posts only' : 'Off'}</span>
+            <span>
+              {!m.forum
+                ? 'Off'
+                : m.teamOnly
+                  ? 'Team thread only'
+                  : m.follow?.length
+                    ? 'Team and selected topics'
+                    : 'Team and recent posts'}
+            </span>
+            {m.follow?.map((thread, i) => (
+              <div className="followedTopic" key={thread}>
+                <span>Topic {i + 1}</span>
+                <div>
+                  <a className="link" title={thread} href={'#forum/' + thread}>
+                    {d.topicNames?.[thread] || thread}
+                  </a>
+                  {m.fullTopics?.includes(thread) && (
+                    <small>Four posts included. New posts will stay on the board.</small>
+                  )}
+                </div>
+              </div>
+            ))}
             <span>External writes</span>
             <span>{m.publish ? 'Approved GitHub target' : 'Disabled'}</span>
           </div>
