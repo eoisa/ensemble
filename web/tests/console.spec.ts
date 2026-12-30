@@ -1019,3 +1019,54 @@ test('protected evaluation with paged mismatches, replayable job identities and 
   await expect(page.locator('.chat')).toContainText('ended before the window closed')
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
 })
+
+test('the on-device team preset changes a draft only and discloses its forum audience', async ({
+  page,
+}) => {
+  const sent: Record<string, unknown>[] = []
+  await page.route('**/v1/workspaces/product/missions', async (r) => {
+    sent.push(r.request().postDataJSON())
+    await r.fulfill({ status: 403, json: { error: 'No device process in this test' } })
+  })
+  const preset = page.getByRole('button', { name: 'Try a Qwen team' })
+  await login(page)
+  await expect(preset).toHaveCount(0)
+  await page.route('**/v1/overview', async (r) => {
+    const real = await r.fetch()
+    await r.fulfill({ response: real, json: { ...(await real.json()), device: true } })
+  })
+  await page.setViewportSize({ width: 375, height: 720 })
+  await page.reload()
+  await preset.click()
+  const field = page.getByLabel('Mission goal')
+  await expect(field).toBeFocused()
+  await expect(field).toHaveValue('Make onboarding better.')
+  const summary = page.getByRole('region', { name: 'Mission settings' })
+  await expect(summary).toContainText('Qwen3 4B on this computer')
+  await expect(summary).toContainText('Verified change')
+  await expect(summary).toContainText('Team thread only · Workspace members can read the thread')
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375)
+  await field.fill('Restore valid invitations after signing in.')
+  await page.getByRole('button', { name: 'On-device model', exact: true }).click()
+  await expect(page.getByLabel('Discussions to include')).toHaveValue('team')
+  await page.getByRole('combobox', { name: 'Execution' }).selectOption('local')
+  await page.getByLabel('Discussions to include').selectOption('recent')
+  await preset.click()
+  await expect(field).toHaveValue('Restore valid invitations after signing in.')
+  expect(sent).toHaveLength(0)
+  await page.getByRole('button', { name: 'Start mission' }).click()
+  await expect(page.getByRole('alert')).toContainText('No device process')
+  expect(sent).toEqual([
+    expect.objectContaining({
+      goal: 'Restore valid invitations after signing in.',
+      snapshot: 'studio-demo',
+      mode: 'local',
+      localModel: 'isa-qwen3-4b',
+      forum: true,
+      teamOnly: true,
+      deliverable: 'change',
+      publish: false,
+    }),
+  ])
+  expect(sent[0]).not.toHaveProperty('follow')
+})

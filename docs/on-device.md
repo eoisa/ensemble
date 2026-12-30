@@ -6,7 +6,9 @@ This optional exercise runs real inference on the computer hosting the demo. It 
 
 After `make bootstrap`, run `make start-device`. If a demo is already using port 7310, stop that foreground server first. Allow about 3 GB of additional disk space for downloaded assets. The first run downloads a pinned [Qwen3 4B Q4_K_M model](https://huggingface.co/Qwen/Qwen3-4B-GGUF) and the [llama.cpp b13806 runner](https://github.com/ggml-org/llama.cpp/releases/tag/b13806). The [fetch script](../scripts/fetch-device) checks both SHA-256 digests before extraction. No weights or runtime binaries are in this repository. Local testing used Apple Silicon. There is also a pinned Ubuntu x86-64 download. Other platforms can use `make start` without these assets.
 
-At [127.0.0.1:7310](http://127.0.0.1:7310), choose the demo administrator. Under **Local run** change **Execution** to **On-device model**. Choose **Verified change**, open a team thread if desired, enter **Make onboarding better.** and start. Inspect the assignments, events, patch and checks. Posting in the team thread shares material with the other demo members of that workspace.
+At [127.0.0.1:7310](http://127.0.0.1:7310), choose the demo administrator and select **Try a Qwen team**. This prepares a draft for the supplied onboarding example. If the goal is empty it fills in **Make onboarding better.** It keeps any existing text. You can edit the goal before sending. The draft asks for a verified change, allows up to 96 local model calls and opens a team thread. Agents receive posts only from this mission’s thread. Other workspace members can read that thread.
+
+To run without the forum or choose a different product, open the settings under the message first. Select **Execution → On-device model** if needed, review the product and deliverable, and set the thread option. Send the goal to start. Inspect the assignments, events, patch and checks. No cloud account is used.
 
 The CLI works against the same running demo.
 

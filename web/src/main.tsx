@@ -8,6 +8,7 @@ import {
   ArrowUp,
   ChevronDown,
   ChevronRight,
+  Cpu,
   CircleDot,
   CircleCheck,
   CirclePause,
@@ -180,8 +181,17 @@ function Composer({ o, refresh, close }: { o: Overview; refresh: () => void; clo
       ? o.destination
       : undefined
   const [budget, amount] = useState(Math.min(5, o.workspace.budget / 1e6))
+  const micros = Math.round(budget * 1e6)
+  const invalidBudget =
+    !corpus &&
+    !onDevice &&
+    (!Number.isSafeInteger(micros) ||
+      micros < 1 ||
+      micros > o.workspace.budget ||
+      micros / 1e6 !== budget)
   const [forum, opt] = useState(false)
   const [feed, setFeed] = useState<Feed>({ kind: 'recent', selected: [] })
+  const teamPreset = o.demo && o.device && source === 'studio-demo' && mode === 'local'
   const needsTopic = forum && !corpus && feed.kind === 'follow' && feed.selected.length === 0
   const destination = target
     ? JSON.stringify([
@@ -216,6 +226,10 @@ function Composer({ o, refresh, close }: { o: Overview; refresh: () => void; clo
   }
   async function start() {
     if (!text.trim() || busy || o.workspace.frozen) return
+    if (invalidBudget) {
+      toggle(true)
+      return
+    }
     if (needsMatrix) {
       toggle(true)
       setError('Review the number of cases and confirm the time limit.')
@@ -238,7 +252,7 @@ function Composer({ o, refresh, close }: { o: Overview; refresh: () => void; clo
         '/v1/workspaces/' + o.workspace.id + '/missions',
         {
           goal: text.trim(),
-          budget: corpus ? undefined : Math.round(budget * 1e6),
+          budget: corpus || onDevice ? undefined : micros,
           snapshot: source,
           matrixId: matrix && approval === matrix ? corpus?.digest : undefined,
           mode: onDevice ? 'local' : mode,
@@ -282,6 +296,33 @@ function Composer({ o, refresh, close }: { o: Overview; refresh: () => void; clo
             }
           }}
         />
+        {!opts && !corpus && (onDevice || connected || forum || source !== o.sources[0].id) && (
+          <section className="launchSummary" aria-label="Mission settings">
+            <strong>{selectedSource?.name}</strong>
+            {outcome && <span>{outcome === 'change' ? 'Verified change' : 'Research report'}</span>}
+            {onDevice && <span>Qwen3 4B on this computer · Up to 96 calls</span>}
+            {connected && (
+              <span>External providers · Limit {invalidBudget ? 'required' : money(micros)}</span>
+            )}
+            {forum && (
+              <span>
+                {feed.kind === 'team'
+                  ? 'Team thread only'
+                  : feed.kind === 'follow'
+                    ? 'Team thread and ' + feed.selected.length + ' selected topics'
+                    : 'Team thread and recent workspace posts'}
+                {' · Workspace members can read the thread'}
+              </span>
+            )}
+            {publish && target && (
+              <strong className="launchWrite">
+                Open a pull request in {target.repository} against {target.base} and update #
+                {target.issue}
+                {release?.limit ? ' · CI correction limit ' + release.limit : ''}
+              </strong>
+            )}
+          </section>
+        )}
         <div className="row spread tools">
           <button className="plain" aria-expanded={opts} onClick={() => toggle(!opts)}>
             <Settings2 size={16} />
@@ -298,7 +339,14 @@ function Composer({ o, refresh, close }: { o: Overview; refresh: () => void; clo
             <Dictation enabled={!!o.voice} accept={(s) => update([text, s].join(' ').trim())} />
             <button
               className="primary send"
-              disabled={!text.trim() || busy || o.workspace.frozen || needsTopic || needsMatrix}
+              disabled={
+                !text.trim() ||
+                busy ||
+                o.workspace.frozen ||
+                needsTopic ||
+                needsMatrix ||
+                invalidBudget
+              }
               onClick={start}
               aria-label="Start mission"
             >
@@ -440,8 +488,8 @@ function Composer({ o, refresh, close }: { o: Overview; refresh: () => void; clo
                     Limit in USD
                     <input
                       type="number"
-                      step=".01"
-                      min=".01"
+                      step=".000001"
+                      min=".000001"
                       max={o.workspace.budget / 1e6}
                       value={budget}
                       onChange={(e) => amount(Number(e.target.value))}
@@ -455,8 +503,8 @@ function Composer({ o, refresh, close }: { o: Overview; refresh: () => void; clo
                 Limit in USD
                 <input
                   type="number"
-                  step=".01"
-                  min=".01"
+                  step=".000001"
+                  min=".000001"
                   max={o.workspace.budget / 1e6}
                   value={budget}
                   onChange={(e) => {
@@ -545,9 +593,30 @@ function Composer({ o, refresh, close }: { o: Overview; refresh: () => void; clo
           </div>
         )}
       </div>
+      {invalidBudget && (
+        <p role="alert">
+          Enter a positive limit up to {money(o.workspace.budget)} with at most six decimal places.
+        </p>
+      )}
       {error && <p role="alert">{error}</p>}
       {!corpus && (
         <div className="row examples">
+          {teamPreset && (
+            <button
+              onClick={() => {
+                select('device')
+                setDelivery('change')
+                opt(true)
+                changeFeed({ kind: 'team', selected: [] })
+                setError('')
+                toggle(false)
+                suggest(text.trim() ? text : 'Make onboarding better.')
+              }}
+            >
+              <Cpu size={14} />
+              Try a Qwen team
+            </button>
+          )}
           <button
             onClick={() => {
               setDelivery('change')

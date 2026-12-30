@@ -26,7 +26,7 @@ To work from [files in a Git commit](docs/intake.md), preview a plan with `isa s
 
 To compare workspace-supplied metrics, try [the two-period measurement example](docs/measurements.md). It calculates pooled rates from approved aggregate counts and records the exact filters and denominators before any model sees them.
 
-For **real local model inference**, use `make start-device` after setup. From **Local run**, select **On-device model** and **Verified change**. The first launch downloads about 2.5 GB. Follow the [local model guide](docs/on-device.md) to review results and repeat the six-request pilot.
+For **real local model inference**, use `make start-device` after setup. Select **Try a Qwen team** to prepare a verified change and a workspace-visible team discussion. Review the draft, then send it. The first launch downloads about 2.5 GB. Follow the [local model guide](docs/on-device.md) to review results and repeat the six-request pilot.
 
 To try your own testable change, [import a small JavaScript function](docs/function-checks.md) with its expected behavior and independent examples. The local model can propose a patch, then `isa evaluate` can recheck it offline. `make pilot-products` exercises four different products with and without the forum. For a [multi-file mission](docs/function-checks.md#combining-several-files), import [this invitation example](examples/return.json). The lead assigns separate builders and asks for a fresh test on the combined patch.
 

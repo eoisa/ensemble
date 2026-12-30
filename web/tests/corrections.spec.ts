@@ -45,12 +45,25 @@ test('follow-up commits require explicit consent and retain earlier evidence', a
   await allow.check()
   await expect(limit).toHaveValue('0')
   await limit.selectOption('2')
+  for (const bad of ['0', '0.0000009', '123456789']) {
+    await page.getByLabel('Limit in USD').fill(bad)
+    await expect(page.getByRole('button', { name: 'Start mission' })).toBeDisabled()
+    await expect(page.getByRole('alert')).toContainText('positive limit')
+  }
   await page.getByLabel('Limit in USD').fill('4')
   await expect(allow).not.toBeChecked()
   await allow.check()
   await limit.selectOption('2')
   await page.setViewportSize({ width: 375, height: 812 })
   await expect(limit).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375)
+  await page.getByRole('button', { name: 'Connected run' }).click()
+  const summary = page.getByRole('region', { name: 'Mission settings' })
+  await expect(summary).toContainText('External providers · Limit $4.00')
+  await expect(summary).toContainText(
+    'Open a pull request in fiction/product against main and update #7',
+  )
+  await expect(summary).toContainText('CI correction limit 2')
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375)
   const submitted: object[] = []
   await page.route('**/v1/workspaces/product/missions', async (r) => {

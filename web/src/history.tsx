@@ -176,7 +176,7 @@ export function ProjectList({ o }: { o: Overview }) {
                 <b dir="auto">{goal}</b>
                 <small>
                   {o.members.find((a) => a.id === m.owner)?.name ?? m.owner} · {modeLabel(m)} ·{' '}
-                  {label}
+                  <time dateTime={full ? m.created : m.updated}>{label}</time>
                   {full ? ' · ' + m.id.slice(-6) : ''}
                 </small>
               </div>
