@@ -42,7 +42,7 @@ def check_storage(samples):
                     "storage samples out of order")
 
 
-def check(data, full):
+def check(data, full, *, admission_pulses=False):
     fixed = dict(clients=70, perClient=500, maxBatch=32, periodNs=10**10,
                  probePeriodNs=10**8, leaseNs=3 * 10**10, refused=35000)
     measurements = {"rounds", "renewals", "grouped", "rejectedNs", "freezeNs", "fillNs"}
@@ -61,7 +61,7 @@ def check(data, full):
     n = data["rounds"]
     require(n in ([12] if full else [2, 12]) and data["renewals"] == n * 35000
             and 35000 - data["clients"] <= data["grouped"] <= data["refused"]
-            and data["fillNs"] < data["leaseNs"], "missing admissions, pulses or rejections")
+            and (admission_pulses or data["fillNs"] < data["leaseNs"]), "missing admissions, pulses or rejections")
     require(len(data["maxNs"]) == n and all(type(x) is int and 0 < x < data["periodNs"]
             for x in data["maxNs"]), "late or missing renewal")
     for run in ("baseline", "withRenewals"):

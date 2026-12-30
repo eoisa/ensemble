@@ -78,7 +78,7 @@ The second customer's p95 rose by a factor of 3.78. The samples differ in size a
 
 Run `python3 scripts/control.py` to check every archived row and recompute the table. To check a fresh run, save the output of either make target and pass `--log FILE`. Timing and success observations come from the operator. [Worker interruption](processes.md) is a separate exercise with real process exits, dedicated database logins and protected tool executions.
 
-The [staggered renewal drill](staggered-renewals.md) submits one heartbeat per caller across the period. See the [storage comparison](lease-storage.md) for all four runs with the two deadline representations. It measures the second customer's pause command and full control cycle separately, then challenges every worker after a freeze.
+The [staggered renewal drill](staggered-renewals.md) submits one heartbeat per caller across the period. See the [storage comparison](lease-storage.md) for all four runs with the two deadline representations. It measures the second customer's pause command and full control cycle separately, then challenges every worker after a freeze. The [forum trial](forum-load.md) adds overlapping HTTP bursts and a separate customer trying to pause via the API.
 
 ## Two customer workflows
 

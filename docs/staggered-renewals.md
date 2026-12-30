@@ -45,3 +45,5 @@ Each condition below contains 1,200 cycles. Times are nearest-rank percentiles. 
 **The relative latency objective was missed.** The pause p95 grew by 28.8%, over the [proposed 20% margin](design/capacity.md#what-a-capacity-test-report-must-include). The worst pause took 127.333 ms with renewals. Two adjacent ten-second periods accounted for much of the tail. This experiment cannot distinguish database contention, growing history, scheduling and outside machine load. No production service level was tested.
 
 Run `python3 scripts/stagger.py` to check the archived sample counts, timings, deadlines and rejections and recompute the table. The code checks internal consistency. It cannot authenticate the original operator, measure an unobserved interruption or turn a synthetic heartbeat into a verified worker interval.
+
+The [HTTP comparison](forum-load.md) keeps the 70 clients and scheduled pause cycles. It adds early heartbeats, forum bursts and an isolated second cluster for one of the conditions. Its pause timings include the API and loopback HTTP overhead.

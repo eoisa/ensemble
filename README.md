@@ -113,7 +113,19 @@ cd web && npx playwright install chromium && cd ..
 make e2e
 ```
 
-The [control drills](docs/control-drills.md) cover the 94 event orders, session revocation across API instances and the emergency stop. Use `make scale` for a disposable database with 35,000 synthetic leases and [concurrent admission checks](docs/control-drills.md#admission-under-load). Use `make wave` to [issue and renew all 35,000 synthetic assignments](docs/control-drills.md#renewing-the-whole-fleet). Use `make residents` for 70 clients sharing one quota, or inspect [30 minutes of renewals and control latency](docs/control-drills.md#thirty-minutes-of-reservations). Run `python3 scripts/check_storage.py` to audit [four storage trials](docs/lease-storage.md), including the other customer's pause latency. Use `make lifecycle` for a [two-customer execution drill](docs/control-drills.md#two-customer-workflows) that follows each assignment through settlement. Use `make corpus-report` for a small invitation waitlist exercise or `make corpus-scale` for [35,000 protected jobs with an offline replay](docs/evaluations.md#repeat-the-drills). Use `make cascade` to [complete and recount 35,000 invitation comparisons](docs/control-drills.md#one-lead-and-35000-journey-comparisons) from a single lead with 256 slots. Run `make recovery` to perform a [backup and restore drill](docs/restore.md) and verify that no outstanding work is replayed.
+The [control drills](docs/control-drills.md) exercise 94 event orders, session revocation across API instances and the emergency stop. Choose a deeper check by the question you need to answer.
+
+| Question | Command | Evidence |
+| --- | --- | --- |
+| Can one owner hold and renew 35,000 synthetic leases? | `make scale` and `make wave` | [Admission](docs/control-drills.md#admission-under-load) and [full batches](docs/control-drills.md#renewing-the-whole-fleet) |
+| What if 70 clients share one quota? | `make residents` and `make steady` | [30 minutes of renewals](docs/control-drills.md#thirty-minutes-of-reservations) and [staggered arrivals](docs/staggered-renewals.md) |
+| How much storage does that use? | `python3 scripts/check_storage.py` | [Four measured trials](docs/lease-storage.md) |
+| Can another customer pause during a forum burst? | `make forum-window` and `make forum-isolated` | [Shared and separate services](docs/forum-load.md) |
+| Does real work settle for two customers? | `make lifecycle` | [Execution drill](docs/control-drills.md#two-customer-workflows) |
+| Can I recompute protected results? | `make corpus-report` or `make corpus-scale` | [Small exercise and 35,000 verified jobs](docs/evaluations.md#repeat-the-drills) |
+| Can one lead finish 35,000 journey comparisons? | `make cascade` | [Nested planning with 256 slots](docs/control-drills.md#one-lead-and-35000-journey-comparisons) |
+| Can a signed-in customer deliver a checked patch through a dedicated worker? | `make hosted` | [Two customers with simulated provider and GitHub responses](docs/connected.md#rehearse-without-credentials) |
+| Could a restore accidentally repeat outstanding work? | `make recovery` | [Backup and restore drill](docs/restore.md) |
 
 `make test` uses the Go race detector. `make e2e` starts a separate browser test service on loopback port 7312 with synthetic tenants. Each of `make test`, `make e2e` and `make pools` creates a fresh database in the private cluster and drops it on exit. The demo history stays separate. `make unit` runs tests without PostgreSQL. With Chromium installed, `make verify` adds the checker, restore, scale, lifecycle, cascade, worker pool and browser exercises. The local model pilot is opt-in. Use `make compare` for a separate [288-trial comparison of four team structures](docs/comparison.md). Run `make comparison-report` to regrade the 648 published decisions, including five follow-ups, without any inference.
 

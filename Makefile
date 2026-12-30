@@ -56,8 +56,8 @@ scale:
 review-bands:
 	scripts/scale reviews
 
-.PHONY: stagger steady
-stagger steady:
+.PHONY: stagger steady forum-load forum-window forum-isolated
+stagger steady forum-load forum-window forum-isolated:
 	scripts/residents $@
 
 .PHONY: residents residents-window
@@ -184,6 +184,7 @@ comparison-report:
 	python3 scripts/fleet.py
 	python3 scripts/control.py
 	python3 scripts/stagger.py
+	python3 scripts/forum_load.py
 	python3 scripts/check_storage.py
 	$(MAKE) matrix-audit
 	cat docs/results/tables.md

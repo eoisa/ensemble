@@ -38,13 +38,14 @@ type controlPair struct {
 
 func TestStaggeredControl(t *testing.T) {
 	var rounds int
-	switch os.Getenv("ISA_STAGGER_TEST") {
-	case "stagger":
+	name := os.Getenv("ISA_STAGGER_TEST")
+	switch name {
+	case "stagger", "forum-load":
 		rounds = 2
-	case "steady":
+	case "steady", "forum-window", "forum-isolated":
 		rounds = 12
 	default:
-		t.Skip("use make stagger or make steady")
+		t.Skip("use make stagger, steady, forum-load, forum-window or forum-isolated")
 	}
 	if testing.Short() || os.Getenv("ISA_ADMIN_URL") == "" || os.Getenv("ISA_DATABASE_URL") == "" {
 		t.Fatal("requires an isolated database")
@@ -57,19 +58,35 @@ func TestStaggeredControl(t *testing.T) {
 		}
 	}
 	check(core.Migrate(ctx, os.Getenv("ISA_ADMIN_URL")))
-	open := func() *core.Store {
-		s, err := core.Open(ctx, os.Getenv("ISA_DATABASE_URL")+" pool_max_conns=1")
+	openDB := func(dsn string) *core.Store {
+		s, err := core.Open(ctx, dsn+" pool_max_conns=1")
 		check(err)
 		t.Cleanup(s.Pool.Close)
 		return s
 	}
-	controller, observer := open(), open()
-	customer := func() core.Principal {
+	dsn := os.Getenv("ISA_DATABASE_URL")
+	open := func() *core.Store { return openDB(dsn) }
+	peerDSN, peerEndpoint := dsn, ""
+	if name == "forum-isolated" {
+		peerDSN = os.Getenv("ISA_PEER_URL")
+		peerAdmin := os.Getenv("ISA_PEER_ADMIN_URL")
+		if peerDSN == "" || peerAdmin == "" || peerDSN == dsn || peerAdmin == os.Getenv("ISA_ADMIN_URL") {
+			t.Fatal("missing separate customer cluster")
+		}
+		check(core.Migrate(ctx, peerAdmin))
+		peerEndpoint = peerDSN
+	}
+	controller, observer := open(), openDB(peerDSN)
+	customer := func(store *core.Store) core.Principal {
 		p := core.Principal{Scope: core.Scope{Tenant: core.ID("cases"), Space: "product"}, User: "owner"}
-		check(controller.Provision(ctx, p.Scope, core.Workspace{ID: p.Space, Name: "Staggered control", Budget: core.Micro, MaxWorkers: journeys, AllowLarge: true}, []core.Member{{ID: p.User, Name: "Owner", Role: "admin"}}))
+		check(store.Provision(ctx, p.Scope, forumWorkspace(p.Space), []core.Member{{ID: p.User, Name: "Owner", Role: "admin"}}))
 		return p
 	}
-	p, q := customer(), customer()
+	p, q := customer(controller), customer(observer)
+	var b *discussionProbe
+	if name == "forum-load" || name == "forum-window" || name == "forum-isolated" {
+		b = startDiscussion(t, p, q, peerEndpoint)
+	}
 	var id, other string
 	check(controller.Write(ctx, p, func(tx *core.Tx) error {
 		r, err := tx.Create(core.NewMission{Mode: core.Connected, Goal: "Inspect all invitation journeys", Deliverable: "report", Roles: []string{"lead", "coordinator", "analyst"}})
@@ -123,6 +140,9 @@ func TestStaggeredControl(t *testing.T) {
 		return err
 	}))
 	pause := func() error {
+		if b != nil {
+			return b.pause(ctx, other)
+		}
 		return observer.Write(ctx, q, func(tx *core.Tx) error { _, err := tx.CommandMission(other, core.Control{Action: "pause"}); return err })
 	}
 	check(pause())
@@ -202,6 +222,11 @@ func TestStaggeredControl(t *testing.T) {
 				return nil, err
 			}
 			data[i] = x
+			if b != nil && i == len(data)/2 {
+				if err := b.submit(run); err != nil {
+					return nil, err
+				}
+			}
 		}
 		return data, nil
 	}
@@ -214,25 +239,43 @@ func TestStaggeredControl(t *testing.T) {
 		clients[i].engine = Engine{Store: open(), Slots: staggerSlots}
 	}
 	var wg sync.WaitGroup
+	claimsCtx := ctx
+	var pulses *admissionPulses
+	var admission admissionEvidence
+	if b != nil {
+		pulses = beginPulses(ctx)
+		claimsCtx = pulses.ctx
+	}
 	at := time.Now()
 	for i := range clients {
 		c := &clients[i]
 		wg.Go(func() {
 			for len(c.jobs) < staggerSlots {
-				jobs, err := c.engine.Store.ClaimBatch(ctx, p.Scope, price, min(staggerSlots-len(c.jobs), core.MaxBatch))
+				jobs, err := c.engine.Store.ClaimBatch(claimsCtx, p.Scope, price, min(staggerSlots-len(c.jobs), core.MaxBatch))
 				if err != nil || len(jobs) == 0 {
 					t.Errorf("client %d lease %d: %v", i, len(c.jobs), err)
 					return
 				}
 				c.jobs = append(c.jobs, jobs...)
+				if pulses != nil {
+					pulses.join(&c.engine, jobs)
+				}
 			}
 		})
 	}
 	wg.Wait()
-	if t.Failed() {
-		t.FailNow()
-	}
 	filled := time.Since(at)
+	if pulses != nil {
+		admission, err = pulses.end()
+		t.Logf("%d renewals during admission, slowest %s, drained in %s", admission.Calls, time.Duration(admission.Slowest), time.Duration(admission.Drain))
+		if err != nil {
+			t.Error(err)
+		}
+	}
+	if t.Failed() {
+		d := detail()
+		t.Fatalf("admission interrupted in %s, %s with %d assignments held, %s", filled, d.Mission.State, d.Mission.Held, d.Mission.Result)
+	}
 	t.Log("35,000 synthetic admissions", filled)
 	ids, attempts := map[string]bool{}, map[string]bool{}
 	for i := range clients {
@@ -278,6 +321,13 @@ func TestStaggeredControl(t *testing.T) {
 				}
 			})
 		}
+	}
+	if b != nil {
+		wg.Go(func() {
+			if err := b.flood(run, start, rounds*int(staggerPeriod/forumPeriod)); err != nil {
+				stop(err)
+			}
+		})
 	}
 	peer, err := probes(run, start)
 	if err != nil {
@@ -340,12 +390,23 @@ func TestStaggeredControl(t *testing.T) {
 		return time.Duration(pauses[(len(data)*95-1)/100])
 	}
 	t.Log("pause p95", show(baseline), "with renewals", show(peer), "longest heartbeat from scheduled time", time.Duration(slices.Max(maxima)), "freeze", stopped)
-	record, err := json.Marshal(map[string]any{
+	observations := map[string]any{
 		"storage": storage,
 		"refused": refused.Load(), "grouped": grouped.Load(), "rejectedNs": rejectedIn.Nanoseconds(),
 		"kind": "synthetic-staggered-renewals", "clients": len(clients), "perClient": staggerSlots, "rounds": rounds, "maxBatch": core.MaxBatch, "leaseNs": core.Lease.Nanoseconds(),
 		"renewals": rounds * journeys, "probePeriodNs": probePeriod.Nanoseconds(), "periodNs": staggerPeriod.Nanoseconds(), "start": start.UTC(), "fillNs": filled.Nanoseconds(), "freezeNs": stopped.Nanoseconds(), "maxNs": maxima, "baseline": baseline, "withRenewals": peer,
-	})
+	}
+	if b != nil {
+		check(b.verify(ctx))
+		observations["kind"] = "synthetic-renewals-with-scheduled-forum"
+		if name == "forum-isolated" {
+			observations["kind"] = "synthetic-renewals-with-scheduled-forum-isolated"
+		}
+		observations["forum"] = b.result
+		observations["ramp"] = admission
+		t.Logf("%d HTTP bursts, %d of %d posts persisted and checked, peer project denied access", len(b.result.Burst), b.result.Visible, len(b.result.Burst)*forumBurst)
+	}
+	record, err := json.Marshal(observations)
 	check(err)
 	t.Logf("stagger-summary %s", record)
 }

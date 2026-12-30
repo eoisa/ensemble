@@ -1,34 +1,52 @@
 #!/usr/bin/env bash
 # The 70 contenders each have a connection of their own. Run this in
-# a separate short-lived database cluster with no network listener.
+# short-lived private database clusters with no network listeners.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+unset ISA_RESIDENT_TEST ISA_STAGGER_TEST ISA_PEER_URL ISA_PEER_ADMIN_URL
 case "${1:-}" in
   quick|window) export ISA_RESIDENT_TEST="$1";;
-  stagger|steady) export ISA_STAGGER_TEST="$1";;
-  *) echo "Use scripts/residents quick|window|stagger|steady" >&2; exit 2;;
+  stagger|steady|forum-load|forum-window|forum-isolated) export ISA_STAGGER_TEST="$1";;
+  *) echo "Use scripts/residents quick|window|stagger|steady|forum-load|forum-window|forum-isolated" >&2; exit 2;;
 esac
 umask 077
 work=$(mktemp -d /tmp/isa-residents.XXXXXXXX)
 cleanup(){
-  if test -f "$work/data/postmaster.pid"; then
-    pg_ctl -D "$work/data" -m fast -w stop >/dev/null || return 1
+  local failed=0
+  for cluster in "$work/peer" "$work/main"; do
+    if test -f "$cluster/data/postmaster.pid"; then
+      pg_ctl -D "$cluster/data" -m fast -w stop >/dev/null || failed=1
+    fi
+  done
+  if [[ "$failed" == 0 ]]; then
+    rm -rf -- "$work"
+  else
+    echo "Could not stop test databases under $work" >&2
+    return 1
   fi
-  rm -rf -- "$work"
 }
 trap cleanup EXIT
 unset PGOPTIONS PGHOSTADDR PGDATABASE PGSERVICE PGSERVICEFILE
-initdb -D "$work/data" -U isa_setup --auth-local=trust --auth-host=reject --encoding=UTF8 --locale=C >/dev/null
-cat >>"$work/data/postgresql.conf" <<END
+cluster(){
+  local dir="$1"
+  mkdir "$dir"
+  initdb -D "$dir/data" -U isa_setup --auth-local=trust --auth-host=reject --encoding=UTF8 --locale=C >/dev/null
+  cat >>"$dir/data/postgresql.conf" <<END
 listen_addresses = ''
-unix_socket_directories = '$work'
+unix_socket_directories = '$dir'
 max_connections = 100
 port = 5432
 END
-pg_ctl -D "$work/data" -l "$work/log" -w start >/dev/null
-base="host=$work port=5432 dbname=postgres sslmode=disable"
+  pg_ctl -D "$dir/data" -l "$dir/log" -w start >/dev/null
+  base="host=$dir port=5432 dbname=postgres sslmode=disable"
+  psql -X -v ON_ERROR_STOP=1 "$base user=isa_setup" -c 'CREATE ROLE isa_runtime LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS'
+}
+cluster "$work/main"
 export ISA_ADMIN_URL="$base user=isa_setup" ISA_DATABASE_URL="$base user=isa_runtime"
-psql -X -v ON_ERROR_STOP=1 "$ISA_ADMIN_URL" -c 'CREATE ROLE isa_runtime LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS'
+if [[ "${ISA_STAGGER_TEST:-}" == forum-isolated ]]; then
+  cluster "$work/peer"
+  export ISA_PEER_ADMIN_URL="$base user=isa_setup" ISA_PEER_URL="$base user=isa_runtime"
+fi
 if [[ -n "${ISA_STAGGER_TEST:-}" ]]; then
   go test ./internal/execution -run '^TestStaggeredControl$' -count=1 -timeout 12m -v
   exit
