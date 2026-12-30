@@ -144,7 +144,7 @@ The [control drills](docs/control-drills.md) exercise 94 event orders, session r
 
 ## Capacity
 
-One [measured half hour](docs/resilience.md) sustained **at least 8 active workers** and peaked at 12 despite losing a process. It verified 37,044,000 distinct cases. The other customer completed 30 missions. The target of **25,000 simultaneously active workers** remains unproven.
+One [measured half hour](docs/expansion.md#thirty-minutes-through-a-failure) sustained **at least 24 active tool workers**, averaged 35.31 and peaked at 36 through the loss of a process running 12 jobs. All 18,966,528 cases passed in the service and again offline. A second customer completed 30 missions. The target of **25,000 simultaneously active workers** remains unproven.
 
 Try `isa capacity plan --config examples/sizing/accounts.json examples/sizing/load.json` to [size a workload](docs/capacity.md#size-a-proposed-workload) under fictional customer quotas and a hard budget. It prints per-account shortfalls and a smaller feasible mix when one exists.
 

@@ -30,6 +30,12 @@ const archives = {
     105,
     12,
   ],
+  "--expansion": [
+    "expansion/matrix.ndjson",
+    "f10d3c5401be29a9304f259219f99c345d21ba74de947654572f81fdc83b6341",
+    84,
+    36,
+  ],
   "--expansion-short": [
     "expansion-short/matrix.ndjson",
     "d4df933445723dea4f8e2a6cd534f595f1fe75a9e1220ba66c94f57834034bbe",

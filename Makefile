@@ -151,6 +151,8 @@ expansion-audit:
 	go build -trimpath -o .local/bin/isa ./cmd/isa
 	python3 scripts/resilience.py expansion-short
 	node scripts/verify-queue.mjs --expansion-short
+	python3 scripts/resilience.py expansion
+	node scripts/verify-queue.mjs --expansion
 
 resilience-audit:
 	go build -trimpath -o .local/bin/isa ./cmd/isa

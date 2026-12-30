@@ -4,6 +4,23 @@ One synthetic owner started a measured mission with 16 available slots. Three pr
 
 These are CPU-intensive, independent [invitation checks](matrices.md) on one 18-core Mac. Each worker tests distinct combinations through the WebAssembly checker. The [activity rule](capacity.md) requires verified outcomes and observed progress. A worker can be active while sharing a core. This measures overlapping tool activity, with no inference calls or external writes. It does not show 25,000 simultaneous workers.
 
+## Thirty minutes through a failure
+
+On December 30, 2026 the team sustained **at least 24 active workers at every instant for 1,800 seconds**. The first run verified all 18,966,528 distinct inputs. The API and test workers then shut down and the driver removed temporary credentials. A fresh process repeated every execution and matched all 36 grades. The second pass took about 85 minutes. A separate V8 execution and ranking calculation agreed on 4,713,408 allowed and 14,253,120 denied outcomes.
+
+| Window | Target | Minimum | Mean | Peak | Time below target |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| [Declared 30 minutes](results/expansion/planned.ndjson) | 24 | 24 | 35.314 | 36 | 0 s |
+| [Entire mission](results/expansion/elapsed.ndjson) | 25,000 | 0 | 34.638 | 36 | 2,315.143 s |
+
+The mission began at 14:26:46.823162 UTC. Its measured interval ran from +20 s to +1,820 s. The [frozen manifest](results/expansion/matrix.ndjson) assigned 526,848 combinations to each of 36 workers. The [receipt](results/expansion/receipt.json) contains the owner decision, process history, second customer's latencies and both counts.
+
+* At +3.044 s the pilot observed the synthetic owner's approval of 36 slots. The original 16 were leased and 20 more jobs fit the forecast. This choice was scripted for the test.
+* At +100.414 s the driver killed a process holding 12 jobs. The workers had reported 871,488 ungraded cases. At +122.761 s all 12 jobs had new attempts on the replacement process. None of the interrupted attempts earned activity credit. Of 50 settled attempts, 36 returned accepted job grades, 12 expired and two supervised the mission.
+* Worker 26 had a break between credited intervals from 1,089.183504 s to 1,090.205737 s after the measurement began. Both counters removed those 1.022234 s. The longest gap between observations inside any credited interval was 949.104 ms. Activity requires verified progress within one second. These workers shared CPU cores on a single machine.
+* A second customer finished 30 onboarding missions. Including polling, median delivery was 2.112 s, p95 was 3.438 s and the slowest took 3.534 s. The one launched during replacement took 1.569 s. These measurements do not establish a production service level.
+* This trial used local tools, synthetic data and separate process credentials. It demonstrates the declared 24-worker target. The 25,000-worker demonstration and funded customer trial remain open.
+
 ## Short measurement
 
 On December 30, 2026 the team maintained **at least 24 active workers throughout a predeclared 45 seconds**. The highest count was 36. All 1,492,992 distinct checks passed across 36 jobs. Only complete, accepted grades earned activity credit.
