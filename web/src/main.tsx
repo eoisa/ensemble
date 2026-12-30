@@ -1,7 +1,7 @@
 import { TopicInputs } from './topic-inputs'
 import type { Feed } from './topic-inputs'
 import { createRoot } from 'react-dom/client'
-import { useEffect, useCallback, useState, useRef } from 'react'
+import { useEffect, useCallback, useState, useRef, useLayoutEffect } from 'react'
 import {
   Activity,
   ArrowRight,
@@ -35,6 +35,8 @@ import { Renewal, ConfirmedTab } from './renewal'
 import {
   api,
   ApiError,
+  bindView,
+  viewFor,
   date,
   errorText,
   human,
@@ -761,7 +763,18 @@ function App() {
     rotate((n) => n + 1)
     void refresh()
   }, [refresh])
-  const scope = o ? JSON.stringify([o.tenant, o.workspace.id, o.actor.id, o.actor.role]) : ''
+  const scope = o ? viewFor(o) : ''
+  useLayoutEffect(() => bindView(scope), [scope])
+  useEffect(() => {
+    const changed = () => {
+      serial.current++
+      set(undefined)
+      location.hash = 'home'
+      void refresh()
+    }
+    window.addEventListener('isa:view-changed', changed)
+    return () => window.removeEventListener('isa:view-changed', changed)
+  }, [refresh])
   useEffect(() => {
     if (!o) return
     const stream = new EventSource('/v1/events?after=' + o.cursor)
@@ -808,7 +821,12 @@ function App() {
     }
   }, [expires, refresh, o])
   async function logout() {
-    await post('/auth/logout')
+    try {
+      await post('/auth/logout')
+    } catch (e) {
+      if (!(e instanceof ApiError && e.status === 409)) setError(errorText(e))
+      return
+    }
     serial.current++
     set(null)
     location.hash = ''

@@ -4,6 +4,22 @@ test.afterEach(async ({ page }) => {
   expect((await page.pageErrors()).map((error) => error.message)).toEqual([])
 })
 
+async function importSnapshot(
+  page: Page,
+  file: Parameters<ReturnType<Page['getByLabel']>['setInputFiles']>[0],
+) {
+  await page.getByLabel('Import JSON snapshot').setInputFiles(file)
+  const [response] = await Promise.all([
+    page.waitForResponse((r) => r.request().method() === 'POST' && r.url().endsWith('/snapshots')),
+    page.getByRole('button', { name: 'Import to workspace' }).click(),
+  ])
+  if (!response.ok()) {
+    await expect(page.getByRole('dialog').getByRole('alert')).toBeVisible()
+    await page.getByRole('button', { name: 'Cancel', exact: true }).click()
+  }
+  return response
+}
+
 async function login(page: Page, identity = 0) {
   await page.goto('/')
   await page.getByLabel('Demo identity').selectOption(String(identity))
@@ -626,20 +642,13 @@ test('compare workspace rates from an aggregate-only import on desktop and phone
 }) => {
   await login(page)
   await page.getByRole('link', { name: 'Workspace', exact: true }).click()
-  const file = page.getByLabel('Import JSON snapshot')
-  const [invalid] = await Promise.all([
-    page.waitForResponse((r) => r.request().method() === 'POST' && r.url().endsWith('/snapshots')),
-    file.setInputFiles({
-      name: 'ambiguous.json',
-      mimeType: 'application/json',
-      buffer: Buffer.from('{"name":"bad","Name":"alternate","files":{"x":"ok"}}'),
-    }),
-  ])
+  const invalid = await importSnapshot(page, {
+    name: 'ambiguous.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from('{"name":"bad","name":"alternate","files":{"x":"ok"}}'),
+  })
   expect(invalid.status()).toBe(400)
-  const [imported] = await Promise.all([
-    page.waitForResponse((r) => r.request().method() === 'POST' && r.url().endsWith('/snapshots')),
-    file.setInputFiles('../examples/measurements.json'),
-  ])
+  const imported = await importSnapshot(page, '../examples/measurements.json')
   expect(imported.status()).toBe(200)
   const id = (await imported.json()).id
   await expect(page.locator('.memberLine').filter({ hasText: id })).toContainText('2 measurements')
@@ -721,22 +730,15 @@ test('account review binds the notice and leaves a provider delay in place', asy
 test('import a protected function without returning its cases to the browser', async ({ page }) => {
   await login(page)
   await page.getByRole('link', { name: 'Workspace', exact: true }).click()
-  const file = page.getByLabel('Import JSON snapshot')
-  const [bad] = await Promise.all([
-    page.waitForResponse((r) => r.request().method() === 'POST' && r.url().endsWith('/snapshots')),
-    file.setInputFiles({
-      name: 'missing.json',
-      mimeType: 'application/json',
-      buffer: Buffer.from(
-        '{"name":"missing","files":{"x.js":"a"},"checks":{"cases":[{"args":[true]}]}}',
-      ),
-    }),
-  ])
+  const bad = await importSnapshot(page, {
+    name: 'missing.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from(
+      '{"name":"missing","files":{"x.js":"a"},"checks":{"cases":[{"args":[true]}]}}',
+    ),
+  })
   expect(bad.status()).toBe(400)
-  const [imported] = await Promise.all([
-    page.waitForResponse((r) => r.request().method() === 'POST' && r.url().endsWith('/snapshots')),
-    file.setInputFiles('../examples/setup.json'),
-  ])
+  const imported = await importSnapshot(page, '../examples/setup.json')
   expect(imported.status()).toBe(200)
   const id = (await imported.json()).id
   await expect(page.locator('.memberLine').filter({ hasText: id })).toContainText(

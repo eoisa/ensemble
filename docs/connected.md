@@ -164,7 +164,7 @@ The input record covers the whole authorized job, including retrieved pages that
 
 ## Source and verification
 
-An administrator can import [this example](../examples/snapshot.json) under Workspace. The service accepts a UTF-8 map of at most 500 files, 128 KiB per file, 2 MiB in total, plus approved metadata. Imports are visible to the workspace. The path and secret filters are defense in depth. The operator is responsible for minimizing data before upload. Never include a credentials directory, tokens or customer-identifying records.
+An administrator can [prepare a selection from a Git commit](intake.md) or import [this example](../examples/snapshot.json) under **Workspace → Import JSON snapshot**. Review the destination, file list and SHA-256, then choose **Import to workspace**. The service accepts a UTF-8 map of at most 500 files, 128 KiB per file, 2 MiB in total, plus approved metadata. Imports are visible to the workspace. The path and secret filters are defense in depth. The operator is responsible for minimizing data before upload. Never include a credentials directory, tokens or customer-identifying records.
 
 For a real patch, build a **trusted** WASI verification command independently of the untrusted source. This example reads a declarative policy and tests three requirements.
 

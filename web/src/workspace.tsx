@@ -10,11 +10,11 @@ import {
   Plus,
   Search,
   ShieldCheck,
-  Upload,
 } from 'lucide-react'
 import { api, date, errorText, human, money, post, NeedsRenewal } from './api'
 import type { Overview, ForumPage, ProviderNotice } from './api'
 import { Dialog, Mark, Notice } from './shared'
+import { ImportSource } from './import-source'
 import { CorpusImport } from './corpus'
 import { Terminals } from './terminal'
 import { Releases } from './releases'
@@ -886,46 +886,7 @@ export function Workspace({ o, refresh }: Props) {
             </small>
           </div>
         ))}
-        {o.actor.role === 'admin' && (
-          <>
-            <label className="fileButton">
-              <Upload size={15} />
-              Import JSON snapshot
-              <input
-                type="file"
-                accept=".json"
-                onChange={async (e) => {
-                  const f = e.target.files?.[0]
-                  if (!f) return
-                  try {
-                    if (f.size > 4194304) throw new Error('File too large')
-                    // Keep the original text so duplicate fields reach the strict server decoder.
-                    await api('/v1/workspaces/' + o.workspace.id + '/snapshots', {
-                      method: 'POST',
-                      headers: {
-                        'Content-Type': 'application/json',
-                        'Idempotency-Key': crypto.randomUUID(),
-                      },
-                      body: new TextDecoder('utf-8', { fatal: true }).decode(await f.arrayBuffer()),
-                    })
-                    setError('')
-                    refresh()
-                  } catch (err) {
-                    setError(errorText(err))
-                  }
-                  e.target.value = ''
-                }}
-              />
-            </label>
-            <small>
-              Import approved text and aggregate counts only. Files and measured groups may be
-              shared with the workspace and its model providers. Exclude personal data and
-              credentials.
-              {o.demo &&
-                ' You can include local function checks. The checker stores the examples separately from product files.'}
-            </small>
-          </>
-        )}
+        {o.actor.role === 'admin' && <ImportSource o={o} refresh={refresh} />}
         {o.evaluator && <CorpusImport o={o} refresh={refresh} />}
       </section>
       <section className="card">

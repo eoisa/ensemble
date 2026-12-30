@@ -74,6 +74,9 @@ func run(ctx context.Context, args []string) error {
 	if args[0] == "corpus" && (len(args) < 2 || args[1] != "import") {
 		return corpusCommand(ctx, args[1:], os.Stdout)
 	}
+	if args[0] == "snapshot" {
+		return snapshotCommand(ctx, args[1:], os.Stdout)
+	}
 	if args[0] == "evaluate" {
 		return evaluate(ctx, args[1:], os.Stdout)
 	}

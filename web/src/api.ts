@@ -373,9 +373,36 @@ export class NeedsRenewal extends ApiError {}
 export function requestConfirmation() {
   window.dispatchEvent(new Event('isa:confirm'))
 }
+// Scope of the currently rendered console in this tab. The server still
+// authenticates the cookie and rechecks every request in its transaction.
+let displayed = ''
+export const viewFor = (o: Overview) =>
+  [o.tenant, o.workspace.id, o.actor.id, o.actor.role].join('/')
+export function bindView(scope: string) {
+  displayed = scope
+  return () => {
+    if (displayed === scope) displayed = ''
+  }
+}
+
 export async function api<T>(url: string, options: RequestInit = {}): Promise<T> {
-  const res = await fetch(url, { ...options, cache: 'no-store', credentials: 'same-origin' })
+  const headers = new Headers(options.headers)
+  if (
+    (url.startsWith('/v1/') && url !== '/v1/overview') ||
+    ['/auth/terminal/approve', '/auth/confirm', '/auth/logout'].includes(url)
+  ) {
+    if (!headers.has('X-Isa-View')) headers.set('X-Isa-View', displayed || 'unbound')
+  }
+  const res = await fetch(url, {
+    ...options,
+    headers,
+    cache: 'no-store',
+    credentials: 'same-origin',
+  })
   const data = await res.json().catch(() => ({}))
+  if (res.status === 409 && data.code === 'view_changed') {
+    window.dispatchEvent(new Event('isa:view-changed'))
+  }
   if (res.status === 403 && data.code === 'reauthenticate') {
     requestConfirmation()
     throw new NeedsRenewal(res.status, data.error)

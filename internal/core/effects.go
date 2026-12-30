@@ -62,6 +62,10 @@ func (s *Store) NextEffect(ctx context.Context, scope Scope) (Dispatch, error) {
 					break
 				}
 				snap, err := t.Snapshot(m.Snapshot)
+				if err == ErrDenied {
+					t.invalidate(&m, "partial", "Source paths no longer meet policy. Review outstanding publication receipts.")
+					break
+				}
 				if err != nil {
 					return err
 				}
@@ -187,6 +191,9 @@ func (t *Tx) RetryReadback(id string) (Receipt, error) {
 // AuthorizeRelease is the last local gate before each connector request,
 // including writes performed as substeps of an in-flight publication.
 func (s *Store) AuthorizeRelease(ctx context.Context, d Dispatch) error {
+	if !d.Snapshot.AllowedPaths() {
+		return ErrDenied
+	}
 	return s.system(ctx, d.Scope, func(t *Tx) error {
 		m, err := t.Mission(d.Mission.ID)
 		if err != nil {

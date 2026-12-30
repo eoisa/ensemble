@@ -3,6 +3,8 @@ package core
 import (
 	"slices"
 	"strings"
+
+	"github.com/eoisa/isa-harness/internal/project"
 )
 
 // Delivery is built by the runtime. An individual permission can never be
@@ -103,7 +105,7 @@ func (e Exposure) issued(j Job, digest string) bool {
 
 func (t *Tx) inputs(j Job, files string) Exposure {
 	x, m := j.Task, j.Mission
-	e := Exposure{Pack: x.Pack, ID: x.Attempt, Task: x.ID, Attempt: x.Attempt, Mission: m.ID, Revision: m.Revision, Sources: slices.Clone(m.Context),
+	e := Exposure{PathPolicy: project.PathPolicy, Pack: x.Pack, ID: x.Attempt, Task: x.ID, Attempt: x.Attempt, Mission: m.ID, Revision: m.Revision, Sources: slices.Clone(m.Context),
 		Provider: x.Provider, Snapshot: files, InputVersion: 2, InputDigest: j.digestWith(files), At: t.Now}
 	e.Prerequisites = slices.Clone(x.Needs)
 	for _, a := range j.Artifacts {
@@ -141,6 +143,9 @@ func (t *Tx) inputMatch(j Job, digest string) bool {
 	return t.allows(e, j)
 }
 func (t *Tx) allows(e Exposure, j Job) bool {
+	if e.PathPolicy != project.PathPolicy && !j.Snapshot.AllowedPaths() {
+		return false
+	}
 	provider, _, _ := strings.Cut(e.Provider, "/")
 	if j.Mission.Mode == Local || provider == "wasi" || provider == "local" {
 		provider = ""

@@ -4,7 +4,7 @@ The local model can repair one statement in a small JavaScript function when the
 
 ## Try a product
 
-After `make bootstrap` start `make start-device` or `make start-full`. In the console choose **Workspace → Import JSON snapshot** and select [setup.json](../examples/setup.json). Create a mission with **Product source → Workspace setup**, **Execution → On-device model** and **Deliverable → Verified change**. Try “Make workspace setup smoother.” Open **Evidence** to see the measured groups, protected suite ID, attempts and selected change. Look under **Activity** for measured worker intervals and rejected attempts.
+After `make bootstrap` start `make start-device` or `make start-full`. In the console choose **Workspace → Import JSON snapshot** and select [setup.json](../examples/setup.json) or [a prepared Git snapshot](intake.md). Review the file, then choose **Import to workspace**. Create a mission with **Product source → Workspace setup**, **Execution → On-device model** and **Deliverable → Verified change**. Try “Make workspace setup smoother.” Open **Evidence** to see the measured groups, protected suite ID, attempts and selected change. Look under **Activity** for measured worker intervals and rejected attempts.
 
 The same workflow is available in another terminal. Copy the returned snapshot ID and mission ID into the commands below.
 

@@ -18,8 +18,6 @@ import (
 	"github.com/eoisa/isa-harness/internal/capacity"
 	"github.com/eoisa/isa-harness/internal/config"
 	"github.com/eoisa/isa-harness/internal/core"
-	"github.com/eoisa/isa-harness/internal/project"
-	"github.com/eoisa/isa-harness/internal/strictjson"
 )
 
 const help = `isa · mission control
@@ -47,6 +45,10 @@ const help = `isa · mission control
                                            Declare a clock window before starting
   isa status [MISSION]                      Inspect workspace or a single mission
   isa patch MISSION > change.patch          Export the selected verified change
+  isa snapshot prepare [--repo DIR] [--commit FULL_ID] [--out NEW] PLAN.json
+                                           Preview or write selected committed files
+  isa snapshot check [--repo DIR] [--commit FULL_ID] PLAN.json SNAPSHOT.json
+                                           Rebuild and compare without any upload
   isa evaluate SOURCE.json CANDIDATE.patch  Recheck a local function patch offline
   isa watch MISSION                         Follow status through delivery
   isa tasks|expenses|messages|artifacts MISSION [AFTER]
@@ -69,7 +71,7 @@ const help = `isa · mission control
   isa corpus check FILE.ndjson              Verify protected jobs and print the manifest
   isa corpus import FILE.ndjson             Register distinct protected jobs in a workspace
   isa corpus replay SOURCE TRACE            Re-execute grades locally against original cases
-  isa import SNAPSHOT.json                  Import a bounded source snapshot
+  isa import [--sha256 DIGEST] SNAPSHOT.json  Import a reviewed source file
   isa audit                                 Show recent authorized audit records
   isa capacity plan [--config FILE] LOAD    Check model quotas and cost offline
   isa capacity simulate|recount             Measure distinct active workers offline
@@ -362,20 +364,7 @@ func client(ctx context.Context, file string, args []string) error {
 		}
 		return c.importCorpus(ctx, ws+"/corpora", args[2], os.Stdout)
 	case "import":
-		f, err := os.Open(id)
-		if err != nil {
-			return err
-		}
-		defer f.Close()
-		var snapshot project.Submission
-		if err = strictjson.Decode(f, &snapshot, 4<<20); err != nil {
-			return err
-		}
-		if _, err = snapshot.Prepare(); err != nil {
-			return err
-		}
-		path = ws + "/snapshots"
-		payload = snapshot
+		return c.importSnapshot(ctx, ws+"/snapshots", args[1:], os.Stdout)
 	default:
 		return errors.New("unknown command · see isa help")
 	}

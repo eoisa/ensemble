@@ -16,7 +16,8 @@ func validText(s string, limit int) bool {
 }
 
 type storedSource struct {
-	Corpus *workset.Manifest `json:"corpus,omitempty"`
+	PathPolicy int               `json:"pathPolicy,omitempty"`
+	Corpus     *workset.Manifest `json:"corpus,omitempty"`
 	project.Snapshot
 	Checks    *project.FunctionChecks `json:"checks,omitempty"`
 	Baselines []project.Baseline      `json:"baselines,omitempty"`
@@ -33,6 +34,9 @@ func (t *Tx) sourceRecord(id string) (storedSource, error) {
 	var s storedSource
 	if !t.get("snapshots", id, &s) {
 		return s, ErrMissing
+	}
+	if s.PathPolicy != project.PathPolicy && !s.AllowedPaths() {
+		return storedSource{}, ErrDenied
 	}
 	return s, nil
 }
@@ -69,7 +73,7 @@ func (t *Tx) ImportSubmission(in project.Submission) (Receipt, error) {
 	s.ID = ID("src")
 	// Store the aggregate outputs separately from source files. Snapshot()
 	// intentionally projects only the repository input into subsequent jobs.
-	t.save("snapshots", s.ID, storedSource{Snapshot: s, Baselines: values, Checks: in.Checks})
+	t.save("snapshots", s.ID, storedSource{PathPolicy: project.PathPolicy, Snapshot: s, Baselines: values, Checks: in.Checks})
 	t.Event("", "source.imported", s.Name+" · "+s.Hash())
 	return Receipt{ID: s.ID}, nil
 }

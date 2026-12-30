@@ -22,6 +22,8 @@ Open [127.0.0.1:7310](http://127.0.0.1:7310), choose **Continue**, then **Make o
 
 The launcher creates an isolated socket-only database cluster and credentials under `.local/`. It never uses the default database. To restart after setup use `make start`. Stop the foreground server with Ctrl+C, then `make stop` to stop the private database. The default login switcher is for synthetic data on this computer only. Never expose the demo server to a network, proxy or tunnel. Never import sensitive material into it.
 
+To work from [files in a Git commit](docs/intake.md), preview a plan with `isa snapshot prepare examples/intake/plan.json`. Review the selected paths and file digest before importing. Only the named committed files enter the snapshot.
+
 To compare workspace-supplied metrics, try [the two-period measurement example](docs/measurements.md). It calculates pooled rates from approved aggregate counts and records the exact filters and denominators before any model sees them.
 
 For **real local model inference**, use `make start-device` after setup. From **Local run**, select **On-device model** and **Verified change**. The first launch downloads about 2.5 GB. Follow the [local model guide](docs/on-device.md) to review results and repeat the six-request pilot.

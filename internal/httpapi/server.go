@@ -370,6 +370,25 @@ func (s *Server) Handler(ctx context.Context) (http.Handler, error) {
 			fail(w, core.ErrDenied)
 			return
 		}
+		// The console pins a draft to the account that displayed it. A
+		// cookie may have changed in another tab since that render. This
+		// header can only narrow a request, never authenticate or route it.
+		if views := r.Header.Values("X-Isa-View"); len(views) > 0 {
+			v, ok := s.auth.credential(r)
+			if !ok {
+				fail(w, core.ErrSignIn)
+				return
+			}
+			expected := strings.Join([]string{v.p.Tenant, v.p.Space, v.p.User, v.role}, "/")
+			if len(views) != 1 || views[0] != expected {
+				if err := s.Store.View(r.Context(), v.p, func(t *core.Tx) error { return v.check(t, false) }); err != nil {
+					fail(w, err)
+					return
+				}
+				send(w, http.StatusConflict, map[string]string{"code": "view_changed", "error": "The active account changed. No action was taken."})
+				return
+			}
+		}
 		mux.ServeHTTP(w, r)
 	}), nil
 }

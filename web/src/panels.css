@@ -1519,3 +1519,47 @@ summary::-webkit-details-marker {
 .followedTopic small {
   display: block;
 }
+
+.sourceList {
+  font-size: 13px;
+  margin: 12px 0;
+}
+.sourceList summary {
+  cursor: pointer;
+  font-weight: 550;
+}
+.sourceList div {
+  max-height: 160px;
+  overflow: auto;
+  background: var(--soft, #f7f8fb);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 8px 12px;
+  margin: 6px 0;
+}
+.sourceList code {
+  display: block;
+  font-size: 12px;
+  line-height: 1.75;
+  overflow-wrap: anywhere;
+}
+
+.sourcePreview {
+  padding-top: 4px;
+  row-gap: 9px;
+}
+@media (max-width: 520px), (max-height: 800px) {
+  .dialogBody:has(.sourcePreview) {
+    padding: 16px;
+  }
+  .dialogBody:has(.sourcePreview) > .row:first-child,
+  .dialogBody:has(.sourcePreview) > p {
+    margin: 0 0 8px;
+  }
+  .dialogBody:has(.sourcePreview) > p {
+    font-size: 13px;
+  }
+  .kv.sourcePreview {
+    row-gap: 6px;
+  }
+}

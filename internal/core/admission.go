@@ -187,6 +187,10 @@ func (t *Tx) admit(m Mission, ready []Task, pricing Pricing) ([]Job, error) {
 		return nil, t.failure
 	}
 	record, err := t.sourceRecord(m.Snapshot)
+	if err == ErrDenied {
+		t.invalidate(&m, "blocked", "Source paths no longer meet policy. Import a new selection and start a clean mission.")
+		return nil, t.failure
+	}
 	snapshot := record.Snapshot
 	if err != nil {
 		return nil, err

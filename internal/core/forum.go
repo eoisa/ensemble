@@ -72,6 +72,7 @@ type Incident struct {
 	Resolution string     `json:"resolution,omitempty"`
 }
 type Exposure struct {
+	PathPolicy    int             `json:"pathPolicy,omitempty"`
 	ForumInputs   []PostSelection `json:"forumInputs,omitempty"`
 	Pack          *workset.Entry  `json:"pack,omitempty"`
 	Request       *ModelRequest   `json:"request,omitempty"`

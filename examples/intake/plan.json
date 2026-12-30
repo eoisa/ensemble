@@ -1,0 +1,14 @@
+{
+  "name": "Invitation return",
+  "brief": "Check the path for a signed-out invitee who returns after signing in. Preserve invitation state, the email match and workspace membership. The supplied aggregate describes the sample only. No causal effect has been measured.",
+  "paths": ["internal/fixture/product/src/invite.js"],
+  "measurements": [
+    {
+      "name": "Opened a project within 24 hours",
+      "group": "journey",
+      "successes": "opens",
+      "trials": "starts",
+      "csv": "journey,opens,starts\nDirect,390,600\nInvited,140,400\n"
+    }
+  ]
+}

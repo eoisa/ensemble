@@ -74,7 +74,10 @@ export function Dialog({
   return (
     <dialog
       ref={el}
-      onCancel={close}
+      onCancel={(event) => {
+        event.preventDefault()
+        close()
+      }}
       aria-label={title}
       onClick={(e) => {
         if (e.target === el.current) close()

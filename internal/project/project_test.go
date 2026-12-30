@@ -61,3 +61,16 @@ func TestPatchRoundTrip(t *testing.T) {
 		})
 	}
 }
+
+func TestCredentialDirectoryBoundary(t *testing.T) {
+	for _, name := range []string{"secrets/production.json", "client/Secret/keys.env", "service/secrets.dev", "a/secret.json", "a/secret.local/config", "secret", "assets/SECRETS", "keys/id_rsa", "keys/id_ed25519", "nested/credentials.local/data", "config/.env.prod", "a/.ssh/key.pub"} {
+		if project.Path(name) || project.Modifiable(name) {
+			t.Errorf("credential path admitted: %s", name)
+		}
+	}
+	for _, name := range []string{"client/secretary.js", "security/secretsGuide.md", "invite.txt", "secrets_test.go"} {
+		if !project.Path(name) {
+			t.Errorf("unexpected path rejection: %s", name)
+		}
+	}
+}

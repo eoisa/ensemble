@@ -31,7 +31,7 @@ type Edit struct {
 }
 
 var secretPatterns = regexp.MustCompile("(?i)(-----BEGIN [A-Z ]*PRIVATE KEY-----|github_pat_[A-Za-z0-9_]{20,}|gh[pours]_[A-Za-z0-9]{20,}|sk-[A-Za-z0-9_-]{20,}|AKIA[A-Z0-9]{16}|Bearer [a-zA-Z0-9._-]{24,})")
-var forbidden = regexp.MustCompile("(?i)(^|/)([.]git[^/]*|[.]env[^/]*|[.]ssh|[.]aws|[.]npmrc|[.]netrc|node_modules|credentials[^/]*|secrets?([.]|/|$)|[^/]*[.](pem|key|p12|pfx|crt))(/|$)")
+var forbidden = regexp.MustCompile("(?i)(^|/)([.]git[^/]*|[.]env[^/]*|[.]ssh|[.]aws|[.]npmrc|[.]netrc|node_modules|credentials[^/]*|secrets?([.][^/]*)?|id_(rsa|ed25519|ecdsa|dsa)([.][^/]*)?|[^/]*[.](pem|key|p12|pfx|crt))(/|$)")
 var writable = regexp.MustCompile("(?i)(^|/)(deploy(ment)?s?|scripts|__tests__|e2e|fixtures|migrations|test(s|data)?|dockerfile[^/]*|makefile|[^/]*[._-](spec|test)[.][^/]*|[^/]*[.]lock|package(-lock)?[.]json|go[.](mod|sum)|[.][^/]*)($|/)")
 var safePath = regexp.MustCompile("^[A-Za-z0-9._@/+=-]+$")
 
@@ -42,6 +42,20 @@ func Modifiable(p string) bool { return Path(p) && !writable.MatchString(p) }
 func SafeText(s string, n int) bool {
 	return len(s) <= n && utf8.ValidString(s) && !strings.ContainsRune(s, 0) && !secretPatterns.MatchString(s)
 }
+
+// PathPolicy tags immutable records checked by this path policy. Bump it
+// when a new release must recheck paths approved by older deployments.
+const PathPolicy = 1
+
+func (s Snapshot) AllowedPaths() bool {
+	for name := range s.Files {
+		if !Path(name) {
+			return false
+		}
+	}
+	return true
+}
+
 func (s Snapshot) Validate() error {
 	if !SafeText(s.Name, 100) || strings.TrimSpace(s.Name) == "" || !SafeText(s.Brief, 64<<10) || !SafeText(s.Base, 80) || len(s.Files) == 0 || len(s.Files) > 500 {
 		return errors.New("invalid snapshot metadata or file count")
