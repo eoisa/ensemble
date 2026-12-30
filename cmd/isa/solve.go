@@ -1,0 +1,208 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/eoisa/isa-harness/internal/core"
+	"github.com/eoisa/isa-harness/internal/intake"
+	"github.com/eoisa/isa-harness/internal/project"
+	"github.com/eoisa/isa-harness/internal/strictjson"
+)
+
+var solveUsage = errors.New("use isa solve --repo DIR [--commit FULL_SHA] --plan PLAN.json --out NEW.bundle [--team-only] [--run-id NAME] [--approve DIGEST] GOAL")
+
+// The preview is a digest of a particular instruction and destination,
+// never a bearer token. No credential, local directory or source text
+// participates in its encoding. The source receipt binds the exact bytes.
+type solvePreview struct {
+	Version    int            `json:"version"`
+	Source     intake.Receipt `json:"source"`
+	Origin     string         `json:"origin"`
+	Tenant     string         `json:"tenant"`
+	Workspace  string         `json:"workspace"`
+	Actor      string         `json:"actor"`
+	Goal       string         `json:"goal"`
+	RunID      string         `json:"runId"`
+	Profile    string         `json:"profile"`
+	Checker    string         `json:"checker"`
+	CallLimit  int            `json:"callLimit"`
+	TeamOnly   bool           `json:"teamOnly"`
+	Visibility string         `json:"visibility"`
+	Delivery   string         `json:"delivery"`
+	Approval   string         `json:"approval,omitempty"`
+}
+
+func (c apiClient) previewSolve(ctx context.Context, source intake.Receipt, goal, runID string, team bool) (solvePreview, error) {
+	var p solvePreview
+	u, err := url.Parse(c.origin)
+	if err != nil || !apiOrigin(c.origin) || u.Hostname() != "127.0.0.1" || u.Scheme != "http" || !core.ValidID(c.space) || c.token == "" {
+		return p, errors.New("solve requires the local loopback demo")
+	}
+	if source.Checks == 0 {
+		return p, errors.New("solve requires a Git plan with protected function checks")
+	}
+	module, err := filepath.Abs(".local/inference/invitecheck.wasm")
+	if err != nil {
+		return p, err
+	}
+	wasm, err := boundedFile(module, 32<<20)
+	if err != nil {
+		return p, errors.New("build the protected guest with make checker from the repository root")
+	}
+	checker := core.Digest(wasm)
+	var account struct {
+		Tenant        string         `json:"tenant"`
+		Workspace     core.Workspace `json:"workspace"`
+		Actor         core.Member    `json:"actor"`
+		Demo          bool           `json:"demo"`
+		Device        bool           `json:"device"`
+		DeviceBinding string         `json:"deviceBinding"`
+	}
+	if err = c.call(ctx, "/v1/overview", nil, &account); err != nil {
+		return p, err
+	}
+	if !account.Demo || !account.Device || !account.Actor.Admin() || !core.ValidID(account.Actor.ID) || !core.ValidID(account.Tenant) || account.Workspace.ID != c.space {
+		return p, errors.New("solve needs an administrator on the local demo with the on-device model enabled")
+	}
+	if account.DeviceBinding != core.DeviceBinding(checker) {
+		return p, errors.New("the local and running checker profiles differ. Review the build and restart the demo")
+	}
+	if account.Workspace.Frozen {
+		return p, errors.New("this workspace is frozen")
+	}
+	p = solvePreview{Version: 1, Source: source, Origin: c.origin, Tenant: account.Tenant, Workspace: c.space, Actor: account.Actor.ID,
+		Goal: goal, RunID: runID, Profile: core.DeviceModel, Checker: checker, CallLimit: core.DeviceCalls, TeamOnly: team,
+		Visibility: "The workspace can see the supplied source and mission. No forum thread.",
+		Delivery:   "One local Git review bundle. No remote writes."}
+	if team {
+		p.Visibility = "The workspace can see the supplied source, mission and team thread. No other threads are included."
+	}
+	raw, err := json.Marshal(p)
+	if err != nil {
+		return p, err
+	}
+	p.Approval = core.Digest(raw)
+	return p, nil
+}
+
+// Stable, distinct keys for the two commands survive an interrupted
+// client or a lost acknowledgement. The service revalidates the actor,
+// workspace and device before consulting its command receipts.
+func (c apiClient) solvePost(ctx context.Context, p solvePreview, operation, prefix string, data []byte) (string, error) {
+	path := "/v1/workspaces/" + p.Workspace + "/" + operation
+	view := strings.Join([]string{p.Tenant, p.Workspace, p.Actor, "admin"}, "/")
+	key := "solve-" + operation + "-" + p.Approval
+	bound, cancel := context.WithTimeout(ctx, 25*time.Second)
+	defer cancel()
+	res, err := c.sendFor(bound, http.MethodPost, path, "application/json", data, key, view, core.DeviceBinding(p.Checker))
+	if err != nil {
+		return "", err
+	}
+	defer res.Body.Close()
+	var receipt core.Receipt
+	if res.StatusCode != 200 || strictjson.Decode(res.Body, &receipt, 4096) != nil || !hasID(receipt.ID, prefix) {
+		return "", errors.New("missing command receipt. Repeat the same approved command to recover it")
+	}
+	return receipt.ID, nil
+}
+
+func (c apiClient) awaitSolve(ctx context.Context, p solvePreview, id, source string) error {
+	for {
+		var d struct {
+			Mission core.Mission `json:"mission"`
+		}
+		if err := c.call(ctx, "/v1/missions/"+id, nil, &d); err != nil {
+			return err
+		}
+		m := d.Mission
+		if m.ID != id || m.Owner != p.Actor || m.Snapshot != source || m.Revision != 1 || m.Goal != p.Goal ||
+			m.Mode != core.Local || m.Publish || m.Deliverable != "change" || m.LocalModel != p.Profile ||
+			m.Binding != core.DeviceBinding(p.Checker) || m.TeamOnly != p.TeamOnly || m.Forum != p.TeamOnly || len(m.Follow) > 0 {
+			return errors.New("the mission differs from the approved request. Review the mission in the console")
+		}
+		switch m.State {
+		case "delivered":
+			return nil
+		case "running":
+		default:
+			return errors.New("the team stopped before delivery. Inspect the mission in the console")
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(time.Second):
+		}
+	}
+}
+
+func (c apiClient) solve(ctx context.Context, args []string, out, diagnostics io.Writer) error {
+	flags := flag.NewFlagSet("solve", flag.ContinueOnError)
+	flags.SetOutput(io.Discard)
+	dir := flags.String("repo", "", "")
+	commit := flags.String("commit", "", "")
+	plan := flags.String("plan", "", "")
+	dest := flags.String("out", "", "")
+	team := flags.Bool("team-only", false, "")
+	approval := flags.String("approve", "", "")
+	runID := flags.String("run-id", "first", "")
+	if flags.Parse(args) != nil || *dir == "" || *plan == "" || *dest == "" || !core.ValidID(*runID) {
+		return solveUsage
+	}
+	invalid := false
+	flags.Visit(func(f *flag.Flag) {
+		if f.Value.String() == "" {
+			invalid = true
+		}
+	})
+	goal := strings.TrimSpace(strings.Join(flags.Args(), " "))
+	if invalid || goal == "" || !project.SafeText(goal, 4000) {
+		return solveUsage
+	}
+	input, err := snapshotInput(*plan)
+	if err != nil {
+		return err
+	}
+	source, data, err := intake.PrepareReview(ctx, *dir, *commit, input, *dest)
+	if err != nil {
+		return err
+	}
+	p, err := c.previewSolve(ctx, source, goal, *runID, *team)
+	if err != nil {
+		return err
+	}
+	if *approval == "" {
+		enc := json.NewEncoder(out)
+		enc.SetIndent("", "  ")
+		return enc.Encode(p)
+	}
+	if p.Approval != *approval {
+		return errors.New("the current preview differs from the approval. No upload attempted")
+	}
+	snapshot, err := c.solvePost(ctx, p, "snapshots", "src", data)
+	if err != nil {
+		return err
+	}
+	raw, err := json.Marshal(core.NewMission{Mode: core.Local, Goal: goal, Snapshot: snapshot, Deliverable: "change", LocalModel: core.DeviceModel, Forum: *team, TeamOnly: *team})
+	if err != nil {
+		return err
+	}
+	id, err := c.solvePost(ctx, p, "missions", "mission", raw)
+	if err != nil {
+		return err
+	}
+	fmt.Fprintln(diagnostics, "Follow the mission at", c.origin+"/#mission/"+id)
+	if err = c.awaitSolve(ctx, p, id, snapshot); err != nil {
+		return err
+	}
+	return c.reviewInput(ctx, *dir, *dest, id, data, &reviewSelection{source: snapshot, checker: p.Checker, revision: 1}, out)
+}

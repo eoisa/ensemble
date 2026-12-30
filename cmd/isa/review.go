@@ -84,6 +84,16 @@ func (c apiClient) review(ctx context.Context, args []string, out io.Writer) err
 	if sha != strings.ToLower(*expect) {
 		return errors.New("reviewed snapshot SHA-256 differs")
 	}
+	return c.reviewInput(ctx, *dir, *dest, id, data, nil, out)
+}
+
+type reviewSelection struct {
+	source, checker string
+	revision        int
+}
+
+func (c apiClient) reviewInput(ctx context.Context, dir, dest, id string, data []byte, expected *reviewSelection, out io.Writer) error {
+	sha := core.Digest(data)
 	var sub project.Submission
 	if strictjson.Decode(bytes.NewReader(data), &sub, 4<<20) != nil {
 		return errors.New("invalid reviewed submission")
@@ -97,7 +107,7 @@ func (c apiClient) review(ctx context.Context, args []string, out io.Writer) err
 		return err
 	}
 	p, err := c.selected(ctx, id)
-	if err != nil || p.BaseHash != sub.Hash() || p.ReviewHash != project.ReviewHash(sub.Snapshot, checks, values) {
+	if err != nil || (expected != nil && (p.Snapshot != expected.source || p.Revision != expected.revision)) || p.BaseHash != sub.Hash() || p.ReviewHash != project.ReviewHash(sub.Snapshot, checks, values) {
 		return noReview
 	}
 	receipt, edits, err := recheck(ctx, sub, p.Diff)
@@ -107,10 +117,10 @@ func (c apiClient) review(ctx context.Context, args []string, out io.Writer) err
 	if err = receipt.requirePass(); err != nil {
 		return err
 	}
-	if p.CandidateHash != receipt.Candidate || p.Digest != receipt.Patch || p.ReviewHash != receipt.ReviewHash {
+	if (expected != nil && receipt.Checker != expected.checker) || p.CandidateHash != receipt.Candidate || p.Digest != receipt.Patch || p.ReviewHash != receipt.ReviewHash {
 		return noReview
 	}
-	b, err := intake.PrepareBundle(ctx, *dir, *dest, id, p.Revision, p.ReviewHash, sub.Snapshot, edits)
+	b, err := intake.PrepareBundle(ctx, dir, dest, id, p.Revision, p.ReviewHash, sub.Snapshot, edits)
 	if err != nil {
 		return err
 	}
@@ -123,7 +133,7 @@ func (c apiClient) review(ctx context.Context, args []string, out io.Writer) err
 	if err = ctx.Err(); err != nil {
 		return err
 	}
-	if err = writeSubmission(*dest, b.Data); err != nil {
+	if err = writeSubmission(dest, b.Data); err != nil {
 		return err
 	}
 	return json.NewEncoder(out).Encode(reviewReceipt{

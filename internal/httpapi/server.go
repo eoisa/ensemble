@@ -151,13 +151,17 @@ func (s *Server) Handler(ctx context.Context) (http.Handler, error) {
 				}
 			}
 		}
+		var deviceBinding string
+		if s.Config.Demo && t.Actor.Admin() {
+			deviceBinding = s.DeviceBinding
+		}
 		inbox, _ := t.Cases("open", "")
 		reviews, _ := t.ReviewAccess("")
 		return map[string]any{
 			"openIncidents": inbox.Open, "closedIncidents": inbox.Closed, "incidentNext": inbox.Next,
 			"now": t.Now, "activeReviews": reviews.Active, "reviewNext": reviews.Next,
 			"evaluator": s.Evaluators[t.Scope] != "" && t.Actor.Admin(),
-			"demo":      s.Config.Demo, "device": s.Config.Demo && s.DeviceBinding != "" && t.Actor.Admin(),
+			"demo":      s.Config.Demo, "device": deviceBinding != "", "deviceBinding": deviceBinding,
 			"tenant": t.Tenant, "workspace": t.Workspace, "actor": t.Actor, "members": t.Members(),
 			"attention": t.NeedsAttention(), "missions": t.Missions(), "sources": t.Sources(), "cursor": t.Head(), "routes": routes,
 			"voice":      s.Voice != nil && (s.Config.Demo || c.Voice) && t.Actor.Role != "service",
@@ -541,6 +545,25 @@ func command[T any](s *Server, stepUp bool, fn func(*core.Tx, string, T) (core.R
 		if viewer.terminal != "" && !viewer.terminalCommand(in) {
 			fail(w, core.ErrDenied)
 			return
+		}
+		// Optional client pin for local source upload and mission launch.
+		// It can reject a stale approval but never grant access.
+		if values := r.Header.Values("X-Isa-Device"); len(values) > 0 {
+			if err := s.Store.View(r.Context(), viewer.p, func(t *core.Tx) error {
+				if err := viewer.check(t, false); err != nil {
+					return err
+				}
+				if !t.Actor.Admin() {
+					return core.ErrDenied
+				}
+				if len(values) != 1 || !s.Config.Demo || s.DeviceBinding == "" || values[0] != s.DeviceBinding {
+					return core.ErrConflict
+				}
+				return nil
+			}); err != nil {
+				fail(w, err)
+				return
+			}
 		}
 		write := s.Store.Write
 		switch any(in).(type) {

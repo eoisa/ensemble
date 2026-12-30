@@ -55,6 +55,7 @@ const help = `isa · mission control
                                            Preview or write selected committed files
   isa snapshot check [--repo DIR] [--commit FULL_ID] PLAN.json SNAPSHOT.json
                                            Rebuild and compare without any upload
+  isa solve --repo DIR --plan PLAN.json --out NEW.bundle [--team-only] [--approve DIGEST] GOAL
   isa review --repo DIR --snapshot SOURCE.json --sha256 DIGEST --out NEW.bundle MISSION
                                           Recheck a delivered function patch and build a private Git bundle
   isa evaluate SOURCE.json CANDIDATE.patch  Recheck a local function patch offline
@@ -106,6 +107,14 @@ func (c apiClient) request(ctx context.Context, method, path string, payload any
 	return c.send(ctx, method, path, "application/json", b)
 }
 func (c apiClient) send(ctx context.Context, method, path, contentType string, b []byte) (*http.Response, error) {
+	var key string
+	if method == http.MethodPost {
+		key = env("ISA_REQUEST_ID", core.ID("cli"))
+	}
+	return c.sendFor(ctx, method, path, contentType, b, key, "", "")
+}
+
+func (c apiClient) sendFor(ctx context.Context, method, path, contentType string, b []byte, key, view, device string) (*http.Response, error) {
 	req, err := http.NewRequestWithContext(ctx, method, c.origin+path, bytes.NewReader(b))
 	if err != nil {
 		return nil, err
@@ -113,7 +122,13 @@ func (c apiClient) send(ctx context.Context, method, path, contentType string, b
 	req.Header.Set("Authorization", "Bearer "+c.token)
 	if method == "POST" {
 		req.Header.Set("Content-Type", contentType)
-		req.Header.Set("Idempotency-Key", env("ISA_REQUEST_ID", core.ID("cli")))
+		req.Header.Set("Idempotency-Key", key)
+		if view != "" {
+			req.Header.Set("X-Isa-View", view)
+		}
+		if device != "" {
+			req.Header.Set("X-Isa-Device", device)
+		}
 	}
 	cl := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	res, err := cl.Do(req)
@@ -189,6 +204,8 @@ func client(ctx context.Context, file string, args []string) error {
 	}
 	goal := strings.Join(args[1:], " ")
 	switch args[0] {
+	case "solve":
+		return c.solve(ctx, args[1:], os.Stdout, os.Stderr)
 	case "review":
 		return c.review(ctx, args[1:], os.Stdout)
 	case "status", "watch", "open", "decisions", "forecast", "activity", "intervals", "patch", "ask", "pause", "resume", "stop", "steer":

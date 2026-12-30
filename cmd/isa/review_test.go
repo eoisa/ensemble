@@ -78,6 +78,7 @@ func TestReviewFunction(t *testing.T) {
 	}
 	good := core.PatchExport{Mission: core.ID("mission"), Revision: 3, Snapshot: core.ID("src"), Candidate: core.ID("artifact"), Verdict: core.ID("artifact"),
 		ReviewHash: project.ReviewHash(s.Snapshot, info, values), BaseHash: s.Hash(), CandidateHash: next.Hash(), Digest: core.Digest([]byte(diff)), Diff: diff}
+	t.Run("approved_solve", func(t *testing.T) { exerciseSolve(t, dir, s, good, checker) })
 	for _, name := range []string{"digest", "brief", "malformed", "other", "wrong", "hold", "replaced", "delivered", "exists"} {
 		t.Run(name, func(t *testing.T) {
 			var calls atomic.Int32

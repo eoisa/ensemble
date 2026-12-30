@@ -131,10 +131,6 @@ func readBlobs(raw []byte, entries []entry) (map[string]string, error) {
 	return files, nil
 }
 
-func load(ctx context.Context, dir, commit string, paths []string) (string, map[string]string, error) {
-	return loadWith(ctx, dir, commit, paths, nil)
-}
-
 // after runs while the private read repository exists. The original object
 // directory is for reads only. All writes require a separate scratch reader.
 func loadWith(ctx context.Context, dir, commit string, paths []string, after func(context.Context, reader, map[string]string) error) (string, map[string]string, error) {

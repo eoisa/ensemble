@@ -53,6 +53,38 @@ isa patch MISSION_ID > .local/review.patch
 git -C /path/to/checkout apply --check "$PWD/.local/review.patch"
 ```
 
+## One command after review
+
+Start [the on-device demo](on-device.md) on a supported Mac. In a second terminal at this repository's root, try the [setup example](../examples/intake/setup.js). This exercise uses the current committed version. It reads one JavaScript file. The [plan](../examples/intake/setup-plan.json) gives the product brief and 54 examples. Read both before using the approval digest.
+
+```sh
+export PATH="$PWD/.local/bin:$PATH"
+review_dir=$(mktemp -d)
+revision=$(git rev-parse HEAD)
+isa solve --repo . --commit "$revision" --plan examples/intake/setup-plan.json \
+  --out "$review_dir/setup.bundle" --team-only "Make onboarding better." \
+  > "$review_dir/preview.json"
+cat "$review_dir/preview.json"
+```
+
+This first step checks the active account and local checker, reads the commit with Git, and prints an approval digest. It sends no project data. Confirm the origin, workspace, actor, goal, source paths and digest, discussion choice and model limit. The digest covers all of those fields. This is a local confirmation of scope. An authenticated demo administrator is still required. Use only synthetic material.
+
+After review, use the same arguments with `--approve`. The following example accepts the digest from the saved preview.
+
+```sh
+isa solve --repo . --commit "$revision" --plan examples/intake/setup-plan.json \
+  --out "$review_dir/setup.bundle" --team-only \
+  --approve "$(jq -er .approval "$review_dir/preview.json")" "Make onboarding better." \
+  > "$review_dir/receipt.json"
+cat "$review_dir/receipt.json"
+```
+
+The client rebuilds the exact snapshot before sending it. A mismatch stops the upload. The server checks the account and device profile again for both import and launch. The lead can use up to 96 local model calls. The client prints a mission link to standard error, waits for delivery and applies the same checks as `isa review` below. It accepts only the original revision, same selected product and same checker. A pause, stop, change of objective or missing approval leaves the bundle unreleased. The original checkout stays unchanged.
+
+* `--team-only` opens a workspace-visible discussion with retrieval limited to that thread. Omit it on both invocations for no discussion. The source and mission are visible to the workspace either way.
+* If the terminal disconnects, repeat the approved command. Separate stable keys recover the same import and mission from the server's receipt ledger, including after a lost response. The client leaves pause and resume decisions to the operator. This recovery requires the original service data, account and matching profile.
+* To export another copy, choose an unused output path outside the checkout. The local destination is excluded from the approval and existing files are never overwritten. For an independent new attempt, add a new `--run-id NAME` to both invocations and inspect the new preview. The default name is `first`.
+
 ## Review a delivered Git commit
 
 Use `isa review` for an on-device [function change](function-checks.md) made from a real `isa snapshot` selection. The original, unchanged selection and the full local Git commit are required. A plain text patch remains available for other verified changes. The example below assumes a checkout outside the harness and a running service. Run it at the harness root with the approved selection digest from the original review.

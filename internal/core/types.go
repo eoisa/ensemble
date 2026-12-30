@@ -20,6 +20,10 @@ const (
 	MaxTurn           = 32
 )
 
+// DeviceBinding is a compatibility check for a local model profile and
+// the operator's checker. It is not a user credential.
+func DeviceBinding(checker string) string { return Digest([]byte(DeviceModel + "\n" + checker)) }
+
 type Mission struct {
 	ScaleReview   *ScaleReview             `json:"scaleReview,omitempty"`
 	Partial       *MatrixProgress          `json:"partial,omitempty"`

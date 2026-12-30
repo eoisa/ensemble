@@ -57,7 +57,7 @@ func (d *Device) Binding() string {
 	if d == nil {
 		return ""
 	}
-	return core.Digest([]byte(core.DeviceModel + "\n" + d.checker.Digest))
+	return core.DeviceBinding(d.checker.Digest)
 }
 
 func OpenDevice(ctx context.Context, socket, module string) (*Device, error) {

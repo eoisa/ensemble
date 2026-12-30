@@ -7,6 +7,8 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/eoisa/isa-harness/internal/project"
@@ -46,6 +48,22 @@ func digest(b []byte) string {
 }
 
 func Prepare(ctx context.Context, dir, commit string, raw []byte) (Receipt, []byte, error) {
+	return prepare(ctx, dir, commit, raw, "")
+}
+
+// PrepareReview validates the destination before a caller sends any
+// source. PrepareBundle and the exclusive file creation check it again.
+func PrepareReview(ctx context.Context, dir, commit string, raw []byte, dest string) (Receipt, []byte, error) {
+	if dest == "" || dest == "-" {
+		return Receipt{}, nil, errors.New("choose a new review bundle file")
+	}
+	if _, err := os.Lstat(dest); !os.IsNotExist(err) {
+		return Receipt{}, nil, errors.New("choose an unused review bundle file")
+	}
+	return prepare(ctx, dir, commit, raw, dest)
+}
+
+func prepare(ctx context.Context, dir, commit string, raw []byte, dest string) (Receipt, []byte, error) {
 	var p Plan
 	if err := strictjson.Decode(bytes.NewReader(raw), &p, 4<<20); err != nil {
 		return Receipt{}, nil, errors.New("invalid or ambiguous source plan JSON")
@@ -61,7 +79,12 @@ func Prepare(ctx context.Context, dir, commit string, raw []byte) (Receipt, []by
 		}
 		seen[key] = true
 	}
-	base, files, err := load(ctx, dir, commit, p.Paths)
+	base, files, err := loadWith(ctx, dir, commit, p.Paths, func(_ context.Context, r reader, _ map[string]string) error {
+		if dest != "" && !outside(dest, r.root, filepath.Dir(r.objects)) {
+			return errors.New("choose a private output directory outside the source checkout and Git directory")
+		}
+		return nil
+	})
 	if err != nil {
 		return Receipt{}, nil, err
 	}

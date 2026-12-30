@@ -237,10 +237,23 @@ func TestDeviceAvailableOnlyToAuthorizedDemoAdmin(t *testing.T) {
 	}
 	for _, actor := range []*http.Cookie{a.user, a.reviewer} {
 		expect(t, request(h, actor, "POST", path, input), 403)
+		expect(t, request(h, actor, "POST", path, input, "X-Isa-Device", "checked-module"), 403)
+		if strings.Contains(request(h, actor, "GET", "/v1/overview", "").Body.String(), "checked-module") {
+			t.Fatal("device approval offered to unauthorized account")
+		}
 	}
 	expect(t, request(h, a.admin, "POST", path, strings.Replace(input, "{", `{"binding":"untrusted",`, 1)), 400)
 	expect(t, request(h, a.admin, "POST", "/v1/workspaces/other/missions", input), 404)
-	r := expect(t, request(h, a.admin, "POST", path, input), 200)
+	if !strings.Contains(request(h, a.admin, "GET", "/v1/overview", "").Body.String(), "checked-module") {
+		t.Fatal("no local profile binding")
+	}
+	expect(t, request(h, a.admin, "POST", path, input, "X-Isa-Device", "stale", "Idempotency-Key", "device_trial"), 409)
+	r := expect(t, request(h, a.admin, "POST", path, input, "X-Isa-Device", "checked-module", "Idempotency-Key", "device_trial"), 200)
+	expect(t, request(h, a.admin, "POST", path, input, "X-Isa-Device", "stale", "Idempotency-Key", "device_trial"), 409)
+	same := expect(t, request(h, a.admin, "POST", path, input, "X-Isa-Device", "checked-module", "Idempotency-Key", "device_trial"), 200)
+	if same != r {
+		t.Fatal("duplicate device mission")
+	}
 	d := request(h, a.admin, "GET", "/v1/missions/"+r.ID, "")
 	expect(t, d, 200)
 	var detail core.Detail
