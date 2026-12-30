@@ -10,6 +10,14 @@ func (m Mission) splitChecks() bool {
 	return m.Mode == Local && m.LocalModel == DeviceModel && !m.Publish && m.Deliverable == "change" && m.Checks != nil && len(m.Helpers) > 0 && len(m.Helpers) <= 3
 }
 
+// PairStatements is a property of the approved suite. Only a local planner
+// with two independently checked components can use this narrower form of
+// integration. It confers no additional read, edit or publication grant.
+func (m Mission) PairStatements() bool {
+	return m.Mode == Local && m.LocalModel == DeviceModel && !m.Publish && m.Deliverable == "change" &&
+		m.Checks != nil && m.Checks.PairStatements && len(m.Helpers) == 0 && len(m.Editable) == 1 && m.Editable[0] == m.Checks.Path
+}
+
 // BuilderCheck narrows a multi-file job to one explicitly assigned function.
 // Single-file jobs keep their original, implicit target.
 func (m Mission) BuilderCheck(x Task) (project.CheckInfo, bool) {

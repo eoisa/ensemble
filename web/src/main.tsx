@@ -184,7 +184,8 @@ function Composer({ o, refresh, close }: { o: Overview; refresh: () => void; clo
       : []
   const approvedTools = tools.filter((tool) => pickedTools.includes(tool.id))
   const staleTools = approvedTools.length !== pickedTools.length
-  const protectedCases = o.sources.find((s) => s.id === source)?.protectedCases
+  const sourceDetails = o.sources.find((s) => s.id === source)
+  const protectedCases = sourceDetails?.protectedCases
   const canChange = onDevice
     ? source === 'studio-demo' || !!protectedCases
     : connected && !!o.verifiable?.includes(source)
@@ -602,6 +603,8 @@ function Composer({ o, refresh, close }: { o: Overview; refresh: () => void; clo
                     {' '}
                     {protectedCases} protected function checks. A successful run returns a patch for
                     local review.
+                    {sourceDetails?.pairStatements &&
+                      ' The lead can combine two separately checked statements in one file. The result must pass a new check.'}
                   </>
                 )}
               </Notice>

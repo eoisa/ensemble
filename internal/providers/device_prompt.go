@@ -179,7 +179,9 @@ func devicePrompt(j core.Job) ([]byte, []schema, error) {
 	}
 	if m.Checks != nil {
 		input["protectedFunction"] = schema{"file": m.Checks.Path, "name": m.Checks.Function, "checks": m.Checks.Count}
-		if len(m.Helpers) > 0 {
+		if m.PairStatements() {
+			guidance = append(guidance, "This suite allows the lead to test two separately checked statements together. Each builder may replace only ONE line of the original file. Keep an earlier improvement separate and try a different condition. Use the brief for the expected behavior.")
+		} else if len(m.Helpers) > 0 {
 			input["declaredHelpers"] = m.Helpers
 			guidance = append(guidance, "The brief specifies several functions. One independent suite checks the whole flow. Expected answers are private. A failure can still mean one part is fixed. Preserve passing behavior.")
 			if x.Role == "builder" {
@@ -368,7 +370,7 @@ func devicePrompt(j core.Job) ([]byte, []schema, error) {
 			} else {
 				simple("deliver", "Answer the question directly with evidence, limitations and a specific recommendation. A report only needs evidence. Further investigation or a possible code change is a recommendation, not a blocker.")
 			}
-		} else if m.Deliverable == "change" && len(j.Children) > 0 && len(m.Helpers) == 0 {
+		} else if m.Deliverable == "change" && len(j.Children) > 0 && len(m.Helpers) == 0 && !m.PairStatements() {
 			guidance = append(guidance, "The observed failure is the reason to do this work. Your team has permission to edit, test and submit a local change. Now use fork with ONE builder or one implementation coordinator.")
 		}
 	} else if !share && x.Role != "builder" && (!x.Grant.Plan && len(history) > 0 || x.Grant.Plan && len(j.Children) > 0) {

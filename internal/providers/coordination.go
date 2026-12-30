@@ -45,10 +45,13 @@ type handoff struct {
 // targets, grants, patch IDs and original checks are validated again by core.
 func handoffs(j core.Job) []handoff {
 	m, x := j.Mission, j.Task
-	if m.Mode != core.Local || m.Publish || m.LocalModel != core.DeviceModel || m.Checks == nil || len(m.Helpers) == 0 || len(m.Helpers) > 3 ||
+	if m.Mode != core.Local || m.Publish || m.LocalModel != core.DeviceModel || m.Checks == nil || len(m.Helpers) == 0 && !m.PairStatements() || len(m.Helpers) > 3 ||
 		m.Deliverable != "change" || x.Role != "lead" || !x.Grant.Plan || !slices.Contains(x.Grant.Delegate, "builder") ||
 		len(j.Children) == 0 || x.Depth >= 4 || len(j.Children) > 20 {
 		return nil
+	}
+	if m.PairStatements() {
+		return pairHandoffs(j)
 	}
 	functions := slices.Clone(m.Helpers)
 	functions = append(functions, project.FunctionTarget{Path: m.Checks.Path, Function: m.Checks.Function})
@@ -160,4 +163,72 @@ func handoffAction(j core.Job, option int, text string) (core.Action, bool) {
 	a := list[option-1].action
 	a.Text = text
 	return a, true
+}
+
+// pairHandoffs ranks only proposals for which the planner received both a
+// component and its matching independent grade. Scores guide ordering, never
+// acceptance. The runtime validates these references again and requires a
+// completely new grade for the joint change.
+func pairHandoffs(j core.Job) []handoff {
+	c := j.Mission.Checks
+	graded := map[string]core.Artifact{}
+	existing := map[string]bool{}
+	for _, a := range j.Artifacts {
+		switch a.Kind {
+		case "verdict":
+			if a.Passed {
+				return nil
+			}
+			if a.Scores != nil && a.Scores.Total == c.Count && a.Scores.Valid(false) {
+				graded[a.Verifies] = a
+			}
+		case "patch":
+			existing[a.Hash] = true
+		}
+	}
+	var parts []core.Artifact
+	for _, a := range j.Artifacts {
+		v, ok := graded[a.ID]
+		if a.Kind == "patch" && ok && v.Hash == a.Hash && v.Base == a.Base && len(a.Parts) == 0 && len(a.Edits) == 1 && a.Edits[0].Path == c.Path {
+			parts = append(parts, a)
+		}
+	}
+	slices.SortStableFunc(parts, func(a, b core.Artifact) int {
+		return graded[b.ID].Scores.Candidate - graded[a.ID].Scores.Candidate
+	})
+	var options []handoff
+	for i, a := range parts {
+		for _, b := range parts[i+1:] {
+			x, y := graded[a.ID].Scores, graded[b.ID].Scores
+			if x.Baseline != y.Baseline {
+				continue
+			}
+			edit, ok := c.Pair(j.Snapshot, a.Edits[0], b.Edits[0])
+			if !ok {
+				continue
+			}
+			next, _, err := j.Snapshot.Apply([]project.Edit{edit})
+			if err != nil || existing[next.Hash()] {
+				continue
+			}
+			existing[next.Hash()] = true
+			ids := []string{a.ID, b.ID}
+			work := fmt.Sprintf("Test both edits together. Separate grades were %d/%d and %d/%d.", x.Candidate, x.Total, y.Candidate, y.Total)
+			options = append(options, handoff{Option: len(options) + 1, Work: work, Files: []string{c.Path}, Patches: ids, action: core.Action{Kind: "integrate", Parts: ids}})
+			if len(options) == 3 {
+				return options
+			}
+		}
+	}
+	if len(options) > 0 {
+		return options
+	}
+	goal := "Inspect " + c.Path + " and correct one faulty statement according to the product brief. Keep all other behavior."
+	work := "Ask a builder to repair one statement."
+	if len(parts) > 0 {
+		goal = "Repair a different condition in " + c.Path + " against the original source. Leave earlier improvements for the planner to combine. Submit only one new replacement."
+		work = "Retain partial improvements and ask another builder to repair a different condition."
+	}
+	a := core.Assignment{Name: fmt.Sprintf("Review condition %d", len(j.Children)+1), Role: "builder", Goal: goal}
+	return []handoff{{Option: 1, Work: work, Files: []string{c.Path}, action: core.Action{Kind: "fork", Team: []core.Assignment{a}}}}
 }

@@ -150,3 +150,80 @@ func TestRepairExpressionsStayBounded(t *testing.T) {
 		t.Fatal("unbound literal")
 	}
 }
+
+func TestPairedHandoffs(t *testing.T) {
+	j := jointJob(t)
+	c := j.Mission.Checks
+	path := c.Path
+	c.PairStatements = true
+	j.Mission.Helpers = nil
+	j.Mission.Editable = []string{path}
+	a := project.Edit{Path: path, Before: "  if (!verified && !accepted) return \"review\";\n", After: "  if (!verified || !accepted) return \"review\";\n"}
+	b := project.Edit{Path: path, Before: "  if (taken > limit) return \"wait\";\n", After: "  if (taken >= limit) return \"wait\";\n"}
+	j.Snapshot.Files = map[string]string{path: "function destination(verified, accepted, taken, limit) {\n" + a.Before + b.Before + "  return \"start\";\n}\n"}
+	j.Snapshot.Brief = "Keep all onboarding conditions."
+	plan := func(kind string) {
+		t.Helper()
+		steps := handoffs(j)
+		if kind == "" {
+			if len(steps) != 0 {
+				t.Fatal("unexpected options", steps)
+			}
+			return
+		}
+		prompt, _, err := devicePrompt(j)
+		if err != nil || !strings.Contains(string(prompt), "nextSteps") {
+			t.Fatal("planner lost handoff", err)
+		}
+		action, ok := handoffAction(j, 1, "Both conditions affect admission.")
+		if !ok || action.Kind != kind || len(steps) != 1 || len(action.Targets) != 0 || len(action.Edits) != 0 {
+			t.Fatal("invalid option", steps, action)
+		}
+		if _, ok := handoffAction(j, 2, "Unsupported"); ok {
+			t.Fatal("out of range option")
+		}
+		if kind == "integrate" && !slices.Equal(action.Parts, []string{"first", "second"}) {
+			t.Fatal("wrong candidates", action)
+		}
+	}
+	add := func(id string, score int, e project.Edit) {
+		next, diff, err := j.Snapshot.Apply([]project.Edit{e})
+		if err != nil {
+			t.Fatal(err)
+		}
+		j.Artifacts = append(j.Artifacts, core.Artifact{Kind: "patch", ID: id, Body: diff, Hash: next.Hash(), Base: j.Snapshot.Hash(), Edits: []project.Edit{e}}, core.Artifact{Kind: "verdict", ID: id + "_result", Verifies: id, Hash: next.Hash(), Base: j.Snapshot.Hash(), Scores: &core.CheckScores{Baseline: 20, Candidate: score, Total: 48}})
+	}
+	plan("fork")
+	add("first", 44, a)
+	plan("fork")
+	builder := j
+	builder.Task = core.Task{Role: "builder", Grant: core.Grant{Read: true, Edit: true}}
+	if len(repairOptions(builder)) != 0 {
+		t.Fatal("unread file")
+	}
+	supplyRead(&builder, path, j.Snapshot.Files[path])
+	options := repairOptions(builder)
+	if len(options) != 1 || options[0].Line != 3 {
+		t.Fatal("untested alternatives", options)
+	}
+	add("second", 24, b)
+	plan("integrate")
+	j.Artifacts[3].Hash = "wrong"
+	plan("fork")
+	j.Artifacts[3].Hash = j.Artifacts[2].Hash
+	c.PairStatements = false
+	plan("")
+	c.PairStatements = true
+	j.Mission.Publish = true
+	plan("")
+	j.Mission.Publish = false
+	combined, ok := c.Pair(j.Snapshot, a, b)
+	if !ok {
+		t.Fatal("pair")
+	}
+	add("tested", 26, combined)
+	j.Artifacts[4].Parts = []core.Component{{Patch: "first"}, {Patch: "second"}}
+	plan("fork")
+	j.Artifacts[5].Passed = true
+	plan("")
+}

@@ -33,15 +33,16 @@ type File struct {
 // aggregate counts. Source text, the input brief, raw rows, test arguments
 // and local checkout locations stay out of stdout.
 type Receipt struct {
-	Selection    *Selection `json:"selection,omitempty"`
-	Base         string     `json:"base"`
-	Files        []File     `json:"files"`
-	FilesDigest  string     `json:"filesDigest"`
-	Measurements int        `json:"measurements"`
-	Checks       int        `json:"checks"`
-	Bytes        int        `json:"bytes"`
-	SHA256       string     `json:"sha256"`
-	Action       string     `json:"action"`
+	PairStatements bool       `json:"pairStatements,omitempty"`
+	Selection      *Selection `json:"selection,omitempty"`
+	Base           string     `json:"base"`
+	Files          []File     `json:"files"`
+	FilesDigest    string     `json:"filesDigest"`
+	Measurements   int        `json:"measurements"`
+	Checks         int        `json:"checks"`
+	Bytes          int        `json:"bytes"`
+	SHA256         string     `json:"sha256"`
+	Action         string     `json:"action"`
 }
 
 func digest(b []byte) string {
@@ -120,6 +121,7 @@ func encode(sub project.Submission) (Receipt, []byte, error) {
 	}
 	if sub.Checks != nil {
 		r.Checks = len(sub.Checks.Cases)
+		r.PairStatements = sub.Checks.PairStatements
 	}
 	return r, data, nil
 }

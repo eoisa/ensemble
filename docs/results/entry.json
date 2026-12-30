@@ -1,0 +1,65 @@
+[
+  {
+    "product": "examples/intake/entry-plan.json",
+    "goal": "Make onboarding better.",
+    "mission": "mission_swxcpvwalt3m6ccqbhyxwsdsjv",
+    "suite": {
+      "count": 48,
+      "digest": "4d6b8a4091dca0da3c1565e3ceb2b4f419eba3e3b65ce96da2f0faa979dc595e",
+      "function": "startWorkspace",
+      "pairStatements": true,
+      "path": "examples/intake/entry.js"
+    },
+    "calls": 20,
+    "posts": 2,
+    "assignments": 11,
+    "seconds": 33.4,
+    "rejected": 3,
+    "patch": "--- a/examples/intake/entry.js\n+++ b/examples/intake/entry.js\n@@ -1,5 +1,5 @@\n function startWorkspace(verified, accepted, taken, limit) {\n-  if (!verified && !accepted) return \"review\";\n-  if (taken > limit) return \"wait\";\n+  if (!verified || !accepted) return \"review\";\n+  if (taken >= limit) return \"wait\";\n   return \"start\";\n }\n",
+    "parentTime": "1798671728 +0100",
+    "reviewTime": "1798671769 +0000",
+    "parent": "6fcf4757cbf75680dd500912c4a50626c46e3a91",
+    "reviewHash": "c7c78793c7ba1e7818b2859ace2d70f4bda36969e91d941c8bd67bcb9de107ec",
+    "base": "b06e0b2719e03d6e88e7d994ead4e751697e8a8ea5b59f1d615a52d420fcd0a3",
+    "candidate": "90da1682d9315c44c5501886b898deb49432cb98a7bb354233b13dee5fe382d1",
+    "patchSHA256": "5eea16f8738fe731c5f1b02840c8f4cb5023898d33b52022c27ef4a524152421",
+    "source": "cb6eec0e8e46218cd1ad24bf1318114ff2f7d3111bc4793f93590be507176dde",
+    "commit": "4d5f6a57ea1526f25b8e8fa46f420e158f7b6c87",
+    "tree": "1eb73a3a83116eb0a79863f109c5695fae727360",
+    "bundle": "4c4a05906f7c31f1d6926f55da8482dad5bfc33dbe67130ad663fdde2f07ffc8",
+    "checks": 48,
+    "extra": 48,
+    "components": [
+      {
+        "patch": "--- a/examples/intake/entry.js\n+++ b/examples/intake/entry.js\n@@ -1,5 +1,5 @@\n function startWorkspace(verified, accepted, taken, limit) {\n   if (!verified && !accepted) return \"review\";\n-  if (taken > limit) return \"wait\";\n+  if (!verified || !accepted) return \"review\";\n   return \"start\";\n }\n",
+        "candidate": "429d1e5931f598475c4eb34260c2e6818b5fca2f17f6d8da44667d678b57bfc7",
+        "scores": {
+          "baseline": 20,
+          "candidate": 40,
+          "total": 48
+        },
+        "selected": false
+      },
+      {
+        "patch": "--- a/examples/intake/entry.js\n+++ b/examples/intake/entry.js\n@@ -1,5 +1,5 @@\n function startWorkspace(verified, accepted, taken, limit) {\n   if (!verified && !accepted) return \"review\";\n-  if (taken > limit) return \"wait\";\n+  if (taken >= limit) return \"wait\";\n   return \"start\";\n }\n",
+        "candidate": "c318d7e21e7162d3e91c7f568ad87a0b4d789e9591869499fa7097d5c39c3f49",
+        "scores": {
+          "baseline": 20,
+          "candidate": 24,
+          "total": 48
+        },
+        "selected": true
+      },
+      {
+        "patch": "--- a/examples/intake/entry.js\n+++ b/examples/intake/entry.js\n@@ -1,5 +1,5 @@\n function startWorkspace(verified, accepted, taken, limit) {\n-  if (!verified && !accepted) return \"review\";\n+  if (!verified || !accepted) return \"review\";\n   if (taken > limit) return \"wait\";\n   return \"start\";\n }\n",
+        "candidate": "48c8a382b6a7ea25012add9c28403a5c11bec1a7a6b58c38689e117ba2274cbc",
+        "scores": {
+          "baseline": 20,
+          "candidate": 44,
+          "total": 48
+        },
+        "selected": true
+      }
+    ]
+  }
+]

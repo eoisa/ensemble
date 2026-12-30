@@ -51,6 +51,14 @@ func (c CheckInfo) Target(path string, helpers []FunctionTarget) (CheckInfo, boo
 }
 
 func (c CheckInfo) AllowsFiles(s Snapshot, helpers []FunctionTarget, edits []Edit) bool {
+	if c.PairStatements {
+		if len(helpers) > 0 || len(edits) != 1 {
+			return false
+		}
+		if c.permitsPair(s, edits[0]) {
+			return true
+		}
+	}
 	if len(edits) < 1 || len(edits) > 1+len(helpers) || len(helpers) > 3 {
 		return false
 	}
@@ -66,7 +74,7 @@ func (c CheckInfo) AllowsFiles(s Snapshot, helpers []FunctionTarget, edits []Edi
 }
 
 // ReadFiles never opens a path from the patch. Parse each section with the
-// existing single-statement parser, then re-render the complete candidate.
+// bounded statement parser, then re-render the complete candidate.
 func (c CheckInfo) ReadFiles(s Snapshot, helpers []FunctionTarget, diff string) ([]Edit, Snapshot, error) {
 	invalid := errors.New("expected the exact exported function patch for these files")
 	if len(diff) > 128<<10 || !strings.HasPrefix(diff, "--- a/") {

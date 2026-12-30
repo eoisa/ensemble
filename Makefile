@@ -108,7 +108,7 @@ pilot-analysis: db build device .local/inference/activation.wasm
 pilot-repeat: db build device .local/inference/activation.wasm
 	scripts/with-device scripts/pilot --repeat
 checker: .local/inference/invitecheck.wasm
-	ISA_TEST_INVITE_MODULE="$(CURDIR)/$<" go test ./internal/sandbox -run '^TestIsolated(Invitation|Function|Joint|Corpus|Matrix|Process)Checker$$' -count=1 -v
+	ISA_TEST_INVITE_MODULE="$(CURDIR)/$<" go test ./internal/sandbox -run '^TestIsolated(Invitation|Function|Joint|Pair|Corpus|Matrix|Process)Checker$$' -count=1 -v
 	ISA_TEST_INVITE_MODULE="$(CURDIR)/$<" go test ./cmd/isa -run '^Test(EvaluateFunction|ReviewFunction|SolvePortfolio|SplitSnapshot)$$' -count=1 -v
 	ISA_TEST_INVITE_MODULE="$(CURDIR)/$<" scripts/scale matrix-recovery
 device: .local/inference/invitecheck.wasm
@@ -123,6 +123,9 @@ pilot-rates: db build device
 	scripts/with-device scripts/pilot --rates
 pilot-products: db build device
 	scripts/with-device scripts/pilot --products
+.PHONY: pilot-pair
+pilot-pair: db build device
+	scripts/with-device scripts/pilot --pair
 .PHONY: pilot-handoff
 pilot-handoff: db build device
 	scripts/with-device scripts/pilot --handoff
@@ -238,6 +241,7 @@ product-report: .local/inference/invitecheck.wasm
 	scripts/pilot --replay
 	scripts/pilot --replay-teams
 	scripts/pilot --replay-handoff
+	scripts/pilot --replay-pair
 
 .PHONY: verify
 verify:
@@ -246,6 +250,7 @@ verify:
 	$(MAKE) checker
 	$(MAKE) analysis
 	$(MAKE) product-report
+	$(MAKE) portfolio-report
 	$(MAKE) corpus-report
 	$(MAKE) comparison-report
 	$(MAKE) recovery

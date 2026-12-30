@@ -116,7 +116,13 @@ export type Mission = {
   matrixRetries?: number
   partial?: { jobs: number; cases: number; at: string }
   tally?: Tally
-  checks?: { path: string; function: string; count: number; digest: string }
+  checks?: {
+    pairStatements?: boolean
+    path: string
+    function: string
+    count: number
+    digest: string
+  }
   helpers?: { path: string; function: string }[]
   measurement?: ActivityPlan
   localModel?: string
@@ -420,6 +426,7 @@ export type Overview = {
     measurements?: number
     corpus?: Corpus
     protectedCases?: number
+    pairStatements?: boolean
   }[]
   cursor: number
   incidents: Incident[]

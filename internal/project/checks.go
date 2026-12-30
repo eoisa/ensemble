@@ -15,10 +15,11 @@ import (
 // Only the protected checker receives these records. The test guest does not
 // expose an expected value or any other test case to the JavaScript VM.
 type FunctionChecks struct {
-	Helpers  []FunctionTarget `json:"helpers,omitempty"`
-	Path     string           `json:"path"`
-	Function string           `json:"function"`
-	Cases    []FunctionCase   `json:"cases"`
+	PairStatements bool             `json:"pairStatements,omitempty"`
+	Helpers        []FunctionTarget `json:"helpers,omitempty"`
+	Path           string           `json:"path"`
+	Function       string           `json:"function"`
+	Cases          []FunctionCase   `json:"cases"`
 }
 
 type FunctionCase struct {
@@ -74,10 +75,11 @@ func (s *Scalar) UnmarshalJSON(b []byte) error {
 // CheckInfo is safe to show a worker. It fixes one editable target and the
 // exact suite independently of the model, assignment, or proposed patch.
 type CheckInfo struct {
-	Path     string `json:"path"`
-	Function string `json:"function"`
-	Count    int    `json:"count"`
-	Digest   string `json:"digest"`
+	PairStatements bool   `json:"pairStatements,omitempty"`
+	Path           string `json:"path"`
+	Function       string `json:"function"`
+	Count          int    `json:"count"`
+	Digest         string `json:"digest"`
 }
 
 var jsName = regexp.MustCompile("^[A-Za-z_$][A-Za-z0-9_$]{0,63}$")
@@ -90,6 +92,9 @@ func (checks *FunctionChecks) Inspect(s Snapshot) (CheckInfo, error) {
 	text, ok := s.Files[checks.Path]
 	if !ok || len(text) > 3200 || strings.Count(text, "\n") > 100 || strings.TrimSpace(s.Brief) == "" || !regexp.MustCompile("(?m)^[ \\t]*function[ \\t]+"+regexp.QuoteMeta(checks.Function)+"[ \\t]*\\(").MatchString(text) {
 		return ret, errors.New("include a brief and a named function declaration in a source file of at most 3,200 bytes and 100 line breaks")
+	}
+	if checks.PairStatements && len(checks.Helpers) > 0 {
+		return ret, errors.New("pairStatements needs exactly one target file with no helpers")
 	}
 	if err := checks.validateHelpers(s); err != nil {
 		return ret, err
@@ -125,7 +130,7 @@ func (checks *FunctionChecks) Inspect(s Snapshot) (CheckInfo, error) {
 		return ret, errors.New("keep protected checks within 64 KiB")
 	}
 	hash := sha256.Sum256(data)
-	return CheckInfo{Path: checks.Path, Function: checks.Function, Count: len(checks.Cases), Digest: hex.EncodeToString(hash[:])}, nil
+	return CheckInfo{PairStatements: checks.PairStatements, Path: checks.Path, Function: checks.Function, Count: len(checks.Cases), Digest: hex.EncodeToString(hash[:])}, nil
 }
 
 // LocalStatement limits a model repair to one displayed statement.
@@ -166,7 +171,7 @@ func (c CheckInfo) Allows(s Snapshot, edits []Edit) bool {
 	return false
 }
 
-// ReadPatch accepts only a byte-for-byte export of one allowed source edit.
+// ReadPatch accepts only a byte-for-byte export of one permitted file change.
 // No path in the diff is interpreted as a filesystem location. Re-rendering
 // binds context, offsets, line endings and the unique target in one check.
 func (c CheckInfo) ReadPatch(s Snapshot, diff string) (Edit, Snapshot, error) {
@@ -174,26 +179,42 @@ func (c CheckInfo) ReadPatch(s Snapshot, diff string) (Edit, Snapshot, error) {
 	if len(diff) > 128<<10 || !strings.HasPrefix(diff, "--- a/"+c.Path+"\n+++ b/"+c.Path+"\n@@ ") {
 		return Edit{}, Snapshot{}, invalid
 	}
-	var old, newLine string
+	var removed, added []string
 	lines := strings.SplitAfter(diff, "\n")
 	for i, v := range lines {
 		if i < 3 || v == "" || (v[0] != '+' && v[0] != '-') {
 			continue
 		}
-		dest := &old
+		dest := &removed
 		if v[0] == '+' {
-			dest = &newLine
+			dest = &added
 		}
-		if *dest != "" {
+		if len(*dest) == 2 {
 			return Edit{}, Snapshot{}, invalid
 		}
-		*dest = v[1:]
+		value := v[1:]
 		if i+1 < len(lines) && lines[i+1] == "\\ No newline at end of file\n" {
-			*dest = strings.TrimSuffix(*dest, "\n")
+			value = strings.TrimSuffix(value, "\n")
 		}
+		*dest = append(*dest, value)
 	}
-	edit := Edit{Path: c.Path, Before: old, After: newLine}
-	if !c.Allows(s, []Edit{edit}) {
+	var edit Edit
+	switch {
+	case len(removed) == 1 && len(added) <= 1:
+		edit = Edit{Path: c.Path, Before: removed[0]}
+		if len(added) == 1 {
+			edit.After = added[0]
+		}
+		if !c.Allows(s, []Edit{edit}) {
+			return Edit{}, Snapshot{}, invalid
+		}
+	case len(removed) == 2 && len(added) == 2:
+		var ok bool
+		edit, ok = c.Pair(s, Edit{Path: c.Path, Before: removed[0], After: added[0]}, Edit{Path: c.Path, Before: removed[1], After: added[1]})
+		if !ok {
+			return Edit{}, Snapshot{}, invalid
+		}
+	default:
 		return Edit{}, Snapshot{}, invalid
 	}
 	next, canonical, err := s.Apply([]Edit{edit})

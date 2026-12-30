@@ -979,6 +979,7 @@ export function Workspace({ o, refresh }: Props) {
                 ? ' · ' + s.measurements + (s.measurements === 1 ? ' measurement' : ' measurements')
                 : ''}
               {s.protectedCases ? ' · ' + s.protectedCases + ' protected function checks' : ''}
+              {s.pairStatements && ' · two statements may be combined'}
               {s.corpus
                 ? ' · ' +
                   s.corpus.jobs.toLocaleString() +

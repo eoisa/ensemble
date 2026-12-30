@@ -139,6 +139,7 @@ The [control drills](docs/control-drills.md) exercise 94 event orders, session r
 | Can I verify activity through the loss of a worker process? | `make resilience-audit` or `make resilience` | [Measured half hour, 37,044,000 checks and independent recounts](docs/resilience.md) |
 | Can two worker pools fail together during delegated work? | `make paired-audit` or `make paired` | [Ten trials with 60 jobs](docs/paired.md) |
 | What happens when a worker process fails after increasing capacity? | `make expansion-audit` or `make expansion` | [Owner approval and process replacement](docs/expansion.md) |
+| Can a lead keep two partial repairs and discard a regression? | `make pilot-pair` or offline `make product-report` | [Recheck each proposal, the combined change and the complete Git tree](docs/function-checks.md#recorded-same-file-run) |
 | Does changing product data change a verified handoff? | `make portfolio-report` | [Compare two recorded fixes and both complete Git trees](docs/portfolio.md#both-recorded-runs) |
 | Can I recompute protected results? | `make corpus-report` or `make corpus-scale` | [Small exercise and 35,000 verified jobs](docs/evaluations.md#repeat-the-drills) |
 | Can one lead finish 35,000 journey comparisons? | `make cascade` | [Nested planning with 256 slots](docs/control-drills.md#one-lead-and-35000-journey-comparisons) |

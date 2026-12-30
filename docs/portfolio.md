@@ -72,6 +72,12 @@ Review the selected brief and goal, then choose **Start or resume mission**. The
 
 The combined command takes a selected snapshot up to 3,140,000 bytes to leave room for base64 and the goal within the 4 MiB HTTP limit. The regular snapshot import retains its usual limit. Use `isa solve` for a local Git review bundle or for a distinct run with a new run ID. A [connected portfolio](connected-portfolio.md) uses a separate review process with private checks held by the verifier.
 
+### Browser delivery check
+
+A desktop session and a separate 375-pixel session opened the same local mission using a created and a matched survey for commit `73f442d75536619dc3660a2b78cf087ba984b7a4`. Only the selected invitation snapshot was in the request body alongside its digest, checker binding and goal. The two requests shared one execution with 20 local model calls and 12 accepted tasks. Four proposals fell short with 24, 23, 24 and 47 of 48 checks. The combined change passed 48/48, up from 23/48. A separate 48-case check rose from 24 to 48. Applying the patch to an independent Git index reproduced tree `2ce78b81fbfe9efbe243333c6bac7198c1327cbd` from the local review bundle.
+
+The [browser tests](../web/tests/intake.spec.ts) exercise launch and retry without requiring inference. The [recorded command-line runs](#both-recorded-runs) below supply separate replayable Git evidence.
+
 ## Supply a portfolio
 
 * Give `name`, one `outcome` using the [aggregate measurement format](measurements.md), and 2–12 `areas`. Use comparable, mutually exclusive groups over the same observation period and exposure definition. The owner is responsible for those assumptions. The supplied counts alone cannot detect overlap, missing records or confounding.

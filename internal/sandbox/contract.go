@@ -42,6 +42,9 @@ func Detach(ctx context.Context, e *Evaluator, raw []byte) (source, private []by
 		s.ID != "" || !fullCommit.MatchString(s.Base) || s.Checks == nil || len(s.Files) != len(s.Checks.Helpers)+1 {
 		return nil, nil, contract, errors.New("expected a Git snapshot containing the checked function and its helpers")
 	}
+	if s.Checks.PairStatements {
+		return nil, nil, contract, errors.New("pairStatements needs local evaluation. The connected profile allows one statement per file")
+	}
 	values, err := s.Prepare()
 	if err != nil {
 		return nil, nil, contract, errContract
@@ -83,7 +86,7 @@ func loadContract(p config.Sandbox) (*FunctionContract, error) {
 	var v FunctionContract
 	if err != nil || len(b) > contractLimit || core.Digest(b) != pin.SHA256 ||
 		strictjson.Decode(bytes.NewReader(b), &v, contractLimit) != nil ||
-		v.Version != contractVersion || v.Review != pin.Review || v.Checker != p.Digest ||
+		v.Tests.PairStatements || v.Version != contractVersion || v.Review != pin.Review || v.Checker != p.Digest ||
 		!workset.Fingerprint(v.Program) || len(v.Tests.Cases) < 2 || len(v.Tests.Cases) > 96 ||
 		v.Baseline < 0 || v.Baseline >= len(v.Tests.Cases) {
 		return nil, errContract
@@ -92,7 +95,7 @@ func loadContract(p config.Sandbox) (*FunctionContract, error) {
 }
 
 func (v *FunctionContract) accepts(j core.Job, edits []project.Edit) bool {
-	if j.Mission.Mode != core.Connected || j.Mission.LocalModel != "" || j.Task.Provider != "wasi/approved-checker" ||
+	if v.Tests.PairStatements || j.Mission.Mode != core.Connected || j.Mission.LocalModel != "" || j.Task.Provider != "wasi/approved-checker" ||
 		j.Mission.Snapshot != j.Snapshot.ID || j.Mission.SourceReview != v.Review ||
 		j.Checks != nil || j.Mission.Checks != nil || len(j.Mission.Helpers) != 0 ||
 		!fullCommit.MatchString(j.Snapshot.Base) || len(j.Snapshot.Files) != len(v.Tests.Helpers)+1 ||

@@ -33,6 +33,44 @@ function snapshot(name: string) {
   return { name: 'snapshot.json', mimeType: 'application/json', buffer }
 }
 
+test('an optional same-file comparison is visible before and after import', async ({ page }) => {
+  await login(page)
+  const entry = 'examples/intake/entry.js'
+  const { paths, ...plan } = JSON.parse(readFileSync('../examples/intake/entry-plan.json', 'utf8'))
+  expect(paths).toEqual([entry])
+  const name = 'Two checks ' + randomUUID()
+  const source = {
+    ...plan,
+    name,
+    base: 'a'.repeat(40),
+    files: { [entry]: readFileSync('../' + entry, 'utf8') },
+  }
+  const upload = (checks: unknown) =>
+    page.getByLabel('Import JSON snapshot').setInputFiles({
+      name: 'entry.json',
+      mimeType: 'application/json',
+      buffer: Buffer.from(JSON.stringify({ ...source, checks })),
+    })
+  await upload({ ...source.checks, pairStatements: 'true' })
+  await expect(page.getByRole('alert')).toContainText('Combining two statements')
+  await upload({ ...source.checks, PairStatements: true })
+  await expect(page.getByRole('alert')).toContainText('exact field names')
+  await upload({ ...source.checks, helpers: [{ path: entry, function: 'f' }] })
+  await expect(page.getByRole('alert')).toContainText('Combining two statements')
+  await upload(source.checks)
+  const dialog = page.getByRole('dialog', { name: 'Review product source' })
+  await expect(dialog).toContainText('combine two separately checked statements')
+  await dialog.getByRole('button', { name: 'Import to workspace' }).click()
+  await expect(page.locator('.memberLine').filter({ hasText: name })).toContainText(
+    'two statements may be combined',
+  )
+  const overview = await (await page.request.get('/v1/overview')).json()
+  expect(overview.sources.find((s: { name: string }) => s.name === name)).toMatchObject({
+    protectedCases: 48,
+    pairStatements: true,
+  })
+})
+
 test('preview exact Git source bytes locally and compare before upload', async ({ page }) => {
   await login(page)
   const name = 'Source ' + randomUUID()
@@ -231,6 +269,7 @@ test('a local comparison starts only the selected source and retries with the sa
   const compare = dialog.getByLabel('Add portfolio survey')
   for (const invalid of [
     { ...survey, sha256: hash('wrong') },
+    { ...survey, pairStatements: true },
     { ...survey, selection: { ...survey.selection, selected: hidden } },
     { ...survey, selection: { ...survey.selection, checker: hash('changed') } },
   ]) {

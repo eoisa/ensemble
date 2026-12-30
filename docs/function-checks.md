@@ -1,6 +1,6 @@
 # Verify a change to an imported JavaScript function
 
-The local model can propose a one-statement change per file across a small JavaScript project when the workspace supplies a brief, source files and independent examples. This is a bounded development workflow for synthetic inputs on a private machine. A verified outcome is a downloadable patch. It creates no GitHub actions, even simulated ones, for these imports.
+The local model can propose a one-statement change per builder across a small JavaScript project when the workspace supplies a brief, source files and independent examples. This is a bounded development workflow for synthetic inputs on a private machine. A verified outcome is a downloadable patch. It creates no GitHub actions, even simulated ones, for these imports.
 
 ## Try a product
 
@@ -111,3 +111,32 @@ The [bounded repair tools](../internal/providers/repair.go) can offer a change t
 The [first round](results/teams-first.ndjson) completed both invitation runs. Four missions stopped. The waitlist changes missed the equality condition at capacity. The launch changes reversed a condition instead of changing its return status. Those failures informed the repair tools. In the [next round](results/teams.ndjson), all six deliveries passed both suites. This took 103 model calls and 60 assignments. Each pair selected identical changes, with 15 earlier non-passing candidate checks across the six runs. The extra invitation cases use ages different from the first set and rely on the original suite for the exact 30-minute boundary. These are known, narrowly scoped tasks with explicit product briefs. They give no estimate of success on unfamiliar code or evidence that the forum improved performance.
 
 `make product-report` replays the archived patches for both rounds and the earlier four-product pilot without a model or database. It recomputes pass counts. It cannot reproduce the original model decisions or re-evaluate a blocked attempt with no patch.
+
+## Combining two statements in one file
+
+A single JavaScript function can have two independent faults. In the [workspace entry example](../examples/intake/entry.js), a user who meets only one of two requirements can slip through. The code also lets a user claim a seat at capacity.
+
+Run `make pilot-pair` on a supported [local model installation](on-device.md). The exercise starts a private model and disposable database. It creates a new local Git repository with one authorized source file and an unselected control. The lead gets the request “Make onboarding better.” The [plan](../examples/intake/entry-plan.json) supplies the expected behavior and 48 protected examples. The controller checks the result, exports the patch and compares the entire Git tree from applying that patch with the one in a single-commit review bundle. It makes no remote writes.
+
+For a new local plan, set `checks.pairStatements` to `true`. Omitting the field preserves the ordinary single-statement policy. The setting is part of the test suite digest and the source review. It appears in the CLI preview, the browser import dialog and the source list. This option takes one target and no helper files. A separate [multi-file exercise](#combining-several-files) covers collaboration across files.
+
+Each builder still has to read the file and may propose only one change. To combine results the lead selects two existing patch IDs. The runtime binds them to the current source, generation of work, grants and two separate incomplete verdicts. The [pairing rule](../internal/project/pair.go) requires distinct original lines, one replacement per line, unchanged indentation and line endings, and no existing or repeated replacement line. It rejects deletions, repeated anchors and combining an already combined patch. These are restrictions on source text. The suite, reviewer and execution boundary remain necessary to assess behavior.
+
+The verifier derives the two differences from the original and the proposed result before running the full suite. Neither previous grade can authorize delivery. The CLI repeats reconstruction from the exact patch bytes, including unchanged context, and rechecks the supplied original. Connected imports currently use the single-statement-per-file policy.
+
+### Recorded same-file run
+
+In the [recorded trial](results/entry.json) the first proposal replaced the seat check with a second identity condition. It improved the score to 40/48 while removing a safeguard. The independent check rejected it. The next two proposals repaired different lines of the original.
+
+| Candidate | Passing checks | Decision |
+| --- | ---: | --- |
+| Original | 20/48 | Reproduced both problems |
+| Duplicate identity guard | 40/48 | Discarded |
+| Wait at capacity | 24/48 | Retained for combination |
+| Require verified email and accepted terms | 44/48 | Retained for combination |
+| Two selected replacements | 48/48 | Passed a new check |
+| Additional 48 input tuples | 48/48 | Rechecked after delivery, up from 20/48 |
+
+The local Qwen3 4B run used 20 model calls and 11 assignments. Two posts stayed on the team thread. An earlier launch stopped before the API was ready under heavy host load. The launcher now waits for the listener before starting authenticated probes. Calls, posts and assignment counts describe this run. They are not predictions for other tasks.
+
+Run `make product-report` to reproduce the grades and Git commit offline. The [replay](../scripts/handoff.py) checks each failed proposal against the original, reconstructs the joint change from the two selected components, confirms 48 additional disjoint input tuples, and recreates the Git commit. It uses no model service. These examples verify behavior on supplied inputs. Customer outcomes would require a separate measurement.

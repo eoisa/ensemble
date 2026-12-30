@@ -145,8 +145,9 @@ func statusChoices(line string, args []string, brief string) []string {
 }
 func repairOptions(j core.Job) []trial {
 	x, m := j.Task, j.Mission
-	stalled := len(m.Helpers) > 0 && slices.ContainsFunc(j.Artifacts, func(a core.Artifact) bool {
-		return a.Kind == "verdict" && a.Scores != nil && a.Scores.Valid(false) && a.Scores.Candidate <= a.Scores.Baseline
+	paired := m.PairStatements()
+	stalled := (len(m.Helpers) > 0 || paired) && slices.ContainsFunc(j.Artifacts, func(a core.Artifact) bool {
+		return a.Kind == "verdict" && !a.Passed && a.Scores != nil && a.Scores.Valid(false) && (paired || a.Scores.Candidate <= a.Scores.Baseline)
 	})
 	if m.Checks == nil || x.Role != "builder" || !x.Grant.Read || !x.Grant.Edit || x.Failures < 1 && !stalled || j.Checks != nil || !hasRead(x, m.Checks.Path) {
 		return nil

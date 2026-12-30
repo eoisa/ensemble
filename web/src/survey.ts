@@ -22,7 +22,13 @@ type Entry = { path: string; bytes: number; sha256: string }
 type Area = {
   group: string
   files: Entry[]
-  checks: { path: string; function: string; count: number; digest: string }
+  checks: {
+    pairStatements?: boolean
+    path: string
+    function: string
+    count: number
+    digest: string
+  }
   passed: number
   nonCompletions: number
   trials: number
@@ -34,6 +40,7 @@ type Survey = {
   bytes: number
   sha256: string
   base: string
+  pairStatements?: boolean
   checks: number
   files: Entry[]
   measurements: number
@@ -184,6 +191,8 @@ export async function inspectSurvey(
       r.checks === best.checks.count &&
       raw.checks?.path === best.checks.path &&
       raw.checks.function === best.checks.function &&
+      (raw.checks.pairStatements === true ? true : undefined) === best.checks.pairStatements &&
+      r.pairStatements === best.checks.pairStatements &&
       typeof raw.brief === 'string' &&
       typeof s.rationale === 'string' &&
       s.rationale.length > 0 &&

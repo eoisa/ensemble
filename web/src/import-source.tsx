@@ -24,7 +24,9 @@ async function review(file: File, o: Overview) {
   if (
     Object.keys(value).some((k) => !allowed.includes(k)) ||
     (value.checks &&
-      Object.keys(value.checks).some((k) => !['path', 'function', 'cases', 'helpers'].includes(k)))
+      Object.keys(value.checks).some(
+        (k) => !['path', 'function', 'cases', 'helpers', 'pairStatements'].includes(k),
+      ))
   )
     throw new Error('Use the exact field names from the JSON snapshot format.')
   const paths = Object.keys(value.files).sort()
@@ -39,6 +41,12 @@ async function review(file: File, o: Overview) {
     const helpers = value.checks.helpers === undefined ? [] : value.checks.helpers
     if (!Array.isArray(helpers) || helpers.length > 3)
       throw new Error('Use up to three helper functions.')
+    if (
+      (value.checks.pairStatements !== undefined &&
+        typeof value.checks.pairStatements !== 'boolean') ||
+      (value.checks.pairStatements && helpers.length)
+    )
+      throw new Error('Combining two statements requires a single target without helpers.')
     const used = new Set<string>()
     const names = new Set<string>()
     for (const [index, target] of [value.checks, ...helpers].entries()) {
@@ -71,6 +79,7 @@ async function review(file: File, o: Overview) {
     base:
       typeof value.base === 'string' && /^[a-f0-9]{40}$/.test(value.base) ? value.base : undefined,
     measurements: Array.isArray(value.measurements) ? value.measurements.length : 0,
+    pairStatements: value.checks?.pairStatements === true,
     checks: Array.isArray(value.checks?.cases) ? value.checks.cases.length : 0,
   }
 }
@@ -251,6 +260,15 @@ export function ImportSource({ o, refresh }: { o: Overview; refresh: () => void 
             <span>{file.measurements}</span>
             <span>Protected checks</span>
             <span>{file.checks}</span>
+            {file.pairStatements && (
+              <>
+                <span>Edit scope</span>
+                <span>
+                  The lead can combine two separately checked statements in one file. The result
+                  must pass a new check.
+                </span>
+              </>
+            )}
             <span>SHA-256</span>
             <code>{file.digest}</code>
           </div>

@@ -10,6 +10,7 @@ import tempfile
 
 PRODUCTS = ("examples/setup.json", "examples/return.json")
 GOAL = "Make onboarding better."
+PAIR = "examples/intake/entry-plan.json"
 
 
 def require(ok, message):
@@ -35,13 +36,19 @@ def example(env, out, product, stamp=None):
     sample = json.loads(Path(product).read_text())
     root = out / Path(product).stem
     repo = root / "product"
-    (repo / "src").mkdir(parents=True)
+    repo.mkdir(parents=True)
     # Hard-coded demo paths. Neither Git nor a fixture supplies file names
     # to open on the developer's machine.
     files = {"examples/setup.json": ["src/setup.js"],
-             "examples/return.json": ["src/destination.js", "src/invitation.js"]}[product]
+             "examples/return.json": ["src/destination.js", "src/invitation.js"],
+             PAIR: ["examples/intake/entry.js"]}[product]
+    if product == PAIR:
+        require(sample["paths"] == files and sample["checks"].get("pairStatements") is True,
+                "unexpected statement comparison")
+        sample["files"] = {files[0]: Path(files[0]).read_text()}
     require(sorted(sample["files"]) == files, "unexpected example files")
     for path in files:
+        (repo / path).parent.mkdir(parents=True, exist_ok=True)
         (repo / path).write_text(sample["files"][path])
     (repo / "unselected.txt").write_text("Local-only control\n")
     git(repo, "init", "-q", "--template=", "--object-format=sha1")
@@ -113,12 +120,14 @@ def stamp(repo, commit):
     return line.rsplit("> ", 1)[1]
 
 
-def export(out, rows):
-    """Export the two built-in examples. Keep the packs, server config and raw ledgers local."""
-    require(len(rows) == len(PRODUCTS), "missing handoff")
+def export(out, rows, paired=False):
+    """Keep the packs, server config and raw ledgers local."""
+    products = (PAIR,) if paired else PRODUCTS
+    require(len(rows) == len(products), "missing handoff")
     data = []
-    for i, (product, row) in enumerate(zip(PRODUCTS, rows), 1):
-        m = json.loads((out / f"{i}.json").read_text())["mission"]
+    for i, (product, row) in enumerate(zip(products, rows), 1):
+        detail = json.loads((out / f"{i}.json").read_text())
+        m = detail["mission"]
         root = out / Path(product).stem
         receipt = json.loads((root / "receipt.json").read_text())
         require(m["goal"] == row["goal"] == GOAL and m["teamOnly"] and m["state"] == "delivered"
@@ -130,17 +139,72 @@ def export(out, rows):
                          parentTime=stamp(root / "product", "HEAD"), reviewTime=stamp(root / "inspection", "FETCH_HEAD"),
                          parent=receipt["parent"], reviewHash=receipt["reviewHash"], base=receipt["baseHash"],
                          candidate=receipt["candidateHash"], patchSHA256=receipt["patchSHA256"], **row["handoff"]))
-    (out / "handoffs.json").write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n")
+        if paired:
+            artifacts = detail["artifacts"]
+            selected = next(a for a in artifacts if a["id"] == m["candidate"])
+            parts = {p["patch"]: p["verdict"] for p in selected["parts"]}
+            require(len(parts) == 2, "expected two components")
+            grades = []
+            for item in artifacts:
+                if item["kind"] != "patch" or item["id"] == selected["id"]:
+                    continue
+                proof = next(a for a in artifacts if a.get("verifies") == item["id"])
+                require(not proof.get("passed") and proof["hash"] == item["hash"] and
+                        proof["base"] == item["base"] == selected["base"] and
+                        proof["author"] != item["author"], "incorrect partial grade")
+                grades.append(dict(patch=item["body"], candidate=item["hash"], scores=proof["scores"],
+                                   selected=parts.get(item["id"]) == proof["id"]))
+            data[-1]["components"] = grades
+    path = out / ("entry.json" if paired else "handoffs.json")
+    path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n")
 
 
-def replay(offline):
-    """Recreate both Git histories from source and text without importing a pack or invoking a model."""
-    rows = json.loads(Path("docs/results/handoffs.json").read_text())
-    require(len(rows) == len(PRODUCTS), "missing example")
+def replay_components(env, out, repo, source, row, patch):
+    """Check all the recorded failures and reassemble the selected pair by line."""
+    target = "examples/intake/entry.js"
+    original = git(repo, "show", "HEAD:" + target).splitlines()
+    combined, changed, partial = list(original), set(), []
+    require(len(row["components"]) == row["rejected"] and row["suite"]["pairStatements"] is True,
+            "missing component or scope")
+    for n, component in enumerate(row["components"], 1):
+        path = out / f"part-{n}.patch"
+        path.write_text(component["patch"])
+        proc = sp.run(["isa", "evaluate", source, path], env=env, capture_output=True, timeout=90)
+        grade = json.loads(proc.stdout)
+        require(proc.returncode and not grade.get("verified") and grade["checks"] == row["suite"] and
+                grade["candidate"] == component["candidate"] and grade["base"] == row["base"] and
+                grade["scores"] == component["scores"], "component unexpectedly passed or changed")
+        partial.append(grade["scores"]["candidate"])
+        # The evaluator has already required the exact exported diff. Use a
+        # new Git index view of the same original for each candidate.
+        git(repo, "read-tree", "HEAD")
+        git(repo, "apply", "--cached", path)
+        require(git(repo, "diff", "--cached", "--name-only") == target, "different edited file")
+        lines = git(repo, "show", ":" + target).splitlines()
+        if component["selected"]:
+            differences = [i for i, (x, y) in enumerate(zip(lines, original)) if x != y]
+            require(len(lines) == len(original) and len(differences) == 1 and differences[0] not in changed,
+                    "overlapping or unbounded component")
+            pos = differences[0]
+            combined[pos] = lines[pos]
+            changed.add(pos)
+    require(len(changed) == 2, "wrong component count")
+    git(repo, "read-tree", "HEAD")
+    git(repo, "apply", "--cached", patch)
+    require(git(repo, "show", ":" + target).splitlines() == combined, "unexpected combined contents")
+    git(repo, "read-tree", "HEAD")
+    print(f"Individual failures {partial}, then the exact two selected statements passed 48 checks.")
+
+
+def replay(offline, paired=False):
+    """Recreate Git histories from source and text without importing a pack or invoking a model."""
+    products = (PAIR,) if paired else PRODUCTS
+    rows = json.loads(Path("docs/results/entry.json" if paired else "docs/results/handoffs.json").read_text())
+    require(len(rows) == len(products), "missing example")
     env = {"PATH": os.environ["PATH"]}
     with tempfile.TemporaryDirectory() as tmp:
         out = Path(tmp).resolve()
-        for i, (product, row) in enumerate(zip(PRODUCTS, rows), 1):
+        for i, (product, row) in enumerate(zip(products, rows), 1):
             require(row["goal"] == GOAL and row["product"] == product and 1 <= row["calls"] <= 96
                     and row["assignments"] > 0 and row["extra"] == 48
                     and re.fullmatch(r"mission_[a-z2-7]{26}", row["mission"])
@@ -155,6 +219,9 @@ def replay(offline):
             require(hashlib.sha256(patch.read_bytes()).hexdigest() == row["patchSHA256"], "wrong patch")
             result = offline(env, out, i, source, patch, row["base"], row["candidate"], row["suite"])
             require(result["verified"] and row["suite"]["count"] == row["checks"], "result changed")
+            if paired:
+                require(result["scores"] == dict(baseline=20, candidate=48, total=48), "additional examples changed")
+                replay_components(env, out, repo, source, row, patch)
             git(repo, "apply", "--cached", patch)
             tree = git(repo, "write-tree")
             require(tree == row["tree"], "review tree mismatch")
