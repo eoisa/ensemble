@@ -68,9 +68,26 @@ def report(rows):
     print(f"{count:,} renewals · {checks:,} control cycles · zero credited worker intervals")
 
 
+def followup(path):
+    data = json.loads(path.read_text()) if path.suffix == ".json" else parse_log(path)
+    check(data, full=True)
+    require("storage" in data and data["storage"][0]["leaseBytes"] > 0,
+            "follow-up needs the separate lease table")
+    x = metrics(data)
+    print(f"{path.name} · renewal WAL {x['renewals']/1e6:.3f} MB · total {x['total']/1e6:.3f} MB · "
+          f"freeze {x['stop']/1e9:.3f}s · other customer's p95 pause "
+          f"{x['baseline']/1e6:.3f} → {x['busy']/1e6:.3f} ms ×{x['ratio']:.3f} "
+          f"({'within' if 5*x['busy'] <= 6*x['baseline'] else 'outside'} 20%)")
+    from stagger import summarize
+    summarize(data)
+
+
 if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("--logs", nargs=4, type=Path, metavar=("A1", "B1", "B2", "A2"),
                      help="substitute four new logs or JSON records, in execution order")
+    cli.add_argument("--after", nargs="+", type=Path, help="check later trials outside the paired comparison")
     args = cli.parse_args()
     report(read(args.logs or [ARCHIVE / f"{key}.json" for key in ORDER]))
+    for path in args.after or ([] if args.logs else [ARCHIVE / "pause-1.json"]):
+        followup(path)

@@ -395,17 +395,8 @@ func (t *Tx) invalidate(m *Mission, state, reason string) {
 	m.Result = reason
 	// A fan-out of thousands must not turn a stop into thousands of
 	// application round trips. Fence every live lease in the same transaction.
-	t.exec(`UPDATE isa.expenses e SET data=e.data || CASE WHEN
-      (e.data->>'reserved')::bigint=0 AND e.data->>'provider' LIKE 'local/%'
-      THEN '{"state":"settled","reference":"unpaid local attempt invalidated"}'::jsonb
-      ELSE '{"state":"unknown"}'::jsonb END
-    WHERE e.mission=$1 AND e.data->>'state'='held'`, m.ID)
-	t.exec(`UPDATE isa.tasks SET data=(data-'partial') || jsonb_build_object(
-      'state',CASE WHEN $3 THEN 'cancelled' ELSE 'ready' END,
-      'epoch',(data->>'epoch')::int+1,'until','0001-01-01T00:00:00Z')
-    WHERE mission=$1 AND (data->>'revision')::int=$2
-      AND (data->>'state'='running' OR ($3 AND data->>'state' NOT IN ('accepted','cancelled')))`,
-		m.ID, m.Revision, state == "cancelled" || state == "superseded" || state == "archived")
+	terminal := state == "cancelled" || state == "superseded" || state == "archived"
+	t.exec(`SELECT isa.fence_work($1,$2,$3,$4,$5)`, t.Tenant, t.Space, m.ID, m.Revision, terminal)
 	t.exec(`UPDATE isa.decisions SET data=data || '{"state":"superseded"}'::jsonb WHERE mission=$1 AND data->>'state'='pending'`, m.ID)
 	t.exec(`UPDATE isa.effects SET data=data || '{"state":"unknown"}'::jsonb WHERE mission=$1 AND data->>'state'='dispatching'`, m.ID)
 	t.putMission(m)

@@ -43,6 +43,7 @@ fi
 export ISA_SCALE_TEST=yes
 ISA_UPGRADE_TEST=yes go test ./internal/core -run '^TestAttentionUpgrade$' -count=1 -timeout 45s -v
 go test ./internal/core -run '^TestLeasePaths$' -count=1 -timeout 90s -v
+go test ./internal/core -run '^TestFencePaths$' -count=1 -timeout 90s -v
 go test ./internal/core -run '^TestExpenseSkew$' -count=1 -timeout 90s -v
 go test ./internal/core -run '^TestImpactSkew$' -count=1 -timeout 90s -v
 go test ./internal/core -run '^Test(ReceiptBurst|AttentionBurst|HistoryBurst|MatrixAtScale|BurstLookups|ChallengeBurst|OversightBurst|TopicBurst|ScaleFixture)$' -count=1 -timeout 3m -v

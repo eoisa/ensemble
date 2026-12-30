@@ -72,7 +72,7 @@ func TestAttentionUpgrade(t *testing.T) {
       'until',now()+interval '20 seconds','readyAt',now(),'created',now())
     FROM isa.missions`)
 		}
-		if strings.HasPrefix(f.Name(), "042_") {
+		if strings.HasPrefix(f.Name(), "043_") {
 			break
 		}
 	}
@@ -95,5 +95,20 @@ func TestAttentionUpgrade(t *testing.T) {
   FROM isa.owner_attention`).Scan(&ok)
 	if err != nil || !ok {
 		t.Fatal("backfill lost or crossed workspaces", err)
+	}
+	// Execute the upgraded control operation as the restricted service
+	// user. The two workspaces intentionally share mission and task IDs.
+	exec("SET LOCAL SESSION AUTHORIZATION isa_runtime")
+	exec("SELECT set_config('isa.tenant','alpha',true),set_config('isa.space','studio',true)")
+	exec("SELECT isa.fence_work('beta','studio','one',1,true)")
+	exec("SELECT isa.fence_work('alpha','studio','one',1,false)")
+	exec("RESET SESSION AUTHORIZATION")
+	err = tx.QueryRow(ctx, `SELECT
+     (SELECT count(*)=1 AND bool_and(tenant='beta') FROM isa.live_leases)
+     AND (SELECT count(*)=2 AND bool_and(
+       (tenant='alpha' AND worker_state='ready' AND (data->>'epoch')::int=8 AND NOT data?'partial') OR
+       (tenant='beta' AND worker_state='running' AND (data->>'epoch')::int=7)) FROM isa.tasks)`).Scan(&ok)
+	if err != nil || !ok {
+		t.Fatal("upgraded pause crossed workspaces", err)
 	}
 }
