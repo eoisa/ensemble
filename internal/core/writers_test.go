@@ -96,3 +96,37 @@ func TestWriteQueueCancellationRaces(t *testing.T) {
 		}
 	}
 }
+
+func TestReplicaWriterLane(t *testing.T) {
+	s, other := database(t), database(t)
+	p, q := seed(t, s), seed(t, s)
+	probe := func(scope Scope, want bool) {
+		t.Helper()
+		a, b := scope.writerLane()
+		var got bool
+		if err := other.Pool.QueryRow(t.Context(), "SELECT pg_try_advisory_xact_lock($1::int,$2::int)", a, b).Scan(&got); err != nil || got != want {
+			t.Fatalf("other connection for %v got lane=%t, want %t: %v", scope, got, want, err)
+		}
+	}
+	check := func(*Tx) error {
+		probe(p.Scope, false)
+		probe(q.Scope, true)
+		probe(Scope{p.Tenant, "another"}, true)
+		return nil
+	}
+	mustWrite(t, s, p, check)
+	probe(p.Scope, true)
+	rollback := errors.New("test rollback")
+	if err := s.system(t.Context(), p.Scope, func(tx *Tx) error {
+		if err := check(tx); err != nil {
+			return err
+		}
+		return rollback
+	}); !errors.Is(err, rollback) {
+		t.Fatal(err)
+	}
+	probe(p.Scope, true)
+	if err := s.View(t.Context(), p, func(*Tx) error { probe(p.Scope, true); return nil }); err != nil {
+		t.Fatal(err)
+	}
+}

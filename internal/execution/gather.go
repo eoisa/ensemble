@@ -57,11 +57,22 @@ func (c *collector) join(key gatherKey, j core.Job, r *core.Outcome) (*gathering
 	return group, first
 }
 
-func (c *collector) seal(key gatherKey, g *gathering) {
-	timer := time.NewTimer(250 * time.Microsecond)
+// At 500 busy slots, evenly staggered renewals arrive 20 ms apart.
+// A 32-job batch fills in 620 ms. Only heartbeat calls can wait for
+// these neighbours. Preflight and completion must stay prompt.
+func (k gatherKey) window(slots int) time.Duration {
+	if !k.preflight && !k.reporting && slots >= core.MaxBatch {
+		return 750 * time.Millisecond
+	}
+	return 250 * time.Microsecond
+}
+
+func (c *collector) seal(ctx context.Context, key gatherKey, g *gathering, slots int) {
+	timer := time.NewTimer(key.window(slots))
 	defer timer.Stop()
 	select {
 	case <-g.full:
+	case <-ctx.Done():
 	case <-timer.C:
 	}
 	c.mu.Lock()
@@ -69,6 +80,24 @@ func (c *collector) seal(key gatherKey, g *gathering) {
 		delete(c.groups, key)
 	}
 	c.mu.Unlock()
+}
+
+// A caller that has just finished its work must be able to flush the
+// current pass. Wait for the pass before any receipt can reuse its job.
+// A late cancellation must never close a newer group on the same key.
+func (c *collector) wait(ctx context.Context, key gatherKey, g *gathering) {
+	select {
+	case <-g.done:
+		return
+	case <-ctx.Done():
+		c.mu.Lock()
+		if c.groups[key] == g {
+			delete(c.groups, key)
+			close(g.full)
+		}
+		c.mu.Unlock()
+		<-g.done
+	}
 }
 
 func (e *Engine) persist(ctx context.Context, j core.Job, r *core.Outcome, sample *observed.Sample) error {
@@ -93,7 +122,7 @@ func (e *Engine) persist(ctx context.Context, j core.Job, r *core.Outcome, sampl
 	k := gatherKey{j.Scope, j.Mission.ID, j.Mission.Generation, r != nil, sample != nil}
 	g, first := e.batch.join(k, j, r)
 	if first {
-		e.batch.seal(k, g)
+		e.batch.seal(ctx, k, g, e.Slots)
 		if len(g.jobs) == 1 {
 			g.err = single()
 		} else {
@@ -113,13 +142,18 @@ func (e *Engine) persist(ctx context.Context, j core.Job, r *core.Outcome, sampl
 		}
 		close(g.done)
 	} else {
-		<-g.done
+		e.batch.wait(ctx, k, g)
 	}
 	if sample != nil && len(g.jobs) > 1 {
 		*sample = g.sample
 	}
 	if r == nil && ctx.Err() != nil {
 		return ctx.Err()
+	}
+	// When all the starts or renewals were fenced together, falling back
+	// to thousands of individual writes only delays the human stop.
+	if r == nil && errors.Is(g.err, core.ErrGroupStale) {
+		return g.err
 	}
 	// Retry only explicit precondition failures. An ambiguous database commit
 	// cannot justify another call to a provider. Settle late bills individually.

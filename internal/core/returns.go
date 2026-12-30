@@ -2,6 +2,7 @@ package core
 
 import (
 	"context"
+	"slices"
 	"sync"
 	"time"
 
@@ -108,7 +109,13 @@ func (s *Store) returns(ctx context.Context, jobs []Job, out []Outcome, sample *
 	var deferred bool
 	err := s.system(ctx, first.Scope, func(t *Tx) error {
 		m, err := t.Mission(first.Mission.ID)
-		if err != nil || !t.activeMission(m) {
+		active := err == nil && t.activeMission(m)
+		if out == nil && len(jobs) > 1 && (!active || !slices.ContainsFunc(jobs, func(j Job) bool {
+			return j.Mission.Generation == m.Generation && j.Mission.Revision == m.Revision
+		})) {
+			return ErrGroupStale
+		}
+		if !active {
 			return ErrStale
 		}
 		// Use primary-key probes for each pair. A three-way join over JSONB or

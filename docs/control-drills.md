@@ -78,6 +78,8 @@ The second customer's p95 rose by a factor of 3.78. The samples differ in size a
 
 Run `python3 scripts/control.py` to check every archived row and recompute the table. To check a fresh run, save the output of either make target and pass `--log FILE`. Timing and success observations come from the operator. [Worker interruption](processes.md) is a separate exercise with real process exits, dedicated database logins and protected tool executions.
 
+The [staggered renewal drill](staggered-renewals.md) submits one heartbeat per caller across the period. It measures the second customer's pause command and full control cycle separately, then challenges every worker after a freeze.
+
 ## Two customer workflows
 
 Run `make lifecycle` against a disposable PostgreSQL database. The test imports 500 different text files. A lead sends 20 coordinators to assign the individual files to 500 analysts. Each analyst must count its document and return a SHA-256 digest. The parents independently recalculate each result. A test outside the engine reads every evidence page, checks all 500 reports, reconciles the 542 receipts from 521 assignments, and checks for remaining leases and holds.

@@ -6,6 +6,8 @@ For a dedicated process, follow [Bind a process to one workspace](database-ident
 
 Each worker process gets its own [workspace-specific ID](processes.md). Run `make fleet` to interrupt a dedicated worker mid-evaluation, retire its login and verify the replacement's grades with an independent replay.
 
+Worker pools use [bounded heartbeat groups](staggered-renewals.md) for running assignments. Renewing a lease does not establish work or extend the mission deadline.
+
 ## Check the worker processes
 
 In **Workspace → Worker check-ins**, administrators and security reviewers can check which processes reported to this workspace recently. Use **Inspect check-ins** to match a process ID to the [attempt ledger](processes.md). The API is `GET /v1/fleet?after=EXECUTOR_ID`. Run `isa fleet` for the first 16 entries, then `isa fleet EXECUTOR_ID` using `next`. Every page includes the totals for the full workspace at the time of that read. Refresh the first page to see newly started processes.

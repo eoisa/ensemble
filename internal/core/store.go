@@ -7,6 +7,7 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"embed"
+	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -31,6 +32,9 @@ var (
 	ErrLimit    = errors.New("capacity or budget exhausted")
 	ErrStale    = errors.New("attempt no longer authorized")
 	ErrIdle     = errors.New("no ready work")
+	// A group of heartbeats or starts belongs entirely to a closed mission
+	// generation. Never use this for receipts, whose late bills need settlement.
+	ErrGroupStale = fmt.Errorf("group closed: %w", ErrStale)
 )
 
 func invalid(reason string) error { return fmt.Errorf("%w: %s", ErrInvalid, reason) }
@@ -54,6 +58,15 @@ type Scope struct {
 }
 
 func (s Scope) Valid() bool { return ValidID(s.Tenant) && ValidID(s.Space) }
+
+// Serialize replicas on a stable key before queuing on a frequently
+// replaced workspace tuple. The two-integer advisory namespace is separate
+// from the one-bigint migration lock. A collision can only delay a writer.
+// The row lock, deployment pin and row policies remain authoritative.
+func (s Scope) writerLane() (int32, int32) {
+	key := sha256.Sum256([]byte("isa.writer\x00" + s.Tenant + "\x00" + s.Space))
+	return int32(binary.BigEndian.Uint32(key[:4])), int32(binary.BigEndian.Uint32(key[4:8]))
+}
 
 type Principal struct {
 	Scope
@@ -345,7 +358,13 @@ func (s *Store) run(ctx context.Context, p Principal, write, setup bool, fn func
 	txFunc := func(db pgx.Tx) error {
 		t.db = db
 		t.exec("SELECT pg_advisory_xact_lock_shared(5830101)")
-		t.exec("SELECT set_config('isa.tenant',$1,true),set_config('isa.space',$2,true)", p.Tenant, p.Space)
+		const setScope = "SELECT set_config('isa.tenant',$1,true),set_config('isa.space',$2,true)"
+		if write {
+			a, b := p.Scope.writerLane()
+			t.exec(setScope+",pg_advisory_xact_lock($3::int,$4::int)", p.Tenant, p.Space, a, b)
+		} else {
+			t.exec(setScope, p.Tenant, p.Space)
+		}
 		q := "SELECT data FROM isa.workspaces"
 		var args []any
 		if s.pins != nil {

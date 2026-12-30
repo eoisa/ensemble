@@ -50,6 +50,10 @@ scale:
 review-bands:
 	scripts/scale reviews
 
+.PHONY: stagger steady
+stagger steady:
+	scripts/residents $@
+
 .PHONY: residents residents-window
 residents residents-window:
 	scripts/residents $(if $(filter residents-window,$@),window,quick)
@@ -168,5 +172,6 @@ comparison-report:
 	scripts/pilot --history
 	python3 scripts/fleet.py
 	python3 scripts/control.py
+	python3 scripts/stagger.py
 	$(MAKE) matrix-audit
 	cat docs/results/tables.md

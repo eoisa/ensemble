@@ -1,10 +1,12 @@
 package execution
 
 import (
+	"context"
 	"fmt"
 	"sync"
 	"testing"
 	"testing/synctest"
+	"time"
 
 	"github.com/eoisa/isa-harness/internal/core"
 )
@@ -30,7 +32,7 @@ func TestGatheringBounds(t *testing.T) {
 				}
 				group, first := c.join(k, j, r)
 				if first {
-					c.seal(k, group)
+					c.seal(t.Context(), k, group, 512)
 					mu.Lock()
 					defer mu.Unlock()
 					defer close(group.done)
@@ -45,7 +47,7 @@ func TestGatheringBounds(t *testing.T) {
 						seen[j.Task.ID] = true
 					}
 				} else {
-					<-group.done
+					c.wait(t.Context(), k, group)
 				}
 			})
 		}
@@ -54,4 +56,88 @@ func TestGatheringBounds(t *testing.T) {
 			t.Fatal("dropped jobs or leaked groups")
 		}
 	})
+}
+
+func TestStaggeredHeartbeats(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var c collector
+		var wg sync.WaitGroup
+		var groups []int
+		var mu sync.Mutex
+		const slots = 500
+		key := gatherKey{mission: "staggered"}
+		start := time.Now()
+		for i := range slots {
+			wg.Go(func() {
+				due := start.Add(time.Duration(i) * (core.Lease / 3) / slots)
+				time.Sleep(time.Until(due))
+				g, first := c.join(key, core.Job{}, nil)
+				if first {
+					c.seal(t.Context(), key, g, slots)
+					mu.Lock()
+					groups = append(groups, len(g.jobs))
+					mu.Unlock()
+					close(g.done)
+				} else {
+					c.wait(t.Context(), key, g)
+				}
+				if lag := time.Since(due); lag > 750*time.Millisecond {
+					t.Error("slow heartbeat", lag)
+				}
+			})
+		}
+		wg.Wait()
+		if len(c.groups) != 0 || len(groups) != 16 {
+			t.Fatal("batches", groups)
+		}
+		for i, n := range groups {
+			if n != min(core.MaxBatch, slots-core.MaxBatch*i) {
+				t.Fatal("wrong size", groups)
+			}
+		}
+	})
+}
+func TestRenewalFlush(t *testing.T) {
+	for _, leader := range []bool{false, true} {
+		synctest.Test(t, func(t *testing.T) {
+			var c collector
+			k := gatherKey{mission: "flush"}
+			g, _ := c.join(k, core.Job{}, nil)
+			if other, first := c.join(k, core.Job{}, nil); other != g || first {
+				t.Fatal("not grouped")
+			}
+			ctx, cancel := context.WithCancel(t.Context())
+			start := time.Now()
+			a, b := ctx, t.Context()
+			if !leader {
+				a, b = b, a
+			}
+			go func() { c.seal(a, k, g, 500); close(g.done) }()
+			go c.wait(b, k, g)
+			synctest.Wait()
+			if len(c.groups) != 1 {
+				t.Fatal("early flush")
+			}
+			cancel()
+			synctest.Wait()
+			if len(c.groups) != 0 || !time.Now().Equal(start) {
+				t.Fatal("cancellation waited for timer")
+			}
+			next, _ := c.join(k, core.Job{}, nil)
+			c.wait(ctx, k, g)
+			if c.groups[k] != next {
+				t.Fatal("cancelled a later batch")
+			}
+			c.seal(ctx, k, next, 500)
+			close(next.done)
+		})
+	}
+	for _, k := range []gatherKey{{reporting: true}, {preflight: true}} {
+		if k.window(500) > 250*time.Microsecond {
+			t.Fatal("start or receipt delayed")
+		}
+	}
+	if (gatherKey{}).window(8) > 250*time.Microsecond {
+		t.Fatal("small pool delayed")
+	}
 }

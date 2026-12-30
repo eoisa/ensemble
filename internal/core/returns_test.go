@@ -140,10 +140,13 @@ func TestGroupedRollback(t *testing.T) {
 		}
 	}
 	runCommand(t, s, p, id, Control{Action: "pause"})
-	if err := s.RenewBatch(ctx, jobs); !errors.Is(err, ErrStale) {
+	if err := s.RenewBatch(ctx, jobs); !errors.Is(err, ErrStale) || !errors.Is(err, ErrGroupStale) {
 		t.Fatal("renewal after pause", err)
 	}
-	if err := s.CompleteReports(ctx, jobs, out); !errors.Is(err, ErrStale) {
+	if _, err := s.CheckIn(ctx, jobs); !errors.Is(err, ErrGroupStale) {
+		t.Fatal("preflight after pause", err)
+	}
+	if err := s.CompleteReports(ctx, jobs, out); !errors.Is(err, ErrStale) || errors.Is(err, ErrGroupStale) {
 		t.Fatal("completion after pause", err)
 	}
 	for i, j := range jobs {
@@ -154,5 +157,25 @@ func TestGroupedRollback(t *testing.T) {
 	d := inspect(t, s, p, id)
 	if d.Mission.Held != 0 || d.Mission.Spent != 10 || d.Counts.Accepted != 0 || len(d.Artifacts) != 0 || d.Mission.State != "paused" {
 		t.Fatal("late receipt accepted work or lost charges")
+	}
+}
+
+func TestStaleGenerationBatch(t *testing.T) {
+	s := database(t)
+	p := seed(t, s)
+	_, jobs, _ := issuedGroup(t, s, p)
+	old := slices.Clone(jobs)
+	for i := range old {
+		old[i].Mission.Generation++
+	}
+	if err := s.RenewBatch(t.Context(), old); !errors.Is(err, ErrGroupStale) {
+		t.Fatal("all outside current generation", err)
+	}
+	old[0] = jobs[0]
+	if err := s.RenewBatch(t.Context(), old); !errors.Is(err, ErrStale) || errors.Is(err, ErrGroupStale) {
+		t.Fatal("a mixed batch must allow individual retries", err)
+	}
+	if err := s.Renew(t.Context(), old[0]); err != nil {
+		t.Fatal(err)
 	}
 }

@@ -5,7 +5,8 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 case "${1:-}" in
   quick|window) export ISA_RESIDENT_TEST="$1";;
-  *) echo "Use scripts/residents quick or scripts/residents window" >&2; exit 2;;
+  stagger|steady) export ISA_STAGGER_TEST="$1";;
+  *) echo "Use scripts/residents quick|window|stagger|steady" >&2; exit 2;;
 esac
 umask 077
 work=$(mktemp -d /tmp/isa-residents.XXXXXXXX)
@@ -28,4 +29,8 @@ pg_ctl -D "$work/data" -l "$work/log" -w start >/dev/null
 base="host=$work port=5432 dbname=postgres sslmode=disable"
 export ISA_ADMIN_URL="$base user=isa_setup" ISA_DATABASE_URL="$base user=isa_runtime"
 psql -X -v ON_ERROR_STOP=1 "$ISA_ADMIN_URL" -c 'CREATE ROLE isa_runtime LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS'
+if [[ -n "${ISA_STAGGER_TEST:-}" ]]; then
+  go test ./internal/execution -run '^TestStaggeredControl$' -count=1 -timeout 12m -v
+  exit
+fi
 go test ./internal/core -run '^TestResidentControl$' -count=1 -timeout 36m -v
