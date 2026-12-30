@@ -116,6 +116,9 @@ func (t *Tx) expose(m *Mission, task Task) []Post {
     ) chosen ORDER BY chosen.accepted_at DESC,chosen.id DESC LIMIT 6`, t.Tenant, t.Space, routes, m.Created, scopes)
 	}
 	m.ForumSeeded = true
+	// Keep the exact identifier comparisons aligned with the two
+	// topic-specific route indexes (055). A time-ordered scan of
+	// the workspace feed may reject every row for a quiet topic.
 	counts := map[string]int{}
 	if len(m.Follow) > 0 {
 		if len(m.Context) > 0 {
@@ -134,8 +137,8 @@ func (t *Tx) expose(m *Mission, task Task) []Post {
     CROSS JOIN unnest($6::text[]) scope(source)
     CROSS JOIN LATERAL (
      SELECT p.id,p.accepted_at FROM isa.posts p
-     WHERE p.tenant=$1 AND p.space=$2 AND p.topic_id=$4
-       AND p.board_route=route.value AND p.agent_source=scope.source
+     WHERE p.tenant=$1 AND p.space=$2 AND p.topic_id COLLATE "C"=$4
+       AND p.board_route COLLATE "C"=route.value AND p.agent_source=scope.source
        AND EXISTS (SELECT 1 FROM isa.threads th WHERE th.tenant=$1 AND th.space=$2 AND th.id=$4 AND th.data->>'private'='false')
      ORDER BY p.accepted_at DESC,p.id DESC LIMIT $5
     ) chosen ORDER BY chosen.accepted_at DESC,chosen.id DESC LIMIT $5`, t.Tenant, t.Space, routes, thread, topicWindow, scopes)
@@ -161,8 +164,8 @@ func (t *Tx) expose(m *Mission, task Task) []Post {
 		ids := list[string](t, `SELECT chosen.id FROM unnest($5::text[]) route(value)
     CROSS JOIN unnest($6::text[]) scope(source)
     CROSS JOIN LATERAL (
-     SELECT p.id,p.accepted_at FROM isa.posts p WHERE p.tenant=$1 AND p.space=$2 AND p.topic_id=$3
-     AND p.team_route=route.value AND p.agent_source=scope.source AND (p.data->>'mission'=$4 OR p.data->>'allowAgents'='true')
+     SELECT p.id,p.accepted_at FROM isa.posts p WHERE p.tenant=$1 AND p.space=$2 AND p.topic_id COLLATE "C"=$3
+     AND p.team_route COLLATE "C"=route.value AND p.agent_source=scope.source AND (p.data->>'mission'=$4 OR p.data->>'allowAgents'='true')
      ORDER BY p.accepted_at DESC,p.id DESC LIMIT 26
     ) chosen ORDER BY chosen.accepted_at DESC,chosen.id DESC LIMIT 26`, t.Tenant, t.Space, m.Topic, m.ID, routes, scopes)
 		for _, id := range ids {

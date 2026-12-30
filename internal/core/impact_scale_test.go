@@ -80,4 +80,42 @@ func TestImpactSkew(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Run("DifferentWorkspace", TestTopicBurst)
+	// Give the planner 10,043 equally small threads in the first
+	// workspace. Their route is common. A workspace-wide route lookup
+	// appears cheap until one thread grows in a fresh tenant.
+	mustWrite(t, s, p, func(tx *Tx) error {
+		tx.exec(`INSERT INTO isa.threads(tenant,space,id,data,accepted_at)
+			SELECT $1,$2,'room_'||i,jsonb_build_object('id','room_'||i,'private',false),$3::timestamptz
+			FROM generate_series(1,10043) i`, p.Tenant, p.Space, tx.Now)
+		threadReads := func() int64 {
+			var n int64
+			tx.read(`SELECT (coalesce(idx_tup_fetch,0)+seq_tup_read)::bigint FROM pg_stat_xact_user_tables
+				WHERE schemaname='isa' AND relname='threads'`, &n)
+			return n
+		}
+		before := threadReads()
+		tx.exec(`INSERT INTO isa.posts(tenant,space,id,data,accepted_at)
+			SELECT $1,$2,'branch_'||i,(src.data-'references')||jsonb_build_object(
+			'id','branch_'||i,'thread','room_'||i,'allowAgents',true,'held',false,'author','alex',
+			'intent','finding','text','synthetic branch'),$3::timestamptz
+			FROM isa.posts src CROSS JOIN generate_series(1,10043) i
+			WHERE src.tenant=$1 AND src.space=$2 AND src.id='stat_1'`, p.Tenant, p.Space, tx.Now)
+		if tx.failure != nil {
+			return tx.failure
+		}
+		delta := threadReads() - before
+		t.Logf("Updated 10,043 thread counters in %d row reads", delta)
+		if delta > 4*10043 {
+			t.Fatalf("unbounded thread updates: %d", delta)
+		}
+		var count int
+		if !tx.read(`SELECT count(*) FROM isa.threads WHERE starts_with(id,'room_') AND post_count=1`, &count) || count != 10043 {
+			t.Fatal("missing topic skew", count, tx.failure)
+		}
+		return tx.failure
+	})
+	if _, err := admin.Exec(ctx, "ANALYZE isa.posts"); err != nil {
+		t.Fatal(err)
+	}
+	t.Run("ManySmallThreads", TestTopicBurst)
 }
