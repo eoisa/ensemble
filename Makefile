@@ -175,6 +175,8 @@ paired-audit:
 	go build -trimpath -o .local/bin/isa ./cmd/isa
 	python3 scripts/resilience.py paired-dip
 	node scripts/verify-queue.mjs --paired-dip
+	python3 scripts/resilience.py paired-window
+	node scripts/verify-queue.mjs --paired-window
 	python3 scripts/resilience.py paired-priority
 	cmp docs/results/paired-dip/matrix.ndjson docs/results/paired-priority/matrix.ndjson
 	python3 scripts/resilience.py paired-short

@@ -63,6 +63,21 @@ The two kill signals were 55,375 ns apart. The small customer delivered in 2.341
 
 The [elapsed record](results/paired-short/elapsed.ndjson) includes startup, recovery and the tail. It averaged 41.936, peaked at 60 and had a minimum of zero. It fails the continuous 25,000-worker requirement. None of these trials establishes sustained external inference capacity, host-failure tolerance or performance on another customer's workload.
 
+## The half hour missed 32
+
+[Attempt 10](results/paired-window/receipt.json) kept the six pools, two coordinators and 60 jobs. The [longer input](results/paired-window/matrix.ndjson) spans 80 days per applicant and **16,384,000** combinations. Forty shards cover 273,067 cases each and twenty cover 273,066. The signed-in trial owner approved 60 slots before the [measurement](results/paired-window/planned.ndjson) opened at +25 s. It closed at +1,825 s.
+
+| Time after mission creation | Observation |
+| --- | --- |
+| 100.101 s | Two pools interrupted with 20 jobs outstanding, 781,356 provisional checks and no grades |
+| 123.159 s | All 20 jobs reassigned to fresh attempts |
+| 1,458.362 s | First dip below 32, 1,433.362 s into the window |
+| 2,083.899 s | All 60 jobs graded and reconciled |
+
+The minimum was **5**, the average 54.658 and the peak 60. The count was below 32 for **146.782 seconds** in total. The first shortfall occurred over 22 minutes after reassignment. Changing the denominator to an average would conceal that failure. The [whole mission](results/paired-window/elapsed.ndjson) including startup and shutdown averaged 50.829 with a minimum of zero.
+
+The other customer completed 30 assignments with median 1.580 s, p95 3.141 s and maximum 4.406 s including polling. All combinations matched the independent rules in service and on a fresh WebAssembly replay after shutdown. The missing coverage remains a failure even with correct answers. The audit derives the workload again, checks each replacement, and compares both timing records with their original results.
+
 ## Recount
 
 Run `make paired-audit` from the repository root after setup. It requires no service, credentials or customer data. It checks the stored inputs, decision digest, tree, parent and child tallies, 20 distinct expired assignments, exact replacement digests, ledger totals and both interval exports. It also checks that changing the sublead, substituting a duplicate grade, changing the receiving pool or delaying the second kill signal fails review.

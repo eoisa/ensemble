@@ -137,7 +137,7 @@ The [control drills](docs/control-drills.md) exercise 94 event orders, session r
 | Can another customer pause during a forum burst? | `make forum-window` and `make forum-isolated` | [Shared and separate services](docs/forum-load.md) |
 | Does real work settle for two customers? | `make lifecycle` | [Execution drill](docs/control-drills.md#two-customer-workflows) |
 | Can I verify activity through the loss of a worker process? | `make resilience-audit` or `make resilience` | [Measured half hour, 37,044,000 checks and independent recounts](docs/resilience.md) |
-| Can two worker pools fail together during delegated work? | `make paired-audit` or `make paired` | [Nine trials with 60 jobs](docs/paired.md) |
+| Can two worker pools fail together during delegated work? | `make paired-audit` or `make paired` | [Ten trials with 60 jobs](docs/paired.md) |
 | What happens when a worker process fails after increasing capacity? | `make expansion-audit` or `make expansion` | [Owner approval and process replacement](docs/expansion.md) |
 | Does changing product data change a verified handoff? | `make portfolio-report` | [Compare two recorded fixes and both complete Git trees](docs/portfolio.md#both-recorded-runs) |
 | Can I recompute protected results? | `make corpus-report` or `make corpus-scale` | [Small exercise and 35,000 verified jobs](docs/evaluations.md#repeat-the-drills) |
@@ -153,7 +153,7 @@ The [control drills](docs/control-drills.md) exercise 94 event orders, session r
 
 ## Capacity
 
-One [measured half hour](docs/expansion.md#thirty-minutes-through-a-failure) sustained **at least 24 active tool workers**, averaged 35.31 and peaked at 36 through the loss of a process running 12 jobs. All 18,966,528 cases passed in the service and again offline. A second customer completed 30 missions. The target of **25,000 simultaneously active workers** remains unproven.
+One [measured half hour](docs/expansion.md#thirty-minutes-through-a-failure) sustained **at least 24 active tool workers**, averaged 35.31 and peaked at 36 through the loss of a process running 12 jobs. All 18,966,528 cases passed in the service and again offline. A second customer completed 30 missions. A [harder two-pool trial](docs/paired.md#the-half-hour-missed-32) averaged 54.66 workers but fell to five. The target of **25,000 simultaneously active workers** remains unproven.
 
 Try `isa capacity plan --config examples/sizing/accounts.json examples/sizing/load.json` to [size a workload](docs/capacity.md#size-a-proposed-workload) under fictional customer quotas and a hard budget. It prints per-account shortfalls and a smaller feasible mix when one exists.
 
