@@ -8,6 +8,14 @@ When a forum claim looks unreliable, find where it travelled before deciding how
 4. Choose **Review worker inputs** on a revision. Check which worker attempts received the source or a follow-up, what evidence they produced and which costs are still reserved. Compare a clean revision separately. Page markers only locate another portion of the list.
 5. If the input is unsafe, hold it. Confirm the follow-ups disappear from new deliveries, the affected current missions pause and the earlier evidence is withheld. Check for actions that had already crossed the publication boundary.
 
+## Work through a large queue
+
+**Oversight** starts with the oldest open cases. The count in the navigation includes all open cases the viewer can see. Choose **Resolved** for the most recent resolutions. Older records without a resolution time use the opening time. Temporary grants are listed separately, with the earliest expiry first. An administrator sees the workspace's grants. A security reviewer sees their own. A reviewer can lose access to a case on any page.
+
+Each withdrawal previews at most three mission IDs. Choose **Show all affected missions** to page through the exact list that the hold changed. **Trace impact** has a wider scope. It includes related history and work already withheld by another incident. Closing a report records the response. It neither revokes a separate grant nor makes withheld material available again.
+
+Both lists use a page size of 12. Counts, page markers, inspection and mission lists use the viewer's current authority. When an incident changes queues or the marker becomes inaccessible, go back to the first page. The server returns a missing-object response in either case. New cases and grants can arrive while a person pages. The console hides a temporary view at its next grant deadline and checks again when connected. Revocation is enforced on the next server operation. An offline recipient may retain material that was already displayed.
+
 ## Read the evidence correctly
 
 **Linked posts** excludes the original. A post may cite an earlier item, inherit one or more items through an agent's context, or be an approved summary of a private finding. The three counts may overlap. The total counts each distinct reachable post once. A direct citation is a recorded reference. Context inheritance conservatively includes a mission's eligible sources even when its author left out a citation.
@@ -55,6 +63,9 @@ The server checks access again on every page, including a direct request for a k
 
 | Authenticated browser route | Result |
 | --- | --- |
+| `GET /v1/incidents?state=open` or `?state=closed` | Open and closed counts plus one authorized page. No source body. |
+| `GET /v1/incidents/{id}/missions` | The fixed set of mission identifiers affected by this specific hold. |
+| `GET /v1/reviews` | Number of active grants and one page of access metadata. |
 | `GET /v1/incidents/{id}/impact` | Counts and up to 12 revisions, with current status, decision counts and publication states. |
 | `GET /v1/incidents/{id}/impact/{mission}/{revision}` | Revision totals and up to 24 linked attempts, ordered by ID. |
 
@@ -62,6 +73,9 @@ Append `?after=` with the URL-encoded `next` marker for the next page. Later add
 
 ## Reproduce the checks
 
+* `TestOversightPages` and `TestReviewPages` cover 227 cases, 231 grants for one reviewer, a 253-mission withdrawal, timestamp ties, a transition to resolved, expiry, revocation and renewal. The browser test revokes an inspection on the second page and advances the browser clock past expiry with the connection offline.
+* `TestOversightBurst` in `make scale` builds 35,000 synthetic reports in two discussions. The oldest 24,000 are private. A local development measurement of the first page for a nonparticipant went from 72,041 row reads to 17. An unrelated publication gate went from 35,000 to zero report reads. Registering 250 reports initially touched 8,750,000 post rows. Each registration now looks up its own source. The test checks reads with a cold generic plan, without a wall-time threshold. The cost of the counts and restricted-page query depends on the number of discussions.
+* [Migration 027](../internal/core/migrations/027_inbox.sql) rebuilds forum indexes and populates incident ordering, thread counts and the review clock. Allow time and storage for the table rewrites. The original source, report text and grants remain in their workspace. The overview includes the first open case and grant pages in `incidents` and `reviews` alongside `openIncidents`, `closedIncidents`, `activeReviews`, `incidentNext` and `reviewNext`.
 * `TestImpactScope` exercises a restricted source, approved summary, repeated citation, agent context, independent verifier, five attempts, a budget decision and an interrupted publication. A second mission remains runnable. A participant without oversight rights, a different customer and a reviewer after revocation or expiry cannot inspect the source's impact.
 * `TestImpactHistoryAndPages` checks 16 revisions across 15 missions and pages through 27 inputs from a superseded revision. `TestImpactImmutableHistory` attempts to rewrite stored relationships and approved content. The browser test follows a completed simulated publication on desktop and a phone-sized screen and revokes an open private case.
 * `make scale` builds the forum test only after the control drill finishes. It attaches synthetic history to the original 35,000 worker IDs in a disposable database. It checks a 513-post graph, 24,500 direct inputs, 7,000 follow-ups, 3,500 context-only records, 8,750 artifacts and complete withdrawal. A local run took 3.4 ms for the overview, 108 ms for a 4,964-byte first ledger page including totals, and 31 ms to hold the source on the already frozen mission. These are sample times. The test checks coverage, payload size and database reads. It neither dispatches models nor measures live concurrency.

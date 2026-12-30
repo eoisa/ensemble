@@ -247,6 +247,9 @@ export type Detail = {
   expenses: { id: string; provider: string; state: string; charged: number; reserved: number }[]
 }
 export type Incident = {
+  accessUntil?: string
+  resolvedAt?: string
+  affected: number
   category?: string
   id: string
   source: string
@@ -273,6 +276,12 @@ export type ProviderNotice = {
   detail: string
 }
 export type Overview = {
+  now: string
+  activeReviews: number
+  reviewNext?: string
+  openIncidents: number
+  closedIncidents: number
+  incidentNext?: string
   providerNotices?: ProviderNotice[] | null
   device?: boolean
   evaluator?: boolean
@@ -325,7 +334,7 @@ export type Post = {
   route?: string
   references?: string[]
 }
-export type Discussion = { thread: Thread; posts: Post[] }
+export type Discussion = { thread: Thread; posts: Post[]; accessUntil?: string }
 export type Release = {
   id: string
   source: string

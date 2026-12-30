@@ -27,11 +27,11 @@ func (t *Tx) eligible(ids []string, to delivery) bool {
 		return true
 	}
 	var n int
-	t.read(`SELECT count(*) FROM isa.posts p JOIN isa.threads th ON th.id=p.data->>'thread'
+	t.read(`SELECT count(*) FROM isa.posts p JOIN isa.threads th ON th.id=p.topic_id
   WHERE p.id=ANY($1) AND p.data->>'held'='false'
    AND (th.data->>'private'='false' OR (NOT $2 AND th.data->'members' ? $3))
    AND (NOT $2 OR p.data->>'allowAgents'='true' OR
-        ($4<>'' AND p.data->>'mission'=$4 AND p.data->>'thread'=$5))
+        ($4<>'' AND p.data->>'mission'=$4 AND p.topic_id=$5))
    AND ($6='' OR p.data->>'route'=$6 OR
         (th.data->>'private'='false' AND coalesce(p.data->>'route','')=''))`,
 		&n, ids, to.Workspace, to.Recipient, to.Mission, to.Topic, to.Provider)

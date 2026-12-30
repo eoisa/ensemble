@@ -39,8 +39,8 @@ func (t *Tx) alert(p Post, th Thread, category, actor string) (Receipt, error) {
 		return Receipt{}, ErrInvalid
 	}
 	var prior bool
-	t.read(`SELECT EXISTS(SELECT 1 FROM isa.incidents WHERE data->>'source'=$1
-      AND data->>'category'=$2 AND data->>'state'='open')`, &prior, p.ID, category)
+	t.read(`SELECT EXISTS(SELECT 1 FROM isa.incidents WHERE reported_source=$1
+      AND category=$2 AND state='open' AND tenant=$3 AND space=$4)`, &prior, p.ID, category, t.Tenant, t.Space)
 	if !prior {
 		i := Incident{ID: ID("incident"), Source: p.ID, Category: category, Reason: title, Actor: actor, State: "open", Created: t.Now, Missions: []string{}}
 		t.save("incidents", i.ID, i)
@@ -67,16 +67,16 @@ func (t *Tx) InspectIncident(id string) (Post, error) {
 func (t *Tx) notifyReviewers(th Thread) {
 	t.exec(`UPDATE isa.members SET forum_cursor=forum_cursor+1 WHERE data->>'role'='security'
     AND (NOT $1 OR id=ANY($2) OR id IN (
-       SELECT data->>'reviewer' FROM isa.reviews WHERE data->>'thread'=$3 AND (data->>'expires')::timestamptz>$4))`,
+       SELECT reviewer FROM isa.reviews WHERE topic_id=$3 AND valid_until>$4))`,
 		th.Private, th.Members, th.ID, t.Now)
 }
 
 func (t *Tx) caseSource(id, purpose string) (Post, error) {
-	var i Incident
+	var source string
 	var p Post
 	var th Thread
-	if !t.Actor.Security() || !t.get("incidents", id, &i) ||
-		!t.get("posts", i.Source, &p) || !t.get("threads", p.Thread, &th) ||
+	if !t.Actor.Security() || !t.read(`SELECT reported_source FROM isa.incidents WHERE tenant=$1 AND space=$2 AND id=$3`, &source, t.Tenant, t.Space, id) ||
+		!t.get("posts", source, &p) || !t.get("threads", p.Thread, &th) ||
 		!t.access(th, purpose+id) {
 		return Post{}, ErrMissing
 	}

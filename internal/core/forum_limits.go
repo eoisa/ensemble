@@ -24,7 +24,7 @@ func (t *Tx) allowPost(private bool, author, mission, text string) bool {
 	t.read(`WITH recent AS (
  SELECT p.data->>'author' AS author, p.data->>'mission' AS mission,
     th.data->>'private'='false' AS public, octet_length(p.data->>'text') AS bytes
- FROM isa.posts p JOIN isa.threads th ON th.id=p.data->>'thread'
+ FROM isa.posts p JOIN isa.threads th ON th.id=p.topic_id
  WHERE p.accepted_at>$1)
  SELECT count(*) FILTER (WHERE author=$2)<30 AND
    coalesce(sum(bytes) FILTER (WHERE author=$2),0)+$3<=48000 AND

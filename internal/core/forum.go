@@ -18,8 +18,9 @@ type Thread struct {
 	Revision int       `json:"revision"`
 }
 type Discussion struct {
-	Thread Thread `json:"thread"`
-	Posts  []Post `json:"posts"`
+	AccessUntil *time.Time `json:"accessUntil,omitempty"`
+	Thread      Thread     `json:"thread"`
+	Posts       []Post     `json:"posts"`
 }
 type Post struct {
 	Reviewed    bool      `json:"reviewed,omitempty"`
@@ -59,15 +60,16 @@ type Review struct {
 	Expires  time.Time `json:"expires"`
 }
 type Incident struct {
-	Category   string    `json:"category,omitempty"`
-	ID         string    `json:"id"`
-	Source     string    `json:"source"`
-	Reason     string    `json:"reason"`
-	Actor      string    `json:"actor"`
-	Missions   []string  `json:"missions"`
-	State      string    `json:"state"`
-	Created    time.Time `json:"created"`
-	Resolution string    `json:"resolution,omitempty"`
+	ResolvedAt *time.Time `json:"resolvedAt,omitempty"`
+	Category   string     `json:"category,omitempty"`
+	ID         string     `json:"id"`
+	Source     string     `json:"source"`
+	Reason     string     `json:"reason"`
+	Actor      string     `json:"actor"`
+	Missions   []string   `json:"missions"`
+	State      string     `json:"state"`
+	Created    time.Time  `json:"created"`
+	Resolution string     `json:"resolution,omitempty"`
 }
 type Exposure struct {
 	Pack          *workset.Entry `json:"pack,omitempty"`
@@ -132,7 +134,7 @@ func (t *Tx) access(thread Thread, purpose string) bool {
 				return false
 			}
 			var r Review
-			if !t.read("SELECT data FROM isa.reviews WHERE data->>'thread'=$1 AND data->>'reviewer'=$2 AND (data->>'expires')::timestamptz>$3 ORDER BY data->>'expires' DESC LIMIT 1", &r, thread.ID, t.Actor.ID, t.Now) {
+			if !t.read("SELECT data FROM isa.reviews WHERE topic_id=$1 AND reviewer=$2 AND valid_until>$3 ORDER BY valid_until DESC LIMIT 1", &r, thread.ID, t.Actor.ID, t.Now) {
 				return false
 			}
 			purpose = "Case " + r.Case + " · " + purpose
@@ -184,7 +186,7 @@ func (t *Tx) GrantReview(thread, reviewer, caseID string) (Receipt, error) {
 	// A renewal replaces the earlier grant. Revoking the visible grant
 	// must not leave a second hidden path to the same thread.
 	t.exec(`UPDATE isa.reviews SET data=jsonb_set(data,'{expires}',to_jsonb($3::timestamptz))
-     WHERE data->>'thread'=$1 AND data->>'reviewer'=$2 AND (data->>'expires')::timestamptz>$3`, thread, reviewer, t.Now)
+     WHERE topic_id=$1 AND reviewer=$2 AND valid_until>$3`, thread, reviewer, t.Now)
 	t.notifyViewer(reviewer)
 	r := Review{ID: ID("review"), Thread: thread, Case: caseID, Reviewer: reviewer, Approver: t.Actor.ID, Expires: t.Now.Add(time.Hour)}
 	t.save("reviews", r.ID, r)
@@ -243,18 +245,9 @@ func (t *Tx) post(th Thread, in NewPost, author, mission, attempt string) (Recei
 	t.record(Event{Mission: mission, Actor: author, Private: th.Private, Kind: "forum." + p.Intent, Detail: p.ID, Subject: th.ID})
 	return Receipt{ID: p.ID}, nil
 }
-func (t *Tx) Incidents() []Incident {
-	if !t.Actor.Security() {
-		return []Incident{}
-	}
-	return list[Incident](t, `SELECT i.data FROM isa.incidents i JOIN isa.posts p ON p.id=i.data->>'source'
- JOIN isa.threads th ON th.id=p.data->>'thread' WHERE $1 OR th.data->>'private'='false' OR th.data->'members' ? $2 OR
- EXISTS (SELECT 1 FROM isa.reviews r WHERE r.data->>'thread'=th.id AND r.data->>'reviewer'=$2 AND (r.data->>'expires')::timestamptz>$3)
- ORDER BY (i.data->>'state'='open') DESC,(i.data->>'created')::timestamptz DESC LIMIT 200`, t.Actor.Admin(), t.Actor.ID, t.Now)
-}
 func (t *Tx) openIncident(id string) bool {
 	var yes bool
-	t.read("SELECT EXISTS(SELECT 1 FROM isa.incidents WHERE data->>'state'='open' AND data->'missions' ? $1)", &yes, id)
+	t.read("SELECT EXISTS(SELECT 1 FROM isa.incidents WHERE tenant=$2 AND space=$3 AND state='open' AND affects_work AND data->'missions' ? $1)", &yes, id, t.Tenant, t.Space)
 	return yes
 }
 func (t *Tx) Hold(id, reason string) (Receipt, error) {
@@ -285,7 +278,7 @@ func (t *Tx) Hold(id, reason string) (Receipt, error) {
 	t.read(impactGraph+`, changed AS (
     UPDATE isa.posts SET data=jsonb_set(data,'{held}','true')
     WHERE tenant=$1 AND space=$2 AND id IN (SELECT id FROM affected)
-      AND data->>'held'='false' RETURNING data->>'thread' AS topic
+      AND data->>'held'='false' RETURNING topic_id AS topic
   ), hits AS (
     SELECT mission,max(revision) AS revision FROM touched GROUP BY mission
   ) SELECT jsonb_build_object(
@@ -342,6 +335,8 @@ func (t *Tx) Resolve(id, resolution string) (Receipt, error) {
 	if i.State != "open" {
 		return Receipt{}, ErrConflict
 	}
+	now := t.Now
+	i.ResolvedAt = &now
 	i.Resolution = resolution
 	i.State = "closed"
 	t.save("incidents", id, i)
@@ -368,7 +363,7 @@ func (t *Tx) expose(m *Mission, task Task) []Post {
 		allowed = m.Providers[0]
 	}
 	if len(m.Context) == 0 {
-		m.Context = list[string](t, `SELECT p.id FROM isa.posts p JOIN isa.threads th ON th.id=p.data->>'thread'
+		m.Context = list[string](t, `SELECT p.id FROM isa.posts p JOIN isa.threads th ON th.id=p.topic_id
   WHERE th.data->>'private'='false' AND p.data->>'held'='false' AND p.data->>'allowAgents'='true'
   AND ($2='*' OR coalesce(p.data->>'route','') IN ('',$2))
   AND (p.data->>'created')::timestamptz <= $1 ORDER BY p.data->>'created' DESC,p.id LIMIT 6`, m.Created, allowed)
@@ -376,7 +371,7 @@ func (t *Tx) expose(m *Mission, task Task) []Post {
 	// An opted-in mission team can exchange new findings as it works.
 	// Imported claims remain bounded. Agent posts never opt other missions in.
 	if m.Topic != "" && len(m.Context) < 32 {
-		ids := list[string](t, `SELECT id FROM isa.posts WHERE data->>'thread'=$1
+		ids := list[string](t, `SELECT id FROM isa.posts WHERE topic_id=$1
    AND data->>'held'='false' AND (data->>'mission'=$2 OR data->>'allowAgents'='true')
    AND ($3='*' OR coalesce(data->>'route','') IN ('',$3))
    ORDER BY (data->>'created')::timestamptz DESC,id LIMIT 26`, m.Topic, m.ID, allowed)

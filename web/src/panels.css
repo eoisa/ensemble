@@ -1407,3 +1407,73 @@ summary::-webkit-details-marker {
 .corpusEvidence .mismatches .row {
   margin-top: 10px;
 }
+
+.queueHeading,
+.queueSwitch {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.queueHeading {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 24px 0 16px;
+}
+.queueSwitch {
+  padding: 3px;
+  background: var(--faint);
+  border-radius: 11px;
+}
+.queueSwitch button {
+  border-color: transparent;
+  background: transparent;
+  color: var(--muted);
+  box-shadow: none;
+  font-size: 13px;
+  gap: 8px;
+}
+.queueSwitch button[aria-pressed='true'] {
+  border-color: var(--line);
+  color: var(--purple);
+  box-shadow: var(--shadow);
+  background: white;
+}
+.queueSwitch b {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.caseCard {
+  overflow-wrap: anywhere;
+  margin: 10px 0;
+}
+.caseCard h3 {
+  margin-bottom: 6px;
+}
+.caseCard code,
+.reviewList code {
+  display: block;
+  color: var(--muted);
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+.caseControls {
+  flex-wrap: wrap;
+  margin-top: 16px;
+}
+.caseResolution {
+  white-space: pre-wrap;
+  padding: 12px;
+  border-radius: 8px;
+  background: var(--faint);
+}
+.reviewList h3 {
+  margin-bottom: 5px;
+}
+.queue .pageControls [role='alert'],
+.reviewList .pageControls [role='alert'] {
+  width: 100%;
+}
+.reviewList .memberLine button {
+  flex-shrink: 0;
+}

@@ -142,14 +142,18 @@ func (s *Server) Handler(ctx context.Context) (http.Handler, error) {
 				}
 			}
 		}
+		inbox, _ := t.Cases("open", "")
+		reviews, _ := t.ReviewAccess("")
 		return map[string]any{
+			"openIncidents": inbox.Open, "closedIncidents": inbox.Closed, "incidentNext": inbox.Next,
+			"now": t.Now, "activeReviews": reviews.Active, "reviewNext": reviews.Next,
 			"evaluator": s.Evaluators[t.Scope] != "" && t.Actor.Admin(),
 			"demo":      s.Config.Demo, "device": s.Config.Demo && s.DeviceBinding != "" && t.Actor.Admin(),
 			"tenant": t.Tenant, "workspace": t.Workspace, "actor": t.Actor, "members": t.Members(),
 			"missions": t.Missions(), "sources": t.Sources(), "cursor": t.Head(), "routes": routes,
 			"voice":      s.Voice != nil && (s.Config.Demo || c.Voice) && t.Actor.Role != "service",
 			"publishing": destination != nil, "destination": destination, "verifiable": verifiable,
-			"providerNotices": t.ProviderNotices(), "incidents": t.Incidents(), "boardHead": t.BoardHead(), "reviews": t.ActiveReviews(),
+			"providerNotices": t.ProviderNotices(), "incidents": inbox.Items, "boardHead": t.BoardHead(), "reviews": reviews.Items,
 		}, nil
 	}))
 	mux.HandleFunc("GET /v1/missions/{id}", s.query(false, func(t *core.Tx, r *http.Request) (any, error) { return t.Detail(r.PathValue("id")) }))
@@ -329,6 +333,16 @@ func (s *Server) Handler(ctx context.Context) (http.Handler, error) {
 		return t.Report(id, in.Category)
 	}))
 	mux.HandleFunc("POST /v1/posts/{id}/hold", command(s, false, func(t *core.Tx, id string, in note) (core.Receipt, error) { return t.Hold(id, in.Reason) }))
+	mux.HandleFunc("GET /v1/incidents", s.query(false, func(t *core.Tx, r *http.Request) (any, error) {
+		q := r.URL.Query()
+		return t.Cases(q.Get("state"), q.Get("after"))
+	}))
+	mux.HandleFunc("GET /v1/reviews", s.query(false, func(t *core.Tx, r *http.Request) (any, error) {
+		return t.ReviewAccess(r.URL.Query().Get("after"))
+	}))
+	mux.HandleFunc("GET /v1/incidents/{id}/missions", s.query(true, func(t *core.Tx, r *http.Request) (any, error) {
+		return t.IncidentMissions(r.PathValue("id"), r.URL.Query().Get("after"))
+	}))
 	mux.HandleFunc("GET /v1/incidents/{id}/source", s.query(true, func(t *core.Tx, r *http.Request) (any, error) { return t.InspectIncident(r.PathValue("id")) }))
 	mux.HandleFunc("GET /v1/incidents/{id}/impact", s.query(true, func(t *core.Tx, r *http.Request) (any, error) {
 		return t.InspectImpact(r.PathValue("id"), r.URL.Query().Get("after"))

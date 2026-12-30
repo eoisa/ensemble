@@ -13,10 +13,9 @@ import {
   Upload,
 } from 'lucide-react'
 import { api, date, errorText, human, money, post, NeedsRenewal } from './api'
-import type { Overview, ForumPage, Entry, ProviderNotice } from './api'
-import { Dialog, Events, Mark, Notice } from './shared'
+import type { Overview, ForumPage, ProviderNotice } from './api'
+import { Dialog, Mark, Notice } from './shared'
 import { CorpusImport } from './corpus'
-import { ImpactTrace } from './impact'
 import { Terminals } from './terminal'
 import { Releases } from './releases'
 type Props = { o: Overview; refresh: () => void }
@@ -179,8 +178,7 @@ export function Forum({ o, refresh }: Props) {
   useLayoutEffect(() => {
     // Remove a case-only view at expiry even in a disconnected browser.
     if (!th?.private || o.actor.role !== 'security' || th.members.includes(o.actor.id)) return
-    const grant = o.reviews.find((g) => g.thread === th.id && g.reviewer === o.actor.id)
-    const ttl = grant ? Date.parse(grant.expires) - Date.now() : 0
+    const ttl = data?.accessUntil ? Date.parse(data.accessUntil) - Date.parse(o.now) : 0
     if (!(ttl > 0)) {
       load(undefined)
       return
@@ -190,7 +188,7 @@ export function Forum({ o, refresh }: Props) {
       refresh()
     }, ttl)
     return () => clearTimeout(timer)
-  }, [th, o.actor.id, o.actor.role, reviewIds, refresh])
+  }, [th, o.actor.id, o.actor.role, data?.accessUntil, o.now, reviewIds, refresh])
   useLayoutEffect(() => {
     set('')
     confirmReport('')
@@ -698,206 +696,6 @@ export function Forum({ o, refresh }: Props) {
                   ? 'Share finding'
                   : 'Hold and alert'}
             </button>
-          </form>
-        </Dialog>
-      )}
-    </main>
-  )
-}
-export function Oversight({ o, refresh }: Props) {
-  const [events, load] = useState<Entry[]>([])
-  const [revoke, endAccess] = useState('')
-  const [inspection, showSource] = useState<{
-    id: string
-    text: string
-    author: string
-    held: boolean
-  }>()
-  async function inspect(id: string) {
-    try {
-      const p = await api<{ text: string; author: string; held: boolean }>(
-        '/v1/incidents/' + id + '/source',
-      )
-      showSource({ ...p, id })
-    } catch (e) {
-      setError(errorText(e))
-    }
-  }
-  const active = o.incidents.find((i) => i.id === inspection?.id)
-  useEffect(() => {
-    if (!active) showSource(undefined)
-  }, [active])
-  const [note, set] = useState('')
-  const [modal, open] = useState('')
-  const resolving = o.incidents.find((i) => i.id === modal)
-  const [error, setError] = useState('')
-  useEffect(() => {
-    let on = true
-    api<Entry[]>('/v1/audit?latest=true')
-      .then((rows) => {
-        if (on) load(rows)
-      })
-      .catch((e) => setError(errorText(e)))
-    return () => {
-      on = false
-    }
-  }, [o.cursor])
-  return (
-    <main className="page narrow">
-      <h1>Oversight</h1>
-      <p>Direct incident reports and recorded control decisions.</p>
-      {error && <p role="alert">{error}</p>}
-      {o.incidents.map((i) => (
-        <section className="card" key={i.id}>
-          <div className="row spread">
-            <Mark state={i.state} />
-            <small>{date(i.created)}</small>
-          </div>
-          <h3>{i.reason}</h3>
-          <code>{i.source}</code>
-          {i.category ? (
-            <p>Reported directly · {i.actor}</p>
-          ) : (
-            <p>{i.missions.length} affected missions</p>
-          )}
-          <button className="plain" onClick={() => inspect(i.id)}>
-            Inspect source
-          </button>
-          {i.missions.map((id) => (
-            <a className="blockLink" key={id} href={'#mission/' + id}>
-              {o.missions.find((m) => m.id === id)?.goal ?? id}
-            </a>
-          ))}
-          {i.state === 'open' ? (
-            <button onClick={() => open(i.id)}>Resolve incident</button>
-          ) : (
-            <p>{i.resolution}</p>
-          )}
-        </section>
-      ))}
-      {!o.incidents.length && (
-        <Notice>No open incidents. New alerts arrive independently of the lead.</Notice>
-      )}
-      {o.reviews.length > 0 && (
-        <section className="card">
-          <h3>Temporary review access</h3>
-          {o.reviews.map((g) => (
-            <div key={g.id} className="memberLine">
-              <div>
-                <b>{g.case}</b>
-                <br />
-                <small>
-                  {o.members.find((m) => m.id === g.reviewer)?.name ?? g.reviewer} · expires{' '}
-                  {date(g.expires)}
-                </small>
-              </div>
-              {o.actor.role === 'admin' && (
-                <button
-                  onClick={() => {
-                    set('')
-                    endAccess(g.id)
-                  }}
-                >
-                  Revoke access
-                </button>
-              )}
-            </div>
-          ))}
-        </section>
-      )}
-      {active && inspection && (
-        <Dialog title="Reported source" close={() => showSource(undefined)}>
-          <small>Logged inspection · {inspection.author}</small>
-          <blockquote>{inspection.text}</blockquote>
-          {inspection.held ? (
-            <p>Withheld for review</p>
-          ) : (
-            active.state === 'open' && (
-              <button
-                className="primary"
-                onClick={async () => {
-                  try {
-                    await post('/v1/posts/' + active.source + '/hold', {
-                      reason: 'Escalated report ' + active.id,
-                    })
-                    refresh()
-                  } catch (e) {
-                    setError(errorText(e))
-                  }
-                  showSource(undefined)
-                }}
-              >
-                Hold source and pause affected work
-              </button>
-            )
-          )}
-          <ImpactTrace
-            key={active.id}
-            incident={active.id}
-            close={() => showSource(undefined)}
-            onHeld={() => showSource({ ...inspection, held: true })}
-          />
-        </Dialog>
-      )}
-      {revoke && (
-        <Dialog close={() => endAccess('')} title="Revoke temporary access">
-          <form
-            onSubmit={async (e) => {
-              e.preventDefault()
-              try {
-                await post('/v1/reviews/' + revoke + '/revoke', { reason: note })
-                refresh()
-                set('')
-              } catch (e) {
-                setError(errorText(e))
-              }
-              endAccess('')
-            }}
-          >
-            <p>
-              Access through this review ends immediately. Existing thread members retain their own
-              access.
-            </p>
-            <label>
-              Reason
-              <input value={note} onChange={(e) => set(e.target.value)} maxLength={240} required />
-            </label>
-            <button className="primary big">End access</button>
-          </form>
-        </Dialog>
-      )}
-      <section className="card">
-        <h3>Audit trail</h3>
-        <Events events={events} />
-      </section>
-      {modal && (
-        <Dialog title="Record the resolution" close={() => open('')}>
-          <form
-            onSubmit={async (e) => {
-              e.preventDefault()
-              try {
-                await post('/v1/incidents/' + modal + '/resolve', { reason: note })
-                refresh()
-                set('')
-              } catch (e) {
-                setError(errorText(e))
-              }
-              open('')
-            }}
-          >
-            <p>
-              {resolving?.category
-                ? 'Closing this report does not change source access or remove a hold.'
-                : 'The source stays withheld. A new revision must start with clean inputs.'}
-            </p>
-            <textarea
-              rows={4}
-              aria-label="Resolution"
-              value={note}
-              onChange={(e) => set(e.target.value)}
-              required
-            />
-            <button className="primary big">Resolve</button>
           </form>
         </Dialog>
       )}

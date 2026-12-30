@@ -14,23 +14,13 @@ func (t *Tx) notifyThread(th Thread) {
 		return
 	}
 	t.exec(`UPDATE isa.members SET forum_cursor=forum_cursor+1 WHERE id=ANY($1)
- OR id IN (SELECT data->>'reviewer' FROM isa.reviews
-  WHERE data->>'thread'=$2 AND (data->>'expires')::timestamptz>$3)`, th.Members, th.ID, t.Now)
+ OR id IN (SELECT reviewer FROM isa.reviews
+  WHERE topic_id=$2 AND valid_until>$3)`, th.Members, th.ID, t.Now)
 }
 func (t *Tx) notifyViewer(user string) {
 	t.exec("UPDATE isa.members SET forum_cursor=forum_cursor+1 WHERE id=$1", user)
 }
 
-// ActiveReviews is intentionally metadata only. A purpose-bearing inspection
-// and a live read check are required to access the underlying content.
-func (t *Tx) ActiveReviews() []Review {
-	if !t.Actor.Security() {
-		return []Review{}
-	}
-	return list[Review](t, `SELECT data FROM isa.reviews
- WHERE ($1 OR data->>'reviewer'=$2) AND (data->>'expires')::timestamptz>$3
- ORDER BY data->>'expires' LIMIT 200`, t.Actor.Admin(), t.Actor.ID, t.Now)
-}
 func (t *Tx) RevokeReview(id, reason string) (Receipt, error) {
 	if !t.Actor.Admin() {
 		return Receipt{}, ErrDenied

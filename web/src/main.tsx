@@ -43,7 +43,8 @@ import {
 } from './api'
 import type { Overview, Options, Mission } from './api'
 import { Dialog, Logo, Mark, Notice } from './shared'
-import { Forum, Oversight, Workspace } from './workspace'
+import { Forum, Workspace } from './workspace'
+import { Oversight } from './oversight'
 import { MissionPage } from './mission'
 import { Dictation } from './voice'
 import { MeasurementFields, validWindow } from './observations'
@@ -598,7 +599,7 @@ function Side({
   logout: () => void
   close: () => void
 }) {
-  const alerts = o.incidents.filter((x) => x.state === 'open').length
+  const alerts = o.openIncidents
   return (
     <aside className="side">
       <div className="row spread sideTitle">
@@ -694,13 +695,22 @@ function App() {
   const [mobile, slide] = useState(false)
   const [online, connect] = useState(false)
   const [sessionVersion, rotate] = useState(0)
+  const [expires, expire] = useState(0)
+  const [stale, hidePrivate] = useState(false)
   const serial = useRef(0)
   const refresh = useCallback(async () => {
     const n = ++serial.current
+    const started = Date.now()
     try {
       const data = await api<Overview>('/v1/overview')
       if (n === serial.current) {
+        const earliest = data.reviews[0]
+        const deadline = earliest
+          ? started + (Date.parse(earliest.expires) - Date.parse(data.now))
+          : 0
         set(data)
+        expire(deadline)
+        hidePrivate(!!deadline && !(Date.now() < deadline))
         setError('')
       }
     } catch (e) {
@@ -751,15 +761,24 @@ function App() {
       window.removeEventListener('focus', focus)
     }
   }, [scope, refresh, sessionVersion])
-  const reviewsExpire = o?.reviews.reduce((at, g) => Math.min(at, Date.parse(g.expires)), Infinity)
   useEffect(() => {
-    if (!reviewsExpire || !Number.isFinite(reviewsExpire)) return
-    const id = window.setTimeout(
-      () => void refresh(),
-      Math.max(500, reviewsExpire - Date.now() + 100),
-    )
-    return () => window.clearTimeout(id)
-  }, [reviewsExpire, refresh])
+    if (!expires || !o) return
+    const retire = () => {
+      // Hide temporary views even if the network is down. The server
+      // enforces each actual read against the database clock.
+      hidePrivate(true)
+      void refresh()
+    }
+    const check = () => {
+      if (Date.now() >= expires) retire()
+    }
+    const timer = setTimeout(retire, Math.max(100, expires - Date.now()))
+    document.addEventListener('visibilitychange', check)
+    return () => {
+      clearTimeout(timer)
+      document.removeEventListener('visibilitychange', check)
+    }
+  }, [expires, refresh, o])
   async function logout() {
     await post('/auth/logout')
     serial.current++
@@ -830,11 +849,17 @@ function App() {
           <PairTerminal o={o} route={route} key={route} />
         ) : page === 'mission' && id ? (
           <MissionPage key={id} id={id} o={o} refresh={refresh} />
+        ) : stale && (page === 'forum' || page === 'oversight') ? (
+          <main className="page narrow">
+            <h1>Review access has changed</h1>
+            <p>Reconnect to check which discussions are still available.</p>
+            <button onClick={() => void refresh()}>Check access</button>
+          </main>
         ) : page === 'forum' ? (
           <Forum o={o} refresh={refresh} />
         ) : page === 'workspace' ? (
           <Workspace o={o} refresh={refresh} />
-        ) : page === 'oversight' ? (
+        ) : page === 'oversight' && ['admin', 'security'].includes(o.actor.role) ? (
           <Oversight o={o} refresh={refresh} />
         ) : (
           <Home o={o} refresh={refresh} />
