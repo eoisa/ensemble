@@ -137,17 +137,19 @@ func (t *Tx) Expenses(m Mission, after string) (Page[Expense], error) {
 	return page(rows, PageSize, m.Revision, func(v Expense) string { return v.ID }), t.failure
 }
 func (t *Tx) Conversation(m Mission, after string) (Page[Message], error) {
-	q := `SELECT data FROM isa.messages WHERE tenant=$1 AND space=$2 AND mission=$3 AND (data->>'revision')::int>$4`
+	// Apply the page policy to its marker as well as the ordered read.
+	defer t.preferRange()()
+	q := `SELECT data FROM isa.messages WHERE tenant=$1 AND space=$2 AND mission=$3 AND message_revision>$4`
 	args := []any{t.Tenant, t.Space, m.ID, m.Withheld}
 	if after != "" {
 		var msg Message
 		if !t.get("messages", after, &msg) || msg.Mission != m.ID || msg.Revision <= m.Withheld {
 			return Page[Message]{}, ErrMissing
 		}
-		q += " AND (logged_at,(data->>'kind'='answer'),id)<($5,$6,$7)"
+		q += " AND (logged_at,is_answer,id)<($5,$6,$7)"
 		args = append(args, msg.At, msg.Kind == "answer", msg.ID)
 	}
-	rows := list[Message](t, q+" ORDER BY logged_at DESC,(data->>'kind'='answer') DESC,id DESC LIMIT "+strconv.Itoa(PageSize+1), args...)
+	rows := list[Message](t, q+" ORDER BY logged_at DESC,is_answer DESC,id DESC LIMIT "+strconv.Itoa(PageSize+1), args...)
 	return page(rows, PageSize, m.Revision, func(v Message) string { return v.ID }), t.failure
 }
 

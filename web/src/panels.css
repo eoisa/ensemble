@@ -278,6 +278,17 @@
   border-radius: 12px;
   margin: 4px 16px 16px;
 }
+.steer .compareAnchor {
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 6px;
+  color: var(--purple);
+  font-size: 12px;
+}
+.steer .compareAnchor button {
+  margin-left: auto;
+  font-size: 12px;
+}
 .steer textarea {
   font-size: 13px;
 }

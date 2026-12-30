@@ -12,6 +12,7 @@ import (
 // Question is an informational turn. No text on this path is interpreted as a
 // command, assigned to a worker, or transmitted to a model.
 type Question struct {
+	Since    string `json:"since,omitempty"`
 	snapshot *questionSnapshot
 	Text     string `json:"text"`
 	Revision int    `json:"revision"`
@@ -26,7 +27,7 @@ func (t *Tx) checkQuestion(id string, q Question) (Mission, error) {
 		return Mission{}, ErrDenied
 	}
 	q.Text = strings.TrimSpace(q.Text)
-	if !validText(q.Text, 2000) {
+	if !validText(q.Text, 2000) || q.Since != "" && q.Since != "last" && (!strings.HasPrefix(q.Since, "msg_") || !ValidID(q.Since)) {
 		return Mission{}, ErrInvalid
 	}
 	if q.Revision != m.Revision {
@@ -36,8 +37,9 @@ func (t *Tx) checkQuestion(id string, q Question) (Mission, error) {
 		return Mission{}, ErrDenied
 	}
 	var count int
-	t.read(`SELECT count(*) FROM isa.messages WHERE mission=$1 AND data->>'kind'='question'
- AND logged_at>$2`, &count, id, t.Now.Add(-time.Minute))
+	t.read(`SELECT count(*) FROM (
+ SELECT 1 FROM isa.messages WHERE tenant=$3 AND space=$4 AND mission=$1 AND message_kind='question'
+ AND logged_at>$2 LIMIT 20) AS recent`, &count, id, t.Now.Add(-time.Minute), t.Tenant, t.Space)
 	if count >= 20 {
 		return Mission{}, ErrLimit
 	}
@@ -49,9 +51,11 @@ func (t *Tx) Ask(id string, q Question) (Receipt, error) {
 		return Receipt{}, err
 	}
 	q.Text = strings.TrimSpace(q.Text)
-	reply, refs := t.explain(m, q.Text, q.snapshot)
+	answer, err := t.respond(m, q)
+	if err != nil {
+		return Receipt{}, err
+	}
 	t.say(m, t.Actor.ID, "question", q.Text)
-	answer := Message{Revision: m.Revision, ID: ID("msg"), Mission: id, Author: "lead", Kind: "answer", Text: reply, At: t.Now, Evidence: refs}
 	t.save("messages", answer.ID, answer, id)
 	t.Event(id, "conversation.answer", answer.ID)
 	return Receipt{ID: answer.ID, State: "answered"}, t.failure
@@ -113,8 +117,9 @@ func (t *Tx) explain(m Mission, text string, snapshot *questionSnapshot) (string
 		refs = append(refs, evidence...)
 	}
 	if mentions("assumption assumptions plan planning why approach rationale strategy") {
-		plans := list[string](t, `SELECT data->>'text' FROM isa.messages WHERE mission=$1 AND
-    (data->>'revision')::int=$2 AND data->>'kind' IN ('plan','progress') ORDER BY logged_at DESC,id DESC LIMIT 2`, m.ID, m.Revision)
+		plans := list[string](t, `SELECT data->>'text' FROM isa.messages WHERE tenant=$3 AND space=$4 AND mission=$1 AND
+    message_revision=$2 AND message_kind NOT IN ('question','answer') AND message_kind IN ('plan','progress')
+    ORDER BY logged_at DESC,id LIMIT 2`, m.ID, m.Revision, t.Tenant, t.Space)
 		if len(plans) > 0 {
 			slices.Reverse(plans)
 			sections = append(sections, "From the lead’s plan\n"+excerpt(strings.Join(plans, "\n"), 1200))

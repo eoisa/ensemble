@@ -315,6 +315,8 @@ export type Detail = {
   artifacts: Artifact[]
   events: Entry[]
   messages: {
+    askedBy?: string
+    since?: string
     id: string
     revision: number
     author: string

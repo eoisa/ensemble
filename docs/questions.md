@@ -4,6 +4,28 @@ In the mission conversation, use **Question for the lead**. Voice input follows 
 
 The answer comes from authorized mission records. No model is called, no proposal is accepted and no current worker is interrupted. The question and answer are visible in the workspace conversation. They are excluded from subsequent agent prompts. Use **Change objective** for a revision and the dedicated controls for permissions, spending or cancellation.
 
+## Compare with an earlier answer
+
+Ask **What changed since we last spoke?** or **Catch me up**. The first question after this feature is installed establishes a checkpoint. Every later answer stores another. Choose **Update since here** beneath one of your earlier answers to compare from there. You can add a specific question before sending. **Clear** removes the selection and keeps any text you typed.
+
+```sh
+isa ask "$MISSION" "What is the plan?"
+isa ask "$MISSION" --since last
+isa ask "$MISSION" --since "$ANSWER_ID" "How much is reserved? Which checks passed?"
+```
+
+The CLI prints the answer ID with its text. On the [HTTP endpoint](#api-behavior), add `"since":"last"` or `"since":"msg_…"` to the question body. The answer's `since` field identifies the checkpoint actually used. This is a read of two saved states, so a change and reversal between questions may be absent. Ask about decisions or open the event history to investigate intervening actions.
+
+* **Whose history** follows the exact customer, workspace, person, mission and revision. An owner and an administrator share the visible conversation and have independent checkpoints. A new revision starts fresh. A specific missing or ineligible answer ID returns the same error. A source hold removes affected answers and prevents further comparisons until a clean revision is available.
+* **What changed** includes mission state, accepted and scheduled assignments, limits, charges, reservations, local model turns, graded cases, provisional work, shared retries and delivery receipts when applicable. A new latest evidence record carries a link. A leased worker can still be idle. An unfinished test can lose its provisional count.
+* **What stays internal** is a compact copy of the counters, a delivery fingerprint, the latest evidence ID and an operator-specific sequence. The API returns the answer and its citations. The sequence orders concurrent questions even with matching wall times. Identical retries using the original idempotency key return the same answer without moving the checkpoint again.
+
+### Storage and upgrade
+
+Migration 049 creates search columns from the original message records, replaces the conversation index and removes an unused state index. It rewrites the message table. Allow maintenance time and disk space and test a restored backup before applying it to a populated service. Earlier replies remain readable. They have no checkpoint because the service cannot reconstruct all the counters they originally saw.
+
+`make scale` creates 35,000 synthetic answers from another speaker in the same mission. On PostgreSQL 16 and 17 the prior-answer lookup read one heap row. Checking the rate limit, reading worker input, opening a selected checkpoint and reading two more pages of 64 messages brought the total to 135. The test exercises custom and generic query plans. The comparison and pagination tests also check that the worker receives no question or answer text.
+
 ## Useful questions
 
 | Ask | Records the lead can inspect |

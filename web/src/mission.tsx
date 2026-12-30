@@ -636,13 +636,20 @@ const tabs = [
   { key: 'evidence', name: 'Evidence', icon: FileText },
   { key: 'events', name: 'Activity', icon: History },
 ]
+type LeadDraft = {
+  scope: string
+  changing: boolean
+  text: string
+  since?: Pick<Detail['messages'][number], 'id' | 'at'>
+}
+
 export function MissionPage({ id, o, refresh }: { id: string; o: Overview; refresh: () => void }) {
   const [d, show] = useState<Detail>()
   const [error, setError] = useState('')
   const [tab, select] = useState('team')
   const [modal, open] = useState('')
-  const [text, set] = useState('')
-  const [edit, revise] = useState(false)
+  const [draft, setDraft] = useState<LeadDraft>()
+  const editor = useRef<HTMLTextAreaElement>(null)
   const [busy, work] = useState(false)
   useEffect(() => {
     let active = true
@@ -669,7 +676,25 @@ export function MissionPage({ id, o, refresh }: { id: string; o: Overview; refre
   const canRevise =
     canEdit && !m.corpus && !finished(m) && !o.workspace.frozen && d.effects.length === 0
   const canAsk = canEdit && (m.withheldThrough ?? 0) < m.revision && o.actor.role !== 'service'
-  const changing = canRevise && (edit || !canAsk)
+  // A source hold, changed revision or delivery must never turn a
+  // question into an instruction (or an instruction into a question).
+  const current: LeadDraft =
+    draft?.scope === scope && (draft.changing ? canRevise : canAsk)
+      ? draft
+      : { scope, changing: !canAsk, text: '' }
+  const { changing, text, since } = current
+  function compare(entry: Detail['messages'][number]) {
+    if (
+      !canAsk ||
+      changing ||
+      busy ||
+      entry.revision !== m.revision ||
+      entry.askedBy !== o.actor.id
+    )
+      return
+    setDraft({ ...current, since: { id: entry.id, at: entry.at } })
+    editor.current?.focus()
+  }
   async function send(path: string, payload: object) {
     work(true)
     setError('')
@@ -678,8 +703,7 @@ export function MissionPage({ id, o, refresh }: { id: string; o: Overview; refre
       // Controls and approvals have their own input. Leave a concurrent
       // question or draft alone, including text typed during the request.
       if (path.endsWith('/questions') || ('action' in payload && payload.action === 'steer')) {
-        set((value) => (value === text ? '' : value))
-        revise(false)
+        setDraft((value) => (value === draft ? undefined : value))
       }
       open('')
       refresh()
@@ -925,7 +949,13 @@ export function MissionPage({ id, o, refresh }: { id: string; o: Overview; refre
               </a>
             )}
           </div>
-          <Conversation key={scope} d={d} o={o} select={select} />
+          <Conversation
+            key={scope}
+            d={d}
+            o={o}
+            select={select}
+            compare={canAsk && !changing && !busy ? compare : undefined}
+          />
           {m.state === 'delivered' && (
             <div className="delivered">
               <CheckCircle2 size={16} />{' '}
@@ -941,23 +971,45 @@ export function MissionPage({ id, o, refresh }: { id: string; o: Overview; refre
               className="steer"
               onSubmit={(e) => {
                 e.preventDefault()
-                if (!text.trim() || busy) return
+                if ((!text.trim() && !since) || busy) return
                 if (changing) void command({ action: 'steer', text })
                 else
-                  void send('/v1/missions/' + m.id + '/questions', { revision: m.revision, text })
+                  void send('/v1/missions/' + m.id + '/questions', {
+                    revision: m.revision,
+                    text: text.trim() || 'Catch me up',
+                    since: since?.id,
+                  })
               }}
             >
+              {since && (
+                <div className="row compareAnchor">
+                  <History size={14} />
+                  <span>Since your answer · {date(since.at)}</span>
+                  <button
+                    className="plain link"
+                    type="button"
+                    disabled={busy}
+                    onClick={() => setDraft({ ...current, since: undefined })}
+                    aria-label="Clear comparison"
+                  >
+                    Clear
+                  </button>
+                </div>
+              )}
               <textarea
+                ref={editor}
                 rows={2}
                 placeholder={
                   changing
                     ? 'Revise the objective…'
-                    : 'Ask about progress, decisions, checks or cost…'
+                    : since
+                      ? 'Send for an update, or ask a follow-up…'
+                      : 'Ask about progress, decisions, checks or cost…'
                 }
                 aria-label={changing ? 'Revised objective' : 'Question for the lead'}
                 maxLength={changing ? 4000 : 2000}
                 value={text}
-                onChange={(e) => set(e.target.value)}
+                onChange={(e) => setDraft({ ...current, text: e.target.value })}
                 onKeyDown={(e) => {
                   if (!changing && e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
                     e.preventDefault()
@@ -973,8 +1025,7 @@ export function MissionPage({ id, o, refresh }: { id: string; o: Overview; refre
                     type="button"
                     className="plain toggleIntent"
                     onClick={() => {
-                      set('')
-                      revise(!edit)
+                      setDraft({ scope, changing: !changing, text: '' })
                     }}
                   >
                     {changing ? 'Ask a question' : 'Change objective'}
@@ -983,12 +1034,16 @@ export function MissionPage({ id, o, refresh }: { id: string; o: Overview; refre
                   <small>Read-only · mission records</small>
                 )}
                 <span className="row">
-                  <Dictation enabled={!!o.voice} accept={(s) => set([text, s].join(' ').trim())} />
+                  <Dictation
+                    key={scope + String(changing)}
+                    enabled={!!o.voice}
+                    accept={(s) => setDraft({ ...current, text: [text, s].join(' ').trim() })}
+                  />
                   <button
                     type="submit"
                     className="primary send"
                     aria-label={changing ? 'Update objective' : 'Ask lead'}
-                    disabled={busy || !text.trim()}
+                    disabled={busy || (!text.trim() && !since)}
                   >
                     <ArrowUp size={17} />
                   </button>
@@ -1266,7 +1321,17 @@ function ConversationText({ d, entry }: { d: Detail; entry: Detail['messages'][n
   )
 }
 
-function Conversation({ d, o, select }: { d: Detail; o: Overview; select: (tab: string) => void }) {
+function Conversation({
+  d,
+  o,
+  select,
+  compare,
+}: {
+  d: Detail
+  o: Overview
+  select: (tab: string) => void
+  compare?: (entry: Detail['messages'][number]) => void
+}) {
   const [modal, open] = useState('')
   const m = d.mission
   const active = d.counts.leased
@@ -1328,6 +1393,17 @@ function Conversation({ d, o, select }: { d: Detail; o: Overview; select: (tab: 
             {entry.kind === 'result' && entry.revision === m.revision && <SelectedChange d={d} />}
             {entry.kind === 'answer' && (
               <div className="row">
+                {compare && entry.askedBy === o.actor.id && entry.revision === m.revision && (
+                  <button
+                    type="button"
+                    className="plain link"
+                    onClick={() => compare(entry)}
+                    title="Compare this answer with the current mission records"
+                  >
+                    <History size={14} />
+                    Update since here
+                  </button>
+                )}
                 {entry.evidence?.length ? (
                   <button className="plain link" onClick={() => open(entry.id)}>
                     {entry.evidence.length} linked{' '}

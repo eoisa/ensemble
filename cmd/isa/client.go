@@ -78,6 +78,8 @@ const help = `isa · mission control
   isa inputs ATTEMPT                        Inspect sources for a single attempt
   isa mismatches MISSION [AFTER]            Inspect jobs with unexpected results
   isa ask MISSION "What passed?"           Ask about the current mission records
+  isa ask MISSION --since last             Compare with your last answer
+  isa ask MISSION --since ANSWER "Cost?"   Compare with an earlier answer
   isa events                                Stream change cursors
   isa pause|resume|stop MISSION             Control work
   isa steer MISSION "Updated goal"          Start a fresh revision
@@ -271,15 +273,17 @@ func client(ctx context.Context, file string, args []string) error {
 			_, err := io.WriteString(os.Stdout, v.Diff)
 			return err
 		case "ask":
-			if len(args) < 3 {
-				return errors.New("provide a question")
+			q, err := parseQuestion(args[2:])
+			if err != nil {
+				return err
 			}
 			var before, after core.Detail
 			if err := c.call(ctx, path, nil, &before); err != nil {
 				return err
 			}
 			var reply core.Receipt
-			if err := c.call(ctx, path+"/questions", core.Question{Text: strings.Join(args[2:], " "), Revision: before.Mission.Revision}, &reply); err != nil {
+			q.Revision = before.Mission.Revision
+			if err := c.call(ctx, path+"/questions", q, &reply); err != nil {
 				return err
 			}
 			if err := c.call(ctx, path, nil, &after); err != nil {
@@ -288,6 +292,7 @@ func client(ctx context.Context, file string, args []string) error {
 			for _, msg := range after.Messages {
 				if msg.ID == reply.ID && msg.Kind == "answer" {
 					fmt.Println(msg.Text)
+					fmt.Println("\nAnswer · " + msg.ID)
 					if len(msg.Evidence) > 0 {
 						fmt.Println("\nEvidence · " + strings.Join(msg.Evidence, ", "))
 					}
@@ -647,4 +652,23 @@ func missionRequest(args []string) (core.NewMission, error) {
 		return in, errors.New("provide a goal")
 	}
 	return in, nil
+}
+
+func parseQuestion(args []string) (core.Question, error) {
+	var q core.Question
+	if len(args) > 0 && args[0] == "--since" {
+		if len(args) < 2 || (args[1] != "last" && (!strings.HasPrefix(args[1], "msg_") || !core.ValidID(args[1]))) {
+			return q, errors.New("use --since last or supply a previous answer ID")
+		}
+		q.Since, args = args[1], args[2:]
+		if len(args) == 0 {
+			q.Text = "Catch me up"
+			return q, nil
+		}
+	}
+	q.Text = strings.TrimSpace(strings.Join(args, " "))
+	if q.Text == "" {
+		return q, errors.New("provide a question")
+	}
+	return q, nil
 }

@@ -81,6 +81,8 @@ func (m Mission) Terminal() bool {
 }
 
 type Message struct {
+	AskedBy  string    `json:"askedBy,omitempty"`
+	Since    string    `json:"since,omitempty"`
 	Evidence []string  `json:"evidence,omitempty"`
 	Revision int       `json:"revision"`
 	ID       string    `json:"id"`

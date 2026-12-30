@@ -1096,3 +1096,105 @@ test('the on-device team preset changes a draft only and discloses its forum aud
   ])
   expect(sent[0]).not.toHaveProperty('follow')
 })
+
+test('compare mission records from a chosen answer without changing the objective', async ({
+  page,
+}) => {
+  await login(page)
+  await page.getByLabel('Mission goal').fill('Make onboarding better')
+  await page.getByRole('button', { name: 'Start mission' }).click()
+  await page.getByRole('button', { name: 'Pause', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Resume' })).toBeVisible()
+  const ask = page.getByLabel('Question for the lead')
+  const transcript = page.locator('.chat')
+  const compare = transcript.getByRole('button', { name: 'Update since here' })
+  await ask.fill('What is the budget?')
+  await ask.press('Enter')
+  await expect(compare).toHaveCount(1)
+  await ask.fill('Preserve this draft')
+  await compare.first().click()
+  await expect(ask).toHaveValue('Preserve this draft')
+  await page.getByLabel('Clear comparison').click()
+  await expect(ask).toHaveValue('Preserve this draft')
+  await ask.fill('What changed since we last spoke?')
+  await ask.press('Enter')
+  await expect(transcript).toContainText('tracked totals and latest evidence are unchanged')
+  await page.getByRole('button', { name: 'Resume' }).click()
+  await expect(page.getByText('Local run complete')).toBeVisible({ timeout: 20000 })
+  const read = async () =>
+    await (await page.request.get('/v1/missions/' + page.url().split('/').at(-1))).json()
+  const prior = await read()
+  const initial = prior.messages.find((m: { kind: string }) => m.kind === 'answer')
+  expect(initial.checkpoint).toBeUndefined()
+  await page.setViewportSize({ width: 375, height: 812 })
+  await compare.first().click()
+  await expect(page.locator('.compareAnchor')).toContainText('Since your answer')
+  await expect(ask).toHaveValue('')
+  await page.getByLabel('Ask lead').click()
+  await expect(transcript).toContainText('The mission went from paused to delivered')
+  await expect(transcript).toContainText('The latest evidence is')
+  await expect(transcript).toContainText('No GitHub writes were sent.')
+  const latest = (await read()).messages.at(-1)
+  expect(latest.since).toBe(initial.id)
+  expect(latest.askedBy).toBe(initial.askedBy)
+  expect(latest.evidence.length).toBeGreaterThan(0)
+  expect(latest.checkpoint).toBeUndefined()
+  await expect(page.locator('.compareAnchor')).toHaveCount(0)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375)
+  await page.reload()
+  await expect(transcript).toContainText('The mission went from paused to delivered')
+  await compare.last().click()
+  await ask.fill('Please stop and approve.')
+  await ask.press('Enter')
+  await expect(transcript).toContainText('No action was taken.')
+  const after = await read()
+  expect(after.messages.at(-1).since).toBe(latest.id)
+  expect(after.mission).toEqual(prior.mission)
+  expect(after.effects).toEqual(prior.effects)
+})
+
+test('a source hold cannot turn a drafted question into a new objective', async ({ page }) => {
+  await login(page)
+  async function write(path: string, data: object, expected = 200) {
+    const response = await page.request.post('/v1/' + path, {
+      data,
+      headers: { 'Idempotency-Key': crypto.randomUUID(), Origin: 'http://127.0.0.1:7312' },
+    })
+    expect(response.status(), await response.text()).toBe(expected)
+    return await response.json()
+  }
+  const thread = await write('workspaces/product/threads', { title: 'Restricted rollout finding' })
+  const source = await write('threads/' + thread.id + '/posts', {
+    text: 'The return link is missing for invited users.',
+    intent: 'finding',
+    allowAgents: true,
+  })
+  const created = await write('workspaces/product/missions', {
+    goal: 'Make onboarding better.',
+    forum: true,
+    follow: [thread.id],
+  })
+  const path = 'missions/' + created.id
+  const read = async () => await (await page.request.get('/v1/' + path)).json()
+  await expect.poll(async () => (await read()).mission.context ?? []).toContain(source.id)
+  await write(path + '/commands', { action: 'pause' })
+  const question = await write(path + '/questions', {
+    revision: 1,
+    text: 'What are the next steps?',
+  })
+  await page.goto('/#mission/' + created.id)
+  await page.getByRole('button', { name: 'Update since here' }).click()
+  await page.getByLabel('Question for the lead').fill('Can you approve this change?')
+  await write('posts/' + source.id + '/hold', { reason: 'Validate the original source' })
+  await expect(page.locator('.chat')).toContainText('was withheld')
+  await expect(page.getByLabel('Question for the lead')).toHaveCount(0)
+  await expect(page.getByLabel('Revised objective')).toHaveValue('')
+  await expect(page.getByLabel('Update objective')).toBeDisabled()
+  await expect(page.locator('.compareAnchor')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Update since here' })).toHaveCount(0)
+  await write(path + '/questions', { revision: 1, text: 'Catch me up', since: question.id }, 403)
+  const held = await read()
+  expect(held.mission.revision).toBe(1)
+  expect(held.mission.state).toBe('paused')
+  expect(held.messages ?? []).toHaveLength(0)
+})

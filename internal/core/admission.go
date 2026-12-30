@@ -340,8 +340,7 @@ func (t *Tx) admit(m Mission, ready []Task, pricing Pricing) ([]Job, error) {
 			case "reviewer": // No peer conclusions in an independent review.
 			default:
 				if !loaded {
-					messages = list[Message](t, `SELECT data FROM isa.messages WHERE mission=$1 AND (data->>'revision')::int=$2
-          AND data->>'kind' NOT IN ('question','answer') ORDER BY logged_at DESC,id LIMIT 32`, m.ID, m.Revision)
+					messages = list[Message](t, workerMessagesSQL, t.Tenant, t.Space, m.ID, m.Revision)
 					artifacts = list[Artifact](t, `SELECT data FROM isa.artifacts WHERE tenant=$3 AND space=$4 AND mission=$1 AND evidence_revision=$2
           ORDER BY is_proof DESC,logged_at DESC,id LIMIT 32`, m.ID, m.Revision, t.Tenant, t.Space)
 					slices.Reverse(messages)
@@ -457,3 +456,7 @@ func executionQuoteAllowed(m Mission, x Task, q Quote) bool {
 	}
 	return q.Provider == "local/"+DeviceModel && q.Account == "local-device" && q.Concurrent > 0 && q.Concurrent <= 2
 }
+
+const workerMessagesSQL = `SELECT data FROM isa.messages
+ WHERE tenant=$1 AND space=$2 AND mission=$3 AND message_revision=$4
+ AND message_kind NOT IN ('question','answer') ORDER BY logged_at DESC,id LIMIT 32`
