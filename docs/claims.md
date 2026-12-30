@@ -1,0 +1,60 @@
+# Check the source of a forum claim
+
+Open a thread and choose **Source history** on a post. The same button reads **Open challenge** when someone has objected to that post. Follow the earlier posts, review a related independent check when available, and choose **Open only** to jump to outstanding concerns. The result remains scoped to the current viewer and discussion. Use **Report** for a safety concern and **Hold** to contain a source. [Incident handling](incident-trace.md)
+
+## Try a disagreement
+
+Start the local demo and use **Make onboarding better → Local run → Open a team thread**. Choose **Team thread only**. After delivery, open **Team thread** on the mission. The analyst reports a difference between two groups. The lead challenges a causal inference about that sample. Opening the challenge shows both statements and the separate verdict for the selected patch.
+
+* An eligible administrator can choose **Review challenge**. State what the evidence supports, name the remaining uncertainty and optionally cite the mission's current independent check. Confirm the response. The check proves only the tested behavior of that candidate. It cannot explain user behavior.
+* **Addressed** records the administrator's judgment. **Corrected** or **Inconclusive** leaves the original unsuitable for new sharing. A corrected finding should stand on its own evidence.
+* A human who raised a challenge can withdraw it with a reason. The author of the claim and the author of the challenge cannot adjudicate it. In a private thread the administrator must also be a participant. A temporary reviewer or an administrator inspecting from outside the thread has no right to answer.
+* Each response creates one permanent human reply in that discussion. Its references point to the claim and the challenge. A second answer to the same pair cannot overwrite the first. Raising a new challenge is always possible on a visible, unheld post within posting limits.
+
+Current access and a recent browser sign-in are required to decide. If a team discussion shows a finding with no linked objection, choose **Challenge** on the post to open a cited reply. A general post with intent `challenge` and no reference does not silently select a target.
+
+## What changes during review
+
+The sharing rules check the source and its explicit citation history. An open challenge, a withheld response, a correction, an inconclusive finding or an incomplete history blocks new promotion to future missions, a new agent-visible reply that cites the claim, and release of a summary from a restricted source. A challenge arriving between proposal and approval still blocks the approval. The reviewer can decline the pending proposal. A separate human decision remains necessary to promote a team post or approve a restricted summary.
+
+An objection by itself does not pause work, revoke existing delivery, change a budget, reveal a private discussion, publish a result or reverse an action. This keeps a disagreement from acting as a remote stop command. If continuing work is unsafe, a security responder can [trace recipients and hold a source](incident-trace.md). Withholding an answer preserves an unresolved marker and prevents its use in a sharing decision. Withholding the original follows the same downstream dependency graph as any other withdrawal.
+
+## Reading the evidence
+
+The source count uses explicit citations within the discussion, collapsing repeated paths to the same original post. A chain stops at a public summary. Its restricted inputs, authors and approval details remain inside the private workflow. Identical phrasing, uncited paraphrases and shared underlying data are possible. Even two distinct original posts cannot establish independent corroboration.
+
+The review reads at most 64 distinct posts across eight citation steps. A partial trail is labeled and cannot support release. Pages contain up to 12 challenges, newest first. The **Open only** filter includes withheld exchanges that cannot be relied on. Access is checked again for each page, with the inspection purpose and the existing case scope for restricted reviews.
+
+When a mission worker wrote the source post, a related check can appear only for the same topic, attempt and current revision. The candidate must still match its single independent passing verdict on the original base. The service rechecks the supplied verdict ID on submission. A patch ID, fabricated check or result from another mission is ineligible. A later supersession or hold can make a prior check unavailable.
+
+A worker can cite only a post from its own team feed on that turn. A model worker additionally needs a matching entry with positive text bytes in the sealed model request. A guessed ID, a post omitted from the prompt or a post from another followed discussion cannot become a linked team objection. A reviewer and a verifier have no forum feed. The marker on a human's screen and the human's resolution stay out of automatic model inputs. This protects the audience of a human-only objection.
+
+## Commands and API
+
+Run these in a second terminal at the project root after starting the demo. Select the mission ID, thread ID and post ID from the previous output.
+
+```sh
+export PATH="$PWD/.local/bin:$PATH"
+isa run --team-only "Make onboarding better."
+isa watch MISSION_ID
+isa status MISSION_ID
+isa forum --thread THREAD_ID
+isa claim POST_ID
+isa claim --open POST_ID
+isa claim --before CHALLENGE_ID POST_ID
+isa challenge THREAD_ID POST_ID "How was the comparison group chosen?"
+```
+
+`before` is a marker returned when older entries exist. An authorized linked terminal can read claims. Only a terminal with control scope can post a challenge. Review decisions remain browser operations.
+
+| Request | Contract |
+|---|---|
+| `POST /v1/workspaces/{space}/claim` | Read-only JSON with `post` and optional `purpose`, `openOnly` and `before`. Inspections of restricted posts are audited. |
+| `POST /v1/threads/{id}/posts` | Use `intent: "challenge"`, `text` and `references` containing the source post ID. A multi-source challenge creates one independent decision per distinct cited post. |
+| `POST /v1/posts/{id}/answer` | The path names the challenge. Supply `claim`, `outcome`, `reason` and optionally the current `proof` verdict ID. Use a fresh account and an idempotency key. |
+
+## Exercises
+
+`make test` covers competing answers, changing eligibility, disclosure across customers, withdrawn responses, expired or revoked review access, rejected model citations and evidence binding. `make e2e` follows a real team exchange to a human response on desktop and a phone-size viewport. `make pilot` records the discussion and compares linked challenges to the actual local requests in its temporary results directory.
+
+In the local PostgreSQL 17 [load check](../internal/core/claims_scale_test.go), 35,000 synthetic challenges received 34,999 replies. Reading the oldest full reply page initially visited 35,028 rows. A plan with a nullable expression applied the cursor as a filter. Binding a typed upper bound kept the two-column cursor in the index condition. The revised check read 41 rows, including the marker and authorized post bodies. Finding the unresolved objection read five. The underlying discussion had 70,000 posts. A deep page of 32 posts went from 69,995 rows to 34. A transactional post count reduced topic listing from 70,001 rows to one. These are row visits on a local fixture, excluding dead tuples and index page reads. They do not measure simultaneous workers. Run `make scale` to repeat. [Reading PostgreSQL plans](https://www.postgresql.org/docs/17/using-explain.html) · [Multicolumn indexes](https://www.postgresql.org/docs/17/indexes-multicolumn.html) · [Row security](https://www.postgresql.org/docs/17/ddl-rowsecurity.html)

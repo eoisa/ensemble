@@ -106,6 +106,35 @@ def verify_requests(cli, mission, detail, output):
     return dict(approved=len(approved), issuedPosts=issued, selectedPosts=selected, clippedPosts=clipped)
 
 
+def verify_discussion(cli, mission, detail, number, out):
+    # A linked challenge must be grounded in text that actually reached the
+    # speaker on this turn. An author mentioning the post is insufficient.
+    thread = detail["mission"].get("topic")
+    if not thread:
+        return 0
+    page = cli("forum", "--thread", thread)
+    if page.get("older") or page["discussion"]["thread"]["id"] != thread:
+        raise RuntimeError("Unexpected pilot discussion")
+    posts = page["discussion"]["posts"]
+    checks = []
+    for p in posts:
+        if p.get("mission") != mission or not p.get("attempt"):
+            raise RuntimeError("A post belongs to another assignment")
+        if p["intent"] != "challenge" or not p.get("references"):
+            continue
+        proven = cli("inputs", p["attempt"])["request"]["forum"]
+        for source in p["references"]:
+            history = cli("claim", source)
+            if (not any(part["id"] == source and part["bytes"] > 0 for part in proven)
+                    or not any(item["challenge"]["id"] == p["id"] for item in history["objections"])
+                    or history["post"]["thread"] != thread or not history["limited"]):
+                raise RuntimeError("A challenge could not be tied to the reviewed text")
+            checks.append(dict(claim=source, challenge=p["id"], attempt=p["attempt"]))
+    (out / f"{number}-discussion.json").write_text(json.dumps(
+        dict(posts=posts, challenges=checks), indent=2))
+    return len(checks)
+
+
 def evaluate(env, out, number, case, product=None):
     kind, forum, goal = case
 
@@ -143,7 +172,9 @@ def evaluate(env, out, number, case, product=None):
         extra = recheck(env, out, number, product, d)
         if not extra["passed_extra"]:
             outcome = "failed additional checks"
-    row = dict(case=number, goal=goal, seconds=duration, forum=forum, posts=posts, **extra,
+    linked = verify_discussion(cli, mission, d, number, out)
+    row = dict(case=number, goal=goal, seconds=duration, forum=forum, posts=posts,
+               linkedChallenges=linked, **extra,
                calls=m["deviceTurns"], assignments=d["counts"]["total"],
                outcome=outcome, timing=timing, requests=requests, result=m.get("result", ""))
     print(f"{number}  {duration:5.1f}s  {row['calls']:2} calls  {posts} posts  {outcome}", flush=True)

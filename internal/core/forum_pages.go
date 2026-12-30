@@ -3,7 +3,8 @@ package core
 import (
 	"slices"
 	"strings"
-	"time"
+
+	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/eoisa/isa-harness/internal/project"
 )
@@ -49,11 +50,18 @@ func (q ForumQuery) valid() bool {
 	return true
 }
 
+// Bind a typed upper bound even for a first page. With pooled generic
+// plans, an optional OR or COALESCE expression under RLS can leave the
+// cursor as a filter over the full history instead of an index condition.
+func newestCursor() pgtype.Timestamptz {
+	return pgtype.Timestamptz{InfinityModifier: pgtype.Infinity, Valid: true}
+}
+
 func (t *Tx) topicPage(q ForumQuery) (ForumPage, error) {
 	if !q.valid() {
 		return ForumPage{}, ErrInvalid
 	}
-	var after *time.Time
+	after := newestCursor()
 	if q.After != "" {
 		var th Thread
 		if !t.get("threads", q.After, &th) || q.PublicOnly && th.Private || !t.access(th, q.Purpose) {
@@ -74,10 +82,9 @@ func (t *Tx) topicPage(q ForumQuery) (ForumPage, error) {
 	}
 	// Match before either limit. Literal substring matching avoids treating
 	// user input as wildcards. The selected Unicode collation also works in locale C.
-	const query = `SELECT jsonb_build_object('thread',th.data,'count',
-      (SELECT count(*) FROM isa.posts p WHERE p.tenant=$1 AND p.space=$2 AND p.topic_id=th.id))
+	const query = `SELECT jsonb_build_object('thread',th.data,'count',th.post_count)
    FROM isa.threads th
-   WHERE th.tenant=$1 AND th.space=$2 AND th.accepted_at IS NOT NULL AND (NOT $12 OR th.data->>'private'='false') AND ($8::timestamptz IS NULL OR (th.accepted_at,th.id)<($8,$9))
+   WHERE th.tenant=$1 AND th.space=$2 AND th.accepted_at IS NOT NULL AND (NOT $12 OR th.data->>'private'='false') AND (th.accepted_at,th.id)<($8,$9)
      AND CASE WHEN th.data->>'private'='false' OR th.data->'members' ? $3 OR $4
       OR ($5 AND EXISTS(SELECT 1 FROM isa.reviews r WHERE r.tenant=$1 AND r.space=$2 AND r.topic_id=th.id
         AND r.reviewer=$3 AND r.valid_until>$6))
@@ -105,14 +112,14 @@ func (t *Tx) topicPage(q ForumQuery) (ForumPage, error) {
 // The caller must authorize the thread before requesting this projection.
 // Search returns matching messages even if the title also matches.
 func (t *Tx) postPage(th Thread, q ForumQuery) (Discussion, string, error) {
-	var before *time.Time
+	before := newestCursor()
 	if q.Before != "" {
 		if !t.read(`SELECT accepted_at FROM isa.posts WHERE tenant=$1 AND space=$2 AND id=$3 AND topic_id=$4`, &before, t.Tenant, t.Space, q.Before, th.ID) {
 			return Discussion{}, "", ErrMissing
 		}
 	}
 	rows := list[Post](t, t.forumSQL(`SELECT data FROM isa.posts WHERE tenant=$1 AND space=$2 AND topic_id=$3
-   AND ($4::timestamptz IS NULL OR (accepted_at,id)<($4,$5))
+   AND (accepted_at,id)<($4,$5)
    AND ($6::text='' OR (($7 OR data->>'held'='false') AND
       strpos(lower((data->>'text') COLLATE pg_catalog."unicode"),lower($6 COLLATE pg_catalog."unicode"))>0))
    ORDER BY accepted_at DESC,id DESC LIMIT $8`), t.Tenant, t.Space, th.ID, before, q.Before, q.Search, t.Actor.Security(), PostLimit+1)
@@ -127,6 +134,7 @@ func (t *Tx) postPage(th Thread, q ForumQuery) (Discussion, string, error) {
 			*p = Post{ID: p.ID, Thread: p.Thread, Author: p.Author, Created: p.Created, Intent: p.Intent, Held: true, Text: "[Withheld for review]"}
 		}
 	}
+	t.challengeStates(rows)
 	slices.Reverse(rows)
 	d := Discussion{Thread: th, Posts: rows}
 	if th.Private && !t.Actor.Admin() && !slices.Contains(th.Members, t.Actor.ID) {

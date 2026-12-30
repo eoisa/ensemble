@@ -231,6 +231,10 @@ func (s *Server) Handler(ctx context.Context) (http.Handler, error) {
 		return t.Events(q.Get("mission"), after, 500), nil
 	}))
 	mux.HandleFunc("POST /v1/workspaces/{space}/forum", s.forumPage)
+	mux.HandleFunc("POST /v1/workspaces/{space}/claim", s.claimPage)
+	mux.HandleFunc("POST /v1/posts/{id}/answer", command(s, true, func(t *core.Tx, id string, in core.Disposition) (core.Receipt, error) {
+		return t.AnswerChallenge(id, in)
+	}))
 	mux.HandleFunc("GET /v1/workspaces/{space}/threads", s.query(true, func(t *core.Tx, r *http.Request) (any, error) {
 		purpose, err := url.PathUnescape(r.Header.Get("X-Inspection-Purpose"))
 		if err != nil {
@@ -432,6 +436,18 @@ func (s *Server) forumPage(w http.ResponseWriter, r *http.Request) {
 	s.read(w, r, v, v.role == "admin" || v.role == "security", func(t *core.Tx, _ *http.Request) (any, error) {
 		return t.Forum(in)
 	})
+}
+
+func (s *Server) claimPage(w http.ResponseWriter, r *http.Request) {
+	v, ok := s.principal(w, r)
+	if !ok {
+		return
+	}
+	var in core.ClaimQuery
+	if !decode(w, r, &in) {
+		return
+	}
+	s.read(w, r, v, v.role == "admin" || v.role == "security", func(t *core.Tx, _ *http.Request) (any, error) { return t.Claim(in) })
 }
 
 func (s *Server) read(w http.ResponseWriter, r *http.Request, v viewer, audited bool, fn endpoint) {

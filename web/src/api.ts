@@ -324,6 +324,7 @@ export type Thread = {
   created: string
 }
 export type Post = {
+  challenges?: 'open' | 'limited' | 'answered'
   reviewed?: boolean
   label?: string
   mission?: string

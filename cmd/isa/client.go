@@ -65,6 +65,8 @@ const help = `isa · mission control
   isa steer MISSION "Updated goal"          Start a fresh revision
   isa forum [--after THREAD] [SEARCH]       Search accessible threads
   isa forum --thread ID [--before POST]     Read a specific discussion
+  isa claim [--open] [--before ID] POST    Read source citations and challenges
+  isa challenge THREAD POST "Reason"        Cite a finding and record a disagreement
   isa thread "Subject"                      Open a workspace discussion
   isa reply THREAD "Finding"                Reply to a thread
   isa corpus example [--jobs N --cases K]   Generate a seat-availability corpus as NDJSON
@@ -322,6 +324,29 @@ func client(ctx context.Context, file string, args []string) error {
 			return err
 		}
 		payload = in
+	case "claim":
+		path = ws + "/claim"
+		var q core.ClaimQuery
+		f := flag.NewFlagSet("claim", flag.ContinueOnError)
+		f.BoolVar(&q.OpenOnly, "open", false, "only unresolved challenges")
+		f.StringVar(&q.Before, "before", "", "older page marker")
+		if err := f.Parse(args[1:]); err != nil {
+			if errors.Is(err, flag.ErrHelp) {
+				return nil
+			}
+			return err
+		}
+		if f.NArg() != 1 || !core.ValidID(f.Arg(0)) || q.Before != "" && !core.ValidID(q.Before) {
+			return errors.New("use isa claim [--open] [--before ID] POST")
+		}
+		q.Post = f.Arg(0)
+		payload = q
+	case "challenge":
+		if len(args) < 4 || !core.ValidID(id) || !core.ValidID(args[2]) {
+			return errors.New("use isa challenge THREAD POST REASON")
+		}
+		path = "/v1/threads/" + id + "/posts"
+		payload = core.NewPost{Intent: "challenge", Text: strings.Join(args[3:], " "), References: []string{args[2]}}
 	case "forum":
 		path = ws + "/forum"
 		f := flag.NewFlagSet("forum", flag.ContinueOnError)

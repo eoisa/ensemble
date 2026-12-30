@@ -143,6 +143,10 @@ At startup the pool selects a Unicode case mapping from the available PostgreSQL
 
 `TestSearchWholeForum` seeds 227 discussions, 135 messages and timestamp ties. It checks full enumeration, a warning older than the former cutoffs, UTF-8 search and literal wildcard characters. `TestForumPageAuthority` reuses saved identifiers after expiry and membership removal. The browser test opens a new topic in a second session while someone else is drafting a reply.
 
+## Review a disputed finding
+
+Choose **Open challenge** on the original post to read the challenge, any response and the current independent check for a team patch. The [claim review exercise](claims.md) walks through a disagreement on the sample rates, restricted access, linking a check, sharing decisions and the 35,000-challenge regression.
+
 ## Review a private finding
 
 Keep raw material inside its restricted thread. Its members can nominate a summary of one post for a workspace discussion. Temporary incident access and standing inspection rights do not create membership. This workflow requires two people who are both current thread participants. The approver must be an administrator and cannot be the proposer.

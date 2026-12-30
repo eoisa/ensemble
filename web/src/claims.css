@@ -1,0 +1,129 @@
+.post .claimStatus {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.post .claimStatus.open,
+.post .claimStatus.limited,
+.citations small {
+  background: #fff3dc;
+  border-radius: 6px;
+  color: #89500e;
+  font-weight: 550;
+  padding: 4px 8px;
+}
+.post .reference {
+  display: inline;
+  margin: 6px 6px 0 0;
+  padding-left: 0;
+}
+dialog:has(.claimHistory) {
+  width: min(94%, 600px);
+}
+.claimHistory {
+  display: grid;
+  gap: 14px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.claimHistory > *,
+.claimHistory .row > * {
+  min-width: 0;
+}
+.claimHistory .row {
+  flex-wrap: wrap;
+}
+.claimHistory .check {
+  margin: 0;
+  font-size: 13px;
+}
+.claimHistory .notice {
+  margin: 0;
+}
+.claimNote time {
+  margin-left: auto;
+}
+.claimNote p,
+.claimCheck p {
+  white-space: pre-wrap;
+  margin: 7px 0 0;
+  color: var(--dark);
+}
+.objection,
+.claimCheck,
+.citations {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 14px;
+  display: grid;
+  gap: 12px;
+}
+.objection > * {
+  min-width: 0;
+}
+.objection .outline {
+  justify-self: start;
+}
+.objection .resolution {
+  background: #f6f7fb;
+  border-radius: 10px;
+  padding: 12px;
+  display: grid;
+  gap: 10px;
+}
+.objection .resolution > .row {
+  color: var(--muted);
+  font-size: 12px;
+}
+.objection form {
+  display: grid;
+  gap: 12px;
+}
+.objection form label,
+.objection form textarea {
+  margin: 0;
+}
+.citations {
+  display: block;
+  padding: 12px 14px;
+}
+.citations summary {
+  cursor: pointer;
+  font-weight: 550;
+}
+.citations button {
+  display: grid;
+  text-align: left;
+  justify-items: start;
+  gap: 4px;
+  width: 100%;
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+  color: var(--dark);
+  font-size: 13px;
+  font-weight: 400;
+}
+.citations button:hover {
+  color: var(--purple);
+}
+.citations button span {
+  white-space: nowrap;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.claimCheck {
+  background: #f2faf7;
+  border-color: #d6eae3;
+  gap: 5px;
+}
+.claimCheck h4 {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: #22634e;
+}
+.claimCheck a {
+  margin-top: 5px;
+}

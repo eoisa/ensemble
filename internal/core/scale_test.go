@@ -109,6 +109,7 @@ func TestScaleFixture(t *testing.T) {
 	}
 	verify(35000)
 	assertBoundedProjection(t, s, p, id)
+	assertDeepPaging(t, s, p, id)
 	var renewed []Job
 	if os.Getenv("ISA_FULL_WAVE") == "yes" {
 		renewed = drillAdmissions(t, s, p, id, MaxBatch, 35000, 0)
@@ -305,4 +306,43 @@ func drillRenewals(t *testing.T, s *Store, p Principal, id string, jobs []Job) {
 	}
 	slices.Sort(times)
 	t.Logf("Real PostgreSQL renewals against synthetic leases, %d callers, batch=%d · %d passes × %d leases in %v, %.1f/s · group p50=%v p95=%v", lanes, MaxBatch, rounds, len(jobs), elapsed, float64(rounds*len(jobs))/elapsed.Seconds(), times[len(times)/2], times[(len(times)*95-1)/100])
+}
+
+func assertDeepPaging(t *testing.T, s *Store, p Principal, id string) {
+	t.Helper()
+	mustWrite(t, s, p, func(tx *Tx) error {
+		tx.exec("SET LOCAL plan_cache_mode=force_generic_plan")
+		m, err := tx.Mission(id)
+		if err != nil {
+			return err
+		}
+		reads := func() int64 {
+			var n int64
+			tx.read(`SELECT sum(coalesce(idx_tup_fetch,0)+seq_tup_read)::bigint FROM pg_stat_xact_user_tables WHERE schemaname='isa' AND relname IN ('tasks','expenses')`, &n)
+			return n
+		}
+		for _, state := range []string{"", "running", "charges"} {
+			n := 0
+			prev := reads()
+			if state == "charges" {
+				v, err := tx.Expenses(m, "attempt_worker10090")
+				if err != nil {
+					return err
+				}
+				n = len(v.Items)
+			} else {
+				v, err := tx.Tasks(m, "worker9900", state)
+				if err != nil {
+					return err
+				}
+				n = len(v.Items)
+			}
+			cost := reads() - prev
+			t.Logf("Deep mission page %q · %d items · %d rows", state, n, cost)
+			if n != PageSize || cost > 800 {
+				t.Errorf("unbounded mission history %s: %d items, %d rows", state, n, cost)
+			}
+		}
+		return tx.failure
+	})
 }

@@ -185,7 +185,8 @@ export function Releases(props: Props) {
     (m) =>
       m.role === 'admin' && m.id !== o.actor.id && !m.suspended && thread.members.includes(m.id),
   )
-  const canPropose = otherAdmin && !pending && !o.workspace.frozen
+  const limited = source.challenges === 'open' || source.challenges === 'limited'
+  const canPropose = otherAdmin && !pending && !o.workspace.frozen && !limited
   const canApprove = pending && pending.requester !== o.actor.id && o.actor.role === 'admin'
   const active = reviews.find((r) => r.id === open)
   const close = () => view('')
@@ -236,11 +237,14 @@ export function Releases(props: Props) {
                 Check the audience and remove any sensitive or identifying content by declining this
                 draft. Once shared, a copy can remain outside your control.
               </Notice>
+              {limited && (
+                <p role="status">Review the challenge on the source post before approval.</p>
+              )}
               <div className="row end">
                 {[false, true].map((accept) => (
                   <button
                     key={String(accept)}
-                    disabled={busy}
+                    disabled={busy || (accept && limited)}
                     className={accept ? 'primary' : ''}
                     onClick={async () => {
                       if (

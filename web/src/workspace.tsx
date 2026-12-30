@@ -17,6 +17,7 @@ import { Dialog, Mark, Notice } from './shared'
 import { ImportSource } from './import-source'
 import { CorpusImport } from './corpus'
 import { Terminals } from './terminal'
+import { ClaimDialog, ClaimStatus } from './claims'
 import { Releases } from './releases'
 type Props = { o: Overview; refresh: () => void }
 function ThreadForm({ o, start }: { o: Overview; start: (payload: unknown) => void }) {
@@ -105,6 +106,7 @@ export function Forum({ o, refresh }: Props) {
   const [modal, open] = useState('')
   const [reason, explain] = useState('')
   const [purpose, inspect] = useState('')
+  const [claim, reviewClaim] = useState('')
   const [ref, cite] = useState('')
   const [reviewer, assign] = useState('')
   const [busy, work] = useState(false)
@@ -191,6 +193,7 @@ export function Forum({ o, refresh }: Props) {
   }, [th, o.actor.id, o.actor.role, data?.accessUntil, o.now, reviewIds, refresh])
   useLayoutEffect(() => {
     set('')
+    reviewClaim('')
     confirmReport('')
     opt(false)
     destination('')
@@ -387,12 +390,22 @@ export function Forum({ o, refresh }: Props) {
                       <span className="intent">{human(p.intent)}</span>
                       <time>{date(p.created)}</time>
                     </div>
-                    {p.references?.map((r) => (
-                      <small key={r}>
-                        In reply to{' '}
-                        {data.posts.find((x) => x.id === r)?.author ?? 'an earlier post'}
-                      </small>
-                    ))}
+                    {!p.held &&
+                      p.references?.map((r) => (
+                        <button
+                          type="button"
+                          className="plain reference"
+                          key={r}
+                          onClick={() => reviewClaim(r)}
+                        >
+                          In reply to{' '}
+                          {data.posts.find((x) => x.id === r)?.label ??
+                            o.members.find(
+                              (m) => m.id === data.posts.find((x) => x.id === r)?.author,
+                            )?.name ??
+                            'an earlier post'}
+                        </button>
+                      ))}
                     <p dir="auto">{p.text}</p>
                     {th.private && (
                       <Releases
@@ -409,6 +422,7 @@ export function Forum({ o, refresh }: Props) {
                         <Mark state="blocked" />
                       ) : (
                         <>
+                          <ClaimStatus source={p} open={reviewClaim} />
                           {p.allowAgents && (
                             <small>
                               Agent eligible ·{' '}
@@ -422,6 +436,7 @@ export function Forum({ o, refresh }: Props) {
                           {p.mission && !p.allowAgents && o.actor.role === 'admin' && (
                             <button
                               className="plain"
+                              disabled={p.challenges === 'open' || p.challenges === 'limited'}
                               onClick={() => {
                                 explain('')
                                 open('release' + p.id)
@@ -572,6 +587,20 @@ export function Forum({ o, refresh }: Props) {
           )}
         </section>
       </div>
+      {claim && th && data && (
+        <ClaimDialog
+          o={o}
+          initial={claim}
+          key={claim}
+          discussion={data}
+          purpose={purpose}
+          close={() => reviewClaim('')}
+          refresh={() => {
+            update((x) => x + 1)
+            refresh()
+          }}
+        />
+      )}
       {modal.startsWith('report') && (
         <Dialog title="Report to Oversight" close={() => open('')}>
           <form

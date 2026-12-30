@@ -139,6 +139,25 @@ func TestAgentForumAcrossMissions(t *testing.T) {
 			t.Fatal(posts)
 		}
 		postID = posts[0].ID
+		history, err := tx.Claim(core.ClaimQuery{Post: postID})
+		if err != nil || posts[0].Challenges != "open" || history.Check == nil || history.Check.Candidate != d.Mission.Candidate || len(history.Objections) != 1 || history.Objections[0].Challenge.ID != posts[1].ID || !history.Objections[0].CanReview {
+			t.Fatal("unlinked challenge", history, err)
+		}
+		if _, err = tx.Promote(postID, "Aggregate checked for release"); !errors.Is(err, core.ErrInvalid) {
+			t.Fatal("released disputed claim", err)
+		}
+		answer := core.Disposition{Claim: postID, Outcome: "addressed", Reason: "Publish only the observed counts. The check verifies the defect, not the reason users leave.", Proof: history.Check.Candidate}
+		if _, err = tx.AnswerChallenge(posts[1].ID, answer); !errors.Is(err, core.ErrConflict) {
+			t.Fatal("patch is not a verdict", err)
+		}
+		answer.Proof = history.Check.Verdict
+		if _, err = tx.AnswerChallenge(posts[1].ID, answer); err != nil {
+			return err
+		}
+		history, err = tx.Claim(core.ClaimQuery{Post: postID})
+		if err != nil || history.Limited || history.Post.Challenges != "answered" || len(history.Objections) != 1 || history.Objections[0].Proof != answer.Proof || history.Objections[0].Response == nil || history.Objections[0].Response.AllowAgents {
+			t.Fatal("lost proof", history, err)
+		}
 		r, err := tx.Create(core.NewMission{Goal: "Inventory files", Forum: true})
 		if err != nil {
 			return err

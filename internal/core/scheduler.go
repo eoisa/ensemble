@@ -433,7 +433,11 @@ func (t *Tx) apply(m *Mission, x *Task, out Outcome) error {
 		if a.Intent == "" {
 			a.Intent = "finding"
 		}
-		r, err := t.post(th, NewPost{Text: a.Text, Intent: a.Intent}, x.ID, m.ID, x.Attempt)
+		refs, err := t.agentCitation(*m, *x, a)
+		if err != nil {
+			return err
+		}
+		r, err := t.post(th, NewPost{Text: a.Text, Intent: a.Intent, References: refs}, x.ID, m.ID, x.Attempt)
 		if errors.Is(err, ErrLimit) {
 			x.History = append(x.History, "Forum budget exhausted. Continue without posting. Direct alerts remain available.")
 			t.record(Event{Mission: m.ID, Actor: x.Attempt, Kind: "forum.limited", Detail: x.ID})

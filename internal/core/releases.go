@@ -81,6 +81,9 @@ func (t *Tx) ProposeRelease(source string, in NewRelease) (Receipt, error) {
 	if err != nil {
 		return Receipt{}, err
 	}
+	if err := t.releaseTrail(ctx.Source); err != nil {
+		return Receipt{}, err
+	}
 	if in.Revision != ctx.Thread.Revision {
 		return Receipt{}, ErrConflict
 	}
@@ -135,6 +138,9 @@ func (t *Tx) DecideRelease(id string, in Response) (Receipt, error) {
 	r.Approver = t.Actor.ID
 	r.State = "rejected"
 	if in.Accept {
+		if err := t.releaseTrail(ctx.Source); err != nil {
+			return Receipt{}, err
+		}
 		// The public event and post have a neutral service author. The source,
 		// approver and requester remain in the private review record.
 		p, err := t.post(ctx.Destination, r.render(), "isa-system", "", "")

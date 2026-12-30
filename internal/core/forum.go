@@ -23,6 +23,7 @@ type Discussion struct {
 	Posts       []Post     `json:"posts"`
 }
 type Post struct {
+	Challenges  string    `json:"challenges,omitempty"`
 	Reviewed    bool      `json:"reviewed,omitempty"`
 	Route       string    `json:"route,omitempty"`
 	Label       string    `json:"label,omitempty"`
@@ -212,13 +213,24 @@ func (t *Tx) post(th Thread, in NewPost, author, mission, attempt string) (Recei
 	if in.Route != "" && (!in.AllowAgents || !slices.Contains([]string{"local", "openai", "anthropic"}, in.Route)) {
 		return Receipt{}, ErrInvalid
 	}
+	var references []string
 	for _, id := range in.References {
+		if slices.Contains(references, id) {
+			continue
+		}
+		references = append(references, id)
 		var source Post
 		if !t.get("posts", id, &source) || source.Held || source.Thread != th.ID || in.AllowAgents && !source.AllowAgents {
 			return Receipt{}, ErrMissing
 		}
+		if in.AllowAgents {
+			if err := t.releaseTrail(source); err != nil {
+				return Receipt{}, err
+			}
+		}
 		in.Route = intersect(in.Route, source.Route)
 	}
+	in.References = references
 	if !t.allowPost(th.Private, author, mission, in.Text) {
 		return Receipt{}, ErrLimit
 	}
@@ -373,6 +385,12 @@ func (t *Tx) Promote(id, reason string) (Receipt, error) {
 	m, err := t.Mission(p.Mission)
 	if err != nil || !t.sourcesClear(m) || m.Topic != p.Thread {
 		return Receipt{}, ErrDenied
+	}
+	if !t.eligible(p.References, delivery{Workspace: true}) {
+		return Receipt{}, invalid("clear cited posts for agents before sharing a reply")
+	}
+	if err := t.releaseTrail(p); err != nil {
+		return Receipt{}, err
 	}
 	p.AllowAgents = true
 	t.notifyThread(th)

@@ -328,3 +328,28 @@ func TestTypedRepairChoice(t *testing.T) {
 		}
 	}
 }
+
+func TestDeviceTeamChallenge(t *testing.T) {
+	j := deviceJob()
+	j.Mission.Forum = true
+	j.Mission.Topic = "thread_one"
+	j.Task = core.Task{ID: "analyst", Turn: 1, Role: "analyst", Goal: "Measure", Grant: core.Grant{Read: true, Forum: true}, History: []string{"File sample.csv\ncount\n2"}}
+	for i := range 6 {
+		j.Posts = append(j.Posts, core.Post{ID: fmt.Sprint("post_", i), Thread: "thread_one", Author: "someone", Intent: "finding", Text: "Measured counts"})
+	}
+	j.Posts[1].Thread = "elsewhere"
+	j.Posts[2].Author = j.Task.ID
+	_, opts, err := devicePrompt(j)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := range 7 {
+		action := fmt.Sprintf(`{"kind":"post","post":"post_%d","intent":"challenge","text":"Which population was measured?"}`, i)
+		if allowedAction(opts, action) != (i >= 3 && i <= 5) {
+			t.Errorf("unexpected access to post %d", i)
+		}
+	}
+	if allowedAction(opts, `{"kind":"post","intent":"challenge","text":"no cited target"}`) {
+		t.Fatal("omitted available challenge target")
+	}
+}
