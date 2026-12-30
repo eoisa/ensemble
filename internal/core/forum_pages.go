@@ -14,11 +14,12 @@ const PostLimit = 32
 // Markers identify a position in the caller's current view. An identifier
 // alone is never evidence of authority to see a thread or its counts.
 type ForumQuery struct {
-	Search  string `json:"search,omitempty"`
-	Purpose string `json:"purpose,omitempty"`
-	After   string `json:"after,omitempty"`
-	Thread  string `json:"thread,omitempty"`
-	Before  string `json:"before,omitempty"`
+	PublicOnly bool   `json:"publicOnly,omitempty"`
+	Search     string `json:"search,omitempty"`
+	Purpose    string `json:"purpose,omitempty"`
+	After      string `json:"after,omitempty"`
+	Thread     string `json:"thread,omitempty"`
+	Before     string `json:"before,omitempty"`
 }
 
 type Topic struct {
@@ -26,6 +27,7 @@ type Topic struct {
 	Count  int    `json:"count"`
 }
 type ForumPage struct {
+	Releases   []Release   `json:"releases,omitempty"`
 	Topics     []Topic     `json:"topics"`
 	Next       string      `json:"next,omitempty"`
 	Discussion *Discussion `json:"discussion,omitempty"`
@@ -33,6 +35,9 @@ type ForumPage struct {
 }
 
 func (q ForumQuery) valid() bool {
+	if q.PublicOnly && (q.Thread != "" || q.Purpose != "" || q.Before != "") {
+		return false
+	}
 	if !project.SafeText(q.Search, 140) || !project.SafeText(q.Purpose, 180) || q.Purpose != "" && strings.TrimSpace(q.Purpose) == "" || q.Thread == "" && q.Before != "" {
 		return false
 	}
@@ -51,7 +56,7 @@ func (t *Tx) topicPage(q ForumQuery) (ForumPage, error) {
 	var after *time.Time
 	if q.After != "" {
 		var th Thread
-		if !t.get("threads", q.After, &th) || !t.access(th, q.Purpose) {
+		if !t.get("threads", q.After, &th) || q.PublicOnly && th.Private || !t.access(th, q.Purpose) {
 			return ForumPage{}, ErrMissing
 		}
 		if !t.read("SELECT accepted_at FROM isa.threads WHERE tenant=$1 AND space=$2 AND id=$3", &after, t.Tenant, t.Space, q.After) {
@@ -72,7 +77,7 @@ func (t *Tx) topicPage(q ForumQuery) (ForumPage, error) {
 	const query = `SELECT jsonb_build_object('thread',th.data,'count',
       (SELECT count(*) FROM isa.posts p WHERE p.tenant=$1 AND p.space=$2 AND p.data->>'thread'=th.id))
    FROM isa.threads th
-   WHERE th.tenant=$1 AND th.space=$2 AND ($8::timestamptz IS NULL OR (th.accepted_at,th.id)<($8,$9))
+   WHERE th.tenant=$1 AND th.space=$2 AND (NOT $12 OR th.data->>'private'='false') AND ($8::timestamptz IS NULL OR (th.accepted_at,th.id)<($8,$9))
      AND CASE WHEN th.data->>'private'='false' OR th.data->'members' ? $3 OR $4
       OR ($5 AND EXISTS(SELECT 1 FROM isa.reviews r WHERE r.tenant=$1 AND r.space=$2 AND r.data->>'thread'=th.id
         AND r.data->>'reviewer'=$3 AND (r.data->>'expires')::timestamptz>$6))
@@ -83,7 +88,7 @@ func (t *Tx) topicPage(q ForumQuery) (ForumPage, error) {
              AND strpos(lower((p.data->>'text') COLLATE pg_catalog."unicode"),lower($7 COLLATE pg_catalog."unicode"))>0)
      ELSE false END
    ORDER BY th.accepted_at DESC,th.id DESC LIMIT $11`
-	topics := list[Topic](t, t.forumSQL(query), t.Tenant, t.Space, t.Actor.ID, t.Actor.Admin() && q.Purpose != "", t.Actor.Security() && q.Purpose != "", t.Now, q.Search, after, q.After, t.Actor.Security(), TopicLimit+1)
+	topics := list[Topic](t, t.forumSQL(query), t.Tenant, t.Space, t.Actor.ID, t.Actor.Admin() && q.Purpose != "", t.Actor.Security() && q.Purpose != "", t.Now, q.Search, after, q.After, t.Actor.Security(), TopicLimit+1, q.PublicOnly)
 	page := ForumPage{Topics: topics}
 	if len(topics) > TopicLimit {
 		page.Topics = topics[:TopicLimit]
@@ -128,6 +133,9 @@ func (t *Tx) postPage(th Thread, q ForumQuery) (Discussion, string, error) {
 
 func (t *Tx) Forum(q ForumQuery) (ForumPage, error) {
 	page, err := t.topicPage(q)
+	if q.PublicOnly {
+		return page, err
+	}
 	if err != nil {
 		return ForumPage{}, err
 	}
@@ -151,6 +159,7 @@ func (t *Tx) Forum(q ForumQuery) (ForumPage, error) {
 			return ForumPage{}, err
 		}
 		page.Discussion = &d
+		page.Releases = t.forumReleases(d)
 		page.Older = next
 	}
 	return page, t.failure

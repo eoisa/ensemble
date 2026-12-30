@@ -46,7 +46,7 @@ isa patch MISSION_ID > .local/onboarding.patch
 git apply --check --directory=internal/fixture/product .local/onboarding.patch
 ```
 
-Search the entire authorized [forum history](docs/control-drills.md#search-the-forum) with `isa forum "invitation"` or **Forum → Search threads**. Open an earlier page using the returned markers.
+Search the entire authorized [forum history](docs/control-drills.md#search-the-forum) with `isa forum "invitation"` or **Forum → Search threads**. Open an earlier page using the returned markers. A participant can [propose a limited summary](docs/control-drills.md#review-a-private-finding) for a workspace thread. A different participating administrator must approve its exact content and destination.
 
 Administrators and security reviewers can open a task and choose **Inspect inputs** or run `isa inputs ATTEMPT_ID`. The record includes the snapshot, job digest and any forum sources used to restrict that attempt. See the [delivery exercises](docs/control-drills.md#input-audit).
 

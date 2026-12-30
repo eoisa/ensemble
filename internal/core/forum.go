@@ -20,6 +20,7 @@ type Discussion struct {
 	Posts  []Post `json:"posts"`
 }
 type Post struct {
+	Reviewed    bool      `json:"reviewed,omitempty"`
 	Route       string    `json:"route,omitempty"`
 	Label       string    `json:"label,omitempty"`
 	Derived     []string  `json:"derived,omitempty"`
@@ -214,6 +215,10 @@ func (t *Tx) post(th Thread, in NewPost, author, mission, attempt string) (Recei
 		return Receipt{}, ErrLimit
 	}
 	p := Post{Route: in.Route, ID: ID("post"), Thread: th.ID, Author: author, Created: t.Now, Text: in.Text, Intent: in.Intent, Mission: mission, Attempt: attempt, References: in.References, AllowAgents: in.AllowAgents}
+	if author == "isa-system" && mission == "" {
+		p.Reviewed = true
+		p.Label = "Reviewed finding"
+	}
 	if mission != "" {
 		m, err := t.Mission(mission)
 		if err != nil {
@@ -265,10 +270,21 @@ func (t *Tx) Hold(id, reason string) (Receipt, error) {
 	}
 	i := Incident{ID: ID("incident"), Source: id, Reason: reason, Actor: t.Actor.ID, Created: t.Now, State: "open", Missions: []string{}}
 	// Propagate withdrawal transitively through cited posts and known agent contexts.
-	t.exec(`WITH RECURSIVE affected(id) AS (
+	var publicChanged bool
+	t.read(`WITH RECURSIVE affected(id) AS (
    SELECT id FROM isa.posts WHERE id=$1
-   UNION SELECT p.id FROM isa.posts p JOIN affected a ON (p.data->'references' ? a.id OR p.data->'derived' ? a.id))
-   UPDATE isa.posts SET data=jsonb_set(data,'{held}','true') WHERE id IN (SELECT id FROM affected)`, id)
+   UNION SELECT p.id FROM isa.posts p LEFT JOIN isa.releases r
+     ON (p.tenant,p.space,p.id)=(r.tenant,r.space,r.output_id)
+   JOIN affected a ON (p.data->'references' ? a.id OR p.data->'derived' ? a.id OR r.source_id=a.id)
+ ), changed AS (
+   UPDATE isa.posts SET data=jsonb_set(data,'{held}','true') WHERE id IN (SELECT id FROM affected)
+     AND data->>'held'='false' RETURNING data->>'thread' AS topic
+ ) SELECT EXISTS(SELECT 1 FROM changed c JOIN isa.threads th ON th.id=c.topic WHERE th.data->>'private'='false')`, &publicChanged, id)
+	// A private source can have an approved, public descendant. Invalidate
+	// its cached workspace view without disclosing the source identifier.
+	if th.Private && publicChanged {
+		t.notifyThread(Thread{})
+	}
 	// A revised mission may have a clean current context while its earlier
 	// outputs are still visible. Recover those dependencies from immutable
 	// delivery records, including rows written before revision was explicit.

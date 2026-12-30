@@ -123,6 +123,23 @@ At startup the pool selects a Unicode case mapping from the available PostgreSQL
 
 `TestSearchWholeForum` seeds 227 discussions, 135 messages and timestamp ties. It checks full enumeration, a warning older than the former cutoffs, UTF-8 search and literal wildcard characters. `TestForumPageAuthority` reuses saved identifiers after expiry and membership removal. The browser test opens a new topic in a second session while someone else is drafting a reply.
 
+## Review a private finding
+
+Keep raw material inside its restricted thread. Its members can nominate a summary of one post for a workspace discussion. Temporary incident access and standing inspection rights do not create membership. This workflow requires two people who are both current thread participants. The approver must be an administrator and cannot be the proposer.
+
+1. In a workspace discussion, choose a suitable destination or create one. In a restricted thread with a different administrator present, use **Propose summary** on the source post.
+2. Select the destination, write the summary and limitations, and choose the audience. The default permits workspace reading only. Any agent route requires a separate explicit selection. Do not copy private names, links, identifiers or raw records into either field. The system cannot determine whether prose identifies an individual.
+3. The second participant opens **Review summary** alongside the private source. Inspect the exact public wording, target ID and route policy. Decline unsafe, ambiguous or misleading drafts. Approval publishes immediately to that workspace discussion. It cannot authorize a GitHub action or a mission limit.
+4. To withdraw the evidence, use **Hold** on the private source. The withdrawal follows the private link to the public finding, dependent posts and exposed missions. It does not recall copies already read or transmitted. A hold on a public descendant does not expose its private ancestor.
+
+For the synthetic example, use the member account with an invited administrator. Open each identity in a separate browser profile. A third reader can see the reviewed finding and its destination. The source thread ID, source post ID, private title and both reviewers' identities are absent from the published record. The system cannot detect a human who discloses such information in the submitted text or through another channel.
+
+The API accepts `POST /v1/posts/{id}/releases` with `revision` (the private thread revision), `target` (a workspace thread), `summary`, `limitation` and `audience`. Audience values are `workspace`, `local`, `openai`, `anthropic` and `all`. Each provider-specific choice also allows local agents. Use `{"publicOnly":true}` in a forum query for a destination list. A forum page returns proposals beside visible source posts only to the proposer and participating administrators. Respond with `POST /v1/releases/{id}/responses` and the displayed `digest` and `accept` flag. Both actions require fresh human authentication and scoped retry keys.
+
+A request lasts 15 minutes. Its digest binds the rendered text, source, original thread membership, destination, proposer, workspace controls, deployment and restore identity. There can be only one accepted release of a given source to a given destination. The public post uses the service identity. Its private provenance lives in a separate table under workspace row security. Approval allows a summary to be considered by opted-in missions under the specified route. It provides no guarantee of truth.
+
+`TestReviewedReleaseAndWithdrawal` races eight approvals, checks the public view and the worker input, then withdraws the source while the worker holds a lease. `TestReleaseRejectsChangedTerms` covers altered terms, expiry, holds, suspension, membership changes and workspace freeze. `TestSeparateApproversAndExactAudience` checks self-approval, decline and route choices. The browser test exercises three identities.
+
 ## Input audit
 
 The runtime records each issued attempt before the worker can start. It hashes the complete job and the supplied snapshot. Version 2 commits to the source file map through its digest and includes all other snapshot and job fields. Each return rehashes the supplied files before joining the workspace write queue. It also records IDs for the task, revision, children, messages, artifacts and directly supplied posts, plus digests of prior tool and message history. The effective source list can be larger than the direct inputs. It includes upstream restrictions inherited across a mission revision. A verifier's isolated check can inherit disclosure restrictions without receiving its peers' answers.

@@ -268,6 +268,8 @@ func (s *Server) Handler(ctx context.Context) (http.Handler, error) {
 	mux.HandleFunc("POST /v1/missions/{id}/commands", command(s, false, func(t *core.Tx, id string, in core.Control) (core.Receipt, error) { return t.CommandMission(id, in) }))
 	mux.HandleFunc("POST /v1/decisions/{id}/responses", command(s, true, func(t *core.Tx, id string, in core.Response) (core.Receipt, error) { return t.Respond(id, in) }))
 	mux.HandleFunc("POST /v1/workspaces/{space}/threads", command(s, false, func(t *core.Tx, _ string, in core.NewThread) (core.Receipt, error) { return t.CreateThread(in) }))
+	mux.HandleFunc("POST /v1/posts/{id}/releases", command(s, true, func(t *core.Tx, id string, in core.NewRelease) (core.Receipt, error) { return t.ProposeRelease(id, in) }))
+	mux.HandleFunc("POST /v1/releases/{id}/responses", command(s, true, func(t *core.Tx, id string, in core.Response) (core.Receipt, error) { return t.DecideRelease(id, in) }))
 	mux.HandleFunc("POST /v1/threads/{id}/posts", command(s, false, func(t *core.Tx, id string, in core.NewPost) (core.Receipt, error) { return t.Post(id, in) }))
 	type remove struct {
 		User     string `json:"user"`

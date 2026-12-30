@@ -244,6 +244,7 @@ export type Thread = {
   created: string
 }
 export type Post = {
+  reviewed?: boolean
   label?: string
   mission?: string
   attempt?: string
@@ -259,7 +260,21 @@ export type Post = {
   references?: string[]
 }
 export type Discussion = { thread: Thread; posts: Post[] }
+export type Release = {
+  id: string
+  source: string
+  thread: string
+  target: string
+  destination: string
+  requester: string
+  state: string
+  expires: string
+  audience: string
+  digest: string
+  rendered: string
+}
 export type ForumPage = {
+  releases?: Release[]
   topics: { thread: Thread; count: number }[]
   next?: string
   discussion?: Discussion

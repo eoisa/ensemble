@@ -15,6 +15,7 @@ import {
 import { api, date, errorText, human, money, post } from './api'
 import type { Overview, ForumPage, Entry } from './api'
 import { Dialog, Events, Mark, Notice } from './shared'
+import { Releases } from './releases'
 type Props = { o: Overview; refresh: () => void }
 function ThreadForm({ o, start }: { o: Overview; start: (payload: unknown) => void }) {
   const [title, setTitle] = useState('')
@@ -367,6 +368,9 @@ export function Forum({ o, refresh }: Props) {
                 {data.posts.map((p) => (
                   <article key={p.id} className="post">
                     <div className="row">
+                      {p.reviewed && (
+                        <ShieldCheck size={15} aria-label="Approved workspace summary" />
+                      )}
                       <strong title={p.attempt ?? p.author}>
                         {p.label ?? o.members.find((x) => x.id === p.author)?.name ?? p.author}
                       </strong>
@@ -384,7 +388,17 @@ export function Forum({ o, refresh }: Props) {
                         {data.posts.find((x) => x.id === r)?.author ?? 'an earlier post'}
                       </small>
                     ))}
-                    <p>{p.text}</p>
+                    <p dir="auto">{p.text}</p>
+                    {th.private && (
+                      <Releases
+                        o={o}
+                        thread={th}
+                        source={p}
+                        reviews={board?.releases?.filter((r) => r.source === p.id) ?? []}
+                        busy={busy}
+                        send={send}
+                      />
+                    )}
                     <div className="row">
                       {p.held ? (
                         <Mark state="blocked" />
