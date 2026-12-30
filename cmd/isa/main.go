@@ -24,6 +24,7 @@ import (
 	"github.com/eoisa/isa-harness/internal/httpapi"
 	"github.com/eoisa/isa-harness/internal/providers"
 	"github.com/eoisa/isa-harness/internal/publication"
+	"github.com/eoisa/isa-harness/internal/staging"
 	"github.com/eoisa/isa-harness/internal/ui"
 	"github.com/eoisa/isa-harness/internal/voice"
 )
@@ -43,10 +44,22 @@ func main() {
 	}
 }
 func run(ctx context.Context, args []string) error {
+	return runWithListener(ctx, args, net.Listen)
+}
+
+// A rehearsal can bind a private loopback socket even when the reviewed
+// container listens on all interfaces in its own network namespace.
+func runWithListener(ctx context.Context, args []string, listen func(string, string) (net.Listener, error)) error {
 	path := env("ISA_CONFIG", ".local/config.json")
 	if len(args) == 0 || args[0] == "--help" || args[0] == "help" {
 		fmt.Print(help)
 		return nil
+	}
+	if _, staged := os.LookupEnv(staging.Environment); staged && args[0] != "serve" && args[0] != "worker" && args[0] != "probe" {
+		return errors.New("a staged workload can only serve its assigned component or probe the API")
+	}
+	if args[0] == "stage" {
+		return stage(path, args[1:], os.Stdout)
 	}
 	if args[0] == "login" || args[0] == "logout" {
 		return terminalCommand(ctx, args)
@@ -67,6 +80,9 @@ func run(ctx context.Context, args []string) error {
 	if args[0] == "probe" {
 		cfg, err := config.Read(path)
 		if err != nil {
+			return err
+		}
+		if err = checkStage(cfg, args[0]); err != nil {
 			return err
 		}
 		return probe(ctx, cfg, env("ISA_LISTEN", "127.0.0.1:7310"))
@@ -111,12 +127,18 @@ func run(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
+	if err = checkStage(cfg, args[0]); err != nil {
+		return err
+	}
 	conn := os.Getenv("ISA_DATABASE_URL")
 	if conn == "" {
 		return errors.New("ISA_DATABASE_URL is required")
 	}
 	store, err := core.Open(ctx, conn)
 	if err != nil {
+		if _, staged := os.LookupEnv(staging.Environment); staged {
+			return errors.New("could not connect to the staged database or verify its permissions")
+		}
 		return err
 	}
 	defer store.Pool.Close()
@@ -140,9 +162,9 @@ func run(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	return serve(ctx, cfg, bound, args[0] == "worker")
+	return serve(ctx, cfg, bound, args[0] == "worker", listen)
 }
-func serve(ctx context.Context, cfg *config.Config, store *core.Store, workerOnly bool) error {
+func serve(ctx context.Context, cfg *config.Config, store *core.Store, workerOnly bool, listen func(string, string) (net.Listener, error)) error {
 	appCtx, cancel := context.WithCancel(ctx)
 	var background sync.WaitGroup
 	var checks evaluators
@@ -262,7 +284,7 @@ func serve(ctx context.Context, cfg *config.Config, store *core.Store, workerOnl
 	if cfg.Demo {
 		addr = u.Host
 	}
-	listener, err := net.Listen("tcp", addr)
+	listener, err := listen("tcp", addr)
 	if err != nil {
 		return err
 	}

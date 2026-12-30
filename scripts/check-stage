@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# Validate only the committed synthetic example. No cluster or real key.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+umask 077
+mkdir -p .local/stage-schema
+py=.local/stage-venv/bin/python
+if [[ ! -x "$py" ]]; then
+    python3 -m venv .local/stage-venv
+fi
+if ! "$py" -I -B -c 'from importlib.metadata import version; import sys; sys.exit(version("jsonschema") != "4.25.1")' 2>/dev/null; then
+    "$py" -I -m pip install --only-binary=:all: --disable-pip-version-check 'jsonschema==4.25.1'
+fi
+
+base=https://raw.githubusercontent.com/kubernetes/kubernetes/v1.35.0/api/openapi-spec/v3
+dir=$(mktemp -d .local/stage-test.XXXXXXXX)
+trap 'rm -rf -- "$dir"' EXIT
+for spec in api__v1 apis__apps__v1 apis__networking.k8s.io__v1; do
+    dest=".local/stage-schema/$spec.json"
+    if [[ ! -e "$dest" ]]; then
+        curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
+          --max-time 60 --retry 2 "$base/${spec}_openapi.json" -o "$dir/$spec.json"
+        mv "$dir/$spec.json" "$dest"
+    fi
+done
+
+go build -trimpath -o "$dir/isa" ./cmd/isa
+env -i ISA_CONFIG=examples/staging/workspace.json "$dir/isa" stage examples/staging/plan.json > "$dir/list.json"
+"$py" -I -B scripts/stage_schema.py "$dir/list.json" .local/stage-schema

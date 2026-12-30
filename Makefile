@@ -39,6 +39,12 @@ e2e: build .local/inference/invitecheck.wasm
 recovery:
 	scripts/recovery
 
+.PHONY: stage-check stage-smoke
+stage-check:
+	scripts/check-stage
+stage-smoke: build
+	ISA_STAGE_TEST=yes go test -count=1 -race -v -timeout=3m ./cmd/isa -run '^TestStagedProcesses$$'
+
 .PHONY: hosted
 hosted:
 	scripts/scale hosted
@@ -147,6 +153,7 @@ verify:
 	$(MAKE) recovery
 	$(MAKE) isolation
 	$(MAKE) hosted
+	$(MAKE) stage-smoke
 	$(MAKE) fleet
 	$(MAKE) scale
 	$(MAKE) lifecycle

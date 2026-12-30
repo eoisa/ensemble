@@ -1,0 +1,48 @@
+{
+  "tenant": "acme",
+  "space": "product",
+  "namespace": "acme-staging",
+  "image": "registry.example.org/harness/isa@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+  "configSecret": "policy-v1",
+  "checkersClaim": "acme-checks-v1",
+  "api": {
+    "login": "isa_pool_acme_api",
+    "secret": "acme-api-v1",
+    "replicas": 2,
+    "connections": 8,
+    "cpuMillis": 500,
+    "memoryMiB": 512
+  },
+  "workers": {
+    "login": "isa_pool_acme_workers",
+    "secret": "acme-workers-v1",
+    "replicas": 2,
+    "connections": 8,
+    "slots": 8,
+    "cpuMillis": 2000,
+    "memoryMiB": 2048
+  },
+  "database": {
+    "host": "acme-db.example.org",
+    "name": "isa",
+    "port": 5432,
+    "connectionBudget": 32,
+    "addresses": [
+      "192.0.2.18/32"
+    ]
+  },
+  "gateway": {
+    "namespace": "edge",
+    "application": "gateway"
+  },
+  "dns": [
+    "192.0.2.53/32"
+  ],
+  "identity": [
+    "198.51.100.11/32"
+  ],
+  "providers": [
+    "203.0.113.11/32",
+    "203.0.113.12/32"
+  ]
+}

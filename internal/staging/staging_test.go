@@ -1,0 +1,314 @@
+package staging
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"maps"
+	"net/netip"
+	"os"
+	"reflect"
+	"slices"
+	"strconv"
+	"strings"
+	"testing"
+
+	"github.com/eoisa/isa-harness/internal/config"
+	"github.com/eoisa/isa-harness/internal/strictjson"
+)
+
+func example(t *testing.T) (*config.Config, Plan) {
+	t.Helper()
+	c, err := config.Read("../../examples/staging/workspace.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	f, err := os.Open("../../examples/staging/plan.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	var p Plan
+	if err := strictjson.Decode(f, &p, 128<<10); err != nil {
+		t.Fatal(err)
+	}
+	return c, p
+}
+
+func manifest(t *testing.T, c *config.Config, p Plan) map[string]object {
+	t.Helper()
+	var first, again bytes.Buffer
+	if err := Render(&first, c, p); err != nil {
+		t.Fatal(err)
+	}
+	if err := Render(&again, c, p); err != nil || !bytes.Equal(first.Bytes(), again.Bytes()) {
+		t.Fatal("unstable rendering")
+	}
+	for _, s := range []string{"example-issuer-subject", c.Origin, c.OIDC.Issuer, c.OIDC.ClientID, "ISA_ADMIN_URL", "envFrom", "hostNetwork", "hostPath", "NodePort", "LoadBalancer", "ACME_FAKE_SECRET", strings.Repeat("a", 64), strings.Repeat("b", 64)} {
+		if bytes.Contains(first.Bytes(), []byte(s)) {
+			t.Fatal("sensitive content or unexpected exposure", s)
+		}
+	}
+	var list struct {
+		Kind, APIVersion string
+		Items            []object
+	}
+	if json.Unmarshal(first.Bytes(), &list) != nil || list.Kind != "List" || list.APIVersion != "v1" || len(list.Items) != 7 {
+		t.Fatal("invalid resource list")
+	}
+	got := map[string]object{}
+	for _, o := range list.Items {
+		meta := o["metadata"].(object)
+		key := o["kind"].(string) + "/" + meta["name"].(string)
+		if got[key] != nil || meta["namespace"] != p.Namespace {
+			t.Fatal("duplicate object or wrong namespace")
+		}
+		got[key] = o
+	}
+	return got
+}
+
+func at(v any, keys ...string) object {
+	for _, k := range keys {
+		v = v.(object)[k]
+	}
+	return v.(object)
+}
+func row(v object, k string) object { return v[k].([]any)[0].(object) }
+func expect(t *testing.T, v object, attrs ...any) {
+	t.Helper()
+	for i := 0; i < len(attrs); i += 2 {
+		name := attrs[i].(string)
+		if !reflect.DeepEqual(v[name], attrs[i+1]) {
+			t.Fatal("unexpected setting", name, v[name])
+		}
+	}
+}
+
+func TestComponents(t *testing.T) {
+	c, p := example(t)
+	t.Setenv("ACME_OPENAI_TOKEN", "ACME_FAKE_SECRET")
+	items := manifest(t, c, p)
+	svc := at(items["Service/isa-api"], "spec")
+	expect(t, svc, "type", "ClusterIP", "selector", labels(api))
+	expect(t, row(svc, "ports"), "targetPort", "http", "port", 7310.0)
+	for kind, pool := range map[string]Pool{api: p.API, worker: p.Workers} {
+		name := "isa-" + kind
+		expect(t, items["ServiceAccount/"+name], "automountServiceAccountToken", false)
+		d := at(items["Deployment/"+name], "spec")
+		expect(t, d, "selector", selector(kind), "replicas", float64(pool.Replicas))
+		expect(t, at(d, "template", "metadata"), "labels", labels(kind))
+		pod := at(d, "template", "spec")
+		expect(t, pod, "enableServiceLinks", false, "automountServiceAccountToken", false, "serviceAccountName", name)
+		sec := at(pod, "securityContext")
+		expect(t, sec, "runAsNonRoot", true, "runAsUser", 65532.0, "runAsGroup", 65532.0, "fsGroup", 65532.0)
+		expect(t, at(sec, "seccompProfile"), "type", "RuntimeDefault")
+		proc := row(pod, "containers")
+		expect(t, proc, "image", p.Image)
+		expect(t, at(proc, "securityContext"), "readOnlyRootFilesystem", true, "allowPrivilegeEscalation", false)
+		expect(t, at(proc, "securityContext", "capabilities"), "drop", []any{"ALL"})
+		expect(t, at(proc, "resources"), "limits", at(proc, "resources", "requests"))
+		expect(t, at(row(pod, "volumes"), "secret"), "secretName", p.ConfigSecret, "defaultMode", float64(0440))
+		wanted := []string{"ISA_DATABASE_URL", "ACME_OIDC_SECRET"}
+		if kind == worker {
+			wanted = []string{"ISA_DATABASE_URL", "ACME_ANTHROPIC_TOKEN", "ACME_OPENAI_TOKEN"}
+		}
+		var names []string
+		env := map[string]string{}
+		for _, v := range proc["env"].([]any) {
+			variable := v.(object)
+			key := variable["name"].(string)
+			if _, ok := env[key]; ok {
+				t.Fatal("duplicated environment entry")
+			}
+			if variable["valueFrom"] != nil {
+				expect(t, at(variable, "valueFrom", "secretKeyRef"), "name", pool.Secret, "key", key)
+				names = append(names, key)
+				env[key] = "fixture"
+			} else {
+				env[key] = variable["value"].(string)
+			}
+		}
+		if !slices.Equal(names, wanted) {
+			t.Fatal("credentials crossed roles", kind, names)
+		}
+		env["ISA_DATABASE_URL"] = dsn(p, pool)
+		command := proc["args"].([]any)[0].(string)
+		get := func(key string) string { return env[key] }
+		if err := Check(c, command, env[Environment], get); err != nil {
+			t.Fatal(err)
+		}
+		net := at(items["NetworkPolicy/"+name], "spec")
+		expect(t, net, "podSelector", selector(kind), "policyTypes", []any{"Ingress", "Egress"})
+		if kind == api {
+			if command != "serve" || len(pod["volumes"].([]any)) != 1 || Check(c, "probe", env[Environment], get) != nil {
+				t.Fatal("API isolation")
+			}
+			expect(t, at(proc, "readinessProbe", "exec"), "command", []any{"/isa", "probe"})
+			peers := row(net, "ingress")["from"].([]any)
+			if len(peers) != 1 {
+				t.Fatal("gateway selectors must be conjunctive")
+			}
+			expect(t, at(peers[0], "podSelector", "matchLabels"), appKey, p.Gateway.Application)
+			expect(t, at(peers[0], "namespaceSelector", "matchLabels"), "kubernetes.io/metadata.name", p.Gateway.Namespace)
+		} else {
+			if command != "worker" || proc["ports"] != nil || net["ingress"] != nil || len(pod["volumes"].([]any)) != 2 {
+				t.Fatal("worker isolation")
+			}
+			expect(t, at(pod["volumes"].([]any)[1], "persistentVolumeClaim"), "claimName", p.CheckersClaim, "readOnly", true)
+		}
+		for _, v := range proc["volumeMounts"].([]any) {
+			expect(t, at(v), "readOnly", true)
+		}
+		rules := net["egress"].([]any)
+		want := p.Identity
+		if kind == worker {
+			want = p.Providers
+		}
+		if len(rules) != 3 {
+			t.Fatal("unexpected egress count")
+		}
+		for i, cidrs := range [][]netip.Prefix{p.DNS, p.Database.Addresses, want} {
+			r := rules[i].(object)
+			peers := r["to"].([]any)
+			if len(peers) != len(cidrs) {
+				t.Fatal("target count")
+			}
+			for j, x := range peers {
+				expect(t, at(x, "ipBlock"), "cidr", cidrs[j].String())
+			}
+			expect(t, row(r, "ports"), "port", []float64{53, float64(p.Database.Port), 443}[i])
+		}
+	}
+}
+
+func dsn(p Plan, pool Pool) string {
+	return fmt.Sprintf("host=%s dbname=%s user=%s port=%d sslmode=verify-full pool_max_conns=%d password=SYNTHETIC", p.Database.Host, p.Database.Name, pool.Login, p.Database.Port, pool.Connections)
+}
+
+func TestStageRejections(t *testing.T) {
+	for name, change := range map[string]func(*config.Config, *Plan){
+		"demo":              func(c *config.Config, _ *Plan) { c.Demo = true },
+		"multiple spaces":   func(c *config.Config, _ *Plan) { c.Workspaces = append(c.Workspaces, c.Workspaces[0]) },
+		"tenant":            func(_ *config.Config, p *Plan) { p.Tenant = "other" },
+		"space":             func(_ *config.Config, p *Plan) { p.Space = "other" },
+		"default":           func(_ *config.Config, p *Plan) { p.Namespace = "default" },
+		"system":            func(_ *config.Config, p *Plan) { p.Namespace = "kube-system" },
+		"gateway":           func(_ *config.Config, p *Plan) { p.Gateway.Namespace = p.Namespace },
+		"tag":               func(_ *config.Config, p *Plan) { p.Image = "registry.example.org/product/isa:latest" },
+		"registry":          func(_ *config.Config, p *Plan) { p.Image = strings.Replace(p.Image, "registry.example.org/", "", 1) },
+		"digest":            func(_ *config.Config, p *Plan) { p.Image += "a" },
+		"privileged pool":   func(_ *config.Config, p *Plan) { p.Workers.Login = "isa_admin" },
+		"shared pool":       func(_ *config.Config, p *Plan) { p.API.Login = p.Workers.Login },
+		"shared secret":     func(_ *config.Config, p *Plan) { p.API.Secret = p.Workers.Secret },
+		"config secret":     func(_ *config.Config, p *Plan) { p.ConfigSecret = p.API.Secret },
+		"slots":             func(_ *config.Config, p *Plan) { p.API.Slots = 1 },
+		"workers":           func(_ *config.Config, p *Plan) { p.Workers.Slots++ },
+		"replicas":          func(_ *config.Config, p *Plan) { p.Workers.Replicas = 0 },
+		"workers memory":    func(_ *config.Config, p *Plan) { p.Workers.Memory = -1 },
+		"api cpu":           func(_ *config.Config, p *Plan) { p.API.CPU = 0 },
+		"connection budget": func(_ *config.Config, p *Plan) { p.Database.Connections-- },
+		"db host":           func(_ *config.Config, p *Plan) { p.Database.Host = "first,second" },
+		"db addresses":      func(_ *config.Config, p *Plan) { p.Database.Addresses = nil },
+		"wildcard":          func(_ *config.Config, p *Plan) { p.DNS[0] = netip.MustParsePrefix("0.0.0.0/0") },
+		"host bits":         func(_ *config.Config, p *Plan) { p.DNS[0] = netip.MustParsePrefix("192.0.2.2/24") },
+		"identity":          func(_ *config.Config, p *Plan) { p.Identity = nil },
+		"providers":         func(_ *config.Config, p *Plan) { p.Providers = nil },
+		"duplicate":         func(_ *config.Config, p *Plan) { p.Providers[0] = p.Providers[1] },
+		"link local":        func(_ *config.Config, p *Plan) { p.Providers[0] = netip.MustParsePrefix("169.254.169.254/32") },
+		"missing claim":     func(_ *config.Config, p *Plan) { p.CheckersClaim = "" },
+		"wrong module": func(c *config.Config, _ *Plan) {
+			c.Workspaces[0].Sandbox.Module = "/run/isa/checks/../config/config.json"
+		},
+		"wrong snapshot": func(c *config.Config, _ *Plan) { c.Workspaces[0].Sandbox.Snapshot = "" },
+		"publication": func(c *config.Config, _ *Plan) {
+			c.Workspaces[0].GitHub = &config.GitHub{TrustedCI: true, Key: "ACME_GITHUB", Snapshot: "src_example", Files: []string{"src/invite.js"}}
+		},
+		"credentials":      func(c *config.Config, _ *Plan) { c.OIDC.Secret = "ACME_OPENAI_TOKEN" },
+		"voice":            func(c *config.Config, _ *Plan) { c.Workspaces[0].Voice = true },
+		"proxy":            func(c *config.Config, _ *Plan) { c.OIDC.Secret = "HTTPS_PROXY" },
+		"pool override":    func(c *config.Config, _ *Plan) { c.OIDC.Secret = "PGHOST" },
+		"command override": func(c *config.Config, _ *Plan) { c.OIDC.Secret = "ISA_ADMIN_URL" },
+	} {
+		t.Run(name, func(t *testing.T) {
+			c, p := example(t)
+			change(c, &p)
+			var out bytes.Buffer
+			if Render(&out, c, p) == nil || out.Len() != 0 {
+				t.Fatal("unsafe or partial list")
+			}
+		})
+	}
+}
+
+func TestStageCapabilities(t *testing.T) {
+	c, p := example(t)
+	w := &c.Workspaces[0]
+	w.Routes = nil
+	w.Evaluator = &config.Evaluator{Module: w.Sandbox.Module, Digest: w.Sandbox.Digest}
+	w.Sandbox = nil
+	if err := p.validate(c); err == nil {
+		t.Fatal("provider egress for offline assessor")
+	}
+	p.Providers = nil
+	p.DNS = append(p.DNS, netip.MustParsePrefix("2001:db8::53/128"))
+	data := manifest(t, c, p)
+	if len(at(data["NetworkPolicy/isa-worker"], "spec")["egress"].([]any)) != 2 {
+		t.Fatal("unnecessary worker egress")
+	}
+	c, p = example(t)
+	w = &c.Workspaces[0]
+	w.GitHub = &config.GitHub{TrustedCI: true, Key: "ACME_GITHUB", Snapshot: w.Sandbox.Snapshot, Files: []string{"src/invite.js"}, Checks: map[string]int64{"tests": 1}, Base: "main", Repository: "acme/delivery", BotID: 1, App: 2, Installation: 3, RepoID: 4, Issue: 5, IssueID: 6}
+	t.Setenv(w.GitHub.Key, "ACME_FAKE_SECRET")
+	items := manifest(t, c, p)
+	for _, role := range []string{"api", "worker"} {
+		b, err := json.Marshal(items["Deployment/isa-"+role])
+		if err != nil || bytes.Contains(b, []byte(w.GitHub.Key)) != (role == "worker") {
+			t.Fatal("worker-only GitHub credential")
+		}
+	}
+}
+
+func TestStagePins(t *testing.T) {
+	c, p := example(t)
+	pool := p.Workers
+	raw := p.binding(c.Installation()[0].Digest, worker, pool)
+	db := dsn(p, pool)
+	env := map[string]string{"ISA_WORKERS": strconv.Itoa(pool.Slots), "ISA_DATABASE_URL": db, "ISA_POOL_LOGIN": pool.Login, "ACME_OPENAI_TOKEN": "SYNTHETIC", "ACME_ANTHROPIC_TOKEN": "SYNTHETIC"}
+	check := func(cmd, pin string, changes map[string]string) error {
+		e := maps.Clone(env)
+		maps.Copy(e, changes)
+		err := Check(c, cmd, pin, func(k string) string { return e[k] })
+		if err != nil && strings.Contains(err.Error(), "SYNTHETIC") {
+			t.Fatal("credential included in error")
+		}
+		return err
+	}
+	if err := check("worker", raw, nil); err != nil {
+		t.Fatal(err)
+	}
+	for i, bad := range []string{"", "invalid,SYNTHETIC", db + " user=other", db + " dbname=other", db + " host=other.example.org", db + " port=2200", db + " sslmode=disable", db + " sslmode=require", db + " host=" + p.Database.Host + ",another.example.org", db + " pool_max_conns=12", db + " pool_min_conns=20", db + " pool_min_idle_conns=20"} {
+		if check("worker", raw, map[string]string{"ISA_DATABASE_URL": bad}) == nil {
+			t.Fatalf("database substitution %d", i)
+		}
+	}
+	for k, v := range map[string]string{"ISA_API_ONLY": "true", "ISA_LISTEN": "127.0.0.1:7310", "ISA_POOL_LOGIN": p.API.Login, "ISA_ADMIN_URL": "SYNTHETIC", "ACME_OIDC_SECRET": "SYNTHETIC", "ACME_OPENAI_TOKEN": "", "ISA_WORKERS": "7", "ISA_DEVICE_SOCKET": "/tmp/test", "ISA_NATS_URL": "SYNTHETIC"} {
+		if check("worker", raw, map[string]string{k: v}) == nil {
+			t.Fatalf("accepted environment drift %s", k)
+		}
+	}
+	for _, bad := range []string{"", raw + raw, `{"policy":"SYNTHETIC",` + raw[1:], p.binding(c.Installation()[0].Digest, "other", pool)} {
+		if check("worker", bad, nil) == nil {
+			t.Fatal("accepted invalid binding")
+		}
+	}
+	for _, bad := range []string{"serve", "probe", "sync"} {
+		if check(bad, raw, nil) == nil {
+			t.Fatal("accepted other component")
+		}
+	}
+	c.Workspaces[0].Accounts[0].Subject = "someone-else"
+	if check("worker", raw, nil) == nil {
+		t.Fatal("policy substitution")
+	}
+}

@@ -10,6 +10,8 @@ A request from the embedded CLI must remain queued until a separate worker start
 
 ## Connected deployment
 
+For a reviewable staging plan, see [one Kubernetes namespace per workspace](staging.md). The renderer selects distinct database logins, a mounted policy and separate API and worker credentials. The process rehearsal runs locally without a cluster.
+
 Use the [connected operator guide](connected.md) to prepare a protected configuration, an isolated database, an HTTPS origin and OIDC. This is a deployment contract for development and staging. No public SaaS is provisioned by this repository.
 
 The image entrypoint is `/isa`. The default configuration path is `/run/isa/config.json`. Supply a read-only file accessible to numeric UID and GID 65532. Use the same reviewed configuration and checker digest for the API, all workers and deployment jobs. Run `/isa validate` with the configuration and `/isa validate --worker` inside the worker environment to [check credentials and account bindings offline](connected.md#model-accounts-and-key-rotation). Inject only the necessary secrets into each process from a secret manager. Avoid shared environment files, build arguments and command-line secret values.

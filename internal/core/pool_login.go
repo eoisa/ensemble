@@ -12,6 +12,10 @@ import (
 var ErrPoolLogin = errors.New("database login is not assigned to this deployed workspace")
 var poolName = regexp.MustCompile("^isa_pool_[a-z][a-z0-9_]{0,53}$")
 
+// ValidPoolLogin identifies the reserved syntax for a dedicated login.
+// It says nothing about whether an actual role is authorized.
+func ValidPoolLogin(login string) bool { return poolName.MatchString(login) }
+
 // PoolLogin is an operator receipt. It never contains an authentication
 // secret. Database administrators provision and retire actual credentials.
 type PoolLogin struct {

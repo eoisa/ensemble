@@ -97,6 +97,8 @@ Use `isa watch MISSION_ID` for progress, `isa pause MISSION_ID` to halt admissio
 * Workspace posts can be shared with new missions by explicit opt-in. Restricted threads, reviewer grants, admin inspections and incident holds have their own rules. A post cannot approve an action. Members and workers can [report a concern directly](docs/control-drills.md#independent-warnings) to the human oversight queue.
 * The web console and CLI use the same commands. Every mutation has a scoped retry key. Repeated external writes are fenced by a second, logical target.
 
+For [Kubernetes staging](docs/staging.md), run `isa stage PLAN.json` with one approved workspace in `ISA_CONFIG`. The command renders two deployments, two dedicated service accounts, two network policies and an internal API service. It never applies a manifest or reads provider secrets.
+
 The API and worker processes can also run separately. See [recent check-ins](docs/worker-pools.md#check-the-worker-processes) in **Workspace** or with `isa fleet`. Inspect [worker processes and recovered leases](docs/processes.md) from Activity or use `isa executors MISSION_ID` as an administrator or security reviewer. Use [dedicated database logins](docs/database-identity.md) to limit each pool to one workspace independently of the application's request scope. `make isolation` exercises revocation and replacement across two customers. Use the [Linux image guide](docs/deployment.md) for the deployment contract and isolated container test. Follow the [worker pool guide](docs/worker-pools.md) to enable optional JetStream notifications or run `make pools` to reproduce a broker outage.
 
 ## Connected execution
@@ -124,6 +126,7 @@ The [control drills](docs/control-drills.md) exercise 94 event orders, session r
 | Does real work settle for two customers? | `make lifecycle` | [Execution drill](docs/control-drills.md#two-customer-workflows) |
 | Can I recompute protected results? | `make corpus-report` or `make corpus-scale` | [Small exercise and 35,000 verified jobs](docs/evaluations.md#repeat-the-drills) |
 | Can one lead finish 35,000 journey comparisons? | `make cascade` | [Nested planning with 256 slots](docs/control-drills.md#one-lead-and-35000-journey-comparisons) |
+| Do staged API and worker credentials stay separate over TLS? | `make stage-smoke` | [Isolated database and OIDC rehearsal](docs/staging.md#try-the-example) |
 | Can a signed-in customer deliver a checked patch through a dedicated worker? | `make hosted` | [Two customers with simulated provider and GitHub responses](docs/connected.md#rehearse-without-credentials) |
 | Could a restore accidentally repeat outstanding work? | `make recovery` | [Backup and restore drill](docs/restore.md) |
 

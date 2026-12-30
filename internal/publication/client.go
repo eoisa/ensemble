@@ -38,6 +38,21 @@ type Publisher struct {
 }
 
 func Validate(c *config.Config) error {
+	if err := ValidateDestinations(c); err != nil {
+		return err
+	}
+	for _, w := range c.Workspaces {
+		if g := w.GitHub; g != nil {
+			if _, err := jwt.ParseRSAPrivateKeyFromPEM([]byte(os.Getenv(g.Key))); err != nil {
+				return errors.New("missing or invalid GitHub App key")
+			}
+		}
+	}
+	return nil
+}
+
+// ValidateDestinations checks publication policy without reading worker secrets.
+func ValidateDestinations(c *config.Config) error {
 	repos := map[int64]bool{}
 	for _, w := range c.Workspaces {
 		g := w.GitHub
@@ -60,9 +75,6 @@ func Validate(c *config.Config) error {
 			if name == "" || id <= 0 {
 				return errors.New("CI checks require a name and a trusted App ID")
 			}
-		}
-		if _, err := jwt.ParseRSAPrivateKeyFromPEM([]byte(os.Getenv(g.Key))); err != nil {
-			return errors.New("missing or invalid GitHub App key")
 		}
 	}
 	return nil

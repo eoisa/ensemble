@@ -65,6 +65,11 @@ jobs:
       - name: Rehearse customer login through verified delivery
         if: matrix.suite == 'application'
         run: make hosted
+      - name: Check deployment schemas and rehearse isolated TLS logins
+        if: matrix.suite == 'application'
+        run: |
+          make stage-check
+          make stage-smoke
       - name: Recover evaluation jobs across dedicated processes
         if: matrix.suite == 'capacity'
         run: make fleet
