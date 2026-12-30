@@ -62,6 +62,9 @@ jobs:
       - name: Exercise dedicated worker identities
         if: matrix.suite == 'application'
         run: make isolation
+      - name: Rehearse customer login through verified delivery
+        if: matrix.suite == 'application'
+        run: make hosted
       - name: Recover evaluation jobs across dedicated processes
         if: matrix.suite == 'capacity'
         run: make fleet

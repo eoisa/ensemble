@@ -1,0 +1,349 @@
+package publication
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/cookiejar"
+	"net/http/httptest"
+	"os"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/eoisa/isa-harness/internal/config"
+	"github.com/eoisa/isa-harness/internal/core"
+	"github.com/eoisa/isa-harness/internal/httpapi"
+	"github.com/eoisa/isa-harness/internal/project"
+	"github.com/eoisa/isa-harness/internal/providers"
+	"github.com/eoisa/isa-harness/internal/testkit"
+	"github.com/jackc/pgx/v5"
+)
+
+// Rehearse a deployment with a dedicated database login in a disposable
+// database. All HTTPS endpoints are local. Only the outbound model and
+// repository responses and the person's identity are fixtures.
+func TestHostedDelivery(t *testing.T) {
+	if testing.Short() || os.Getenv("ISA_HOSTED_DRILL") != "yes" {
+		t.Skip("make hosted")
+	}
+	cfg, err := pgx.ParseConfig(os.Getenv("ISA_ADMIN_URL"))
+	if err != nil || cfg.User != "isa_setup" || !strings.HasPrefix(cfg.Database, "isa_drill_") ||
+		!strings.HasSuffix(cfg.Host, "/.local/pg") || cfg.Port != 55439 {
+		t.Fatal("requires scripts/scale hosted")
+	}
+	runtime, err := pgx.ParseConfig(os.Getenv("ISA_DATABASE_URL"))
+	if err != nil || runtime.User != "isa_runtime" || runtime.Host != cfg.Host || runtime.Port != cfg.Port || runtime.Database != cfg.Database ||
+		!strings.Contains(os.Getenv("ISA_DATABASE_URL"), "user=isa_runtime") {
+		t.Fatal("unexpected runtime database")
+	}
+	if err = core.Migrate(t.Context(), os.Getenv("ISA_ADMIN_URL")); err != nil {
+		t.Fatal(err)
+	}
+	runConnectedMission(t, "hosted")
+}
+
+type apiPair struct {
+	next     atomic.Uint32
+	handlers [2]http.Handler
+}
+type browser struct {
+	t      *testing.T
+	client http.Client
+	origin string
+}
+
+// Cookies and every application response pass through a loopback TLS
+// connection. Never follow a redirect or include query values in diagnostics.
+func (b browser) send(path string, body any, key string, want int) []byte {
+	b.t.Helper()
+	method := "GET"
+	var payload []byte
+	if body != nil {
+		method = "POST"
+		var err error
+		payload, err = json.Marshal(body)
+		if err != nil {
+			b.t.Fatal(err)
+		}
+	}
+	req, err := http.NewRequestWithContext(b.t.Context(), method, b.origin+path, bytes.NewReader(payload))
+	if err != nil {
+		b.t.Fatal("invalid request")
+	}
+	if body != nil {
+		req.Header.Set("Origin", b.origin)
+		req.Header.Set("Content-Type", "application/json")
+		if key != "" {
+			req.Header.Set("Idempotency-Key", key)
+		}
+	}
+	result, err := b.client.Do(req)
+	route, _, _ := strings.Cut(path, "?")
+	if err != nil {
+		b.t.Fatal("local HTTPS request failed", method, route)
+	}
+	defer result.Body.Close()
+	data, err := io.ReadAll(io.LimitReader(result.Body, 2<<20))
+	if err != nil || result.StatusCode != want {
+		b.t.Fatalf("%s %s: got %d, want %d", method, route, result.StatusCode, want)
+	}
+	for _, env := range []string{"ISA_PILOT_OPENAI", "ISA_PILOT_ANTHROPIC", "ISA_OIDC_FIXTURE", "ISA_APP_TEST"} {
+		v := os.Getenv(env)
+		if v == "" || bytes.Contains(data, []byte(v)) || bytes.Contains(data, []byte(core.Digest([]byte(v)))) {
+			b.t.Fatal("credential or credential fingerprint in response", env)
+		}
+	}
+	return data
+}
+
+func (b browser) once(path string, body any) string {
+	b.t.Helper()
+	key := core.ID("launch")
+	first := b.send(path, body, key, 200)
+	second := b.send(path, body, key, 200)
+	var receipt core.Receipt
+	if !bytes.Equal(first, second) || json.Unmarshal(first, &receipt) != nil || !core.ValidID(receipt.ID) {
+		b.t.Fatal("replicas did not agree on the receipt after a lost response")
+	}
+	return receipt.ID
+}
+
+func hostedWorker(t *testing.T, d core.Deployment) (*core.Store, string, func()) {
+	t.Helper()
+	ctx := t.Context()
+	admin := os.Getenv("ISA_ADMIN_URL")
+	c, err := pgx.Connect(ctx, admin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { c.Close(context.Background()) })
+	login := core.ID("isa_pool_test")
+	role := pgx.Identifier{login}.Sanitize()
+	if _, err = c.Exec(ctx, "CREATE ROLE "+role+" LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS INHERIT"); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if _, err := c.Exec(context.Background(), "DROP ROLE "+role); err != nil {
+			t.Error(err)
+		}
+	})
+	if _, err = c.Exec(ctx, "GRANT isa_runtime TO "+role+" WITH INHERIT TRUE, SET FALSE"); err != nil {
+		t.Fatal(err)
+	}
+	approved, err := core.PoolAccess(ctx, admin, "allow", login, "hosted-exercise", &d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dsn := strings.Replace(os.Getenv("ISA_DATABASE_URL"), "user=isa_runtime", "user="+login, 1)
+	store, err := core.Open(ctx, dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(store.Pool.Close)
+	single := []core.Deployment{d}
+	if err = store.CheckPool(ctx, login, single, true); err != nil {
+		t.Fatal(err)
+	}
+	bound, err := store.Bind(ctx, single)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return bound, approved.PoolTag, func() {
+		if _, err := core.PoolAccess(ctx, admin, "revoke", login, "hosted-retirement", nil); err != nil {
+			t.Fatal(err)
+		}
+		if err := bound.Ready(ctx); err == nil {
+			t.Fatal("retired worker remained ready")
+		}
+	}
+}
+
+func hostedLaunch(t *testing.T, setup *core.Store, cfg *config.Config, src project.Snapshot, checker config.Sandbox, files []string) (*core.Store, string, func(core.Detail)) {
+	t.Helper()
+	ctx := t.Context()
+	var live atomic.Pointer[apiPair]
+	front := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		pair := live.Load()
+		if pair == nil {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
+		pair.handlers[(pair.next.Add(1)-1)%2].ServeHTTP(w, r)
+	}))
+	t.Cleanup(front.Close)
+	idp := testkit.NewIdentity(t, front.URL)
+	cfg.Origin = front.URL
+	cfg.OIDC = idp.Settings()
+	primary := cfg.Workspaces[0]
+	customer := func(w config.Workspace, subject string) config.Workspace {
+		w.Policy = core.Workspace{ID: w.Space, Name: "Pilot", Budget: 5_000_000, MaxWorkers: 32}
+		w.Accounts = []config.Account{{Member: core.Member{ID: "owner", Name: "Owner", Role: "admin"}, Subject: subject}}
+		return w
+	}
+	primary = customer(primary, "named-subject")
+	peer := customer(config.Workspace{Scope: core.Scope{Tenant: core.ID("peer"), Space: primary.Space}}, "second-subject")
+	// Stage the source behind its own deployment. No model or publication
+	// route exists until an administrator pins the imported source.
+	first := *cfg
+	first.Workspaces = []config.Workspace{customer(config.Workspace{Scope: primary.Scope}, "named-subject"), peer}
+	stage := func(c *config.Config, upgrade bool) *apiPair {
+		t.Helper()
+		if err := c.Validate(); err != nil {
+			t.Fatal(err)
+		}
+		if err := providers.Validate(c); err != nil {
+			t.Fatal(err)
+		}
+		if err := Validate(c); err != nil {
+			t.Fatal(err)
+		}
+		for _, d := range c.Installation() {
+			if err := setup.Configure(ctx, d, upgrade); err != nil {
+				t.Fatal(err)
+			}
+		}
+		pair := new(apiPair)
+		for i := range pair.handlers {
+			pool, err := core.Open(ctx, os.Getenv("ISA_DATABASE_URL"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(pool.Pool.Close)
+			bound, err := pool.Bind(ctx, c.Installation())
+			if err != nil {
+				t.Fatal(err)
+			}
+			pair.handlers[i], err = (&httpapi.Server{Config: c, Store: bound}).Handler(idp.Context(ctx))
+			if err != nil {
+				t.Fatal(err)
+			}
+		}
+		return pair
+	}
+	signIn := func(w config.Workspace, mode string) browser {
+		t.Helper()
+		jar, err := cookiejar.New(nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		b := browser{t, *front.Client(), front.URL}
+		b.client.Jar = jar
+		b.client.Timeout = 5 * time.Second
+		b.client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+		data := b.send("/auth/login", map[string]string{"tenant": w.Tenant, "space": w.Space}, "", 200)
+		var challenge struct{ Location string }
+		if json.Unmarshal(data, &challenge) != nil || challenge.Location == "" {
+			t.Fatal("missing OIDC location")
+		}
+		b.send(idp.Callback(t, challenge.Location, mode), nil, "", 303)
+		data = b.send("/v1/overview", nil, "", 200)
+		var view struct {
+			Tenant string
+			Actor  core.Member
+		}
+		if json.Unmarshal(data, &view) != nil || view.Tenant != w.Tenant || view.Actor.ID != "owner" || !view.Actor.Admin() {
+			t.Fatal("wrong customer after sign-in")
+		}
+		return b
+	}
+	live.Store(stage(&first, false))
+	old, other := signIn(primary, "valid"), signIn(peer, "listedWrong")
+	root := "/v1/workspaces/" + primary.Space + "/"
+	source := old.once(root+"snapshots", src)
+	launch := core.NewMission{Goal: "Make onboarding better.", Mode: core.Connected, Deliverable: "change", Snapshot: source, Forum: true, Publish: true, Budget: core.Micro}
+	old.send(root+"missions", launch, core.ID("start"), 403)
+	checker.Snapshot = source
+	primary.Sandbox = &checker
+	primary.GitHub.Snapshot = source
+	primary.GitHub.Files = files
+	cfg.Workspaces = []config.Workspace{primary, peer}
+	next := stage(cfg, true)
+	// The stale API fails closed. A new API rejects the revoked session
+	// but keeps the peer's unchanged session alive.
+	old.send("/v1/overview", nil, "", 503)
+	live.Store(next)
+	old.send("/v1/overview", nil, "", 401)
+	data := other.send("/v1/overview", nil, "", 200)
+	if bytes.Contains(data, []byte(source)) || bytes.Contains(data, []byte(primary.GitHub.Repository)) {
+		t.Fatal("cross-tenant source or repository")
+	}
+	other.send(root+"missions", launch, core.ID("start"), 403)
+	user := signIn(primary, "valid")
+	if idp.Exchanges.Load() != 3 {
+		t.Fatal("wrong number of identity exchanges")
+	}
+	var view struct {
+		Destination struct {
+			Snapshot, Repository string
+			Issue                int
+		}
+	}
+	data = user.send("/v1/overview", nil, "", 200)
+	if json.Unmarshal(data, &view) != nil || view.Destination.Snapshot != source || view.Destination.Repository != primary.GitHub.Repository || view.Destination.Issue != primary.GitHub.Issue {
+		t.Fatal("wrong publication consent details")
+	}
+	id := user.once(root+"missions", launch)
+	path := "/v1/missions/" + id
+	other.send(path, nil, "", 404)
+	other.send(path+"/commands", core.Control{Action: "stop"}, core.ID("stop"), 404)
+	ds := cfg.Installation()
+	worker, tag, retire := hostedWorker(t, ds[0])
+	if err := worker.View(ctx, core.Principal{Scope: peer.Scope, User: "owner"}, func(*core.Tx) error { t.Fatal("worker reached the wrong workspace"); return nil }); err == nil {
+		t.Fatal("worker bound to wrong customer")
+	}
+	return worker, id, func(want core.Detail) {
+		t.Helper()
+		if err := worker.Ready(ctx); err != nil {
+			t.Fatal(err)
+		}
+		retire()
+		var got core.Detail
+		data := user.send(path, nil, "", 200)
+		if json.Unmarshal(data, &got) != nil || got.Mission.ID != id || got.Mission.State != "delivered" || got.Mission.Snapshot != source ||
+			got.Mission.Held != 0 || got.Mission.Spent != want.Mission.Spent || got.Mission.Candidate != want.Mission.Candidate ||
+			got.Counts.Accepted != want.Counts.Accepted || len(got.Effects) != 4 {
+			t.Fatal("HTTPS receipts disagree with authoritative ledger")
+		}
+		var usage core.Page[core.ExecutorUsage]
+		data = user.send(path+"/executors", nil, "", 200)
+		if json.Unmarshal(data, &usage) != nil || len(usage.Items) != 1 || usage.Next != "" || usage.Revision != got.Mission.Revision {
+			t.Fatal("missing executor receipts")
+		}
+		ledger := usage.Items[0]
+		if ledger.PoolTag != tag || tag == "" || tag == "shared" || ledger.Settled != ledger.Issued || ledger.Issued < 15 ||
+			ledger.Reserved != 0 || ledger.Charged != want.Mission.Spent || ledger.Unknown+ledger.Outstanding+ledger.Expired != 0 {
+			t.Fatal("wrong assignment attribution or unsettled charges", ledger.Issued, ledger.Settled, ledger.Charged)
+		}
+		var patch core.PatchExport
+		data = user.send(path+"/patch", nil, "", 200)
+		if json.Unmarshal(data, &patch) != nil || patch.Candidate != got.Mission.Candidate || patch.Diff == "" || patch.Digest != core.Digest([]byte(patch.Diff)) || patch.Snapshot != source || patch.BaseHash != src.Hash() {
+			t.Fatal("patch is not the selected change")
+		}
+		for _, sub := range []string{"executors", "patch", "expenses", "tasks", "messages"} {
+			other.send(path+"/"+sub, nil, "", 404)
+		}
+		seen := map[string]bool{}
+		for _, effect := range got.Effects {
+			if effect.State != "confirmed" || effect.Head != afterID || effect.Artifact != got.Mission.Candidate || effect.Verdict != patch.Verdict || seen[effect.Target] {
+				t.Fatal("wrong delivery receipt")
+			}
+			seen[effect.Target] = true
+		}
+		for _, k := range []string{"1-branch", "2-pull-request", "3-checks", "4-issue"} {
+			if !seen[k] {
+				t.Fatal("missing effect", k)
+			}
+		}
+		t.Logf("Retired pool · %d settled assignments and %d simulated microdollars · exact verified patch downloaded over HTTPS", ledger.Settled, ledger.Charged)
+		other.send(path, nil, "", 404)
+		peerView := other.send("/v1/overview", nil, "", 200)
+		if bytes.Contains(peerView, []byte(id)) || bytes.Contains(peerView, []byte(source)) || bytes.Contains(peerView, []byte(got.Mission.Candidate)) {
+			t.Fatal("mission details reached the other customer")
+		}
+		t.Logf("Loopback TLS · 2 API stores, 2 customers, 3 signed logins, 1 policy change, 1 retired worker login, %d confirmed simulated publication receipts", len(got.Effects))
+	}
+}

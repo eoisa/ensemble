@@ -29,6 +29,7 @@ test:
 	scripts/scale test
 check:
 	go vet ./...
+	set -o pipefail; go list -deps ./cmd/isa | awk '/^github[.]com\/eoisa\/isa-harness\/internal\/testkit(\/|$$)/ { exit 1 }'
 	test -z "$$(gofmt -l cmd internal examples)"
 	npm --prefix web run check
 e2e: build .local/inference/invitecheck.wasm
@@ -37,6 +38,10 @@ e2e: build .local/inference/invitecheck.wasm
 .PHONY: recovery
 recovery:
 	scripts/recovery
+
+.PHONY: hosted
+hosted:
+	scripts/scale hosted
 
 .PHONY: isolation
 isolation:
@@ -141,6 +146,7 @@ verify:
 	$(MAKE) comparison-report
 	$(MAKE) recovery
 	$(MAKE) isolation
+	$(MAKE) hosted
 	$(MAKE) fleet
 	$(MAKE) scale
 	$(MAKE) lifecycle

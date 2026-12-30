@@ -250,6 +250,16 @@ If the response to a write is lost, the scheduler first tries to confirm the sam
 
 ### Rehearse without credentials
 
+Run `make hosted` after local setup. It uses a disposable database in the harness's socket-only local cluster and a temporary worker login. The [exercise](../internal/publication/hosted_test.go) sends real HTTPS requests to a loopback service alternating between two API instances. Each has a separate connection pool. A [local issuer](../internal/testkit/identity.go) supplies the synthetic person's sign-in response. The service performs OIDC discovery, a one-use code exchange with PKCE and signature verification. The two customers share a username and workspace name but have distinct tenants and subject identifiers.
+
+1. An administrator imports the sample over HTTPS. The client repeats the same request against the other API instance. Both must return the same receipt. Before explicit configuration, a request to publish is rejected.
+2. A reviewed deployment binds the exact imported snapshot, a locally built WASI checker, two synthetic model accounts and a simulated GitHub App destination. The old API fails closed. The new API rejects the previous session. The second customer's unchanged session continues to work.
+3. After fresh authentication the administrator reviews the returned destination and launches **Make onboarding better.** The client repeats the submission with the original idempotency key. A second customer cannot inspect or stop the run, and the worker's scoped database login cannot read that customer's workspace.
+4. The worker drives the normal engine with scripted OpenAI, Anthropic and GitHub transports. The exercise requires the correct assignment counts, two WASI verdicts, a rate limit and recovery from a lost issue response. All four delivery receipts must agree on the verified candidate and commit. The test retires the worker login, then downloads the patch and compares its digest, source, verdict, process attribution and charges with the ledger. It checks access to the same endpoints from the other account.
+
+In a local run the API reported 17 settled attempts, 42,000 simulated microdollars and zero open reservations. The owner received the checked patch. No external provider, repository, organization identity service or paid account was used. This is a local integration test of the connected configuration. DNS, proxy settings, external identity policy and actual installation permissions still require an authorized staging rehearsal.
+
+
 Run `make test` to include `TestConnectedMission`, or use the following command after local setup.
 
 ```sh

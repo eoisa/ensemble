@@ -1,25 +1,17 @@
 package httpapi
 
 import (
-	"crypto/rand"
-	"crypto/rsa"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"net/url"
 	"os"
 	"strings"
-	"sync"
-	"sync/atomic"
 	"testing"
-	"time"
 
-	"github.com/coreos/go-oidc/v3/oidc"
 	"github.com/eoisa/isa-harness/internal/config"
 	"github.com/eoisa/isa-harness/internal/core"
 	"github.com/eoisa/isa-harness/internal/terminal"
-	"github.com/go-jose/go-jose/v4"
-	"github.com/golang-jwt/jwt/v5"
+	"github.com/eoisa/isa-harness/internal/testkit"
 	"golang.org/x/oauth2"
 )
 
@@ -37,77 +29,9 @@ func hostedTrial(t *testing.T, corrections bool) {
 	if err := core.Migrate(ctx, os.Getenv("ISA_ADMIN_URL")); err != nil {
 		t.Fatal(err)
 	}
-	key, err := rsa.GenerateKey(rand.Reader, 2048)
-	if err != nil {
-		t.Fatal(err)
-	}
-	mux := http.NewServeMux()
-	provider := httptest.NewTLSServer(mux)
-	defer provider.Close()
-	issuer := provider.URL
 	const origin = "https://harness.example.org"
-	const client = "test-client"
-	secret := rand.Text()
-	t.Setenv("ISA_OIDC_FIXTURE", secret)
-	var exchanges atomic.Int32
-	type authorization struct{ mode, challenge, nonce string }
-	var codes sync.Map
-	mux.HandleFunc("GET /.well-known/openid-configuration", func(w http.ResponseWriter, r *http.Request) {
-		send(w, 200, map[string]any{"issuer": issuer, "authorization_endpoint": issuer + "/authorize", "token_endpoint": issuer + "/token", "jwks_uri": issuer + "/keys", "id_token_signing_alg_values_supported": []string{"RS256"}})
-	})
-	mux.HandleFunc("GET /keys", func(w http.ResponseWriter, r *http.Request) {
-		send(w, 200, jose.JSONWebKeySet{Keys: []jose.JSONWebKey{{Key: &key.PublicKey, KeyID: "fixture", Algorithm: "RS256", Use: "sig"}}})
-	})
-	mux.HandleFunc("POST /token", func(w http.ResponseWriter, r *http.Request) {
-		exchanges.Add(1)
-		user, password, ok := r.BasicAuth()
-		v, issued := codes.Load(r.FormValue("code"))
-		if !issued || !ok || user != client || password != secret || r.FormValue("redirect_uri") != origin+"/auth/callback" || r.FormValue("grant_type") != "authorization_code" {
-			send(w, 400, map[string]string{"error": "invalid_request"})
-			return
-		}
-		a := v.(authorization)
-		proof := r.FormValue("code_verifier")
-		if len(proof) < 43 || oauth2.S256ChallengeFromVerifier(proof) != a.challenge {
-			t.Error("PKCE verification failed")
-			w.WriteHeader(400)
-			return
-		}
-		now := time.Now()
-		claims := jwt.MapClaims{"sub": "named-subject", "iss": issuer, "aud": client, "azp": client, "exp": now.Add(time.Hour).Unix(), "iat": now.Unix(), "auth_time": now.Unix(), "nonce": a.nonce}
-		switch a.mode {
-		case "listedWrong":
-			claims["sub"] = "second-subject"
-		case "recentButPrior":
-			claims["auth_time"] = now.Add(-3 * time.Minute).Unix()
-		case "other":
-			claims["sub"] = "unlisted"
-		case "nonce":
-			claims["nonce"] = rand.Text()
-		case "old":
-			claims["auth_time"] = now.Add(-time.Hour).Unix()
-		case "wrongAudience":
-			claims["aud"] = "other"
-		case "additionalAudience":
-			claims["aud"] = []string{client, "other"}
-		case "wrongClient":
-			claims["azp"] = "other"
-		case "issuer":
-			claims["iss"] = "https://example.invalid"
-		case "expired":
-			claims["exp"] = now.Add(-time.Hour).Unix()
-		}
-		token := jwt.NewWithClaims(jwt.SigningMethodRS256, claims)
-		token.Header["kid"] = "fixture"
-		assertion, err := token.SignedString(key)
-		if err != nil {
-			t.Error(err)
-			w.WriteHeader(500)
-			return
-		}
-		send(w, 200, map[string]any{"access_token": rand.Text(), "token_type": "Bearer", "expires_in": 300, "id_token": assertion})
-	})
-	cfg := &config.Config{Origin: origin, OIDC: &config.OIDC{Issuer: issuer, ClientID: client, Secret: "ISA_OIDC_FIXTURE"},
+	idp := testkit.NewIdentity(t, origin)
+	cfg := &config.Config{Origin: origin, OIDC: idp.Settings(),
 		Workspaces: []config.Workspace{{Scope: core.Scope{Tenant: core.ID("customer"), Space: "product"},
 			Policy:   core.Workspace{ID: "product", Name: "Studio", Budget: 5000, MaxWorkers: 16},
 			Accounts: []config.Account{{Member: core.Member{ID: "operator", Name: "Operator", Role: "admin"}, Subject: "named-subject"}}}}}
@@ -121,7 +45,7 @@ func hostedTrial(t *testing.T, corrections bool) {
 		w.Sandbox = &config.Sandbox{Snapshot: "studio-demo"}
 		w.GitHub = &config.GitHub{Key: "TEST_BROKER", RepairLimit: 1, Snapshot: "studio-demo", Repository: "fiction/product", Issue: 7, Base: "main", Files: []string{"welcome.json"}, TrustedCI: true, Checks: map[string]int64{"test": 53}, RepairHints: map[string]string{"test": "internal guidance"}}
 	}
-	if err = cfg.Validate(); err != nil {
+	if err := cfg.Validate(); err != nil {
 		t.Fatal(err)
 	}
 	workspace := cfg.Workspaces[0]
@@ -139,7 +63,7 @@ func hostedTrial(t *testing.T, corrections bool) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		api[i], err = (&Server{Config: cfg, Store: bound}).Handler(oidc.ClientContext(ctx, provider.Client()))
+		api[i], err = (&Server{Config: cfg, Store: bound}).Handler(idp.Context(ctx))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -197,17 +121,7 @@ func hostedTrial(t *testing.T, corrections bool) {
 		if strings.Contains(location.Location, target) {
 			t.Fatal("mission ID leaked to the identity provider")
 		}
-		auth, err := url.Parse(location.Location)
-		if err != nil {
-			t.Fatal(err)
-		}
-		q := auth.Query()
-		if auth.Scheme+"://"+auth.Host != issuer || q.Get("redirect_uri") != origin+"/auth/callback" || q.Get("max_age") != "0" || q.Get("response_type") != "code" || q.Get("code_challenge_method") != "S256" || len(q.Get("state")) < 40 || q.Get("nonce") == "" || q.Has("code_verifier") {
-			t.Fatal("incomplete login request")
-		}
-		code := rand.Text()
-		codes.Store(code, authorization{mode, q.Get("code_challenge"), q.Get("nonce")})
-		callback := "/auth/callback?state=" + q.Get("state") + "&code=" + code + "&iss=" + url.QueryEscape(issuer)
+		callback := idp.Callback(t, location.Location, mode)
 		return callback, cookie(r, "isa_state", http.SameSiteLaxMode)
 	}
 	if corrections {
@@ -227,7 +141,7 @@ func hostedTrial(t *testing.T, corrections bool) {
 		expect(t, perform(1, "GET", path, "", state), 403)
 	}
 	path, state := challenge("valid")
-	before := exchanges.Load()
+	before := idp.Exchanges.Load()
 	expect(t, perform(1, "GET", path, "", nil), 403)
 	expect(t, perform(1, "GET", path+"&state=other", "", state), 403)
 	expect(t, perform(1, "GET", path+"&code=other", "", state), 403)
@@ -235,7 +149,7 @@ func hostedTrial(t *testing.T, corrections bool) {
 	changed := *state
 	changed.Value += "extra"
 	expect(t, perform(1, "GET", path, "", &changed), 403)
-	if exchanges.Load() != before {
+	if idp.Exchanges.Load() != before {
 		t.Fatal("invalid challenge reached identity provider")
 	}
 	// Race two replicas on the same callback. The fixture accepts repeated
@@ -253,7 +167,7 @@ func hostedTrial(t *testing.T, corrections bool) {
 		t.Fatal("lost validated return path", first.Header().Get("Location"))
 	}
 	expect(t, second, 403)
-	if exchanges.Load() != before+1 {
+	if idp.Exchanges.Load() != before+1 {
 		t.Fatal("callback exchanged more than once")
 	}
 	session := cookie(first, "isa_session", http.SameSiteStrictMode)
@@ -307,14 +221,7 @@ func hostedTrial(t *testing.T, corrections bool) {
 		if json.Unmarshal(response.Body.Bytes(), &loc) != nil || strings.Contains(loc.Location, in.Challenge) || strings.Contains(loc.Location, in.State) || strings.Contains(loc.Location, workspace.Tenant) {
 			t.Fatal("terminal sent to issuer")
 		}
-		parsed, err := url.Parse(loc.Location)
-		if err != nil {
-			t.Fatal(err)
-		}
-		q := parsed.Query()
-		code := rand.Text()
-		codes.Store(code, authorization{"valid", q.Get("code_challenge"), q.Get("nonce")})
-		callback := "/auth/callback?state=" + q.Get("state") + "&code=" + code + "&iss=" + url.QueryEscape(issuer)
+		callback := idp.Callback(t, loc.Location, "valid")
 		forged := *proof
 		forged.Value = strings.Replace(forged.Value, in.Challenge, oauth2.GenerateVerifier(), 1)
 		expect(t, perform(1, "GET", callback, "", &forged), 403)

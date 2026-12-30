@@ -64,13 +64,13 @@ func (s *modelPeers) RoundTrip(req *http.Request) (*http.Response, error) {
 	switch req.URL.Host {
 	case "api.openai.com":
 		s.open++
-		if in.Store == nil || *in.Store || req.Header.Get("Authorization") != "Bearer test-openai" || req.Header.Get("x-api-key") != "" {
+		if in.Store == nil || *in.Store || req.Header.Get("Authorization") != "Bearer "+os.Getenv("ISA_PILOT_OPENAI") || req.Header.Get("x-api-key") != "" {
 			s.t.Fatal("OpenAI isolation")
 		}
 		prompt = in.Input
 	case "api.anthropic.com":
 		s.claude++
-		if len(in.Messages) != 1 || req.Header.Get("x-api-key") != "test-anthropic" || req.Header.Get("Authorization") != "" {
+		if len(in.Messages) != 1 || req.Header.Get("x-api-key") != os.Getenv("ISA_PILOT_ANTHROPIC") || req.Header.Get("Authorization") != "" {
 			s.t.Fatal("Anthropic isolation")
 		}
 		prompt = in.Messages[0].Content
@@ -205,15 +205,15 @@ func runConnectedMission(t *testing.T, scenario string) {
 	if testing.Short() || os.Getenv("ISA_DATABASE_URL") == "" {
 		t.Skip("use make test")
 	}
-	t.Setenv("ISA_PILOT_OPENAI", "test-openai")
-	t.Setenv("ISA_PILOT_ANTHROPIC", "test-anthropic")
+	t.Setenv("ISA_PILOT_OPENAI", core.ID("fake"))
+	t.Setenv("ISA_PILOT_ANTHROPIC", core.ID("fake"))
 	broker, remote, _ := fixtureBroker(t)
 	w := &broker.Config.Workspaces[0]
 	w.Tenant = core.ID("pilot")
-	route := config.Route{AccountID: "pilot-openai", KeyDigest: core.Digest([]byte("test-openai")), Provider: "openai", Model: "demo-open", Secret: "ISA_PILOT_OPENAI", InputRate: 2_000_000, OutputRate: 10_000_000, MaxInput: 32000, MaxOutput: 4096, Tokens: 1_000_000, Requests: 100, Concurrency: 8}
+	route := config.Route{AccountID: core.ID("pilot"), KeyDigest: core.Digest([]byte(os.Getenv("ISA_PILOT_OPENAI"))), Provider: "openai", Model: "demo-open", Secret: "ISA_PILOT_OPENAI", InputRate: 2_000_000, OutputRate: 10_000_000, MaxInput: 32000, MaxOutput: 4096, Tokens: 1_000_000, Requests: 100, Concurrency: 8}
 	other := route
-	other.AccountID = "pilot-claude"
-	other.KeyDigest = core.Digest([]byte("test-anthropic"))
+	other.AccountID = core.ID("pilot")
+	other.KeyDigest = core.Digest([]byte(os.Getenv("ISA_PILOT_ANTHROPIC")))
 	other.Provider, other.Model, other.Secret = "anthropic", "demo-claude", "ISA_PILOT_ANTHROPIC"
 	w.Routes = map[string]config.Route{"lead": route, "coordinator": route, "analyst": route, "builder": other, "reviewer": other}
 	if repair {
@@ -249,28 +249,33 @@ func runConnectedMission(t *testing.T, scenario string) {
 	}
 	defer s.Pool.Close()
 	p := core.Principal{Scope: w.Scope, User: "owner"}
-	if err = s.Provision(t.Context(), p.Scope, core.Workspace{ID: w.Space, Name: "Pilot", Budget: 5_000_000, MaxWorkers: 32}, []core.Member{{ID: p.User, Name: "Owner", Role: "admin"}}); err != nil {
-		t.Fatal(err)
-	}
-	if err = s.Write(t.Context(), p, func(tx *core.Tx) error {
-		source, err := tx.Import(src)
-		if err != nil {
-			return err
+	var verifyHTTP func(core.Detail)
+	if scenario == "hosted" {
+		s, remote.mission, verifyHTTP = hostedLaunch(t, s, broker.Config, src, config.Sandbox{Module: path, Digest: core.Digest(mod)}, files)
+	} else {
+		if err = s.Provision(t.Context(), p.Scope, core.Workspace{ID: w.Space, Name: "Pilot", Budget: 5_000_000, MaxWorkers: 32}, []core.Member{{ID: p.User, Name: "Owner", Role: "admin"}}); err != nil {
+			t.Fatal(err)
 		}
-		w.GitHub.Snapshot = source.ID
-		w.GitHub.Files = files
-		w.Sandbox = &config.Sandbox{Module: path, Digest: core.Digest(mod), Snapshot: source.ID}
-		if err := providers.Validate(broker.Config); err != nil {
+		if err = s.Write(t.Context(), p, func(tx *core.Tx) error {
+			source, err := tx.Import(src)
+			if err != nil {
+				return err
+			}
+			w.GitHub.Snapshot = source.ID
+			w.GitHub.Files = files
+			w.Sandbox = &config.Sandbox{Module: path, Digest: core.Digest(mod), Snapshot: source.ID}
+			if err := providers.Validate(broker.Config); err != nil {
+				return err
+			}
+			if err := Validate(broker.Config); err != nil {
+				return err
+			}
+			r, err := tx.Create(core.NewMission{Goal: "Make onboarding better.", Mode: core.Connected, Roles: []string{"lead", "builder", "analyst", "coordinator", "reviewer"}, RepairLimit: w.GitHub.RepairLimit, Snapshot: source.ID, Binding: w.Binding(), Providers: []string{"anthropic", "openai"}, Editable: files, Forum: true, Publish: true, Budget: core.Micro})
+			remote.mission = r.ID
 			return err
+		}); err != nil {
+			t.Fatal(err)
 		}
-		if err := Validate(broker.Config); err != nil {
-			return err
-		}
-		r, err := tx.Create(core.NewMission{Goal: "Make onboarding better.", Mode: core.Connected, Roles: []string{"lead", "builder", "analyst", "coordinator", "reviewer"}, RepairLimit: w.GitHub.RepairLimit, Snapshot: source.ID, Binding: w.Binding(), Providers: []string{"anthropic", "openai"}, Editable: files, Forum: true, Publish: true, Budget: core.Micro})
-		remote.mission = r.ID
-		return err
-	}); err != nil {
-		t.Fatal(err)
 	}
 	remote.file = files[0]
 	if joint {
@@ -393,6 +398,9 @@ func runConnectedMission(t *testing.T, scenario string) {
 		if e.Kind == "effect.unknown" {
 			unknown++
 		}
+	}
+	if verifyHTTP != nil {
+		verifyHTTP(d)
 	}
 	if repair {
 		if retry != 1 || unknown != 2 || peers.open != 13 || peers.claude != 11 {

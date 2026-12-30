@@ -27,6 +27,10 @@ case "${1:-}" in
     ISA_COLD_RECEIPTS=yes go test ./internal/core -run '^TestReceiptGrowth$' -count=1 -v -timeout 90s
     exit
     ;;
+  hosted)
+    ISA_HOSTED_DRILL=yes go test ./internal/publication -run '^TestHostedDelivery$' -count=1 -race -v -timeout 120s
+    exit
+    ;;
   pools)
     ISA_POOLS_TEST=yes go test ./cmd/isa -run '^TestIndependentWorkerPools$' -count=1 -timeout 2m -v
     exit
