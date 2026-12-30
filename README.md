@@ -4,6 +4,10 @@ One person gives a lead agent a goal. The lead can form teams, give a sublead it
 
 **Development build.** The default configuration works offline after setup. It uses synthetic workspaces, deterministic agent policies, real PostgreSQL transactions, a small JavaScript application and simulated publication. The 25,000-worker objective is a capacity target. No production capacity claim is made.
 
+![A local onboarding mission with the lead conversation, four specialists and an independent checker](docs/screenshots/mission.png)
+
+In this [on-device run](docs/on-device.md), the team found a sign-in redirect that dropped a valid invitation. The independently tested change brought the fixture from 78/84 to 84/84 checks. The PR and issue update were simulated. Production conversion is unmeasured.
+
 ## Run locally
 
 Use macOS or Linux, Git, PostgreSQL 17 or newer with its server binaries on PATH, Node 22.12 or newer, npm, make and Python 3.12 or newer. The bootstrap script uses Go 1.26+ if available or fetches a verified SDK into the checkout. Run under a regular user account.

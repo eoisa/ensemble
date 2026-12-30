@@ -7,6 +7,10 @@ import {
   ChevronDown,
   ChevronRight,
   CircleDot,
+  CircleCheck,
+  CirclePause,
+  CircleAlert,
+  CircleX,
   FolderKanban,
   GitBranch,
   Layers,
@@ -26,7 +30,17 @@ import '@fontsource-variable/jetbrains-mono'
 import './styles.css'
 import './panels.css'
 import { Renewal, ConfirmedTab } from './renewal'
-import { api, ApiError, date, errorText, money, post, running, requestConfirmation } from './api'
+import {
+  api,
+  ApiError,
+  date,
+  errorText,
+  human,
+  money,
+  post,
+  running,
+  requestConfirmation,
+} from './api'
 import type { Overview, Options, Mission } from './api'
 import { Dialog, Logo, Mark, Notice } from './shared'
 import { Forum, Oversight, Workspace } from './workspace'
@@ -376,11 +390,56 @@ function Composer({ o, refresh, close }: { o: Overview; refresh: () => void; clo
     </>
   )
 }
+function modeLabel(m: Mission) {
+  return m.localModel ? 'On-device' : m.mode === 'connected' ? 'Connected' : 'Local'
+}
+
+function RecentMission({ m, active, close }: { m: Mission; active: boolean; close: () => void }) {
+  const Icon = running(m)
+    ? CircleDot
+    : m.state === 'delivered'
+      ? CircleCheck
+      : m.state === 'paused'
+        ? CirclePause
+        : ['cancelled', 'archived', 'failed'].includes(m.state)
+          ? CircleX
+          : CircleAlert
+  const stamp = new Date(m.updated).toLocaleString([], {
+    month: 'short',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  })
+  const label = human(m.state) + ' · ' + modeLabel(m) + ' · ' + date(m.updated)
+  return (
+    <a
+      href={'#mission/' + m.id}
+      onClick={close}
+      className={active ? 'selected' : ''}
+      aria-current={active ? 'page' : undefined}
+      aria-label={[m.goal, label, m.id.slice(-6)].join(' · ')}
+      title={m.goal + '\n' + label + '\n' + m.id}
+    >
+      <Icon aria-hidden size={14} className={running(m) ? 'purple' : ''} />
+      <span>
+        {m.goal}
+        <small>
+          {modeLabel(m)} · {stamp}
+        </small>
+      </span>
+    </a>
+  )
+}
 function ProjectList({ o }: { o: Overview }) {
   const [query, setQuery] = useState('')
   const [active, filter] = useState(false)
   const visible = o.missions.filter(
-    (m) => m.goal.toLowerCase().includes(query.toLowerCase()) && (!active || running(m)),
+    (m) =>
+      [m.goal, m.id, modeLabel(m), m.state].some((value) =>
+        value.toLowerCase().includes(query.trim().toLowerCase()),
+      ) &&
+      (!active || running(m)),
   )
   return (
     <section className="recents">
@@ -414,7 +473,8 @@ function ProjectList({ o }: { o: Overview }) {
           <div>
             <b>{m.goal}</b>
             <small>
-              {o.members.find((a) => a.id === m.owner)?.name ?? m.owner} · {date(m.updated)}
+              {o.members.find((a) => a.id === m.owner)?.name ?? m.owner} · {modeLabel(m)} ·{' '}
+              {date(m.updated)}
             </small>
           </div>
           <Mark state={m.state} />
@@ -507,15 +567,7 @@ function Side({
       <div className="recentLinks">
         <div className="label">Recent</div>
         {o.missions.slice(0, 12).map((m) => (
-          <a
-            key={m.id}
-            href={'#mission/' + m.id}
-            onClick={close}
-            className={selected === m.id ? 'selected' : ''}
-          >
-            <CircleDot size={13} className={running(m) ? 'purple' : ''} />
-            <span>{m.goal}</span>
-          </a>
+          <RecentMission key={m.id} m={m} active={m.id === selected} close={close} />
         ))}
       </div>
       <div className="userBlock">

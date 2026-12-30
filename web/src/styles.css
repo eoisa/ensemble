@@ -429,10 +429,32 @@ progress {
   background: #edebfa;
   font-weight: 575;
 }
+.side > * {
+  flex-shrink: 0;
+}
 .recentLinks {
   border-top: 1px solid var(--line);
-  padding-top: 18px;
-  padding-bottom: 24px;
+  padding-top: 16px;
+  flex: 1 1 0;
+  min-height: 100px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #dbdde2 transparent;
+}
+.recentLinks a {
+  flex-shrink: 0;
+}
+.recentLinks a svg {
+  flex-shrink: 0;
+}
+.recentLinks a small {
+  display: block;
+  margin-top: 3px;
+  font-size: 10.5px;
+  color: var(--muted);
+  font-weight: 450;
+  white-space: normal;
+  font-variant-numeric: tabular-nums;
 }
 .recentLinks .label {
   margin: 0 11px 6px;
@@ -487,7 +509,14 @@ progress {
   background: var(--primary);
 }
 .userBlock > .row {
-  padding-left: 8px;
+  padding-left: 6px;
+  gap: 7px;
+}
+.userBlock .icon {
+  padding-inline: 5px;
+}
+.accountName b {
+  font-size: 12px;
 }
 .avatar,
 .workspaceSymbol,
