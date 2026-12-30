@@ -39,7 +39,40 @@ go build -o "$dir/isa" ./cmd/isa
 ISA_RETIREMENT_STEP=seed go test ./internal/core -run '^TestRetirementFixture$' -count=1 -timeout 2m -v
 export PATH="$dir:$PATH"
 target=(retirement-northstar product)
-readback() { isa retirement inventory "${target[@]}"; }
+# A client process exiting does not imply its PostgreSQL backend has
+# finished. Check from a fourth database so the observer cannot itself
+# invalidate the offline check. Never retry a destructive command.
+offline() {
+  local busy i
+  for ((i=0;i<60;i++)); do
+    busy="$(psql -X -v ON_ERROR_STOP=1 -qAt "${pg[@]}" postgres -c \
+      "SELECT count(*) FROM pg_stat_activity WHERE datname IN ('$src','$old','$clean')")" || exit 1
+    if [[ $busy == 0 ]]; then
+      isa retirement "$@"
+      return $?
+    fi
+    sleep 0.05
+  done
+  echo "Retirement fixture still has a connected client" >&2
+  exit 1
+}
+# The real command must reject another open session, even an idle one.
+python3 - "$src" "${pg[@]}" <<'PY'
+import subprocess as sp
+import sys
+with sp.Popen(["psql", "-XqAt", "-v", "ON_ERROR_STOP=1", *sys.argv[2:], sys.argv[1]],
+              stdin=sp.PIPE, stdout=sp.PIPE, text=True) as db:
+    db.stdin.write("SELECT 1;\n")
+    db.stdin.flush()
+    assert db.stdout.readline().strip()=="1"
+    result = sp.run(["isa", "retirement", "inventory", "retirement-northstar", "product"],
+                    capture_output=True, text=True, timeout=10)
+    assert result.returncode and "stop all other clients" in result.stderr, result.returncode
+    db.stdin.close()
+    assert db.wait(timeout=10)==0
+print("An idle client alone blocked retirement. No operator credentials were changed.")
+PY
+readback() { offline inventory "${target[@]}"; }
 sql() { psql -X -v ON_ERROR_STOP=1 -qAt "${pg[@]}" "$src" -c "$1"; }
 reject() {
  if "$@" >"$dir/rejected" 2>&1; then
@@ -71,21 +104,21 @@ print(f'{p["rows"]} staged records in {len(present)} populated collections. Acti
 PY
 
 review="$dir/review.json"
-reject isa retirement plan "$review"
+reject offline plan "$review"
 isa db-access revoke isa_pool_fixture retirement-review >"$dir/revoked.json"
-reject isa retirement plan "$dir/incomplete.json"
+reject offline plan "$dir/incomplete.json"
 reject env ISA_ADMIN_URL="$ISA_DATABASE_URL" isa retirement plan "$review"
-isa retirement plan "$review" >"$dir/plan.json"
+offline plan "$review" >"$dir/plan.json"
 field(){ python3 -c "import json; print(json.load(open('$dir/plan.json'))$1)"; }
 approval="$(field "['approval']")"
 proof="$(field "['expectedReceipt']['proof']")"
-check() { isa retirement verify "${target[@]}" --proof "$proof"; }
-remove() { isa retirement apply "$review" --approve "$approval"; }
+check() { offline verify "${target[@]}" --proof "$proof"; }
+remove() { offline apply "$review" --approve "$approval"; }
 reject check
-reject isa retirement apply "$dir/wrong.json" --approve "$approval"
-reject isa retirement apply "$review" --approve "$proof"
-isa retirement inventory retirement-juniper product >"$dir/peer.json"
-isa retirement inventory retirement-northstar finance >"$dir/sibling.json"
+reject offline apply "$dir/wrong.json" --approve "$approval"
+reject offline apply "$review" --approve "$proof"
+offline inventory retirement-juniper product >"$dir/peer.json"
+offline inventory retirement-northstar finance >"$dir/sibling.json"
 pg_dump "${pg[@]}" --format=custom --file="$dir/pre.pg" "$src"
 # Drift with no change in count. Disallow the request and all erasure.
 sql "UPDATE isa.workspaces SET data=jsonb_set(data,'{name}',to_jsonb((data->>'name')||'!')) WHERE tenant='retirement-northstar' AND space='product'"
@@ -102,16 +135,16 @@ reject remove
 grep -q 'offline database operation failed' "$dir/rejected"
 [[ $(sql 'SELECT count(*) FROM isa.retired_ids') == 0 ]]
 sql "ALTER TABLE isa.threads DROP CONSTRAINT test_rollback"
-isa retirement plan "$review" >"$dir/repeated.json"
+offline plan "$review" >"$dir/repeated.json"
 cmp "$dir/plan.json" "$dir/repeated.json"
 remove >"$dir/removed.json"
 check >"$dir/verified.json"
 cmp "$dir/removed.json" "$dir/verified.json"
 reject remove
 reject readback
-reject isa retirement verify retirement-northstar finance --proof "$proof"
-isa retirement inventory retirement-juniper product >"$dir/peerafter.json"
-isa retirement inventory retirement-northstar finance >"$dir/siblingafter.json"
+reject offline verify retirement-northstar finance --proof "$proof"
+offline inventory retirement-juniper product >"$dir/peerafter.json"
+offline inventory retirement-northstar finance >"$dir/siblingafter.json"
 cmp "$dir/peer.json" "$dir/peerafter.json"
 cmp "$dir/sibling.json" "$dir/siblingafter.json"
 python3 - "$dir" <<'PY'

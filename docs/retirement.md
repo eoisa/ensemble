@@ -2,6 +2,8 @@
 
 Use `make retirement` to rehearse with synthetic records. The test owns three temporary databases on the private project cluster. It never selects a development workspace for removal.
 
+A [Linux run](https://github.com/eoisa/isa-harness/actions/runs/52847003748) stopped when the drill could not establish exclusive access. The fixture now checks from a separate database that its sessions have drained before each offline command. A negative test keeps an extra client connected. The operator command still refuses live clients and never retries a removal.
+
 **A successful retirement removes the selected workspace's logical records from one PostgreSQL database.** It also blocks the reuse of that workspace identity, its dedicated worker login names and its registered billing identities in this database. Other workspaces of the same customer remain separate. The whole database needs an offline maintenance window.
 
 This is an irreversible operation. Customers control the decision to request it. An operator must independently verify authorization, retention obligations, unsettled work and a plan for copies before approving the exact inventory. The browser, API login, workers, board and agents have no command to execute removal.
