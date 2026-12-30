@@ -19,6 +19,7 @@ import (
 	"github.com/eoisa/isa-harness/internal/execution"
 	"github.com/eoisa/isa-harness/internal/project"
 	"github.com/eoisa/isa-harness/internal/providers"
+	"github.com/eoisa/isa-harness/internal/testkit"
 )
 
 // Deterministic peers for an end-to-end connector exercise. Only the two
@@ -249,13 +250,16 @@ func runConnectedMission(t *testing.T, scenario string) {
 	}
 	defer s.Pool.Close()
 	p := core.Principal{Scope: w.Scope, User: "owner"}
+	var audience testkit.Audience
 	var verifyHTTP func(core.Detail)
 	if scenario == "hosted" {
 		s, remote.mission, verifyHTTP = hostedLaunch(t, s, broker.Config, src, config.Sandbox{Module: path, Digest: core.Digest(mod)}, files)
 	} else {
-		if err = s.Provision(t.Context(), p.Scope, core.Workspace{ID: w.Space, Name: "Pilot", Budget: 5_000_000, MaxWorkers: 32}, []core.Member{{ID: p.User, Name: "Owner", Role: "admin"}}); err != nil {
+		if err = s.Provision(t.Context(), p.Scope, core.Workspace{ID: w.Space, Name: "Pilot", Budget: 5_000_000, MaxWorkers: 32}, testkit.AudienceMembers(p)); err != nil {
 			t.Fatal(err)
 		}
+		audience = testkit.NewAudience(t, s, p)
+		remote.inspect = func(r *http.Request) { audience.InspectGitHub(t, r) }
 		if err = s.Write(t.Context(), p, func(tx *core.Tx) error {
 			source, err := tx.Import(src)
 			if err != nil {
@@ -270,7 +274,7 @@ func runConnectedMission(t *testing.T, scenario string) {
 			if err := Validate(broker.Config); err != nil {
 				return err
 			}
-			r, err := tx.Create(core.NewMission{Goal: "Make onboarding better.", Mode: core.Connected, Roles: []string{"lead", "builder", "analyst", "coordinator", "reviewer"}, RepairLimit: w.GitHub.RepairLimit, Snapshot: source.ID, Binding: w.Binding(), Providers: []string{"anthropic", "openai"}, Editable: files, Forum: true, Publish: true, Budget: core.Micro})
+			r, err := tx.Create(core.NewMission{Goal: "Make onboarding better.", Mode: core.Connected, Roles: []string{"lead", "builder", "analyst", "coordinator", "reviewer"}, RepairLimit: w.GitHub.RepairLimit, Snapshot: source.ID, Binding: w.Binding(), Providers: []string{"anthropic", "openai"}, Editable: files, Forum: true, Follow: []string{audience.Topic}, Publish: true, Budget: core.Micro})
 			remote.mission = r.ID
 			return err
 		}); err != nil {
@@ -300,6 +304,9 @@ func runConnectedMission(t *testing.T, scenario string) {
 	// At the transport boundary, independently read what was approved.
 	// Even a rate-limited request must already have an immutable manifest.
 	peers.inspect = func(raw []byte, turn turn) {
+		if audience.Output != "" {
+			audience.Check(t, raw, true)
+		}
 		if err := s.View(t.Context(), p, func(tx *core.Tx) error {
 			view, err := tx.Detail(remote.mission)
 			if err != nil {
@@ -398,6 +405,14 @@ func runConnectedMission(t *testing.T, scenario string) {
 		if e.Kind == "effect.unknown" {
 			unknown++
 		}
+	}
+	if audience.Output != "" {
+		raw, err := json.Marshal(d)
+		if err != nil {
+			t.Fatal(err)
+		}
+		audience.Check(t, raw, true)
+		t.Logf("Excluded reviewed aggregate and restricted markers from the mission, %d model requests and %d repository requests", peers.requests, remote.calls)
 	}
 	if verifyHTTP != nil {
 		verifyHTTP(d)

@@ -74,7 +74,7 @@ func (t *Tx) ProposeRelease(source string, in NewRelease) (Receipt, error) {
 	in.Summary = strings.TrimSpace(in.Summary)
 	in.Limitation = strings.TrimSpace(in.Limitation)
 	if !validText(in.Summary, 900) || !validText(in.Limitation, 400) || !ValidID(in.Target) ||
-		!slices.Contains([]string{"workspace", "local", "openai", "anthropic", "all"}, in.Audience) {
+		!slices.Contains([]string{"workspace", "local", "openai", "anthropic", "models", "all"}, in.Audience) {
 		return Receipt{}, ErrInvalid
 	}
 	ctx, err := t.releaseContext(source, in.Target, t.Actor.ID)

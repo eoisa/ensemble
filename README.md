@@ -78,6 +78,8 @@ For a delivered function change based on a Git snapshot, [recheck it and export 
 
 Choose the discussions a team can read under **Local run → Open a team thread → Discussions to include**. Use `isa run --team-only "Make onboarding better."` to keep other discussions out, or `isa run --follow THREAD_ID "Make onboarding better."` for [live updates from selected topics](docs/control-drills.md#choose-what-reaches-the-team).
 
+Use [forum audiences](docs/control-drills.md#choose-an-agent-audience) to keep evidence inside a team. `isa reply --audience models THREAD_ID "Compare the two cohorts"` makes a workspace post eligible for local, OpenAI and Anthropic teams without GitHub publishing access. A regular `isa reply` is for human readers. Restricted threads require separate review to share an aggregate.
+
 Use [Source history](docs/claims.md) on a finding to trace citations, check objections and record a response. Two replies quoting the same original count as one source. A dispute can block a new promotion without stopping reversible work.
 
 Try `make pilot-screen` on a supported Mac for an [on-device oversight drill](docs/board-screening.md). Inspect the automatic alert and compare which messages reached the model.

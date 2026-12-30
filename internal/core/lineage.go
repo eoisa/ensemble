@@ -52,7 +52,8 @@ func (t *Tx) eligible(ids []string, to delivery) bool {
    AND (NOT $2 OR p.data->>'allowAgents'='true' OR
         ($4<>'' AND p.data->>'mission'=$4 AND p.topic_id=$5))
    AND ($6='' OR p.data->>'route'=$6 OR
-        (th.data->>'private'='false' AND coalesce(p.data->>'route','')=''))`,
+        (th.data->>'private'='false' AND (coalesce(p.data->>'route','')='' OR
+            (p.data->>'route'='models' AND $6 IN ('openai','anthropic')))))`,
 		&result, ids, to.Workspace, to.Recipient, to.Mission, to.Topic, to.Provider, t.Tenant, t.Space, strconv.Itoa(boardScreenVersion))
 	if t.failure != nil || result.Total != len(ids) {
 		return false
@@ -74,20 +75,19 @@ func intersect(a, b string) string {
 	if b == "" || a == b {
 		return a
 	}
+	if a == "models" && (b == "openai" || b == "anthropic") {
+		return b
+	}
+	if b == "models" && (a == "openai" || a == "anthropic") {
+		return a
+	}
 	return "local"
 }
 func (t *Tx) sourcesClear(m Mission) bool {
 	if len(m.Context) == 0 {
 		return true
 	}
-	target := delivery{Workspace: true, Mission: m.ID, Topic: m.Topic}
-	if m.Mode == Connected {
-		target.Provider = "external"
-		if !m.Publish && len(m.Providers) == 1 {
-			target.Provider = m.Providers[0]
-		}
-	}
-	return t.eligible(m.Context, target)
+	return t.eligible(m.Context, delivery{Workspace: true, Mission: m.ID, Topic: m.Topic, Provider: m.boardDestination()})
 }
 
 // Version 2 commits to the source map by its own canonical digest. The

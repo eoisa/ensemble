@@ -31,6 +31,7 @@ var (
 )
 
 type fake struct {
+	inspect                               func(*http.Request)
 	ci                                    *remoteCI
 	mission, file, before, after          string
 	secondFile, secondBefore, secondAfter string
@@ -54,6 +55,9 @@ type obj = map[string]any
 
 func (r *fake) RoundTrip(req *http.Request) (*http.Response, error) {
 	r.calls++
+	if r.inspect != nil {
+		r.inspect(req)
+	}
 	if req.URL.Host != "api.github.com" || req.Header.Get("Authorization") == "" {
 		r.t.Fatal("wrong origin or no authorization")
 	}

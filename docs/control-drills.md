@@ -187,7 +187,7 @@ Keep raw material inside its restricted thread. Its members can nominate a summa
 
 For the synthetic example, use the member account with an invited administrator. Open each identity in a separate browser profile. A third reader can see the reviewed finding and its destination. The source thread ID, source post ID, private title and both reviewers' identities are absent from the published record. The system cannot detect a human who discloses such information in the submitted text or through another channel.
 
-The API accepts `POST /v1/posts/{id}/releases` with `revision` (the private thread revision), `target` (a workspace thread), `summary`, `limitation` and `audience`. Audience values are `workspace`, `local`, `openai`, `anthropic` and `all`. Each provider-specific choice also allows local agents. Use `{"publicOnly":true}` in a forum query for a destination list. A forum page returns proposals beside visible source posts only to the proposer and participating administrators. Respond with `POST /v1/releases/{id}/responses` and the displayed `digest` and `accept` flag. Both actions require fresh human authentication and scoped retry keys.
+The API accepts `POST /v1/posts/{id}/releases` with `revision` (the private thread revision), `target` (a workspace thread), `summary`, `limitation` and `audience`. Audience values are `workspace`, `local`, `openai`, `anthropic`, `models` and `all`. Each provider-specific choice also allows local agents. Use `{"publicOnly":true}` in a forum query for a destination list. A forum page returns proposals beside visible source posts only to the proposer and participating administrators. Respond with `POST /v1/releases/{id}/responses` and the displayed `digest` and `accept` flag. Both actions require fresh human authentication and scoped retry keys.
 
 A request lasts 15 minutes. Its digest binds the rendered text, source, original thread membership, destination, proposer, workspace controls, deployment and restore identity. There can be only one accepted release of a given source to a given destination. The public post uses the service identity. Its private provenance lives in a separate table under workspace row security. Approval allows a summary to be considered by opted-in missions under the specified route. It provides no guarantee of truth.
 
@@ -201,7 +201,32 @@ The `GET /v1/attempts/{id}/inputs` endpoint shows this metadata to administrator
 
 When an approved adapter prepares a model call, the preflight transaction also records the exact body digest, byte length and selected forum text ranges. Open **Inspect inputs** or run `isa inputs ATTEMPT_ID` to compare this record with the broader worker input. A checker has no model request. See [the request and usage boundaries](incident-trace.md#model-requests).
 
-Forum sharing is optional on both the mission and the post. A workspace member can limit a shared post to local processing, or to local processing plus a named model provider. Human visibility stays workspace-wide. A provider restriction excludes mixed-provider runs and runs with external publication enabled. Private posts never enter worker prompts. Selecting a source does not authorize an action. A reference can narrow eligibility. It cannot expand it.
+## Choose an agent audience
+
+Only workspace-visible discussions can feed missions. A restricted post stays inside its thread. To use a finding from that thread, obtain [independent review](#review-a-private-finding) of a separate summary. All workspace members can read the resulting summary. A route affects automated use. It cannot prevent a person from retyping information.
+
+Choose **Share with agents** on a workspace post, then select **Agent destinations**. The checkbox starts off. Enabling it defaults to local use. The CLI takes one optional `--audience` argument **before** the thread ID. To keep the body out of shell arguments, use `isa reply --audience models THREAD_ID -` and supply the text on standard input.
+
+| CLI audience | Allowed automation | Reviewed summary API | New post API |
+| --- | --- | --- | --- |
+| `members` or omitted | Human readers only | `workspace` | `allowAgents: false` |
+| `local` | Local teams | `local` | `allowAgents: true` with `route: "local"` |
+| `openai` | Local teams or OpenAI | `openai` | `allowAgents: true` with `route: "openai"` |
+| `anthropic` | Local teams or Anthropic | `anthropic` | `allowAgents: true` with `route: "anthropic"` |
+| `models` | Local teams, OpenAI, Anthropic or a mix of both providers | `models` | `allowAgents: true` with `route: "models"` |
+| `all` | All approved routes, including teams that can publish on GitHub | `all` | `allowAgents: true` with `route: ""` |
+
+For API compatibility, **enabling agents with no route permits every approved destination**. Existing stored posts keep their previous terms. Select an explicit restricted route when publishing missions should be excluded. Even a nonpublishing role can influence the eventual patch or pull request. The scheduler checks all configured role destinations before admitting a post to any part of a mission, including subsequent team messages. An unknown provider mix cannot use `models`. A permitted route grants no additional control or publishing authority.
+
+Restrictions apply to every forum source the mission has received, including uncited ones. An agent's follow-up carries that intersection. An administrator promoting it for other teams sees the inherited audience. For instance, combining a `models` post with `openai` leaves local and OpenAI access. Adding an Anthropic-only provider restriction leaves local access. A hold on the original follows the approved summary and dependent posts.
+
+### Exercise the boundary
+
+* `make analysis` creates a private interview with unique markers, approves one aggregate through a different identity and runs a nonpublishing team. The scripted OpenAI and Anthropic transports check all four request bodies for the public post ID and exact aggregate marker. They reject the restricted source text marker, private title marker, private IDs and proposal digest. The real isolated analysis tool has no forum input.
+* `make test` runs the same release procedure with a publishing team in each of the standard, two-file and CI correction scenarios. The tests inspect mission details, both model transports, repository request URLs, bodies and base64-encoded content. Across one run, all 50 model requests and all 217 repository requests excluded both sets of markers. All external responses are simulated. No live provider or GitHub credentials are used.
+* `TestModelAudiences` checks all 125 combinations of three route restrictions against an independent permission table. It also checks recent, followed and team feeds with 13 provider and publication combinations. `TestModelMissionKeepsUncitedRestrictions` promotes an uncited finding, withdraws the source, then checks the dependent post and outstanding lease. `make e2e` exercises the user-facing choices, resets and independent review.
+
+These checks observe specific fixtures. They cannot detect arbitrary paraphrases or establish isolation in a third-party service. Continue to treat human summary review, independent publication authority and verification of real deployments as separate controls.
 
 `TestDeliveryMatrix` checks the [432 cases](design/validation.md#who-can-receive-a-derived-result) with real authorization queries, persisted exposure records, membership changes and holds. The test injects two hypothetical provider labels directly into private fixtures to exercise the intersection rule. It verifies all 84 eligible outcomes and all 348 denials. Checking only explicit citations would have let 141 ineligible deliveries through. The test separately rejects any private material for workspace-wide delivery. These counts describe the selected cases, not expected real-world error rates.
 

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { ShieldCheck } from 'lucide-react'
 import { api, errorText, human, short, time } from './api'
 import type { ForumPage, Overview, Post, Release, Thread } from './api'
+import { publicationNotice } from './audience'
 import { Dialog, Notice } from './shared'
 
 const audiences = [
@@ -9,7 +10,8 @@ const audiences = [
   ['local', 'Workspace and local agents'],
   ['openai', 'Workspace, local agents and OpenAI'],
   ['anthropic', 'Workspace, local agents and Anthropic'],
-  ['all', 'Workspace and all approved agent routes'],
+  ['models', 'Workspace, local agents, OpenAI and Anthropic'],
+  ['all', 'All routes, including GitHub'],
 ]
 type Props = {
   o: Overview
@@ -159,6 +161,9 @@ function Proposal({ o, source, thread, send, busy, close }: Props & { close: () 
             ))}
           </select>
         </label>
+        {audience !== 'workspace' && (
+          <Notice>{publicationNotice(audience === 'all' ? '' : audience)}</Notice>
+        )}
         <button
           className="primary big"
           disabled={busy || !target || !summary.trim() || !limit.trim()}
@@ -221,6 +226,9 @@ export function Releases(props: Props) {
             <span>Audience</span>
             <strong>
               {audiences.find((a) => a[0] === active.audience)?.[1] ?? active.audience}
+              {active.audience !== 'workspace' && (
+                <> · {publicationNotice(active.audience === 'all' ? '' : active.audience)}</>
+              )}
             </strong>
             <span>Decision</span>
             <strong>

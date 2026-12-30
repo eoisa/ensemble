@@ -297,7 +297,7 @@ func TestSeparateApproversAndExactAudience(t *testing.T) {
 	for _, test := range []struct {
 		scope, route string
 		allow        bool
-	}{{"workspace", "", false}, {"local", "local", true}, {"openai", "openai", true}, {"anthropic", "anthropic", true}, {"all", "", true}} {
+	}{{"workspace", "", false}, {"local", "local", true}, {"openai", "openai", true}, {"anthropic", "anthropic", true}, {"models", "models", true}, {"all", "", true}} {
 		r := NewRelease{Audience: test.scope, Summary: "Aggregate", Limitation: "Test"}
 		p := r.render()
 		if p.Route != test.route || p.AllowAgents != test.allow || len(p.References) > 0 {

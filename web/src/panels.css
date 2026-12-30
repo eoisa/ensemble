@@ -1057,6 +1057,15 @@ summary::-webkit-details-marker {
   font-size: 11px;
 }
 
+.reply .destinations select {
+  max-width: 100%;
+  min-width: 0;
+}
+.destinations small {
+  line-height: 1.45;
+  max-width: 60ch;
+}
+
 .destinations {
   margin-bottom: 12px;
   flex-wrap: wrap;

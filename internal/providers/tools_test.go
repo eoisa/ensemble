@@ -12,6 +12,7 @@ import (
 	"github.com/eoisa/isa-harness/internal/core"
 	"github.com/eoisa/isa-harness/internal/execution"
 	"github.com/eoisa/isa-harness/internal/fixture"
+	"github.com/eoisa/isa-harness/internal/testkit"
 )
 
 // Route two model protocols through a local transport. Only the WASI
@@ -41,13 +42,14 @@ func TestAnalysisWorkflow(t *testing.T) {
 		t.Fatal("unbound configuration", err)
 	}
 	p := core.Principal{Scope: w.Scope, User: "owner"}
-	if err = s.Provision(ctx, w.Scope, core.Workspace{ID: w.Space, Name: "Example", Budget: 5_000_000, MaxWorkers: 32}, []core.Member{{ID: p.User, Name: "Owner", Role: "admin"}}); err != nil {
+	if err = s.Provision(ctx, w.Scope, core.Workspace{ID: w.Space, Name: "Example", Budget: 5_000_000, MaxWorkers: 32}, testkit.AudienceMembers(p)); err != nil {
 		t.Fatal(err)
 	}
+	audience := testkit.NewAudience(t, s, p)
 	var id string
 	if err = s.Write(ctx, p, func(tx *core.Tx) error {
 		spec := policy.Spec
-		r, err := tx.Create(core.NewMission{Goal: "Choose an onboarding cohort to investigate.", Mode: core.Connected, Deliverable: "report", Roles: []string{"lead", "analyst"}, Snapshot: spec.Snapshot, Binding: w.Binding(), Budget: 1_000_000, Tools: []core.ToolSpec{spec}, ToolIDs: []string{spec.Digest()}})
+		r, err := tx.Create(core.NewMission{Goal: "Choose an onboarding cohort to investigate.", Mode: core.Connected, Deliverable: "report", Providers: []string{"anthropic", "openai"}, Forum: true, Follow: []string{audience.Topic}, Roles: []string{"lead", "analyst"}, Snapshot: spec.Snapshot, Binding: w.Binding(), Budget: 1_000_000, Tools: []core.ToolSpec{spec}, ToolIDs: []string{spec.Digest()}})
 		id = r.ID
 		return err
 	}); err != nil {
@@ -67,6 +69,10 @@ func TestAnalysisWorkflow(t *testing.T) {
 		}
 		raw, _ := json.Marshal(frame)
 		body := string(raw)
+		audience.Check(t, raw, false)
+		if !strings.Contains(body, audience.Aggregate) || !strings.Contains(body, audience.Output) {
+			t.Fatalf("missing authorized summary in request %d", calls)
+		}
 		if strings.Contains(body, path) || strings.Contains(body, policy.Spec.Module) {
 			t.Fatal("disclosed program location or deployment fingerprint")
 		}
@@ -114,6 +120,11 @@ func TestAnalysisWorkflow(t *testing.T) {
 		if err != nil {
 			return err
 		}
+		rendered, err := json.Marshal(d)
+		if err != nil {
+			return err
+		}
+		audience.Check(t, rendered, false)
 		m := d.Mission
 		if m.State != "delivered" || calls != 4 || m.Spent != 12000 || m.Held != 0 || len(d.Effects) != 0 || len(d.Tasks) != 3 ||
 			!strings.HasSuffix(m.Result, "Model interpretation · verify before relying on it\n"+answer) ||
@@ -140,7 +151,7 @@ func TestAnalysisWorkflow(t *testing.T) {
 				if in.Request != nil || in.Snapshot != projected.Hash() || len(in.Direct)+len(in.Artifacts)+len(in.Messages) > 0 || x.Artifact != g.Result {
 					t.Fatal("unsafe input", in)
 				}
-			} else if in.Request == nil || len(in.Request.Tools) != 1 || in.Request.Tools[0].Artifact != g.Result {
+			} else if in.Request == nil || len(in.Request.Forum) != 1 || in.Request.Forum[0].ID != audience.Output || len(in.Request.Tools) != 1 || in.Request.Tools[0].Artifact != g.Result {
 				t.Fatal("missing count receipt", x.Role)
 			}
 			for _, a := range d.Artifacts {
@@ -156,7 +167,7 @@ func TestAnalysisWorkflow(t *testing.T) {
 		if seen != 1 {
 			t.Fatal("wrong number of proofs", seen)
 		}
-		t.Logf("4 model requests, 1 isolated call, 2 sealed findings, %d simulated microdollars, no external writes", m.Spent)
+		t.Logf("4 model requests with the reviewed aggregate only, 1 isolated call, 2 sealed findings, %d simulated microdollars, no external writes", m.Spent)
 		return nil
 	})
 	if err != nil {

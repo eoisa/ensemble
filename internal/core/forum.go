@@ -226,7 +226,7 @@ func (t *Tx) post(th Thread, in NewPost, author, mission, attempt string) (Recei
 	if !validText(in.Text, 3000) || !slices.Contains([]string{"finding", "question", "challenge", "proposal", "blocker", "result", "correction"}, in.Intent) || len(in.References) > 12 {
 		return Receipt{}, ErrInvalid
 	}
-	if in.Route != "" && (!in.AllowAgents || !slices.Contains([]string{"local", "openai", "anthropic"}, in.Route)) {
+	if in.Route != "" && (!in.AllowAgents || !slices.Contains([]string{"local", "openai", "anthropic", "models"}, in.Route)) {
 		return Receipt{}, ErrInvalid
 	}
 	var references []string

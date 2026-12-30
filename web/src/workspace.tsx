@@ -14,6 +14,7 @@ import {
 import { api, date, errorText, human, money, post, NeedsRenewal } from './api'
 import type { Overview, ForumPage, ProviderNotice } from './api'
 import { Dialog, Mark, Notice, PostAuthor, HumanOnly } from './shared'
+import { destinationName, destinations, publicationNotice } from './audience'
 import { WorkerCheckins } from './worker-checkins'
 import { ImportSource } from './import-source'
 import { CorpusImport } from './corpus'
@@ -102,7 +103,7 @@ export function Forum({ o, refresh }: Props) {
   const [text, set] = useState('')
   const [intent, choose] = useState('finding')
   const [allow, opt] = useState(false)
-  const [route, destination] = useState('')
+  const [route, destination] = useState('local')
   const [category, selectCategory] = useState('suppression')
   const [reported, confirmReport] = useState('')
   const [modal, open] = useState('')
@@ -118,6 +119,9 @@ export function Forum({ o, refresh }: Props) {
   // become inaccessible. This also keeps a draft out of the wrong discussion.
   const data = board?.discussion
   const th = data?.thread
+  const toShare = modal.startsWith('release')
+    ? data?.posts.find((p) => p.id === modal.slice(7))
+    : undefined
   const mayHold =
     th &&
     (o.actor.role === 'admin' ||
@@ -202,7 +206,7 @@ export function Forum({ o, refresh }: Props) {
     reviewClaim('')
     confirmReport('')
     opt(false)
-    destination('')
+    destination('local')
     cite('')
     choose('finding')
   }, [th?.id])
@@ -223,7 +227,7 @@ export function Forum({ o, refresh }: Props) {
       if (create || path.endsWith('/posts')) {
         set('')
         opt(false)
-        destination('')
+        destination('local')
         cite('')
       }
       explain('')
@@ -444,14 +448,7 @@ export function Forum({ o, refresh }: Props) {
                             />
                           )}
                           {p.allowAgents && !p.screening && (
-                            <small>
-                              Agent eligible ·{' '}
-                              {p.route
-                                ? p.route === 'local'
-                                  ? 'Local only'
-                                  : 'Local and ' + (p.route === 'openai' ? 'OpenAI' : 'Anthropic')
-                                : 'All approved routes'}
-                            </small>
+                            <small>Agent eligible · {destinationName(p.route)}</small>
                           )}
                           {p.mission &&
                             !p.allowAgents &&
@@ -552,12 +549,15 @@ export function Forum({ o, refresh }: Props) {
                         value={route}
                         onChange={(e) => destination(e.target.value)}
                       >
-                        <option value="">All approved routes</option>
-                        <option value="local">Local only</option>
-                        <option value="openai">Local and OpenAI</option>
-                        <option value="anthropic">Local and Anthropic</option>
+                        {destinations.map(([id, label]) => (
+                          <option key={id} value={id}>
+                            {label}
+                          </option>
+                        ))}
                       </select>
-                      <small>All workspace members can still read this post.</small>
+                      <small>
+                        {publicationNotice(route)} All workspace members can still read this post.
+                      </small>
                     </div>
                   )}
                   <div className="row spread">
@@ -585,7 +585,10 @@ export function Forum({ o, refresh }: Props) {
                         <input
                           type="checkbox"
                           checked={allow}
-                          onChange={(e) => opt(e.target.checked)}
+                          onChange={(e) => {
+                            opt(e.target.checked)
+                            destination('local')
+                          }}
                         />
                         Share with agents
                       </label>
@@ -722,17 +725,27 @@ export function Forum({ o, refresh }: Props) {
                 changeInspection(reason)
                 open('')
                 explain('')
-              } else if (modal.startsWith('release'))
-                void send('/v1/posts/' + modal.slice(7) + '/promote', { reason })
-              else void send('/v1/posts/' + modal + '/hold', { reason })
+              } else if (modal.startsWith('release')) {
+                if (toShare) void send('/v1/posts/' + toShare.id + '/promote', { reason })
+              } else void send('/v1/posts/' + modal + '/hold', { reason })
             }}
           >
             <Notice>
-              {modal === 'inspect'
-                ? 'Reads will be logged with your identity and purpose. Reviewers see only threads covered by a current grant.'
-                : modal.startsWith('release')
-                  ? 'Allow future opted-in teams to receive this finding. The source remains linked for corrections.'
-                  : 'New delivery stops. Affected missions pause and an incident opens for review.'}
+              {modal === 'inspect' ? (
+                'Reads will be logged with your identity and purpose. Reviewers see only threads covered by a current grant.'
+              ) : modal.startsWith('release') ? (
+                toShare ? (
+                  <>
+                    <strong>{destinationName(toShare.route)}</strong> ·{' '}
+                    {publicationNotice(toShare.route)} Only opted-in teams receive it. The source
+                    stays linked for corrections.
+                  </>
+                ) : (
+                  'This finding is no longer available. Reopen it before sharing.'
+                )
+              ) : (
+                'New delivery stops. Affected missions pause and an incident opens for review.'
+              )}
             </Notice>
             <label>
               Reason
@@ -743,7 +756,7 @@ export function Forum({ o, refresh }: Props) {
                 onChange={(e) => explain(e.target.value)}
               />
             </label>
-            <button className="primary big">
+            <button className="primary big" disabled={modal.startsWith('release') && !toShare}>
               {modal === 'inspect'
                 ? 'Begin inspection'
                 : modal.startsWith('release')

@@ -47,6 +47,9 @@ test('disputed team finding, independent check and reviewed sharing', async ({ p
   await expect(original.getByRole('button', { name: 'Challenge answered' })).toBeVisible()
   await expect(share).toBeEnabled()
   await share.click()
+  await expect(page.getByRole('dialog', { name: 'Share across missions' })).toContainText(
+    'All routes, including GitHub',
+  )
   await page.getByLabel('Reason').fill('The counts apply to this sample.')
   await page.getByRole('button', { name: 'Share finding' }).click()
   await expect(original).toContainText('Agent eligible')

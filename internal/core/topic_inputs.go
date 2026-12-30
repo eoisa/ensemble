@@ -39,14 +39,39 @@ func (m Mission) selection(p Post) PostSelection {
 	return PostSelection{ID: p.ID, Thread: p.Thread, Reason: reason}
 }
 
+// Check the entire mission before selecting a post. Every job can influence
+// later decisions, including the GitHub patch, even without a citation.
+// Only a known, nonpublishing mix can accept the models-only audience.
+func (m Mission) boardDestination() string {
+	if m.Mode == Local && !m.Publish {
+		return ""
+	}
+	if m.Mode == Connected && !m.Publish {
+		switch len(m.Providers) {
+		case 1:
+			if who := m.Providers[0]; who == "openai" || who == "anthropic" {
+				return who
+			}
+		case 2:
+			if slices.Contains(m.Providers, "openai") && slices.Contains(m.Providers, "anthropic") {
+				return "models"
+			}
+		}
+	}
+	return "external"
+}
+
 func (m Mission) boardRoutes() []string {
-	if m.Mode == Local {
-		return []string{"", "local", "openai", "anthropic"}
+	switch who := m.boardDestination(); who {
+	case "":
+		return []string{"", "local", "openai", "anthropic", "models"}
+	case "openai", "anthropic":
+		return []string{"", who, "models"}
+	case "models":
+		return []string{"", "models"}
+	default:
+		return []string{""}
 	}
-	if !m.Publish && len(m.Providers) == 1 && (m.Providers[0] == "openai" || m.Providers[0] == "anthropic") {
-		return []string{"", m.Providers[0]}
-	}
-	return []string{""}
 }
 
 func (t *Tx) expose(m *Mission, task Task) []Post {

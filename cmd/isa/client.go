@@ -86,7 +86,8 @@ const help = `isa · mission control
   isa claim [--open] [--before ID] POST    Read source citations and challenges
   isa challenge THREAD POST "Reason"        Cite a finding and record a disagreement
   isa thread "Subject"                      Open a workspace discussion
-  isa reply THREAD "Finding"                Reply to a thread
+  isa reply [--audience ROUTE] THREAD TEXT|-  Reply to people by default
+      ROUTE is members, local, openai, anthropic, models or all (includes GitHub)
   isa corpus example [--jobs N --cases K]   Generate a seat-availability corpus as NDJSON
   isa corpus check FILE.ndjson              Verify protected jobs and print the manifest
   isa corpus import FILE.ndjson             Register distinct protected jobs in a workspace
@@ -473,11 +474,12 @@ func client(ctx context.Context, file string, args []string) error {
 		path = ws + "/threads"
 		payload = core.NewThread{Title: goal}
 	case "reply":
-		if !core.ValidID(id) {
-			return errors.New("provide a thread ID")
+		thread, post, err := parseReply(args[1:], os.Stdin)
+		if err != nil {
+			return err
 		}
-		path = "/v1/threads/" + id + "/posts"
-		payload = core.NewPost{Intent: "finding", Text: strings.Join(args[2:], " ")}
+		path = "/v1/threads/" + thread + "/posts"
+		payload = post
 	case "corpus":
 		if len(args) != 3 || id != "import" {
 			return errors.New("use isa corpus import FILE.ndjson")
