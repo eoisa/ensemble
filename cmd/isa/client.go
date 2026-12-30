@@ -61,7 +61,7 @@ const help = `isa · mission control
                                            Find older missions by ID, goal, mode or state
   isa status [MISSION]                      Inspect workspace or a single mission
   isa patch MISSION > change.patch          Export the selected verified change
-  isa snapshot split --out NEW_DIR PROTECTED.json
+  isa snapshot split [--pair-statements] --out NEW_DIR PROTECTED.json
   isa snapshot prepare [--portfolio] [--repo DIR] [--commit FULL_ID] [--out NEW] PLAN.json
                                            Preview or write selected committed files
   isa snapshot check [--portfolio] [--repo DIR] [--commit FULL_ID] PLAN.json SNAPSHOT.json

@@ -18,6 +18,21 @@ func (m Mission) PairStatements() bool {
 		m.Checks != nil && m.Checks.PairStatements && len(m.Helpers) == 0 && len(m.Editable) == 1 && m.Editable[0] == m.Checks.Path
 }
 
+// PairProfile describes only the edit shape for integration. A detached
+// checker keeps the private tests, count, digest and function on its mount.
+// Callers still need independently issued component and verdict records.
+func (m Mission) PairProfile() (project.CheckInfo, bool) {
+	if m.PairStatements() {
+		return *m.Checks, true
+	}
+	if !m.DetachedPair || m.Mode != Connected || m.Binding == "" || m.LocalModel != "" ||
+		m.SourceReview == "" || m.Deliverable != "change" || m.Corpus != nil ||
+		m.Checks != nil || len(m.Helpers) != 0 || len(m.Editable) != 1 || !project.Modifiable(m.Editable[0]) {
+		return project.CheckInfo{}, false
+	}
+	return project.CheckInfo{Path: m.Editable[0], PairStatements: true}, true
+}
+
 // BuilderCheck narrows a multi-file job to one explicitly assigned function.
 // Single-file jobs keep their original, implicit target.
 func (m Mission) BuilderCheck(x Task) (project.CheckInfo, bool) {

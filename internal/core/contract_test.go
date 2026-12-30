@@ -28,6 +28,22 @@ func TestContractSource(t *testing.T) {
 			return e
 		}
 		input := NewMission{Mode: Connected, Deliverable: "change", Binding: "bound", Roles: []string{"lead", "builder"}, Snapshot: r.ID, Goal: "Improve onboarding", SourceReview: approval}
+		for i, change := range []func(*NewMission){
+			func(m *NewMission) { m.SourceReview = "" },
+			func(m *NewMission) { m.Binding = "" },
+			func(m *NewMission) { m.Deliverable = "" },
+			func(m *NewMission) { m.Mode = Local },
+			func(m *NewMission) { m.Publish = true },
+			func(m *NewMission) { m.Publish = true; m.Editable = []string{"wrong.js"} },
+			func(m *NewMission) { m.Editable = []string{"app.js", "other.js"} },
+		} {
+			m := input
+			m.DetachedPair = true
+			change(&m)
+			if _, err := tx.Create(m); !errors.Is(err, ErrDenied) {
+				t.Fatalf("unbound pair %d returned %v", i, err)
+			}
+		}
 		bad := sub.Snapshot
 		bad.Brief += " and export records"
 		for _, review := range []string{strings.Repeat("0", 64), project.ReviewHash(sub.Snapshot, project.CheckInfo{}, nil), project.ReviewHash(bad, project.CheckInfo{}, values)} {
@@ -48,7 +64,7 @@ func TestContractSource(t *testing.T) {
 	}
 	if err = s.View(ctx, p, func(tx *Tx) error {
 		m, e := tx.Mission(valid)
-		if m.SourceReview != approval || m.Checks != nil || m.Held != 0 || m.Spent != 0 || len(tx.Missions()) != 1 {
+		if m.DetachedPair || m.SourceReview != approval || m.Checks != nil || m.Held != 0 || m.Spent != 0 || len(tx.Missions()) != 1 {
 			t.Fatal("missing bound source")
 		}
 		return e

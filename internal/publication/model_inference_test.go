@@ -129,7 +129,9 @@ func (l *localPeer) checkResult(t *testing.T, selected *string, d core.Detail) {
 		t.Log("The lead omitted an ID. The controller selected the only submitted patch.")
 	}
 	outcome := "Baseline 2/3 · Candidate 3/3"
-	if d.Mission.SourceReview != "" {
+	if d.Mission.DetachedPair {
+		outcome = "Baseline 20/48 · Candidate 48/48"
+	} else if d.Mission.SourceReview != "" {
 		outcome = "Baseline 46/54 · Candidate 54/54"
 	}
 	if !passes[*selected] || !strings.Contains(d.Mission.Result, outcome) || !strings.Contains(d.Mission.Result, "Live product impact remains unmeasured") {

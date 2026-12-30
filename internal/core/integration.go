@@ -13,8 +13,11 @@ import (
 // Even a failed component may be needed when several files jointly enforce
 // a behavior. Always check the entire result against the unchanged baseline.
 func (t *Tx) integrate(m Mission, x *Task, a Action) error {
-	paired := m.PairStatements()
-	local := m.splitChecks() || paired
+	profile, paired := m.PairProfile()
+	if m.DetachedPair && !paired {
+		return ErrDenied
+	}
+	local := m.splitChecks() || m.PairStatements()
 	if m.Mode != Connected && !local || m.Deliverable != "change" || m.Mode == Connected && m.LocalModel != "" || m.Corpus != nil || x.Depth >= MaxDepth ||
 		!x.Grant.Plan || !slices.Contains(x.Grant.Delegate, "builder") || x.Role != "lead" && x.Role != "coordinator" {
 		return ErrDenied
@@ -42,7 +45,7 @@ func (t *Tx) integrate(m Mission, x *Task, a Action) error {
 	var parts []Component
 	paths := map[string]bool{}
 	authors := map[string]bool{}
-	baseline := -1
+	baseline, total := -1, profile.Count
 	for _, id := range a.Parts {
 		if !ValidID(id) || !slices.Contains(input.Artifacts, id) {
 			return invalid("read the component patches and their verdicts using evidence by ID")
@@ -60,12 +63,13 @@ func (t *Tx) integrate(m Mission, x *Task, a Action) error {
 		if paired {
 			score := proof.Scores
 			if len(part.Parts) != 0 || len(part.Edits) != 1 || proof.Passed || score == nil || !score.Valid(false) ||
-				score.Total != m.Checks.Count || baseline != -1 && baseline != score.Baseline ||
+				total != 0 && score.Total != total || score.Total < 2 || score.Total > 96 || score.Baseline >= score.Total ||
+				baseline != -1 && baseline != score.Baseline ||
 				part.Author == "" || proof.Author == "" || authors[part.Author] || authors[proof.Author] {
 				return invalid("choose two different builder attempts with independent partial grades from the same baseline")
 			}
 			authors[part.Author], authors[proof.Author] = true, true
-			baseline = score.Baseline
+			baseline, total = score.Baseline, score.Total
 		}
 		built, diff, err := snap.Apply(part.Edits)
 		if err != nil || built.Hash() != part.Hash || diff != part.Body {
@@ -84,7 +88,7 @@ func (t *Tx) integrate(m Mission, x *Task, a Action) error {
 		parts = append(parts, Component{Patch: part.ID, Verdict: proof.ID})
 	}
 	if paired {
-		e, ok := m.Checks.Pair(snap, edits[0], edits[1])
+		e, ok := profile.Pair(snap, edits[0], edits[1])
 		if !ok {
 			return invalid("select distinct replacements of two original statements in the approved file")
 		}

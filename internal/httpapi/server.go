@@ -141,11 +141,15 @@ func (s *Server) Handler(ctx context.Context) (http.Handler, error) {
 			routes[role] = v.Provider + "/" + v.Model
 		}
 		var verifiable []string
+		var pairedSource string
 		var destination any
 		if _, ok := c.Routes["builder"]; ok && t.Actor.Admin() {
 			verifiable = []string{fixture.Source().ID}
 			if c.Sandbox != nil {
 				verifiable = append(verifiable, c.Sandbox.Snapshot)
+				if f := c.Sandbox.Function; f != nil && f.PairStatements {
+					pairedSource = c.Sandbox.Snapshot
+				}
 				if gh := c.GitHub; gh != nil && gh.Snapshot == c.Sandbox.Snapshot && gh.TrustedCI {
 					destination = map[string]any{"snapshot": gh.Snapshot, "repository": gh.Repository, "base": gh.Base, "issue": gh.Issue, "repairLimit": gh.RepairLimit}
 				}
@@ -174,7 +178,7 @@ func (s *Server) Handler(ctx context.Context) (http.Handler, error) {
 			"tenant": t.Tenant, "workspace": t.Workspace, "actor": t.Actor, "members": t.Members(),
 			"tools": tools, "attention": t.NeedsAttention(), "missions": t.Missions(), "sources": t.Sources(), "cursor": t.Head(), "routes": routes,
 			"voice":      s.Voice != nil && (s.Config.Demo || c.Voice) && t.Actor.Role != "service",
-			"publishing": destination != nil, "destination": destination, "verifiable": verifiable,
+			"publishing": destination != nil, "destination": destination, "verifiable": verifiable, "pairedSource": pairedSource,
 			"providerNotices": t.ProviderNotices(), "incidents": inbox.Items, "boardHead": t.BoardHead(), "reviews": reviews.Items,
 		}, nil
 	}))
@@ -352,6 +356,7 @@ func (s *Server) Handler(ctx context.Context) (http.Handler, error) {
 					return core.Receipt{}, core.ErrDenied
 				}
 				in.SourceReview = p.Function.Review
+				in.DetachedPair = p.Function.PairStatements
 			}
 			for role, r := range c.Routes {
 				if in.RepeatPost != "" && role != "lead" {

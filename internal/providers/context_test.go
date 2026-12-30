@@ -16,6 +16,7 @@ import (
 )
 
 type framedTurn struct {
+	IntegrationChoices                 []core.Action
 	Prerequisites                      []core.Prerequisite
 	PrerequisiteCount                  int
 	Objective, Assignment, Role, Brief string
@@ -300,5 +301,64 @@ func TestRepairDisclosure(t *testing.T) {
 	w.GitHub.Checks["restore"] = 54
 	if _, err := connectedRequest(j, w, w.Routes["lead"]); err == nil {
 		t.Fatal("trusted a different app")
+	}
+}
+
+func TestDetachedPairChoices(t *testing.T) {
+	w := &configs(t).Workspaces[0]
+	const path = "src/check.js"
+	first := project.Edit{Path: path, Before: "  if (!member && !invited) return false;\n", After: "  if (!member || !invited) return false;\n"}
+	second := project.Edit{Path: path, Before: "  if (used > limit) return false;\n", After: "  if (used >= limit) return false;\n"}
+	source := project.Snapshot{ID: "source", Name: "Check", Brief: "Review both limits.", Files: map[string]string{path: "function valid(member,invited,used,limit) {\n" + first.Before + second.Before + "  return true;\n}\n"}}
+	review := project.ReviewHash(source, project.CheckInfo{}, nil)
+	w.Sandbox = &config.Sandbox{Snapshot: source.ID, Function: &config.FunctionPin{PairStatements: true, Review: review}}
+	j := core.Job{Mission: core.Mission{ID: "mission", Revision: 1, Snapshot: source.ID, Binding: "bound", DetachedPair: true, Mode: core.Connected, Goal: "Improve access", Deliverable: "change", SourceReview: review, Editable: []string{path}},
+		Task: core.Task{Role: "lead", Name: "Lead", Depth: 1, Grant: core.Grant{Read: true, Plan: true, Delegate: []string{"builder"}}}, Snapshot: source}
+	for i, edit := range []project.Edit{first, second} {
+		next, diff, err := source.Apply([]project.Edit{edit})
+		if err != nil {
+			t.Fatal(err)
+		}
+		id := []string{"one", "two"}[i]
+		j.Artifacts = append(j.Artifacts, core.Artifact{ID: id, Kind: "patch", Body: diff, Hash: next.Hash(), Base: source.Hash(), Edits: []project.Edit{edit}},
+			core.Artifact{ID: id + "_result", Kind: "verdict", Body: "partial", Scores: &core.CheckScores{Baseline: 1, Candidate: 2 + i, Total: 4}, Hash: next.Hash(), Base: source.Hash(), Verifies: id})
+	}
+	for _, role := range []string{"lead", "builder"} {
+		route := w.Routes[role]
+		route.MaxInput = 14000
+		j.Task.Provider = route.Provider + "/" + route.Model
+		get := func(j core.Job) []core.Action {
+			t.Helper()
+			payload, err := connectedWithMenu(j, w, route, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			return unpack(t, payload, route).IntegrationChoices
+		}
+		if choices := get(j); len(choices) != 1 || choices[0].Kind != "integrate" || !slices.Equal(choices[0].Parts, []string{"two", "one"}) || len(choices[0].Edits) != 0 {
+			t.Fatal("expected one ranked pair", role, choices)
+		}
+		for i, bad := range []func(*core.Job){
+			func(j *core.Job) { j.Task.Grant.Plan = false },
+			func(j *core.Job) { j.Task.Grant.Delegate = nil },
+			func(j *core.Job) { j.Artifacts = j.Artifacts[:3] },
+			func(j *core.Job) { j.Artifacts[3].Base = "another base" },
+			func(j *core.Job) { j.Artifacts[1].Scores = &core.CheckScores{Baseline: 1, Candidate: 2, Total: 5} },
+			func(j *core.Job) { j.Artifacts[1].Scores = &core.CheckScores{Baseline: 2, Candidate: 2, Total: 4} },
+			func(j *core.Job) { j.Artifacts[1].Passed = true },
+			func(j *core.Job) { j.Mission.DetachedPair = false },
+		} {
+			other := j
+			other.Artifacts = slices.Clone(j.Artifacts)
+			bad(&other)
+			if len(get(other)) > 0 {
+				t.Fatal("unwarranted combination", i)
+			}
+		}
+		w.Sandbox.Function.PairStatements = false
+		if b, err := connectedWithMenu(j, w, route, nil); err == nil || len(b) != 0 {
+			t.Fatal("invalid configuration reached transport")
+		}
+		w.Sandbox.Function.PairStatements = true
 	}
 }

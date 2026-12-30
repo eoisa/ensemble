@@ -313,6 +313,25 @@ func (t *Tx) Create(in NewMission) (Receipt, error) {
 	if in.Mode == Local && in.LocalModel == "" && in.Deliverable != "" {
 		return Receipt{}, invalid("choose the on-device model for a custom deliverable")
 	}
+	// In connected mode the operator pin is the only source of this
+	// authority. The service never receives the test suite. A report
+	// cannot use it, and publication remains limited to the approved file.
+	if in.DetachedPair {
+		if in.Mode != Connected || in.SourceReview == "" || in.Binding == "" || in.LocalModel != "" ||
+			len(source.Snapshot.Files) != 1 || in.Deliverable == "" {
+			return Receipt{}, ErrDenied
+		}
+		if in.Deliverable == "report" {
+			in.DetachedPair = false
+		} else {
+			file := source.Snapshot.Paths()[0]
+			if !project.Modifiable(file) || !strings.HasSuffix(file, ".js") || len(source.Snapshot.Files[file]) > 3200 ||
+				(in.Publish || len(in.Editable) != 0) && !slices.Equal(in.Editable, []string{file}) {
+				return Receipt{}, ErrDenied
+			}
+			in.Editable = []string{file}
+		}
+	}
 	var checks *project.CheckInfo
 	var helpers []project.FunctionTarget
 	if in.LocalModel != "" {
@@ -353,7 +372,7 @@ func (t *Tx) Create(in NewMission) (Receipt, error) {
 		(in.Deliverable == "change" && !slices.Contains(in.Roles, "builder"))) {
 		return Receipt{}, invalid("a verified change requires a builder route and an approved checker for this snapshot")
 	}
-	m := Mission{SourceReview: in.SourceReview, RepairLimit: in.RepairLimit, TeamOnly: in.TeamOnly, Follow: slices.Clone(in.Follow), Corpus: corpus, Checks: checks, Helpers: helpers, Roles: slices.Clone(in.Roles), Editable: slices.Clone(in.Editable), LocalModel: in.LocalModel, Deliverable: in.Deliverable, Providers: in.Providers, Binding: in.Binding, ID: ID("mission"), Owner: t.Actor.ID, Goal: in.Goal, Revision: 1, Generation: 1, Slots: slots, Mode: in.Mode, Snapshot: in.Snapshot, State: "running", Created: t.Now, Expires: t.Now.Add(24 * time.Hour), BaseBudget: in.Budget, Budget: in.Budget, Forum: in.Forum, Publish: in.Publish}
+	m := Mission{DetachedPair: in.DetachedPair, SourceReview: in.SourceReview, RepairLimit: in.RepairLimit, TeamOnly: in.TeamOnly, Follow: slices.Clone(in.Follow), Corpus: corpus, Checks: checks, Helpers: helpers, Roles: slices.Clone(in.Roles), Editable: slices.Clone(in.Editable), LocalModel: in.LocalModel, Deliverable: in.Deliverable, Providers: in.Providers, Binding: in.Binding, ID: ID("mission"), Owner: t.Actor.ID, Goal: in.Goal, Revision: 1, Generation: 1, Slots: slots, Mode: in.Mode, Snapshot: in.Snapshot, State: "running", Created: t.Now, Expires: t.Now.Add(24 * time.Hour), BaseBudget: in.Budget, Budget: in.Budget, Forum: in.Forum, Publish: in.Publish}
 	m.Tools, err = in.authorizeTools(t, source.Snapshot)
 	if err != nil {
 		return Receipt{}, err

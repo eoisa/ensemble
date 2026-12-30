@@ -44,7 +44,7 @@ The local onboarding run makes **Access review** a prerequisite of **Preserve in
 
 ## Combining work from several teams
 
-A connected **Verified change** mission can use several builders on separate files. A lead or coordinator with permission to delegate to a builder can select two to twelve checked patches for a combined test.
+A connected **Verified change** mission can use several builders on separate files. A narrower [operator-approved option](connected-portfolio.md#two-statements-in-one-file) allows exactly two independently checked statements in the same file. The following example uses different files. A lead or coordinator with permission to delegate to a builder can select two to twelve checked patches for a combined test.
 
 ```json
 {
@@ -56,7 +56,7 @@ A connected **Verified change** mission can use several builders on separate fil
 
 The planner selects existing records by ID. It cannot change code in this action. Each patch and its unique independent verdict must be present in that planning attempt's authorized inputs. Older patches may have left the 32-record window. Use `catalog` to locate them and `evidence` to retrieve both records. Listing an ID alone is insufficient. The authorized input covers more than a bounded prompt can always fit. It does not prove that the model considered every line.
 
-The service checks the mission, revision, original snapshot digest, authorized paths, original changes and resulting content hash again. By default, components must use different files. If two teams changed the same file, a builder must reconcile their proposals against the original. A local suite can explicitly allow [pairing two checked replacements](function-checks.md#combining-two-statements-in-one-file) on distinct lines of that file. The combined patch has at most twelve files, sorted by path. Retrying in a different order cannot create a new check on identical content.
+The service checks the mission, revision, original snapshot digest, authorized paths, original changes and resulting content hash again. By default, components must use different files. A builder reconciles two proposals on the same file against the original unless the local or detached suite explicitly allows [pairing two checked replacements](function-checks.md#combining-two-statements-in-one-file) on distinct lines of that file. The combined patch has at most twelve files, sorted by path. Retrying in a different order cannot create a new check on identical content.
 
 A component may have failed because another change was still missing. A previously passing component may also fail in combination. The planner waits for a new independent verifier to run against the original and the exact combined files. Only a passing verdict on that result can release it. Each prior patch keeps its own status. To inspect these records, open the combined change in **Evidence** and expand **Source patches**. The first-level sources load on demand and a mismatched verdict is withheld.
 

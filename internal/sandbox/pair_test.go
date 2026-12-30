@@ -40,7 +40,7 @@ func TestIsolatedPairChecker(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, _, _, err := Detach(t.Context(), &Evaluator{}, data); err == nil || !strings.Contains(err.Error(), "pairStatements") {
+	if _, _, _, err := Detach(t.Context(), &Evaluator{}, data, false); err == nil || !strings.Contains(err.Error(), "pairStatements") {
 		t.Fatal("unexpected connected profile", err)
 	}
 	s.ID = c.Snapshot

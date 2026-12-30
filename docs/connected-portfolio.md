@@ -9,6 +9,7 @@ Use the [local setup](../README.md) first. These rehearsals use temporary databa
 | Command | Exercise |
 | --- | --- |
 | `make hosted-portfolio` | Scripted models handle the invitation failure. Two builders propose disjoint edits. Both partial changes fail independently. The lead combines them and a fresh verification passes 48/48 from a 23/48 baseline. |
+| `make hosted-pair` | Two coordinators delegate independent changes within one file. [See the operator approval and the recorded scores.](#two-statements-in-one-file) |
 | `make hosted-portfolio-model` | Run the [local model](../README.md) through the same provider request and receipt paths. One input count changes from 187 to 87. Workspace setup becomes the largest eligible gap. The suite requires a change from 46/54 to 54/54. |
 
 The tests create a new worker login and revoke it before the final customer read. The simulated repository loses one acknowledgment after an effect. The broker reads back the result, reconciles the four publication records and returns the selected patch over HTTPS. The model rehearsal requires the optional local model download and enough memory for it. It routes the two provider formats to a local inference process. This tests adapter behavior without testing either external service.
@@ -29,6 +30,34 @@ In one run followed by five repetitions with fresh repository and mission identi
 Every run recorded five completed assignments, four simulated publication receipts and 47 broker authorizations. Five simulated writes include preparation of the Git objects. The HTTP observer checked the selected diff after retiring the worker login. Times include test setup and omit local model startup. Model charges in the ledger use simulated prices.
 
 Nine development attempts across earlier revisions failed before this series. Failures included a reply hitting the token ceiling, invented file contents, whole-function replacements, a repeated rejected edit, and delivery without the required patch ID. The current controls expose the read and eligible lines first, offer a previously untested guard change after a failure, and show the exact ID to copy when a single candidate has passed. These numbers characterize one small synthetic exercise on one laptop. New IDs and a fresh test database do not give independent samples of customer problems.
+
+## Two statements in one file
+
+A builder can replace or remove at most one complete statement per file. For two independent faults in the same function, an operator can allow a planner to select **two existing replacements** for a fresh test. The planner supplies the two patch IDs and a reason. The planner cannot supply text edits. Both the checker operator and the private test suite must enable this option.
+
+Run `make hosted-pair` to exercise the [workspace entry example](../examples/intake/entry.js) through two API instances. The scripted lead gets the original goal. The intake process chooses workspace entry from three groups using supplied synthetic counts and reproduced failures. Two coordinators independently delegate eligibility and capacity. The isolated checker measures 20/48 before editing, 44/48 and 24/48 on the components, then 48/48 on the combined change. The test applies the downloaded patch with Git and checks that every simulated publication receipt references the combined verdict. It also checks client attempts to override the operator pin. The test uses synthetic identities, scripted model and GitHub responses, a real local database and the WASI checker. The measurements do not show whether actual onboarding improved.
+
+To prepare this example with `isa` in your path, begin in a clean checkout after `make checker`. The next commands run locally. Use different paths for any real product.
+
+```sh
+set -eu
+umask 077
+work=$(mktemp -d)
+commit=$(git rev-parse HEAD)
+plan=examples/intake/entry-plan.json
+isa snapshot prepare --repo . --commit "$commit" --out "$work/selected.json" \
+  "$plan" >"$work/review.json"
+isa snapshot check --repo . --commit "$commit" "$plan" "$work/selected.json"
+isa snapshot split --pair-statements --out "$work/split" "$work/selected.json" \
+  >"$work/receipt.json"
+jq -e --slurpfile review "$work/review.json" \
+  '.pairStatements and .inputSHA256 == $review[0].sha256 and .passed < .total' \
+  "$work/receipt.json"
+```
+
+Follow [Bind the workspace](#bind-the-workspace) for the reviewed source and worker mount. Add `"pairStatements": true` inside `sandbox.function` in the pinned workspace configuration. The CLI switch, the private suite’s `checks.pairStatements` flag in the original plan, and the worker configuration must agree. Changing the setting alters the deployment binding. Only the detached source goes to the service. In the console select **Verified change** for that source and check the statement permission shown before dispatch. If publication is enabled, the repository allowlist must contain exactly this file. The approval grants no additional repository permissions.
+
+The [integration transaction](../internal/core/integration.go) checks scope, authorization, revision, component attempts, source hashes and both incomplete grades. It compares test counts and baselines before it accepts the request. The [pairing rule](function-checks.md#combining-two-statements-in-one-file) disallows reuse of the same original statement, duplicate output lines, deletions, helper files and recursive combinations. The [verifier](../internal/sandbox/contract.go) validates the operator setting, file and component references and reconstructs the candidate against the original before running any checks. Each partial result remains in the audit history. Only a new full pass can authorize delivery.
 
 ## Prepare a real handoff
 
@@ -88,6 +117,6 @@ jq --arg source "$IMPORT_ID" '{
 
 The service binds the source review from server configuration. It checks the imported name, brief, base, files and prepared measurement summaries before admitting a mission. A mismatch cannot start a paid turn. The worker checks the private file and executable digests and reproduces the pinned baseline before grading the candidate. A configuration change alters the deployment binding. Reconcile and restart the authorized services as in the [connected guide](connected.md).
 
-Choose **Verified change** for that snapshot and enter the goal. The builder reads the file before editing. A proposed change is limited to one complete executable statement per selected file. Each option corresponds to a complete, unique source line in the same model input. A failed guard can expose an untried source-only alternative. The verifier still checks the exact resulting bytes. The lead must identify the passing candidate when there are several attempts.
+Choose **Verified change** for that snapshot and enter the goal. The builder reads the file before editing. Each builder is limited to one complete executable statement per selected file. Each option corresponds to a complete, unique source line in the same model input. A failed guard can expose an untried source-only alternative. The verifier still checks the exact resulting bytes. The lead must identify the passing candidate when there are several attempts.
 
 For a real publication, bind a [GitHub App and isolated CI](connected.md#optional-github-app) to this snapshot, its approved path set, base branch, repository ID, existing issue and required check identities. Review the destination, publication authority and hard budget before starting. A changed base, withdrawn source, failing checks, uncertain effects or missing authority can stop progress. No merge or deployment is granted. Keep publication disabled when evaluating only the patch.

@@ -18,7 +18,7 @@ import (
 	"github.com/eoisa/isa-harness/internal/strictjson"
 )
 
-var errSnapshotUsage = errors.New("use isa snapshot split --out NEW_DIR PROTECTED.json, isa snapshot prepare [--portfolio] [--repo DIR] [--commit FULL_ID] [--out NEW] PLAN.json or isa snapshot check [--portfolio] [--repo DIR] [--commit FULL_ID] PLAN.json SNAPSHOT.json")
+var errSnapshotUsage = errors.New("use isa snapshot split [--pair-statements] --out NEW_DIR PROTECTED.json, isa snapshot prepare [--portfolio] [--repo DIR] [--commit FULL_ID] [--out NEW] PLAN.json or isa snapshot check [--portfolio] [--repo DIR] [--commit FULL_ID] PLAN.json SNAPSHOT.json")
 
 func snapshotCommand(ctx context.Context, args []string, out io.Writer) error {
 	if len(args) > 0 && args[0] == "split" {

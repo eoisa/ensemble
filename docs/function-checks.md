@@ -122,7 +122,7 @@ For a new local plan, set `checks.pairStatements` to `true`. Omitting the field 
 
 Each builder still has to read the file and may propose only one change. To combine results the lead selects two existing patch IDs. The runtime binds them to the current source, generation of work, grants and two separate incomplete verdicts. The [pairing rule](../internal/project/pair.go) requires distinct original lines, one replacement per line, unchanged indentation and line endings, and no existing or repeated replacement line. It rejects deletions, repeated anchors and combining an already combined patch. These are restrictions on source text. The suite, reviewer and execution boundary remain necessary to assess behavior.
 
-The verifier derives the two differences from the original and the proposed result before running the full suite. Neither previous grade can authorize delivery. The CLI repeats reconstruction from the exact patch bytes, including unchanged context, and rechecks the supplied original. Connected imports currently use the single-statement-per-file policy.
+The verifier derives the two differences from the original and the proposed result before running the full suite. Neither previous grade can authorize delivery. The CLI repeats reconstruction from the exact patch bytes, including unchanged context, and rechecks the supplied original. For connected mode, [pin this exception separately on the operator’s private verifier](connected-portfolio.md#two-statements-in-one-file).
 
 ### Recorded same-file run
 

@@ -77,6 +77,9 @@ jobs:
       - name: Verify portfolio selection and private tests through publication
         if: matrix.suite == 'application'
         run: make hosted-portfolio
+      - name: Require independent verdicts for two statements in the same file
+        if: matrix.suite == 'application'
+        run: make hosted-pair
       - name: Check deployment schemas and rehearse isolated TLS logins
         if: matrix.suite == 'application'
         run: |

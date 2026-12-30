@@ -433,6 +433,7 @@ export type Overview = {
   routes: Record<string, string>
   publishing: boolean
   verifiable?: string[] | null
+  pairedSource?: string
   destination?: {
     snapshot: string
     repository: string

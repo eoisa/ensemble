@@ -26,6 +26,7 @@ import (
 // model transports and the remote repository are substituted. The engine,
 // ledger, worker messages, protected WASI checks and broker all run normally.
 type modelPeers struct {
+	paired                 bool
 	portfolio              bool
 	local                  *localPeer
 	joint, repair          bool
@@ -37,6 +38,7 @@ type modelPeers struct {
 	selected               string
 }
 type turn struct {
+	IntegrationChoices             []core.Action
 	FailedCI                       map[string]string
 	PriorPatch                     string
 	Correction                     int
@@ -122,6 +124,9 @@ func (s *modelPeers) RoundTrip(req *http.Request) (*http.Response, error) {
 func (s *modelPeers) decide(v turn) core.Action {
 	if s.repair && v.Correction > 0 {
 		return s.correct(v)
+	}
+	if s.paired {
+		return s.combineStatements(v)
 	}
 	if s.joint {
 		return s.coordinate(v)
@@ -214,8 +219,9 @@ func TestConnectedMission(t *testing.T) { runConnectedMission(t, "standard") }
 
 func runConnectedMission(t *testing.T, scenario string) {
 	t.Helper()
-	portfolio := scenario == "portfolio" || scenario == "portfolio-model"
-	joint, repair := scenario == "joint" || scenario == "portfolio", scenario == "repair"
+	paired := scenario == "same-file" || scenario == "same-file-model"
+	portfolio := scenario == "portfolio" || scenario == "portfolio-model" || paired
+	joint, repair := scenario == "joint" || scenario == "portfolio" || scenario == "same-file", scenario == "repair"
 	if testing.Short() || os.Getenv("ISA_DATABASE_URL") == "" {
 		t.Skip("use make test")
 	}
@@ -238,7 +244,7 @@ func runConnectedMission(t *testing.T, scenario string) {
 	var approved config.Sandbox
 	var files []string
 	if portfolio {
-		src, approved = stagePortfolio(t, scenario == "portfolio-model")
+		src, approved = stagePortfolio(t, scenario == "portfolio-model", paired)
 		files = src.Paths()
 		remote.baseCommit = src.Base
 	} else {
@@ -306,7 +312,7 @@ func runConnectedMission(t *testing.T, scenario string) {
 		}
 	}
 	remote.file = files[0]
-	if joint {
+	if joint && !paired {
 		remote.secondFile = files[1]
 		remote.secondBefore = src.Files[files[1]]
 		remote.secondAfter = updatedFixture(remote.secondFile, remote.secondBefore)
@@ -324,7 +330,7 @@ func runConnectedMission(t *testing.T, scenario string) {
 		remote.gates++
 		return s.AuthorizeRelease(ctx, d)
 	}
-	peers := &modelPeers{portfolio: portfolio, joint: joint, repair: repair, t: t, turns: map[string]int{}}
+	peers := &modelPeers{paired: paired, portfolio: portfolio, joint: joint, repair: repair, t: t, turns: map[string]int{}}
 	// At the transport boundary, independently read what was approved.
 	// Even a rate-limited request must already have an immutable manifest.
 	peers.inspect = func(raw []byte, turn turn) {
@@ -370,7 +376,7 @@ func runConnectedMission(t *testing.T, scenario string) {
 	g := providers.Gateway{Config: broker.Config, Transport: peers}
 	engine := execution.Engine{Store: s, Pricing: g.Price, Dispatch: g.Dispatch, Publish: broker.Publish}
 	deadline := time.Now().Add(45 * time.Second)
-	if scenario == "inference" || scenario == "portfolio-model" {
+	if scenario == "inference" || scenario == "portfolio-model" || scenario == "same-file-model" {
 		peers.local = newLocalPeer(t)
 		peers.local.portfolio = portfolio
 		deadline = time.Now().Add(4 * time.Minute)
@@ -462,11 +468,11 @@ func runConnectedMission(t *testing.T, scenario string) {
 		audience.Check(t, raw, true)
 		t.Logf("Excluded reviewed aggregate and restricted markers from the mission, %d model requests and %d repository requests", peers.requests, remote.calls)
 	}
-	if portfolio && (d.Mission.SourceReview != approved.Function.Review || d.Mission.Checks != nil ||
+	if portfolio && (d.Mission.DetachedPair != paired || d.Mission.SourceReview != approved.Function.Review || d.Mission.Checks != nil ||
 		d.Mission.Snapshot == "" || d.Mission.Snapshot != w.GitHub.Snapshot) {
 		t.Fatal("source handoff changed")
 	}
-	if joint {
+	if joint || paired {
 		verifyCombined(t, s, p, src, d)
 	}
 	if verifyHTTP != nil {

@@ -190,6 +190,7 @@ function Composer({ o, refresh, close }: { o: Overview; refresh: () => void; clo
     ? source === 'studio-demo' || !!protectedCases
     : connected && !!o.verifiable?.includes(source)
   const outcome = onDevice || connected ? (canChange ? delivery : 'report') : ''
+  const paired = connected && outcome === 'change' && source === o.pairedSource
   const target =
     connected && outcome === 'change' && source === o.destination?.snapshot
       ? o.destination
@@ -238,6 +239,7 @@ function Composer({ o, refresh, close }: { o: Overview; refresh: () => void; clo
         target.issue,
         target.snapshot,
         target.repairLimit,
+        paired,
       ])
     : ''
   const publish = !!destination && release?.destination === destination
@@ -366,6 +368,7 @@ function Composer({ o, refresh, close }: { o: Overview; refresh: () => void; clo
               {connected && (
                 <span>External providers · Limit {invalidBudget ? 'required' : money(micros)}</span>
               )}
+              {paired && <span>Two checked statements may be combined in one file</span>}
               {forum && (
                 <span>
                   {feed.kind === 'team'
@@ -607,6 +610,12 @@ function Composer({ o, refresh, close }: { o: Overview; refresh: () => void; clo
                       ' The lead can combine two separately checked statements in one file. The result must pass a new check.'}
                   </>
                 )}
+              </Notice>
+            )}
+            {paired && (
+              <Notice>
+                Each builder can change one statement. The lead can combine two independently
+                checked statements in this file. The result must pass a new check.
               </Notice>
             )}
             {(tools.length > 0 || staleTools) && (

@@ -21,6 +21,7 @@ func TestPrivateFunctionPin(t *testing.T) {
 	}
 	initial, installation := w.Binding(), c.Installation()[0].Digest
 	for _, change := range []func(p *Sandbox){
+		func(p *Sandbox) { p.Function.PairStatements = true },
 		func(p *Sandbox) { p.Function.SHA256 = strings.Repeat("e", 64) }, func(p *Sandbox) { p.Function.Review = strings.Repeat("b", 64) }, func(p *Sandbox) { p.Function.File += "-next" }, func(p *Sandbox) { p.Function = nil },
 	} {
 		copy := profile

@@ -304,7 +304,33 @@ func connectedWithMenu(j core.Job, w *config.Workspace, r config.Route, menu *[]
 			f.system += "\nA protected pass failed required CI. failedCI maps check names to operator hints. Read priorPatch via evidence. Fix from the original source without changing tests. Only a different, newly verified patch can proceed."
 		}
 	}
-	if m.Deliverable == "change" && g.Plan && slices.Contains(g.Delegate, "builder") && canCombine(j.Artifacts) {
+	if m.DetachedPair {
+		pair, valid := m.PairProfile()
+		if !valid || w.Sandbox == nil || w.Sandbox.Snapshot != m.Snapshot || w.Sandbox.Function == nil ||
+			!w.Sandbox.Function.PairStatements || w.Sandbox.Function.Review != m.SourceReview ||
+			len(paths) != 1 || paths[0] != pair.Path {
+			return nil, errContext
+		}
+		if g.Plan && slices.Contains(g.Delegate, "builder") {
+			var choices []core.Action
+			for _, step := range pairHandoffs(j) {
+				if step.action.Kind == "integrate" {
+					a := step.action
+					a.Text = step.Work
+					choices = append(choices, a)
+				}
+			}
+			if len(choices) > 0 {
+				data["integrationChoices"] = choices
+				f.system += "\nEach entry in integrationChoices is a legal action to test two independently checked changes together. Select one now by copying the action exactly. The new candidate requires a fresh verdict. Only use block for a concrete hard limit."
+			} else if len(passingIDs(j)) == 0 {
+				f.system += "\nEach builder may change a single statement. Independent builders can repair different conditions in this file. The checker will test each edit. When there are two compatible changes, you may test them together."
+			}
+		}
+		if g.Edit {
+			f.system += "\nChange just one statement in the original file. Prefer a different condition from any earlier improvement. A planner can test the two edits together."
+		}
+	} else if m.Deliverable == "change" && g.Plan && slices.Contains(g.Delegate, "builder") && canCombine(j.Artifacts) {
 		f.system += "\n" + `{"kind":"integrate","parts":["PATCH_ID","PATCH_ID"],"text":"why these work together"} combines 2-12 checked patches on different files, even if incomplete alone. Inspect patches and verdicts via evidence. Assign overlaps to one builder. Wait for a new passing verdict on the combined patch before delivery.`
 	}
 	if !review && len(x.Needs) > 0 {
@@ -322,15 +348,19 @@ func connectedWithMenu(j core.Job, w *config.Workspace, r config.Route, menu *[]
 				f.system += "\n" + `Only one candidate passed. To select it use this exact form. Replace SUMMARY with a short factual summary and limitations. The artifact string is mandatory. A text-only answer will be rejected.
 {"kind":"deliver","artifact":"` + ids[0] + `","text":"SUMMARY"}`
 			}
+		} else if m.DetachedPair {
+			if data["integrationChoices"] == nil && len(j.Children) > 0 && g.Plan && slices.Contains(g.Delegate, "builder") {
+				f.system += "\nNo verified patch yet. Assign another builder to repair a different condition against the original. Wait for a checked candidate before delivery."
+			}
 		} else if m.SourceReview != "" && slices.ContainsFunc(j.Artifacts, func(a core.Artifact) bool { return a.Kind == "verdict" && !a.Passed }) {
 			f.system += "\nNo verified patch is available. The checker rejected the previous attempts. You cannot deliver. Assign a builder to try a different edit from the original source or integrate complementary checked changes on separate files. Use the actual verdict over a teammate's description."
 		}
 	}
-	if g.Read && len(paths) == 1 && len(x.Reads) == 0 && data["deliveryAction"] == nil {
+	if g.Read && len(paths) == 1 && len(x.Reads) == 0 && data["deliveryAction"] == nil && data["integrationChoices"] == nil {
 		data["readAction"] = core.Action{Kind: "read", Path: paths[0]}
 		f.system += "\nFor the single file, copy readAction exactly to inspect it."
 	}
-	if x.Role == "lead" && g.Plan && m.SourceReview != "" && len(paths) == 1 && len(j.Children) == 0 && slices.Contains(g.Delegate, "builder") {
+	if x.Role == "lead" && g.Plan && m.SourceReview != "" && !m.DetachedPair && len(paths) == 1 && len(j.Children) == 0 && slices.Contains(g.Delegate, "builder") {
 		f.system += "\nOnly one small JavaScript function is in scope. Assign a single builder to read and correct the existing function. The independent verifier is dispatched automatically. Do not assign multiple people to the same file."
 	}
 	if inspectFirst {

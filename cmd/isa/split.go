@@ -15,16 +15,21 @@ import (
 // Only digests and baseline totals go to stdout. Return absolute paths
 // to neither CI logs nor the deployment configuration.
 type splitReceipt struct {
-	Input   string `json:"inputSHA256"`
-	Source  string `json:"sourceSHA256"`
-	Private string `json:"privateSHA256"`
-	Review  string `json:"sourceReview"`
-	Checker string `json:"checkerSHA256"`
-	Passed  int    `json:"passed"`
-	Total   int    `json:"total"`
+	PairStatements bool   `json:"pairStatements,omitempty"`
+	Input          string `json:"inputSHA256"`
+	Source         string `json:"sourceSHA256"`
+	Private        string `json:"privateSHA256"`
+	Review         string `json:"sourceReview"`
+	Checker        string `json:"checkerSHA256"`
+	Passed         int    `json:"passed"`
+	Total          int    `json:"total"`
 }
 
 func splitSnapshot(ctx context.Context, args []string, out io.Writer) error {
+	pair := len(args) > 0 && args[0] == "--pair-statements"
+	if pair {
+		args = args[1:]
+	}
 	if len(args) != 3 || args[0] != "--out" || args[1] == "" || args[1] == "-" || args[2] == "" {
 		return errSnapshotUsage
 	}
@@ -41,7 +46,7 @@ func splitSnapshot(ctx context.Context, args []string, out io.Writer) error {
 		return err
 	}
 	defer checker.Close()
-	source, private, contract, err := sandbox.Detach(ctx, checker, data)
+	source, private, contract, err := sandbox.Detach(ctx, checker, data, pair)
 	if err != nil {
 		return err
 	}
@@ -62,6 +67,6 @@ func splitSnapshot(ctx context.Context, args []string, out io.Writer) error {
 		_ = os.Remove(dir)
 		return err
 	}
-	return json.NewEncoder(out).Encode(splitReceipt{Input: core.Digest(data), Source: core.Digest(source),
+	return json.NewEncoder(out).Encode(splitReceipt{PairStatements: contract.Tests.PairStatements, Input: core.Digest(data), Source: core.Digest(source),
 		Private: core.Digest(private), Review: contract.Review, Checker: contract.Checker, Passed: contract.Baseline, Total: len(contract.Tests.Cases)})
 }

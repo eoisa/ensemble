@@ -291,7 +291,8 @@ func hostedLaunch(t *testing.T, setup *core.Store, cfg *config.Config, src proje
 		t.Fatal("wrong number of identity exchanges")
 	}
 	var view struct {
-		Destination struct {
+		PairedSource string
+		Destination  struct {
 			Snapshot, Repository string
 			Issue                int
 		}
@@ -299,6 +300,28 @@ func hostedLaunch(t *testing.T, setup *core.Store, cfg *config.Config, src proje
 	data = user.send("/v1/overview", nil, "", 200)
 	if json.Unmarshal(data, &view) != nil || view.Destination.Snapshot != source || view.Destination.Repository != primary.GitHub.Repository || view.Destination.Issue != primary.GitHub.Issue {
 		t.Fatal("wrong publication consent details")
+	}
+	var allowed string
+	if checker.Function != nil && checker.Function.PairStatements {
+		allowed = source
+	}
+	if view.PairedSource != allowed {
+		t.Fatal("wrong paired source")
+	}
+	// Clients cannot add, remove or otherwise override the operator pin.
+	if checker.Function != nil {
+		for _, field := range []string{"detachedPair", "pairStatements", "sourceReview"} {
+			raw, err := json.Marshal(launch)
+			if err != nil {
+				t.Fatal(err)
+			}
+			v := map[string]any{}
+			if err = json.Unmarshal(raw, &v); err != nil {
+				t.Fatal(err)
+			}
+			v[field] = !checker.Function.PairStatements
+			user.send(root+"missions", v, core.ID("fake"), 400)
+		}
 	}
 	id := user.once(root+"missions", launch)
 	path := "/v1/missions/" + id

@@ -62,9 +62,10 @@ type GitHub struct {
 // FunctionPin binds an operator's detached JS acceptance tests. The
 // API sees this description but only the worker opens the private file.
 type FunctionPin struct {
-	File   string `json:"file"`
-	SHA256 string `json:"sha256"`
-	Review string `json:"sourceReview"`
+	PairStatements bool   `json:"pairStatements,omitempty"`
+	File           string `json:"file"`
+	SHA256         string `json:"sha256"`
+	Review         string `json:"sourceReview"`
 }
 type Sandbox struct {
 	Function     *FunctionPin `json:"function,omitempty"`

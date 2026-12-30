@@ -36,14 +36,14 @@ type FunctionContract struct {
 // Detach checks the original again. Strip the suite before serializing
 // the only file meant for import. Bind both the complete semantic import
 // (including any measurement aggregates) and the worker's code projection.
-func Detach(ctx context.Context, e *Evaluator, raw []byte) (source, private []byte, contract FunctionContract, err error) {
+func Detach(ctx context.Context, e *Evaluator, raw []byte, pair bool) (source, private []byte, contract FunctionContract, err error) {
 	var s project.Submission
 	if e == nil || strictjson.Decode(bytes.NewReader(raw), &s, 4<<20) != nil ||
 		s.ID != "" || !fullCommit.MatchString(s.Base) || s.Checks == nil || len(s.Files) != len(s.Checks.Helpers)+1 {
 		return nil, nil, contract, errors.New("expected a Git snapshot containing the checked function and its helpers")
 	}
-	if s.Checks.PairStatements {
-		return nil, nil, contract, errors.New("pairStatements needs local evaluation. The connected profile allows one statement per file")
+	if s.Checks.PairStatements != pair {
+		return nil, nil, contract, errors.New("pairStatements must agree with the explicit --pair-statements approval")
 	}
 	values, err := s.Prepare()
 	if err != nil {
@@ -86,7 +86,7 @@ func loadContract(p config.Sandbox) (*FunctionContract, error) {
 	var v FunctionContract
 	if err != nil || len(b) > contractLimit || core.Digest(b) != pin.SHA256 ||
 		strictjson.Decode(bytes.NewReader(b), &v, contractLimit) != nil ||
-		v.Tests.PairStatements || v.Version != contractVersion || v.Review != pin.Review || v.Checker != p.Digest ||
+		v.Tests.PairStatements != pin.PairStatements || v.Version != contractVersion || v.Review != pin.Review || v.Checker != p.Digest ||
 		!workset.Fingerprint(v.Program) || len(v.Tests.Cases) < 2 || len(v.Tests.Cases) > 96 ||
 		v.Baseline < 0 || v.Baseline >= len(v.Tests.Cases) {
 		return nil, errContract
@@ -95,7 +95,7 @@ func loadContract(p config.Sandbox) (*FunctionContract, error) {
 }
 
 func (v *FunctionContract) accepts(j core.Job, edits []project.Edit) bool {
-	if v.Tests.PairStatements || j.Mission.Mode != core.Connected || j.Mission.LocalModel != "" || j.Task.Provider != "wasi/approved-checker" ||
+	if v.Tests.PairStatements != j.Mission.DetachedPair || j.Mission.Mode != core.Connected || j.Mission.LocalModel != "" || j.Task.Provider != "wasi/approved-checker" ||
 		j.Mission.Snapshot != j.Snapshot.ID || j.Mission.SourceReview != v.Review ||
 		j.Checks != nil || j.Mission.Checks != nil || len(j.Mission.Helpers) != 0 ||
 		!fullCommit.MatchString(j.Snapshot.Base) || len(j.Snapshot.Files) != len(v.Tests.Helpers)+1 ||
@@ -103,5 +103,34 @@ func (v *FunctionContract) accepts(j core.Job, edits []project.Edit) bool {
 		return false
 	}
 	info, err := v.Tests.Inspect(j.Snapshot)
-	return err == nil && info.AllowsFiles(j.Snapshot, v.Tests.Helpers, edits)
+	if err != nil || !info.AllowsFiles(j.Snapshot, v.Tests.Helpers, edits) {
+		return false
+	}
+	if !v.Tests.PairStatements {
+		return true
+	}
+	profile, ok := j.Mission.PairProfile()
+	if !ok || profile.Path != info.Path || len(j.Artifacts) != 1 {
+		return false
+	}
+	// The checker gets only the candidate and references. Check the
+	// reconstructed statement count against those references even when
+	// the candidate happens to pass. Core checks both component proofs.
+	parts := j.Artifacts[0].Parts
+	if info.Allows(j.Snapshot, edits) {
+		return len(parts) == 0
+	}
+	if len(parts) != 2 {
+		return false
+	}
+	seen := map[string]bool{}
+	for _, part := range parts {
+		for _, id := range []string{part.Patch, part.Verdict} {
+			if !core.ValidID(id) || seen[id] {
+				return false
+			}
+			seen[id] = true
+		}
+	}
+	return true
 }

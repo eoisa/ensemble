@@ -11,6 +11,7 @@ import (
 
 	"github.com/eoisa/isa-harness/internal/config"
 	"github.com/eoisa/isa-harness/internal/core"
+	"github.com/eoisa/isa-harness/internal/intake"
 	"github.com/eoisa/isa-harness/internal/project"
 )
 
@@ -30,7 +31,7 @@ func TestHostedPortfolioModel(t *testing.T) {
 
 // Exercise both sides of the CLI boundary. Start in an empty repository
 // and allow only the synthetic fixtures to cross into the HTTPS rehearsal.
-func stagePortfolio(t *testing.T, model bool) (project.Snapshot, config.Sandbox) {
+func stagePortfolio(t *testing.T, model, paired bool) (project.Snapshot, config.Sandbox) {
 	t.Helper()
 	root := t.TempDir()
 	dest := filepath.Join(root, "examples", "intake")
@@ -45,7 +46,7 @@ func stagePortfolio(t *testing.T, model bool) (project.Snapshot, config.Sandbox)
 		}
 		return b
 	}
-	for _, name := range []string{"invitation.js", "destination.js", "profile.js", "setup.js"} {
+	for _, name := range []string{"invitation.js", "destination.js", "profile.js", "setup.js", "entry.js"} {
 		if err := os.WriteFile(filepath.Join(dest, name), read("../../examples/intake/"+name), 0600); err != nil {
 			t.Fatal(err)
 		}
@@ -67,7 +68,25 @@ func stagePortfolio(t *testing.T, model bool) (project.Snapshot, config.Sandbox)
 	rev := strings.TrimSpace(string(run(root, "git", "rev-parse", "HEAD")))
 	output := t.TempDir()
 	plan := read("../../examples/intake/portfolio.json")
-	if model {
+	if paired {
+		var portfolio intake.Portfolio
+		var issue project.Submission
+		if json.Unmarshal(plan, &portfolio) != nil || json.Unmarshal(read("../../examples/intake/entry-plan.json"), &issue) != nil || issue.Checks == nil {
+			t.Fatal("pair fixture")
+		}
+		for i := range portfolio.Areas {
+			a := &portfolio.Areas[i]
+			if a.Group == "Invitation return" {
+				a.Group, a.Brief, a.Checks = "Workspace entry", issue.Brief, *issue.Checks
+			}
+		}
+		portfolio.Outcome.CSV = strings.ReplaceAll(portfolio.Outcome.CSV, "Invitation return", "Workspace entry")
+		b, err := json.Marshal(portfolio)
+		if err != nil {
+			t.Fatal(err)
+		}
+		plan = b
+	} else if model {
 		plan = bytes.Replace(plan, []byte("week1,187,250"), []byte("week1,87,250"), 1)
 	}
 	input, picked, release := filepath.Join(output, "input.json"), filepath.Join(output, "selected.json"), filepath.Join(output, "split")
@@ -85,22 +104,29 @@ func stagePortfolio(t *testing.T, model bool) (project.Snapshot, config.Sandbox)
 		}
 	}
 	winner := "Invitation return"
-	if model {
+	if paired {
+		winner = "Workspace entry"
+	} else if model {
 		winner = "Workspace setup"
 	}
 	if json.Unmarshal(receipt, &review) != nil || len(review.Selection.Areas) != 3 || review.Selection.Selected != winner {
 		t.Fatal("unexpected choice")
 	}
 	run("../..", cli, append(append([]string{"snapshot", "check"}, options...), input, picked)...)
-	b := run("../..", cli, "snapshot", "split", "--out", release, picked)
+	args := []string{"snapshot", "split"}
+	if paired {
+		args = append(args, "--pair-statements")
+	}
+	b := run("../..", cli, append(args, "--out", release, picked)...)
 	private := filepath.Join(release, "verifier.json")
 	source := read(filepath.Join(release, "source.json"))
 	var result struct {
+		PairStatements                                                        bool
 		InputSHA256, SourceSHA256, PrivateSHA256, CheckerSHA256, SourceReview string
 		Passed, Total                                                         int
 	}
 	var s project.Snapshot
-	if json.Unmarshal(b, &result) != nil || result.InputSHA256 != review.SHA256 || result.InputSHA256 != core.Digest(read(picked)) ||
+	if json.Unmarshal(b, &result) != nil || result.PairStatements != paired || result.InputSHA256 != review.SHA256 || result.InputSHA256 != core.Digest(read(picked)) ||
 		result.SourceSHA256 != core.Digest(source) || result.PrivateSHA256 != core.Digest(read(private)) ||
 		result.CheckerSHA256 != core.Digest(read(module)) || bytes.Contains(source, []byte(`"checks"`)) ||
 		bytes.Contains(source, []byte(`"cases"`)) || json.Unmarshal(source, &s) != nil || s.Base != rev ||
@@ -108,7 +134,7 @@ func stagePortfolio(t *testing.T, model bool) (project.Snapshot, config.Sandbox)
 		t.Fatal("invalid source or private handoff")
 	}
 	t.Logf("Real Git intake · selected %s of three groups · %d/%d before editing · %d source files", winner, result.Passed, result.Total, len(s.Files))
-	return s, config.Sandbox{Module: module, TestProgress: true, Digest: result.CheckerSHA256, Function: &config.FunctionPin{File: private, SHA256: result.PrivateSHA256, Review: result.SourceReview}}
+	return s, config.Sandbox{Module: module, TestProgress: true, Digest: result.CheckerSHA256, Function: &config.FunctionPin{PairStatements: result.PairStatements, File: private, SHA256: result.PrivateSHA256, Review: result.SourceReview}}
 }
 
 func selectedEdit(name string) project.Edit {
@@ -127,6 +153,13 @@ func selectedEdit(name string) project.Edit {
 }
 
 func updatedFixture(name, before string) string {
+	if name == entryFile {
+		for _, rule := range []string{"eligibility", "capacity"} {
+			e := entryEdit(rule)
+			before = strings.Replace(before, e.Before, e.After, 1)
+		}
+		return before
+	}
 	e := selectedEdit(name)
 	return strings.Replace(before, e.Before, e.After, 1)
 }

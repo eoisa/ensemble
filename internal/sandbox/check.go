@@ -126,7 +126,7 @@ func Verify(ctx context.Context, c config.Sandbox, j core.Job) core.Outcome {
 		contract = tests
 		// Only this local verifier copy receives the private examples.
 		j.Checks = &tests.Tests
-	} else if j.Mission.SourceReview != "" {
+	} else if j.Mission.SourceReview != "" || j.Mission.DetachedPair {
 		return core.Outcome{Failure: errContract.Error()}
 	} else if j.Checks != nil || j.Mission.Checks != nil || len(j.Mission.Helpers) != 0 {
 		info, err := j.Checks.Inspect(j.Snapshot)

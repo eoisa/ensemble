@@ -468,6 +468,7 @@ test('changing the source, execution or deliverable clears the repository choice
         ...data,
         device: true,
         verifiable: ['example-source'],
+        pairedSource: 'example-source',
         routes: { lead: 'openai/example', builder: 'anthropic/example' },
         sources: [
           { id: 'example-source', name: 'Sample product', base: 'base' },
@@ -495,13 +496,18 @@ test('changing the source, execution or deliverable clears the repository choice
   const source = page.getByRole('combobox', { name: 'Product source' })
   const target = page.getByRole('checkbox', { name: /example\/product.*main.*#17/ })
   await execution.selectOption('connected')
+  const pairNotice = page.getByText(/Each builder can change one statement/)
+  await expect(pairNotice).toBeVisible()
   await target.check()
   await delivery.selectOption('report')
+  await expect(pairNotice).toHaveCount(0)
   await expect(target).toHaveCount(0)
   await delivery.selectOption('change')
   await expect(target).not.toBeChecked()
   await target.check()
+  await expect(pairNotice).toBeVisible()
   await source.selectOption('other-source')
+  await expect(pairNotice).toHaveCount(0)
   await expect(target).toHaveCount(0)
   await expect(delivery).toHaveValue('report')
   await source.selectOption('example-source')

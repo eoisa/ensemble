@@ -144,3 +144,115 @@ func TestSplitSnapshot(t *testing.T) {
 		t.Fatal("partial output")
 	}
 }
+
+func TestSplitSnapshotPair(t *testing.T) {
+	root, digest := prepareFunctionChecker(t)
+	const name = "examples/intake/entry.js"
+	read := func(name string) []byte {
+		t.Helper()
+		raw, err := os.ReadFile(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return raw
+	}
+	var input project.Submission
+	if err := json.Unmarshal(read(filepath.Join(root, "intake/entry-plan.json")), &input); err != nil {
+		t.Fatal(err)
+	}
+	input.Files = map[string]string{name: string(read(filepath.Join(root, "intake/entry.js")))}
+	input.Base = strings.Repeat("a", 40)
+	split := func(allow bool) (splitReceipt, error) {
+		t.Helper()
+		raw, err := json.Marshal(input)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err = os.WriteFile("selected.json", raw, 0600); err != nil {
+			t.Fatal(err)
+		}
+		args := []string{"split"}
+		if allow {
+			args = append(args, "--pair-statements")
+		}
+		var b bytes.Buffer
+		if err = snapshotCommand(t.Context(), append(args, "--out", "review", "selected.json"), &b); err != nil {
+			return splitReceipt{}, err
+		}
+		var result splitReceipt
+		if err = json.Unmarshal(b.Bytes(), &result); err != nil {
+			t.Fatal(err)
+		}
+		return result, nil
+	}
+	for _, flag := range []bool{false, true} {
+		input.Checks.PairStatements = !flag
+		if _, err := split(flag); err == nil || !strings.Contains(err.Error(), "pairStatements") {
+			t.Fatal("mismatched operator approval", err)
+		}
+		if _, err := os.Stat("review"); !os.IsNotExist(err) {
+			t.Fatal("partial output")
+		}
+	}
+	input.Checks.PairStatements = true
+	result, err := split(true)
+	if err != nil || !result.PairStatements || result.Checker != digest || result.Passed != 20 || result.Total != 48 {
+		t.Fatal("wrong receipt", result, err)
+	}
+	source := read("review/source.json")
+	var sub project.Submission
+	if json.Unmarshal(source, &sub) != nil || sub.Checks != nil || result.Source != core.Digest(source) || bytes.Contains(source, []byte(`"pairStatements"`)) {
+		t.Fatal("service received test data")
+	}
+	sub.ID = "source_paired"
+	path, err := filepath.Abs("review/verifier.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	configured := config.Sandbox{Module: os.Getenv("ISA_TEST_INVITE_MODULE"), TestProgress: true, Digest: digest, Snapshot: sub.ID,
+		Function: &config.FunctionPin{File: path, SHA256: result.Private, Review: result.Review}}
+	if sandbox.Validate(configured) == nil {
+		t.Fatal("default configuration accepted pairing")
+	}
+	configured.Function.PairStatements = true
+	if err := sandbox.Validate(configured); err != nil {
+		t.Fatal(err)
+	}
+	access := project.Edit{Path: name, Before: "  if (!verified && !accepted) return \"review\";\n", After: "  if (!verified || !accepted) return \"review\";\n"}
+	capacity := project.Edit{Path: name, Before: "  if (taken > limit) return \"wait\";\n", After: "  if (taken >= limit) return \"wait\";\n"}
+	profile, err := input.Checks.Inspect(sub.Snapshot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	combined, ok := profile.Pair(sub.Snapshot, access, capacity)
+	if !ok {
+		t.Fatal("independent components")
+	}
+	issue := func(edit project.Edit, parts ...core.Component) core.Job {
+		t.Helper()
+		edits := []project.Edit{edit}
+		next, _, err := sub.Apply(edits)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return core.Job{Mission: core.Mission{Mode: core.Connected, Snapshot: sub.ID, SourceReview: result.Review, Deliverable: "change", Binding: "operator", DetachedPair: true, Editable: []string{name}},
+			Task:     core.Task{Role: "verifier", Grant: core.Grant{Verify: true}, Provider: "wasi/approved-checker"},
+			Snapshot: sub.Snapshot, Artifacts: []core.Artifact{{Base: sub.Hash(), Hash: next.Hash(), Edits: edits, Parts: parts}}}
+	}
+	a, b := core.Component{Patch: "first", Verdict: "checked_first"}, core.Component{Patch: "second", Verdict: "checked_second"}
+	for i, j := range []core.Job{issue(access), issue(capacity), issue(combined, a, b)} {
+		o := sandbox.Verify(t.Context(), configured, j)
+		if o.Failure != "" || o.Verified != (i == 2) || o.Scores == nil || o.Scores.Baseline != 20 || o.Scores.Candidate != []int{44, 24, 48}[i] || o.Scores.Total != 48 || o.Tests[0].Empty() || o.Tests[1].Empty() || j.Checks != nil {
+			t.Fatal("wrong verdict", i, o.Failure, o.Scores)
+		}
+	}
+	off := issue(combined, a, b)
+	off.Mission.DetachedPair = false
+	mismatch := issue(combined, a, b)
+	mismatch.Mission.Editable = []string{"elsewhere.js"}
+	for i, j := range []core.Job{off, mismatch, issue(combined), issue(combined, a), issue(combined, a, a), issue(access, a, b)} {
+		if out := sandbox.Verify(t.Context(), configured, j); out.Failure == "" || out.Scores != nil || out.Verified {
+			t.Fatal("unauthorized edit", i)
+		}
+	}
+}

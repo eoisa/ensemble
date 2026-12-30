@@ -90,7 +90,7 @@ func verifyCombined(t *testing.T, s *core.Store, p core.Principal, src project.S
 		artifacts[a.ID] = a
 	}
 	combined, proof := artifacts[exported.Candidate], artifacts[exported.Verdict]
-	if !proof.Passed || proof.Verifies != combined.ID || len(combined.Parts) != 2 || len(combined.Edits) != 0 || strings.Count(combined.Body, "--- a/") != 2 || combined.Body != exported.Diff {
+	if !proof.Passed || proof.Verifies != combined.ID || len(combined.Parts) != 2 || len(combined.Edits) != 0 || strings.Count(combined.Body, "--- a/") != len(src.Files) || combined.Body != exported.Diff {
 		t.Fatal("missing integrated proof")
 	}
 	for _, link := range combined.Parts {
@@ -126,7 +126,12 @@ func verifyCombined(t *testing.T, s *core.Store, p core.Principal, src project.S
 			t.Fatalf("unexpected result for %q", name)
 		}
 	}
-	if d.Mission.SourceReview != "" {
+	if d.Mission.DetachedPair {
+		if !strings.Contains(proof.Body, "Baseline 20/48 · Candidate 48/48") || len(src.Files) != 1 {
+			t.Fatal("missing paired verdict")
+		}
+		t.Log("Two incomplete statements combined in one file. Independent verifier improved from 20/48 to 48/48. Git applied the verified export.")
+	} else if d.Mission.SourceReview != "" {
 		if !strings.Contains(proof.Body, "Baseline 23/48 · Candidate 48/48") {
 			t.Fatal("expected a complete result for both invitation files")
 		}

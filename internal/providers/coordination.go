@@ -170,7 +170,10 @@ func handoffAction(j core.Job, option int, text string) (core.Action, bool) {
 // acceptance. The runtime validates these references again and requires a
 // completely new grade for the joint change.
 func pairHandoffs(j core.Job) []handoff {
-	c := j.Mission.Checks
+	c, enabled := j.Mission.PairProfile()
+	if !enabled {
+		return nil
+	}
 	graded := map[string]core.Artifact{}
 	existing := map[string]bool{}
 	for _, a := range j.Artifacts {
@@ -179,7 +182,7 @@ func pairHandoffs(j core.Job) []handoff {
 			if a.Passed {
 				return nil
 			}
-			if a.Scores != nil && a.Scores.Total == c.Count && a.Scores.Valid(false) {
+			if a.Scores != nil && (c.Count == 0 || a.Scores.Total == c.Count) && a.Scores.Total >= 2 && a.Scores.Total <= 96 && a.Scores.Baseline < a.Scores.Total && a.Scores.Valid(false) {
 				graded[a.Verifies] = a
 			}
 		case "patch":
@@ -200,7 +203,7 @@ func pairHandoffs(j core.Job) []handoff {
 	for i, a := range parts {
 		for _, b := range parts[i+1:] {
 			x, y := graded[a.ID].Scores, graded[b.ID].Scores
-			if x.Baseline != y.Baseline {
+			if x.Baseline != y.Baseline || x.Total != y.Total {
 				continue
 			}
 			edit, ok := c.Pair(j.Snapshot, a.Edits[0], b.Edits[0])
