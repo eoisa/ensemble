@@ -142,7 +142,7 @@ func (s *Server) Handler(ctx context.Context) (http.Handler, error) {
 			"missions": t.Missions(), "sources": t.Sources(), "cursor": t.Head(), "routes": routes,
 			"voice":      s.Voice != nil && (s.Config.Demo || c.Voice) && t.Actor.Role != "service",
 			"publishing": destination != nil, "destination": destination, "verifiable": verifiable,
-			"incidents": t.Incidents(), "boardHead": t.BoardHead(), "reviews": t.ActiveReviews(),
+			"providerNotices": t.ProviderNotices(), "incidents": t.Incidents(), "boardHead": t.BoardHead(), "reviews": t.ActiveReviews(),
 		}, nil
 	}))
 	mux.HandleFunc("GET /v1/missions/{id}", s.query(false, func(t *core.Tx, r *http.Request) (any, error) { return t.Detail(r.PathValue("id")) }))
@@ -214,6 +214,7 @@ func (s *Server) Handler(ctx context.Context) (http.Handler, error) {
 		}
 		return t.Board(r.URL.Query().Get("q"), purpose)
 	}))
+	mux.HandleFunc("POST /v1/workspaces/{space}/provider-review", command(s, true, func(t *core.Tx, _ string, in core.ProviderReview) (core.Receipt, error) { return t.ReviewProvider(in) }))
 	mux.HandleFunc("POST /v1/workspaces/{space}/freeze", command(s, false, func(t *core.Tx, _ string, in core.SafetyChange) (core.Receipt, error) {
 		if in.Action != "freeze" {
 			return core.Receipt{}, core.ErrInvalid

@@ -226,6 +226,17 @@ func (s *Store) Complete(ctx context.Context, j Job, out Outcome) error {
 			}
 			return nil
 		}
+		var pause accountPause
+		if out.Throttle != nil {
+			if m.Mode != Connected || e.Account == "" || out.Failure == "" || out.Charge != 0 {
+				return ErrInvalid
+			}
+			pause = t.recordThrottle(e, *out.Throttle)
+			if pause.Review != "" {
+				out.Failure = pause.explanation()
+				out.Retryable = false
+			}
+		}
 		e.Input, e.Output = out.Input, out.Output
 		if err := t.applyCharge(&m, e, out.Reference, out.Charge); err != nil {
 			return err
@@ -248,6 +259,9 @@ func (s *Store) Complete(ctx context.Context, j Job, out Outcome) error {
 			x.Failures++
 			x.State = "ready"
 			x.ReadyAt = t.Now.Add(time.Second * time.Duration(1<<min(6, x.Failures)))
+			if pause.Until.After(x.ReadyAt) {
+				x.ReadyAt = pause.Until
+			}
 			t.putTask(&x)
 			if !out.Retryable || x.Failures >= 3 {
 				t.invalidate(&m, "blocked", out.Failure)

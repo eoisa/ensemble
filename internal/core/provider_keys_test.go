@@ -112,7 +112,7 @@ func TestRotateWhileAccountBusy(t *testing.T) {
 	}
 	if err := rotated.View(t.Context(), p, func(tx *Tx) error {
 		use := tx.usage(id)
-		if use != (accountUse{1, 20, 1}) {
+		if use != (accountUse{Requests: 1, Tokens: 20, Active: 1}) {
 			return fmt.Errorf("quota lost %+v", use)
 		}
 		return nil

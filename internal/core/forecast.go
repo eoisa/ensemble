@@ -33,14 +33,16 @@ type Forecast struct {
 }
 
 type RouteCapacity struct {
-	Role           string `json:"role"`
-	Provider       string `json:"provider"`
-	Pool           int    `json:"pool"`
-	Price          int64  `json:"price"`
-	Tokens         int    `json:"tokens"`
-	RequestsLeft   int64  `json:"requestsLeft"`
-	TokensLeft     int64  `json:"tokensLeft"`
-	ConcurrentLeft int64  `json:"concurrentLeft"`
+	RetryAt        *time.Time `json:"retryAt,omitempty"`
+	Review         bool       `json:"review,omitempty"`
+	Role           string     `json:"role"`
+	Provider       string     `json:"provider"`
+	Pool           int        `json:"pool"`
+	Price          int64      `json:"price"`
+	Tokens         int        `json:"tokens"`
+	RequestsLeft   int64      `json:"requestsLeft"`
+	TokensLeft     int64      `json:"tokensLeft"`
+	ConcurrentLeft int64      `json:"concurrentLeft"`
 }
 
 func DeviceQuote() Quote {
@@ -92,6 +94,11 @@ func (t *Tx) preview(m Mission) (Forecast, error) {
 		// Expose an ordinal instead of an account identifier or credential hash.
 		f.Routes = append(f.Routes, RouteCapacity{Role: role, Provider: q.Provider, Pool: pools[q.Account], Price: q.MaxCost, Tokens: q.Tokens,
 			RequestsLeft: max(0, int64(q.RequestsPerMinute)-use.Requests), TokensLeft: max(0, int64(q.TokensPerMinute)-use.Tokens), ConcurrentLeft: max(0, int64(q.Concurrent)-use.Active)})
+		if use.Pause != nil {
+			r := &f.Routes[len(f.Routes)-1]
+			r.RetryAt = &use.Pause.Until
+			r.Review = use.Pause.Review != ""
+		}
 	}
 	if t.Workspace.Frozen {
 		f.State = "frozen"

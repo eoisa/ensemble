@@ -174,6 +174,8 @@ export type Forecast = {
     requestsLeft: number
     tokensLeft: number
     concurrentLeft: number
+    retryAt?: string
+    review?: boolean
   }[]
 }
 export type Decision = {
@@ -234,7 +236,15 @@ export type Review = {
   approver: string
   expires: string
 }
+export type ProviderNotice = {
+  notice: string
+  roles: string[]
+  until: string
+  review?: 'billing' | 'delay'
+  detail: string
+}
 export type Overview = {
+  providerNotices?: ProviderNotice[] | null
   device?: boolean
   boardHead: number
   reviews: Review[]

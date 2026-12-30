@@ -617,3 +617,51 @@ test('compare workspace rates from an aggregate-only import on desktop and phone
   await expect(pooled).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360)
 })
+
+test('account review binds the notice and leaves a provider delay in place', async ({ page }) => {
+  let cleared = false
+  let received: Record<string, string> | undefined
+  const until = new Date(Date.now() + 3600_000).toISOString()
+  await page.route('**/v1/overview', async (route) => {
+    const response = await route.fetch()
+    if (!response.ok()) return route.fulfill({ response })
+    const data = await response.json()
+    await route.fulfill({
+      json: {
+        ...data,
+        routes: { lead: 'openai/example', researcher: 'openai/example' },
+        providerNotices: [
+          {
+            notice: cleared ? 'notice_2' : 'notice_1',
+            roles: ['lead', 'researcher'],
+            until,
+            review: cleared ? '' : 'billing',
+            detail: 'The model account reached a billing limit.',
+          },
+        ],
+      },
+    })
+  })
+  await page.route('**/v1/workspaces/product/provider-review', async (route) => {
+    received = route.request().postDataJSON()
+    cleared = true
+    await route.fulfill({ json: { id: 'notice_1', state: 'reviewed' } })
+  })
+  await login(page)
+  await page.getByRole('link', { name: 'Workspace', exact: true }).click()
+  await page.getByRole('button', { name: 'Review account limit' }).click()
+  const confirm = page.getByRole('button', { name: 'Confirm review' })
+  await expect(confirm).toBeDisabled()
+  await expect(page.getByRole('dialog')).toContainText(
+    'Blocked missions require an explicit resume',
+  )
+  await page.getByLabel('What did you verify?').fill('Spending approved by the account owner')
+  await confirm.click()
+  await expect(page.getByText('Provider wait until', { exact: false })).toBeVisible()
+  expect(received).toEqual({
+    role: 'lead',
+    notice: 'notice_1',
+    reason: 'Spending approved by the account owner',
+  })
+  await expect(page.getByRole('button', { name: 'Review account limit' })).toHaveCount(0)
+})

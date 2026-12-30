@@ -13,7 +13,7 @@ import {
   Upload,
 } from 'lucide-react'
 import { api, date, errorText, human, money, post, NeedsRenewal } from './api'
-import type { Overview, ForumPage, Entry } from './api'
+import type { Overview, ForumPage, Entry, ProviderNotice } from './api'
 import { Dialog, Events, Mark, Notice } from './shared'
 import { Releases } from './releases'
 type Props = { o: Overview; refresh: () => void }
@@ -895,6 +895,74 @@ export function Oversight({ o, refresh }: Props) {
     </main>
   )
 }
+function ProviderLimit({ o, refresh, notice: n }: Props & { notice: ProviderNotice }) {
+  const [review, open] = useState(false)
+  const [reason, explain] = useState('')
+  const [error, warn] = useState('')
+  const [busy, work] = useState(false)
+  const roles = n.roles.map(human).join(', ')
+  useEffect(() => {
+    if (n.review) return
+    const delay = Math.max(5000, Math.min(3_600_000, Date.parse(n.until) - Date.now() + 1000))
+    const timer = window.setTimeout(refresh, delay)
+    return () => window.clearTimeout(timer)
+  }, [n.review, n.until, refresh])
+  async function send() {
+    if (!reason.trim() || busy) return
+    work(true)
+    try {
+      await post('/v1/workspaces/' + o.workspace.id + '/provider-review', {
+        role: n.roles[0],
+        notice: n.notice,
+        reason: reason.trim(),
+      })
+      open(false)
+      refresh()
+    } catch (e) {
+      warn(errorText(e))
+    } finally {
+      work(false)
+    }
+  }
+  return (
+    <div className="providerLimit">
+      <strong>{roles}</strong>
+      <p>
+        {n.review
+          ? n.detail
+          : 'Provider wait until ' +
+            new Date(n.until).toLocaleString() +
+            '. Work on this account retries automatically within its limits.'}
+      </p>
+      {n.review && o.actor.role === 'admin' && (
+        <button onClick={() => open(true)}>Review account limit</button>
+      )}
+      {review && (
+        <Dialog title="Review account limit" close={() => open(false)}>
+          <p>{n.detail}</p>
+          <p>
+            Check that the provider has restored access for {roles}. Clearing this hold allows
+            eligible work on the account. Blocked missions require an explicit resume. Provider
+            waiting periods still apply.
+          </p>
+          <label>
+            What did you verify?
+            <input
+              value={reason}
+              onChange={(e) => explain(e.target.value)}
+              maxLength={240}
+              placeholder="Record the check without secrets or account IDs"
+            />
+          </label>
+          {error && <p role="alert">{error}</p>}
+          <button className="primary" disabled={!reason.trim() || busy} onClick={send}>
+            Confirm review
+          </button>
+        </Dialog>
+      )}
+    </div>
+  )
+}
 export function Workspace({ o, refresh }: Props) {
   const [error, setError] = useState('')
   const [change, confirm] = useState<{
@@ -1044,6 +1112,9 @@ export function Workspace({ o, refresh }: Props) {
       </section>
       <section className="card">
         <h3>Model routes</h3>
+        {o.providerNotices?.map((n) => (
+          <ProviderLimit o={o} refresh={refresh} notice={n} key={n.notice} />
+        ))}
         {Object.entries(o.routes).map(([role, model]) => (
           <div className="memberLine" key={role}>
             <b>{human(role)}</b>

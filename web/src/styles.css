@@ -928,3 +928,23 @@ blockquote {
 .accountName {
   min-width: 0;
 }
+
+.providerLimit {
+  margin: 14px 0;
+  padding: 16px;
+  border: 1px solid #f4dfb7;
+  border-radius: 12px;
+  background: #fffcf5;
+  overflow-wrap: anywhere;
+}
+.providerLimit strong {
+  font-size: 13px;
+  color: var(--yellow);
+}
+.providerLimit > p {
+  margin: 6px 0 10px;
+  font-size: 13px;
+}
+.providerLimit button {
+  font-size: 13px;
+}

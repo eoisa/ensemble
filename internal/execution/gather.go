@@ -18,6 +18,7 @@ type gatherKey struct {
 	mission    string
 	generation int
 	reporting  bool
+	preflight  bool
 }
 
 type gathering struct {
@@ -73,10 +74,11 @@ func (c *collector) seal(key gatherKey, g *gathering) {
 func (e *Engine) persist(ctx context.Context, j core.Job, r *core.Outcome, sample *observed.Sample) error {
 	single := func() error {
 		if r == nil {
-			at, err := e.Store.CheckIn(ctx, []core.Job{j})
-			if sample != nil {
-				*sample = at
+			if sample == nil {
+				return e.Store.RenewBatch(ctx, []core.Job{j})
 			}
+			at, err := e.Store.CheckIn(ctx, []core.Job{j})
+			*sample = at
 			return err
 		}
 		return e.Store.Complete(ctx, j, *r)
@@ -87,7 +89,7 @@ func (e *Engine) persist(ctx context.Context, j core.Job, r *core.Outcome, sampl
 	if e.Slots < 2 || r != nil && (r.Action.Kind != "report" || r.Failure != "" || r.Uncertain) {
 		return single()
 	}
-	k := gatherKey{j.Scope, j.Mission.ID, j.Mission.Generation, r != nil}
+	k := gatherKey{j.Scope, j.Mission.ID, j.Mission.Generation, r != nil, sample != nil}
 	g, first := e.batch.join(k, j, r)
 	if first {
 		e.batch.seal(k, g)
@@ -97,7 +99,9 @@ func (e *Engine) persist(ctx context.Context, j core.Job, r *core.Outcome, sampl
 			// A cancelling sibling must not cancel another worker's receipt. Keep
 			// the shared transaction shorter than either the lease or receipt timeout.
 			call, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
-			if r == nil {
+			if r == nil && sample == nil {
+				g.err = e.Store.RenewBatch(call, g.jobs)
+			} else if r == nil {
 				g.sample, g.err = e.Store.CheckIn(call, g.jobs)
 			} else {
 				g.err = e.Store.CompleteReports(call, g.jobs, g.outcomes)

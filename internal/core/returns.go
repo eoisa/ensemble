@@ -11,8 +11,7 @@ import (
 // RenewBatch is a single preflight or heartbeat pass for independently
 // authorized workers. If one lease has changed, none are renewed.
 func (s *Store) RenewBatch(ctx context.Context, jobs []Job) error {
-	_, err := s.CheckIn(ctx, jobs)
-	return err
+	return s.returns(ctx, jobs, nil, nil)
 }
 
 // CheckIn returns the database timestamp that authorized this dispatch.
@@ -69,7 +68,7 @@ func (s *Store) returns(ctx context.Context, jobs []Job, out []Outcome, sample *
 		attempts[i] = j.Task.Attempt
 		if out != nil {
 			r := out[i]
-			if r.Action.Kind != "report" || len(r.Action.After) > 0 || r.Failure != "" || r.Uncertain || !canReport(j.Task, r.Action.Text) {
+			if r.Action.Kind != "report" || len(r.Action.After) > 0 || r.Failure != "" || r.Uncertain || r.Throttle != nil || !canReport(j.Task, r.Action.Text) {
 				return ErrInvalid
 			}
 		}
@@ -86,7 +85,8 @@ func (s *Store) returns(ctx context.Context, jobs []Job, out []Outcome, sample *
 		}
 	}
 	wg.Wait()
-	return s.system(ctx, first.Scope, func(t *Tx) error {
+	var deferred bool
+	err := s.system(ctx, first.Scope, func(t *Tx) error {
 		m, err := t.Mission(first.Mission.ID)
 		if err != nil || !t.activeMission(m) {
 			return ErrStale
@@ -126,7 +126,13 @@ func (s *Store) returns(ctx context.Context, jobs []Job, out []Outcome, sample *
 			}
 		}
 		if out == nil {
-			*sample = t.clock
+			if sample != nil {
+				deferred, err = t.startModels(m, selected)
+				if err != nil || deferred {
+					return err
+				}
+				*sample = t.clock
+			}
 			tasks := make([]Task, len(jobs))
 			for i, row := range selected {
 				tasks[i] = row.task
@@ -137,6 +143,10 @@ func (s *Store) returns(ctx context.Context, jobs []Job, out []Outcome, sample *
 		}
 		return t.reports(m, selected, out)
 	})
+	if err == nil && deferred {
+		return ErrLimit
+	}
+	return err
 }
 
 func (t *Tx) reports(m Mission, selected []leaseRow, out []Outcome) error {

@@ -156,7 +156,7 @@ func (g *Gateway) Perform(ctx context.Context, j core.Job) core.Outcome {
 	}
 	defer res.Body.Close()
 	if res.StatusCode == 429 {
-		return core.Outcome{Failure: "Provider rate limit reached", Retryable: true}
+		return limitResponse(r.Provider, res)
 	}
 	if res.StatusCode == 400 || res.StatusCode == 401 || res.StatusCode == 403 || res.StatusCode == 404 || res.StatusCode == 413 || res.StatusCode == 422 {
 		return core.Outcome{Failure: fmt.Sprintf("Provider rejected request (HTTP %d). Check route and account limits.", res.StatusCode)}

@@ -15,6 +15,7 @@ type accountUse struct {
 	Requests int64
 	Tokens   int64
 	Active   int64
+	Pause    *accountPause
 }
 
 func (t *Tx) usage(account string) accountUse {
@@ -28,15 +29,19 @@ func (t *Tx) usage(account string) accountUse {
       AND reserved_at<date_trunc('second',$2::timestamptz)+interval '1 second'
  )
  SELECT jsonb_build_object('Requests',complete.r+edge.r,'Tokens',complete.t+edge.t,
-     'Active',coalesce((SELECT active FROM isa.account_load WHERE account=$1),0))
+     'Active',coalesce((SELECT active FROM isa.account_load WHERE account=$1),0),
+ 'Pause',(SELECT data FROM isa.provider_pauses WHERE id=$1))
  FROM complete,edge`, &used, account, t.Now.Add(-time.Minute))
+	if used.Pause != nil && !used.Pause.active(t.Now) {
+		used.Pause = nil
+	}
 	return used
 }
 
 // No rate capacity is returned on an ordinary settlement. Concurrency is
 // independent and includes unknown receipts until an operator reconciles.
 func (u accountUse) fits(q Quote) bool {
-	return q.Tokens >= 0 && q.TokensPerMinute >= q.Tokens &&
+	return u.Pause == nil && q.Tokens >= 0 && q.TokensPerMinute >= q.Tokens &&
 		u.Requests < int64(q.RequestsPerMinute) && u.Active < int64(q.Concurrent) &&
 		u.Tokens <= int64(q.TokensPerMinute-q.Tokens)
 }
@@ -144,7 +149,15 @@ func (t *Tx) admit(m Mission, ready []Task, pricing Pricing) ([]Job, error) {
 				use = t.usage(q.Account)
 			}
 			if !use.fits(q) {
-				x.ReadyAt = t.Now.Add(2 * time.Second)
+				if a := use.Pause; a != nil {
+					if a.Review != "" {
+						t.invalidate(&m, "blocked", a.explanation())
+						return nil, t.failure
+					}
+					x.ReadyAt = a.Until
+				} else {
+					x.ReadyAt = t.Now.Add(2 * time.Second)
+				}
 				t.putTask(&x)
 				balances[q.Account] = use
 				continue

@@ -54,6 +54,11 @@ export function CapacityPreview({ f, proposed = false }: { f: Forecast; proposed
             <div>
               {r.provider} · Up to {money(r.price)} per call
             </div>
+            {r.review ? (
+              <div>Administrator review required in Workspace.</div>
+            ) : (
+              r.retryAt && <div>Provider wait until {new Date(r.retryAt).toLocaleString()}.</div>
+            )}
             <div>
               {n(r.concurrentLeft)} concurrent slots free · {n(r.requestsLeft)} requests and{' '}
               {n(r.tokensLeft)} tokens left in the rolling minute
