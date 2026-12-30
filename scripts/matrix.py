@@ -137,3 +137,129 @@ def exercise(path, sustained, run, save, require):
             "different offline grade")
     save("replayed.json", proof)
     print(f"{cases:,} checks passed twice. Predeclared overlap met: {result['meetsOverlap']}", flush=True)
+
+# Recount the two archived traces without using the service. This fixed
+# experiment has one uninterrupted interval per worker and no retries.
+# The general ledger also supports fragmented spans and reassignments.
+PLAN = "703e83d4079499f70cb52890176da9a1f86938aa41dc87038e4391e814b4fba6"
+SOURCE = "c4a42901b17567fcd5c6b85be393f929d86cb378ade728412619605262bdf6be"
+RESULTS = Path("docs/results")
+
+
+def ensure(ok, message):
+    if not ok:
+        raise ValueError(message)
+
+
+def independently_count(header, rows):
+    duration = header["durationNs"]
+    target = header["target"]
+    steps = {0: 0, duration: 0}
+    seen = set()
+    jobs = set()
+    for row in rows:
+        if "job" not in row:
+            ensure(row["attempts"] == [], "supervisor credited")
+            continue
+        job = row["job"]
+        ensure(job["count"] == job["passed"] == 3796416, "incomplete partition")
+        jobs.add(job["number"])
+        attempt, = row["attempts"]
+        span, = attempt["spans"]
+        ensure(attempt["role"] == "worker" and attempt["worker"] == row["id"]
+               and attempt["generation"] == job["generation"] == 1, "wrong assignment")
+        ensure(attempt["worker"] not in seen, "duplicate worker")
+        seen.add(attempt["worker"])
+        margin = span["uncertaintyNs"]
+        ensure(span["evidence"] == "test_progress" and 0 <= span["maxGapNs"] <= header["maxGapNs"]
+               and margin >= 0, "missing or excessive observation gap")
+        start = max(0, max(span["startNs"], attempt["grantedNs"]) + margin)
+        end = min(duration, min(span["endNs"], attempt["untilNs"]) - margin)
+        ensure(start < end, "no usable time")
+        steps[start] = steps.get(start, 0) + 1
+        steps[end] = steps.get(end, 0) - 1
+    ensure(jobs == {1, 2, 3, 4} and len(seen) == 4 and len(rows) == 5, "incomplete manifest")
+    previous = current = peak = below = area = 0
+    low = len(seen)
+    for at, delta in sorted(steps.items()):
+        if at > previous:
+            area += current * (at - previous)
+            low = min(low, current)
+            peak = max(peak, current)
+            if current < target:
+                below += at - previous
+        previous = at
+        current += delta
+    ensure(previous == duration and current == 0, "unclosed intervals")
+    return dict(minimumActive=low, peakActive=peak, belowTargetNs=below,
+                averageActive=area / duration, meetsOverlap=not below)
+
+
+def audit_trace(mode, activity):
+    import copy
+
+    planned = mode == "planned"
+    trace = RESULTS / ("matrix-window.ndjson" if planned else "matrix-elapsed.ndjson")
+    source = RESULTS / "queue-matrix.ndjson"
+    ensure(json.loads(source.read_text()) == definition(78, 3600), "different queue fixture")
+    header, *rows = [json.loads(line) for line in trace.read_text().splitlines()]
+    stats = activity["summary"]
+    ensure(stats["window"] == header and header["corpus"]["digest"] == SOURCE,
+           "trace and activity refer to different work")
+    ensure(stats["coverage"] == dict(complete=True, assigned=4, finished=header["final"])
+           and header["final"] == dict(jobs=4, passing=4, cases=15185664, passed=15185664)
+           and header["assignments"] == 5 and header["maxGapNs"] == 10**9
+           and activity["settledAttempts"] == 6 and activity["recordedAttempts"] == 4
+           and activity["testAttempts"] == 4 and stats["meanWorkersOnModels"] == 0
+           and stats["meanWorkersOnTools"] == stats["averageActive"], "unexpected coverage")
+    args = ["isa", "capacity", "recount", "--corpus", str(source)]
+    if planned:
+        ensure(activity["phase"] == "complete" and header["plan"]["id"] == PLAN
+               and header["target"] == 3 and header["durationNs"] == 1800 * 10**9
+               and header["plan"]["afterSeconds"] == 15, "wrong declared window")
+        args += ["--plan-id", PLAN]
+        # An interval shifted a nanosecond past the window start loses
+        # that instant. Two such workers must fail the target of three.
+        shifted = copy.deepcopy(rows)
+        for row in [r for r in shifted if "job" in r][:2]:
+            span = row["attempts"][0]["spans"][0]
+            span["startNs"] = 1 - span["uncertaintyNs"]
+        ensure(independently_count(header, shifted)["belowTargetNs"] == 1, "lost a one-ns shortfall")
+    else:
+        ensure("plan" not in header and header["target"] == 25000 and not stats["meetsOverlap"],
+               "wrong full-run reference target")
+    raw = sp.check_output(args + [str(trace)], timeout=30)
+    ensure(json.loads(raw)["result"] == stats, "Go recount changed")
+    result = independently_count(header, rows)
+    ensure(all(stats[key] == value for key, value in result.items()), "independent recount differs")
+    gap = max(row["attempts"][0]["spans"][0]["maxGapNs"] for row in rows if "job" in row)
+    print(mode, "·", header["durationNs"] / 1e9, "s · minimum", result["minimumActive"],
+          "· mean", round(result["averageActive"], 6), "· peak", result["peakActive"],
+          "· longest progress gap", gap / 1e6, "ms")
+    return header, rows
+
+
+def audit_archive():
+    record = json.loads((RESULTS / "matrix-window.json").read_text())
+    planned, shifted = audit_trace("planned", record["planned"])
+    elapsed, original = audit_trace("elapsed", record["elapsed"])
+    # Both files should describe exactly the same run in different
+    # coordinates. Normalise all worker and lease endpoints first.
+    lag = planned["plan"]["afterSeconds"] * 10**9
+    for row in shifted:
+        ensure(row.pop("planId") == PLAN, "changed assignment plan")
+        for attempt in row["attempts"]:
+            for key in ("grantedNs", "untilNs"):
+                attempt[key] += lag
+            for span in attempt["spans"]:
+                for key in ("startNs", "endNs"):
+                    span[key] += lag
+    ensure(shifted == original and planned["durationNs"] + lag <= elapsed["durationNs"],
+           "planned trace differs from full run")
+    ensure(record["replay"]["source"] == "replayed_grades_unverified_timing"
+           and record["replay"]["result"] == record["planned"]["summary"], "replay outcome differs")
+    print("Both traces agree with the archived summaries. Timing is operator supplied.")
+
+
+if __name__ == "__main__":
+    audit_archive()

@@ -75,3 +75,16 @@ An interrupted job must restart from its first case, and the allowance is consum
 `make matrix-window` is an intentionally long local drill. It enables 15,185,664 combinations on the disposable first workspace and authorizes four jobs for up to one hour each with no retries. It predeclares a 30-minute window starting 15 seconds after launch and a target of **three** simultaneous workers. Offline replay can take another hour. Both commands keep reports under the printed `.local/corpus-…` path. Check `planned.json` for time below target and `replayed.json` for reproduced grades. A successful command can report a missed overlap target. The two outcomes are separate.
 
 Only fully accepted worker grades can contribute to the [activity ledger](capacity.md). Each worker can count once at an instant. The collector compares host-observed timestamps of completed checks across pages and splits at gaps above one second. It trims clock uncertainty, including drift over the whole invocation. Queued work, heartbeat packets, parent reductions and offline replays earn no credit. These measurements rely on a trusted collector. They cannot establish exact CPU occupancy between observations or validate 25,000-worker scale.
+
+## A measured half hour
+
+On December 30, 2026 a single Apple M5 Max ran the [queue example](results/queue-matrix.ndjson) at revision [cdf8acd](https://github.com/eoisa/isa-harness/tree/cdf8acd). Each of four separate worker assignments completed 3,796,416 checks using the pinned WASI tool. No model calls contributed. A second workspace completed the small onboarding exercise in 0.782 seconds including polling.
+
+| Observation | Target | Minimum | Mean | Peak | Time below target |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| [Declared 1,800 seconds](results/matrix-window.ndjson) beginning 15 seconds after launch | 3 | 4 | 4.000 | 4 | 0 s |
+| [Whole mission](results/matrix-elapsed.ndjson) including startup and completion | 25,000 | 0 | 3.991 | 4 | 2,294.840 s |
+
+The largest gap between observed checks in a credited span was 115.558 ms. All 15,185,664 results matched in the service and again in a separate WASI replay. The [summary](results/matrix-window.json) includes the plan identifier and replay result. Replaying a grade checks the computation. The original timing remains operator-supplied.
+
+Run `make matrix-audit` without a database or model. The Go CLI verifies the assignment manifest and recounts the traces. A [Python check](../scripts/matrix.py) aligns the two time origins, computes the overlap independently and tests that a one-nanosecond shortfall fails. A [Node check](../scripts/verify-queue.mjs) matches the archived JavaScript against a local function byte for byte, runs that function in V8 for every combination, and compares each answer with the last applicant's rank. The counts also follow from summing over the prior applicants' possible ranks. Exactly **3,772,080** invitations qualified and **11,413,584** did not. None of the audit scripts evaluate arbitrary strings from the archive.

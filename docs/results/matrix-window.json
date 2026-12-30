@@ -1,0 +1,201 @@
+{
+  "planned": {
+    "phase": "complete",
+    "recordedAttempts": 4,
+    "revision": 1,
+    "settledAttempts": 6,
+    "status": "observed_streams_and_tests",
+    "summary": {
+      "averageActive": 4,
+      "belowTargetNs": 0,
+      "coverage": {
+        "assigned": 4,
+        "complete": true,
+        "finished": {
+          "cases": 15185664,
+          "jobs": 4,
+          "passed": 15185664,
+          "passing": 4
+        }
+      },
+      "distinctWorkersWithEvidence": 4,
+      "eligibleIntervals": 4,
+      "excludedIntervals": 0,
+      "meanWorkersOnModels": 0,
+      "meanWorkersOnTools": 4,
+      "meetsOverlap": true,
+      "minimumActive": 4,
+      "peakActive": 4,
+      "window": {
+        "assignments": 5,
+        "corpus": {
+          "cases": 15185664,
+          "checker": "e664b084f03f502dde7d8c6f36338ea653091f8c2b0a02d513bee62dd2597b98",
+          "digest": "c4a42901b17567fcd5c6b85be393f929d86cb378ade728412619605262bdf6be",
+          "function": "invite",
+          "jobSeconds": 3600,
+          "jobs": 4,
+          "matrix": "d8733ec034db7930570f5a970828b9b675e5666c7a9d908d236683ac140d2619",
+          "path": "queue.js",
+          "program": "4d9ed4eae3d82347bc3e96243f3b8039af4d25055b0e35adb1bfae5b6f05fb9c",
+          "provenance": "Synthetic queues covering every tier, waiting time, seat count and verification status"
+        },
+        "durationNs": 1800000000000,
+        "final": {
+          "cases": 15185664,
+          "jobs": 4,
+          "passed": 15185664,
+          "passing": 4
+        },
+        "maxGapNs": 1000000000,
+        "mission": "mission_tbsmw7kjhra5ywn4syuzp6jmfr",
+        "plan": {
+          "afterSeconds": 15,
+          "context": "584d13973f64763521b1cf4372bfdcb10a087bd9ed11ac720d9eeae8b98482c7",
+          "created": "2026-12-30T06:57:07.281079Z",
+          "durationSeconds": 1800,
+          "generation": 1,
+          "id": "703e83d4079499f70cb52890176da9a1f86938aa41dc87038e4391e814b4fba6",
+          "maxGapNs": 1000000000,
+          "revision": 1,
+          "target": 3,
+          "work": "e5576bd9aa83981f2e79daf8d05947e68bfd1bb367dbbc5ec06b6e75f4d85b14"
+        },
+        "principal": "alex",
+        "target": 3,
+        "tenant": "evaluation-northstar",
+        "workspace": "product"
+      }
+    },
+    "testAttempts": 4
+  },
+  "elapsed": {
+    "recordedAttempts": 4,
+    "revision": 1,
+    "settledAttempts": 6,
+    "status": "observed_streams_and_tests",
+    "summary": {
+      "averageActive": 3.990719289514012,
+      "belowTargetNs": 2294840190000,
+      "coverage": {
+        "assigned": 4,
+        "complete": true,
+        "finished": {
+          "cases": 15185664,
+          "jobs": 4,
+          "passed": 15185664,
+          "passing": 4
+        }
+      },
+      "distinctWorkersWithEvidence": 4,
+      "eligibleIntervals": 4,
+      "excludedIntervals": 0,
+      "firstDipNs": 0,
+      "meanWorkersOnModels": 0,
+      "meanWorkersOnTools": 3.990719289514012,
+      "meetsOverlap": false,
+      "minimumActive": 0,
+      "peakActive": 4,
+      "window": {
+        "assignments": 5,
+        "corpus": {
+          "cases": 15185664,
+          "checker": "e664b084f03f502dde7d8c6f36338ea653091f8c2b0a02d513bee62dd2597b98",
+          "digest": "c4a42901b17567fcd5c6b85be393f929d86cb378ade728412619605262bdf6be",
+          "function": "invite",
+          "jobSeconds": 3600,
+          "jobs": 4,
+          "matrix": "d8733ec034db7930570f5a970828b9b675e5666c7a9d908d236683ac140d2619",
+          "path": "queue.js",
+          "program": "4d9ed4eae3d82347bc3e96243f3b8039af4d25055b0e35adb1bfae5b6f05fb9c",
+          "provenance": "Synthetic queues covering every tier, waiting time, seat count and verification status"
+        },
+        "durationNs": 2294840190000,
+        "final": {
+          "cases": 15185664,
+          "jobs": 4,
+          "passed": 15185664,
+          "passing": 4
+        },
+        "maxGapNs": 1000000000,
+        "mission": "mission_tbsmw7kjhra5ywn4syuzp6jmfr",
+        "principal": "alex",
+        "target": 25000,
+        "tenant": "evaluation-northstar",
+        "workspace": "product"
+      }
+    },
+    "testAttempts": 4
+  },
+  "latencies": {
+    "firstMission": 2295.4746185829863,
+    "otherMission": 0.7817919999361038
+  },
+  "replay": {
+    "source": "replayed_grades_unverified_timing",
+    "result": {
+      "coverage": {
+        "assigned": 4,
+        "finished": {
+          "jobs": 4,
+          "passing": 4,
+          "cases": 15185664,
+          "passed": 15185664
+        },
+        "complete": true
+      },
+      "window": {
+        "tenant": "evaluation-northstar",
+        "workspace": "product",
+        "principal": "alex",
+        "mission": "mission_tbsmw7kjhra5ywn4syuzp6jmfr",
+        "corpus": {
+          "matrix": "d8733ec034db7930570f5a970828b9b675e5666c7a9d908d236683ac140d2619",
+          "jobSeconds": 3600,
+          "digest": "c4a42901b17567fcd5c6b85be393f929d86cb378ade728412619605262bdf6be",
+          "program": "4d9ed4eae3d82347bc3e96243f3b8039af4d25055b0e35adb1bfae5b6f05fb9c",
+          "path": "queue.js",
+          "function": "invite",
+          "provenance": "Synthetic queues covering every tier, waiting time, seat count and verification status",
+          "jobs": 4,
+          "cases": 15185664,
+          "checker": "e664b084f03f502dde7d8c6f36338ea653091f8c2b0a02d513bee62dd2597b98"
+        },
+        "final": {
+          "jobs": 4,
+          "passing": 4,
+          "cases": 15185664,
+          "passed": 15185664
+        },
+        "plan": {
+          "target": 3,
+          "afterSeconds": 15,
+          "durationSeconds": 1800,
+          "revision": 1,
+          "generation": 1,
+          "created": "2026-12-30T06:57:07.281079Z",
+          "context": "584d13973f64763521b1cf4372bfdcb10a087bd9ed11ac720d9eeae8b98482c7",
+          "work": "e5576bd9aa83981f2e79daf8d05947e68bfd1bb367dbbc5ec06b6e75f4d85b14",
+          "maxGapNs": 1000000000,
+          "id": "703e83d4079499f70cb52890176da9a1f86938aa41dc87038e4391e814b4fba6"
+        },
+        "target": 3,
+        "durationNs": 1800000000000,
+        "maxGapNs": 1000000000,
+        "assignments": 5
+      },
+      "distinctWorkersWithEvidence": 4,
+      "eligibleIntervals": 4,
+      "excludedIntervals": 0,
+      "minimumActive": 4,
+      "peakActive": 4,
+      "averageActive": 4,
+      "meanWorkersOnModels": 0,
+      "meanWorkersOnTools": 4,
+      "belowTargetNs": 0,
+      "meetsOverlap": true
+    }
+  },
+  "command": "make matrix-window",
+  "hardware": "Apple M5 Max \u00b7 18 logical CPUs \u00b7 darwin/arm64 \u00b7 Go 1.27.5"
+}

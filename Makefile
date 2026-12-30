@@ -98,6 +98,12 @@ matrix matrix-window: .local/inference/invitecheck.wasm
 	go build -trimpath -o .local/bin/isa ./cmd/isa
 	scripts/scale corpus --matrix $(if $(filter matrix-window,$@),--large,)
 
+.PHONY: matrix-audit
+matrix-audit:
+	go build -trimpath -o .local/bin/isa ./cmd/isa
+	python3 scripts/matrix.py
+	node scripts/verify-queue.mjs
+
 .PHONY: fleet fleet-scale
 fleet fleet-scale: .local/inference/invitecheck.wasm
 	go build -trimpath -o .local/bin/isa ./cmd/isa
@@ -154,4 +160,5 @@ comparison-report:
 	set -o pipefail; scripts/summarize-comparison docs/results/{decisions,measured,visible-stop,ranges,assessment,scope}.ndjson | diff -u docs/results/tables.md -
 	scripts/pilot --history
 	python3 scripts/fleet.py
+	$(MAKE) matrix-audit
 	cat docs/results/tables.md
