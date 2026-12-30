@@ -313,7 +313,7 @@ export function ImportSource({ o, refresh }: { o: Overview; refresh: () => void 
           )}
           {comparison ? (
             <>
-              <ChoiceReview choice={comparison} />
+              <ChoiceReview choice={comparison} remove={locked ? undefined : discardSurvey} />
               <label>
                 Goal for the team
                 <textarea
@@ -336,11 +336,6 @@ export function ImportSource({ o, refresh }: { o: Overview; refresh: () => void 
               {file.binding !== o.deviceBinding && (
                 <p role="alert">Checker changed. Reopen this review with the current profile.</p>
               )}
-              {!locked && (
-                <button type="button" className="outline" onClick={discardSurvey}>
-                  Remove survey
-                </button>
-              )}
             </>
           ) : (
             <Notice>
@@ -348,7 +343,7 @@ export function ImportSource({ o, refresh }: { o: Overview; refresh: () => void 
             </Notice>
           )}
           {error && <p role="alert">{error}</p>}
-          <div className="row spread">
+          <div className="row spread sourceActions">
             <button type="button" className="outline" disabled={sending || reading} onClick={clear}>
               Cancel
             </button>

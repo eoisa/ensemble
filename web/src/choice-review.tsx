@@ -1,3 +1,5 @@
+import { useEffect, useRef } from 'react'
+import { ChevronDown } from 'lucide-react'
 import type { Choice } from './survey'
 import './choice.css'
 
@@ -8,33 +10,53 @@ const decisions = {
   already_passing: 'All checks passed',
 }
 
-export function ChoiceReview({ choice }: { choice: Choice }) {
+export function ChoiceReview({ choice, remove }: { choice: Choice; remove?: () => void }) {
+  const heading = useRef<HTMLHeadingElement>(null)
+  useEffect(() => {
+    heading.current?.focus({ preventScroll: true })
+    heading.current?.scrollIntoView({ block: 'start' })
+  }, [])
   return (
     <section className="choiceReview" aria-label="Portfolio comparison">
       <header>
-        <small>Local comparison · {choice.areas.length} areas</small>
-        <h3 dir="auto">{choice.label}</h3>
+        <div className="row spread">
+          <small>Local comparison · {choice.areas.length} areas</small>
+          {remove && (
+            <button type="button" className="choiceRemove" onClick={remove}>
+              Remove survey
+            </button>
+          )}
+        </div>
+        <h3 ref={heading} tabIndex={-1} dir="auto">
+          {choice.label}
+        </h3>
       </header>
       <div className="choiceTable">
-        <div aria-hidden="true">
-          <span>Area</span>
-          <span>Not completed</span>
-          <span>Tests passed</span>
-        </div>
-        {choice.areas.map((a) => (
-          <div key={a.group} className={a.decision === 'selected' ? 'chosen' : ''}>
-            <span>
-              <bdi>{a.group}</bdi>
-              <small>{decisions[a.decision]}</small>
-            </span>
-            <span>
-              {a.nonCompletions.toLocaleString()} of {a.trials.toLocaleString()}
-            </span>
-            <span>
-              {a.passed} of {a.checks.count}
-            </span>
-          </div>
-        ))}
+        <table aria-label="Candidate areas">
+          <thead>
+            <tr>
+              <th scope="col">Area</th>
+              <th scope="col">Not completed</th>
+              <th scope="col">Tests passed</th>
+            </tr>
+          </thead>
+          <tbody>
+            {choice.areas.map((a) => (
+              <tr key={a.group} className={a.decision === 'selected' ? 'chosen' : ''}>
+                <th scope="row">
+                  <bdi>{a.group}</bdi>
+                  <small>{decisions[a.decision]}</small>
+                </th>
+                <td>
+                  {a.nonCompletions.toLocaleString()} of {a.trials.toLocaleString()}
+                </td>
+                <td>
+                  {a.passed} of {a.checks.count}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
       </div>
       <p>
         <bdi>{choice.selected}</bdi> has the most non-completions among areas with a reproduced
@@ -42,7 +64,9 @@ export function ChoiceReview({ choice }: { choice: Choice }) {
         explain why people stopped.
       </p>
       <details>
-        <summary>Selected brief and checker</summary>
+        <summary>
+          Selected brief and checker <ChevronDown size={16} aria-hidden="true" />
+        </summary>
         <p dir="auto">{choice.brief}</p>
         <code>{choice.checker}</code>
       </details>

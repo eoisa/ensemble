@@ -27,38 +27,77 @@
   margin: 8px 0;
   white-space: pre-wrap;
 }
+.choiceReview h3 {
+  scroll-margin-block-start: 64px;
+}
 .choiceReview summary {
-  font-weight: 560;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--purple);
+  font-weight: 550;
   cursor: pointer;
+  min-height: 32px;
+}
+.choiceReview details[open] summary svg {
+  transform: rotate(180deg);
 }
 .choiceReview code {
   display: block;
   font-size: 11px;
 }
+.choiceRemove {
+  display: inline-flex;
+  align-items: center;
+  min-height: 34px;
+  padding: 4px 0 4px 6px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--purple);
+  background: transparent;
+  border: 0;
+}
+.choiceRemove:hover {
+  text-decoration: underline;
+}
 .choiceTable {
-  display: grid;
   border: 1px solid var(--line);
   border-radius: 10px;
   overflow: hidden;
+}
+.choiceTable table {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
   font-variant-numeric: tabular-nums;
 }
-.choiceTable > div {
-  display: grid;
-  gap: 8px;
-  align-items: center;
-  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr) minmax(0, 0.8fr);
-  padding: 9px 12px;
-}
-.choiceTable > div > span:not(:first-child) {
+.choiceTable th,
+.choiceTable td {
   text-align: right;
+  padding: 9px 10px;
 }
-.choiceTable > div:first-child {
-  font-size: 12px;
+.choiceTable thead th {
   color: var(--muted);
   background: var(--faint);
+  font-weight: 450;
+  font-size: 12px;
 }
-.choiceTable > div + div {
+.choiceTable th:first-child {
+  text-align: left;
+  width: 41%;
+}
+.choiceTable th:nth-child(2) {
+  width: 32%;
+}
+.choiceTable tbody th,
+.choiceTable tbody td {
   border-top: 1px solid var(--line);
+}
+.choiceTable tbody th {
+  font-weight: 550;
+}
+.choiceTable tbody th small {
+  font-weight: 400;
 }
 .choiceTable bdi {
   font-weight: 580;
@@ -71,6 +110,10 @@
   color: inherit;
   font-weight: 550;
 }
+.dialogBody .sourceActions {
+  margin-top: 16px;
+  flex-wrap: wrap;
+}
 .attachSurvey {
   display: flex;
   flex-wrap: wrap;
@@ -82,9 +125,15 @@
   flex: 1 1 165px;
 }
 @media (max-width: 470px) {
-  .choiceTable > div {
-    padding: 7px;
-    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr) minmax(0, 0.8fr);
+  .choiceTable th,
+  .choiceTable td {
+    padding: 7px 5px;
+  }
+  .choiceTable th:first-child {
+    width: 36%;
+  }
+  .choiceTable th:nth-child(2) {
+    width: 34%;
   }
   .attachSurvey .fileButton {
     width: 100%;

@@ -244,6 +244,12 @@ test('a local comparison starts only the selected source and retries with the sa
   await expect(comparison).toContainText('All checks passed')
   await expect(comparison).toContainText('152 of 405')
   await expect(comparison).toContainText('23 of 48')
+  await expect(comparison.getByRole('columnheader')).toHaveCount(3)
+  await expect(comparison.getByRole('rowheader', { name: /Invitation return/ })).toContainText(
+    'Selected',
+  )
+  await comparison.getByText('Selected brief and checker').click()
+  await expect(comparison.getByText(survey.selection.checker)).toBeVisible()
   await dialog.getByRole('button', { name: 'Remove survey' }).click()
   await compare.setInputFiles(upload(JSON.stringify(repeated)))
   await expect(comparison).toContainText('Invitation return')

@@ -818,16 +818,33 @@ test('account review binds the notice and leaves a provider delay in place', asy
 test('import a protected function without returning its cases to the browser', async ({ page }) => {
   await login(page)
   await page.getByRole('link', { name: 'Workspace', exact: true }).click()
-  const bad = await importSnapshot(page, {
-    name: 'missing.json',
+  const uploads: string[] = []
+  page.on('request', (r) => {
+    if (r.method() === 'POST' && r.url().endsWith('/snapshots')) uploads.push(r.url())
+  })
+  await page.getByLabel('Import JSON snapshot').setInputFiles({
+    name: 'missing-target.json',
     mimeType: 'application/json',
     buffer: Buffer.from(
       '{"name":"missing","files":{"x.js":"a"},"checks":{"cases":[{"args":[true]}]}}',
     ),
   })
+  await expect(page.getByRole('alert')).toContainText('JavaScript path and function name')
+  await expect(page.getByRole('button', { name: 'Import to workspace' })).toHaveCount(0)
+  expect(uploads).toEqual([])
+
+  // A correctly identified target still needs independently validated cases.
+  const bad = await importSnapshot(page, {
+    name: 'missing-expectation.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from(
+      '{"name":"missing","files":{"x.js":"function ok(x){return x}"},"checks":{"path":"x.js","function":"ok","cases":[{"args":[true]}]}}',
+    ),
+  })
   expect(bad.status()).toBe(400)
   const imported = await importSnapshot(page, '../examples/setup.json')
   expect(imported.status()).toBe(200)
+  expect(uploads).toHaveLength(2)
   const id = (await imported.json()).id
   await expect(page.locator('.memberLine').filter({ hasText: id })).toContainText(
     '54 protected function checks',
