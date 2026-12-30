@@ -102,3 +102,22 @@ The test rechecks both missions after every control. The original owner can rest
 One local run of the raw SQL preflight test on 17.12 read 1,124,752 expense rows to insert 32 dispatch records. That drill bypassed the worker's transaction settings. It exposed a bad plan for the foreign key check without demonstrating that a real dispatch had incurred the same cost.
 
 The [worker](../internal/core/provider_pauses.go) now invokes a caller-rights statement for the two immediate foreign keys. Planner preferences end with the function. The [preflight test](../internal/core/skew_test.go) uses the worker method including account pauses, attempts the identical batch twice, requires the second call to fail as stale, verifies the recorded count and measures the triggers through transaction-local counters. It runs both on a separate connection and inside the preceding burst with changes invisible to the statistics collector. In the latter test on both local versions, 32 starts fetched 32 expenses and 32 exposure records by index with zero sequential reads. The test validates these operations without contacting a model provider.
+
+## Freezing the whole workspace
+
+The one-row update loop in 045 fixed the small pause and [timed out during a 35,000-job freeze](https://github.com/eoisa/isa-harness/actions/runs/52735717726). A local 16.16 run also hit the 15-second statement deadline while updating charges. Each single-row update invoked the statement triggers that maintain account totals, owner attention and task counts.
+
+A development branch switched to a set-based update above 32 targets. A full freeze completed in 9.820 seconds. On the other hand, pausing just 33 jobs beside 35,000 unrelated jobs cost 37,643 row reads. Combining the task ranges in a single union left the generic plan prone to reading the entire workspace. These observations informed the [final query](../internal/core/migrations/046_grouped_pause.sql).
+
+The worker and charge updates now each run once in the same transaction. Each uses an ordered range to lock the exact rows under the workspace writer lock. The [row version's physical location](https://www.postgresql.org/docs/17/ddl-system-columns.html) and table ID are valid only inside that [self-join](https://www.postgresql.org/docs/17/sql-update.html). They never reach the application. The outer update checks the tenant, workspace, mission and eligibility again. A stop also checks the task revision and skips accepted and cancelled jobs. A pause selects only running workers.
+
+The extended [regression test](../internal/core/fence_paths_test.go) checks the first free local call, an additional paid reservation for every other worker, the full previous history, the queue and the unrelated mission. The paid attempts become unknown and keep their full holds. Both local versions gave the same row counts. With one worker a custom pause read one extra row.
+
+| Live attempts | Pause with 2,400 queued | Stop with one queued |
+| ---: | ---: | ---: |
+| 1 | 12–13 | 14 |
+| 32 | 172 | 174 |
+| 33 | 177 | 179 |
+| 65 | 337 | 339 |
+
+With this query a local PostgreSQL 16.16 run froze all 35,000 synthetic jobs in 7.995 seconds, under the unchanged 15-second statement limit. In two consecutive cohorts of 1,000 reads, the second workspace's p95 rose from 18.248 ms to 28.913 ms during that freeze, a ratio of 1.585. This misses the proposed 20% margin. The machine was also busy with independent checks. This single sample compares small reads during a freeze. The paired storage trials compare small pauses during steady renewals, a different workload. Run `make scale` to repeat the freeze and both groups of reads.

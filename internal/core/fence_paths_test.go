@@ -77,53 +77,68 @@ func TestFencePaths(t *testing.T) {
 		}
 		for _, mode := range []string{"force_custom_plan", "force_generic_plan"} {
 			for _, action := range []string{"pause", "stop"} {
-				tx.exec("SAVEPOINT measurement")
-				// A pause must leave the entire pending queue available for a
-				// restart. A stop instead cancels the queued work, too.
-				queued, want := 2400, "ready"
-				if action == "stop" {
-					queued, want = 1, "cancelled"
-				}
-				tx.exec(`INSERT INTO isa.tasks(tenant,space,id,mission,data)
+				for _, live := range []int{1, 32, 33, 65} {
+					tx.exec("SAVEPOINT measurement")
+					// Include unknown paid calls as well as the first free local call.
+					if live > 1 {
+						tx.exec(`INSERT INTO isa.tasks(tenant,space,id,mission,data)
+ SELECT $1,$2,'extra_'||i,$3,$4::jsonb||jsonb_build_object('id','extra_'||i,'attempt','paid_'||i)
+ FROM generate_series(1,$5::int) i`, p.Tenant, p.Space, target, Task{Mission: target, Revision: 1, Role: "analyst", State: "running", Epoch: 1, Created: tx.Now, ReadyAt: tx.Now, Until: tx.Now.Add(Lease)}, live-1)
+						tx.exec(`INSERT INTO isa.expenses(tenant,space,id,mission,data)
+ SELECT $1,$2,'paid_'||i,$3,$4::jsonb||jsonb_build_object('id','paid_'||i,'attempt','paid_'||i,'task','extra_'||i)
+ FROM generate_series(1,$5::int) i`, p.Tenant, p.Space, target, Expense{Mission: target, Provider: "metered/drill", State: "held", At: tx.Now, Account: "two-provider", Reserved: 1}, live-1)
+					}
+					// A pause must leave the entire pending queue available for a
+					// restart. A stop instead cancels the queued work, too.
+					queued, want := 2400, "ready"
+					if action == "stop" {
+						queued, want = 1, "cancelled"
+					}
+					tx.exec(`INSERT INTO isa.tasks(tenant,space,id,mission,data)
  SELECT $1,$2,'queued_'||i,$3,$4::jsonb||jsonb_build_object('id','queued_'||i)
  FROM generate_series(1,$5::int) i`, p.Tenant, p.Space, target, Task{Mission: target, Revision: 1, Role: "analyst", State: "ready", Created: tx.Now, ReadyAt: tx.Now}, queued)
-				tx.exec("SET LOCAL plan_cache_mode=" + mode)
-				before := reads()
-				start := time.Now()
-				if _, err := tx.CommandMission(target, Control{Action: action}); err != nil {
-					return err
-				}
-				after := reads()
-				var count int64
-				for table, n := range after {
-					delta := n - before[table]
-					if delta > 10 {
-						t.Logf("%s · %s · %d reads", mode, table, delta)
+					tx.exec("SET LOCAL plan_cache_mode=" + mode)
+					before := reads()
+					start := time.Now()
+					if _, err := tx.CommandMission(target, Control{Action: action}); err != nil {
+						return err
 					}
-					count += delta
-				}
-				t.Logf("%s · %s one after 2,400 settled attempts with %d queued beside 35,000 live jobs · %d reads · %v", mode, action, queued, count, time.Since(start))
-				if len(before) == 0 || len(after) == 0 || count <= 0 || count > 512 {
-					t.Error("unbounded", action)
-				}
-				var x Task
-				var charge Expense
-				if !tx.get("tasks", j.Task.ID, &x) || x.State != want || !tx.get("expenses", j.Task.Attempt, &charge) || charge.State != "settled" {
-					t.Fatal(action, "did not revoke the active attempt", x.State, charge.State, tx.failure)
-				}
-				var correct bool
-				if !tx.read(`SELECT
+					after := reads()
+					var count int64
+					for table, n := range after {
+						delta := n - before[table]
+						if delta > 10 {
+							t.Logf("%s · %s · %d reads", mode, table, delta)
+						}
+						count += delta
+					}
+					t.Logf("%s · %s %d after 2,400 settled attempts with %d queued beside 35,000 live jobs · %d reads · %v", mode, action, live, queued, count, time.Since(start))
+					if len(before) == 0 || len(after) == 0 || count <= 0 || count > 512 {
+						t.Error("unbounded", action)
+					}
+					var x Task
+					var charge Expense
+					if !tx.get("tasks", j.Task.ID, &x) || x.State != want || !tx.get("expenses", j.Task.Attempt, &charge) || charge.State != "settled" {
+						t.Fatal(action, "did not revoke the active attempt", x.State, charge.State, tx.failure)
+					}
+					var correct bool
+					if !tx.read(`SELECT
         (SELECT count(*)=35000 FROM isa.expenses WHERE mission=$1 AND data->>'state'='held')
         AND (SELECT count(*)=35000 FROM isa.live_leases WHERE mission=$1)
         AND (SELECT count(*)=$3 FROM isa.tasks WHERE mission=$2 AND worker_state=$4)
         AND (SELECT count(*)=2400 FROM isa.tasks WHERE mission=$2 AND worker_state='accepted')
+        AND (SELECT count(*)=$5 FROM isa.expenses WHERE mission=$2 AND data->>'state'='unknown' AND (data->>'reserved')::bigint=1)
+        AND NOT EXISTS(SELECT 1 FROM isa.expenses WHERE mission=$2 AND data->>'state'='held')
         AND (SELECT count(*)=2401 FROM isa.expenses WHERE mission=$2 AND data->>'state'='settled')
-        AND NOT EXISTS(SELECT 1 FROM isa.live_leases WHERE mission=$2)`, &correct, other, target, queued+1, want) || !correct {
-					t.Fatal(action, "did not preserve settled and unrelated work", tx.failure)
+        AND NOT EXISTS(SELECT 1 FROM isa.live_leases WHERE mission=$2)`, &correct, other, target, queued+live, want, live-1) || !correct {
+						t.Fatal(action, "did not preserve settled and unrelated work", tx.failure)
+					}
+					if live == 1 {
+						testStartChecks(t, tx, attempts)
+					}
+					tx.exec("ROLLBACK TO SAVEPOINT measurement")
+					tx.exec("RELEASE SAVEPOINT measurement")
 				}
-				testStartChecks(t, tx, attempts)
-				tx.exec("ROLLBACK TO SAVEPOINT measurement")
-				tx.exec("RELEASE SAVEPOINT measurement")
 			}
 		}
 		return rollback
