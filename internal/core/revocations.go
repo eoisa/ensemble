@@ -36,7 +36,7 @@ func (s *Store) Revoked(ctx context.Context, scope Scope, watches []Watch) ([]Wa
 		}
 	}
 	var stopped []Watch
-	err := s.run(ctx, Principal{Scope: scope}, false, false, func(t *Tx) error {
+	err := s.run(ctx, Principal{Scope: scope}, txRead, func(t *Tx) error {
 		if t.Workspace.Frozen {
 			stopped = slices.Clone(watches)
 			return nil

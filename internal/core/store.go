@@ -347,7 +347,18 @@ func (s *Store) executorFor(scope Scope) string {
 	return "executor_" + fingerprint([]string{s.instance, scope.Tenant, scope.Space})[:32]
 }
 
-func (s *Store) run(ctx context.Context, p Principal, write, setup bool, fn func(*Tx) error) error {
+type txMode uint8
+
+const (
+	txRead txMode = iota
+	txSetup
+	txWorker
+	txCommand
+	txIntervention
+)
+
+func (s *Store) run(ctx context.Context, p Principal, mode txMode, fn func(*Tx) error) error {
+	write, setup := mode != txRead, mode == txSetup
 	if !p.Scope.Valid() {
 		return ErrDenied
 	}
@@ -423,7 +434,7 @@ func (s *Store) run(ctx context.Context, p Principal, write, setup bool, fn func
 	}
 	run := func() error {
 		if write {
-			if err := s.writers.enter(ctx, p.Scope, p.User != ""); err != nil {
+			if err := s.writers.enter(ctx, p.Scope, mode); err != nil {
 				return err
 			}
 			defer s.writers.leave(p.Scope)
@@ -440,22 +451,32 @@ func (s *Store) View(ctx context.Context, p Principal, fn func(*Tx) error) error
 	if p.User == "" {
 		return ErrDenied
 	}
-	return s.run(ctx, p, false, false, fn)
+	return s.run(ctx, p, txRead, fn)
 }
 func (s *Store) Write(ctx context.Context, p Principal, fn func(*Tx) error) error {
 	if p.User == "" {
 		return ErrDenied
 	}
-	return s.run(ctx, p, true, false, fn)
+	return s.run(ctx, p, txCommand, fn)
 }
+
+// Intervene has the permissions of Write. It changes only local writer
+// scheduling. A stop cannot preempt a transaction already in progress.
+func (s *Store) Intervene(ctx context.Context, p Principal, fn func(*Tx) error) error {
+	if p.User == "" {
+		return ErrDenied
+	}
+	return s.run(ctx, p, txIntervention, fn)
+}
+
 func (s *Store) system(ctx context.Context, scope Scope, fn func(*Tx) error) error {
-	return s.run(ctx, Principal{Scope: scope}, true, false, fn)
+	return s.run(ctx, Principal{Scope: scope}, txWorker, fn)
 }
 func (s *Store) Provision(ctx context.Context, scope Scope, w Workspace, members []Member) error {
 	if w.ID != scope.Space || w.Budget <= 0 || w.MaxWorkers < 1 || w.Spent != 0 || w.Held != 0 {
 		return ErrInvalid
 	}
-	return s.run(ctx, Principal{Scope: scope}, true, true, func(t *Tx) error {
+	return s.run(ctx, Principal{Scope: scope}, txSetup, func(t *Tx) error {
 		t.exec("INSERT INTO isa.workspaces(tenant,space,data) VALUES($1,$2,$3) ON CONFLICT DO NOTHING", scope.Tenant, scope.Space, w)
 		for _, m := range members {
 			if !ValidID(m.ID) || m.ID == "isa-system" || !(m.Admin() || m.Role == "member" || m.Role == "security" || m.Role == "service") {

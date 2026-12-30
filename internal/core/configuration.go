@@ -47,7 +47,7 @@ func (s *Store) Bind(ctx context.Context, deployments []Deployment) (*Store, err
 	}
 	bound := &Store{Pool: s.Pool, instance: s.instance, poolTag: s.poolTag, textMode: s.textMode, writers: s.writers, pins: make(map[Scope]configPin, len(deployments))}
 	for _, d := range deployments {
-		err := s.run(ctx, Principal{Scope: d.Scope}, false, false, func(t *Tx) error {
+		err := s.run(ctx, Principal{Scope: d.Scope}, txRead, func(t *Tx) error {
 			pin := t.pin()
 			if pin.Pending {
 				return ErrRecovery
@@ -74,7 +74,7 @@ func (s *Store) Ready(ctx context.Context) error {
 		return s.Pool.Ping(ctx)
 	}
 	for scope := range s.pins {
-		if err := s.run(ctx, Principal{Scope: scope}, false, false, func(*Tx) error { return nil }); err != nil {
+		if err := s.run(ctx, Principal{Scope: scope}, txRead, func(*Tx) error { return nil }); err != nil {
 			return err
 		}
 	}
@@ -90,7 +90,7 @@ func (s *Store) Configure(ctx context.Context, d Deployment, sync bool) error {
 		d.Policy.Revision != 0 || len(d.Digest) != 64 || len(d.Binding) != 64 {
 		return ErrInvalid
 	}
-	return s.run(ctx, Principal{Scope: d.Scope}, true, true, func(t *Tx) error {
+	return s.run(ctx, Principal{Scope: d.Scope}, txSetup, func(t *Tx) error {
 		if t.Workspace.ID == "" {
 			// Re-read after the insert to serialize concurrent initializers.
 			t.exec("INSERT INTO isa.workspaces(tenant,space,data) VALUES($1,$2,$3) ON CONFLICT DO NOTHING", d.Tenant, d.Space, d.Policy)

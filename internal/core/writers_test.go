@@ -13,11 +13,11 @@ func TestWriteQueueFairness(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		var w writers
 		a, b := Scope{"a", "shared"}, Scope{"b", "shared"}
-		if err := w.enter(t.Context(), a, false); err != nil {
+		if err := w.enter(t.Context(), a, txWorker); err != nil {
 			t.Fatal(err)
 		}
 		result := make(chan string, 12)
-		request := func(ctx context.Context, id string, command bool) {
+		request := func(ctx context.Context, id string, command txMode) {
 			go func() {
 				if err := w.enter(ctx, a, command); err != nil {
 					if id != "cancelled" || !errors.Is(err, context.Canceled) {
@@ -31,18 +31,18 @@ func TestWriteQueueFairness(t *testing.T) {
 			synctest.Wait()
 		}
 		ctx, cancel := context.WithCancel(t.Context())
-		request(t.Context(), "worker-1", false)
-		request(ctx, "cancelled", true)
-		request(t.Context(), "worker-2", false)
+		request(t.Context(), "worker-1", txWorker)
+		request(ctx, "cancelled", txCommand)
+		request(t.Context(), "worker-2", txWorker)
 		for _, id := range []string{"stop", "2", "3", "4", "5", "6"} {
-			request(t.Context(), id, true)
+			request(t.Context(), id, txCommand)
 		}
 		cancel()
 		synctest.Wait()
 		if len(result) != 0 {
 			t.Fatal("overlapping workspace writes")
 		}
-		if err := w.enter(t.Context(), b, false); err != nil {
+		if err := w.enter(t.Context(), b, txWorker); err != nil {
 			t.Fatal(err)
 		}
 		w.leave(b)
@@ -66,7 +66,7 @@ func TestWriteQueueCancellationRaces(t *testing.T) {
 	for range 50 {
 		var group sync.WaitGroup
 		ctx, cancel := context.WithCancel(t.Context())
-		if err := w.enter(ctx, scope, false); err != nil {
+		if err := w.enter(ctx, scope, txWorker); err != nil {
 			t.Fatal(err)
 		}
 		for i := range 32 {
@@ -75,7 +75,7 @@ func TestWriteQueueCancellationRaces(t *testing.T) {
 				if i%3 == 0 {
 					job = t.Context()
 				}
-				if err := w.enter(job, scope, i%2 == 0); err != nil {
+				if err := w.enter(job, scope, []txMode{txWorker, txIntervention, txCommand}[i%3]); err != nil {
 					if !errors.Is(err, context.Canceled) || i%3 == 0 {
 						t.Errorf("wrong error %v", err)
 					}
@@ -129,4 +129,49 @@ func TestReplicaWriterLane(t *testing.T) {
 	if err := s.View(t.Context(), p, func(*Tx) error { probe(p.Scope, true); return nil }); err != nil {
 		t.Fatal(err)
 	}
+}
+
+func TestInterventionFairness(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var w writers
+		key := Scope{"one", "space"}
+		if err := w.enter(t.Context(), key, txWorker); err != nil {
+			t.Fatal(err)
+		}
+		order := make(chan string, 16)
+		add := func(id string, mode txMode) {
+			go func() {
+				if err := w.enter(t.Context(), key, mode); err != nil {
+					t.Error(err)
+					return
+				}
+				order <- id
+				w.leave(key)
+			}()
+			synctest.Wait()
+		}
+		for _, name := range []string{"post", "create", "search", "question"} {
+			add(name, txCommand)
+		}
+		add("renew", txWorker)
+		add("settle", txWorker)
+		for _, name := range []string{"pause", "freeze", "stop", "suspend", "pause2", "stop2", "stop3"} {
+			add(name, txIntervention)
+		}
+		w.leave(key)
+		synctest.Wait()
+		for _, want := range []string{"pause", "freeze", "post", "stop", "renew", "suspend", "create", "pause2", "stop2", "settle", "search", "stop3", "question"} {
+			select {
+			case got := <-order:
+				if want != got {
+					t.Fatalf("expected %s, got %s", want, got)
+				}
+			default:
+				t.Fatalf("missing %s", want)
+			}
+		}
+		if len(w.active) != 0 || len(order) != 0 {
+			t.Fatal("writer leak")
+		}
+	})
 }

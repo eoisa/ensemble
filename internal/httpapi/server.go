@@ -31,6 +31,7 @@ type Server struct {
 	Console       http.Handler
 	Voice         *voice.Relay
 	auth          *identities
+	forum         *forumAdmission
 }
 type endpoint func(*core.Tx, *http.Request) (any, error)
 
@@ -39,6 +40,9 @@ func send(w http.ResponseWriter, code int, v any) {
 	w.WriteHeader(code)
 	_ = json.NewEncoder(w).Encode(v)
 }
+
+var errForumBusy = errors.New("forum busy")
+
 func fail(w http.ResponseWriter, err error) {
 	code := 500
 	msg := "service error"
@@ -64,6 +68,10 @@ func fail(w http.ResponseWriter, err error) {
 	case errors.Is(err, core.ErrConflict), errors.Is(err, core.ErrStale):
 		code = 409
 		msg = "State changed. Refresh and retry."
+	case errors.Is(err, errForumBusy):
+		w.Header().Set("Retry-After", "1")
+		send(w, http.StatusTooManyRequests, map[string]string{"code": "forum_busy", "error": "Forum is busy. Try again in a moment."})
+		return
 	case errors.Is(err, core.ErrLimit):
 		code = 429
 		msg = "Limit reached"
@@ -94,6 +102,7 @@ func (s *Server) Handler(ctx context.Context) (http.Handler, error) {
 	if err != nil {
 		return nil, err
 	}
+	s.forum = newForumAdmission(int(s.Store.Pool.Config().MaxConns))
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		if err := s.Store.Pool.Ping(r.Context()); err != nil {
@@ -245,7 +254,7 @@ func (s *Server) Handler(ctx context.Context) (http.Handler, error) {
 	mux.HandleFunc("POST /v1/posts/{id}/answer", command(s, true, func(t *core.Tx, id string, in core.Disposition) (core.Receipt, error) {
 		return t.AnswerChallenge(id, in)
 	}))
-	mux.HandleFunc("GET /v1/workspaces/{space}/threads", s.query(true, func(t *core.Tx, r *http.Request) (any, error) {
+	mux.HandleFunc("GET /v1/workspaces/{space}/threads", s.boardQuery(func(t *core.Tx, r *http.Request) (any, error) {
 		purpose, err := url.PathUnescape(r.Header.Get("X-Inspection-Purpose"))
 		if err != nil {
 			return nil, core.ErrInvalid
@@ -429,7 +438,7 @@ func (s *Server) query(audited bool, fn endpoint) http.HandlerFunc {
 		if !ok {
 			return
 		}
-		s.read(w, r, v, audited, fn)
+		s.read(w, r, v, s.reader(audited), fn)
 	}
 }
 
@@ -444,7 +453,7 @@ func (s *Server) forumPage(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &in) {
 		return
 	}
-	s.read(w, r, v, v.role == "admin" || v.role == "security", func(t *core.Tx, _ *http.Request) (any, error) {
+	s.forumRead(w, r, v, v.role == "admin" || v.role == "security", func(t *core.Tx, _ *http.Request) (any, error) {
 		return t.Forum(in)
 	})
 }
@@ -459,7 +468,7 @@ func (s *Server) historyPage(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &in) {
 		return
 	}
-	s.read(w, r, v, false, func(t *core.Tx, _ *http.Request) (any, error) { return t.History(in) })
+	s.read(w, r, v, s.Store.View, func(t *core.Tx, _ *http.Request) (any, error) { return t.History(in) })
 }
 
 func (s *Server) claimPage(w http.ResponseWriter, r *http.Request) {
@@ -471,14 +480,17 @@ func (s *Server) claimPage(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &in) {
 		return
 	}
-	s.read(w, r, v, v.role == "admin" || v.role == "security", func(t *core.Tx, _ *http.Request) (any, error) { return t.Claim(in) })
+	s.forumRead(w, r, v, v.role == "admin" || v.role == "security", func(t *core.Tx, _ *http.Request) (any, error) { return t.Claim(in) })
 }
 
-func (s *Server) read(w http.ResponseWriter, r *http.Request, v viewer, audited bool, fn endpoint) {
-	run := s.Store.View
+func (s *Server) reader(audited bool) transaction {
 	if audited {
-		run = s.Store.Write
+		return s.Store.Write
 	}
+	return s.Store.View
+}
+
+func (s *Server) read(w http.ResponseWriter, r *http.Request, v viewer, run transaction, fn endpoint) {
 	var data any
 	err := run(r.Context(), v.p, func(t *core.Tx) error {
 		if err := v.check(t, false); err != nil {
@@ -494,9 +506,9 @@ func (s *Server) read(w http.ResponseWriter, r *http.Request, v viewer, audited 
 	}
 	send(w, 200, data)
 }
-func (s *Server) commandError(w http.ResponseWriter, r *http.Request, v viewer, err error) {
+func (s *Server) commandError(w http.ResponseWriter, r *http.Request, v viewer, write transaction, err error) {
 	if errors.Is(err, core.ErrDenied) {
-		_ = s.Store.Write(r.Context(), v.p, func(t *core.Tx) error {
+		_ = write(r.Context(), v.p, func(t *core.Tx) error {
 			if err := v.check(t, false); err != nil {
 				return err
 			}
@@ -506,6 +518,16 @@ func (s *Server) commandError(w http.ResponseWriter, r *http.Request, v viewer, 
 	}
 	fail(w, err)
 }
+func intervention(in any) bool {
+	switch c := in.(type) {
+	case core.Control:
+		return c.Action == "pause" || c.Action == "stop"
+	case core.SafetyChange:
+		return c.Action == "freeze" || c.Action == "suspend"
+	}
+	return false
+}
+
 func command[T any](s *Server, stepUp bool, fn func(*core.Tx, string, T) (core.Receipt, error)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		viewer, ok := s.principal(w, r)
@@ -520,6 +542,11 @@ func command[T any](s *Server, stepUp bool, fn func(*core.Tx, string, T) (core.R
 			fail(w, core.ErrDenied)
 			return
 		}
+		write := s.Store.Write
+		switch any(in).(type) {
+		case core.NewThread, core.NewPost:
+			write = s.forumTransaction(viewer, write)
+		}
 		if q, ok := any(&in).(*core.Question); ok && q.NeedsSnapshot() {
 			err := s.Store.View(r.Context(), viewer.p, func(t *core.Tx) error {
 				if err := viewer.check(t, false); err != nil {
@@ -528,7 +555,7 @@ func command[T any](s *Server, stepUp bool, fn func(*core.Tx, string, T) (core.R
 				return t.PrepareQuestion(r.Header.Get("Idempotency-Key"), r.PathValue("id"), q)
 			})
 			if err != nil {
-				s.commandError(w, r, viewer, err)
+				s.commandError(w, r, viewer, write, err)
 				return
 			}
 		}
@@ -536,8 +563,18 @@ func command[T any](s *Server, stepUp bool, fn func(*core.Tx, string, T) (core.R
 		if m, ok := any(in).(core.NewMission); ok && (m.Mode == core.Connected || m.Mode == core.Evaluation || m.Measurement != nil || m.ReviewSlots != 0 || m.ReviewLarge) {
 			needsFresh = true
 		}
+		auditWrite := write
+		if intervention(in) {
+			// A route, draft or unverified session hint cannot request
+			// priority. Check the credential now and in the transaction.
+			if err := s.Store.View(r.Context(), viewer.p, func(t *core.Tx) error { return viewer.check(t, needsFresh) }); err != nil {
+				fail(w, err)
+				return
+			}
+			write = s.Store.Intervene
+		}
 		var result core.Receipt
-		err := s.Store.Write(r.Context(), viewer.p, func(t *core.Tx) error {
+		err := write(r.Context(), viewer.p, func(t *core.Tx) error {
 			if err := viewer.check(t, needsFresh); err != nil {
 				return err
 			}
@@ -560,7 +597,7 @@ func command[T any](s *Server, stepUp bool, fn func(*core.Tx, string, T) (core.R
 			return err
 		})
 		if err != nil {
-			s.commandError(w, r, viewer, err)
+			s.commandError(w, r, viewer, auditWrite, err)
 			return
 		}
 		send(w, 200, result)

@@ -16,11 +16,11 @@ type writers struct {
 }
 
 type workspaceQueue struct {
-	commands, workers linked.List
-	burst             int
+	interventions, commands, workers linked.List
+	burst, urgent                    int
 }
 
-func (w *writers) enter(ctx context.Context, scope Scope, command bool) error {
+func (w *writers) enter(ctx context.Context, scope Scope, mode txMode) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -35,8 +35,11 @@ func (w *writers) enter(ctx context.Context, scope Scope, command bool) error {
 		return nil
 	}
 	lane := &q.workers
-	if command {
+	switch mode {
+	case txCommand:
 		lane = &q.commands
+	case txIntervention:
+		lane = &q.interventions
 	}
 	ready := make(chan struct{})
 	pending := lane.PushBack(ready)
@@ -65,12 +68,19 @@ func (w *writers) leave(scope Scope) {
 
 func (w *writers) advance(scope Scope) {
 	q := w.active[scope]
-	// Let a human stop beat a long queue of completions. A steady stream of
-	// commands must still leave room for receipts and lease heartbeats.
-	const maxBurst = 4
+	// Stops bypass ordinary waiters. Under continuous load, guarantee
+	// at least every third human turn to a normal command and every
+	// fifth handoff to a worker (including receipts and heartbeats).
+	const maxBurst, maxUrgent = 4, 2
+	human := q.burst < maxBurst || q.workers.Len() == 0
 	switch {
-	case q.commands.Len() != 0 && (q.burst < maxBurst || q.workers.Len() == 0):
-		q.burst++
+	case human && q.interventions.Len() != 0 && (q.urgent < maxUrgent || q.commands.Len() == 0):
+		q.burst = min(maxBurst, q.burst+1)
+		q.urgent = min(maxUrgent, q.urgent+1)
+		close(q.interventions.Remove(q.interventions.Front()).(chan struct{}))
+	case human && q.commands.Len() != 0:
+		q.burst = min(maxBurst, q.burst+1)
+		q.urgent = 0
 		close(q.commands.Remove(q.commands.Front()).(chan struct{}))
 	case q.workers.Len() != 0:
 		q.burst = 0
