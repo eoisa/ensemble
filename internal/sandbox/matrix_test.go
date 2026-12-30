@@ -152,9 +152,8 @@ func TestIsolatedMatrixChecker(t *testing.T) {
 	host, stop := context.WithCancelCause(t.Context())
 	defer stop(nil)
 	midPage, progress := observed.TrackPages(host)
-	interrupted := *runner
 	runtime := &interruptRuntime{Runtime: runner.runtime, stop: stop}
-	interrupted.runtime = runtime
+	interrupted := &Evaluator{runtime: runtime, digest: runner.digest, module: runner.module}
 	failed := interrupted.Run(midPage, newJob(1), approve)
 	// Cancellation can travel more slowly than a small page. Even when
 	// the guest manages to finish, its page must remain uncredited.

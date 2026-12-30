@@ -53,7 +53,20 @@ func replay(ctx context.Context, args []string, out io.Writer) error {
 	}
 	// A record cannot choose a path. Require a byte match against the
 	// operator's own checker before re-executing a single example.
-	e, err := sandbox.OpenEvaluator(ctx, config.Evaluator{Module: *module, Digest: summary.Window.Corpus.Checker})
+	checker := config.Evaluator{Engine: set.Manifest().Engine, Module: *module, Digest: summary.Window.Corpus.Checker}
+	if checker.Engine != "" {
+		provided := false
+		f.Visit(func(v *flag.Flag) {
+			if v.Name == "module" {
+				provided = true
+			}
+		})
+		if provided {
+			return errors.New("policy replay uses this pinned Isa executable and accepts no --module")
+		}
+		checker.Module = ""
+	}
+	e, err := sandbox.OpenEvaluator(ctx, checker)
 	if err != nil {
 		return err
 	}

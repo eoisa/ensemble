@@ -274,7 +274,7 @@ func (t *Tx) Create(in NewMission) (Receipt, error) {
 	}
 	var corpus *workset.Profile
 	if in.Mode == Evaluation {
-		if !t.Actor.Admin() || source.Corpus == nil || !workset.Fingerprint(in.Evaluator) || in.Binding == "" || (t.binding != "" && t.binding != in.Binding) ||
+		if !t.Actor.Admin() || source.Corpus == nil || in.EvaluationEngine != source.Corpus.Engine || !workset.Fingerprint(in.Evaluator) || in.Binding == "" || (t.binding != "" && t.binding != in.Binding) ||
 			in.Forum || in.Publish || in.Deliverable != "" || in.LocalModel != "" || len(in.Roles)+len(in.Editable)+len(in.Providers) > 0 || source.Hash() != source.Corpus.Program {
 			return Receipt{}, ErrDenied
 		}
@@ -292,7 +292,7 @@ func (t *Tx) Create(in NewMission) (Receipt, error) {
 			return Receipt{}, ErrDenied
 		}
 		corpus = &workset.Profile{Manifest: *source.Corpus, Checker: in.Evaluator}
-	} else if source.Corpus != nil || in.Evaluator != "" || in.MatrixID != "" {
+	} else if source.Corpus != nil || in.Evaluator != "" || in.EvaluationEngine != "" || in.MatrixID != "" {
 		return Receipt{}, ErrDenied
 	}
 	if in.Deliverable != "" && in.Deliverable != "change" && in.Deliverable != "report" {

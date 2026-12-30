@@ -22,8 +22,10 @@ import (
 
 	"github.com/eoisa/isa-harness/internal/config"
 	"github.com/eoisa/isa-harness/internal/core"
+	"github.com/eoisa/isa-harness/internal/sandbox"
 	"github.com/eoisa/isa-harness/internal/staging"
 	"github.com/eoisa/isa-harness/internal/testkit"
+	"github.com/eoisa/isa-harness/internal/workset"
 )
 
 // Reconstruct only the keys actually mounted by the rendered deployment.
@@ -94,11 +96,15 @@ func stageClient(t *testing.T, front *httptest.Server, id *testkit.Identity, w c
 	send := func(route string, in any, key string, out any) {
 		t.Helper()
 		method := "GET"
+		content := "application/json"
 		status := 200
 		var b bytes.Buffer
 		if in != nil {
 			method = "POST"
-			if err := json.NewEncoder(&b).Encode(in); err != nil {
+			if body, ok := in.([]byte); ok {
+				content = "application/x-ndjson"
+				b.Write(body)
+			} else if err := json.NewEncoder(&b).Encode(in); err != nil {
 				t.Fatal(err)
 			}
 		} else if out == nil {
@@ -109,7 +115,7 @@ func stageClient(t *testing.T, front *httptest.Server, id *testkit.Identity, w c
 			t.Fatal("assemble request")
 		}
 		if in != nil {
-			req.Header.Set("Content-Type", "application/json")
+			req.Header.Set("Content-Type", content)
 			req.Header.Set("Origin", front.URL)
 			if key != "" {
 				req.Header.Set("Idempotency-Key", key)
@@ -142,11 +148,25 @@ func stageClient(t *testing.T, front *httptest.Server, id *testkit.Identity, w c
 	return send
 }
 
-func TestStagedProcesses(t *testing.T) {
+// Exercise the real child entry point from the race-instrumented test
+// executable. Only the policy variant uses this worker so the instrumented
+// API, worker and built-in evaluator share one exact executable checksum.
+func TestMain(m *testing.M) {
+	if len(os.Args) == 2 && (os.Args[1] == sandbox.MatrixPipeArgument || os.Args[1] == "worker" && os.Getenv(staging.Environment) != "") {
+		main()
+		return
+	}
+	os.Exit(m.Run())
+}
+
+func TestStagedProcesses(t *testing.T)       { runStagedProcesses(t, false) }
+func TestStagedPolicyProcesses(t *testing.T) { runStagedProcesses(t, true) }
+
+func runStagedProcesses(t *testing.T, policy bool) {
 	if testing.Short() || os.Getenv("ISA_STAGE_TEST") != "yes" {
 		t.Skip("use make stage-smoke")
 	}
-	for _, key := range []string{"ISA_ADMIN_URL", "ISA_NATS_URL", "ISA_DEVICE_SOCKET", "ISA_EVALUATOR", "ISA_VOICE_BIN", "ISA_VOICE_MODEL", "ISA_WORKERS", "ACME_OPENAI_TOKEN", "ACME_ANTHROPIC_TOKEN"} {
+	for _, key := range []string{"ISA_ADMIN_URL", "ISA_NATS_URL", "ISA_DEVICE_SOCKET", "ISA_DEVICE_CHECKER", "ISA_MATRIX_CHILD_THREADS", "ISA_EVALUATOR", "ISA_VOICE_BIN", "ISA_VOICE_MODEL", "ISA_WORKERS", "ACME_OPENAI_TOKEN", "ACME_ANTHROPIC_TOKEN"} {
 		t.Setenv(key, "")
 	}
 	work := t.TempDir()
@@ -190,6 +210,20 @@ func TestStagedProcesses(t *testing.T) {
 	// Exercise a worker with real credential checking but no external calls.
 	w.Sandbox = nil
 	p.CheckersClaim = ""
+	workerBinary := bin
+	if policy {
+		workerBinary, err = os.Executable()
+		if err != nil {
+			t.Fatal(err)
+		}
+		digest, err := sandbox.PolicyDigest()
+		if err != nil {
+			t.Fatal(err)
+		}
+		p.Workers.MatrixThreads = 2
+		w.Evaluator = &config.Evaluator{Digest: digest, Engine: workset.PolicyEngine,
+			Matrix: &workset.MatrixLimits{Cases: 4096, JobSeconds: 60, WorkerSeconds: 960}}
+	}
 	secrets := map[string]map[string]string{
 		p.API.Secret:     {c.OIDC.Secret: os.Getenv("ISA_OIDC_FIXTURE")},
 		p.Workers.Secret: {"ACME_OPENAI_TOKEN": rand.Text(), "ACME_ANTHROPIC_TOKEN": rand.Text()},
@@ -274,7 +308,7 @@ func TestStagedProcesses(t *testing.T) {
 		t.Fatal(err)
 	}
 	send := stageClient(t, front, id, *w)
-	client := exec.CommandContext(t.Context(), bin, "worker")
+	client := exec.CommandContext(t.Context(), workerBinary, "worker")
 	client.Env = []string{}
 	for name, value := range env["worker"] {
 		client.Env = append(client.Env, name+"="+value)
@@ -316,6 +350,9 @@ func TestStagedProcesses(t *testing.T) {
 		case <-time.After(120 * time.Millisecond):
 		}
 	}
+	if policy {
+		checkStagePolicy(t, send, *w)
+	}
 	db.assertEncrypted(t, p)
 	if _, err := core.PoolAccess(t.Context(), db.admin, "revoke", p.Workers.Login, "ROTATION", nil); err != nil {
 		t.Fatal(err)
@@ -332,4 +369,63 @@ func TestStagedProcesses(t *testing.T) {
 		t.Fatal("worker retirement affected API", err)
 	}
 	t.Log("Verified TLS on both database logins, OIDC over HTTPS, one delivery with eight accepted tasks and four simulated effects, then worker retirement without API loss.")
+}
+
+func checkStagePolicy(t *testing.T, send func(string, any, string, any), w config.Workspace) {
+	t.Helper()
+	sample, err := os.ReadFile("../../web/public/private-policy.ndjson")
+	if err != nil {
+		t.Fatal(err)
+	}
+	broken := bytes.Replace(sample, []byte("now < grantEnd"), []byte("now <= grantEnd"), 1)
+	input, err := workset.Parse(bytes.NewReader(broken))
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := "/v1/workspaces/" + w.Space
+	var source struct {
+		ID       string
+		Manifest workset.Manifest
+	}
+	send(root+"/corpora", broken, core.ID("import"), &source)
+	if !core.ValidID(source.ID) || source.Manifest != input.Manifest() {
+		t.Fatal("different registered policy")
+	}
+	request := core.NewMission{Goal: "Test private reads", Mode: core.Evaluation, Snapshot: source.ID, MatrixID: source.Manifest.Digest}
+	var receipt core.Receipt
+	send(root+"/missions", request, core.ID("launch"), &receipt)
+	if !core.ValidID(receipt.ID) {
+		t.Fatal("missing policy mission")
+	}
+	until := time.Now().Add(30 * time.Second)
+	for {
+		var detail core.Detail
+		send("/v1/missions/"+receipt.ID, nil, "", &detail)
+		m := detail.Mission
+		if m.State == "delivered" {
+			expected := workset.Tally{Jobs: 16, Passing: 10, Cases: 4096, Passed: 4090}
+			if m.Tally == nil || *m.Tally != expected || m.Corpus == nil || m.Corpus.Manifest != input.Manifest() || m.Corpus.Checker != w.Evaluator.Digest ||
+				detail.Counts.Accepted != 17 || m.Spent != 0 || m.Held != 0 || len(detail.Effects) != 0 {
+				t.Fatal("unverified decision, external spend or unexpected publication")
+			}
+			break
+		}
+		if time.Now().After(until) || m.State != "running" {
+			t.Fatal("policy mission did not deliver", m.State)
+		}
+		time.Sleep(120 * time.Millisecond)
+	}
+	var page core.Mismatches
+	send("/v1/missions/"+receipt.ID+"/mismatches", nil, "", &page)
+	if len(page.Items) != 6 || page.Mission != receipt.ID || page.Next != "" {
+		t.Fatal("incomplete mismatch report")
+	}
+	for i, job := range []int{2, 3, 4, 7, 8, 12} {
+		row := page.Items[i]
+		e, ok := input.Entry(job)
+		if !ok || row.Entry != e || row.Passed != 255 || row.Checker != w.Evaluator.Digest {
+			t.Fatal("wrong observed partition", job)
+		}
+	}
+	t.Log("Staged private-thread policy identified all six extra reads through OIDC, two scoped logins and a pinned checker process.")
 }

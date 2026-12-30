@@ -53,11 +53,20 @@ func (e *evaluators) Open(ctx context.Context, cfg *config.Config, slots, thread
 			}
 			continue
 		}
+		if profile.Engine != "" {
+			if err := sandbox.ValidateEvaluator(*profile); err != nil {
+				return err
+			}
+			if slots != 0 && threads == 0 {
+				return errors.New("policy checks require a dedicated worker with ISA_MATRIX_CHILD_THREADS")
+			}
+		}
 		e.profiles[w.Scope] = profile.Digest
 		if slots == 0 {
 			continue
 		}
-		if _, ok := e.opened[profile.Digest]; !ok {
+		binding := profile.Engine + ":" + profile.Digest
+		if _, ok := e.opened[binding]; !ok {
 			var runner *sandbox.Evaluator
 			var err error
 			if threads == 0 {
@@ -68,9 +77,9 @@ func (e *evaluators) Open(ctx context.Context, cfg *config.Config, slots, thread
 			if err != nil {
 				return err
 			}
-			e.opened[profile.Digest] = runner
+			e.opened[binding] = runner
 		}
-		e.modules[w.Scope] = e.opened[profile.Digest]
+		e.modules[w.Scope] = e.opened[binding]
 	}
 	return nil
 }
@@ -81,7 +90,7 @@ func matrixParallelism(cfg *config.Config, workerOnly bool) (int, error) {
 		return 0, nil
 	}
 	_, staged := os.LookupEnv(staging.Environment)
-	if !workerOnly || len(cfg.Workspaces) != 1 || os.Getenv("ISA_POOL_LOGIN") == "" || staged {
+	if !workerOnly || len(cfg.Workspaces) != 1 || os.Getenv("ISA_POOL_LOGIN") == "" || staged && checkStage(cfg, "worker") != nil {
 		return 0, errors.New("matrix child requires an independent single-workspace worker and dedicated login")
 	}
 	n, err := strconv.Atoi(raw)

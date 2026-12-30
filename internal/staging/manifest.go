@@ -60,6 +60,9 @@ func (p Plan) deployment(kind string, c *config.Config, pool Pool) object {
 		credentialNames = []string{c.OIDC.Secret}
 	} else {
 		value("ISA_WORKERS", strconv.Itoa(pool.Slots))
+		if pool.MatrixThreads != 0 {
+			value("ISA_MATRIX_CHILD_THREADS", strconv.Itoa(pool.MatrixThreads))
+		}
 	}
 	for _, name := range credentialNames {
 		secret(name)

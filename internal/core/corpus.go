@@ -35,11 +35,19 @@ func (t *Tx) ImportCorpus(in *workset.Prepared) (Receipt, error) {
 // Plans are generated arithmetically by the controller. No model or worker
 // proposes ranges, amounts, routes, participants or verdicts for these jobs.
 const (
+	PolicyChecker     = "local/cel-policy"
 	CorpusChecker     = "local/wasi-evaluator"
 	CorpusCoordinator = "local/evaluation-coordinator"
 )
 
 func sameValue[T comparable](a, b *T) bool { return a == b || a != nil && b != nil && *a == *b }
+
+func (m Mission) CheckProvider() string {
+	if m.Corpus != nil && m.Corpus.Engine == workset.PolicyEngine {
+		return PolicyChecker
+	}
+	return CorpusChecker
+}
 
 func (m Mission) CorpusQuote(x Task) (Quote, error) {
 	if m.Mode != Evaluation || m.Corpus == nil || x.Partition == nil || !x.Partition.Within(m.Corpus.Jobs) || x.Tally != nil ||
@@ -48,7 +56,7 @@ func (m Mission) CorpusQuote(x Task) (Quote, error) {
 	}
 	if x.Role == "analyst" && x.Pack != nil && x.Pack.Number == x.Partition.First && x.Partition.Size() == 1 &&
 		x.Grant.Verify && !x.Grant.Plan && !x.Divided && x.Parent != "" {
-		return Quote{Provider: CorpusChecker}, nil
+		return Quote{Provider: m.CheckProvider()}, nil
 	}
 	if (x.Role == "coordinator" && x.Parent != "" || x.Role == "lead" && x.Parent == "" && *x.Partition == (workset.Range{First: 1, Last: m.Corpus.Jobs})) &&
 		x.Pack == nil && x.Grant.Plan && !x.Grant.Verify {

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/eoisa/isa-harness/internal/core"
+	"github.com/eoisa/isa-harness/internal/workset"
 	"github.com/tetratelabs/wazero"
 )
 
@@ -30,18 +31,28 @@ func MatrixChild() error {
 	if readFrame(os.Stdin, &start) != nil || start.Slots < 1 || start.Slots > 512 || len(start.Digest) != 64 {
 		return errEngine
 	}
-	wasm, err := readBlock(os.Stdin, moduleLimit)
-	if err != nil || core.Digest(wasm) != start.Digest {
-		return errEngine
-	}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	r, module, err := compileChecker(ctx, wasm, wazero.NewRuntimeConfig())
-	if err != nil {
+	engine := &Evaluator{digest: start.Digest, engine: start.Engine}
+	switch start.Engine {
+	case "":
+		wasm, err := readBlock(os.Stdin, moduleLimit)
+		if err != nil || core.Digest(wasm) != start.Digest {
+			return errEngine
+		}
+		engine.runtime, engine.module, err = compileChecker(ctx, wasm, wazero.NewRuntimeConfig())
+		if err != nil {
+			return errEngine
+		}
+	case workset.PolicyEngine:
+		expected, err := PolicyDigest()
+		if err != nil || expected != start.Digest {
+			return errEngine
+		}
+	default:
 		return errEngine
 	}
-	engine := &Evaluator{digest: start.Digest, runtime: r, module: module}
-	if err = sendFrame(os.Stdout, start); err != nil {
+	if err := sendFrame(os.Stdout, start); err != nil {
 		return err
 	}
 	// Exclusive child lifetime. No attempt is kept running after the input
@@ -99,7 +110,7 @@ func (e *Evaluator) compute(ctx context.Context, req engineCall, send func(engin
 	in := req.Input
 	table, err := in.Matrix.Compile(in.Manifest)
 	shard, ok := in.Manifest.Shard(in.Entry.Number)
-	if err != nil || !ok || shard.Entry() != in.Entry || in.Source.Validate() != nil || in.Source.Hash() != in.Manifest.Program {
+	if e.engine != in.Manifest.Engine || err != nil || !ok || shard.Entry() != in.Entry || in.Source.Validate() != nil || in.Source.Hash() != in.Manifest.Program {
 		return out
 	}
 	start := time.Now()

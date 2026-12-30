@@ -11,10 +11,21 @@ import (
 	"time"
 
 	"github.com/eoisa/isa-harness/internal/core"
+	"github.com/eoisa/isa-harness/internal/sandbox"
 	"github.com/eoisa/isa-harness/internal/workset"
 )
 
 func corpusCommand(ctx context.Context, args []string, out io.Writer) error {
+	if len(args) > 0 && args[0] == "explain" {
+		return explainPolicy(ctx, args[1:], out)
+	}
+	if len(args) == 1 && args[0] == "policy-digest" {
+		digest, err := sandbox.PolicyDigest()
+		if err != nil {
+			return err
+		}
+		return json.NewEncoder(out).Encode(map[string]string{"engine": workset.PolicyEngine, "sha256": digest})
+	}
 	if len(args) > 0 && args[0] == "replay" {
 		return replay(ctx, args[1:], out)
 	}

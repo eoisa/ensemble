@@ -15,6 +15,7 @@ import (
 
 	"github.com/eoisa/isa-harness/internal/config"
 	"github.com/eoisa/isa-harness/internal/strictjson"
+	"github.com/eoisa/isa-harness/internal/workset"
 )
 
 func example(t *testing.T) (*config.Config, Plan) {
@@ -334,4 +335,84 @@ func TestAnalysisMount(t *testing.T) {
 	if p.validate(c) == nil {
 		t.Fatal("missing analysis volume")
 	}
+}
+
+func TestMatrixBinding(t *testing.T) {
+	c, p := example(t)
+	invalid := func() {
+		t.Helper()
+		var b bytes.Buffer
+		if err := Render(&b, c, p); err == nil || b.Len() > 0 {
+			t.Fatal("unreviewed evaluator settings rendered")
+		}
+	}
+	c.Workspaces[0].Sandbox = nil
+	p.CheckersClaim = ""
+	p.Workers.MatrixThreads = 2
+	invalid()
+	limits := &workset.MatrixLimits{Cases: 4096, JobSeconds: 60, WorkerSeconds: 960}
+	c.Workspaces[0].Evaluator = &config.Evaluator{Engine: workset.PolicyEngine, Digest: strings.Repeat("c", 64), Matrix: limits}
+	for _, n := range []int{0, -1, 513} {
+		p.Workers.MatrixThreads = n
+		invalid()
+	}
+	p.Workers.MatrixThreads = 2
+	p.API.MatrixThreads = 1
+	invalid()
+	p.API.MatrixThreads = 0
+	p.CheckersClaim = "unused"
+	invalid()
+	p.CheckersClaim = ""
+	items := manifest(t, c, p)
+	for kind, pool := range map[string]Pool{worker: p.Workers, api: p.API} {
+		pod := at(items["Deployment/isa-"+kind], "spec", "template", "spec")
+		if len(pod["volumes"].([]any)) != 1 {
+			t.Fatal("unneeded evaluator volume")
+		}
+		env := map[string]string{}
+		for _, raw := range row(pod, "containers")["env"].([]any) {
+			v := raw.(object)
+			name := v["name"].(string)
+			if value, ok := v["value"].(string); ok {
+				env[name] = value
+			} else {
+				env[name] = "SYNTHETIC"
+			}
+		}
+		env["ISA_DATABASE_URL"] = dsn(p, pool)
+		command := "worker"
+		want := "2"
+		if kind == api {
+			command = "serve"
+			want = ""
+		}
+		if env["ISA_MATRIX_CHILD_THREADS"] != want {
+			t.Fatal("wrong matrix configuration")
+		}
+		check := func() error { return Check(c, command, env[Environment], func(k string) string { return env[k] }) }
+		if err := check(); err != nil {
+			t.Fatal(kind, err)
+		}
+		for _, bad := range []string{"", "0", "1", "02", "3", "513"} {
+			if bad == want {
+				continue
+			}
+			env["ISA_MATRIX_CHILD_THREADS"] = bad
+			if check() == nil {
+				t.Fatal("accepted changed process limit", kind, bad)
+			}
+		}
+		env["ISA_MATRIX_CHILD_THREADS"] = want
+		env["ISA_DEVICE_CHECKER"] = "/different"
+		if check() == nil {
+			t.Fatal("unexpected checker override")
+		}
+	}
+	p.CheckersClaim = "approved"
+	e := c.Workspaces[0].Evaluator
+	e.Engine = ""
+	e.Module = checksDir + "/checker.wasm"
+	manifest(t, c, p)
+	e.Matrix = nil
+	invalid()
 }

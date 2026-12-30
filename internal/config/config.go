@@ -65,8 +65,9 @@ type Sandbox struct {
 	Snapshot     string `json:"snapshot"`
 }
 type Evaluator struct {
+	Engine string                `json:"engine,omitempty"`
 	Matrix *workset.MatrixLimits `json:"matrix,omitempty"`
-	Module string                `json:"module"`
+	Module string                `json:"module,omitempty"`
 	Digest string                `json:"sha256"`
 }
 type Workspace struct {
@@ -140,6 +141,12 @@ func (c *Config) MatrixLimits(scope core.Scope) workset.MatrixLimits {
 	}
 	return workset.MatrixLimits{}
 }
+func (w *Workspace) EvaluationEngine() string {
+	if w == nil || w.Evaluator == nil {
+		return ""
+	}
+	return w.Evaluator.Engine
+}
 func (c *Config) Scopes() []core.Scope {
 	var out []core.Scope
 	for _, w := range c.Workspaces {
@@ -175,8 +182,10 @@ func (c Config) Validate() error {
 			return err
 		}
 		seen[w.Scope] = true
-		if w.Evaluator != nil && (!filepath.IsAbs(w.Evaluator.Module) || !digestPattern.MatchString(w.Evaluator.Digest)) {
-			return errors.New("provide an absolute path and SHA-256 for the protected evaluator")
+		if p := w.Evaluator; p != nil && (!digestPattern.MatchString(p.Digest) ||
+			p.Engine == "" && !filepath.IsAbs(p.Module) ||
+			p.Engine != "" && (p.Engine != workset.PolicyEngine || p.Module != "" || p.Matrix == nil)) {
+			return errors.New("pin the evaluator digest and either an absolute WASI module or cel-v1 with explicit matrix limits")
 		}
 		if w.Evaluator != nil && w.Evaluator.Matrix != nil && !w.Evaluator.Matrix.Valid() {
 			return errors.New("invalid matrix case or runtime limits")

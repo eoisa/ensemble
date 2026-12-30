@@ -43,6 +43,7 @@ type Group struct {
 // Manifest is safe to show the workspace. Its digest commits the complete
 // definition (including the use grant) and every expected answer in order.
 type Manifest struct {
+	Engine     string `json:"engine,omitempty"`
 	Retries    int    `json:"retries,omitempty"`
 	Matrix     string `json:"matrix,omitempty"`
 	JobSeconds int    `json:"jobSeconds,omitempty"`
@@ -137,7 +138,7 @@ func Parse(r io.Reader) (*Prepared, error) {
 		return nil, errors.New("state the source and confirm permission to run these examples")
 	}
 	if d.ID != "" || len(d.Files) != 1 || d.Validate() != nil || len(d.Brief) > 4096 {
-		return nil, errors.New("supply one JavaScript file, a name and a brief of at most 4 KiB without a stored ID")
+		return nil, errors.New("supply one JavaScript or policy file, a name and a brief of at most 4 KiB without a stored ID")
 	}
 	if d.Matrix != nil {
 		if _, err := reader.ReadByte(); err != io.EOF || stream.N == 0 {

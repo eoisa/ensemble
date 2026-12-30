@@ -26,19 +26,20 @@ const worker = "worker"
 const rootFile = "database-ca.pem"
 
 type binding struct {
-	CA          string `json:"caSha256,omitempty"`
-	Policy      string `json:"policy"`
-	Component   string `json:"component"`
-	Login       string `json:"login"`
-	Host        string `json:"host"`
-	Database    string `json:"database"`
-	Port        int    `json:"port"`
-	Connections int    `json:"connections"`
-	Slots       int    `json:"slots"`
+	CA            string `json:"caSha256,omitempty"`
+	Policy        string `json:"policy"`
+	Component     string `json:"component"`
+	Login         string `json:"login"`
+	Host          string `json:"host"`
+	Database      string `json:"database"`
+	Port          int    `json:"port"`
+	Connections   int    `json:"connections"`
+	Slots         int    `json:"slots"`
+	MatrixThreads int    `json:"matrixChildThreads,omitempty"`
 }
 
 func (p Plan) binding(policy, kind string, pool Pool) string {
-	spec := binding{CA: p.Database.CA, Policy: policy, Component: kind, Login: pool.Login, Host: p.Database.Host, Database: p.Database.Name, Port: p.Database.Port, Connections: pool.Connections, Slots: pool.Slots}
+	spec := binding{CA: p.Database.CA, Policy: policy, Component: kind, Login: pool.Login, Host: p.Database.Host, Database: p.Database.Name, Port: p.Database.Port, Connections: pool.Connections, Slots: pool.Slots, MatrixThreads: pool.MatrixThreads}
 	b, _ := json.Marshal(spec) // Only strings and integers.
 	return string(b)
 }
@@ -65,7 +66,7 @@ func Check(c *config.Config, command, raw string, get func(string) string) error
 		b.Port < 1 || b.Port > 65535 || b.Connections < 1 || b.Connections > 262143 || !core.ValidPoolLogin(b.Login) || get("ISA_POOL_LOGIN") != b.Login {
 		return errors.New("staged workspace configuration or login differs from the deployment")
 	}
-	for _, v := range []string{"ISA_ADMIN_URL", "ISA_NATS_URL", "ISA_DEVICE_SOCKET", "ISA_EVALUATOR", "ISA_VOICE_BIN", "ISA_VOICE_MODEL"} {
+	for _, v := range []string{"ISA_ADMIN_URL", "ISA_NATS_URL", "ISA_DEVICE_SOCKET", "ISA_DEVICE_CHECKER", "ISA_EVALUATOR", "ISA_VOICE_BIN", "ISA_VOICE_MODEL"} {
 		if get(v) != "" {
 			return errors.New("unexpected service or administrative access in staged workload")
 		}
@@ -73,7 +74,7 @@ func Check(c *config.Config, command, raw string, get func(string) string) error
 	w := c.Workspaces[0]
 	switch b.Component {
 	case api:
-		if (command != "serve" && command != "probe") || get("ISA_API_ONLY") != "true" || get("ISA_WORKERS") != "" || b.Slots != 0 ||
+		if b.MatrixThreads != 0 || get("ISA_MATRIX_CHILD_THREADS") != "" || (command != "serve" && command != "probe") || get("ISA_API_ONLY") != "true" || get("ISA_WORKERS") != "" || b.Slots != 0 ||
 			get("ISA_LISTEN") != "0.0.0.0:7310" || get(c.OIDC.Secret) == "" {
 			return errors.New("staged API settings differ from the deployment")
 		}
@@ -83,6 +84,13 @@ func Check(c *config.Config, command, raw string, get func(string) string) error
 			}
 		}
 	case worker:
+		expected := ""
+		if b.MatrixThreads != 0 {
+			expected = strconv.Itoa(b.MatrixThreads)
+		}
+		if !matrixThreadLimit(w, b.MatrixThreads) || get("ISA_MATRIX_CHILD_THREADS") != expected {
+			return errors.New("staged worker matrix settings differ from the deployment")
+		}
 		if command != "worker" || get("ISA_API_ONLY") != "" || get("ISA_LISTEN") != "" || b.Slots < 1 || b.Slots > 512 ||
 			b.Slots > w.Policy.MaxWorkers || get("ISA_WORKERS") != strconv.Itoa(b.Slots) || get(c.OIDC.Secret) != "" {
 			return errors.New("staged worker settings differ from the deployment")

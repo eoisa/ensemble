@@ -8,6 +8,7 @@ export function CorpusImport({ o, refresh }: { o: Overview; refresh: () => void 
   const [busy, work] = useState(false)
   const [error, warn] = useState('')
   const [saved, record] = useState<Corpus>()
+  const policy = o.evaluationEngine === 'cel-v1'
   async function upload() {
     if (!chosen || busy || o.workspace.frozen || chosen.view !== viewFor(o)) return
     work(true)
@@ -38,8 +39,11 @@ export function CorpusImport({ o, refresh }: { o: Overview; refresh: () => void 
     <div className="corpusImport">
       <h4>Protected evaluations</h4>
       <small>
-        Register a JavaScript function and distinct test groups as NDJSON, up to 32 MiB. Use only
-        material you have permission to test. Models cannot access the code or examples.
+        {policy
+          ? 'Check a CEL expression against a table of expected decisions. Running a test cannot change access permissions.'
+          : 'Register a JavaScript function and distinct test groups.'}{' '}
+        Use NDJSON up to 32 MiB and only material you have permission to test. Models cannot access
+        the code or examples.
       </small>
       <div className="row">
         <label className="fileButton">
@@ -63,12 +67,20 @@ export function CorpusImport({ o, refresh }: { o: Overview; refresh: () => void 
             }}
           />
         </label>
-        <a href="/seat-checks.ndjson" download="seat-checks.ndjson">
-          <Download size={14} /> Sample file
-        </a>
-        <a href="/invitation-matrix.ndjson" download="invitation-matrix.ndjson">
-          <Download size={14} /> Input matrix
-        </a>
+        {policy ? (
+          <a href="/private-policy.ndjson" download="private-policy.ndjson">
+            <Download size={14} /> Private thread example
+          </a>
+        ) : (
+          <>
+            <a href="/seat-checks.ndjson" download="seat-checks.ndjson">
+              <Download size={14} /> Sample file
+            </a>
+            <a href="/invitation-matrix.ndjson" download="invitation-matrix.ndjson">
+              <Download size={14} /> Input matrix
+            </a>
+          </>
+        )}
       </div>
       {chosen && chosen.view === viewFor(o) && (
         <div>
@@ -102,6 +114,44 @@ type Mismatch = {
   checker: string
 }
 type Batch = { mission: string; items: Mismatch[]; next?: string }
+
+function LocalReplay({ mission, item }: { mission: Mission; item: Mismatch }) {
+  const digest = mission.corpus?.digest
+  if (
+    mission.corpus?.engine !== 'cel-v1' ||
+    !digest ||
+    !/^[a-f0-9]{64}$/.test(digest) ||
+    !Number.isSafeInteger(item.number) ||
+    item.number < 1
+  )
+    return null
+  const name = 'job-' + item.number + '.json'
+  const save = () => {
+    const data = JSON.stringify({ mission: mission.id, items: [item] }) + '\n'
+    const url = URL.createObjectURL(new Blob([data], { type: 'application/json' }))
+    const link = document.createElement('a')
+    link.href = url
+    link.download = name
+    link.click()
+    window.setTimeout(() => URL.revokeObjectURL(url), 30000)
+  }
+  return (
+    <>
+      <button type="button" onClick={save}>
+        <Download size={14} /> Save grade
+      </button>
+      <p>
+        To see which decisions differed, use this grade and your original policy file on a machine
+        with the same Isa build. The examples stay on that machine.
+      </p>
+      <p>
+        <code>
+          isa corpus explain --matrix-id {digest} --job {item.number} --receipt {name} POLICY.ndjson
+        </code>
+      </p>
+    </>
+  )
+}
 
 function MismatchList({ m }: { m: Mission }) {
   const [marks, move] = useState([''])
@@ -152,6 +202,7 @@ function MismatchList({ m }: { m: Mission }) {
           <p>
             Attempt <code>{item.attempt}</code>
           </p>
+          <LocalReplay mission={m} item={item} />
         </details>
       ))}
       {(marks.length > 1 || page.next) && (
@@ -186,6 +237,7 @@ export function CorpusEvidence({ m }: { m: Mission }) {
     >
       <h4>Protected evaluation</h4>
       <p>
+        {c.engine === 'cel-v1' ? 'CEL policy · ' : ''}
         <code>{c.function}</code> in <code>{c.path}</code>
       </p>
       <progress aria-label="Jobs graded" value={n?.jobs ?? 0} max={c.jobs} />

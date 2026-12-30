@@ -1,0 +1,276 @@
+"""Check the policy trial's partitions, admissions, activity and recorded replay.
+
+Only built-in synthetic examples are eligible. No child execution during an
+archive review. A recount checks consistency and cannot attest historical time.
+"""
+
+import gzip
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import subprocess as sp
+import tempfile
+
+from fleet import require
+from matrix import independently_count
+from policy_cases import allowed, board, supervisors
+
+
+def load(file):
+    return json.loads(file.read_bytes())
+
+
+def cmd(*args):
+    return json.loads(sp.check_output(["isa", *args], env=dict(PATH=os.environ["PATH"]), timeout=240))
+
+
+def read_session(directory):
+    scale = load(directory / "scale.json")["decision"]
+    extra = {}
+    if (directory / "peer.json").exists():
+        extra = dict(probe=load(directory / "peer.json"), baseline=load(directory / "baseline.json"))
+    return dict(processes=load(directory / "processes.json")["items"], **extra,
+                grants=scale if isinstance(scale, list) else [scale],
+                peers=load(directory / "latencies.json"),
+                ramp=load(directory / "ramp.json")[-1],
+                planned=load(directory / "planned.json"), elapsed=load(directory / "elapsed.json"),
+                replay=load(directory / "replayed.json"),
+                terminal=json.loads((directory / "replay-progress.log").read_text().splitlines()[-1]))
+
+
+def check_admission(receipt, jobs, pools, mission, seats):
+    current = 16
+    expected = []
+    for threshold in (100, 1000, 5000, 10000, 25000, 35000):
+        expected.append(min(threshold, seats))
+        if threshold >= seats:
+            break
+    require([d["proposed"] for d in receipt["grants"]] == expected, "missing scale band")
+    seen = set()
+    for d in receipt["grants"]:
+        f = d["forecast"]
+        require(d["mission"] == f["mission"] == mission and d["requester"] == "isa-system"
+                and d["responder"] == "alex" and d["state"] == "approved" and d["kind"] == "scale"
+                and d["reviewThrough"] == seats and d["id"] not in seen
+                and f["slots"] == d["proposed"] and f["fits"] == f["free"] == d["proposed"] - current
+                and f["leased"] == current and f["ready"] >= f["fits"] and f["reserve"] == 0
+                and re.fullmatch(r"[a-f0-9]{64}", d["digest"]), "missing decision or different terms")
+        seen.add(d["id"])
+        current = d["proposed"]
+    require(receipt["ramp"]["leased"] == seats and receipt["ramp"]["after"] > 0
+            and 0 < receipt["peers"]["otherMission"] < receipt["peers"]["firstMission"],
+            "missing ramp or peer mission")
+    processes = receipt["processes"]
+    require(len({p["poolTag"] for p in processes}) == len({p["executor"] for p in processes})
+            == len(processes) == pools, "missing process")
+    for p in processes:
+        require(p["graded"] == p["recorded"] and p["graded"] * pools >= seats
+                and p["issued"] == p["settled"] and p["charged"] == p["unknown"] == p["reserved"]
+                == p["outstanding"] == p["expired"] == 0, "missing, uncertain or charged work")
+    require(sum(p["graded"] for p in processes) == jobs, "unverified assignments")
+    require(sum(p["settled"] for p in processes) == jobs + 2 * supervisors(jobs),
+            "different number of settlements")
+
+
+def check_peer(receipt, plan):
+    from recall import stamp, audit_stop
+    probe = receipt["probe"]
+    stop = probe["stop"]
+    active, baseline = probe["active"], receipt["baseline"]
+    for row in (active, baseline):
+        times = row["samplesNs"]
+        require(len(times) == 1000 and min(times) > 0 and sorted(times)[949] == row["p95Ns"]
+                and sum(times) <= row["endedNs"] - row["startedNs"], "inconsistent peer observations")
+    require(active["mission"] == baseline["mission"] != stop["receipt"]["mission"] and stop["requestNs"] > 0,
+            "different comparison workloads")
+    audit_stop(stop["receipt"], 1)
+    created = round(stamp(plan["created"]).timestamp()*1e9)
+    start = created + plan["afterSeconds"]*10**9
+    end = start + plan["durationSeconds"]*10**9
+    pause = round(stamp(stop["receipt"]["startedAt"]).timestamp()*1e9)
+    resumed = round(stamp(stop["receipt"]["lastReturn"]).timestamp()*1e9)
+    in_window = baseline["endedNs"] < created < start < pause < resumed <= active["startedNs"] < active["endedNs"] < end
+    relative = active["p95Ns"] / baseline["p95Ns"]
+    passed = in_window and relative <= 1.2 and active["p95Ns"] <= 100_000_000 and stop["requestNs"] <= 2_000_000_000
+    print(f"Peer · p95 {baseline['p95Ns']/1e6:.3f} → {active['p95Ns']/1e6:.3f} ms · {relative:.3f}× · "
+          f"pause CLI {stop['requestNs']/1e6:.3f} ms · within window {in_window} · peer target met {passed}")
+    return passed
+
+
+def analyze(header, rows, activity, directory, source, mode):
+    jobs = header["corpus"]["jobs"]
+    stats = activity["summary"]
+    plan = header.get("plan", {})
+    require(header == stats["window"] and activity.get("phase") == ("complete" if plan else None)
+            and activity["revision"] == 1
+            and activity["recordedAttempts"] == activity["testAttempts"] == jobs
+            and activity["settledAttempts"] == jobs + 2 * supervisors(jobs)
+            and header["assignments"] == jobs + supervisors(jobs)
+            and header["maxGapNs"] == 10**9 and stats["meanWorkersOnModels"] == 0
+            and stats["coverage"] == dict(complete=True, assigned=jobs, finished=header["final"]),
+            "incomplete measurement")
+    args = ["capacity", "recount", "--trace", "--corpus", str(source)]
+    if mode == "planned":
+        args += ["--plan-id", plan["id"]]
+    result = cmd(*args, str(directory / (mode + ".ndjson")))["result"]
+    seconds = result.pop("perSecondMinima")
+    require(result == stats and min(seconds) == result["minimumActive"]
+            and len(seconds) == (header["durationNs"]+10**9-1)//10**9,
+            "service result changed during recount")
+    require(len({r["job"]["attempt"] for r in rows if "job" in r}) == jobs
+            and all(r.get("planId") == plan.get("id") for r in rows), "duplicate attempt or wrong plan")
+    independent = independently_count(header, rows, jobs_expected=jobs, batch=None, supervisors=supervisors(jobs))
+    for k, v in independent.items():
+        require(abs(stats[k] - v) < 1e-8, f"different {k}")
+    if mode == "planned":
+        lower = []
+        for ms in (100, 200, 250, 500):
+            strict = independently_count(header, rows, jobs_expected=jobs, batch=None, supervisors=supervisors(jobs),
+                                         strict_gap_ns=ms*10**6)
+            lower.append(strict["minimumActive"])
+        require(lower == sorted(lower) and lower[-1] <= independent["minimumActive"],
+                "stricter gaps improved concurrent progress")
+        print("Conservative minima under 100/200/250/500 ms gap limits ·", *lower)
+    spans = [s for row in rows for a in row["attempts"] for s in a["spans"]]
+    longest = max(s["maxGapNs"] for s in spans)
+    require(len(spans) == stats["eligibleIntervals"] + stats["excludedIntervals"], "lost span")
+    print(f"{mode} · minimum {stats['minimumActive']:,} · peak {stats['peakActive']:,} · "
+          f"mean {stats['averageActive']:.3f} · below target {stats['belowTargetNs']/1e9:.6f}s · "
+          f"longest admitted progress gap {longest/1e6:.3f} ms")
+    return seconds
+
+
+def shift_to_elapsed(row, plan):
+    require(row.pop("planId") == plan["id"], "wrong planned row")
+    delta = plan["afterSeconds"] * 10**9
+    for a in row["attempts"]:
+        a["grantedNs"] += delta
+        a["untilNs"] += delta
+        for s in a["spans"]:
+            s["startNs"] += delta
+            s["endNs"] += delta
+    return row
+
+
+def verify(directory, receipt, *, ticks, jobs, pools, limit, target, offset, duration, seats=None):
+    source = directory / "matrix.ndjson"
+    approved = board(ticks, jobs, limit)
+    require(source.read_bytes() == (json.dumps(approved, separators=(",", ":"))+"\n").encode(),
+            "policy, table or cases changed")
+    cases = approved["cases"]
+    manifest = cmd("corpus", "check", str(source))
+    with (directory / "planned.ndjson").open() as f:
+        header = json.loads(next(f))
+        rows = [json.loads(line) for line in f]
+    plan = header["plan"]
+    identity = header["corpus"]
+    require(header["tenant"] == "evaluation-northstar" and header["workspace"] == "product"
+            and header["principal"] == "alex" and identity["engine"] == "cel-v1"
+            and identity == dict(manifest, checker=identity["checker"])
+            and plan["target"] == header["target"] == target and plan["afterSeconds"] == offset
+            and plan["durationSeconds"] == duration and header["durationNs"] == duration*10**9
+            and header["final"] == dict(jobs=jobs, passing=jobs, cases=cases, passed=cases),
+            "wrong mission, owner, target or totals")
+    check_admission(receipt, jobs, pools, header["mission"], seats or jobs)
+    if target == 25000 or "probe" in receipt:
+        check_peer(receipt, plan)
+    require(receipt["replay"] == dict(source="replayed_grades_unverified_timing",
+                                       result=receipt["planned"]["summary"])
+            and receipt["terminal"] == dict(phase="compared", jobs=jobs, cases=cases,
+                                          comparedJobs=jobs, comparedCases=cases, unfinished={}),
+            "missing replay")
+    seconds = analyze(header, rows, receipt["planned"], directory, source, "planned")
+    for r in rows:
+        shift_to_elapsed(r, plan)
+    elapsed = receipt["elapsed"]["summary"]["window"]
+    original = dict(header, durationNs=elapsed["durationNs"], target=25000)
+    del original["plan"]
+    require(original == elapsed, "different elapsed scope")
+    with (directory / "elapsed.ndjson").open() as f:
+        require(json.loads(next(f)) == elapsed and all(json.loads(line) == row
+                for line, row in zip(f, rows, strict=True)), "traces disagree after shifting clock")
+    analyze(elapsed, rows, receipt["elapsed"], directory, source, "elapsed")
+    print(f"{jobs:,} jobs · {cases:,} combinations · expected {allowed(ticks):,} allows and "
+          f"{cases-allowed(ticks):,} denials · {pools} pools · {len(receipt['grants'])} decisions")
+    return seconds
+
+# Keep a single set of clock samples. Elapsed and planned records differ
+# only by the declared origin and plan identity. Reconstruct and recount
+# the untrimmed view during every archive check.
+def archive(directory, dest, params):
+    record = read_session(directory)
+    seconds = verify(directory, record, **params)
+    trace = (directory / "planned.ndjson").read_bytes()
+    blob = gzip.compress(trace, mtime=0)
+    dest.mkdir()
+    (dest / "matrix.ndjson").write_bytes((directory / "matrix.ndjson").read_bytes())
+    (dest / "planned.ndjson.gz").write_bytes(blob)
+    document = dict(parameters=params, measurements=record, perSecondMinima=seconds,
+                    traceSHA256=hashlib.sha256(trace).hexdigest())
+    b = (json.dumps(document, indent=2, sort_keys=True) + "\n").encode()
+    (dest / "receipt.json").write_bytes(b)
+    print("Receipt SHA256", hashlib.sha256(b).hexdigest())
+    return hashlib.sha256(b).hexdigest()
+
+
+def read_archive(path, digest):
+    doc = (path / "receipt.json").read_bytes()
+    require(hashlib.sha256(doc).hexdigest() == digest, "changed trial receipt")
+    data = json.loads(doc)
+    with gzip.open(path / "planned.ndjson.gz", "rb") as f:
+        trace = f.read(128 << 20)
+        require(not f.read(1) and hashlib.sha256(trace).hexdigest() == data["traceSHA256"], "changed trace")
+    record = data["measurements"]
+    plan = record["planned"]["summary"]["window"]["plan"]
+    with tempfile.TemporaryDirectory() as work:
+        d = Path(work)
+        (d / "matrix.ndjson").write_bytes((path / "matrix.ndjson").read_bytes())
+        (d / "planned.ndjson").write_bytes(trace)
+        with (d / "planned.ndjson").open() as src, (d / "elapsed.ndjson").open("w") as out:
+            next(src)
+            print(json.dumps(record["elapsed"]["summary"]["window"]), file=out)
+            for line in src:
+                print(json.dumps(shift_to_elapsed(json.loads(line), plan)), file=out)
+        seconds = verify(d, record, **data["parameters"])
+        require(seconds == data["perSecondMinima"], "second-by-second trace differs")
+
+
+ARCHIVES = {
+    "private-read-5000": "0a21679b3a03e2508b4f2556659db8f041bcaf992c3d4dcbc8ba4157d2c9d920",
+    "private-read-500": "98c044bd9bf86246c798f0c3429a4d20db1e758ee6f8257caad4fdf6b5c45a73",
+}
+
+
+def check_starts(file):
+    first, second = load(file)
+    require(first["corpus"]["digest"] == second["corpus"]["digest"]
+            and first["mission"] != second["mission"] and first["plan"]["id"] != second["plan"]["id"],
+            "changed diagnostic example")
+    for run in (first, second):
+        p, source = run["plan"], run["corpus"]
+        require(run["owner"] == "alex" and source["jobs"] == p["target"] == 5000
+                and source["cases"] == 2097152000 and source["engine"] == "cel-v1"
+                and p["durationSeconds"] == 120 and p["afterSeconds"] == 35 and p["maxGapNs"] == 10**9
+                and not source.get("retries") and all(d["state"] == "approved" for d in run["decisions"]),
+                "different original workload")
+    require([d["proposed"] for d in first["decisions"]] == [100, 1000, 5000]
+            and first["lastAdmission"]["leased"] == 5000 and sum(first["timeoutCountsByLocalSecond"].values()) == 734
+            and first["observedEnd"][0] == "blocked · 5133 tasks · 0 leased · 4354 accepted"
+            and first["observedEnd"][1].startswith("Matrix retry allowance reached."), "lost timeout record")
+    require([d["proposed"] for d in second["decisions"]] == [100, 1000]
+            and len(second["admissionSamples"]) == 2, "wrong admission history")
+    for sample in second["admissionSamples"]:
+        counts = sample["counts"]
+        require(sample["slots"] == counts["leased"] == 1000 and counts["ready"] < 4000
+                and sample["tally"]["jobs"] > 0 and sample["state"] == "running",
+                "early work cannot count as simultaneous")
+    print("Both earlier attempts retained · missing settlements and insufficient backlog")
+
+
+if __name__ == "__main__":
+    check_starts(Path(__file__).resolve().parents[1] / "docs" / "results" / "private-read-attempts.json")
+    require(ARCHIVES, "no reference trial")
+    for folder, checksum in ARCHIVES.items():
+        read_archive(Path(__file__).resolve().parents[1] / "docs" / "results" / folder, checksum)

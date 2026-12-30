@@ -1,0 +1,83 @@
+# Test a decision before trusting it
+
+A security reviewer has permission to inspect one private discussion for a limited time. Their sign-in is still valid. At the exact instant that permission expires, can they read the discussion?
+
+**No**, unless another independent grant applies. In the [example](../web/public/private-policy.ndjson), a participant can still read as a participant. An administrator inspecting from outside must provide a purpose. A service identity, a suspended account, a foreign workspace and an expired sign-in all fail.
+
+The checker evaluates a proposed rule against a separately supplied decision table. A run can report a difference. It has no authority to open a discussion, grant access, change the live rules or publish to GitHub. Always review the actual application alongside the table.
+
+## Find one incorrect decision
+
+With the [local toolchain](../README.md#run-locally) ready, start in the project directory. This example runs offline with no server. It creates a private directory and changes a single boundary in a copy of the input.
+
+```sh
+make build
+export PATH="$PWD/.local/bin:$PATH"
+work=$(mktemp -d)
+sed 's/now < grantEnd/now <= grantEnd/' web/public/private-policy.ndjson > "$work/late.ndjson"
+digest=$(isa corpus check "$work/late.ndjson" | python3 -c 'import json,sys; print(json.load(sys.stdin)["digest"])')
+isa corpus explain --matrix-id "$digest" --job 2 "$work/late.ndjson"
+```
+
+Job 2 passes 255 of its 256 cases. The unexpected decision is **case 315**, counted from one across the entire matrix. The account is enabled, in the right workspace, outside the thread, has a purpose and holds role 2. The current time equals the grant end (both 1). The session ends at 2. The proposed rule returns true. The table requires false.
+
+`isa corpus explain` evaluates the entire requested job, up to 4,000,000 cases. It prints at most three differing inputs unless you set `--sample 1` through `--sample 20`. It includes both the local checker identity and the input digest. Inspect the `differences` count. Successful command execution means the comparison ran, including when it found differences.
+
+For an earlier run, save the grade from **Evidence → Jobs with mismatches** or redirect `isa mismatches MISSION [AFTER]` to a file. Then supply `--receipt FILE` with the job number and the **original** manifest digest and source file. This checks the recorded partition, binary and counts against local computation. It rejects a changed input, missing job, duplicate job or different build. A comparison cannot authenticate the origin of a supplied receipt or prove when a worker ran. Keep the receipt and printed examples private.
+
+## What was actually compared
+
+[Common Expression Language](https://cel.dev/overview/cel-overview) lets an application select which inputs and operations an expression may use. Isa uses [CEL Go](https://pkg.go.dev/cel.dev/cel-go/cel) with a deliberately small [expression subset](../internal/policy/policy.go). This is the complete decision in the sample.
+
+```text
+enabled && sameScope && role != 0 && now < sessionEnd &&
+(participant || (purpose && (role == 3 || (role == 2 && now < grantEnd))))
+```
+
+The input file is one [matrix definition](matrices.md) with `matrix.engine` set to `cel-v1`, one `.cel` file and result name `allow`. The expected table uses three separate paths for a participant, an outside reviewer and an administrator. The worker expands the first axis fastest. It shares a compiled expression within the checker but evaluates every tuple independently.
+
+| Field | Values |
+| --- | --- |
+| `role` | 0 service, 1 member, 2 security reviewer, 3 administrator |
+| `participant`, `purpose`, `enabled`, `sameScope` | Separate Boolean inputs |
+| `now`, `sessionEnd`, `grantEnd` | Each takes values 1 through 4, including equality at the boundary |
+
+The test in [policy_matrix_test.go](../internal/core/policy_matrix_test.go) checks the expression and table against **actual database transactions** on separate workspaces, including membership, session, row visibility and thread access. The 4,096 cases yield **182 allowed and 3,914 denied**. The late-expiry variant above permits six extra reads. `make policy-browser` exercises that variant through a dedicated worker and a 375-pixel browser, downloads a grade, verifies the correction and reproduces the error with the service shut down. Inputs are synthetic. This test covers read decisions. It does not cover every posting, retention, investigation or promotion rule.
+
+For larger timing grids with `n` ticks, the same example has `64 × n³` distinct tuples. There are `n(n−1)/2` strictly valid time and session-end pairs. Six participant choices and one outside administrator choice work with any grant end. The outside reviewer needs both expiries strictly later than the current time. The expected number allowed is therefore
+
+```text
+7 × n × n(n−1)/2 + (n−1)n(2n−1)/6
+```
+
+The [generator](../scripts/policy_cases.py) includes this independent count. The large runs exercise throughput and coverage on real expression calls. For this particular policy many tuples have the same logical outcome. The small transaction test remains the important comparison against actual access control. Enlarging the timing grid alone cannot establish that the policy is right.
+
+## Configure a worker
+
+1. Build and retain one reviewed Isa binary for the API, worker, worker child and any later offline grade reproduction. Run `isa corpus policy-digest` on that build. The SHA-256 covers the **executable**, including its build and embedded console. A new build needs a new review. Cross-platform builds can differ.
+2. Select the `evaluator` in the workspace configuration. Replace the placeholder below with the returned digest. Omit `module`. Use one engine per workspace configuration. The regular JavaScript checker stays available on workspaces configured for it.
+3. Follow the [connected setup](connected.md) and [database identity](database-identity.md) steps, then start the API with `ISA_API_ONLY=true`. Use a separate [single-workspace worker](checker-process.md) with its own `ISA_POOL_LOGIN`. For the sample, `ISA_WORKERS=16 ISA_MATRIX_CHILD_THREADS=1 isa worker` is sufficient. The child receives the expression and matrix over private pipes. Only the worker holds database authority. Protect the entire worker host, including the executable location.
+4. For a [staging plan](staging.md), set `workers.matrixChildThreads` to the reviewed parallelism. The API cannot launch the checker. A CEL evaluator on its own needs no checker volume. Other sandbox modules and analysis tools still require one.
+5. Sign in as an administrator. From **Workspace → Protected evaluations**, download the private-thread example and register it. Choose it under **Product source**, inspect the limits and approve the exact matrix before starting the mission. Registration alone starts no worker. Hosted sessions require the [browser for authorization](terminal.md#authority). In a disposable loopback demo configured for CEL, the equivalent commands are `isa corpus check`, `isa corpus import` and `isa run --corpus SOURCE --matrix-id MANIFEST_DIGEST "Check private reads"`.
+
+```json
+{
+  "evaluator": {
+    "engine": "cel-v1",
+    "sha256": "REPLACE_WITH_APPROVED_BINARY_DIGEST",
+    "matrix": { "cases": 4096, "jobSeconds": 60, "workerSeconds": 960 }
+  }
+}
+```
+
+The [same cost and progress controls](matrices.md#bound-the-cost) apply. The test only runs the configured checker. No model or GitHub credential is needed for the comparison itself. Customer expressions and actual inputs are unavailable to models through this feature.
+
+### Restrictions and evidence
+
+Use one to eight distinct declared Boolean or bounded integer axes. The expression accepts Boolean logic, equality and order comparisons, negation, conditionals and bounded integer or Boolean literals. The parser limits text to 3,200 ASCII bytes. Compilation checks the expression type, allowed operations, syntax tree size and nesting. Each comparison has a CEL evaluation cost limit of 256. There are no macros, arbitrary functions, dynamic access, network operations or user-supplied binary modules in this engine. The checker shares the operating system identity of its parent. Treat both as trusted code.
+
+When reproducing the entire recorded run, use `isa corpus replay --matrix-id MANIFEST_DIGEST --plan-id PLAN_ID SOURCE.ndjson TRACE.ndjson` with the original build. Omit `--plan-id` for the full elapsed trace. The checker refuses a replacement module. A successful replay confirms the supplied grades. Timing requires independent evidence from the original trusted runners.
+
+## Concurrency
+
+The [measured trials](policy-trials.md) extend the same expression across larger grids, record progress by assignment and replay every decision after shutdown. Use `make policy-audit` to check those records offline.

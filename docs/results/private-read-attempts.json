@@ -1,0 +1,312 @@
+[
+  {
+    "corpus": {
+      "cases": 2097152000,
+      "checker": "0b311e941340e97cca536024a552c9b00b958084dacc30427e32ca168eee05d3",
+      "digest": "3bacc1de85024d4c0eaace52c222efc72a8aa2bbeb341e20ff2dfcbb7c674e11",
+      "engine": "cel-v1",
+      "function": "allow",
+      "jobSeconds": 1800,
+      "jobs": 5000,
+      "matrix": "a19f874a17906f88a88d82d26527ed4eaaa33e00dcfd45b8bf868b1ee773aba3",
+      "path": "private.cel",
+      "program": "881abbe930d76d2380135205b507792ee17da8add8f5aee57bd0166b38722528",
+      "provenance": "Synthetic membership, purpose, workspace and two expiry boundaries"
+    },
+    "decisions": [
+      {
+        "digest": "cf12274eeae621d035f786260355e0d660ec62849caaa8986d364a32c01a3ba8",
+        "expires": "2026-12-30T21:01:26.819941+01:00",
+        "forecast": {
+          "at": "2026-12-30T20:46:26.819941+01:00",
+          "available": 5000000,
+          "budget": 5000000,
+          "budgetLimited": 0,
+          "considered": 84,
+          "fits": 84,
+          "free": 84,
+          "generation": 1,
+          "leased": 16,
+          "maxTurn": 0,
+          "mission": "mission_a4xtbxd7rzsnrlbalqqhbjbznp",
+          "rateLimited": 0,
+          "ready": 112,
+          "remaining": 5000000,
+          "reserve": 0,
+          "revision": 1,
+          "slots": 100,
+          "state": "running",
+          "unpriced": 0,
+          "workspaceRemaining": 100000000
+        },
+        "generation": 1,
+        "id": "decision_boeaqszyiqplsixdcbt7pb36i6",
+        "kind": "scale",
+        "mission": "mission_a4xtbxd7rzsnrlbalqqhbjbznp",
+        "proposed": 100,
+        "rationale": "All 16 slots are leased. The forecast fits 84 additional assignments under current limits. Processes reported 5000 slots in the last 30 seconds. Some may be shared or no longer available.",
+        "requester": "isa-system",
+        "responder": "alex",
+        "reviewThrough": 5000,
+        "revision": 1,
+        "state": "approved"
+      },
+      {
+        "digest": "99b9bbd62aa1d1e2df950f2f930cda4dc3c10f54d780ab62c11c4c28009edfd3",
+        "expires": "2026-12-30T21:01:28.077834+01:00",
+        "forecast": {
+          "at": "2026-12-30T20:46:28.077834+01:00",
+          "available": 5000000,
+          "budget": 5000000,
+          "budgetLimited": 0,
+          "considered": 900,
+          "fits": 900,
+          "free": 900,
+          "generation": 1,
+          "leased": 100,
+          "maxTurn": 0,
+          "mission": "mission_a4xtbxd7rzsnrlbalqqhbjbznp",
+          "rateLimited": 0,
+          "ready": 1740,
+          "remaining": 5000000,
+          "reserve": 0,
+          "revision": 1,
+          "slots": 1000,
+          "state": "running",
+          "unpriced": 0,
+          "workspaceRemaining": 100000000
+        },
+        "generation": 1,
+        "id": "decision_vausjgw4u3aapr664qliztanrb",
+        "kind": "scale",
+        "mission": "mission_a4xtbxd7rzsnrlbalqqhbjbznp",
+        "proposed": 1000,
+        "rationale": "All 100 slots are leased. The forecast fits 900 additional assignments under current limits. Processes reported 5000 slots in the last 30 seconds. Some may be shared or no longer available.",
+        "requester": "isa-system",
+        "responder": "alex",
+        "reviewThrough": 5000,
+        "revision": 1,
+        "state": "approved"
+      },
+      {
+        "digest": "054c51b18ce67805e8641fdf017ef1f92f6bdd45c512d836a43799aee322d22e",
+        "expires": "2026-12-30T21:01:30.738574+01:00",
+        "forecast": {
+          "at": "2026-12-30T20:46:30.738574+01:00",
+          "available": 5000000,
+          "budget": 5000000,
+          "budgetLimited": 0,
+          "considered": 4000,
+          "fits": 4000,
+          "free": 4000,
+          "generation": 1,
+          "leased": 1000,
+          "maxTurn": 0,
+          "mission": "mission_a4xtbxd7rzsnrlbalqqhbjbznp",
+          "rateLimited": 0,
+          "ready": 4000,
+          "remaining": 5000000,
+          "reserve": 0,
+          "revision": 1,
+          "slots": 5000,
+          "state": "running",
+          "unpriced": 0,
+          "workspaceRemaining": 100000000
+        },
+        "generation": 1,
+        "id": "decision_ydtdhzbtmmdll2traugnwio6mg",
+        "kind": "scale",
+        "mission": "mission_a4xtbxd7rzsnrlbalqqhbjbznp",
+        "proposed": 5000,
+        "rationale": "All 1000 slots are leased. The forecast fits 4000 additional assignments under current limits. Processes reported 5000 slots in the last 30 seconds. Some may be shared or no longer available.",
+        "requester": "isa-system",
+        "responder": "alex",
+        "reviewThrough": 5000,
+        "revision": 1,
+        "state": "approved"
+      }
+    ],
+    "lastAdmission": {
+      "after": 10.361526041990146,
+      "leased": 5000
+    },
+    "mission": "mission_a4xtbxd7rzsnrlbalqqhbjbznp",
+    "observedEnd": [
+      "blocked \u00b7 5133 tasks \u00b7 0 leased \u00b7 4354 accepted",
+      "Matrix retry allowance reached. Register a new run to authorize more attempts."
+    ],
+    "owner": "alex",
+    "plan": {
+      "afterSeconds": 35,
+      "context": "cfb9ce8f10965989b7387b4b767df6c07117a569169bbaf2c6cfcce42f068f8e",
+      "created": "2026-12-30T19:46:26.520114Z",
+      "durationSeconds": 120,
+      "generation": 1,
+      "id": "78205d2d861e4903eaf5a00d236265f7b4ec85d80eb4c5bbb2ec169d5e75836c",
+      "maxGapNs": 1000000000,
+      "revision": 1,
+      "target": 5000,
+      "work": "9a5a37419fd0aa0ba76509aed58ee7e7c3a55d4b1602eba7c389c6a43a80f918"
+    },
+    "timeoutCountsByLocalSecond": {
+      "20:53:52": 31,
+      "20:53:53": 78,
+      "20:53:54": 105,
+      "20:53:55": 2,
+      "20:53:56": 273,
+      "20:53:57": 151,
+      "20:53:58": 94
+    }
+  },
+  {
+    "admissionSamples": [
+      {
+        "counts": {
+          "accepted": 30,
+          "leased": 1000,
+          "ready": 3970,
+          "total": 5133
+        },
+        "partial": {
+          "at": "2026-12-30T20:56:47.840112+01:00",
+          "cases": 105602650,
+          "jobs": 993,
+          "notified": "2026-12-30T20:56:46.648794+01:00"
+        },
+        "slots": 1000,
+        "state": "running",
+        "tally": {
+          "cases": 12582910,
+          "jobs": 30,
+          "passed": 12582910,
+          "passing": 30
+        }
+      },
+      {
+        "counts": {
+          "accepted": 586,
+          "leased": 1000,
+          "ready": 3416,
+          "total": 5133
+        },
+        "partial": {
+          "at": "2026-12-30T20:58:00.670655+01:00",
+          "cases": 259827112,
+          "jobs": 862,
+          "notified": "2026-12-30T20:57:57.396865+01:00"
+        },
+        "slots": 1000,
+        "state": "running",
+        "tally": {
+          "cases": 245786207,
+          "jobs": 586,
+          "passed": 245786207,
+          "passing": 586
+        }
+      }
+    ],
+    "corpus": {
+      "cases": 2097152000,
+      "checker": "1cd254f827495746a842c00ba005dc3fc0ff93df15291365a7083564f449e030",
+      "digest": "3bacc1de85024d4c0eaace52c222efc72a8aa2bbeb341e20ff2dfcbb7c674e11",
+      "engine": "cel-v1",
+      "function": "allow",
+      "jobSeconds": 1800,
+      "jobs": 5000,
+      "matrix": "a19f874a17906f88a88d82d26527ed4eaaa33e00dcfd45b8bf868b1ee773aba3",
+      "path": "private.cel",
+      "program": "881abbe930d76d2380135205b507792ee17da8add8f5aee57bd0166b38722528",
+      "provenance": "Synthetic membership, purpose, workspace and two expiry boundaries"
+    },
+    "decisions": [
+      {
+        "digest": "271d056436db4f6d7b0733742bf80913b5871619dbfeef9d99dda612d5eff64a",
+        "expires": "2026-12-30T21:11:15.132019+01:00",
+        "forecast": {
+          "at": "2026-12-30T20:56:15.132019+01:00",
+          "available": 5000000,
+          "budget": 5000000,
+          "budgetLimited": 0,
+          "considered": 84,
+          "fits": 84,
+          "free": 84,
+          "generation": 1,
+          "leased": 16,
+          "maxTurn": 0,
+          "mission": "mission_4yuojfxnmdqrwlcpt2kpu2xllk",
+          "rateLimited": 0,
+          "ready": 112,
+          "remaining": 5000000,
+          "reserve": 0,
+          "revision": 1,
+          "slots": 100,
+          "state": "running",
+          "unpriced": 0,
+          "workspaceRemaining": 100000000
+        },
+        "generation": 1,
+        "id": "decision_lk4qreuapnvcz6fk5dzlmks3du",
+        "kind": "scale",
+        "mission": "mission_4yuojfxnmdqrwlcpt2kpu2xllk",
+        "proposed": 100,
+        "rationale": "All 16 slots are leased. The forecast fits 84 additional assignments under current limits. Processes reported 5000 slots in the last 30 seconds. Some may be shared or no longer available.",
+        "requester": "isa-system",
+        "responder": "alex",
+        "reviewThrough": 5000,
+        "revision": 1,
+        "state": "approved"
+      },
+      {
+        "digest": "3cef4dca0108cdeb441f432422f24c84877711ec945d93a50e4c3409789c32ca",
+        "expires": "2026-12-30T21:11:16.107847+01:00",
+        "forecast": {
+          "at": "2026-12-30T20:56:16.107847+01:00",
+          "available": 5000000,
+          "budget": 5000000,
+          "budgetLimited": 0,
+          "considered": 900,
+          "fits": 900,
+          "free": 900,
+          "generation": 1,
+          "leased": 100,
+          "maxTurn": 0,
+          "mission": "mission_4yuojfxnmdqrwlcpt2kpu2xllk",
+          "rateLimited": 0,
+          "ready": 1132,
+          "remaining": 5000000,
+          "reserve": 0,
+          "revision": 1,
+          "slots": 1000,
+          "state": "running",
+          "unpriced": 0,
+          "workspaceRemaining": 100000000
+        },
+        "generation": 1,
+        "id": "decision_pp74zjaydpc3eggige57xnlg6s",
+        "kind": "scale",
+        "mission": "mission_4yuojfxnmdqrwlcpt2kpu2xllk",
+        "proposed": 1000,
+        "rationale": "All 100 slots are leased. The forecast fits 900 additional assignments under current limits. Processes reported 5000 slots in the last 30 seconds. Some may be shared or no longer available.",
+        "requester": "isa-system",
+        "responder": "alex",
+        "reviewThrough": 5000,
+        "revision": 1,
+        "state": "approved"
+      }
+    ],
+    "mission": "mission_4yuojfxnmdqrwlcpt2kpu2xllk",
+    "owner": "alex",
+    "plan": {
+      "afterSeconds": 35,
+      "context": "cefc300c62414e70b17ef21a6d0e5f41a66092943df1db7e78ccc22e661d6676",
+      "created": "2026-12-30T19:56:14.819948Z",
+      "durationSeconds": 120,
+      "generation": 1,
+      "id": "b018ac726598fab11f8efd7bd856c3bf080bc1e32574068600de779a216e1f89",
+      "maxGapNs": 1000000000,
+      "revision": 1,
+      "target": 5000,
+      "work": "4b466369b623494afbb84a10148c6872f8b3e30f041aeabf86646ae177114749"
+    }
+  }
+]

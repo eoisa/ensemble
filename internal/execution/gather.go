@@ -14,11 +14,12 @@ import (
 // detached work survives engine shutdown. Callers keep their job immutable
 // until the pass returns. Only findings and protected grades can settle in groups.
 type gatherKey struct {
-	scope      core.Scope
-	mission    string
-	generation int
-	reporting  bool
-	preflight  bool
+	scope       core.Scope
+	mission     string
+	generation  int
+	reporting   bool
+	preflight   bool
+	matrixGrade bool
 }
 
 type gathering struct {
@@ -58,9 +59,14 @@ func (c *collector) join(key gatherKey, j core.Job, r *core.Outcome) (*gathering
 }
 
 // At 500 busy slots, evenly staggered renewals arrive 20 ms apart.
-// A 32-job batch fills in 620 ms. Only heartbeat calls can wait for
-// these neighbours. Preflight and completion must stay prompt.
+// A 32-job batch fills in 620 ms. A burst of completed matrix jobs
+// has different timing. Their observation clocks have already stopped.
+// Group only free, successful checker receipts, separately from renewals,
+// preflight calls, findings, paid returns and stop acknowledgments.
 func (k gatherKey) window(slots int) time.Duration {
+	if k.matrixGrade && k.reporting && !k.preflight && slots >= core.MaxBatch {
+		return 500 * time.Millisecond
+	}
 	if !k.preflight && !k.reporting && slots >= core.MaxBatch {
 		return 750 * time.Millisecond
 	}
@@ -147,7 +153,8 @@ func (e *Engine) persist(ctx context.Context, j core.Job, r *core.Outcome, sampl
 	if e.Slots < 2 || r != nil && (!graded && r.Action.Kind != "report" || r.Failure != "" || r.Uncertain) {
 		return single()
 	}
-	k := gatherKey{j.Scope, j.Mission.ID, j.Mission.Generation, r != nil, sample != nil}
+	k := gatherKey{scope: j.Scope, mission: j.Mission.ID, generation: j.Mission.Generation, reporting: r != nil, preflight: sample != nil,
+		matrixGrade: graded && j.Matrix != nil && j.Reservation == 0 && r.Charge == 0 && r.Throttle == nil}
 	g, first := e.batch.join(k, j, r)
 	if first {
 		e.batch.seal(ctx, k, g, e.Slots)

@@ -65,11 +65,11 @@ func (e *Evaluator) startChild(ctx context.Context, wasm []byte, parallelism, sl
 	if cmd.Start() != nil {
 		return errEngine
 	}
-	start := engineStart{e.digest, slots}
+	start := engineStart{e.engine, e.digest, slots}
 	ready := make(chan bool, 1)
 	go func() {
 		var reply engineStart
-		ready <- (sendFrame(p.input, start) == nil && writeBlock(p.input, wasm, moduleLimit) == nil && readFrame(p.output, &reply) == nil && reply == start)
+		ready <- (sendFrame(p.input, start) == nil && (e.engine == workset.PolicyEngine || writeBlock(p.input, wasm, moduleLimit) == nil) && readFrame(p.output, &reply) == nil && reply == start)
 	}()
 	limit, stop := context.WithTimeout(ctx, 60*time.Second)
 	defer stop()

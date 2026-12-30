@@ -25,7 +25,7 @@ func (t *Tx) sampleProgress(m *Mission, tasks []Task, jobs []Job) error {
 			continue
 		}
 		x := &tasks[i]
-		if m.Mode != Evaluation || m.Corpus == nil || m.Corpus.Matrix == "" || x.Pack == nil || x.Provider != CorpusChecker ||
+		if m.Mode != Evaluation || m.Corpus == nil || m.Corpus.Matrix == "" || x.Pack == nil || x.Provider != m.CheckProvider() ||
 			!m.Corpus.Accepts(*x.Pack) || !x.Pack.PageBoundary(n) || n < x.Partial {
 			return ErrInvalid
 		}

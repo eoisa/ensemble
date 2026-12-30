@@ -49,7 +49,7 @@ stage-admission:
 stage-check:
 	scripts/check-stage
 stage-smoke: build
-	ISA_STAGE_TEST=yes go test -count=1 -race -v -timeout=3m ./cmd/isa -run '^TestStagedProcesses$$'
+	ISA_STAGE_TEST=yes go test -count=1 -race -v -timeout=5m ./cmd/isa -run '^TestStaged(Policy)?Processes$$'
 
 .PHONY: hosted hosted-model
 hosted-model: device
@@ -138,6 +138,17 @@ start-full: setup voice device
 corpus-report corpus-scale: .local/inference/invitecheck.wasm
 	go build -trimpath -o .local/bin/isa ./cmd/isa
 	scripts/scale corpus $(if $(filter corpus-scale,$@),--large,)
+
+.PHONY: policy-browser policy-audit policy-trial policy-scale policy-spread policy-capacity
+policy-browser: build
+	scripts/scale corpus --policy-browser
+policy-audit:
+	go build -trimpath -o .local/bin/isa ./cmd/isa
+	python3 -B scripts/policy_cases.py
+	python3 -B scripts/policy_audit.py
+policy-trial policy-scale policy-spread policy-capacity:
+	go build -trimpath -o .local/bin/isa ./cmd/isa
+	scripts/scale corpus $(if $(filter policy-spread policy-capacity,$@),--$@,--policy $(if $(filter policy-scale,$@),--large,))
 
 .PHONY: matrix matrix-window
 matrix matrix-window: .local/inference/invitecheck.wasm
@@ -237,6 +248,7 @@ verify:
 	$(MAKE) cascade
 	$(MAKE) pools
 	$(MAKE) e2e
+	$(MAKE) policy-browser
 
 .PHONY: recall-cost
 recall-cost:
@@ -278,5 +290,6 @@ comparison-report:
 	$(MAKE) resilience-audit
 	$(MAKE) expansion-audit
 	$(MAKE) paired-audit
+	$(MAKE) policy-audit
 	$(MAKE) recall-audit
 	cat docs/results/tables.md

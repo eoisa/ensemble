@@ -24,7 +24,7 @@ def exercise(env, out, large, fleet=None, table=None):
                 (progress.open("xb") if progress else nullcontext(sp.PIPE)) as log:
             opts = dict(env, ISA_PROFILE=profile)
             workdir = None
-            if args[:2] == ("corpus", "replay"):
+            if args[:2] in (("corpus", "replay"), ("corpus", "explain")):
                 # Give the fresh checker a private working directory and no
                 # service credentials, administrative URL or database login.
                 opts = dict(PATH=env["PATH"], HOME=str(out), ISA_EVALUATOR=env["ISA_EVALUATOR"])
@@ -45,6 +45,8 @@ def exercise(env, out, large, fleet=None, table=None):
         (out / name).write_text(json.dumps(value, indent=2) + "\n")
         return value
 
+    if table is not None and "--policy-browser" in sys.argv:
+        return fleet.browser(table, run, save)
     if table is not None:
         import matrix
         return matrix.exercise(table, large, run, save, require, fleet)
@@ -146,13 +148,26 @@ def exercise(env, out, large, fleet=None, table=None):
 
 
 def main():
-    modes = [[], ["--fleet"], ["--matrix"], ["--resilience"], ["--expansion"], ["--paired"]]
-    commands = modes + [["--recall"]] + [mode + ["--large"] for mode in modes]
+    modes = [[], ["--fleet"], ["--matrix"], ["--resilience"], ["--expansion"], ["--paired"], ["--policy"], ["--policy-capacity"]]
+    commands = modes + [["--recall"], ["--policy-browser"], ["--policy-spread"]]
+    commands += [mode + ["--large"] for mode in modes if mode != ["--policy-capacity"]]
     if sys.argv[1:] not in commands:
-        sys.exit("use make corpus-report, corpus-scale, fleet, fleet-scale, matrix, matrix-window, resilience, resilience-window, expansion, expansion-window, paired, paired-window or recall")
+        sys.exit("use make corpus-report, corpus-scale, fleet, fleet-scale, matrix, matrix-window, resilience, resilience-window, expansion, expansion-window, paired, paired-window, policy-browser, policy-trial, policy-scale, policy-spread, policy-capacity or recall")
     sys.dont_write_bytecode = True
     from resilience import Recovery, Expansion
     recovery = Recovery if "--resilience" in sys.argv else Expansion if "--expansion" in sys.argv else None
+    if "--policy-browser" in sys.argv:
+        from policy_cases import PolicyDemo
+        recovery = PolicyDemo
+    if "--policy" in sys.argv:
+        from policy_cases import PolicyTrial, PolicyQuick
+        recovery = PolicyTrial if "--large" in sys.argv else PolicyQuick
+    if "--policy-spread" in sys.argv:
+        from policy_cases import PolicySpread
+        recovery = PolicySpread
+    if "--policy-capacity" in sys.argv:
+        from policy_cases import PolicyCapacity
+        recovery = PolicyCapacity
     if "--paired" in sys.argv:
         from resilience import Paired
         recovery = Paired
@@ -172,6 +187,8 @@ def main():
     env.update(ISA_CONFIG=str(out / "config.json"), ISA_ORIGIN=f"http://127.0.0.1:{port}",
                ISA_TEST_NAMESPACE="evaluation-", ISA_WORKERS="12", NO_PROXY="127.0.0.1",
                ISA_EVALUATOR=str(root / ".local/inference/invitecheck.wasm"))
+    if {"--policy", "--policy-browser", "--policy-spread", "--policy-capacity"}.intersection(sys.argv):
+        env["ISA_EVALUATOR"] = ""
     try:
         sp.run(["isa", "init"], env=env, check=True)
         table = None

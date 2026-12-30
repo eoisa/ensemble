@@ -152,8 +152,12 @@ func (s *Server) Handler(ctx context.Context) (http.Handler, error) {
 			}
 		}
 		var tools []core.ToolGrant
+		var engine string
 		if t.Actor.Admin() {
 			tools = c.ToolCatalog()
+			if s.Evaluators[t.Scope] != "" {
+				engine = c.EvaluationEngine()
+			}
 		}
 		var deviceBinding string
 		if s.Config.Demo && t.Actor.Admin() {
@@ -164,8 +168,9 @@ func (s *Server) Handler(ctx context.Context) (http.Handler, error) {
 		return map[string]any{
 			"openIncidents": inbox.Open, "closedIncidents": inbox.Closed, "incidentNext": inbox.Next,
 			"now": t.Now, "activeReviews": reviews.Active, "reviewNext": reviews.Next,
-			"evaluator": s.Evaluators[t.Scope] != "" && t.Actor.Admin(),
-			"demo":      s.Config.Demo, "device": deviceBinding != "", "deviceBinding": deviceBinding,
+			"evaluator":        s.Evaluators[t.Scope] != "" && t.Actor.Admin(),
+			"evaluationEngine": engine,
+			"demo":             s.Config.Demo, "device": deviceBinding != "", "deviceBinding": deviceBinding,
 			"tenant": t.Tenant, "workspace": t.Workspace, "actor": t.Actor, "members": t.Members(),
 			"tools": tools, "attention": t.NeedsAttention(), "missions": t.Missions(), "sources": t.Sources(), "cursor": t.Head(), "routes": routes,
 			"voice":      s.Voice != nil && (s.Config.Demo || c.Voice) && t.Actor.Role != "service",
@@ -332,6 +337,7 @@ func (s *Server) Handler(ctx context.Context) (http.Handler, error) {
 		}
 		if in.Mode == core.Evaluation {
 			in.Binding = c.Binding()
+			in.EvaluationEngine = c.EvaluationEngine()
 			in.Evaluator = s.Evaluators[t.Scope]
 			in.MatrixLimits = s.Config.MatrixLimits(t.Scope)
 		}

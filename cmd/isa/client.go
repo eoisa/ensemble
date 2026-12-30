@@ -102,6 +102,9 @@ const help = `isa · mission control
   isa reply [--audience ROUTE] [--snapshot ID] THREAD TEXT|-
                                          Reply to people by default
       ROUTE is members, local, openai, anthropic, models or all (includes GitHub)
+  isa corpus explain --matrix-id ID --job N [--receipt PAGE.json] POLICY.ndjson
+                                         Show examples of unexpected CEL decisions locally
+  isa corpus policy-digest                  Print this build's built-in policy checker identity
   isa corpus example [--jobs N --cases K]   Generate a seat-availability corpus as NDJSON
   isa corpus check FILE.ndjson              Verify protected jobs and print the manifest
   isa corpus import FILE.ndjson             Register distinct protected jobs in a workspace

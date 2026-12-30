@@ -54,7 +54,7 @@ func (s *Server) corpusImporter() http.HandlerFunc {
 			fail(w, fmt.Errorf("%w: %s", core.ErrInvalid, err))
 			return
 		}
-		if !s.Config.MatrixLimits(v.p.Scope).Permits(set.Manifest()) {
+		if s.Config.Workspace(v.p.Scope).EvaluationEngine() != set.Manifest().Engine || !s.Config.MatrixLimits(v.p.Scope).Permits(set.Manifest()) {
 			fail(w, core.ErrDenied)
 			return
 		}

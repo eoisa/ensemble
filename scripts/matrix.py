@@ -60,8 +60,11 @@ def prepare(env, out, sustained, recovery=None):
         calls = data["jobs"] + data["matrix"].get("retries", 0)
         settings = dict(cases=data["cases"], jobSeconds=limit, workerSeconds=limit * calls)
         tenant = next(w for w in current["workspaces"] if w["tenant"] == "evaluation-northstar")
-        tenant["evaluator"] = dict(module=str(module), sha256=hashlib.sha256(module.read_bytes()).hexdigest(),
-                                   matrix=settings)
+        if data["matrix"].get("engine") == "cel-v1":
+            evaluator = json.loads(sp.check_output(["isa", "corpus", "policy-digest"], env=env, timeout=20))
+        else:
+            evaluator = dict(module=str(module), sha256=hashlib.sha256(module.read_bytes()).hexdigest())
+        tenant["evaluator"] = dict(evaluator, matrix=settings)
         cfg.write_text(json.dumps(current))
         sp.run(["isa", "sync"], env=env, check=True, timeout=30)
     path = out / "matrix.ndjson"
@@ -72,24 +75,30 @@ def prepare(env, out, sustained, recovery=None):
 def exercise(path, sustained, run, save, require, fleet=None):
     if fleet:
         target, offset, duration = fleet.window(sustained)
-        jobs = fleet.limit
+        slots = fleet.limit
     else:
         target, offset, duration = 3, 15 if sustained else 1, 1800 if sustained else 1
-        jobs = 4
+        slots = 4
     src = save("source.json", run("corpus", "import", str(path)))
     manifest = src["manifest"]
     require(manifest == run("corpus", "check", str(path)), "registration changed")
     digest = manifest["digest"]
     limit = manifest["jobSeconds"]
     cases = manifest["cases"]
-    print(f"Starting {cases:,} real input combinations on {jobs} workers. "
+    jobs = manifest["jobs"]
+    require(jobs == slots + getattr(fleet, "additional_jobs", 0), "unexpected number of partitions")
+    print(f"Starting {cases:,} real input combinations in {jobs:,} jobs on {slots:,} workers. "
           f"Predeclared {target} active for {duration} s starting at +{offset} s.", flush=True)
     params = ["run", "--corpus", src["id"], "--measure", str(target),
               "--seconds", str(duration), "--after", str(offset)]
-    if fleet and jobs > 16:
-        params += ["--review-slots", str(jobs)]
-    title = "Check eligibility for an invitation"
+    if fleet and slots > 16:
+        params += ["--review-slots", str(slots)]
+        if slots > 1000:
+            params += ["--review-large"]
+    title = "Check private thread reads at expiry" if manifest.get("engine") == "cel-v1" else "Check eligibility for an invitation"
     run(*params, title, failure="400")
+    if fleet and hasattr(fleet, "baseline"):
+        fleet.baseline(run, save)
     started = time.monotonic()
     mid = run(*params, "--matrix-id", digest, title)["id"]
     initial = save("issued.json", run("status", mid)["mission"])
@@ -97,16 +106,23 @@ def exercise(path, sustained, run, save, require, fleet=None):
     require(initial["corpus"]["digest"] == digest, "matrix changed")
     run("status", mid, failure="404", profile="juniper/alex")
     other = "juniper/alex"
-    if fleet and jobs > 16:
-        approval = fleet.increase(run, initial)
+    if fleet and slots > 16:
+        try:
+            approval = fleet.increase(run, initial)
+        except Exception:
+            save("stopped.json", run("status", mid))
+            save("ledger.json", run("executors", mid))
+            raise
         save("scale.json", dict(decision=approval, after=time.monotonic() - started, source=initial["snapshot"]))
     observations = []
-    for _ in range(100):
+    for _ in range(600 if jobs > 1000 else 100):
         latest = run("status", mid)
         count = latest["counts"]["leased"]
         if not observations or observations[-1]["leased"] != count:
             observations.append(dict(after=time.monotonic() - started, leased=count))
-        if count == jobs:
+            if jobs > 1000 and len(observations) % 10 == 1:
+                print(f"Leased {count:,} at +{observations[-1]['after']:.3f}s", flush=True)
+        if count == slots:
             break
         if latest["mission"]["state"] != "running":
             save("stopped.json", latest)
@@ -119,9 +135,9 @@ def exercise(path, sustained, run, save, require, fleet=None):
         save("ledger.json", run("executors", mid))
         save("ramp.json", observations)
         raise RuntimeError("no concurrent reservations")
-    if jobs > 40:
+    if jobs > 40 or manifest.get("engine") == "cel-v1":
         save("ramp.json", observations)
-        print(f"Observed all {jobs} reservations at +{observations[-1]['after']:.3f}s", flush=True)
+        print(f"Observed all {slots:,} reservations at +{observations[-1]['after']:.3f}s", flush=True)
     if fleet:
         peer_time = fleet.recover(run, initial, save, sustained, started)
     else:
@@ -133,7 +149,12 @@ def exercise(path, sustained, run, save, require, fleet=None):
         require(run("status", mid)["mission"]["state"] == "running",
                 "the second customer did not finish during evaluation")
         print(f"Second workspace delivered in {peer_time:.3f}s including CLI polling", flush=True)
-    run("watch", mid, output="run.log", seconds=limit+300)
+    try:
+        run("watch", mid, output="run.log", seconds=limit+300)
+    except Exception:
+        save("stopped.json", run("status", mid))
+        save("ledger.json", run("executors", mid))
+        raise
     wall = time.monotonic() - started
     detail = run("status", mid)
     m = detail["mission"]
@@ -143,7 +164,7 @@ def exercise(path, sustained, run, save, require, fleet=None):
             not m["publish"] and not detail["effects"] and detail["counts"]["accepted"] == jobs + (fleet.supervisors if fleet else 1),
             "incomplete matrix or unexpected effect")
     if fleet:
-        require(m["slots"] == max(16, jobs) and not m.get("partial"), "changed slots or leftover progress")
+        require(m["slots"] == max(16, slots) and not m.get("partial"), "changed slots or leftover progress")
         fleet.check(run, mid, save, jobs)
     save("latencies.json", dict(firstMission=wall, otherMission=peer_time))
     print(f"All combinations matched in {wall:.3f}s including CLI polling", flush=True)
@@ -160,7 +181,7 @@ def exercise(path, sustained, run, save, require, fleet=None):
         record = run("capacity", "recount", "--corpus", str(path), *key, str(trace))
         require(record["result"] == result and result["coverage"]["finished"] == want
                 and result["coverage"]["complete"] and result["meanWorkersOnModels"] == 0
-                and result["peakActive"] <= jobs, "inconsistent activity evidence")
+                and result["peakActive"] <= slots, "inconsistent activity evidence")
         if flags:
             require(result["window"]["target"] == target and result["window"]["durationNs"] == duration * 10**9,
                     "changed target")
@@ -215,7 +236,10 @@ def ensure(ok, message):
         raise ValueError(message)
 
 
-def independently_count(header, rows, *, jobs_expected=4, batch=3796416, recovered=frozenset(), supervisors=1):
+def independently_count(header, rows, *, jobs_expected=4, batch=3796416, recovered=frozenset(),
+                        supervisors=1, strict_gap_ns=None):
+    if strict_gap_ns is not None:
+        ensure(0 < strict_gap_ns < header["maxGapNs"], "sensitivity analysis must be stricter than the plan")
     duration = header["durationNs"]
     target = header["target"]
     steps = {0: 0, duration: 0}
@@ -246,6 +270,11 @@ def independently_count(header, rows, *, jobs_expected=4, batch=3796416, recover
             ensure(span["evidence"] == "test_progress" and 0 <= span["maxGapNs"] <= header["maxGapNs"]
                    and margin >= 0 and (last is None or last <= span["startNs"]), "unusable observation")
             last = span["endNs"]
+            # The export gives the maximum gap over a whole span. It cannot
+            # locate the individual slow transitions. Discarding that entire
+            # span gives a conservative lower bound at a shorter threshold.
+            if strict_gap_ns is not None and span["maxGapNs"] > strict_gap_ns:
+                continue
             start = max(0, max(span["startNs"], attempt["grantedNs"]) + margin)
             end = min(duration, min(last, attempt["untilNs"]) - margin)
             if start < end:
@@ -299,6 +328,12 @@ def audit_trace(mode, activity):
             span = row["attempts"][0]["spans"][0]
             span["startNs"] = 1 - span["uncertaintyNs"]
         ensure(independently_count(header, shifted)["belowTargetNs"] == 1, "lost a one-ns shortfall")
+        slower = copy.deepcopy(rows)
+        first = next(r for r in slower if "job" in r)["attempts"][0]["spans"][0]
+        first["maxGapNs"] = 250_000_000
+        ensure(independently_count(header, slower, strict_gap_ns=250_000_000)["minimumActive"] == 4
+               and independently_count(header, slower, strict_gap_ns=249_999_999)["minimumActive"] == 3,
+               "stricter threshold lost its boundary")
     else:
         ensure("plan" not in header and header["target"] == 25000 and not stats["meetsOverlap"],
                "wrong full-run reference target")

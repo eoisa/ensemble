@@ -1,6 +1,6 @@
 # Test every combination of a finite input set
 
-A short file can describe millions of JavaScript calls. The service requires a fresh administrator, an explicit choice of that exact set and a time limit. Registration only stores the job definitions. **Starting the evaluation and replaying it both execute the supplied code.** Use a reviewed checker in an isolated worker environment, following the [deployment guidance for protected evaluations](evaluations.md#controls-and-receipts).
+A short file can describe millions of JavaScript calls. The same matrix format can also test a [bounded Boolean policy in CEL](policy-checks.md). The service requires a fresh administrator, an explicit choice of that exact set and a time limit. Registration only stores the job definitions. **Starting the evaluation and replaying it both execute the supplied code.** Use a reviewed checker in an isolated worker environment, following the [deployment guidance for protected evaluations](evaluations.md#controls-and-receipts).
 
 Use an input matrix when every combination is valid and an independent rule can predict a Boolean answer. For irregular input sets or a result such as a seat count, use [listed cases](evaluations.md#how-to-supply-cases).
 
@@ -50,7 +50,7 @@ The upload is one UTF-8 NDJSON record. Use the same name, brief, base, one-file 
 
 Use 1–35,000 jobs, with 2–4,000,000 cases in each. The declared case count must equal the product of the axis sizes. Index the tuples from zero with the first axis varying fastest. Job `j`, numbered from one, starts at `floor((j-1) × cases / jobs)` and ends immediately before `floor(j × cases / jobs)`. Every worker receives an independent copy of the input rules and a specific range. The controller checks the range against the precommitted digest at partitioning, issue, acceptance and offline recount. Coordinators receive neither the program nor the rules.
 
-The host computes expected answers in Go. A worker generates at most 96 examples at once. Each page uses a new anonymous WASI instance with an additional six-second timeout and 128 MiB of guest linear memory. Each case uses a fresh JavaScript VM. Job progress must arrive in order. A bad page, interruption or timeout prevents a partial grade from counting. No model or GitHub route is available. The program and test inputs stay out of public receipts.
+The host computes expected answers in Go. A worker generates at most 96 examples at once. For JavaScript, each page uses a new anonymous WASI instance with an additional six-second timeout and 128 MiB of guest linear memory. Each case uses a fresh JavaScript VM. Job progress must arrive in order. A bad page, interruption or timeout prevents a partial grade from counting. No model or GitHub route is available. The program and test inputs stay out of public receipts.
 
 **Distinct tuples can still be redundant.** A rule author could introduce an irrelevant comparison, or a program could ignore an argument. Separately review the relevance of the dimensions, expected results, ownership of the supplied material and resource consumption before authorizing a large run.
 

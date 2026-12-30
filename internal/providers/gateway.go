@@ -66,7 +66,7 @@ func (g *Gateway) Price(scope core.Scope, m core.Mission, x core.Task) (core.Quo
 	w := g.Config.Workspace(scope)
 	if m.Mode == core.Evaluation {
 		e := g.Evaluators[scope]
-		if w == nil || m.Binding != w.Binding() || m.Corpus == nil || e == nil || e.Digest() != m.Corpus.Checker || !g.Config.MatrixLimits(scope).Permits(m.Corpus.Manifest) {
+		if w == nil || m.Binding != w.Binding() || m.Corpus == nil || w.EvaluationEngine() != m.Corpus.Engine || !e.Matches(*m.Corpus) || !g.Config.MatrixLimits(scope).Permits(m.Corpus.Manifest) {
 			return core.Quote{}, core.ErrDenied
 		}
 		return m.CorpusQuote(x)

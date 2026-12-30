@@ -250,31 +250,32 @@ type Detail struct {
 	Events     []Event           `json:"events"`
 }
 type NewMission struct {
-	RequireCheck bool                 `json:"requireCheck,omitempty"`
-	RepeatPost   string               `json:"repeatPost,omitempty"`
-	ToolIDs      []string             `json:"tools,omitempty"`
-	Tools        []ToolSpec           `json:"-"`
-	ReviewSlots  int                  `json:"reviewSlots,omitempty"`
-	ReviewLarge  bool                 `json:"reviewLarge,omitempty"`
-	MatrixID     string               `json:"matrixId,omitempty"`
-	MatrixLimits workset.MatrixLimits `json:"-"`
-	RepairLimit  int                  `json:"repairLimit,omitempty"`
-	Follow       []string             `json:"follow,omitempty"`
-	TeamOnly     bool                 `json:"teamOnly,omitempty"`
-	Evaluator    string               `json:"-"`
-	Measurement  *capacity.Request    `json:"measurement,omitempty"`
-	Roles        []string             `json:"-"`
-	Editable     []string             `json:"-"`
-	LocalModel   string               `json:"localModel,omitempty"`
-	Deliverable  string               `json:"deliverable,omitempty"`
-	Providers    []string             `json:"-"`
-	Binding      string               `json:"-"`
-	Goal         string               `json:"goal"`
-	Mode         string               `json:"mode"`
-	Snapshot     string               `json:"snapshot"`
-	Budget       int64                `json:"budget"`
-	Forum        bool                 `json:"forum"`
-	Publish      bool                 `json:"publish"`
+	RequireCheck     bool                 `json:"requireCheck,omitempty"`
+	RepeatPost       string               `json:"repeatPost,omitempty"`
+	ToolIDs          []string             `json:"tools,omitempty"`
+	Tools            []ToolSpec           `json:"-"`
+	ReviewSlots      int                  `json:"reviewSlots,omitempty"`
+	ReviewLarge      bool                 `json:"reviewLarge,omitempty"`
+	MatrixID         string               `json:"matrixId,omitempty"`
+	MatrixLimits     workset.MatrixLimits `json:"-"`
+	RepairLimit      int                  `json:"repairLimit,omitempty"`
+	Follow           []string             `json:"follow,omitempty"`
+	TeamOnly         bool                 `json:"teamOnly,omitempty"`
+	EvaluationEngine string               `json:"-"`
+	Evaluator        string               `json:"-"`
+	Measurement      *capacity.Request    `json:"measurement,omitempty"`
+	Roles            []string             `json:"-"`
+	Editable         []string             `json:"-"`
+	LocalModel       string               `json:"localModel,omitempty"`
+	Deliverable      string               `json:"deliverable,omitempty"`
+	Providers        []string             `json:"-"`
+	Binding          string               `json:"-"`
+	Goal             string               `json:"goal"`
+	Mode             string               `json:"mode"`
+	Snapshot         string               `json:"snapshot"`
+	Budget           int64                `json:"budget"`
+	Forum            bool                 `json:"forum"`
+	Publish          bool                 `json:"publish"`
 }
 type Control struct {
 	Action     string `json:"action"`

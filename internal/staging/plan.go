@@ -32,13 +32,14 @@ type Plan struct {
 }
 
 type Pool struct {
-	Login       string `json:"login"`
-	Secret      string `json:"secret"`
-	Replicas    int    `json:"replicas"`
-	Connections int    `json:"connections"`
-	Slots       int    `json:"slots,omitempty"`
-	CPU         int    `json:"cpuMillis"`
-	Memory      int    `json:"memoryMiB"`
+	Login         string `json:"login"`
+	Secret        string `json:"secret"`
+	Replicas      int    `json:"replicas"`
+	Connections   int    `json:"connections"`
+	Slots         int    `json:"slots,omitempty"`
+	MatrixThreads int    `json:"matrixChildThreads,omitempty"`
+	CPU           int    `json:"cpuMillis"`
+	Memory        int    `json:"memoryMiB"`
 }
 
 type Database struct {
@@ -137,6 +138,13 @@ func safeName(name string) bool {
 	return name != ""
 }
 
+func matrixThreadLimit(w config.Workspace, n int) bool {
+	if n == 0 {
+		return w.Evaluator == nil || w.Evaluator.Engine == ""
+	}
+	return n > 0 && n <= 512 && w.Evaluator != nil && w.Evaluator.Matrix != nil
+}
+
 func (p Plan) validate(c *config.Config) error {
 	if c == nil || c.Demo || len(c.Workspaces) != 1 || c.Validate() != nil {
 		return errors.New("need a validated connected configuration for exactly one workspace")
@@ -156,6 +164,9 @@ func (p Plan) validate(c *config.Config) error {
 		p.ConfigSecret == p.API.Secret || p.ConfigSecret == p.Workers.Secret || p.API.Secret == p.Workers.Secret {
 		return errors.New("check resource limits, distinct pool logins and three separate Secret names")
 	}
+	if p.API.MatrixThreads != 0 || !matrixThreadLimit(w, p.Workers.MatrixThreads) {
+		return errors.New("matrix child threads require an opted-in matrix worker and are mandatory for CEL")
+	}
 	if p.API.Slots != 0 || p.Workers.Slots < 1 || p.Workers.Slots > 512 || p.Workers.Slots*p.Workers.Replicas > w.Policy.MaxWorkers {
 		return errors.New("only workers may have slots, with 1 to 512 per replica within the workspace limit")
 	}
@@ -170,10 +181,11 @@ func (p Plan) validate(c *config.Config) error {
 	if w.Voice {
 		return errors.New("this HTTP deployment has no WebRTC media route")
 	}
-	if (w.Sandbox != nil || w.Evaluator != nil || len(w.Tools) > 0) != (p.CheckersClaim != "") || p.CheckersClaim != "" && !label.MatchString(p.CheckersClaim) {
+	moduleEvaluator := w.Evaluator != nil && w.Evaluator.Engine == ""
+	if (w.Sandbox != nil || moduleEvaluator || len(w.Tools) > 0) != (p.CheckersClaim != "") || p.CheckersClaim != "" && !label.MatchString(p.CheckersClaim) {
 		return errors.New("provide a checker volume claim exactly when the worker requires one")
 	}
-	if w.Sandbox != nil && (!module(w.Sandbox.Module, w.Sandbox.Digest) || !core.ValidID(w.Sandbox.Snapshot)) || w.Evaluator != nil && !module(w.Evaluator.Module, w.Evaluator.Digest) {
+	if w.Sandbox != nil && (!module(w.Sandbox.Module, w.Sandbox.Digest) || !core.ValidID(w.Sandbox.Snapshot)) || moduleEvaluator && !module(w.Evaluator.Module, w.Evaluator.Digest) {
 		return errors.New("mount digest-pinned modules directly under " + checksDir)
 	}
 	for _, tool := range w.Tools {

@@ -36,6 +36,7 @@ export type ActivityPlan = ActivityRequest & {
   generation: number
 }
 export type Corpus = {
+  engine?: 'cel-v1'
   matrix?: string
   retries?: number
   jobSeconds?: number
@@ -401,6 +402,7 @@ export type Overview = {
   providerNotices?: ProviderNotice[] | null
   device?: boolean
   evaluator?: boolean
+  evaluationEngine?: '' | 'cel-v1'
   boardHead: number
   reviews: Review[]
   actor: Member

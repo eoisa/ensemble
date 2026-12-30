@@ -455,7 +455,11 @@ function Composer({ o, refresh, close }: { o: Overview; refresh: () => void; clo
                 }}
               >
                 {o.sources
-                  .filter((s) => !s.corpus || o.evaluator)
+                  .filter(
+                    (s) =>
+                      !s.corpus ||
+                      (o.evaluator && (s.corpus.engine || '') === (o.evaluationEngine || '')),
+                  )
                   .map((s) => (
                     <option key={s.id} value={s.id}>
                       {s.name}

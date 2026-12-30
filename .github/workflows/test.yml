@@ -102,6 +102,7 @@ jobs:
           npx playwright install --with-deps chromium
           cd ..
           make e2e
+          make policy-browser
       - name: Stop the isolated database
         if: always()
         run: make stop

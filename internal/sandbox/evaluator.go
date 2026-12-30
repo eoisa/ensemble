@@ -10,6 +10,7 @@ import (
 	"github.com/eoisa/isa-harness/internal/config"
 	"github.com/eoisa/isa-harness/internal/core"
 	"github.com/eoisa/isa-harness/internal/observed"
+	"github.com/eoisa/isa-harness/internal/policy"
 	"github.com/eoisa/isa-harness/internal/project"
 	"github.com/eoisa/isa-harness/internal/workset"
 	"github.com/tetratelabs/wazero"
@@ -18,18 +19,29 @@ import (
 // Share the compiled trusted checker, never an instance or guest memory.
 // Each invocation gets its own anonymous instance and host progress record.
 type Evaluator struct {
-	digest  string
-	runtime wazero.Runtime
-	module  wazero.CompiledModule
-	process *matrixProcess
-	lazy    func() error
+	engine   string
+	policies policyCache
+	digest   string
+	runtime  wazero.Runtime
+	module   wazero.CompiledModule
+	process  *matrixProcess
+	lazy     func() error
 }
 
 func ValidateEvaluator(c config.Evaluator) error {
+	if c.Engine != "" {
+		return validatePolicy(c)
+	}
 	_, err := readModule(config.Sandbox{Module: c.Module, Digest: c.Digest})
 	return err
 }
 func OpenEvaluator(ctx context.Context, c config.Evaluator) (*Evaluator, error) {
+	if c.Engine != "" {
+		if err := validatePolicy(c); err != nil {
+			return nil, err
+		}
+		return &Evaluator{digest: c.Digest, engine: c.Engine}, nil
+	}
 	b, err := readModule(config.Sandbox{Module: c.Module, Digest: c.Digest})
 	if err != nil {
 		return nil, errors.New("unable to authenticate evaluation module")
@@ -45,6 +57,16 @@ func OpenEvaluator(ctx context.Context, c config.Evaluator) (*Evaluator, error) 
 // approved checker before readiness. Only a separate, fixed corpus would
 // also need the in-process runtime. Do not delay matrix recovery for it.
 func OpenMatrixWorker(ctx context.Context, c config.Evaluator, parallelism, slots int) (*Evaluator, error) {
+	if c.Engine != "" {
+		e, err := OpenEvaluator(ctx, c)
+		if err != nil {
+			return nil, err
+		}
+		if err = e.startChild(ctx, nil, parallelism, slots); err != nil {
+			return nil, err
+		}
+		return e, nil
+	}
 	b, err := readModule(config.Sandbox{Module: c.Module, Digest: c.Digest})
 	if err != nil {
 		return nil, errors.New("unable to authenticate evaluation module")
@@ -78,7 +100,7 @@ func (e *Evaluator) Run(ctx context.Context, j core.Job, approve core.DispatchGa
 	m, x := j.Mission, j.Task
 	deny := core.Outcome{Failure: "The protected evaluation or its inputs changed"}
 	q, err := m.CorpusQuote(x)
-	if err != nil || e.digest != m.Corpus.Checker || q.Provider != x.Provider || j.Reservation != 0 || approve == nil ||
+	if err != nil || !e.Matches(*m.Corpus) || q.Provider != x.Provider || j.Reservation != 0 || approve == nil ||
 		len(j.Artifacts)+len(j.Posts)+len(j.Messages)+len(j.Children) > 0 {
 		return deny
 	}
@@ -176,6 +198,9 @@ func (e *Evaluator) Baseline(ctx context.Context, source project.Snapshot, check
 // Replay runs a previously registered group offline. These results have
 // no connection to the issued worker, request ledger or activity count.
 func (e *Evaluator) Replay(ctx context.Context, set *workset.Prepared, n int) (int, error) {
+	if e.engine != set.Manifest().Engine {
+		return 0, errEngine
+	}
 	if m := set.Manifest(); m.Matrix != "" {
 		table, err := set.Matrix().Compile(m)
 		entry, ok := set.Entry(n)
@@ -203,11 +228,28 @@ func (e *Evaluator) walk(ctx context.Context, source project.Snapshot, table *wo
 	defer cancel()
 	var progress observed.Capture
 	total, passed := 0, 0
+	var job *policy.Job
+	if e.engine == workset.PolicyEngine {
+		var err error
+		job, err = e.policies.start(source, table)
+		if err != nil {
+			return 0, observed.Capture{}, errEngine
+		}
+	} else if table.PolicyKey() != "" {
+		return 0, observed.Capture{}, errEngine
+	}
 	err := table.Walk(entry, func(page *project.FunctionChecks) error {
 		if err := deadline.Err(); err != nil {
 			return err
 		}
-		n, batch, err := e.check(deadline, source, page)
+		var n int
+		var batch observed.Capture
+		var err error
+		if job != nil {
+			n, batch, err = checkPolicyPage(deadline, job, page)
+		} else {
+			n, batch, err = e.check(deadline, source, page)
+		}
 		if err != nil {
 			return err
 		}

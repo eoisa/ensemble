@@ -21,7 +21,7 @@ func (t *Tx) observe(m Mission, x Task, r Outcome) {
 	role, reference := x.Role, r.Reference
 	var spans []capacity.Span
 	if m.Mode == Evaluation {
-		if role != "analyst" || x.Pack == nil || m.Corpus == nil || x.State != "accepted" || x.Provider != CorpusChecker || !x.Grant.Verify ||
+		if role != "analyst" || x.Pack == nil || m.Corpus == nil || x.State != "accepted" || x.Provider != m.CheckProvider() || !x.Grant.Verify ||
 			r.Grade == nil || !r.Grade.Matches(*x.Pack, *m.Corpus) || !r.Stream.Empty() || !r.Tests[1].Empty() {
 			return
 		}
@@ -37,6 +37,9 @@ func (t *Tx) observe(m Mission, x Task, r Outcome) {
 			spans[i].Evidence = "test_progress"
 		}
 		role, provider, reference = "worker", "wasi-evaluation", m.ID+"/"+x.Pack.Digest
+		if x.Provider == PolicyChecker {
+			provider = "cel-evaluation"
+		}
 	} else if role == "verifier" {
 		local := x.Provider != "" && x.Provider == m.DeviceChecker()
 		hosted := m.Mode == Connected && x.Provider == "wasi/approved-checker"

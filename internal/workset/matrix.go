@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"regexp"
 	"strconv"
+	"strings"
 
 	"github.com/eoisa/isa-harness/internal/project"
 )
@@ -15,7 +16,10 @@ import (
 // Matrix is an exhaustive, finite product of independent argument domains.
 // Each tuple has exactly one expected Boolean result. The host expands a
 // page at a time. Neither model instructions nor guest code choose a grade.
+const PolicyEngine = "cel-v1"
+
 type Matrix struct {
+	Engine     string           `json:"engine,omitempty"`
 	Retries    int              `json:"retries,omitempty"`
 	Axes       []Axis           `json:"axes"`
 	AnyOf      [][]Condition    `json:"anyOf"`
@@ -63,6 +67,9 @@ func (l MatrixLimits) Permits(m Manifest) bool {
 	return l.Valid() && m.JobSeconds <= l.JobSeconds && m.Cases <= l.Cases && (m.Jobs+m.Retries)*m.JobSeconds <= l.WorkerSeconds
 }
 func (m Manifest) ValidSize() bool {
+	if m.Engine != "" && (m.Engine != PolicyEngine || m.Matrix == "" || !strings.HasSuffix(m.Path, ".cel") || m.Function != "allow") {
+		return false
+	}
 	if m.Jobs < 1 || m.Jobs > MaxJobs || m.Cases < 2*m.Jobs {
 		return false
 	}
@@ -217,7 +224,7 @@ func (t *Table) answer(args []project.Scalar) bool {
 func (m *Matrix) Compile(manifest Manifest) (*Table, error) {
 	raw, err := json.Marshal(m)
 	var spec Matrix
-	if m == nil || err != nil || len(raw) > 32<<10 || !manifest.ValidSize() || checksum(raw) != manifest.Matrix || json.Unmarshal(raw, &spec) != nil || spec.JobSeconds != manifest.JobSeconds || spec.Retries != manifest.Retries {
+	if m == nil || err != nil || len(raw) > 32<<10 || !manifest.ValidSize() || checksum(raw) != manifest.Matrix || json.Unmarshal(raw, &spec) != nil || spec.Engine != manifest.Engine || spec.JobSeconds != manifest.JobSeconds || spec.Retries != manifest.Retries {
 		return nil, errors.New("invalid or unbound decision matrix, time limit or declared case count")
 	}
 	axes := spec.Axes
@@ -340,14 +347,19 @@ func prepareMatrix(d Definition) (*Prepared, error) {
 	if err != nil {
 		return nil, err
 	}
-	p := &Prepared{source: d.Snapshot, matrix: data, manifest: Manifest{Matrix: checksum(data), JobSeconds: d.Matrix.JobSeconds, Retries: d.Matrix.Retries, Program: d.Hash(), Path: d.Path, Function: d.Function, Provenance: d.Provenance, Jobs: d.Jobs, Cases: d.Cases}}
-	if _, err := d.Matrix.Compile(p.manifest); err != nil {
+	p := &Prepared{source: d.Snapshot, matrix: data, manifest: Manifest{Engine: d.Matrix.Engine, Matrix: checksum(data), JobSeconds: d.Matrix.JobSeconds, Retries: d.Matrix.Retries, Program: d.Hash(), Path: d.Path, Function: d.Function, Provenance: d.Provenance, Jobs: d.Jobs, Cases: d.Cases}}
+	table, err := d.Matrix.Compile(p.manifest)
+	if err != nil {
 		return nil, err
 	}
 	witness := project.FunctionChecks{Path: d.Path, Function: d.Function, Cases: []project.FunctionCase{
 		{Args: d.Matrix.Allow, Expect: project.Scalar{Value: true}}, {Args: d.Matrix.Deny, Expect: project.Scalar{Value: false}},
 	}}
-	if _, err := witness.Inspect(d.Snapshot); err != nil {
+	if p.manifest.Engine == PolicyEngine {
+		if _, err := table.CompilePolicy(d.Snapshot); err != nil {
+			return nil, err
+		}
+	} else if _, err := witness.Inspect(d.Snapshot); err != nil {
 		return nil, err
 	}
 	h := sha256.New()

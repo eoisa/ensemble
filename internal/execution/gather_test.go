@@ -141,3 +141,44 @@ func TestRenewalFlush(t *testing.T) {
 		t.Fatal("small pool delayed")
 	}
 }
+
+func TestMatrixGradeCollection(t *testing.T) {
+	grade := gatherKey{mission: "same", reporting: true, matrixGrade: true}
+	ordinary := grade
+	ordinary.matrixGrade = false
+	pre := grade
+	pre.preflight = true
+	if grade.window(500) != 500*time.Millisecond || grade.window(16) > 250*time.Microsecond || ordinary.window(500) > 250*time.Microsecond || pre.window(500) > 250*time.Microsecond {
+		t.Fatal("wrong collection policy")
+	}
+	var c collector
+	receipt := core.Outcome{}
+	g, first := c.join(grade, core.Job{}, &receipt)
+	if !first {
+		t.Fatal("missing first grade")
+	}
+	if other, first := c.join(ordinary, core.Job{}, &receipt); !first || g == other {
+		t.Fatal("report mixed with grade")
+	}
+	for i := 1; i < core.MaxBatch; i++ {
+		next, first := c.join(grade, core.Job{}, &receipt)
+		if first || next != g {
+			t.Fatal("split grade batch")
+		}
+	}
+	select {
+	case <-g.full:
+	default:
+		t.Fatal("full batch not flushed early")
+	}
+	next, first := c.join(grade, core.Job{}, &receipt)
+	if next == g || !first || len(g.jobs) != core.MaxBatch || len(g.outcomes) != len(g.jobs) {
+		t.Fatal("lost grade or oversized batch")
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	c.seal(ctx, grade, next, 500)
+	if len(c.groups) != 1 || c.groups[ordinary] == nil {
+		t.Fatal("cancelled the wrong pass")
+	}
+}

@@ -24,6 +24,7 @@ class Fleet:
     child_threads = 0
     worker_threads = 0
     worker_nice = 0
+    max_connections = 0
     slots = 8
     limit = workers * slots
 
@@ -84,6 +85,8 @@ class Fleet:
             # Give authorization checks and renewals room to run even when
             # every assigned worker is inside a CPU-intensive guest.
             opts["GOMAXPROCS"] = str(2 if customer else self.worker_threads or self.slots + 2)
+        if self.max_connections and not customer:
+            opts["ISA_DATABASE_URL"] += " pool_max_conns=" + str(self.max_connections)
         if self.child_threads and not customer:
             opts["ISA_MATRIX_CHILD_THREADS"] = str(self.child_threads)
         log = self.out / f"worker-{index}.log"

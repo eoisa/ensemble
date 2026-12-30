@@ -28,6 +28,7 @@ type matrixInput struct {
 	Entry    workset.Entry
 }
 type engineStart struct {
+	Engine string `json:",omitempty"`
 	Digest string
 	Slots  int
 }
