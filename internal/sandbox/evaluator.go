@@ -66,7 +66,12 @@ func (e *Evaluator) Run(ctx context.Context, j core.Job, approve core.DispatchGa
 		}
 		passed, progress, err := e.series(ctx, j.Snapshot, table, *x.Pack, m.Corpus.JobSeconds)
 		if err != nil {
-			return core.Outcome{Failure: err.Error()}
+			// Abandon every interrupted page. Only the two host deadlines
+			// can propose a new start of this immutable, side-effect-free
+			// job. The controller checks live authority and the remaining
+			// shared allowance again before issuing a new attempt.
+			_, hostExpired := err.(matrixHostTimeout)
+			return core.Outcome{Failure: err.Error(), Retryable: hostExpired && m.MatrixRetries < m.Corpus.Retries}
 		}
 		return core.Outcome{Action: core.Action{Kind: "grade"}, Tests: [2]observed.Capture{progress, {}}, Grade: &workset.Grade{Entry: *x.Pack, Checker: e.digest, Passed: passed}}
 	}
@@ -92,6 +97,9 @@ func (e *Evaluator) check(ctx context.Context, source project.Snapshot, checks *
 	progress := s.finish(len(checks.Cases))
 	if errors.Is(err, errPageTimeout) {
 		return 0, observed.Capture{}, errPageTimeout
+	}
+	if err == context.Canceled {
+		return 0, observed.Capture{}, context.Canceled
 	}
 	if err != nil || grade.Checks != len(checks.Cases) || progress.Empty() {
 		return 0, observed.Capture{}, errors.New("a protected evaluation could not verify every check in this job")
@@ -175,6 +183,10 @@ func (e *Evaluator) series(ctx context.Context, source project.Snapshot, table *
 	return passed, progress, nil
 }
 
+// Bind retry policy to the stop observed inside the checker. A later
+// cancellation must not turn a failed grade into a retryable timeout.
+type matrixHostTimeout struct{ error }
+
 // Only return counters and a known category. A guest exception or input
 // validation error can contain source material. No partial grade escapes.
 func matrixFailure(parent, window, page error, completed, count int) error {
@@ -186,6 +198,8 @@ func matrixFailure(parent, window, page error, completed, count int) error {
 		reason = "the two-second authorization check timed out"
 	case errors.Is(parent, observed.ErrControlRead):
 		reason = "the authorization check failed"
+	case errors.Is(parent, observed.ErrRenewalTimeout):
+		reason = "the lease renewal timed out"
 	case errors.Is(parent, observed.ErrRenewal):
 		reason = "the worker could not confirm lease renewal"
 	case errors.Is(parent, context.DeadlineExceeded):
@@ -199,5 +213,9 @@ func matrixFailure(parent, window, page error, completed, count int) error {
 	case page == nil:
 		reason = "the input ended early"
 	}
-	return fmt.Errorf("Protected matrix job stopped after %d of %d checks because %s. No grade issued.", completed, count, reason)
+	failure := fmt.Errorf("Protected matrix job stopped after %d of %d checks because %s. No grade issued.", completed, count, reason)
+	if (parent == observed.ErrControlTimeout || parent == observed.ErrRenewalTimeout) && window == context.Canceled && page == context.Canceled {
+		return matrixHostTimeout{failure}
+	}
+	return failure
 }

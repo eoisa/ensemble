@@ -100,11 +100,39 @@ func (c *collector) wait(ctx context.Context, key gatherKey, g *gathering) {
 	}
 }
 
+// The PostgreSQL driver wraps context deadlines. Accept a single chain
+// ending in our own timeout. Joined or unrelated errors (in particular
+// denials and stale leases) cannot request a retry.
+func hostDeadline(clock, err error) bool {
+	if clock != context.DeadlineExceeded {
+		return false
+	}
+	if err == nil {
+		return true
+	}
+	for ; err != nil; err = errors.Unwrap(err) {
+		if err == context.DeadlineExceeded {
+			return true
+		}
+	}
+	return false
+}
+
+func (e *Engine) renew(ctx context.Context, jobs []core.Job) error {
+	call, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	err := e.Store.RenewBatch(call, jobs)
+	if ctx.Err() == nil && hostDeadline(call.Err(), err) {
+		return observed.ErrRenewalTimeout
+	}
+	return err
+}
+
 func (e *Engine) persist(ctx context.Context, j core.Job, r *core.Outcome, sample *observed.Sample) error {
 	single := func() error {
 		if r == nil {
 			if sample == nil {
-				return e.Store.RenewBatch(ctx, []core.Job{j})
+				return e.renew(ctx, []core.Job{j})
 			}
 			at, err := e.Store.CheckIn(ctx, []core.Job{j})
 			*sample = at
@@ -125,13 +153,13 @@ func (e *Engine) persist(ctx context.Context, j core.Job, r *core.Outcome, sampl
 		e.batch.seal(ctx, k, g, e.Slots)
 		if len(g.jobs) == 1 {
 			g.err = single()
+		} else if r == nil && sample == nil {
+			g.err = e.renew(context.WithoutCancel(ctx), g.jobs)
 		} else {
 			// A cancelling sibling must not cancel another worker's receipt. Keep
 			// the shared transaction shorter than either the lease or receipt timeout.
 			call, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
-			if r == nil && sample == nil {
-				g.err = e.Store.RenewBatch(call, g.jobs)
-			} else if r == nil {
+			if r == nil {
 				g.sample, g.err = e.Store.CheckIn(call, g.jobs)
 			} else if graded {
 				g.err = e.Store.CompleteGrades(call, g.jobs, g.outcomes)

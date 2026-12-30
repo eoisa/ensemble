@@ -94,6 +94,7 @@ pilot-analysis: db build device .local/inference/activation.wasm
 checker: .local/inference/invitecheck.wasm
 	ISA_TEST_INVITE_MODULE="$(CURDIR)/$<" go test ./internal/sandbox -run '^TestIsolated(Invitation|Function|Joint|Corpus|Matrix)Checker$$' -count=1 -v
 	ISA_TEST_INVITE_MODULE="$(CURDIR)/$<" go test ./cmd/isa -run '^Test(EvaluateFunction|ReviewFunction|SolvePortfolio)$$' -count=1 -v
+	ISA_TEST_INVITE_MODULE="$(CURDIR)/$<" scripts/scale matrix-recovery
 device: .local/inference/invitecheck.wasm
 	scripts/fetch-device
 pilot: db build device

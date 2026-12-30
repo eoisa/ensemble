@@ -12,6 +12,7 @@ var (
 	ErrRevoked        = errors.New("authorization was withdrawn")
 	ErrControlRead    = errors.New("unable to confirm authorization")
 	ErrControlTimeout = errors.New("authorization check timed out")
+	ErrRenewalTimeout = errors.New("lease renewal timed out")
 	ErrRenewal        = errors.New("unable to confirm lease renewal")
 )
 

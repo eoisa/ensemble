@@ -3,6 +3,7 @@ package execution
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"sync/atomic"
 	"testing"
@@ -184,5 +185,56 @@ func TestInFlightRecall(t *testing.T) {
 		return nil
 	}); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestWatchDenialOutranksTimeout(t *testing.T) {
+	for _, declared := range []bool{false, true} {
+		synctest.Test(t, func(t *testing.T) {
+			var w watchers
+			ctx, cancel := context.WithCancelCause(t.Context())
+			defer cancel(nil)
+			scope := core.Scope{Tenant: "alpha", Space: "home"}
+			check := func(read context.Context, _ core.Scope, keys []core.Watch) ([]core.Watch, error) {
+				<-read.Done()
+				if declared {
+					return keys, nil
+				}
+				return nil, core.ErrDenied
+			}
+			leave := w.join(scope, core.Mission{ID: "first", Revision: 1, Generation: 1}, false, cancel, check)
+			defer leave()
+			time.Sleep(watchPeriod + 2*time.Second)
+			synctest.Wait()
+			want := observed.ErrControlRead
+			if declared {
+				want = observed.ErrRevoked
+			}
+			if context.Cause(ctx) != want {
+				t.Fatalf("watch cause %v, want %v", context.Cause(ctx), want)
+			}
+		})
+	}
+}
+
+func TestHostDeadline(t *testing.T) {
+	d := context.DeadlineExceeded
+	for _, tc := range []struct {
+		err      error
+		timedOut bool
+	}{
+		{nil, true},
+		{d, true},
+		{fmt.Errorf("read: %w", fmt.Errorf("driver: %w", d)), true},
+		{errors.Join(d, core.ErrDenied), false},
+		{fmt.Errorf("composite: %w", errors.Join(core.ErrStale, d)), false},
+		{core.ErrGroupStale, false},
+		{core.ErrDenied, false},
+		{context.Canceled, false},
+		{errors.New(d.Error()), false},
+	} {
+		if hostDeadline(d, tc.err) != tc.timedOut || hostDeadline(nil, tc.err) || hostDeadline(context.Canceled, tc.err) {
+			t.Fatalf("incorrect timeout classification for %T", tc.err)
+		}
 	}
 }

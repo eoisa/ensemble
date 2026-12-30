@@ -166,8 +166,12 @@ func (e *Engine) turn(ctx context.Context, j core.Job) error {
 				if progress != nil {
 					renewal.PageCases = progress()
 				}
-				if e.persist(call, renewal, nil, nil) != nil {
-					cancel(observed.ErrRenewal)
+				if err := e.persist(call, renewal, nil, nil); err != nil {
+					reason := observed.ErrRenewal
+					if err == observed.ErrRenewalTimeout && call.Err() == nil {
+						reason = observed.ErrRenewalTimeout
+					}
+					cancel(reason)
 					return
 				}
 			}

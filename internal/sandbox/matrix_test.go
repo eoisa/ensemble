@@ -12,7 +12,40 @@ import (
 	"github.com/eoisa/isa-harness/internal/core"
 	"github.com/eoisa/isa-harness/internal/observed"
 	"github.com/eoisa/isa-harness/internal/workset"
+	"github.com/tetratelabs/wazero"
+	"github.com/tetratelabs/wazero/api"
 )
+
+type interruptRuntime struct {
+	wazero.Runtime
+	stop  context.CancelCauseFunc
+	pages int
+}
+
+func (r *interruptRuntime) InstantiateModule(ctx context.Context, module wazero.CompiledModule, cfg wazero.ModuleConfig) (api.Module, error) {
+	r.pages++
+	if r.pages == 2 {
+		ctx = interruptPage{ctx, r.stop}
+	}
+	return r.Runtime.InstantiateModule(ctx, module, cfg)
+}
+
+// Stop from a real WASI progress callback, with no network or wall-clock
+// race. The trusted checker has already reported part of this page.
+type interruptPage struct {
+	context.Context
+	stop context.CancelCauseFunc
+}
+
+func (c interruptPage) Value(key any) any {
+	v := c.Context.Value(key)
+	if _, ok := key.(progressKey); ok {
+		if s, ok := v.(*suite); ok && s.count == 3 {
+			c.stop(observed.ErrControlTimeout)
+		}
+	}
+	return v
+}
 
 func TestIsolatedMatrixChecker(t *testing.T) {
 	module := os.Getenv("ISA_TEST_INVITE_MODULE")
@@ -103,6 +136,31 @@ func TestIsolatedMatrixChecker(t *testing.T) {
 	if !strings.Contains(out.Failure, "caller cancelled") || out.Grade != nil || !out.Tests[0].Empty() {
 		t.Fatal("interrupted work counted or misreported")
 	}
+	for _, reason := range []error{observed.ErrControlTimeout, observed.ErrRenewalTimeout, observed.ErrControlRead, observed.ErrRevoked, observed.ErrRenewal, context.Canceled, context.DeadlineExceeded, errors.New("private guest material")} {
+		for _, spent := range []int{0, 1} {
+			j := newJob(1)
+			j.Mission.MatrixRetries = spent
+			call, stop := context.WithCancelCause(t.Context())
+			failed := runner.Run(call, j, func(*core.ModelRequest) error { stop(reason); return nil })
+			stop(nil)
+			want := spent == 0 && (reason == observed.ErrControlTimeout || reason == observed.ErrRenewalTimeout)
+			if failed.Retryable != want || failed.Failure == "" || strings.Contains(failed.Failure, "private guest") || failed.Grade != nil || !failed.Tests[0].Empty() {
+				t.Fatalf("cause %v, retries spent %d, outcome %+v", reason, spent, failed)
+			}
+		}
+	}
+	host, stop := context.WithCancelCause(t.Context())
+	defer stop(nil)
+	midPage, progress := observed.TrackPages(host)
+	interrupted := *runner
+	runtime := &interruptRuntime{Runtime: runner.runtime, stop: stop}
+	interrupted.runtime = runtime
+	failed := interrupted.Run(midPage, newJob(1), approve)
+	// Cancellation can travel more slowly than a small page. Even when
+	// the guest manages to finish, its page must remain uncredited.
+	if runtime.pages != 2 || progress() != 96 || context.Cause(host) != observed.ErrControlTimeout || !failed.Retryable || !strings.Contains(failed.Failure, "96 of 384 checks") || failed.Grade != nil || !failed.Tests[0].Empty() {
+		t.Fatalf("expected a revoked page, got %d checks in %d pages and %+v", progress(), runtime.pages, failed)
+	}
 	if again, err := runner.Replay(t.Context(), set, 1); err != nil || again != 374 {
 		t.Fatal(again, err)
 	}
@@ -120,6 +178,7 @@ func TestMatrixFailure(t *testing.T) {
 		{observed.ErrControlTimeout, context.Canceled, private, "authorization check timed out"},
 		{observed.ErrControlRead, context.Canceled, private, "authorization check failed"},
 		{observed.ErrRenewal, context.Canceled, private, "lease renewal"},
+		{observed.ErrRenewalTimeout, context.Canceled, private, "renewal timed out"},
 		{context.DeadlineExceeded, context.DeadlineExceeded, errPageTimeout, "caller's deadline"},
 		{nil, context.DeadlineExceeded, private, "job reached"},
 		{nil, nil, errPageTimeout, "one page reached"},
@@ -129,6 +188,21 @@ func TestMatrixFailure(t *testing.T) {
 		failure := matrixFailure(row.parent, row.window, row.page, 384, 1000).Error()
 		if !strings.Contains(failure, row.reason) || !strings.Contains(failure, "384 of 1000") || strings.Contains(failure, private.Error()) || !strings.HasSuffix(failure, "No grade issued.") {
 			t.Fatal(failure)
+		}
+	}
+}
+
+func TestMatrixTimeoutClassification(t *testing.T) {
+	for _, cause := range []error{observed.ErrControlTimeout, observed.ErrRenewalTimeout, observed.ErrControlRead, observed.ErrRevoked, observed.ErrRenewal, context.Canceled, context.DeadlineExceeded, nil} {
+		for _, window := range []error{context.Canceled, context.DeadlineExceeded, nil} {
+			for _, page := range []error{context.Canceled, errPageTimeout, errors.New("bad guest"), nil} {
+				err := matrixFailure(cause, window, page, 96, 384)
+				_, got := err.(matrixHostTimeout)
+				want := (cause == observed.ErrControlTimeout || cause == observed.ErrRenewalTimeout) && window == context.Canceled && page == context.Canceled
+				if got != want {
+					t.Fatal("mismatched timeout", cause, window, page, err)
+				}
+			}
 		}
 	}
 }

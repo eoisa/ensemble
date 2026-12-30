@@ -83,22 +83,28 @@ func invoke(ctx context.Context, r wazero.Runtime, m wazero.CompiledModule, s pr
 		}
 		config = config.WithArgs("verify", "function").WithStdin(bytes.NewReader(data))
 	}
-	deadline, cancel := context.WithTimeout(ctx, 6*time.Second)
+	deadline, cancel := context.WithTimeoutCause(ctx, 6*time.Second, errPageTimeout)
 	defer cancel()
 	instance, err := r.InstantiateModule(deadline, m, config)
 	if instance != nil {
 		_ = instance.Close(ctx)
 	}
-	if errors.Is(deadline.Err(), context.DeadlineExceeded) && ctx.Err() == nil {
+	if context.Cause(deadline) == errPageTimeout {
 		return grade, errPageTimeout
 	}
 	if err != nil {
+		// Only a matching runtime cancellation can stand in for the
+		// host's stop. Never turn a simultaneous guest failure into a
+		// retry by overwriting its error with the parent context error.
+		if stopped := deadline.Err(); stopped != nil && errors.Is(err, stopped) {
+			return grade, stopped
+		}
 		return grade, err
 	}
 	if err = strictjson.Decode(bytes.NewReader(out.Bytes()), &grade, 8192); err != nil || grade.Checks < 1 || grade.Checks > 100000 || grade.Passed < 0 || grade.Passed > grade.Checks || !project.SafeText(grade.Summary, 1500) {
 		return result{}, errors.New("checker returned invalid result")
 	}
-	return grade, nil
+	return grade, deadline.Err()
 }
 func Verify(ctx context.Context, c config.Sandbox, j core.Job) core.Outcome {
 	if j.Task.Role != "verifier" || !j.Task.Grant.Verify || j.Snapshot.ID != c.Snapshot || len(j.Artifacts) != 1 {

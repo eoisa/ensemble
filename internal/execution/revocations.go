@@ -100,18 +100,24 @@ func (w *watchers) poll(ctx context.Context, scope core.Scope, g *watchGroup, ch
 	if ctx.Err() != nil {
 		return
 	}
-	reason := observed.ErrRevoked
-	if err != nil || readErr != nil {
-		revoked = keys
-		reason = observed.ErrControlRead
-		if readErr == context.DeadlineExceeded {
-			reason = observed.ErrControlTimeout
-		}
-	}
-	// A completed read may race a replacement. Only the exact calls in
-	// that snapshot may be signalled. Cancellation is safe after departure.
+	// An explicit revocation has priority over a simultaneous timeout.
+	// Only signal the exact calls in the snapshot. A replacement using
+	// the same mission key may already be live by the time the read ends.
 	for _, key := range revoked {
 		for _, c := range batches[key] {
+			c.cancel(observed.ErrRevoked)
+		}
+		delete(batches, key)
+	}
+	if err == nil && readErr == nil {
+		return
+	}
+	reason := observed.ErrControlRead
+	if hostDeadline(readErr, err) {
+		reason = observed.ErrControlTimeout
+	}
+	for _, calls := range batches {
+		for _, c := range calls {
 			c.cancel(reason)
 		}
 	}
