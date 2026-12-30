@@ -43,9 +43,12 @@ isolation:
 	go build -trimpath -o .local/bin/isa ./cmd/isa
 	scripts/scale isolation
 
-.PHONY: scale
+.PHONY: scale review-bands
 scale:
 	scripts/scale
+
+review-bands:
+	scripts/scale reviews
 
 .PHONY: residents residents-window
 residents residents-window:

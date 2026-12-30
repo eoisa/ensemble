@@ -28,6 +28,7 @@ type Forecast struct {
 	MaxTurn            int64           `json:"maxTurn"`
 	BudgetLimited      int             `json:"budgetLimited"`
 	RateLimited        int             `json:"rateLimited"`
+	RetryLimited       int             `json:"retryLimited,omitempty"`
 	Unpriced           int             `json:"unpriced"`
 	Routes             []RouteCapacity `json:"routes,omitempty"`
 }
@@ -110,9 +111,29 @@ func (t *Tx) preview(m Mission) (Forecast, error) {
 	}
 	// Use exactly the admission order, excluding attempts whose retry time has
 	// not arrived. Bound work to the first free-slot window, up to 35,000 roles.
-	candidates := orderedPage[string](t, `SELECT data->>'role' FROM isa.tasks
+	const ready = ` FROM isa.tasks
   WHERE tenant=$1 AND space=$2 AND mission=$3 AND task_revision=$4 AND worker_state='ready' AND ready_at<=$5
-  ORDER BY verifier DESC,ready_at,id LIMIT $6`, t.Tenant, t.Space, m.ID, m.Revision, t.Now, min(f.Free, totals.Ready, 35000))
+  ORDER BY verifier DESC,ready_at,id LIMIT $6`
+	args := []any{t.Tenant, t.Space, m.ID, m.Revision, t.Now, min(f.Free, totals.Ready, 35000)}
+	if m.Mode == Evaluation && m.Corpus != nil && m.Corpus.Matrix != "" {
+		// The first reissue over the shared allowance blocks the rest of
+		// the batch, including any first attempts behind that assignment.
+		retries := orderedPage[bool](t, `SELECT data ? 'pack' AND coalesce(data->>'attempt','') <> ''`+ready, args...)
+		f.Considered = len(retries)
+		used := m.MatrixRetries
+		for _, retry := range retries {
+			if retry {
+				if used >= m.Corpus.Retries {
+					f.RetryLimited = f.Considered - f.Fits
+					break
+				}
+				used++
+			}
+			f.Fits++
+		}
+		return f, t.failure
+	}
+	candidates := orderedPage[string](t, `SELECT data->>'role'`+ready, args...)
 	f.Considered = len(candidates)
 	deviceTurns := m.DeviceTurns
 	for i, role := range candidates {

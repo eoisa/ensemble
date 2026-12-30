@@ -11,6 +11,7 @@ export function CapacityPreview({ f, proposed = false }: { f: Forecast; proposed
   const limits = [
     f.budgetLimited && n(f.budgetLimited) + ' limited by budget',
     f.rateLimited && n(f.rateLimited) + ' limited by account or call caps',
+    f.retryLimited && n(f.retryLimited) + ' blocked by the matrix retry allowance',
     f.unpriced && n(f.unpriced) + ' without an available price',
   ].filter(Boolean)
   return (

@@ -45,6 +45,8 @@ def exercise(env, out, large, fleet=None, table=None):
         source = run("corpus", "import", path)
         require(source["manifest"] == run("corpus", "check", path), "registration changed")
         window = ["--measure", "25000", "--after", "10", "--seconds", "1800"] if planned else []
+        if fleet and planned:
+            window += ["--review-slots", str(fleet.limit)]
         mission = run("run", "--corpus", source["id"], *window, goal)["id"]
         first = run("status", mission)["mission"]
         require(first["corpus"]["digest"] == source["manifest"]["digest"], "wrong manifest")

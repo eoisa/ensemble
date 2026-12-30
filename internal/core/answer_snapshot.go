@@ -161,6 +161,9 @@ func forecastAnswer(f Forecast, m Mission) string {
 	if f.RateLimited > 0 {
 		text += fmt.Sprintf(" Rate or turn limits affect %d.", f.RateLimited)
 	}
+	if f.RetryLimited > 0 {
+		text += fmt.Sprintf(" The matrix retry allowance blocks %d.", f.RetryLimited)
+	}
 	if f.BudgetLimited > 0 {
 		text += fmt.Sprintf(" Budget limits affect %d.", f.BudgetLimited)
 	}

@@ -129,17 +129,29 @@ class Fleet:
         require(re.fullmatch(r"mission_[a-z0-9]+", mid) and first["mode"] == "evaluation"
                 and not first["publish"] and first["slots"] == 16 and first["owner"] == "alex",
                 "unrecognized mission")
-        request = self.simulate_owner(f"missions/{mid}/commands", {
-            "action": "scale", "revision": first["revision"], "generation": first["generation"],
-            "proposed": self.limit, "text": "Test recovery with three isolated local processes"})
-        detail = run("status", mid)
+        # No authority to create an increase here. The runtime has to see
+        # actual saturation, enough eligible work and fresh process reports.
+        require(first["scaleReview"]["through"] == self.limit, "missing owner request")
+        stop_at = time.monotonic() + 50
+        while time.monotonic() < stop_at:
+            detail = run("status", mid)
+            if detail["decisions"]:
+                break
+            require(detail["mission"]["state"] == "running", "unexpected end before decision")
+            time.sleep(.15)
+        else:
+            raise RuntimeError("no scale suggestion at saturation")
         d, = detail["decisions"]
-        require(d["id"] == request["id"] and d["kind"] == "scale" and d["state"] == "pending"
-                and d["proposed"] == self.limit and detail["mission"]["slots"] == 16
+        require(d["requester"] == "isa-system" and d["kind"] == "scale" and d["state"] == "pending"
+                and d["proposed"] == d["reviewThrough"] == self.limit and detail["mission"]["slots"] == 16
+                and detail["mission"]["scaleReview"]["pending"] == d["id"]
+                and d["forecast"]["fits"] == self.limit - 16 and d["forecast"]["leased"] == 16
                 and re.fullmatch(r"decision_[a-z0-9]+", d["id"]), "scale terms changed")
         receipt = self.simulate_owner(f"decisions/{d['id']}/responses", {"accept": True, "digest": d["digest"]})
-        require(receipt["state"] == "approved" and run("status", mid)["mission"]["slots"] == self.limit,
-                "scale decision did not take effect")
+        updated = run("status", mid)["mission"]
+        require(receipt["state"] == "approved" and updated["slots"] == self.limit
+                and "scaleReview" not in updated, "scale decision did not take effect")
+        print(f"16 leased · system proposed {self.limit} · separate synthetic owner decision accepted", flush=True)
 
     def fail(self, run, first, save):
         mid = first["id"]

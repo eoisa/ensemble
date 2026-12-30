@@ -61,6 +61,7 @@ export type PublicationStep = {
   failedChecks?: { name: string; app: number; run: number }[]
 }
 export type Mission = {
+  scaleReview?: { through: number; pending?: string }
   repairLimit?: number
   repairing?: boolean
   repairs?: { at: string; branch: PublicationStep; pull: PublicationStep; check: PublicationStep }[]
@@ -246,6 +247,7 @@ export type Forecast = {
   maxTurn: number
   budgetLimited: number
   rateLimited: number
+  retryLimited?: number
   unpriced: number
   routes?: {
     provider: string
@@ -261,6 +263,7 @@ export type Forecast = {
   }[]
 }
 export type Decision = {
+  reviewThrough?: number
   forecast?: Forecast
   id: string
   mission: string

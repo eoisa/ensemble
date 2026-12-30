@@ -533,7 +533,7 @@ func command[T any](s *Server, stepUp bool, fn func(*core.Tx, string, T) (core.R
 			}
 		}
 		needsFresh := stepUp
-		if m, ok := any(in).(core.NewMission); ok && (m.Mode == core.Connected || m.Mode == core.Evaluation || m.Measurement != nil) {
+		if m, ok := any(in).(core.NewMission); ok && (m.Mode == core.Connected || m.Mode == core.Evaluation || m.Measurement != nil || m.ReviewSlots != 0 || m.ReviewLarge) {
 			needsFresh = true
 		}
 		var result core.Receipt

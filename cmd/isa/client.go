@@ -43,6 +43,8 @@ const help = `isa · mission control
   isa run --device [--change] [--forum] GOAL  Use the optional on-device model
   isa run --corpus SOURCE [GOAL]            Evaluate every registered job without model calls
   isa run --corpus SOURCE --matrix-id ID    Run a reviewed decision matrix by manifest digest
+  isa run --review-slots N [--review-large] GOAL
+                                           Ask for approval at each useful scale band
   isa run --measure N --after SEC --seconds SEC GOAL
                                            Declare a clock window before starting
   isa history [--mine] [--running] [--after ID] [SEARCH]
@@ -523,6 +525,8 @@ func (c apiClient) intervals(ctx context.Context, id string, dst io.Writer, plan
 func missionRequest(args []string) (core.NewMission, error) {
 	in := core.NewMission{Snapshot: os.Getenv("ISA_SNAPSHOT")}
 	f := flag.NewFlagSet("run", flag.ContinueOnError)
+	f.IntVar(&in.ReviewSlots, "review-slots", 0, "offer worker-limit decisions through this ceiling, without granting more slots")
+	f.BoolVar(&in.ReviewLarge, "review-large", false, "allow requests above 1,000 slots with --review-slots")
 	f.BoolVar(&in.Forum, "forum", false, "open a team thread and include approved posts")
 	f.BoolVar(&in.TeamOnly, "team-only", false, "open a team thread without other discussions")
 	f.Func("follow", "follow a public topic, up to four distinct IDs", func(v string) error {
@@ -560,6 +564,9 @@ func missionRequest(args []string) (core.NewMission, error) {
 		if err := r.Validate(); err != nil {
 			return in, err
 		}
+	}
+	if in.ReviewSlots != 0 && (*device || in.ReviewSlots <= 16 || in.ReviewSlots > 35000) || in.ReviewLarge != (in.ReviewSlots > 1000) {
+		return in, errors.New("use --review-slots 17..35000 without --device and add --review-large only for limits over 1000")
 	}
 	if *device {
 		in.LocalModel = core.DeviceModel

@@ -34,7 +34,7 @@ make fleet         # 2,048 jobs and 16,384 checks
 make fleet-scale   # 35,000 jobs and 280,000 checks
 ```
 
-These commands use the repository's private socket-only PostgreSQL cluster. The [driver](../scripts/fleet.py) creates a disposable database, synthetic identities and temporary database logins, then starts an API-only service. Three eight-slot worker processes serve the evaluation customer. A separate two-slot process serves the other customer. The test owner requests and approves a 24-slot cap through the actual API, limited to a new synthetic evaluation in this loopback drill. Hosted deployments require a real human decision.
+These commands use the repository's private socket-only PostgreSQL cluster. The [driver](../scripts/fleet.py) creates a disposable database, synthetic identities and temporary database logins, then starts an API-only service. Three eight-slot worker processes serve the evaluation customer. A separate two-slot process serves the other customer. The test owner opts into [suggestions up to 24 slots](scale-reviews.md) for a new synthetic evaluation. Once all 16 initial slots have leases and the next eight jobs fit, the scheduler requests 24. A separate synthetic owner response approves that step through the actual API in the loopback drill. Hosted deployments require a real human decision.
 
 The lead divides a [waitlist corpus](evaluations.md) into unique jobs. After real checks are underway the test kills one of its processes, verifies that some attempts are still open, retires that login, runs the other customer's onboarding mission and launches a replacement. Remaining processes can claim work at once, subject to the 24-slot limit including unexpired leases. A predeclared 25,000-worker target stays unchanged.
 

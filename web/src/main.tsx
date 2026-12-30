@@ -53,6 +53,7 @@ import { ReviewQueue } from './attention'
 import { Oversight } from './oversight'
 import { MissionPage } from './mission'
 import { Dictation } from './voice'
+import { ScaleReviewFields, type Reviews } from './scale-reviews'
 import { MeasurementFields, validWindow } from './observations'
 import type { ActivityRequest } from './api'
 
@@ -189,6 +190,22 @@ function Composer({ o, refresh, close }: { o: Overview; refresh: () => void; clo
       micros < 1 ||
       micros > o.workspace.budget ||
       micros / 1e6 !== budget)
+  const [reviews, setReviews] = useState<Reviews>()
+  const maxReview =
+    o.actor.role === 'admin' && !onDevice
+      ? Math.min(
+          o.workspace.allowLarge ? 35000 : 1000,
+          o.workspace.maxWorkers,
+          corpus?.jobs ?? 35000,
+        )
+      : 0
+  const reviewProblem =
+    reviews &&
+    (!Number.isInteger(reviews.slots) || reviews.slots < 17 || reviews.slots > maxReview
+      ? 'Choose a whole number from 17 through ' + maxReview.toLocaleString() + '.'
+      : reviews.slots > 1000 && !reviews.large
+        ? 'Confirm requests above 1,000 slots.'
+        : '')
   const [forum, opt] = useState(false)
   const [feed, setFeed] = useState<Feed>({ kind: 'recent', selected: [] })
   const teamPreset = o.demo && o.device && source === 'studio-demo' && mode === 'local'
@@ -218,6 +235,7 @@ function Composer({ o, refresh, close }: { o: Overview; refresh: () => void; clo
   const request = useRef(crypto.randomUUID())
   const update = (s: string) => {
     releases(false)
+    if (reviews?.large) setReviews({ ...reviews, large: false })
     set(s)
   }
   const suggest = (s: string) => {
@@ -226,7 +244,7 @@ function Composer({ o, refresh, close }: { o: Overview; refresh: () => void; clo
   }
   async function start() {
     if (!text.trim() || busy || o.workspace.frozen) return
-    if (invalidBudget) {
+    if (invalidBudget || reviewProblem) {
       toggle(true)
       return
     }
@@ -259,6 +277,8 @@ function Composer({ o, refresh, close }: { o: Overview; refresh: () => void; clo
           localModel: onDevice ? 'isa-qwen3-4b' : undefined,
           deliverable: outcome,
           measurement,
+          reviewSlots: reviews?.slots,
+          reviewLarge: reviews?.large || undefined,
           forum: corpus ? false : forum,
           teamOnly: (!corpus && forum && feed.kind === 'team') || undefined,
           follow:
@@ -296,33 +316,43 @@ function Composer({ o, refresh, close }: { o: Overview; refresh: () => void; clo
             }
           }}
         />
-        {!opts && !corpus && (onDevice || connected || forum || source !== o.sources[0].id) && (
-          <section className="launchSummary" aria-label="Mission settings">
-            <strong>{selectedSource?.name}</strong>
-            {outcome && <span>{outcome === 'change' ? 'Verified change' : 'Research report'}</span>}
-            {onDevice && <span>Qwen3 4B on this computer · Up to 96 calls</span>}
-            {connected && (
-              <span>External providers · Limit {invalidBudget ? 'required' : money(micros)}</span>
-            )}
-            {forum && (
-              <span>
-                {feed.kind === 'team'
-                  ? 'Team thread only'
-                  : feed.kind === 'follow'
-                    ? 'Team thread and ' + feed.selected.length + ' selected topics'
-                    : 'Team thread and recent workspace posts'}
-                {' · Workspace members can read the thread'}
-              </span>
-            )}
-            {publish && target && (
-              <strong className="launchWrite">
-                Open a pull request in {target.repository} against {target.base} and update #
-                {target.issue}
-                {release?.limit ? ' · CI correction limit ' + release.limit : ''}
-              </strong>
-            )}
-          </section>
-        )}
+        {!opts &&
+          (reviews ||
+            (!corpus && (onDevice || connected || forum || source !== o.sources[0].id))) && (
+            <section className="launchSummary" aria-label="Mission settings">
+              <strong>{selectedSource?.name}</strong>
+              {outcome && (
+                <span>{outcome === 'change' ? 'Verified change' : 'Research report'}</span>
+              )}
+              {onDevice && <span>Qwen3 4B on this computer · Up to 96 calls</span>}
+              {connected && (
+                <span>External providers · Limit {invalidBudget ? 'required' : money(micros)}</span>
+              )}
+              {forum && (
+                <span>
+                  {feed.kind === 'team'
+                    ? 'Team thread only'
+                    : feed.kind === 'follow'
+                      ? 'Team thread and ' + feed.selected.length + ' selected topics'
+                      : 'Team thread and recent workspace posts'}
+                  {' · Workspace members can read the thread'}
+                </span>
+              )}
+              {reviews && (
+                <span>
+                  Suggest up to {reviews.slots.toLocaleString()} slots · Each increase needs
+                  approval
+                </span>
+              )}
+              {publish && target && (
+                <strong className="launchWrite">
+                  Open a pull request in {target.repository} against {target.base} and update #
+                  {target.issue}
+                  {release?.limit ? ' · CI correction limit ' + release.limit : ''}
+                </strong>
+              )}
+            </section>
+          )}
         <div className="row spread tools">
           <button className="plain" aria-expanded={opts} onClick={() => toggle(!opts)}>
             <Settings2 size={16} />
@@ -345,7 +375,8 @@ function Composer({ o, refresh, close }: { o: Overview; refresh: () => void; clo
                 o.workspace.frozen ||
                 needsTopic ||
                 needsMatrix ||
-                invalidBudget
+                invalidBudget ||
+                !!reviewProblem
               }
               onClick={start}
               aria-label="Start mission"
@@ -380,6 +411,7 @@ function Composer({ o, refresh, close }: { o: Overview; refresh: () => void; clo
                   }
                   approve('')
                   pick(chosen.id)
+                  setReviews(undefined)
                   releases(false)
                 }}
               >
@@ -459,6 +491,7 @@ function Composer({ o, refresh, close }: { o: Overview; refresh: () => void; clo
                     value={mode}
                     onChange={(e) => {
                       select(e.target.value)
+                      setReviews(undefined)
                       releases(false)
                     }}
                   >
@@ -543,6 +576,14 @@ function Composer({ o, refresh, close }: { o: Overview; refresh: () => void; clo
             {!corpus && forum && (
               <TopicInputs space={o.workspace.id} value={feed} update={changeFeed} />
             )}
+            <ScaleReviewFields
+              maximum={maxReview}
+              value={reviews}
+              update={(v) => {
+                setReviews(v)
+                releases(false)
+              }}
+            />
             {o.actor.role !== 'service' && (
               <MeasurementFields
                 value={measurement}
@@ -593,6 +634,7 @@ function Composer({ o, refresh, close }: { o: Overview; refresh: () => void; clo
           </div>
         )}
       </div>
+      {reviewProblem && <p role="alert">{reviewProblem}</p>}
       {invalidBudget && (
         <p role="alert">
           Enter a positive limit up to {money(o.workspace.budget)} with at most six decimal places.
@@ -611,6 +653,7 @@ function Composer({ o, refresh, close }: { o: Overview; refresh: () => void; clo
                 setError('')
                 toggle(false)
                 suggest(text.trim() ? text : 'Make onboarding better.')
+                setReviews(undefined)
               }}
             >
               <Cpu size={14} />

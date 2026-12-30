@@ -33,6 +33,10 @@ if [[ "${1:-}" == "lifecycle" ]]; then
   ISA_LIFECYCLE_TEST=yes go test ./internal/execution -run '^TestLifecycle$' -count=1 -timeout 4m -v ${opts[@]+"${opts[@]}"}
   exit
 fi
+if [[ "${1:-}" == "reviews" ]]; then
+  ISA_SCALE_TEST=yes go test ./internal/core -run '^TestScaleReviewBands$' -count=1 -timeout 2m -v
+  exit
+fi
 if [[ "${1:-}" == "wave" ]]; then
   export ISA_FULL_WAVE=yes
 fi

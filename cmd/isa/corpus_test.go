@@ -99,3 +99,15 @@ func TestMatrixCommand(t *testing.T) {
 		}
 	}
 }
+
+func TestScaleReviewFlags(t *testing.T) {
+	for _, args := range [][]string{{"--review-large", "x"}, {"--review-slots", "16", "x"}, {"--review-slots", "1001", "x"}, {"--review-slots", "35001", "--review-large", "x"}, {"--device", "--review-slots", "32", "x"}} {
+		if _, err := missionRequest(args); err == nil {
+			t.Error("accepted", args)
+		}
+	}
+	m, err := missionRequest([]string{"--corpus", "src", "--review-slots", "25000", "--review-large", "--measure", "25000", "Evaluate"})
+	if err != nil || !m.ReviewLarge || m.ReviewSlots != 25000 || m.Measurement == nil || m.Measurement.Target != 25000 || m.Publish {
+		t.Fatal(m, err)
+	}
+}

@@ -21,6 +21,7 @@ const (
 )
 
 type Mission struct {
+	ScaleReview   *ScaleReview             `json:"scaleReview,omitempty"`
 	Partial       *MatrixProgress          `json:"partial,omitempty"`
 	MatrixRetries int                      `json:"matrixRetries,omitempty"`
 	RepairLimit   int                      `json:"repairLimit,omitempty"`
@@ -188,19 +189,20 @@ type Expense struct {
 	At        time.Time `json:"at"`
 }
 type Decision struct {
-	Forecast   *Forecast `json:"forecast,omitempty"`
-	ID         string    `json:"id"`
-	Mission    string    `json:"mission"`
-	Revision   int       `json:"revision"`
-	Generation int       `json:"generation"`
-	Requester  string    `json:"requester"`
-	Responder  string    `json:"responder,omitempty"`
-	Kind       string    `json:"kind"`
-	State      string    `json:"state"`
-	Proposed   int64     `json:"proposed"`
-	Rationale  string    `json:"rationale"`
-	Digest     string    `json:"digest"`
-	Expires    time.Time `json:"expires"`
+	ReviewThrough int       `json:"reviewThrough,omitempty"`
+	Forecast      *Forecast `json:"forecast,omitempty"`
+	ID            string    `json:"id"`
+	Mission       string    `json:"mission"`
+	Revision      int       `json:"revision"`
+	Generation    int       `json:"generation"`
+	Requester     string    `json:"requester"`
+	Responder     string    `json:"responder,omitempty"`
+	Kind          string    `json:"kind"`
+	State         string    `json:"state"`
+	Proposed      int64     `json:"proposed"`
+	Rationale     string    `json:"rationale"`
+	Digest        string    `json:"digest"`
+	Expires       time.Time `json:"expires"`
 }
 type Effect struct {
 	Round          int            `json:"round,omitempty"`
@@ -234,6 +236,8 @@ type Detail struct {
 	Events     []Event           `json:"events"`
 }
 type NewMission struct {
+	ReviewSlots  int                  `json:"reviewSlots,omitempty"`
+	ReviewLarge  bool                 `json:"reviewLarge,omitempty"`
 	MatrixID     string               `json:"matrixId,omitempty"`
 	MatrixLimits workset.MatrixLimits `json:"-"`
 	RepairLimit  int                  `json:"repairLimit,omitempty"`

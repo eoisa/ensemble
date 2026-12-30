@@ -81,6 +81,9 @@ func (s *Store) ClaimBatch(ctx context.Context, scope Scope, pricing Pricing, li
 			}
 			n := min(limit, t.available(m))
 			if n == 0 {
+				if m.ScaleReview != nil {
+					t.considerScale(m)
+				}
 				continue
 			}
 			ready := list[Task](t, readyBatch, m.ID, m.Revision, t.Now, n, t.Tenant, t.Space)

@@ -100,8 +100,14 @@ func (t *Tx) messages(id string) []Message {
 func (t *Tx) effects(id string) []Effect {
 	return list[Effect](t, "SELECT data FROM isa.effects WHERE mission=$1 ORDER BY (data->>'target')", id)
 }
-func (t *Tx) putMission(m *Mission) { m.Updated = t.Now; t.save("missions", m.ID, m) }
-func (t *Tx) putTask(task *Task)    { t.save("tasks", task.ID, task, task.Mission) }
+func (t *Tx) putMission(m *Mission) {
+	if m.ScaleReview != nil && m.State != "running" {
+		t.endScaleReviews(m)
+	}
+	m.Updated = t.Now
+	t.save("missions", m.ID, m)
+}
+func (t *Tx) putTask(task *Task) { t.save("tasks", task.ID, task, task.Mission) }
 func (t *Tx) say(m Mission, author, kind, value string, evidence ...string) {
 	x := Message{Evidence: evidence, Revision: m.Revision, ID: ID("msg"), Mission: m.ID, Author: author, Text: value, Kind: kind, At: t.Now}
 	t.save("messages", x.ID, x, m.ID)
@@ -338,6 +344,9 @@ func (t *Tx) Create(in NewMission) (Receipt, error) {
 		return Receipt{}, invalid("a verified change requires a builder route and an approved checker for this snapshot")
 	}
 	m := Mission{RepairLimit: in.RepairLimit, TeamOnly: in.TeamOnly, Follow: slices.Clone(in.Follow), Corpus: corpus, Checks: checks, Helpers: helpers, Roles: slices.Clone(in.Roles), Editable: slices.Clone(in.Editable), LocalModel: in.LocalModel, Deliverable: in.Deliverable, Providers: in.Providers, Binding: in.Binding, ID: ID("mission"), Owner: t.Actor.ID, Goal: in.Goal, Revision: 1, Generation: 1, Slots: slots, Mode: in.Mode, Snapshot: in.Snapshot, State: "running", Created: t.Now, Expires: t.Now.Add(24 * time.Hour), BaseBudget: in.Budget, Budget: in.Budget, Forum: in.Forum, Publish: in.Publish}
+	if err := t.requestScaleReviews(&m, in); err != nil {
+		return Receipt{}, err
+	}
 	if in.Measurement != nil {
 		if err := t.declareActivity(&m, *in.Measurement, source); err != nil {
 			return Receipt{}, err
@@ -352,8 +361,12 @@ func (t *Tx) Create(in NewMission) (Receipt, error) {
 	}
 	t.putMission(&m)
 	t.Event(m.ID, "mission.created", m.Goal)
+	// usePlan verifies that this commitment immediately follows creation.
 	if m.Measurement != nil {
 		t.Event(m.ID, "activity.planned", m.Measurement.ID)
+	}
+	if m.ScaleReview != nil {
+		t.Event(m.ID, "scale.review_enabled", fmt.Sprintf("Owner requested proposals up to %d slots. Every increase needs a separate decision.", m.ScaleReview.Through))
 	}
 	if m.Publish {
 		t.Event(m.ID, "publication.authorized", fmt.Sprintf("One pull request and issue comment · up to %d CI corrections · deployment %s", m.RepairLimit, m.Binding))
@@ -498,6 +511,13 @@ func (t *Tx) CommandMission(id string, c Control) (Receipt, error) {
 		if err = t.startLead(m); err != nil {
 			return Receipt{}, err
 		}
+	case "end_scale_reviews":
+		if m.ScaleReview == nil || m.Owner != t.Actor.ID || t.Actor.Role == "service" {
+			return Receipt{}, ErrDenied
+		}
+		t.endScaleReviews(&m)
+		t.putMission(&m)
+		t.Event(m.ID, "scale.review_ended", "The owner ended automatic proposals")
 	case "scale", "budget":
 		if m.LocalModel != "" {
 			return Receipt{}, ErrDenied
@@ -520,37 +540,50 @@ func NextWorkerLimit(slots int) int {
 	return 35000
 }
 
-func (t *Tx) propose(m Mission, c Control) (Receipt, error) {
+func (t *Tx) increaseTerms(m Mission, c Control) (Decision, Mission, error) {
 	if c.Proposed < 1 || !validText(c.Text, 1000) {
-		return Receipt{}, ErrInvalid
+		return Decision{}, Mission{}, ErrInvalid
 	}
-	if c.Action == "scale" {
+	proposed := m
+	switch c.Action {
+	case "scale":
 		ceiling := min(t.Workspace.MaxWorkers, NextWorkerLimit(m.Slots))
 		if c.Proposed <= int64(m.Slots) || c.Proposed > int64(ceiling) {
-			return Receipt{}, ErrLimit
+			return Decision{}, Mission{}, ErrLimit
 		}
 		if c.Proposed > 1000 && (!t.Workspace.AllowLarge || !c.OptIn) {
-			return Receipt{}, ErrDenied
+			return Decision{}, Mission{}, ErrDenied
 		}
-	} else if c.Proposed <= m.Budget || c.Proposed > t.Workspace.Budget {
-		return Receipt{}, ErrLimit
+		proposed.Slots = int(c.Proposed)
+	case "budget":
+		if c.Proposed <= m.Budget || c.Proposed > t.Workspace.Budget {
+			return Decision{}, Mission{}, ErrLimit
+		}
+		proposed.Budget = c.Proposed
+	default:
+		return Decision{}, Mission{}, ErrInvalid
 	}
-	d := Decision{ID: ID("decision"), Mission: m.ID, Revision: m.Revision, Generation: m.Generation, Requester: t.Actor.ID, Kind: c.Action, State: "pending", Proposed: c.Proposed, Rationale: c.Text, Expires: t.Now.Add(15 * time.Minute)}
-	proposed := m
-	if d.Kind == "scale" {
-		proposed.Slots = int(d.Proposed)
-	} else {
-		proposed.Budget = d.Proposed
+	return Decision{ID: ID("decision"), Mission: m.ID, Revision: m.Revision, Generation: m.Generation, Requester: t.Actor.ID, Kind: c.Action, State: "pending", Proposed: c.Proposed, Rationale: c.Text, Expires: t.Now.Add(15 * time.Minute)}, proposed, nil
+}
+func (t *Tx) propose(m Mission, c Control) (Receipt, error) {
+	d, proposed, err := t.increaseTerms(m, c)
+	if err != nil {
+		return Receipt{}, err
 	}
 	estimate, err := t.Forecast(proposed)
 	if err != nil {
 		return Receipt{}, err
 	}
+	r := t.saveProposal(m, d, estimate)
+	return r, t.failure
+}
+
+func (t *Tx) saveProposal(m Mission, d Decision, estimate Forecast) Receipt {
 	d.Forecast = &estimate
 	d.Digest = t.decisionDigest(m, d)
 	t.save("decisions", d.ID, d, m.ID)
 	t.Event(m.ID, "decision.requested", fmt.Sprintf("%s · %d", d.Kind, d.Proposed))
-	return Receipt{ID: d.ID, State: d.State}, nil
+	return Receipt{ID: d.ID, State: d.State}
 }
 func (t *Tx) Respond(id string, response Response) (Receipt, error) {
 	var d Decision
@@ -572,6 +605,20 @@ func (t *Tx) Respond(id string, response Response) (Receipt, error) {
 	if !t.ownerAuthorized(m) {
 		return Receipt{}, ErrDenied
 	}
+	if d.ReviewThrough > 0 {
+		if !t.reviewMatches(m, d) {
+			return Receipt{}, ErrConflict
+		}
+		if response.Accept && int(d.Proposed) < m.ScaleReview.Through {
+			m.ScaleReview.Pending = ""
+			m.ScaleReview.CheckAfter = time.Time{}
+		} else {
+			m.ScaleReview = nil
+		}
+	} else if response.Accept && m.ScaleReview != nil {
+		// A separate change to the terms ends the automatic sequence.
+		m.ScaleReview = nil
+	}
 	d.State = "rejected"
 	d.Responder = t.Actor.ID
 	if response.Accept {
@@ -584,6 +631,8 @@ func (t *Tx) Respond(id string, response Response) (Receipt, error) {
 		d.State = "approved"
 		t.exec(`UPDATE isa.decisions SET data=data || '{"state":"superseded"}'::jsonb
 		 WHERE mission=$1 AND id<>$2 AND data->>'state'='pending'`, m.ID, id)
+	}
+	if response.Accept || d.ReviewThrough > 0 {
 		t.putMission(&m)
 	}
 	t.save("decisions", d.ID, d, d.Mission)

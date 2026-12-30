@@ -153,9 +153,15 @@ func TestMatrixRetriesAcrossPause(t *testing.T) {
 	}
 	runCommand(t, s, p, id, Control{Action: "pause"})
 	runCommand(t, s, p, id, Control{Action: "resume"})
+	if f := readForecast(t, s, p, id); f.Considered != 4 || f.Fits != 1 || f.RetryLimited != 3 {
+		t.Fatal("forecast did not respect the one remaining retry", f)
+	}
 	next, err := s.ClaimBatch(t.Context(), p.Scope, evaluationPrice, 4)
 	if err != nil || len(next) != 1 || next[0].Mission.MatrixRetries != 1 {
 		t.Fatal(len(next), err)
+	}
+	if f := readForecast(t, s, p, id); f.Considered != 3 || f.Fits != 0 || f.RetryLimited != 3 {
+		t.Fatal("forecast allowed retries after exhaustion", f)
 	}
 	if _, err = s.Claim(t.Context(), p.Scope, evaluationPrice); !errors.Is(err, ErrIdle) {
 		t.Fatal(err)

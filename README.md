@@ -53,7 +53,7 @@ Find older runs with **Search missions** or `isa history --mine 'onboarding'`. [
 
 Use `isa ask MISSION_ID "What changed and which checks passed?"` to ask about the current plan, assignments, spend or evidence. The console and CLI use the same [read-only record lookup](docs/questions.md) for questions about approvals, CI failures, capacity, measured concurrency and provisional checks. Questions and answers appear in the mission conversation. Only **Change objective** revises the task.
 
-To check remaining spend, worker slots and shared provider limits, choose **Mission information → View ledger → Check capacity** or run `isa forecast MISSION_ID`. Each proposed increase includes its own [capacity estimate](docs/control-drills.md#preview-an-increase).
+To check remaining spend, worker slots and shared provider limits, choose **Mission information → View ledger → Check capacity** or run `isa forecast MISSION_ID`. Each proposed increase includes its own [capacity estimate](docs/control-drills.md#preview-an-increase). Administrators can [ask for a suggestion](docs/scale-reviews.md) when every slot has a lease and the next group fits. The owner still approves each increase.
 
 Use **Activity** to inspect observed model output and protected test progress for the mission. `isa activity MISSION_ID` and the [offline recount](docs/capacity.md#recount-one-real-local-mission) distinguish leased slots from simultaneous model or tool work.
 

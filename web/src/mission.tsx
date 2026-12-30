@@ -820,6 +820,25 @@ export function MissionPage({ id, o, refresh }: { id: string; o: Overview; refre
         </section>
       )}
       {error && <p role="alert">{error}</p>}
+      {m.scaleReview && o.actor.id === m.owner && (
+        <div className="row spread reviewBanner">
+          <small>
+            {m.scaleReview.pending && !pending.some((a) => a.id === m.scaleReview?.pending)
+              ? 'The last request expired. Automatic suggestions have stopped.'
+              : 'Worker limit suggestions up to ' +
+                m.scaleReview.through.toLocaleString() +
+                ' · Each increase needs approval'}
+          </small>
+          <button
+            type="button"
+            className="plain"
+            disabled={busy || o.workspace.frozen}
+            onClick={() => command({ action: 'end_scale_reviews' })}
+          >
+            End suggestions
+          </button>
+        </div>
+      )}
       {pending.map((a) => (
         <section className="approval" key={a.id}>
           <h4>
@@ -828,6 +847,12 @@ export function MissionPage({ id, o, refresh }: { id: string; o: Overview; refre
               : 'Increase the budget to ' + money(a.proposed)}
           </h4>
           <p>{a.rationale}</p>
+          {!!a.reviewThrough && (
+            <p>
+              This suggestion changes only the worker limit if approved. Decline to end suggestions
+              for this run.
+            </p>
+          )}
           {a.forecast && <CapacityPreview f={a.forecast} proposed />}
           <small>
             Expires {time(a.expires)} · {short(a.digest)}
