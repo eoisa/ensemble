@@ -99,7 +99,7 @@ func (t *Tx) messages(id string) []Message {
 	return list[Message](t, "SELECT data FROM isa.messages WHERE mission=$1 ORDER BY (data->>'at')::timestamptz,(data->>'kind'='answer'),id", id)
 }
 func (t *Tx) effects(id string) []Effect {
-	return list[Effect](t, "SELECT data FROM isa.effects WHERE mission=$1 ORDER BY (data->>'target')", id)
+	return list[Effect](t, effectsQuery, id)
 }
 func (t *Tx) putMission(m *Mission) {
 	if m.ScaleReview != nil && m.State != "running" {

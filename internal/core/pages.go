@@ -31,8 +31,7 @@ func page[T any](items []T, limit, revision int, id func(T) string) Page[T] {
 func (t *Tx) counts(m Mission) Counts {
 	var totals Counts
 	if m.Withheld < m.Revision {
-		t.read(`SELECT jsonb_build_object('total',total,'leased',leased,'ready',ready,'accepted',accepted)
-       FROM isa.task_counts WHERE mission=$1 AND revision=$2`, &totals, m.ID, m.Revision)
+		t.read(countsQuery, &totals, m.ID, m.Revision)
 	}
 	return totals
 }
@@ -50,7 +49,7 @@ func (t *Tx) Tasks(m Mission, after, state string) (Page[Task], error) {
 		return Page[Task]{Items: []Task{}, Revision: m.Revision}, nil
 	}
 	defer t.preferRange()()
-	q := `SELECT data-'history'-'reads' FROM isa.live_tasks WHERE tenant=$1 AND space=$2 AND mission=$3 AND task_revision=$4`
+	q := taskPageQuery
 	args := []any{t.Tenant, t.Space, m.ID, m.Revision}
 	if after != "" {
 		var marker Task
@@ -64,7 +63,7 @@ func (t *Tx) Tasks(m Mission, after, state string) (Page[Task], error) {
 		args = append(args, state)
 		q += " AND worker_state=$" + strconv.Itoa(len(args))
 	}
-	rows := list[Task](t, q+" ORDER BY assigned_at,id LIMIT "+strconv.Itoa(PageSize+1), args...)
+	rows := list[Task](t, q+taskPageOrder, args...)
 	return page(rows, PageSize, m.Revision, func(v Task) string { return v.ID }), t.failure
 }
 func (t *Tx) ArtifactFor(m Mission, id string) (Artifact, error) {
@@ -82,7 +81,7 @@ func (t *Tx) Evidence(m Mission, after string) (Page[Artifact], error) {
 		}
 		return Page[Artifact]{Items: []Artifact{}, Revision: m.Revision}, nil
 	}
-	q := `SELECT data-'edits' FROM isa.artifacts WHERE tenant=$1 AND space=$2 AND mission=$3 AND evidence_revision=$4`
+	q := artifactPageQuery
 	args := []any{t.Tenant, t.Space, m.ID, m.Revision}
 	if after != "" {
 		a, err := t.ArtifactFor(m, after)
@@ -92,7 +91,7 @@ func (t *Tx) Evidence(m Mission, after string) (Page[Artifact], error) {
 		q += " AND (logged_at,id)<($5,$6)"
 		args = append(args, a.Created, a.ID)
 	}
-	rows := list[Artifact](t, q+" ORDER BY logged_at DESC,id DESC LIMIT "+strconv.Itoa(EvidencePageSize+1), args...)
+	rows := list[Artifact](t, q+artifactPageOrder, args...)
 	return page(rows, EvidencePageSize, m.Revision, func(v Artifact) string { return v.ID }), t.failure
 }
 
@@ -126,7 +125,7 @@ func orderedPage[T any](t *Tx, query string, args ...any) []T {
 
 func (t *Tx) Expenses(m Mission, after string) (Page[Expense], error) {
 	defer t.preferRange()()
-	q := `SELECT data-'account' FROM isa.expenses WHERE tenant=$1 AND space=$2 AND mission=$3`
+	q := expensePageQuery
 	args := []any{t.Tenant, t.Space, m.ID}
 	if after != "" {
 		var e Expense
@@ -136,13 +135,13 @@ func (t *Tx) Expenses(m Mission, after string) (Page[Expense], error) {
 		q += " AND (unresolved,reserved_at,id)<($4,$5,$6)"
 		args = append(args, e.State == "unknown", e.At, e.ID)
 	}
-	rows := list[Expense](t, q+" ORDER BY unresolved DESC,reserved_at DESC,id DESC LIMIT "+strconv.Itoa(PageSize+1), args...)
+	rows := list[Expense](t, q+expensePageOrder, args...)
 	return page(rows, PageSize, m.Revision, func(v Expense) string { return v.ID }), t.failure
 }
 func (t *Tx) Conversation(m Mission, after string) (Page[Message], error) {
 	// Apply the page policy to its marker as well as the ordered read.
 	defer t.preferRange()()
-	q := `SELECT data FROM isa.messages WHERE tenant=$1 AND space=$2 AND mission=$3 AND message_revision>$4`
+	q := messagePageQuery
 	args := []any{t.Tenant, t.Space, m.ID, m.Withheld}
 	if after != "" {
 		var msg Message
@@ -152,20 +151,8 @@ func (t *Tx) Conversation(m Mission, after string) (Page[Message], error) {
 		q += " AND (logged_at,is_answer,id)<($5,$6,$7)"
 		args = append(args, msg.At, msg.Kind == "answer", msg.ID)
 	}
-	rows := list[Message](t, q+" ORDER BY logged_at DESC,is_answer DESC,id DESC LIMIT "+strconv.Itoa(PageSize+1), args...)
+	rows := list[Message](t, q+messagePageOrder, args...)
 	return page(rows, PageSize, m.Revision, func(v Message) string { return v.ID }), t.failure
-}
-
-// The activity tab is a bounded view of public mission events. Its public
-// sequence is assigned on insert, so hidden threads cannot create visible
-// holes. A separate privileged audit endpoint retains private entries.
-func (t *Tx) activity(m Mission) []Event {
-	out := list[Event](t, `SELECT jsonb_set(
-      CASE WHEN seq<=$2 THEN (data-'subject') || '{"detail":"Withheld"}'::jsonb ELSE data END,
-      '{seq}',to_jsonb(public_seq)) FROM isa.events WHERE tenant=$3 AND space=$4 AND mission=$1 AND public_seq IS NOT NULL
-      ORDER BY seq DESC LIMIT 200`, m.ID, m.WithheldSeq, t.Tenant, t.Space)
-	slices.Reverse(out)
-	return out
 }
 
 func (t *Tx) Detail(id string) (Detail, error) {
@@ -173,28 +160,10 @@ func (t *Tx) Detail(id string) (Detail, error) {
 	if err != nil {
 		return Detail{}, err
 	}
-	tasks, err := t.Tasks(m, "", "")
+	d, err := t.firstMissionPages(m)
 	if err != nil {
 		return Detail{}, err
 	}
-	evidence, err := t.Evidence(m, "")
-	if err != nil {
-		return Detail{}, err
-	}
-	messages, err := t.Conversation(m, "")
-	if err != nil {
-		return Detail{}, err
-	}
-	expenses, err := t.Expenses(m, "")
-	if err != nil {
-		return Detail{}, err
-	}
-	d := Detail{Mission: m, Counts: t.counts(m), Tasks: tasks.Items, Messages: messages.Items, Artifacts: evidence.Items, Events: t.activity(m), Effects: t.effects(id), Expenses: expenses.Items,
-		Next: map[string]string{"tasks": tasks.Next, "artifacts": evidence.Next, "messages": messages.Next, "expenses": expenses.Next}}
-	slices.Reverse(d.Messages)
-	slices.Reverse(d.Artifacts)
-	d.Decisions = list[Decision](t, `SELECT data FROM isa.decisions WHERE mission=$1 ORDER BY
-  (data->>'state'='pending' AND (data->>'expires')::timestamptz>$2) DESC,(data->>'expires')::timestamptz DESC,id LIMIT 100`, id, t.Now)
 	d.Mission.WithheldSeq = 0
 	if m.Withheld >= m.Revision {
 		d.Mission.CrossCheck = nil

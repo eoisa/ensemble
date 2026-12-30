@@ -43,7 +43,15 @@ func TestPageSettings(t *testing.T) {
 				return err
 			}
 			assert(noScans)
+			if _, err := tx.Detail(id); err != nil {
+				return err
+			}
+			assert(noScans)
 			restore()
+			assert(settings)
+			if _, err := tx.Detail(id); err != nil {
+				return err
+			}
 			assert(settings)
 			if _, err := tx.Tasks(m, job.Task.ID, "running"); err != nil {
 				return err

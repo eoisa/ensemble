@@ -1,6 +1,7 @@
 package core
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"reflect"
@@ -8,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/eoisa/isa-harness/internal/project"
+	"github.com/jackc/pgx/v5"
 )
 
 func readAll[T any](t *testing.T, want, max int, get func(string) (Page[T], error), key func(T) string) []T {
@@ -120,6 +122,11 @@ func TestMissionPages(t *testing.T) {
 			t.Fatal("bad citation", a, err)
 		}
 		messages := readAll(t, existing+132, PageSize, func(a string) (Page[Message], error) { return tx.Conversation(m, a) }, func(x Message) string { return x.ID })
+		slices.Reverse(d.Artifacts)
+		if !reflect.DeepEqual(d.Tasks, tasks[:PageSize]) || !reflect.DeepEqual(d.Expenses, charges[:PageSize]) || !reflect.DeepEqual(d.Artifacts, arts[:EvidencePageSize]) ||
+			d.Next["tasks"] != tasks[PageSize-1].ID || d.Next["messages"] != messages[PageSize-1].ID || d.Next["expenses"] != charges[PageSize-1].ID || d.Next["artifacts"] != arts[EvidencePageSize-1].ID {
+			t.Fatal("batched first pages diverged from cursor reads")
+		}
 		slices.Reverse(d.Messages)
 		if !reflect.DeepEqual(d.Messages, messages[:PageSize]) {
 			t.Fatal("message order")
@@ -130,6 +137,11 @@ func TestMissionPages(t *testing.T) {
 		}
 		hidden := m
 		hidden.Withheld = 1
+		masked, err := tx.firstMissionPages(hidden)
+		if err != nil || masked.Counts != (Counts{}) || masked.Tasks == nil || masked.Artifacts == nil || masked.Messages == nil || len(masked.Tasks)+len(masked.Artifacts)+len(masked.Messages) > 0 ||
+			masked.Next["tasks"] != "" || masked.Next["artifacts"] != "" || masked.Next["messages"] != "" || !reflect.DeepEqual(masked.Expenses, d.Expenses) {
+			t.Fatal("batched view of withdrawn work", err)
+		}
 		for _, wrong := range []Mission{different, hidden} {
 			if _, err := tx.Tasks(wrong, d.Next["tasks"], ""); !errors.Is(err, ErrMissing) {
 				t.Fatal("task marker", err)
@@ -199,6 +211,62 @@ func TestAuditTailAndPublicActivity(t *testing.T) {
 			return tx.failure
 		}); err != nil {
 			t.Fatal(err)
+		}
+	}
+}
+
+type detailProbe struct {
+	pgx.Tx
+	sizes     []int
+	breakLast bool
+}
+
+func (p *detailProbe) SendBatch(ctx context.Context, b *pgx.Batch) pgx.BatchResults {
+	p.sizes = append(p.sizes, b.Len())
+	if p.breakLast {
+		// Fail after earlier rows could have been read. The caller must
+		// discard the entire detail and propagate the error.
+		b.Queue("SELECT 1 / $1::integer", 0)
+	}
+	return p.Tx.SendBatch(ctx, b)
+}
+
+func TestFirstMissionBatch(t *testing.T) {
+	s := database(t)
+	p := seed(t, s)
+	other := seed(t, s)
+	id := makeMission(t, s, p, Micro, false)
+	if err := s.View(t.Context(), other, func(tx *Tx) error {
+		probe := &detailProbe{Tx: tx.db}
+		tx.db = probe
+		if _, err := tx.Detail(id); !errors.Is(err, ErrMissing) || len(probe.sizes) != 0 {
+			t.Fatal("unresolved mission reached batch")
+		}
+		return tx.failure
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for _, fail := range []bool{false, true} {
+		err := s.View(t.Context(), p, func(tx *Tx) error {
+			probe := &detailProbe{Tx: tx.db, breakLast: fail}
+			tx.db = probe
+			got, err := tx.Detail(id)
+			if !slices.Equal(probe.sizes, []int{8}) {
+				t.Fatal("unexpected batch", probe.sizes)
+			}
+			if fail {
+				if err == nil || tx.failure == nil || !reflect.DeepEqual(got, Detail{}) {
+					t.Fatal("partial result after batch error")
+				}
+				return err
+			}
+			if err != nil || got.Mission.ID != id || got.Counts.Total != 1 || len(got.Tasks) != 1 {
+				t.Fatal("missing detail", err)
+			}
+			return tx.failure
+		})
+		if (err != nil) != fail {
+			t.Fatal("unexpected transaction result", err)
 		}
 	}
 }
