@@ -127,6 +127,7 @@ The [control drills](docs/control-drills.md) exercise 94 event orders, session r
 | Can another customer pause during a forum burst? | `make forum-window` and `make forum-isolated` | [Shared and separate services](docs/forum-load.md) |
 | Does real work settle for two customers? | `make lifecycle` | [Execution drill](docs/control-drills.md#two-customer-workflows) |
 | Can I verify activity through the loss of a worker process? | `make resilience-audit` or `make resilience` | [Measured half hour, 37,044,000 checks and independent recounts](docs/resilience.md) |
+| Does changing product data change a verified handoff? | `make portfolio-report` | [Compare two recorded fixes and both complete Git trees](docs/portfolio.md#both-recorded-runs) |
 | Can I recompute protected results? | `make corpus-report` or `make corpus-scale` | [Small exercise and 35,000 verified jobs](docs/evaluations.md#repeat-the-drills) |
 | Can one lead finish 35,000 journey comparisons? | `make cascade` | [Nested planning with 256 slots](docs/control-drills.md#one-lead-and-35000-journey-comparisons) |
 | Will Kubernetes admit the sample and refuse extra privileges? | `make stage-check stage-admission` | [Disposable Kubernetes API server](docs/staging.md#local-kubernetes-admission) |

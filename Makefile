@@ -148,6 +148,11 @@ fleet fleet-scale: .local/inference/invitecheck.wasm
 	go build -trimpath -o .local/bin/isa ./cmd/isa
 	scripts/scale corpus --fleet $(if $(filter fleet-scale,$@),--large,)
 
+.PHONY: portfolio-report
+portfolio-report: .local/inference/invitecheck.wasm
+	go build -trimpath -o .local/bin/isa ./cmd/isa
+	python3 -B scripts/portfolio.py
+
 .PHONY: product-report
 product-report: .local/inference/invitecheck.wasm
 	go build -trimpath -o .local/bin/isa ./cmd/isa

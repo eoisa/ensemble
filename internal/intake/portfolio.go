@@ -140,9 +140,12 @@ func (p Portfolio) files() ([]string, error) {
 // PreparePortfolio reads one commit, validates every input and reproduces
 // each area's baseline in isolation. An inconclusive run cannot silently
 // remove a candidate from the comparison. No change is a valid result.
+// Pass the intended bundle path for a solve or "" for a local survey.
 func PreparePortfolio(ctx context.Context, dir, commit string, raw []byte, dest string, e BaselineChecker) (Receipt, []byte, error) {
-	if err := checkDestination(dest); err != nil {
-		return Receipt{}, nil, err
+	if dest != "" {
+		if err := checkDestination(dest); err != nil {
+			return Receipt{}, nil, err
+		}
 	}
 	var p Portfolio
 	if e == nil || strictjson.Decode(bytes.NewReader(raw), &p, 4<<20) != nil {

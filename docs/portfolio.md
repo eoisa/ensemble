@@ -41,6 +41,25 @@ The command repeats the local survey. If the approval still matches, the service
 
 [The usual retry and export rules](intake.md#one-command-after-review) apply. The service must verify the combined change. Before writing the bundle, the client checks the original commit, the current mission and patch, the independent checker identity, the selected suite, its original passing count and the corrected result. No checkout, branch, remote or issue changes.
 
+## Compare without starting a mission
+
+After bootstrap, `make checker` builds the local checker. No database, credentials, inference or running service are needed to prepare or verify this input. Use a private fresh output directory.
+
+```sh
+export PATH="$PWD/.local/bin:$PATH"
+make build checker
+umask 077
+survey_dir=$(mktemp -d)
+revision=$(git rev-parse HEAD)
+isa snapshot prepare --portfolio --commit "$revision" \
+  --out "$survey_dir/chosen.json" examples/intake/portfolio.json > "$survey_dir/survey.json"
+jq '{action,sha256,selection}' "$survey_dir/survey.json"
+isa snapshot check --portfolio --commit "$revision" \
+  examples/intake/portfolio.json "$survey_dir/chosen.json" > "$survey_dir/repeated.json"
+```
+
+An all-clear survey produces `action: "no_change"` and leaves the output file absent. In that case stop after reading the survey. For a selected change, `snapshot check` runs the survey again and compares the exact prepared upload. Compare the two `selection` objects too if reviewing all losing areas and the original input digest. `solve` binds both to its approval. A regular [reviewed import](intake.md#import-and-use) still needs an authorized destination and receipt digest. The local selection confers no right to send work to a hosted model.
+
 ## Supply a portfolio
 
 * Give `name`, one `outcome` using the [aggregate measurement format](measurements.md), and 2–12 `areas`. Use comparable, mutually exclusive groups over the same observation period and exposure definition. The owner is responsible for those assumptions. The supplied counts alone cannot detect overlap, missing records or confounding.
@@ -52,3 +71,20 @@ The command repeats the local survey. If the approval still matches, the service
 ## Test the choice
 
 `make checker` runs the real guest on this example. The test changes one supplied count from 187 to 87, keeping all code and checks identical. Setup now has 223 non-completions and should replace invitation return. It also checks the no-change response, a changed losing brief, dirty working files and the boundary of the selected upload. `go test ./internal/intake` covers exact ties, rounding, reversed order, an interrupted survey and invalid or overlapping areas.
+
+## Both recorded runs
+
+Two real local Qwen3 missions started from the [same product commit](https://github.com/eoisa/isa-harness/tree/577e8d44419529e6f054c9bdd21f2f020bf35885). Each had the goal **Make onboarding better.** The command's intake policy chose the area. The lead used its team and the protected checker to produce the change. These were synthetic exercises with no remote publication.
+
+| Original counts | Changed one setup count |
+| --- | --- |
+| [Invitation return receipt and patch](results/portfolio/return.json) | [Workspace setup receipt and patch](results/portfolio/setup.json) |
+| The team corrected the eligibility condition and treated a 30-minute invitation as expired. | The team corrected the last-step comparison so a completed setup reaches the ready state. |
+| 20 model calls, 12 accepted tasks | 14 model calls, six accepted tasks |
+| Original tests 23/48 → 48/48 | Original tests 46/54 → 54/54 |
+| Other inputs 24/48 → 48/48 | Other inputs 36/48 → 48/48 |
+| [Two-file Git bundle](results/portfolio/return.bundle) | [One-file Git bundle](results/portfolio/setup.bundle) |
+
+Run `make portfolio-report` from a checkout containing the recorded parent commit. This works with the normal clone in the [quick start](../README.md#run-locally). It creates a private temporary clone, rebuilds both comparisons, checks the exact source SHA-256, runs each protected suite, generates 48 additional disjoint input tuples per change and compares the **entire** tree from the verified patch with the corresponding Git bundle. Both parents and the review and candidate digests in each commit must match. No branch or checkout in the source repository changes.
+
+The report prints any difference between the recorded and current checker builds. Every repeated grade must use the current build. Model calls and task counts come from the original records and are not independently reproduced. The examples share fixtures with development. They demonstrate that the policy responds to the supplied evidence and the two changes passed testing. They cannot establish general model accuracy or an increase in live activation.

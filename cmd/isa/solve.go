@@ -44,7 +44,7 @@ type solvePreview struct {
 	Approval   string         `json:"approval,omitempty"`
 }
 
-func solveChecker() (config.Evaluator, error) {
+func localChecker() (config.Evaluator, error) {
 	module, err := filepath.Abs(".local/inference/invitecheck.wasm")
 	if err != nil {
 		return config.Evaluator{}, err
@@ -68,7 +68,11 @@ func solveSource(ctx context.Context, dir, commit, plan, portfolio, dest string)
 	if portfolio == "" {
 		return intake.PrepareReview(ctx, dir, commit, input, dest)
 	}
-	profile, err := solveChecker()
+	return survey(ctx, dir, commit, input, dest)
+}
+
+func survey(ctx context.Context, dir, commit string, input []byte, bundle string) (intake.Receipt, []byte, error) {
+	profile, err := localChecker()
 	if err != nil {
 		return intake.Receipt{}, nil, err
 	}
@@ -77,7 +81,7 @@ func solveSource(ctx context.Context, dir, commit, plan, portfolio, dest string)
 		return intake.Receipt{}, nil, err
 	}
 	defer checker.Close()
-	return intake.PreparePortfolio(ctx, dir, commit, input, dest, checker)
+	return intake.PreparePortfolio(ctx, dir, commit, input, bundle, checker)
 }
 
 func (c apiClient) previewSolve(ctx context.Context, source intake.Receipt, goal, runID string, team bool) (solvePreview, error) {
@@ -89,7 +93,7 @@ func (c apiClient) previewSolve(ctx context.Context, source intake.Receipt, goal
 	if source.Checks == 0 {
 		return p, errors.New("solve requires a Git plan with protected function checks")
 	}
-	profile, err := solveChecker()
+	profile, err := localChecker()
 	if err != nil {
 		return p, err
 	}

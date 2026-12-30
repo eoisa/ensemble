@@ -52,9 +52,9 @@ const help = `isa · mission control
                                            Find older missions by ID, goal, mode or state
   isa status [MISSION]                      Inspect workspace or a single mission
   isa patch MISSION > change.patch          Export the selected verified change
-  isa snapshot prepare [--repo DIR] [--commit FULL_ID] [--out NEW] PLAN.json
+  isa snapshot prepare [--portfolio] [--repo DIR] [--commit FULL_ID] [--out NEW] PLAN.json
                                            Preview or write selected committed files
-  isa snapshot check [--repo DIR] [--commit FULL_ID] PLAN.json SNAPSHOT.json
+  isa snapshot check [--portfolio] [--repo DIR] [--commit FULL_ID] PLAN.json SNAPSHOT.json
                                            Rebuild and compare without any upload
   isa solve --repo DIR (--plan PLAN.json | --portfolio FILE.json) --out NEW.bundle [--team-only] [--approve DIGEST] GOAL
   isa review --repo DIR --snapshot SOURCE.json --sha256 DIGEST --out NEW.bundle MISSION

@@ -1,0 +1,141 @@
+{
+  "goal": "Make onboarding better.",
+  "model": "isa-qwen3-4b",
+  "accepted": 6,
+  "turns": 14,
+  "extra": {
+    "baseline": 36,
+    "candidate": 48,
+    "total": 48
+  },
+  "patch": "--- a/examples/intake/setup.js\n+++ b/examples/intake/setup.js\n@@ -1,6 +1,6 @@\n function setupStatus(completed, required) {\n   if (required <= 0) return \"invalid\";\n   if (completed < 0 || completed > required) return \"invalid\";\n-  if (completed <= required) return \"continue\";\n+  if (completed < required) return \"continue\";\n   return \"ready\";\n }\n",
+  "receipt": {
+    "selection": {
+      "portfolioSHA256": "aa43cdee076c5c334f0df1c86d8df998af02075394a5260fdf5fe6b24045b387",
+      "checker": "7bded3c8ebc99a953101badf156f08f021be37f9eb5f63dd1906e5675fcc6ab4",
+      "outcome": {
+        "name": "Workspace reached in 24 hours",
+        "group": "step",
+        "successes": "reached",
+        "trials": "started",
+        "digest": "1b88101e92a7909dd5357aa25710092ccfe0ad89689fb977b0eb696cc1f9163d",
+        "selected": 6,
+        "rows": 6,
+        "rates": [
+          {
+            "group": "Invitation return",
+            "rank": 1,
+            "samples": 2,
+            "successes": 253,
+            "trials": 405,
+            "percent": "62.47%"
+          },
+          {
+            "group": "Workspace setup",
+            "rank": 2,
+            "samples": 2,
+            "successes": 287,
+            "trials": 510,
+            "percent": "56.27%"
+          },
+          {
+            "group": "Profile",
+            "rank": 3,
+            "samples": 2,
+            "successes": 600,
+            "trials": 1400,
+            "percent": "42.86%"
+          }
+        ]
+      },
+      "rule": "Require at least one recorded non-completion and a failing protected check. Prefer the largest non-completion count, then the lower completion rate, then ascending group name.",
+      "areas": [
+        {
+          "group": "Profile",
+          "files": [
+            {
+              "path": "examples/intake/profile.js",
+              "bytes": 109,
+              "sha256": "8fe89f9713f97a06bef8b83d7020fbb797c40e6451cdfc0c948e1035f2561d24"
+            }
+          ],
+          "checks": {
+            "path": "examples/intake/profile.js",
+            "function": "profileReady",
+            "count": 12,
+            "digest": "ed17c6efc2c526198a18ed86a37e6a389fc77a22fb606f29e57bb9d3255407ff"
+          },
+          "passed": 12,
+          "nonCompletions": 800,
+          "trials": 1400,
+          "decision": "already_passing"
+        },
+        {
+          "group": "Workspace setup",
+          "files": [
+            {
+              "path": "examples/intake/setup.js",
+              "bytes": 214,
+              "sha256": "bd51896885e13d81e747852113e2f952f52f784a94e748770c2e23893e574b89"
+            }
+          ],
+          "checks": {
+            "path": "examples/intake/setup.js",
+            "function": "setupStatus",
+            "count": 54,
+            "digest": "476b3a9746f0a062af83c5fd2ce76ec0af75cfcd6adf6664063bf4a8d448d4a0"
+          },
+          "passed": 46,
+          "nonCompletions": 223,
+          "trials": 510,
+          "decision": "selected"
+        },
+        {
+          "group": "Invitation return",
+          "files": [
+            {
+              "path": "examples/intake/destination.js",
+              "bytes": 190,
+              "sha256": "fd9e5ab7bef5ad7c76ccbcc912430d4db4f0e77a5768d86e5f0c6b5b43c034b7"
+            },
+            {
+              "path": "examples/intake/invitation.js",
+              "bytes": 109,
+              "sha256": "a8f3eb0cc6bda88e1866283758a533951e23c939028ea819adeada864b781e09"
+            }
+          ],
+          "checks": {
+            "path": "examples/intake/destination.js",
+            "function": "destination",
+            "count": 48,
+            "digest": "0d577f4ffbaa4f2bf0b6a8c3828626f16301e2403638c975fe4d0b0cda9d74c8"
+          },
+          "passed": 23,
+          "nonCompletions": 152,
+          "trials": 405,
+          "decision": "lower_priority"
+        }
+      ],
+      "selected": "Workspace setup",
+      "rationale": "Of 3 areas, Workspace setup ranked first among reproduced defects with a recorded gap in Workspace reached in 24 hours. There were 223 non-completions in 510 trials. The unchanged product passed 46 of 54 protected checks. These counts guide prioritization. They cannot establish cause or predict the effect of this change."
+    },
+    "parent": "577e8d44419529e6f054c9bdd21f2f020bf35885",
+    "commit": "9d0ee12a7bc4d2d9fab948875b55298175b287be",
+    "ref": "refs/heads/isa-review/mission_fcpf4zzrlilc6hoy4jkwxer332-r1",
+    "mission": "mission_fcpf4zzrlilc6hoy4jkwxer332",
+    "revision": 1,
+    "snapshot": "src_7342t2x5to76w3elqpjuo4ogcy",
+    "sourceSHA256": "df1c1e43c997bc0c6d94d989f1375084225006cf8ca9490691d827c6bfb02bd2",
+    "reviewHash": "6617887b48f525f3e05fee122fdfea74b4c3a0b093b18e9c10003ef653df408e",
+    "candidate": "artifact_6q46tfidsookr5d7r3lnrz3g6v",
+    "verdict": "artifact_znlh2yzcwfdnblunvucqtexsqu",
+    "baseHash": "0a74e1e3028b3b287055236f43ab365d042b352d8afe0a1792881d30e9d1aad0",
+    "candidateHash": "50dd7d513141f38d99b84612f4579f41f91215dd4fbbea586323aa90b3327128",
+    "patchSHA256": "badbab9aed4573b738e594698fe105b72faa8a9ba2e7486a8e0d6883f19b645c",
+    "bundleSHA256": "d3c806abd8184db1d5684955aac92af96515c662f61d62b30993c0964141c6fe",
+    "checks": 54,
+    "suite": "476b3a9746f0a062af83c5fd2ce76ec0af75cfcd6adf6664063bf4a8d448d4a0",
+    "checker": "7bded3c8ebc99a953101badf156f08f021be37f9eb5f63dd1906e5675fcc6ab4",
+    "verified": true
+  }
+}

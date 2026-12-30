@@ -107,6 +107,36 @@ func TestSolvePortfolio(t *testing.T) {
 			t.Fatal("leaked unselected or working data")
 		}
 	}
+	countBefore := requests.Load()
+	offline := func(action string) (intake.Receipt, error) {
+		t.Helper()
+		var result bytes.Buffer
+		args := []string{action, "--repo", repo, "--commit", base, "--portfolio"}
+		if action == "prepare" {
+			args = append(args, "--out", "chosen.json", "portfolio.json")
+		} else {
+			args = append(args, "portfolio.json", "chosen.json")
+		}
+		err := snapshotCommand(t.Context(), args, &result)
+		var receipt intake.Receipt
+		if err == nil {
+			err = json.Unmarshal(result.Bytes(), &receipt)
+		}
+		return receipt, err
+	}
+	created, err := offline("prepare")
+	if err != nil || created.Action != "created" || created.SHA256 != r.SHA256 || created.Selection.Input != s.Input {
+		t.Fatal("offline survey", err)
+	}
+	written, err := os.ReadFile("chosen.json")
+	if err != nil || !bytes.Equal(written, data) {
+		t.Fatal("offline material differs")
+	}
+	matched, err := offline("check")
+	if err != nil || matched.Action != "matched" || matched.SHA256 != r.SHA256 || requests.Load() != countBefore {
+		t.Fatal("offline check", err)
+	}
+
 	changed := bytes.Replace(plan, []byte("A verified person"), []byte("Each verified person"), 1)
 	if _, err := run(changed, p.Approval); err == nil || !strings.Contains(err.Error(), "No upload attempted") {
 		t.Fatal("unselected input change did not invalidate approval", err)
@@ -117,6 +147,9 @@ func TestSolvePortfolio(t *testing.T) {
 	if err != nil || json.Unmarshal(after, &q) != nil || q.Source.Selection.Selected != "Workspace setup" || len(q.Source.Files) != 1 ||
 		q.Approval == p.Approval || q.Source.SHA256 == p.Source.SHA256 {
 		t.Fatal("changed exposure should change choice", err)
+	}
+	if _, err := offline("check"); err == nil {
+		t.Fatal("different winning area matched")
 	}
 	var x intake.Portfolio
 	if err := json.Unmarshal(plan, &x); err != nil {
@@ -135,6 +168,18 @@ func TestSolvePortfolio(t *testing.T) {
 	}
 	if _, err := run(raw, p.Approval); err == nil || requests.Load() != count {
 		t.Fatal("obsolete approval accepted")
+	}
+	if err := os.Remove("chosen.json"); err != nil {
+		t.Fatal(err)
+	}
+	if r, err := offline("prepare"); err != nil || r.Action != "no_change" {
+		t.Fatal("missing offline no-change receipt", err)
+	}
+	if _, err := os.Stat("chosen.json"); !os.IsNotExist(err) {
+		t.Fatal("empty survey should leave no file")
+	}
+	if _, err := offline("check"); err == nil {
+		t.Fatal("empty comparison cannot match")
 	}
 	if _, err := os.Stat("review.bundle"); !os.IsNotExist(err) {
 		t.Fatal("unexpected output file")

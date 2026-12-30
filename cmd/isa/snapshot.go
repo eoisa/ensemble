@@ -18,7 +18,7 @@ import (
 	"github.com/eoisa/isa-harness/internal/strictjson"
 )
 
-var errSnapshotUsage = errors.New("use isa snapshot prepare [--repo DIR] [--commit FULL_ID] [--out NEW] PLAN.json or isa snapshot check [--repo DIR] [--commit FULL_ID] PLAN.json SNAPSHOT.json")
+var errSnapshotUsage = errors.New("use isa snapshot prepare [--portfolio] [--repo DIR] [--commit FULL_ID] [--out NEW] PLAN.json or isa snapshot check [--portfolio] [--repo DIR] [--commit FULL_ID] PLAN.json SNAPSHOT.json")
 
 func snapshotCommand(ctx context.Context, args []string, out io.Writer) error {
 	if len(args) == 0 || args[0] != "prepare" && args[0] != "check" {
@@ -27,6 +27,7 @@ func snapshotCommand(ctx context.Context, args []string, out io.Writer) error {
 	verify := args[0] == "check"
 	flags := flag.NewFlagSet("snapshot", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
+	portfolio := flags.Bool("portfolio", false, "survey all permitted areas with the local protected checker")
 	dir := flags.String("repo", ".", "checkout root")
 	commit := flags.String("commit", "", "full commit ID, defaults to HEAD")
 	var dest string
@@ -49,9 +50,21 @@ func snapshotCommand(ctx context.Context, args []string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	receipt, data, err := intake.Prepare(ctx, *dir, *commit, plan)
+	var receipt intake.Receipt
+	var data []byte
+	if *portfolio {
+		receipt, data, err = survey(ctx, *dir, *commit, plan, "")
+	} else {
+		receipt, data, err = intake.Prepare(ctx, *dir, *commit, plan)
+	}
 	if err != nil {
 		return err
+	}
+	if receipt.Action == "no_change" {
+		if verify {
+			return errors.New("no qualifying change to match a snapshot")
+		}
+		return json.NewEncoder(out).Encode(receipt)
 	}
 	if verify {
 		other, err := snapshotInput(flags.Arg(1))

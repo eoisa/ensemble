@@ -7,7 +7,6 @@ import (
 	"errors"
 	"io"
 	"os"
-	"path/filepath"
 
 	"github.com/eoisa/isa-harness/internal/config"
 	"github.com/eoisa/isa-harness/internal/core"
@@ -97,16 +96,12 @@ func recheck(ctx context.Context, sub project.Submission, diff string) (checkRec
 	if err != nil {
 		return checkReceipt{}, nil, err
 	}
-	module, err := filepath.Abs(".local/inference/invitecheck.wasm")
+	checker, err := localChecker()
 	if err != nil {
 		return checkReceipt{}, nil, err
 	}
-	wasm, err := boundedFile(module, 32<<20)
-	if err != nil {
-		return checkReceipt{}, nil, errors.New("build the protected guest with make checker from the repository root")
-	}
 	sub.ID = "offline"
-	profile := config.Sandbox{Module: module, TestProgress: true, Digest: core.Digest(wasm), Snapshot: sub.ID}
+	profile := config.Sandbox{Module: checker.Module, TestProgress: true, Digest: checker.Digest, Snapshot: sub.ID}
 	j := core.Job{
 		Mission:  core.Mission{LocalModel: core.DeviceModel, Mode: core.Local, Snapshot: sub.ID, Deliverable: "change", Checks: &info, Helpers: sub.Checks.Helpers},
 		Task:     core.Task{Role: "verifier", Grant: core.Grant{Verify: true}, Provider: "local/wasi-function-checker"},
