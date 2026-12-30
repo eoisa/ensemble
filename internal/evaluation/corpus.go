@@ -7,9 +7,12 @@ import (
 	"fmt"
 	"math/rand/v2"
 	"strings"
+
+	"github.com/eoisa/isa-harness/internal/project"
 )
 
 const Version = "decisions-1"
+const MeasuredVersion = "decisions-1-measured"
 const Repeats = 3
 const Seed = 6763301
 
@@ -22,12 +25,14 @@ type Candidate struct {
 type Case struct {
 	ID, Family, Goal, Brief string
 	candidates              [3]Candidate
+	measurement             *project.Measurement
 }
 type Trial struct {
 	Case
 	Repeat, Seed int
 	Layout       string
 	order        [3]int
+	Measured     bool
 }
 
 type Score struct {
@@ -101,4 +106,27 @@ func Corpus() []Case {
 	c := changes()
 	c = append(c, investigations()...)
 	return append(c, policies()...)
+}
+
+// MeasuredSchedule uses the same case order, rotations, prompts, role
+// seeds and grade as the corresponding 72 primary trials. An additional
+// workspace baseline contains pooled counts and ranks, never answer labels.
+func MeasuredSchedule(smoke bool) []Trial {
+	var out []Trial
+	for _, trial := range Schedule(smoke) {
+		if trial.measurement == nil {
+			continue
+		}
+		trial.Measured = true
+		out = append(out, trial)
+	}
+	return out
+}
+
+func (t Trial) Submission() project.Submission {
+	in := project.Submission{Snapshot: project.Snapshot{Name: "Decision", Files: map[string]string{"decision.txt": t.Prompt()}}}
+	if t.Measured {
+		in.Measurements = []project.Measurement{*t.measurement}
+	}
+	return in
 }

@@ -289,6 +289,24 @@ func connectedRequest(j core.Job, w *config.Workspace, r config.Route) ([]byte, 
 		}
 	}
 
+	if !review {
+		for _, a := range j.Artifacts {
+			if a.Baseline == nil {
+				continue
+			}
+			// A partial ranking can reverse the answer to a lowest-rate
+			// question. Offer the whole table, or its ID for paged retrieval.
+			record := map[string]any{"id": a.ID, "kind": "baseline", "title": a.Title, "body": a.Body}
+			if f.add("evidence", record, max(350, f.left/2)) {
+				used[a.ID] = true
+				continue
+			}
+			record["body"] = "Use evidence by ID to read the full measurement."
+			if f.add("evidence", record, f.left) {
+				used[a.ID] = true
+			}
+		}
+	}
 	if g.Edit {
 		eligible := slices.Clone(paths)
 		if len(x.Reads) > 0 {
@@ -335,7 +353,7 @@ func connectedRequest(j core.Job, w *config.Workspace, r config.Route) ([]byte, 
 		for index := 0; index < max(len(j.Artifacts), len(j.Posts), len(j.Children)) && f.left >= 32; index++ {
 			if index < len(j.Artifacts) {
 				a := j.Artifacts[len(j.Artifacts)-1-index]
-				if !used[a.ID] {
+				if !used[a.ID] && a.Baseline == nil {
 					text := excerpt(a.Body, 520)
 					if a.Kind == "patch" {
 						text = "Candidate " + a.Hash

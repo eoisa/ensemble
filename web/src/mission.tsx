@@ -35,7 +35,7 @@ import {
   short,
   time,
 } from './api'
-import type { Artifact, Detail, Exposure, Mission, Overview, Task } from './api'
+import type { Artifact, Baseline, Detail, Exposure, Mission, Overview, Task } from './api'
 import { Dialog, Events, Mark, Notice, SafeLink } from './shared'
 import { Dictation, Speak } from './voice'
 
@@ -350,6 +350,47 @@ function DownloadPatch({ m }: { m: Mission }) {
     </div>
   )
 }
+function MeasuredRates({ data: b }: { data: Baseline }) {
+  return (
+    <section className="measured" aria-label={b.name}>
+      <div className="rateFormula">
+        {b.successes} / {b.trials} by {b.group}
+      </div>
+      <small>
+        {b.filter && (
+          <>
+            {b.filter.column} = {b.filter.equals} ·{' '}
+          </>
+        )}
+        {b.selected} of {b.rows} records · pooled counts
+      </small>
+      <table aria-label={b.name}>
+        <thead>
+          <tr>
+            <th>Rank</th>
+            <th>Group</th>
+            <th>Counts</th>
+            <th>Rate</th>
+          </tr>
+        </thead>
+        <tbody>
+          {b.rates.map((r) => (
+            <tr key={r.group}>
+              <td>{r.rank}</td>
+              <th scope="row">{r.group}</th>
+              <td>
+                {r.successes.toLocaleString()} / {r.trials.toLocaleString()}
+              </td>
+              <td>{r.percent}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <small>Input CSV · SHA-256</small>
+      <code>{b.digest}</code>
+    </section>
+  )
+}
 function ArtifactView({ a, mission }: { a: Artifact; mission?: Mission }) {
   const [copied, done] = useState(false)
   const [problem, warn] = useState('')
@@ -365,7 +406,7 @@ function ArtifactView({ a, mission }: { a: Artifact; mission?: Mission }) {
     }
   }
   return (
-    <details className="artifact" open={a.kind === 'verdict' || a.kind === 'patch'}>
+    <details className="artifact" open={a.kind === 'verdict' || a.kind === 'patch' || !!a.baseline}>
       <summary>
         <ChevronDown size={15} />
         {a.kind === 'patch' ? (
@@ -396,6 +437,8 @@ function ArtifactView({ a, mission }: { a: Artifact; mission?: Mission }) {
             </span>
           ))}
         </pre>
+      ) : a.baseline ? (
+        <MeasuredRates data={a.baseline} />
       ) : (
         <p>{a.body}</p>
       )}

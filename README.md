@@ -18,6 +18,8 @@ Open [127.0.0.1:7310](http://127.0.0.1:7310), choose **Continue**, then **Make o
 
 The launcher creates an isolated socket-only database cluster and credentials under `.local/`. It never uses the default database. To restart after setup use `make start`. Stop the foreground server with Ctrl+C, then `make stop` to stop the private database. The default login switcher is for synthetic data on this computer only. Never expose the demo server to a network, proxy or tunnel. Never import sensitive material into it.
 
+To compare workspace-supplied metrics, try [the two-period measurement example](docs/measurements.md). It calculates pooled rates from approved aggregate counts and records the exact filters and denominators before any model sees them.
+
 For **real local model inference**, use `make start-device` after setup. From **Local run**, select **On-device model** and **Verified change**. The first launch downloads about 2.5 GB. Follow the [local model guide](docs/on-device.md) to review results and repeat the six-request pilot.
 
 For optional [voice input](docs/voice.md), run `make start-voice` after setup. Dictate a request, edit the transcript, then send it. Spoken input alone never changes a limit or starts work.
@@ -81,7 +83,7 @@ make e2e
 
 The [control drills](docs/control-drills.md) cover the 94 event orders, session revocation across API instances and the emergency stop. Use `make scale` for a disposable database with 35,000 synthetic leases and [concurrent admission checks](docs/control-drills.md#admission-under-load). Use `make wave` to [issue and renew all 35,000 synthetic assignments](docs/control-drills.md#renewing-the-whole-fleet). Use `make lifecycle` for a [two-customer execution drill](docs/control-drills.md#two-customer-workflows) that follows each assignment through settlement. Use `make cascade` to [complete and recount 35,000 invitation comparisons](docs/control-drills.md#one-lead-and-35000-journey-comparisons) from a single lead with 256 slots. Run `make recovery` to perform a [backup and restore drill](docs/restore.md) and verify that no outstanding work is replayed.
 
-`make test` uses the Go race detector and the isolated PostgreSQL instance. `make e2e` starts a separate browser test service on loopback port 7312 with synthetic tenants. `make unit` runs tests without PostgreSQL. With Chromium installed, `make verify` adds the checker, restore, scale, lifecycle, cascade, worker pool and browser exercises. The local model pilot is opt-in.
+`make test` uses the Go race detector and the isolated PostgreSQL instance. `make e2e` starts a separate browser test service on loopback port 7312 with synthetic tenants. `make unit` runs tests without PostgreSQL. With Chromium installed, `make verify` adds the checker, restore, scale, lifecycle, cascade, worker pool and browser exercises. The local model pilot is opt-in. Use `make compare` for a separate [288-trial comparison of four team structures](docs/comparison.md).
 
 ## Capacity
 

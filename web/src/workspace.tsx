@@ -996,7 +996,10 @@ export function Workspace({ o, refresh }: Props) {
           <div className="memberLine" key={s.id}>
             <b>{s.name}</b>
             <small>
-              {s.id} · {s.base}
+              {s.id} · {s.base}{' '}
+              {s.measurements
+                ? ' · ' + s.measurements + (s.measurements === 1 ? ' measurement' : ' measurements')
+                : ''}
             </small>
           </div>
         ))}
@@ -1013,10 +1016,15 @@ export function Workspace({ o, refresh }: Props) {
                   if (!f) return
                   try {
                     if (f.size > 4194304) throw new Error('File too large')
-                    await post(
-                      '/v1/workspaces/' + o.workspace.id + '/snapshots',
-                      JSON.parse(await f.text()),
-                    )
+                    // Keep the original text so duplicate fields reach the strict server decoder.
+                    await api('/v1/workspaces/' + o.workspace.id + '/snapshots', {
+                      method: 'POST',
+                      headers: {
+                        'Content-Type': 'application/json',
+                        'Idempotency-Key': crypto.randomUUID(),
+                      },
+                      body: new TextDecoder('utf-8', { fatal: true }).decode(await f.arrayBuffer()),
+                    })
                     setError('')
                     refresh()
                   } catch (err) {
@@ -1027,7 +1035,9 @@ export function Workspace({ o, refresh }: Props) {
               />
             </label>
             <small>
-              Use only text approved for everyone in this workspace. Exclude credentials.
+              Import approved text and aggregate counts only. Files and measured groups may be
+              shared with the workspace and its model providers. Exclude personal data and
+              credentials.
             </small>
           </>
         )}

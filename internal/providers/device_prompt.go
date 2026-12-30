@@ -109,6 +109,9 @@ func devicePrompt(j core.Job) ([]byte, []schema, error) {
 				approved = append(approved, a.Verifies)
 			}
 			e := schema{"kind": a.Kind, "title": a.Title, "body": excerpt(a.Body, 550)}
+			if a.Baseline != nil {
+				e["body"] = a.Body
+			}
 			if a.Kind == "patch" {
 				e["id"] = a.ID
 			}

@@ -581,10 +581,14 @@ func adjacentDuplicate(source string, e project.Edit) bool {
 func (t *Tx) deviceReport(m Mission, answer string) string {
 	measured := list[Artifact](t, `SELECT DISTINCT ON (data->>'title') data FROM isa.artifacts
       WHERE mission=$1 AND (data->>'revision')::int=$2 AND data->>'kind'='baseline'
-      ORDER BY data->>'title',logged_at,id LIMIT 2`, m.ID, m.Revision)
+      ORDER BY data->>'title',logged_at,id LIMIT 4`, m.ID, m.Revision)
 	lines := []string{}
 	if len(measured) > 0 {
-		lines = append(lines, "Measured on the supplied example")
+		if m.Snapshot == fixture.Source().ID {
+			lines = append(lines, "Measured on the supplied example")
+		} else {
+			lines = append(lines, "Measured on workspace data")
+		}
 		for _, a := range measured {
 			lines = append(lines, a.Body)
 		}

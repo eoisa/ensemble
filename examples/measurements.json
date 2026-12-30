@@ -1,0 +1,25 @@
+{
+  "name": "First project by channel",
+  "base": "synthetic-v1",
+  "brief": "Compare completion within 24 hours by acquisition channel. Periods are disjoint cohorts. Use descriptive rates only.",
+  "files": {
+    "product.md": "Activation means creating a first project within 24 hours of starting."
+  },
+  "measurements": [
+    {
+      "name": "First project in 24 hours",
+      "group": "channel",
+      "successes": "created",
+      "trials": "started",
+      "csv": "channel,period,created,started\nSearch,early,8,10\nPartners,early,63,90\nDirect,early,26,40\nSearch,late,36,90\nPartners,late,4,10\nDirect,late,32,60\n"
+    },
+    {
+      "name": "Recent activation",
+      "group": "channel",
+      "successes": "created",
+      "trials": "started",
+      "filter": {"column": "period", "equals": "late"},
+      "csv": "channel,period,created,started\nSearch,early,8,10\nPartners,early,63,90\nDirect,early,26,40\nSearch,late,36,90\nPartners,late,4,10\nDirect,late,32,60\n"
+    }
+  ]
+}

@@ -75,3 +75,30 @@ func TestOracleAndBalance(t *testing.T) {
 		}
 	}
 }
+
+func TestSameDecisionsWithMeasuredRates(t *testing.T) {
+	trials := MeasuredSchedule(false)
+	if len(trials) != 72 || len(MeasuredSchedule(true)) != 4 {
+		t.Fatal("missing comparison")
+	}
+	for _, p := range trials {
+		input := p.Submission()
+		visible, err := input.Prepare()
+		if err != nil || len(visible) != 1 || len(visible[0].Rates) != 3 {
+			t.Fatal(p.ID, visible, err)
+		}
+		b := visible[0]
+		best := b.Rates[0]
+		if p.ID == "timeout" || p.ID == "drop" {
+			best = b.Rates[2]
+		}
+		want := int(p.Grade("").Target[0] - 'A')
+		if p.candidates[p.order[want]].text != best.Group {
+			t.Fatal("calculation disagrees with grader", p.ID)
+		}
+		p.Measured = false
+		if len(p.Submission().Measurements) != 0 || !reflect.DeepEqual(input.Snapshot, p.Submission().Snapshot) {
+			t.Fatal("changed original problem")
+		}
+	}
+}

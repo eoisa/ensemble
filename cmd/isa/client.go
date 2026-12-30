@@ -320,11 +320,11 @@ func client(ctx context.Context, file string, args []string) error {
 			return err
 		}
 		defer f.Close()
-		var snapshot project.Snapshot
+		var snapshot project.Submission
 		if err = strictjson.Decode(f, &snapshot, 4<<20); err != nil {
 			return err
 		}
-		if err = snapshot.Validate(); err != nil {
+		if _, err = snapshot.Prepare(); err != nil {
 			return err
 		}
 		path = ws + "/snapshots"

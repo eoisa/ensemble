@@ -204,3 +204,36 @@ func TestBoundedPrerequisiteInputs(t *testing.T) {
 		t.Fatal("peer metadata crossed the independent review boundary", err)
 	}
 }
+
+func TestMeasurementCannotPresentPartialRanking(t *testing.T) {
+	w := &configs(t).Workspaces[0]
+	j := largeJob()
+	m := project.Measurement{Name: "Rate", Group: "g", Trials: "n", Successes: "k", CSV: "g,k,n\n"}
+	for i := range 12 {
+		m.CSV += fmt.Sprintf("%s%d,%d,100\n", strings.Repeat("x", 40), i, i)
+	}
+	sub := project.Submission{Snapshot: j.Snapshot, Measurements: []project.Measurement{m}}
+	b, err := sub.Prepare()
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := core.Artifact{ID: "pooled", Title: m.Name, Kind: "baseline", Body: b[0].Summary(), Baseline: &b[0]}
+	j.Artifacts = append([]core.Artifact{a}, j.Artifacts...)
+	for _, limit := range []int{6000, 10000, 50000} {
+		r := w.Routes["lead"]
+		r.MaxInput = limit
+		raw, err := connectedRequest(j, w, r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		result := unpack(t, raw, r)
+		i := slices.IndexFunc(result.Evidence, func(e core.Artifact) bool { return e.ID == a.ID })
+		if i < 0 {
+			t.Fatal("no way to inspect rates", limit)
+		}
+		body := result.Evidence[i].Body
+		if body != a.Body && (!strings.Contains(body, "evidence by ID") || limit == 50000) {
+			t.Fatal("incomplete measurement", body)
+		}
+	}
+}

@@ -56,6 +56,8 @@ The example uses a single route. Supply explicit entries for `lead`, `coordinato
 
 The [OpenAI Responses API](https://developers.openai.com/api/docs/guides/text) adapter disables response storage. The [Anthropic Messages API](https://platform.claude.com/docs/en/api/messages/create) adapter uses the [2026-10-21 request version](https://platform.claude.com/docs/en/api/migration-2026-10-21). Both use text only and parse one proposed action per turn. The service never receives an agent shell command. Review provider retention and data-residency obligations before any use.
 
+To supply aggregate product counts separately from the repository, use [workspace measurements](measurements.md). Declare grouping, numerator, denominator and the exact population filter at import.
+
 ## Model accounts and key rotation
 
 Each route needs an operator-verified `accountId`, `secretEnv` and `keyDigest`. The provider and account ID together identify a billing and rate-limit pool. Use one stable ID for the entire pool, including when two roles use different credentials from the same project. Record that mapping in your private deployment inventory. The harness cannot discover that two different keys on two differently named accounts share a vendor-side quota. Verify ownership and limits directly with the customer.

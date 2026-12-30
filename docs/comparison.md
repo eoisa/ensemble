@@ -39,3 +39,14 @@ scripts/summarize-comparison .local/comparison-XXXXXXXX/rows.ndjson
 ```
 
 Replace the directory with the one from the full run. The report rejects incomplete trials, unbalanced labels, mismatched targets and duplicate rows. Run `go test ./internal/evaluation` to check every oracle and schedule without a model, and `make test` to exercise all four layouts over a scripted transport.
+
+## Follow-up with measured rates
+
+The rate follow-up is separate from the primary comparison. It replays the 72 independent investigations in their original relative order, with the original synthetic problem text, candidate labels, role seeds, inference limits and grading functions. Each trial also imports a [workspace measurement](measurements.md) containing the same synthetic counts. The model receives one extra table with pooled counts, percentages and ranks under the specified filter. It receives no answer letter from that table. The calculation does much of the work in this deliberately narrow exercise.
+
+```sh
+ISA_STUDY_MEASURED=yes make compare
+scripts/summarize-comparison .local/comparison-PRIMARY/rows.ndjson .local/comparison-MEASURED/rows.ndjson
+```
+
+Use the directories printed by each full run. This follow-up was motivated by observed errors in the development cases. Treat it as a test of the integration on known tasks, with no inference about unseen customers.

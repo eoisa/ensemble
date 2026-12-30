@@ -169,7 +169,8 @@ func (t *Tx) admit(m Mission, ready []Task, pricing Pricing) ([]Job, error) {
 	if t.failure != nil || len(selected) == 0 {
 		return nil, t.failure
 	}
-	snapshot, err := t.Snapshot(m.Snapshot)
+	record, err := t.sourceRecord(m.Snapshot)
+	snapshot := record.Snapshot
 	if err != nil {
 		return nil, err
 	}
@@ -223,6 +224,17 @@ func (t *Tx) admit(m Mission, ready []Task, pricing Pricing) ([]Job, error) {
           ORDER BY is_proof DESC,logged_at DESC,id LIMIT 32`, m.ID, m.Revision, t.Tenant, t.Space)
 				slices.Reverse(messages)
 				slices.Reverse(artifacts)
+				// Workspace measurements stay available after the recent history
+				// window fills. Reviewers and verifiers never enter this branch.
+				if len(record.Baselines) > 0 && len(artifacts) == 32 {
+					pinned := list[Artifact](t, `SELECT data FROM isa.artifacts WHERE tenant=$1 AND space=$2 AND mission=$3
+    AND evidence_revision=$4 AND data?'baseline' ORDER BY logged_at,id LIMIT 4`, t.Tenant, t.Space, m.ID, m.Revision)
+					if len(pinned) != len(record.Baselines) {
+						return nil, ErrConflict
+					}
+					artifacts = slices.DeleteFunc(artifacts, func(a Artifact) bool { return a.Baseline != nil })
+					artifacts = append(artifacts, pinned...)
+				}
 				loaded = true
 			}
 			j.Artifacts = slices.Clone(artifacts)

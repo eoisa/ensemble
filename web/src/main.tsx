@@ -244,6 +244,7 @@ function Composer({ o, refresh, close }: { o: Overview; refresh: () => void; clo
                 {o.sources.map((s) => (
                   <option key={s.id} value={s.id}>
                     {s.name}
+                    {s.measurements ? ' · ' + s.measurements + ' measured' : ''}
                   </option>
                 ))}
               </select>
@@ -359,6 +360,18 @@ function Composer({ o, refresh, close }: { o: Overview; refresh: () => void; clo
           <Layers size={14} />
           Inventory files
         </button>
+        {o.sources.some((s) => s.id === source && s.measurements) && (
+          <button
+            onClick={() => {
+              setDelivery('report')
+              releases(false)
+              suggest('Compare rates across the measured groups.')
+            }}
+          >
+            <Layers size={14} />
+            Compare rates
+          </button>
+        )}
       </div>
     </>
   )

@@ -35,8 +35,11 @@ func Local(ctx context.Context, j core.Job) core.Outcome {
 	lower := strings.ToLower(j.Mission.Goal)
 	onboarding := j.Snapshot.ID == fixture.Source().ID && (strings.Contains(lower, "onboard") || strings.Contains(lower, "invit") || strings.Contains(lower, "sign-up") || strings.Contains(lower, "signup"))
 	if !onboarding {
+		if strings.Contains(lower, "compare rates") || strings.Contains(lower, "compare measurements") || strings.Contains(lower, "compare the rates") {
+			return compareRates(j)
+		}
 		if !(strings.Contains(lower, "inventory") || strings.Contains(lower, "list files") || strings.Contains(lower, "summarize the snapshot")) {
-			return step("block", "Local mode supports the onboarding exercise and source inventory. Use an approved provider for open-ended tasks.")
+			return step("block", "Local mode supports onboarding, source inventory and comparing measured rates. Use an approved provider for open-ended tasks.")
 		}
 		return inventory(j)
 	}

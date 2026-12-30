@@ -6,6 +6,8 @@ import (
 	"strings"
 	"time"
 	"unicode"
+
+	"github.com/eoisa/isa-harness/internal/fixture"
 )
 
 // Question is an informational turn. No text on this path is interpreted as a
@@ -116,7 +118,7 @@ func (t *Tx) answer(m Mission, text string) (string, []string) {
 	}
 	checks := mentions("test tests pass passed passing checks verify verified validation verifier evidence regression proof result results outcome outcomes")
 	change := mentions("changed changes change edit edits fix fixed patch diff implementation files")
-	measure := mentions("impact activation better improved improvement improve real live data baseline metric metrics hypothesis measure measured onboarding why")
+	measure := mentions("impact activation better improved improvement improve real live data baseline rate rates percentage cohort cohorts metric metrics hypothesis measure measured onboarding why")
 	if checks || change || measure {
 		// Bound even a large team to a handful of current, attributable records.
 		found := false
@@ -131,7 +133,7 @@ func (t *Tx) answer(m Mission, text string) (string, []string) {
 			if kind == "finding" {
 				items = list[Artifact](t, `SELECT data FROM isa.artifacts WHERE mission=$1 AND
         (data->>'revision')::int=$2 AND data->>'kind' IN ('finding','baseline')
-        ORDER BY (data->>'kind'='baseline') DESC, (lower(data->>'title') LIKE '%baseline%') DESC,logged_at,id LIMIT 2`, m.ID, m.Revision)
+        ORDER BY (data->>'kind'='baseline') DESC, (lower(data->>'title') LIKE '%baseline%') DESC,logged_at,id LIMIT 4`, m.ID, m.Revision)
 			}
 			if len(items) == 0 && kind == "verdict" {
 				sections = append(sections, "No independent verdict is recorded for this revision yet.")
@@ -140,7 +142,17 @@ func (t *Tx) answer(m Mission, text string) (string, []string) {
 				found = true
 				refs = append(refs, a.ID)
 				label := a.Title
-				detail := excerpt(a.Body, 550)
+				body := a.Body
+				if kind == "verdict" {
+					body, _, _ = strings.Cut(body, " · checker ")
+				}
+				detail := excerpt(body, 550)
+				if a.Baseline != nil {
+					detail = body
+					if len(body) > 750 {
+						detail = fmt.Sprintf("%d measured groups. Open the linked record for the full rates and counts.", len(a.Baseline.Rates))
+					}
+				}
 				if kind == "verdict" {
 					if a.Passed {
 						label += " · passed"
@@ -161,7 +173,7 @@ func (t *Tx) answer(m Mission, text string) (string, []string) {
 		if !found && m.Result != "" {
 			sections = append(sections, excerpt(m.Result, 450))
 		}
-		if m.Mode == Local && measure {
+		if m.Mode == Local && m.Snapshot == fixture.Source().ID && measure {
 			sections = append(sections, "The local exercise measures a synthetic journey. It cannot establish a change in real activation.")
 		}
 	}

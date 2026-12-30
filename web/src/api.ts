@@ -114,7 +114,26 @@ export type Exposure = {
     listed?: string[]
   }[]
 }
+export type Baseline = {
+  name: string
+  group: string
+  successes: string
+  trials: string
+  filter?: { column: string; equals: string }
+  rows: number
+  selected: number
+  digest: string
+  rates: {
+    rank: number
+    group: string
+    samples: number
+    successes: number
+    trials: number
+    percent: string
+  }[]
+}
 export type Artifact = {
+  baseline?: Baseline
   id: string
   title: string
   kind: string
@@ -225,7 +244,7 @@ export type Overview = {
   members: Member[]
   demo: boolean
   missions: Mission[]
-  sources: { id: string; name: string; base: string }[]
+  sources: { id: string; name: string; base: string; measurements?: number }[]
   cursor: number
   incidents: Incident[]
   routes: Record<string, string>

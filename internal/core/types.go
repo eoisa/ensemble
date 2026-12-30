@@ -104,20 +104,21 @@ type Task struct {
 	Artifact string         `json:"artifact,omitempty"`
 }
 type Artifact struct {
-	ID       string         `json:"id"`
-	Mission  string         `json:"mission"`
-	Revision int            `json:"revision"`
-	Task     string         `json:"task"`
-	Author   string         `json:"author"`
-	Kind     string         `json:"kind"`
-	Title    string         `json:"title"`
-	Body     string         `json:"body"`
-	Edits    []project.Edit `json:"edits,omitempty"`
-	Hash     string         `json:"hash"`
-	Base     string         `json:"base"`
-	Verifies string         `json:"verifies,omitempty"`
-	Passed   bool           `json:"passed,omitempty"`
-	Created  time.Time      `json:"created"`
+	Baseline *project.Baseline `json:"baseline,omitempty"`
+	ID       string            `json:"id"`
+	Mission  string            `json:"mission"`
+	Revision int               `json:"revision"`
+	Task     string            `json:"task"`
+	Author   string            `json:"author"`
+	Kind     string            `json:"kind"`
+	Title    string            `json:"title"`
+	Body     string            `json:"body"`
+	Edits    []project.Edit    `json:"edits,omitempty"`
+	Hash     string            `json:"hash"`
+	Base     string            `json:"base"`
+	Verifies string            `json:"verifies,omitempty"`
+	Passed   bool              `json:"passed,omitempty"`
+	Created  time.Time         `json:"created"`
 }
 type Expense struct {
 	Account   string    `json:"account,omitempty"`

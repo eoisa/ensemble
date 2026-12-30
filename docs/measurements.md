@@ -1,0 +1,51 @@
+# Comparing measured rates
+
+Give the harness a workspace-approved CSV of disjoint sample counts and declare the numerator, denominator and grouping columns. The import service calculates the rates before a worker runs. An agent can choose an interpretation, suggest a test or question the data. Its opinion cannot change the measured record.
+
+## Try it locally
+
+The [worked example](../examples/measurements.json) compares first project creation in the first 24 hours. Import it under **Workspace → Product sources**. On the mission page choose **Local run → Product source → First project by channel**, then **Compare rates** and the send button. Inspect the two measurement tables under **Evidence**. You can also use the CLI.
+
+```sh
+isa import examples/measurements.json
+# Use the id in the receipt.
+ISA_SNAPSHOT=SOURCE_ID isa run "Compare rates across the measured groups."
+isa ask MISSION_ID "What are the measured rates?"
+```
+
+| Channel | First period | Last period | Both periods pooled |
+| --- | ---: | ---: | ---: |
+| Search | 8/10 | 36/90 | 44/100 = 44.00% |
+| Partners | 63/90 | 4/10 | 67/100 = 67.00% |
+| Direct | 26/40 | 32/60 | 58/100 = 58.00% |
+
+Partners has the highest pooled completion rate. Direct leads in the last period alone at 53.33%. The two periods for Search contain very different numbers of starters. Averaging the two percentages equally would report 60% instead of 44%.
+
+The deterministic policy creates one analysis assignment per measure, checks that the returned groups and counts match every recorded input, then reports high and low groups. A single group has no comparison. Ties are preserved. The workspace evidence shows the exact scope, records selected, denominators, ranking and digest of the submitted CSV string. Questions about the rates link to the current revision’s evidence.
+
+## Import contract
+
+Use the usual `POST /v1/workspaces/{space}/snapshots` body and add an optional `measurements` array. An administrator with a current login can supply up to four entries. Their names must be distinct. Each entry contains the following fields.
+
+| Field | Meaning |
+| --- | --- |
+| `name` | Short name for the rate |
+| `csv` | UTF-8 count table up to 256 KiB with a header and 3 to 16 distinct columns |
+| `group` | Column of cohort labels |
+| `successes` | Unsigned whole number of observed outcomes |
+| `trials` | Positive whole number of eligible observations |
+| `filter` | Optional exact equality test, such as `{"column":"period","equals":"late"}` |
+
+Use different columns for each input. A name, header, filter value or group label has up to 48 UTF-8 bytes. Use letters, numbers, underscores, dots, spaces, slashes or hyphens. Begin with a letter, number or underscore. Column selection and filtering are case-sensitive. CSV blank lines are ignored. Invalid counts, incomplete quotes, ambiguous headers or a missing selected population reject the submission. Rows outside the filter are checked too. A numerator may never exceed its denominator. At most 12 selected groups and 9,000,000,000,000,000 cumulative trials per group are supported. The overall request cap is 4 MiB including escaped text.
+
+The [calculator](../internal/project/measurements.go) adds successes and trials within each selected group, compares fractions exactly by cross multiplication and rounds percentages half-up to two decimal places. Two distinct rates may display the same percentage. Equal exact fractions share a rank. The service cannot check that populations are disjoint, that counts came from a representative sample or that the outcome was caused by the proposed change.
+
+## Data handling
+
+Submit **aggregate counts only**. Never upload event-level personal data. Group labels, counts, small cells, filter values and input digests can be sensitive. Apply the workspace’s privacy policy before submission. The demo is for synthetic material only.
+
+The server receives the CSV over the snapshot import request. It stores a command digest, aggregated baselines and source metadata. The retained measurement has no raw CSV field. Configure proxies and telemetry to discard request bodies. Do not copy the same rows into `files` or `brief`. Those are ordinary source and context fields, which are retained and may be sent to model providers.
+
+Measurement inputs are separate from repository files. A checked change cannot edit the metric, put its CSV into source control through the import path or modify the historical result. A new measurement needs a new import. Approved workspace members and authorized agents can see the aggregate results. A model could refer to them in prose or a proposed change, so use only output that is cleared for every configured destination.
+
+The server attaches new evidence records to each mission revision and records their IDs on eligible attempts. Measurements remain available to a lead after the latest 32 ordinary artifacts fill up. A connected model can retrieve a complete table by ID when a small context cannot fit it. Independent reviewers and protected verifiers receive no peer results or workspace measurements. The device report separates measurements from generated interpretations.

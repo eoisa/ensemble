@@ -3,6 +3,8 @@ package evaluation
 import (
 	"fmt"
 	"strings"
+
+	"github.com/eoisa/isa-harness/internal/project"
 )
 
 // Compare pooled rates by cross multiplication. Each cohort has two
@@ -33,6 +35,11 @@ func investigations() []Case {
 			}
 		}
 		c.Brief = brief.String()
+		_, input, _ := strings.Cut(c.Brief, "\n")
+		c.measurement = &project.Measurement{Name: "Channel rate", CSV: input, Group: "channel", Successes: "events", Trials: "visits"}
+		if filter != "across both periods" {
+			c.measurement.Filter = &project.Filter{Column: "period", Equals: strings.Fields(filter)[2]}
+		}
 		for j := range count {
 			if total[j] == 0 {
 				panic("missing rows")

@@ -568,3 +568,52 @@ test('renew the browser identity and wait for an explicit new decision', async (
   await page.getByRole('button', { name: 'Stop mission' }).click()
   await expect(page.locator('.meta')).toContainText('Cancelled')
 })
+
+test('compare workspace rates from an aggregate-only import on desktop and phone', async ({
+  page,
+}) => {
+  await login(page)
+  await page.getByRole('link', { name: 'Workspace', exact: true }).click()
+  const file = page.getByLabel('Import JSON snapshot')
+  const [invalid] = await Promise.all([
+    page.waitForResponse((r) => r.request().method() === 'POST' && r.url().endsWith('/snapshots')),
+    file.setInputFiles({
+      name: 'ambiguous.json',
+      mimeType: 'application/json',
+      buffer: Buffer.from('{"name":"bad","Name":"alternate","files":{"x":"ok"}}'),
+    }),
+  ])
+  expect(invalid.status()).toBe(400)
+  const [imported] = await Promise.all([
+    page.waitForResponse((r) => r.request().method() === 'POST' && r.url().endsWith('/snapshots')),
+    file.setInputFiles('../examples/measurements.json'),
+  ])
+  expect(imported.status()).toBe(200)
+  const id = (await imported.json()).id
+  await expect(page.locator('.memberLine').filter({ hasText: id })).toContainText('2 measurements')
+  await page.goto('/#home')
+  await page.getByRole('button', { name: 'Local run', exact: true }).click()
+  await page.getByLabel('Product source').selectOption({ value: id })
+  await page.getByRole('button', { name: 'Compare rates' }).click()
+  await page.getByRole('button', { name: 'Start mission' }).click()
+  await expect(page.getByText('Local run complete')).toBeVisible({ timeout: 15000 })
+  await expect(page.locator('.chat')).toContainText('Partners at 67.00% (67/100)')
+  await expect(page.locator('.chat')).toContainText('Direct at 53.33% (32/60)')
+  await page.getByRole('button', { name: 'Review evidence' }).click()
+  const pooled = page.getByRole('table', { name: 'First project in 24 hours' })
+  await expect(pooled).toBeVisible()
+  await expect(pooled.getByRole('row').nth(1)).toContainText('Partners')
+  await expect(pooled.getByRole('row').nth(3)).toContainText('44.00%')
+  const recent = page.getByRole('region', { name: 'Recent activation' })
+  await expect(recent).toContainText('period = late')
+  await expect(recent).toContainText('3 of 6 records')
+  await expect(recent.locator('code')).toHaveText(/^[0-9a-f]{64}$/)
+  await page.getByLabel('Question for the lead').fill('Compare the measured rates.')
+  await page.getByRole('button', { name: 'Ask lead', exact: true }).click()
+  await expect(page.locator('.bubble').filter({ hasText: 'From mission records' })).toContainText(
+    '67/100',
+  )
+  await page.setViewportSize({ width: 360, height: 800 })
+  await expect(pooled).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360)
+})

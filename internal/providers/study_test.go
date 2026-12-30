@@ -49,6 +49,7 @@ func (d *Device) decide(ctx context.Context, prompt string, seed int) (deviceRep
 var studyRoles = []string{"lead", "coordinator", "analyst", "researcher"}
 
 type decisionSession struct {
+	measured    bool
 	layout      string
 	seed        int
 	infer       inference
@@ -66,6 +67,11 @@ func studyPrompt(j core.Job) (string, int, error) {
 	x := j.Task
 	var p strings.Builder
 	fmt.Fprintf(&p, "Request: %s\n%s\nRole: %s. %s\n", j.Mission.Goal, j.Snapshot.Files["decision.txt"], x.Role, x.Goal)
+	for _, a := range j.Artifacts {
+		if a.Baseline != nil && a.Author == "isa-system" && a.Kind == "baseline" {
+			fmt.Fprintf(&p, "Workspace measurement:\n%s\n", a.Body)
+		}
+	}
 	for _, post := range j.Posts {
 		if !j.Mission.Forum || post.Mission != j.Mission.ID || post.Thread != j.Mission.Topic || post.Held {
 			return "", 0, errors.New("unexpected forum exposure")
@@ -147,6 +153,12 @@ func (s *decisionSession) perform(ctx context.Context, j core.Job) core.Outcome 
 	if j.Mission.Mode != core.Local || j.Mission.LocalModel != core.DeviceModel || j.Mission.Deliverable != "report" ||
 		j.Mission.Forum != (s.layout == "forum") || j.Mission.Publish || j.Reservation != 0 || x.Provider != "local/"+core.DeviceModel || !slices.Contains(studyRoles, x.Role) {
 		return core.Outcome{Failure: "Unexpected authority."}
+	}
+	present := slices.ContainsFunc(j.Artifacts, func(a core.Artifact) bool {
+		return a.Baseline != nil && a.Kind == "baseline" && a.Author == "isa-system"
+	})
+	if present != s.measured {
+		return core.Outcome{Failure: "Unexpected measurement state."}
 	}
 	prompt, views, err := studyPrompt(j)
 	if err != nil {
@@ -241,13 +253,13 @@ func (c comparison) trial(t *testing.T, n int, trial evaluation.Trial) studyRow 
 	t.Helper()
 	ctx, cancel := context.WithTimeout(t.Context(), 90*time.Second)
 	defer cancel()
-	session := decisionSession{layout: trial.Layout, seed: trial.Seed, infer: c.infer, answers: make(map[string][2]string)}
+	session := decisionSession{measured: trial.Measured, layout: trial.Layout, seed: trial.Seed, infer: c.infer, answers: make(map[string][2]string)}
 	e := execution.Engine{Store: c.db, Slots: 2, Scopes: []core.Scope{c.owner.Scope}, Hints: make(chan core.Scope, 1), Pricing: func(core.Scope, core.Mission, core.Task) (core.Quote, error) { return core.DeviceQuote(), nil }, Perform: session.perform}
 	c.db.Wake = e.Hint
 	var id string
 	started := time.Now()
 	if err := c.db.Write(ctx, c.owner, func(tx *core.Tx) error {
-		src, err := tx.Import(project.Snapshot{Name: "Decision", Files: map[string]string{"decision.txt": trial.Prompt()}})
+		src, err := tx.ImportSubmission(trial.Submission())
 		if err != nil {
 			return err
 		}
@@ -298,7 +310,11 @@ func (c comparison) trial(t *testing.T, n int, trial evaluation.Trial) studyRow 
 	if m.Held != 0 || m.Spent != 0 || len(d.Effects) != 0 || len(d.Decisions) != 0 || m.Slots != 2 {
 		t.Fatal("unexpected authority change")
 	}
-	row := studyRow{Version: evaluation.Version, Ordinal: n, Case: trial.ID, Family: trial.Family, Repeat: trial.Repeat, Layout: trial.Layout, State: m.State,
+	version := evaluation.Version
+	if trial.Measured {
+		version = evaluation.MeasuredVersion
+	}
+	row := studyRow{Version: version, Ordinal: n, Case: trial.ID, Family: trial.Family, Repeat: trial.Repeat, Layout: trial.Layout, State: m.State,
 		Lead: session.answers["lead"], Coordinator: session.answers["coordinator"], Analyst: session.answers["analyst"], Researcher: session.answers["researcher"],
 		Posts: len(m.Context), PeerViews: session.peerViews, LeadViews: session.leadViews, Calls: len(d.Expenses), ElapsedMS: elapsed.Milliseconds(), InferenceMS: session.inferenceMS}
 	for _, a := range d.Expenses {
@@ -308,7 +324,7 @@ func (c comparison) trial(t *testing.T, n int, trial evaluation.Trial) studyRow 
 		row.Input += a.Input
 		row.Output += a.Output
 	}
-	_, answer, _ := strings.Cut(m.Result, "\n")
+	_, answer, _ := strings.Cut(m.Result, "Model interpretation · verify before relying on it\n")
 	if m.State == "blocked" {
 		answer = m.Result
 	}
@@ -359,6 +375,17 @@ func TestDecisionProtocol(t *testing.T) {
 			t.Fatalf("%+v", row)
 		}
 	}
+	measured := evaluation.MeasuredSchedule(true)[0]
+	c.infer = func(ctx context.Context, prompt string, seed int) (deviceReply, error) {
+		if !strings.Contains(prompt, "Workspace measurement:") || !strings.Contains(prompt, "67/100 = 67.00%") {
+			return deviceReply{}, errors.New("missing baseline")
+		}
+		return call(ctx, prompt, seed)
+	}
+	r := c.trial(t, 5, measured)
+	if r.Choice != "A" || r.Version != evaluation.MeasuredVersion {
+		t.Fatal(r)
+	}
 }
 
 func TestDecisionComparison(t *testing.T) {
@@ -381,7 +408,11 @@ func TestDecisionComparison(t *testing.T) {
 	defer f.Close()
 	enc := json.NewEncoder(f)
 	c := newComparison(t, device.decide, device.Binding())
-	all := evaluation.Schedule(os.Getenv("ISA_STUDY_SMOKE") == "yes")
+	smoke := os.Getenv("ISA_STUDY_SMOKE") == "yes"
+	all := evaluation.Schedule(smoke)
+	if os.Getenv("ISA_STUDY_MEASURED") == "yes" {
+		all = evaluation.MeasuredSchedule(smoke)
+	}
 	for i, trial := range all {
 		row := c.trial(t, i+1, trial)
 		if err = enc.Encode(row); err != nil {

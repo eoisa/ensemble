@@ -13,11 +13,21 @@ import (
 func validText(s string, limit int) bool {
 	return strings.TrimSpace(s) != "" && project.SafeText(s, limit)
 }
+
+type storedSource struct {
+	project.Snapshot
+	Baselines []project.Baseline `json:"baselines,omitempty"`
+}
+
 func (t *Tx) Snapshot(id string) (project.Snapshot, error) {
+	s, err := t.sourceRecord(id)
+	return s.Snapshot, err
+}
+func (t *Tx) sourceRecord(id string) (storedSource, error) {
 	if id == fixture.Source().ID {
-		return fixture.Source(), nil
+		return storedSource{Snapshot: fixture.Source()}, nil
 	}
-	var s project.Snapshot
+	var s storedSource
 	if !t.get("snapshots", id, &s) {
 		return s, ErrMissing
 	}
@@ -25,24 +35,34 @@ func (t *Tx) Snapshot(id string) (project.Snapshot, error) {
 }
 
 type Source struct {
-	ID   string `json:"id"`
-	Name string `json:"name"`
-	Base string `json:"base"`
+	Measurements int    `json:"measurements,omitempty"`
+	ID           string `json:"id"`
+	Name         string `json:"name"`
+	Base         string `json:"base"`
 }
 
 func (t *Tx) Sources() []Source {
 	f := fixture.Source()
-	return append([]Source{{f.ID, f.Name, f.Base}}, list[Source](t, `SELECT data-'files'-'brief' FROM isa.snapshots ORDER BY id`)...)
+	return append([]Source{{ID: f.ID, Name: f.Name, Base: f.Base}}, list[Source](t, `SELECT (data-'files'-'brief'-'baselines') ||
+   jsonb_build_object('measurements',coalesce(jsonb_array_length(data->'baselines'),0)) FROM isa.snapshots ORDER BY id`)...)
 }
 func (t *Tx) Import(s project.Snapshot) (Receipt, error) {
+	return t.ImportSubmission(project.Submission{Snapshot: s})
+}
+
+func (t *Tx) ImportSubmission(in project.Submission) (Receipt, error) {
 	if !t.Actor.Admin() {
 		return Receipt{}, ErrDenied
 	}
-	if err := s.Validate(); err != nil {
+	values, err := in.Prepare()
+	if err != nil {
 		return Receipt{}, invalid(err.Error())
 	}
+	s := in.Snapshot
 	s.ID = ID("src")
-	t.save("snapshots", s.ID, s)
+	// Store the aggregate outputs separately from source files. Snapshot()
+	// intentionally projects only the repository input into subsequent jobs.
+	t.save("snapshots", s.ID, storedSource{s, values})
 	t.Event("", "source.imported", s.Name+" · "+s.Hash())
 	return Receipt{ID: s.ID}, nil
 }
@@ -125,6 +145,17 @@ func (t *Tx) startLead(m Mission) error {
 	}
 	t.putTask(&task)
 	t.record(Event{Mission: m.ID, Kind: "task.created", Detail: task.Name, Subject: task.ID})
+	if m.Snapshot != fixture.Source().ID {
+		var baselines []project.Baseline
+		t.read(`SELECT data->'baselines' FROM isa.snapshots
+    WHERE tenant=$1 AND space=$2 AND id=$3 AND data?'baselines'`, &baselines, t.Tenant, t.Space, m.Snapshot)
+		// Rebuild attributable, immutable evidence on each new revision. A
+		// model can offer an interpretation but cannot manufacture these records.
+		system := Task{ID: task.ID, Attempt: "isa-system"}
+		for _, b := range baselines {
+			t.artifact(m, system, Artifact{Kind: "baseline", Title: "Workspace measurement · " + b.Name, Body: b.Summary(), Baseline: &b, Base: b.Digest})
+		}
+	}
 	return t.failure
 }
 
