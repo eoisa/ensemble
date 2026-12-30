@@ -27,14 +27,24 @@ func (t *Tx) eligible(ids []string, to delivery) bool {
 		return true
 	}
 	var n int
-	t.read(`SELECT count(*) FROM isa.posts p JOIN isa.threads th ON th.id=p.topic_id
-  WHERE p.id=ANY($1) AND p.data->>'held'='false'
+	// Keep authorization a bounded probe per source and thread, even with
+	// a generic plan and no statistics for this customer. COUNT DISTINCT
+	// rejects duplicate IDs instead of giving each duplicate a vote.
+	t.read(`SELECT count(DISTINCT p.id) FROM unnest($1::text[]) wanted(id)
+  CROSS JOIN LATERAL (
+     SELECT id,topic_id,data FROM isa.posts
+       WHERE tenant=$7 AND space=$8 AND id=wanted.id OFFSET 0
+  ) p CROSS JOIN LATERAL (
+     SELECT data FROM isa.threads
+       WHERE tenant=$7 AND space=$8 AND id=p.topic_id OFFSET 0
+  ) th
+  WHERE p.data->>'held'='false'
    AND (th.data->>'private'='false' OR (NOT $2 AND th.data->'members' ? $3))
    AND (NOT $2 OR p.data->>'allowAgents'='true' OR
         ($4<>'' AND p.data->>'mission'=$4 AND p.topic_id=$5))
    AND ($6='' OR p.data->>'route'=$6 OR
         (th.data->>'private'='false' AND coalesce(p.data->>'route','')=''))`,
-		&n, ids, to.Workspace, to.Recipient, to.Mission, to.Topic, to.Provider)
+		&n, ids, to.Workspace, to.Recipient, to.Mission, to.Topic, to.Provider, t.Tenant, t.Space)
 	return t.failure == nil && n == len(ids)
 }
 

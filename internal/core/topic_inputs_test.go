@@ -37,6 +37,14 @@ func TestTopicAccess(t *testing.T) {
 	s := database(t)
 	p := seed(t, s)
 	q := seed(t, s)
+	open := testTopic(t, s, p, false)
+	post := testPosts(t, s, p, open, 1, true, "")[0]
+	mustWrite(t, s, p, func(tx *Tx) error {
+		if tx.eligible([]string{post, post}, delivery{Workspace: true}) || tx.eligible([]string{post, "missing"}, delivery{Workspace: true}) {
+			t.Fatal("ambiguous sources accepted")
+		}
+		return tx.failure
+	})
 	secret := testTopic(t, s, p, true)
 	foreign := testTopic(t, s, q, false)
 	topic := testTopic(t, s, p, false)
