@@ -36,7 +36,9 @@ def inspect_bundle(copy, case, patch, selected, receipt):
     commit = receipt["commit"]
     require(ref == receipt["ref"] and git(copy, "bundle", "list-heads", bundle) == commit + " " + ref,
             "unexpected bundle reference")
-    git(copy, "fetch", "-q", "--no-tags", "--no-recurse-submodules", bundle, ref)
+    git(copy, "-c", "maintenance.auto=false", "fetch", "-q", "--no-tags", "--no-recurse-submodules",
+        bundle, ref + ":" + ref)
+    require(git(copy, "rev-parse", ref) == commit, "the archived head was not installed")
     require(git(copy, "rev-list", "--parents", "--max-count=1", "FETCH_HEAD") == commit + " " + BASE
             and git(copy, "rev-parse", "FETCH_HEAD^{tree}") == tree
             and git(copy, "diff", "--name-only", BASE, commit).splitlines() == selected,
@@ -113,7 +115,16 @@ def main():
             sys.exit("This report needs a checkout containing the recorded base commit " + BASE)
         for case in CASES:
             reproduce(env, check_more, raw, copy, tmp / case[0], *case)
-        git(copy, "fsck", "--strict", "--no-dangling")
+        # Give both imported commits persistent roots in the disposable clone.
+        # Check each object pack and its index before traversing all references.
+        db = copy.resolve() / ".git"
+        packs = sorted((db / "objects" / "pack").glob("*.pack"))
+        for pack in packs:
+            index = pack.with_suffix(".idx")
+            require(index.is_file(), f"missing index for {pack.name}")
+            git(tmp, f"--git-dir={db}", "verify-pack", index)
+        git(tmp, f"--git-dir={db}", "fsck", "--strict", "--no-dangling")
+        print(f"Verified {len(packs)} packs and all reachable references in the disposable clone.")
         print("Both complete trees match. Model calls and task counts come from the original run.")
 
 
