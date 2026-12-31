@@ -263,6 +263,9 @@ func (t *Tx) Create(in NewMission) (Receipt, error) {
 	if t.Workspace.Frozen {
 		return Receipt{}, ErrDenied
 	}
+	if err := t.checkInvestigation(in); err != nil {
+		return Receipt{}, err
+	}
 	in.Goal = strings.TrimSpace(in.Goal)
 	if in.RepeatPost != "" && in.Goal == "" {
 		in.Goal = RepeatGoal
@@ -394,6 +397,10 @@ func (t *Tx) Create(in NewMission) (Receipt, error) {
 		return Receipt{}, invalid("a verified change requires a builder route and an approved checker for this snapshot")
 	}
 	m := Mission{DetachedPair: in.DetachedPair, SourceReview: in.SourceReview, RepairLimit: in.RepairLimit, TeamOnly: in.TeamOnly, Follow: slices.Clone(in.Follow), Corpus: corpus, Checks: checks, Helpers: helpers, Roles: slices.Clone(in.Roles), Editable: slices.Clone(in.Editable), LocalModel: in.LocalModel, Deliverable: in.Deliverable, Providers: in.Providers, Binding: in.Binding, ID: ID("mission"), Owner: t.Actor.ID, Goal: in.Goal, Revision: 1, Generation: 1, Slots: slots, Mode: in.Mode, Snapshot: in.Snapshot, State: "running", Created: t.Now, Expires: t.Now.Add(24 * time.Hour), BaseBudget: in.Budget, Budget: in.Budget, Forum: in.Forum, Publish: in.Publish}
+	if ref := in.InvestigationOf; ref != nil {
+		copy := *ref
+		m.InvestigationOf = &copy
+	}
 	m.Tools, err = in.authorizeTools(t, source.Snapshot)
 	if err != nil {
 		return Receipt{}, err
@@ -431,6 +438,7 @@ func (t *Tx) Create(in NewMission) (Receipt, error) {
 	if m.Publish {
 		t.Event(m.ID, "publication.authorized", fmt.Sprintf("One pull request and issue comment · up to %d CI corrections · deployment %s", m.RepairLimit, m.Binding))
 	}
+	t.linkInvestigation(m)
 	t.say(m, t.Actor.ID, "goal", m.Goal)
 	if err := t.dispatchOrWait(m); err != nil {
 		return Receipt{}, err

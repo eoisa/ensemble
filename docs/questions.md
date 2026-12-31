@@ -4,6 +4,42 @@ In the mission conversation, use **Question for the lead**. Voice input follows 
 
 The answer comes from authorized mission records. No model is called, no proposal is accepted and no current worker is interrupted. The question and answer are visible in the workspace conversation. They are excluded from subsequent agent prompts. Use **Change objective** for a revision and the dedicated controls for permissions, spending or cancellation.
 
+## Ask for a new investigation
+
+**Ask lead** answers from the mission record without model work. Use **New investigation** on a delivered model mission when you want a team to examine the original source again. For example, after a team diagnoses a broken invitation redirect, ask “How many invited and direct signups opened a first project within 24 hours?” The dialog starts with your unsent question. Check the source, execution mode and recipients. You can edit or dictate the question, or cancel without starting work.
+
+* The same human owner with administrator access can launch a separate read-only report. The original delivery keeps its completion time, outcome, spending and receipts. **Open investigation** and **Original mission** link the conversations.
+* Only the new question and access to the same approved snapshot carry into the new investigation. This is the original code and data, before any patch. The previous answer, candidate, forum context, agent notes, analysis tools and permission to publish stay with the earlier mission. State the question in full. An investigation can independently rediscover information present in the source.
+* A local report uses the same on-device profile with its own limit of 96 model calls. A connected report requires a fresh authenticated action and a new spending limit at most the original starting budget. Approval for a later increase never transfers. Workspace budgets and model account limits are shared. Review recipients and costs before choosing **Start paid report**.
+* The server rechecks the owner, source, execution profile, previous authorization, active incidents affecting work and unresolved charges in the creation transaction. A stale revision or generation fails. Withheld work, fixed repeat checks and evaluations are ineligible. A subsequent change in the first team's forum cannot add content to a separate investigation.
+
+For an authorized local CLI, use a unique request ID. Keep the same ID when retrying the same submission after a lost response. Use a fresh one for a different investigation.
+
+```sh
+request_id="investigate_$(uuidgen)"
+ISA_REQUEST_ID="$request_id" isa investigate "$MISSION" --device \
+  "How many invited and direct signups opened a first project within 24 hours?"
+```
+
+Use `-` for a question on standard input. A browser-linked terminal cannot start model work. For a connected investigation use the browser or a fresh authorized API session. Send `POST /v1/workspaces/{space}/missions` with an `Idempotency-Key` and a body like this. Read the source, mode and delivery reference from the original mission. The connected example limits new spending to 250,000 millionths of a dollar ($0.25).
+
+```json
+{
+  "goal": "Check the original destination setting.",
+  "mode": "connected",
+  "deliverable": "report",
+  "snapshot": "src_example",
+  "budget": 250000,
+  "investigationOf": {"id": "mission_example", "revision": 2, "generation": 2}
+}
+```
+
+### What the tests established
+
+In `make pilot-investigate`, the first Qwen3 4B team waited for the owner and identified the failed sign-in return in 12 model calls. Two identical submissions on the same key created one linked investigation. Nine fresh model calls produced an independent citation to `events.csv` with 140 of 400 invited signups and 390 of 600 direct signups. Both groups are synthetic. The difference alone does not establish a cause. The trial compares both expense ledgers with their recorded model inputs and checks that no earlier artifacts or forum posts entered the second team's receipts.
+
+In `make hosted`, a separate connected report follows a simulated pull request and issue update. A first version of the script tried to rely on a reviewer's conclusion alone. It exhausted its retries and blocked. In the passing run, the lead read the same approved file before delivery. The report cited the exact byte range. Two authenticated API replicas returned one investigation for a repeated submission. Three simulated Responses requests and two simulated Messages requests settled at $0.015 in total. The report made no new repository calls. The trial checks the request bodies for earlier identifiers, forum content and the earlier conclusion.
+
 ## When the lead stops
 
 Ask **What do you need from me?** or run `isa ask "$MISSION" "Why are we blocked?"`. The answer separates the reported problem from recorded restrictions and pending increases. A workspace freeze, expired mission, open case affecting this work, unsettled external calls or an exhausted budget can still prevent a restart. The reader reports the first applicable restriction it finds. The control endpoint checks live authority again before it changes anything.

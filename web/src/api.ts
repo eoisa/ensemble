@@ -153,6 +153,7 @@ export type Mission = {
   forum: boolean
   publish: boolean
   context?: string[]
+  investigationOf?: { id: string; revision: number; generation: number }
   waitForOwner?: boolean
   blocker?: Blocker
   result?: string
@@ -355,6 +356,7 @@ export type Detail = {
   events: Entry[]
   messages: {
     blocker?: Blocker
+    investigation?: string
     askedBy?: string
     since?: string
     id: string

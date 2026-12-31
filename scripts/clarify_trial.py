@@ -55,3 +55,56 @@ def trial(env, out, verify_requests):
         raise RuntimeError("Missing or unsupported source attribution")
     verify_requests(cli, mid, after, out / "requests.json")
     print("Only revision 2 received work. The report cites the observed sign-in failure in src/invite.js.")
+    return after
+
+def investigate(env, out, verify_requests, prior):
+    parent = prior["mission"]
+    mid = parent["id"]
+    question = ("How many invited and direct signups opened a first project within 24 hours? "
+                "Check the events data, cite the source and explain what remains uncertain.")
+
+    def cli(*args):
+        return json.loads(sp.check_output(["isa", *args], env=env, timeout=30))
+
+    # Repeat the same HTTP operation after discarding its first answer.
+    cmd = ["isa", "investigate", mid, "--device", "-"]
+    retry = dict(env, ISA_REQUEST_ID="investigate_" + mid[-16:])
+
+    def send():
+        return json.loads(sp.check_output(cmd, env=retry, input=question.encode(), timeout=30))
+
+    subject = send()["id"]
+    if send()["id"] != subject or subject == mid:
+        raise RuntimeError("The investigation did not have one distinct ID")
+    try:
+        sp.run(["isa", "watch", subject], env=env, stdout=sp.DEVNULL, timeout=240, check=True)
+    except sp.TimeoutExpired:
+        cli("stop", subject)
+        raise
+    before, after = cli("status", mid), cli("status", subject)
+    (out / "parent.json").write_text(json.dumps(before, indent=2))
+    (out / "investigation.json").write_text(json.dumps(after, indent=2))
+    child = after["mission"]
+    links = [m for m in before["messages"] if m.get("investigation") == subject]
+    if (before["mission"] != parent or len(links) != 1
+            or child["investigationOf"] != {k: parent[k] for k in ("id", "revision", "generation")}
+            or any(parent[k] != child[k] for k in ("owner", "snapshot", "baseBudget", "localModel"))
+            or child["revision"] != 1 or child["generation"] != 1 or child["goal"] != question
+            or child["deliverable"] != "report" or child["state"] != "delivered"
+            or any(child.get(k) for k in ("tools", "topic", "publish", "forum", "context", "candidate", "spent", "held"))
+            or after["effects"] or not child.get("deviceTurns")):
+        raise RuntimeError("Broken linkage, changed authorization or incomplete report")
+    previous = {item["id"] for item in prior["artifacts"]}
+    for bill in after["expenses"]:
+        inputs = cli("inputs", bill["attempt"])
+        if inputs.get("sources") or inputs.get("direct") or previous.intersection(inputs.get("artifacts") or []):
+            raise RuntimeError("Prior evidence or board context was exposed")
+    message = next(m for m in after["messages"] if m["kind"] == "result")
+    reads = [a for a in after["artifacts"] if a["id"] in message.get("evidence", [])
+             and a["kind"] == "baseline" and a.get("paths") == ["events.csv"]]
+    if (len(reads) != 1 or "390/600" not in reads[0]["body"] or "140/400" not in reads[0]["body"]
+            or "Source · events.csv\n" + reads[0]["body"] not in child["result"]):
+        raise RuntimeError("The new report did not cite the observed cohorts")
+    turns = verify_requests(cli, subject, after, out / "investigation-requests.json")
+    print("New report", turns["approved"], "model calls. One link after two submissions.")
+    print("The original stayed unchanged. New observations confirmed 140/400 and 390/600.")

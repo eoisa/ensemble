@@ -1068,7 +1068,12 @@ summary::-webkit-details-marker {
 .toggleIntent {
   font-size: 12px;
 }
+.delivered .link {
+  margin-left: auto;
+  font-size: 12px;
+}
 .delivered:has(+ .steer) {
+  flex-wrap: wrap;
   padding: 8px 18px;
   background: none;
   border: 0;

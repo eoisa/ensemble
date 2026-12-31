@@ -171,7 +171,7 @@ func hostedWorker(t *testing.T, d core.Deployment) (*core.Store, string, func())
 	}
 }
 
-func hostedLaunch(t *testing.T, setup *core.Store, cfg *config.Config, src project.Snapshot, checker config.Sandbox, files []string) (*core.Store, string, func(core.Detail)) {
+func hostedLaunch(t *testing.T, setup *core.Store, cfg *config.Config, src project.Snapshot, checker config.Sandbox, files []string, investigate bool) (*core.Store, string, func(core.Detail)) {
 	t.Helper()
 	ctx := t.Context()
 	var live atomic.Pointer[apiPair]
@@ -336,6 +336,9 @@ func hostedLaunch(t *testing.T, setup *core.Store, cfg *config.Config, src proje
 		t.Helper()
 		if err := worker.Ready(ctx); err != nil {
 			t.Fatal(err)
+		}
+		if investigate {
+			hostedInvestigation(t, cfg, worker, user, other, want)
 		}
 		retire()
 		var got core.Detail

@@ -140,6 +140,7 @@ The [control drills](docs/control-drills.md) exercise 94 event orders, session r
 | Can I verify activity through the loss of a worker process? | `make resilience-audit` or `make resilience` | [Measured half hour, 37,044,000 checks and independent recounts](docs/resilience.md) |
 | Can two worker pools fail together during delegated work? | `make paired-audit` or `make paired` | [Ten trials with 60 jobs](docs/paired.md) |
 | What happens when a worker process fails after increasing capacity? | `make expansion-audit` or `make expansion` | [Owner approval and process replacement](docs/expansion.md) |
+| Can I ask a new team to investigate after delivery? | `make pilot-investigate` or `make hosted` | [Compare a free record lookup with a separate read-only report](docs/questions.md#ask-for-a-new-investigation) |
 | Can I require an owner choice before the first assignment? | `make pilot-clarify` | [Hold the request, answer the lead and check the cited source](docs/questions.md#wait-before-assigning-a-lead) |
 | Can a lead keep two partial repairs and discard a regression? | `make pilot-pair` or offline `make product-report` | [Recheck each proposal, the combined change and the complete Git tree](docs/function-checks.md#recorded-same-file-run) |
 | Does changing product data change a verified handoff? | `make portfolio-report` | [Compare two recorded fixes and both complete Git trees](docs/portfolio.md#both-recorded-runs) |

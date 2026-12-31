@@ -26,6 +26,7 @@ import (
 // model transports and the remote repository are substituted. The engine,
 // ledger, worker messages, protected WASI checks and broker all run normally.
 type modelPeers struct {
+	report                 bool
 	paired                 bool
 	portfolio              bool
 	local                  *localPeer
@@ -95,7 +96,7 @@ func (s *modelPeers) RoundTrip(req *http.Request) (*http.Response, error) {
 	}
 	s.inspect(rawInput, inTurn)
 	s.turns[inTurn.Role]++
-	if s.local == nil && inTurn.Role == "reviewer" && s.turns["reviewer"] == 1 {
+	if s.local == nil && !s.report && inTurn.Role == "reviewer" && s.turns["reviewer"] == 1 {
 		return &http.Response{StatusCode: 429, Header: make(http.Header), Body: io.NopCloser(strings.NewReader("{}"))}, nil
 	}
 	var b []byte
@@ -122,6 +123,9 @@ func (s *modelPeers) RoundTrip(req *http.Request) (*http.Response, error) {
 }
 
 func (s *modelPeers) decide(v turn) core.Action {
+	if s.report {
+		return s.investigate(v)
+	}
 	if s.repair && v.Correction > 0 {
 		return s.correct(v)
 	}
@@ -282,7 +286,7 @@ func runConnectedMission(t *testing.T, scenario string) {
 	var audience testkit.Audience
 	var verifyHTTP func(core.Detail)
 	if scenario == "hosted" || scenario == "inference" || portfolio {
-		s, remote.mission, verifyHTTP = hostedLaunch(t, s, broker.Config, src, approved, files)
+		s, remote.mission, verifyHTTP = hostedLaunch(t, s, broker.Config, src, approved, files, scenario == "hosted")
 	} else {
 		if err = s.Provision(t.Context(), p.Scope, core.Workspace{ID: w.Space, Name: "Pilot", Budget: 5_000_000, MaxWorkers: 32}, testkit.AudienceMembers(p)); err != nil {
 			t.Fatal(err)

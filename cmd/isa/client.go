@@ -104,6 +104,7 @@ const help = `isa · mission control
   isa events                                Stream change cursors
   isa pause|resume|stop MISSION             Control work
   isa steer MISSION "Updated goal"          Start a fresh revision
+  isa investigate MISSION --device "Question"  Start a separate local report from the original source
   isa clarify MISSION --revision N --generation N "Missing detail"
                                            Append an owner reply in a new revision
                                            Use - to read the reply from standard input
@@ -490,6 +491,12 @@ func client(ctx context.Context, file string, args []string) error {
 			}
 		}
 		return scan.Err()
+	case "investigate":
+		request, err := c.investigation(ctx, args[1:], os.Stdin)
+		if err != nil {
+			return err
+		}
+		path, payload = ws+"/missions", request
 	case "run":
 		path = ws + "/missions"
 		in, err := missionRequest(args[1:])

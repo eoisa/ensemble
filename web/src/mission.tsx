@@ -39,6 +39,7 @@ import type { Artifact, Baseline, Detail, Mission, Overview, Task } from './api'
 import { Dialog, Events, Mark, Notice, SafeLink } from './shared'
 import { StopReceipt } from './recall'
 import { Clarification } from './clarify'
+import { canInvestigate, Investigation } from './investigation'
 import { Dictation, Speak } from './voice'
 
 import { CapacityCheck, CapacityPreview } from './forecast'
@@ -686,6 +687,15 @@ export function MissionPage({ id, o, refresh }: { id: string; o: Overview; refre
     d.effects.length === 0
   const canRevise = canChangeGoal && !m.waitForOwner
   const canAsk = canEdit && (m.withheldThrough ?? 0) < m.revision && o.actor.role !== 'service'
+  const investigate = canAsk && !unknown.length && canInvestigate(m, o)
+  const investigation = [
+    'investigate',
+    o.tenant,
+    o.workspace.id,
+    o.actor.id,
+    scope,
+    m.generation,
+  ].join('/')
   const clarification = 'clarify/' + scope + '/' + m.generation
   const canClarify =
     canAsk &&
@@ -970,6 +980,15 @@ export function MissionPage({ id, o, refresh }: { id: string; o: Overview; refre
           <div className="panelHeading">
             <MessagesSquare size={16} />
             Lead conversation
+            {m.investigationOf && (
+              <a
+                className="link"
+                style={{ marginLeft: 'auto' }}
+                href={'#mission/' + m.investigationOf.id}
+              >
+                Original mission <ArrowUpRight size={13} />
+              </a>
+            )}
             {m.topic && (
               <a className="link" style={{ marginLeft: 'auto' }} href={'#forum/' + m.topic}>
                 Team thread <ArrowUpRight size={13} />
@@ -992,6 +1011,16 @@ export function MissionPage({ id, o, refresh }: { id: string; o: Overview; refre
                 : m.mode === 'local'
                   ? 'Local run complete'
                   : 'Delivery confirmed'}
+              {investigate && (
+                <button
+                  type="button"
+                  className="plain link"
+                  disabled={busy}
+                  onClick={() => open(investigation)}
+                >
+                  New investigation <ArrowUpRight size={13} />
+                </button>
+              )}
             </div>
           )}
           {(canAsk || canRevise) && (
@@ -1118,6 +1147,16 @@ export function MissionPage({ id, o, refresh }: { id: string; o: Overview; refre
           </div>
         </section>
       </div>
+      {investigate && modal === investigation && (
+        <Investigation
+          key={investigation}
+          mission={m}
+          o={o}
+          initial={text}
+          close={() => open('')}
+          refresh={refresh}
+        />
+      )}
       {canClarify && modal === clarification && (
         <Clarification
           key={clarification}
@@ -1460,6 +1499,11 @@ function Conversation({
               )}
             </div>
             <ConversationText d={d} entry={entry} />
+            {entry.kind === 'investigation' && entry.investigation && (
+              <a className="link" href={'#mission/' + entry.investigation}>
+                Open investigation <ArrowUpRight size={14} />
+              </a>
+            )}
             {entry.kind === 'result' && entry.revision === m.revision && <SelectedChange d={d} />}
             {entry.id === currentStop && m.blocker && (
               <aside className="blockGuide" aria-label="Review this decision">

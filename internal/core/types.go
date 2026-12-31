@@ -25,6 +25,9 @@ const (
 func DeviceBinding(checker string) string { return Digest([]byte(DeviceModel + "\n" + checker)) }
 
 type Mission struct {
+	// A separate delivery on the same approved source. No model context crosses this link.
+	InvestigationOf *MissionRef `json:"investigationOf,omitempty"`
+
 	WaitForOwner  bool                     `json:"waitForOwner,omitempty"`
 	DetachedPair  bool                     `json:"detachedPair,omitempty"`
 	SourceReview  string                   `json:"sourceReview,omitempty"`
@@ -89,6 +92,8 @@ func (m Mission) Terminal() bool {
 }
 
 type Message struct {
+	Investigation string `json:"investigation,omitempty"`
+
 	Blocker  *Blocker  `json:"blocker,omitempty"`
 	AskedBy  string    `json:"askedBy,omitempty"`
 	Since    string    `json:"since,omitempty"`
@@ -255,6 +260,7 @@ type Detail struct {
 	Events     []Event           `json:"events"`
 }
 type NewMission struct {
+	InvestigationOf  *MissionRef          `json:"investigationOf,omitempty"`
 	WaitForOwner     bool                 `json:"waitForOwner,omitempty"`
 	DetachedPair     bool                 `json:"-"`
 	SourceReview     string               `json:"-"`
