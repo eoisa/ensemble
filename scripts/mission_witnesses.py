@@ -12,6 +12,30 @@ import mission_bench as bench
 
 def reference(source):
     fixes = {
+        "backlog": [("+ waived", "- waived")],
+        "grace": [("> delay", ">= delay")],
+        "caption": [('if (starred) return team + " / " + room;', 'if (starred) return room + " / " + team;')],
+        "attendance": [("Math.floor", "Math.round")],
+        "unpack": [("- extras", "+ extras")],
+        "moderation": [("admin && linked", "admin || linked")],
+        "drawer": [("Math.ceil(index / size)", "Math.floor(index / size) + 1")],
+        "notifications": [("!enabled && snoozed", "!enabled || snoozed")],
+        "sessions": [("Math.floor(total / length)", "(Math.floor(total / length) + 1)")],
+        "pictures": [("credits < 0", "credits > 0")],
+        "digest": [("(offset + wait) % interval", "offset + wait === 0 ? 0 : (offset + wait - 1) % interval + 1")],
+        "batchcost": [("total - free", "Math.max(0, total - free)")],
+        "inbox": [("!joined && hidden", "!joined || hidden"), ("> delay", ">= delay")],
+        "orientation": [("if (starred)", "if (archived)"), ('team + " - " + track', 'track + " - " + team')],
+        "stickers": [("bundles + stickers", "bundles * stickers"), ("Math.max", "Math.min")],
+        "walkthrough": [("complete > total", "complete >= total"), ("complete == 1", "complete === 0")],
+        "incentive": [("+ trained;", "+ 3 * trained;"), ("cap - 1", "cap")],
+        "window": [("paused &&", "paused ||"), ("elapsed <= period", "elapsed < period")],
+        "permissions": [("suspended &&", "suspended ||"), ("owner ||", "owner &&")],
+        "readiness": [("Math.floor(done / required)", "Math.floor(100 * done / required)"), ("Math.max", "Math.min")],
+        "seating": [("online - reserved", "online + reserved"), ("Math.max", "Math.min")],
+        "overview": [("archived || favorite", "archived"), ('topic + ": " + group', 'group + ": " + topic')],
+        "schedule": [("!active &&", "!active ||"), ("elapsed > every", "elapsed % every === 0")],
+        "helpdesk": [("Math.floor", "Math.ceil"), ("Math.max(1, batches)", "batches")],
         "averages": [("Math.ceil", "Math.round")],
         "regionlabel": [('topic + " / " + region', 'region + " / " + topic')],
         "banner": [(" >= ", " > ")],
@@ -78,10 +102,14 @@ def controls(jobs=None):
 
 if __name__ == "__main__":
     import sys
-    if sys.argv[1:] == ["--new"]:
+    if sys.argv[1:] == ["--validation"]:
+        ordered, identity = bench.plan(validation=True)
+        print("Frozen validation schedule", identity, flush=True)
+        controls([case for case, _ in ordered])
+    elif sys.argv[1:] == ["--new"]:
         import new_products
         controls(new_products.products())
     elif not sys.argv[1:]:
         controls()
     else:
-        raise SystemExit("use mission_witnesses.py [--new]")
+        raise SystemExit("use mission_witnesses.py [--new|--validation]")

@@ -97,6 +97,30 @@ class MissionReports(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 bench.check_components(job["source"], dict(row, patch=row["parts"][0]["patch"]))
 
+    def test_validation_order_and_controls(self):
+        from collections import Counter
+        from mission_witnesses import reference
+
+        parts = []
+        whole, identity = bench.plan(validation=True)
+        for half in ("first", "second"):
+            rows, label = bench.plan(part=[half], validation=True)
+            self.assertEqual(label, identity)
+            parts.extend(rows)
+            self.assertEqual(Counter((c["group"], board) for c, board in rows),
+                             {(k, b): 3 for k in ("single", "paired") for b in (True, False)})
+        self.assertEqual(whole, parts)
+        old = {c["name"] for c in bench.sources()} | {c["name"] for c, _ in bench.plan(new=True)[0]}
+        names = {c["name"] for c, _ in whole}
+        self.assertEqual(len(names), 24)
+        self.assertFalse(old & names)
+        for c, _ in whole:
+            self.assertTrue(reference(c["source"]))
+        with self.assertRaises(RuntimeError):
+            bench.plan(new=True, validation=True)
+        with self.assertRaises(RuntimeError):
+            bench.plan(part=["both"], validation=True)
+
     def test_retry_comparisons_are_paired(self):
         from retry_study import compare
 
@@ -118,6 +142,37 @@ class MissionReports(unittest.TestCase):
         mutated[0][1]["forum"] = not mutated[0][1]["forum"]
         with self.assertRaises(RuntimeError):
             compare(base, mutated)
+
+
+    def test_validation_decision(self):
+        from retry_study import validation
+
+        base = [(job, dict(name=job["name"], forum=forum, calls=1, inputs=70, outputs=30, result="pass"))
+                for job, forum in bench.plan(validation=True)[0]]
+        single = [r for c, r in base if c["group"] == "single"]
+        for r in single[:2]:
+            r["result"] = "blocked"
+        late = deepcopy(base)
+        for _, r in late:
+            r["result"] = "pass"
+        changed = validation(base, late)
+        self.assertTrue(changed["prefer_late"])
+        self.assertEqual(changed["success"]["single"], (10, 12))
+        self.assertFalse(validation(base, base)["prefer_late"])
+        late[0][1]["inputs"] += 500
+        self.assertFalse(validation(base, late)["prefer_late"])
+        late[0][1]["inputs"] -= 500
+        one = next(r for c, r in late if c["group"] == "paired")
+        one["result"] = "failed"
+        self.assertFalse(validation(base, late)["prefer_late"])
+        self.assertTrue(validation(base, late)["lower_cost"])
+        one["result"] = "pass"
+        next(r for c, r in late if c["group"] == "single")["result"] = "reserve_failure"
+        check = validation(base, late)
+        self.assertFalse(check["prefer_late"])
+        self.assertEqual(check["new_reserve_failures"], [single[0]["name"]])
+        with self.assertRaises(RuntimeError):
+            validation(base[:-1], late[:-1])
 
 
 if __name__ == "__main__":

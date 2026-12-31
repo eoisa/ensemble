@@ -101,6 +101,16 @@ The [early](results/retry-early.patch) and [late](results/retry-late.patch) patc
 
 On the current revision, `make mission-report` verifies the data and source patch digests and compares the paired outcomes. Two no-change controls are checked separately in each 46-row run. `make retry-replay` repeats the independent protected and additional grades for the four experimental samples, including partial components. It never needs a provider account.
 
+## Testing the frozen policies on 24 further requests
+
+This comparison is specified before running either model build on this set. [The synthetic cases](../scripts/retry_cases.py) use 24 new product names and new function inputs. Twelve require one statement change and twelve require two. The problem types overlap with earlier work. Treat this as a test of transfer within a narrow family of functions.
+
+The manifest hash covers the goals, source, original and reserve tests, board settings and order of both halves. Its SHA-256 is `59fd64dbd84637b72b2a1f929d21aba5136b51e1564969e384a7b503196c0391`. Each request gets the same board setting and the same inputs on both builds. Every combination of single or paired work, board on or off, and ordinary or late policy first gets three requests. Before inference, `make validation-controls` checks reference edits using the same evaluator. The reference edits and the 1,175 disjoint reserve examples stay outside the mission context.
+
+Run the ordinary policy on the first half, the late policy on all 24 jobs in order, then the ordinary policy on the second half. Each stage uses a fresh database. Use the same frozen binaries, model and checker as the earlier comparison. On a prepared checkout with the corresponding **already built** binary, run `scripts/with-device scripts/pilot --validation first`, `scripts/with-device scripts/pilot --validation` or `scripts/with-device scripts/pilot --validation second`. Concatenate the two ordinary files in that order. `make pilot-validation` is a separate way to try all 24 jobs on the current implementation.
+
+Each request earns one success only for a verified delivery that also passes every reserve example. The comparison includes every model input and output token on unsuccessful requests as well as successful ones. We prefer the late policy only if it delivers more successes overall, reduces total tokens per success, loses no ground in the single and paired totals separately, and introduces no new reserve failure on any request. Use `python3 -B scripts/retry_study.py --validation BASE.ndjson LATE.ndjson --replay` to compare and regrade the two files. Report the individual gains and losses even if their totals cancel. No time-based tie breaker or reruns to select a better sample. These paired results cannot isolate the effect of the board or estimate a live customer success rate.
+
 ## Reproduce the results
 
 ```sh
