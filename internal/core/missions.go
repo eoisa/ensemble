@@ -480,7 +480,7 @@ func (t *Tx) Create(in NewMission) (Receipt, error) {
 	t.say(m, t.Actor.ID, "goal", m.Goal)
 	if c := m.EvaluationChoice; c != nil {
 		t.Event(m.ID, "evaluation.offered", c.Digest)
-		t.say(m, "lead", "plan", fmt.Sprintf("I’ll compare the %d approved evaluations with your goal. I can start one of them or decline.", len(c.Options)))
+		t.say(m, "lead", "plan", fmt.Sprintf("I’ll compare the %d approved evaluations with your goal. I’ll only start a check if two separate readings agree.", len(c.Options)))
 	}
 	if err := t.dispatchOrWait(m); err != nil {
 		return Receipt{}, err

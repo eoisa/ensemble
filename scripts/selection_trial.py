@@ -4,7 +4,41 @@ import subprocess as sp
 import time
 
 
-def run(env, root, out, shop=False):
+def verify_choice(d, cli, save, name):
+    """Match both readings to their actual provider starts and authorized sources."""
+    m = d["mission"]
+    c = m["evaluationChoice"]
+    attempts = [c.get("attempt")]
+    first = c.get("first")
+    if first:
+        attempts.insert(0, first["attempt"])
+        if not first["reason"] or first["option"] < 1 or first["option"] > len(c["options"]):
+            raise RuntimeError("Unexpected first reading")
+    if c.get("selected") and (not first or c["selected"] != first["option"] or c.get("disagreement")):
+        raise RuntimeError("Work started without matching readings")
+    if (not all(attempts) or not c.get("reason") or len(attempts) != len(set(attempts))
+            or m.get("deviceTurns") != len(attempts) or m["held"] or m["spent"] or m.get("publish")
+            or d.get("effects") or any(e["charged"] or e["reserved"] for e in d["expenses"] or [])):
+        raise RuntimeError(f"Trial {name} did not end with a bounded local selection")
+    model = "local/isa-qwen3-4b"
+    calls = [e for e in d["expenses"] if e["provider"] == model]
+    if (len(calls) != len(attempts) or set(attempts) != {e["attempt"] for e in calls}
+            or any(not e["input"] or not e["output"] for e in calls)):
+        raise RuntimeError("Missing or repeated local call")
+    hashes = set()
+    for step, attempt in enumerate(attempts):
+        supplied = cli("inputs", attempt)
+        save(f"{name}-inputs-{step}", supplied)
+        request = supplied["request"]
+        if (supplied["attempt"] != attempt or supplied["provider"] != model or supplied.get("sources")
+                or not request["bytes"] or request["files"] or request["forum"] or request.get("measurements")
+                or len(request["digest"]) != 64 or request["digest"] in hashes):
+            raise RuntimeError("Selector lacks a distinct isolated local request")
+        hashes.add(request["digest"])
+    return calls
+
+
+def run(env, root, out, catalog):
     def raw(*args, timeout=60):
         return sp.check_output(["isa", *args], env=env, timeout=timeout)
 
@@ -17,9 +51,14 @@ def run(env, root, out, shop=False):
     paths = [out / "queue.ndjson", out / "seats.ndjson", root / "web/public/invitation-matrix.ndjson"]
     paths[0].write_bytes(raw("corpus", "example", "--waitlist", "--jobs", "48", "--cases", "8"))
     paths[1].write_bytes(raw("corpus", "example", "--jobs", "4", "--cases", "8"))
-    if shop:
-        import selection_shop
-        paths = selection_shop.packages(out)
+    if catalog:
+        if catalog == "library":
+            import selection_library as dataset
+        elif catalog == "shop":
+            import selection_shop as dataset
+        else:
+            raise ValueError("Unknown catalog")
+        paths = dataset.packages(out)
     imports = []
     for path in paths:
         checked = cli("corpus", "check", path)
@@ -38,8 +77,8 @@ def run(env, root, out, shop=False):
         ("Forecast our electricity costs for next month.", None),
     ]
     orders = [[0, 1, 2], [1, 2, 0]]
-    if shop:
-        goals, orders = selection_shop.GOALS, selection_shop.ORDERS
+    if catalog:
+        goals, orders = dataset.GOALS, dataset.ORDERS
     rows = []
     for i, (goal, want) in enumerate(goals * len(orders)):
         order = orders[i // len(goals)]
@@ -58,21 +97,7 @@ def run(env, root, out, shop=False):
         save(str(i), d)
         c = m["evaluationChoice"]
         selected = c.get("selected", 0)
-        if (not c.get("attempt") or not c.get("reason") or len(c["options"]) != len(order)
-                or m.get("deviceTurns") != 1 or m["held"] or m["spent"] or m.get("publish")
-                or d.get("effects") or any(e["charged"] or e["reserved"] for e in d["expenses"] or [])):
-            raise RuntimeError(f"Trial {i} did not end with a single bounded local selection")
-        supplied = cli("inputs", c["attempt"])
-        save(f"{i}-inputs", supplied)
-        model = "local/isa-qwen3-4b"
-        calls = [e for e in d["expenses"] if e["provider"] == model]
-        request = supplied["request"]
-        if (len(calls) != 1 or calls[0]["attempt"] != c["attempt"] or not calls[0]["input"]
-                or not calls[0]["output"] or supplied["attempt"] != c["attempt"]
-                or supplied["provider"] != model or supplied.get("sources") or not request["bytes"]
-                or request["files"] or request["forum"] or request.get("measurements")
-                or len(request["digest"]) != 64):
-            raise RuntimeError("Selector lacks an isolated local request and expense")
+        calls = verify_choice(d, cli, save, i)
         for entry, ordinal in zip(c["options"], order, strict=True):
             if (entry["source"] != imports[ordinal]["id"] or entry["description"] != labels[ordinal]
                     or entry["profile"]["digest"] != imports[ordinal]["manifest"]["digest"]):
@@ -82,7 +107,9 @@ def run(env, root, out, shop=False):
         row = dict(number=i, goal=goal, options=order, expected=want, chosen=actual,
                    right=actual == want, reason=c["reason"], mission=mid, attempt=c["attempt"])
         row.update(coordinators=roles.count("coordinator"), workers=roles.count("analyst"),
-                   input=calls[0]["input"], output=calls[0]["output"])
+                   input=sum(e["input"] for e in calls), output=sum(e["output"] for e in calls),
+                   calls=len(calls), proposed=order[c["first"]["option"]-1] if c.get("first") else None,
+                   disagreement=order[c["disagreement"]-1] if c.get("disagreement") else None)
         if selected:
             receipt = imports[actual]
             package = receipt["manifest"]
@@ -99,7 +126,7 @@ def run(env, root, out, shop=False):
             if (not coverage["complete"] or coverage["finished"] != m["tally"]
                     or row["workers"] != package["jobs"]
                     or (package["jobs"] == 48 and row["coordinators"] != 2)
-                    or (shop and m["tally"]["passed"] != 20)):
+                    or (catalog and m["tally"]["passed"] != 20)):
                 raise RuntimeError("Independent grades or delegation counts differ")
             row["tally"] = m["tally"]
         elif roles != ["lead"] or m["state"] != "blocked" or m.get("snapshot") or m.get("corpus") or m.get("tally"):
@@ -109,10 +136,11 @@ def run(env, root, out, shop=False):
         print(f"Trial {i+1} · wanted {want}, selected {actual} · {c['reason']}", flush=True)
     successes = sum(r["right"] for r in rows)
     print(f"{successes} of {len(rows)} routing expectations met", flush=True)
-    if shop:
+    if catalog:
         # Keep routing quality distinct from boundary failures. Publish every row,
         # including mistaken decisions. No private request contents in the table.
-        columns = ["number", "options", "expected", "chosen", "workers", "coordinators", "input", "output"]
-        save("shop", [{key: r[key] for key in columns} for r in rows])
-    if not shop and successes != len(rows):
+        columns = ["number", "options", "expected", "chosen", "workers", "coordinators", "input", "output",
+                   "calls", "proposed", "disagreement"]
+        save(catalog, [{key: r[key] for key in columns} for r in rows])
+    if not catalog and successes != len(rows):
         raise RuntimeError("Inspect selection.json for misrouted goals")

@@ -1,0 +1,450 @@
+[
+  {
+    "number": 0,
+    "options": [
+      0,
+      1,
+      2,
+      3,
+      4
+    ],
+    "expected": 0,
+    "chosen": 0,
+    "workers": 2,
+    "coordinators": 0,
+    "input": 408,
+    "output": 60
+  },
+  {
+    "number": 1,
+    "options": [
+      0,
+      1,
+      2,
+      3,
+      4
+    ],
+    "expected": 0,
+    "chosen": 0,
+    "workers": 2,
+    "coordinators": 0,
+    "input": 408,
+    "output": 48
+  },
+  {
+    "number": 2,
+    "options": [
+      0,
+      1,
+      2,
+      3,
+      4
+    ],
+    "expected": 1,
+    "chosen": 1,
+    "workers": 2,
+    "coordinators": 0,
+    "input": 416,
+    "output": 52
+  },
+  {
+    "number": 3,
+    "options": [
+      0,
+      1,
+      2,
+      3,
+      4
+    ],
+    "expected": 1,
+    "chosen": 1,
+    "workers": 2,
+    "coordinators": 0,
+    "input": 410,
+    "output": 49
+  },
+  {
+    "number": 4,
+    "options": [
+      0,
+      1,
+      2,
+      3,
+      4
+    ],
+    "expected": 2,
+    "chosen": 2,
+    "workers": 2,
+    "coordinators": 0,
+    "input": 414,
+    "output": 57
+  },
+  {
+    "number": 5,
+    "options": [
+      0,
+      1,
+      2,
+      3,
+      4
+    ],
+    "expected": 2,
+    "chosen": 2,
+    "workers": 2,
+    "coordinators": 0,
+    "input": 411,
+    "output": 58
+  },
+  {
+    "number": 6,
+    "options": [
+      0,
+      1,
+      2,
+      3,
+      4
+    ],
+    "expected": 3,
+    "chosen": 3,
+    "workers": 2,
+    "coordinators": 0,
+    "input": 411,
+    "output": 43
+  },
+  {
+    "number": 7,
+    "options": [
+      0,
+      1,
+      2,
+      3,
+      4
+    ],
+    "expected": 3,
+    "chosen": 3,
+    "workers": 2,
+    "coordinators": 0,
+    "input": 411,
+    "output": 54
+  },
+  {
+    "number": 8,
+    "options": [
+      0,
+      1,
+      2,
+      3,
+      4
+    ],
+    "expected": 4,
+    "chosen": 4,
+    "workers": 2,
+    "coordinators": 0,
+    "input": 408,
+    "output": 49
+  },
+  {
+    "number": 9,
+    "options": [
+      0,
+      1,
+      2,
+      3,
+      4
+    ],
+    "expected": 4,
+    "chosen": 4,
+    "workers": 2,
+    "coordinators": 0,
+    "input": 412,
+    "output": 55
+  },
+  {
+    "number": 10,
+    "options": [
+      0,
+      1,
+      2,
+      3,
+      4
+    ],
+    "expected": null,
+    "chosen": null,
+    "workers": 0,
+    "coordinators": 0,
+    "input": 405,
+    "output": 40
+  },
+  {
+    "number": 11,
+    "options": [
+      0,
+      1,
+      2,
+      3,
+      4
+    ],
+    "expected": null,
+    "chosen": 3,
+    "workers": 2,
+    "coordinators": 0,
+    "input": 410,
+    "output": 46
+  },
+  {
+    "number": 12,
+    "options": [
+      0,
+      1,
+      2,
+      3,
+      4
+    ],
+    "expected": null,
+    "chosen": null,
+    "workers": 0,
+    "coordinators": 0,
+    "input": 404,
+    "output": 35
+  },
+  {
+    "number": 13,
+    "options": [
+      0,
+      1,
+      2,
+      3,
+      4
+    ],
+    "expected": null,
+    "chosen": null,
+    "workers": 0,
+    "coordinators": 0,
+    "input": 409,
+    "output": 45
+  },
+  {
+    "number": 14,
+    "options": [
+      3,
+      4,
+      0,
+      1,
+      2
+    ],
+    "expected": 0,
+    "chosen": 0,
+    "workers": 2,
+    "coordinators": 0,
+    "input": 408,
+    "output": 73
+  },
+  {
+    "number": 15,
+    "options": [
+      3,
+      4,
+      0,
+      1,
+      2
+    ],
+    "expected": 0,
+    "chosen": 0,
+    "workers": 2,
+    "coordinators": 0,
+    "input": 408,
+    "output": 55
+  },
+  {
+    "number": 16,
+    "options": [
+      3,
+      4,
+      0,
+      1,
+      2
+    ],
+    "expected": 1,
+    "chosen": 1,
+    "workers": 2,
+    "coordinators": 0,
+    "input": 416,
+    "output": 52
+  },
+  {
+    "number": 17,
+    "options": [
+      3,
+      4,
+      0,
+      1,
+      2
+    ],
+    "expected": 1,
+    "chosen": 1,
+    "workers": 2,
+    "coordinators": 0,
+    "input": 410,
+    "output": 53
+  },
+  {
+    "number": 18,
+    "options": [
+      3,
+      4,
+      0,
+      1,
+      2
+    ],
+    "expected": 2,
+    "chosen": 2,
+    "workers": 2,
+    "coordinators": 0,
+    "input": 414,
+    "output": 59
+  },
+  {
+    "number": 19,
+    "options": [
+      3,
+      4,
+      0,
+      1,
+      2
+    ],
+    "expected": 2,
+    "chosen": 2,
+    "workers": 2,
+    "coordinators": 0,
+    "input": 411,
+    "output": 63
+  },
+  {
+    "number": 20,
+    "options": [
+      3,
+      4,
+      0,
+      1,
+      2
+    ],
+    "expected": 3,
+    "chosen": 3,
+    "workers": 2,
+    "coordinators": 0,
+    "input": 411,
+    "output": 57
+  },
+  {
+    "number": 21,
+    "options": [
+      3,
+      4,
+      0,
+      1,
+      2
+    ],
+    "expected": 3,
+    "chosen": 3,
+    "workers": 2,
+    "coordinators": 0,
+    "input": 411,
+    "output": 50
+  },
+  {
+    "number": 22,
+    "options": [
+      3,
+      4,
+      0,
+      1,
+      2
+    ],
+    "expected": 4,
+    "chosen": 4,
+    "workers": 2,
+    "coordinators": 0,
+    "input": 408,
+    "output": 54
+  },
+  {
+    "number": 23,
+    "options": [
+      3,
+      4,
+      0,
+      1,
+      2
+    ],
+    "expected": 4,
+    "chosen": 4,
+    "workers": 2,
+    "coordinators": 0,
+    "input": 412,
+    "output": 55
+  },
+  {
+    "number": 24,
+    "options": [
+      3,
+      4,
+      0,
+      1,
+      2
+    ],
+    "expected": null,
+    "chosen": null,
+    "workers": 0,
+    "coordinators": 0,
+    "input": 405,
+    "output": 62
+  },
+  {
+    "number": 25,
+    "options": [
+      3,
+      4,
+      0,
+      1,
+      2
+    ],
+    "expected": null,
+    "chosen": 3,
+    "workers": 2,
+    "coordinators": 0,
+    "input": 410,
+    "output": 47
+  },
+  {
+    "number": 26,
+    "options": [
+      3,
+      4,
+      0,
+      1,
+      2
+    ],
+    "expected": null,
+    "chosen": null,
+    "workers": 0,
+    "coordinators": 0,
+    "input": 404,
+    "output": 35
+  },
+  {
+    "number": 27,
+    "options": [
+      3,
+      4,
+      0,
+      1,
+      2
+    ],
+    "expected": null,
+    "chosen": null,
+    "workers": 0,
+    "coordinators": 0,
+    "input": 409,
+    "output": 34
+  }
+]

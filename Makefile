@@ -28,6 +28,7 @@ unit:
 test:
 	scripts/scale test
 check:
+	python3 -B scripts/selection_audit.py
 	go vet ./...
 	set -o pipefail; go list -deps ./cmd/isa | awk '/^github[.]com\/eoisa\/isa-harness\/internal\/testkit(\/|$$)/ { exit 1 }'
 	test -z "$$(gofmt -l cmd internal examples)"
@@ -211,7 +212,11 @@ mission-controls: .local/inference/invitecheck.wasm
 .PHONY: pilot-decisions
 pilot-decisions: db build device
 	scripts/with-device scripts/pilot --decisions
-.PHONY: pilot-selection pilot-selection-shop
+.PHONY: pilot-selection pilot-selection-shop pilot-selection-browser pilot-selection-library
+pilot-selection-library: db build device
+	scripts/with-device scripts/pilot --selection-library
+pilot-selection-browser: db build device
+	scripts/with-device scripts/pilot --selection-browser
 pilot-selection-shop: db build device
 	scripts/with-device scripts/pilot --selection-shop
 pilot-selection: db build device

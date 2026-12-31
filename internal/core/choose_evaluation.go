@@ -32,15 +32,24 @@ func (o EvaluationOffer) Valid() bool {
 
 const NoEvaluation = "No matching evaluation"
 
+type EvaluationReading struct {
+	Attempt string    `json:"attempt"`
+	Option  int       `json:"option"`
+	Reason  string    `json:"reason"`
+	At      time.Time `json:"at"`
+}
+
 type EvaluationChoice struct {
-	Model    string             `json:"model"`
-	Binding  string             `json:"binding"`
-	Options  []EvaluationOption `json:"options"`
-	Digest   string             `json:"digest"`
-	Attempt  string             `json:"attempt,omitempty"`
-	Decided  *time.Time         `json:"decided,omitempty"`
-	Selected int                `json:"selected,omitempty"`
-	Reason   string             `json:"reason,omitempty"`
+	First        *EvaluationReading `json:"first,omitempty"`
+	Disagreement int                `json:"disagreement,omitempty"`
+	Model        string             `json:"model"`
+	Binding      string             `json:"binding"`
+	Options      []EvaluationOption `json:"options"`
+	Digest       string             `json:"digest"`
+	Attempt      string             `json:"attempt,omitempty"`
+	Decided      *time.Time         `json:"decided,omitempty"`
+	Selected     int                `json:"selected,omitempty"`
+	Reason       string             `json:"reason,omitempty"`
 }
 
 // Choosing never consumes the normal checker identity or discloses a
@@ -50,7 +59,7 @@ func (m Mission) ChoosingEvaluation() bool {
 }
 func (m Mission) choiceDigest() string {
 	c := m.EvaluationChoice
-	return fingerprint([]any{"evaluation-choice-v1", m.Owner, m.Goal, m.Binding, c.Model, c.Binding, c.Options})
+	return fingerprint([]any{"evaluation-choice-v2", m.Owner, m.Goal, m.Binding, c.Model, c.Binding, c.Options})
 }
 
 func (t *Tx) prepareChoice(in NewMission, preview *LaunchPreview) (Mission, error) {
@@ -115,7 +124,10 @@ func (m Mission) validSelector(x Task) bool {
 		return false
 	}
 	c := m.EvaluationChoice
-	return m.Snapshot == "" && m.Corpus == nil && m.Measurement == nil && m.LocalModel == "" && !m.Forum && !m.Publish &&
+	if r := c.First; r != nil && (!ValidID(r.Attempt) || r.Option < 1 || r.Option > len(c.Options) || !validText(r.Reason, 640) || r.At.IsZero()) {
+		return false
+	}
+	return c.Disagreement == 0 && m.Snapshot == "" && m.Corpus == nil && m.Measurement == nil && m.LocalModel == "" && !m.Forum && !m.Publish &&
 		x.Parent == "" && x.Role == "lead" && x.Depth == 1 && x.Partition == nil && x.Pack == nil && !x.Divided && x.Tally == nil &&
 		x.Grant.Plan && !x.Grant.Read && !x.Grant.Verify && !x.Grant.Edit && !x.Grant.Forum &&
 		c.Model == DeviceModel && c.Decided == nil && c.Selected == 0 && c.Reason == "" && workset.Fingerprint(c.Binding) &&
@@ -138,19 +150,42 @@ func (t *Tx) chooseEvaluation(m *Mission, x *Task, out Outcome) error {
 		return ErrDenied
 	}
 	c := m.EvaluationChoice
-	if a.Selection == "none" {
+	if c.First != nil {
+		// Even a current lease cannot reuse a first-pass model request.
+		var distinct bool
+		if !t.read(`SELECT EXISTS (
+        SELECT 1 FROM isa.model_requests first_call
+        JOIN isa.model_requests second_call USING (tenant,space)
+        WHERE first_call.tenant=$1 AND first_call.space=$2 AND first_call.id=$3 AND second_call.id=$4
+          AND first_call.data->>'digest' <> second_call.data->>'digest')`, &distinct, t.Tenant, t.Space, c.First.Attempt, x.Attempt) || !distinct {
+			return ErrDenied
+		}
+	}
+	idx := slices.IndexFunc(c.Options, func(p EvaluationOption) bool { return p.Source == a.Selection })
+	if idx < 0 && a.Selection != "none" {
+		return ErrDenied
+	}
+	if a.Selection == "none" || c.First != nil && idx+1 != c.First.Option {
 		c.Attempt = x.Attempt
 		c.Decided = &t.Now
 		c.Reason = a.Text
+		x.State = "ready"
 		t.putTask(x)
-		t.Event(m.ID, "evaluation.declined", "The lead declined the offered evaluations.")
+		message := "The lead declined the offered evaluations."
+		if idx >= 0 {
+			c.Disagreement = idx + 1
+			message = "The two readings selected different evaluations."
+		} else if c.First != nil {
+			message = "The second reading declined to run the proposed evaluation."
+		}
+		t.Event(m.ID, "evaluation.declined", message)
 		t.invalidate(m, "blocked", "None of the offered evaluations was selected. Start a new mission with different evidence.")
-		t.say(*m, "lead", "blocked", "I did not start an evaluation. "+c.Reason)
+		if c.Disagreement != 0 {
+			t.say(*m, "lead", "blocked", "The two readings selected different checks. I did not start either one.")
+		} else {
+			t.say(*m, "lead", "blocked", "I did not start an evaluation. "+c.Reason)
+		}
 		return t.failure
-	}
-	idx := slices.IndexFunc(c.Options, func(p EvaluationOption) bool { return p.Source == a.Selection })
-	if idx < 0 {
-		return ErrDenied
 	}
 	p := c.Options[idx]
 	source, err := t.sourceRecord(p.Source)
@@ -166,6 +201,14 @@ func (t *Tx) chooseEvaluation(m *Mission, x *Task, out Outcome) error {
 		}
 	} else if source.Matrix != nil {
 		return ErrDenied
+	}
+	if c.First == nil {
+		c.First = &EvaluationReading{Attempt: x.Attempt, Option: idx + 1, Reason: a.Text, At: t.Now}
+		x.State = "ready"
+		x.ReadyAt = t.Now
+		t.putTask(x)
+		t.Event(m.ID, "evaluation.proposed", p.Source)
+		return t.failure
 	}
 	// A denied application can still persist its attempt failure. Do not
 	// mutate the real menu or lead until the first ranges are valid.

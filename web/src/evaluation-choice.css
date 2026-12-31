@@ -28,7 +28,23 @@
 .evaluationMenu article:has(input:checked) {
   border-color: #978ade;
 }
-.evaluationMenu article input:not([type='checkbox']) {
+.evaluationMenu > label.check {
+  align-items: flex-start;
+}
+.evaluationMenu > label.check small {
+  display: block;
+  line-height: 1.55;
+  margin-top: 4px;
+}
+.evaluationMenu input[type='checkbox'] {
+  flex: 0 0 16px;
+  min-width: 16px;
+  height: 16px;
+  margin-top: 2px;
+}
+.evaluationMenu article textarea {
+  line-height: 1.4;
+
   width: 100%;
   min-width: 0;
   background: #fff;

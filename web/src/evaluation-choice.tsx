@@ -120,8 +120,8 @@ export function EvaluationMenu({ menu }: { menu: ReturnType<typeof useEvaluation
     <section className="evaluationMenu corpusChoice" aria-label="Offer checks to the lead">
       <b>Let the lead choose one check</b>
       <div>
-        Qwen3 4B runs on this device. It sees your goal, each name, function, count and description.
-        Keep protected examples and answers out of these fields.
+        Qwen3 4B runs here. It reads your goal, the names, functions, counts and descriptions. Two
+        readings must agree before work starts. Keep examples and answers private.
       </div>
       <div className="row spread">
         <strong>{entries.length} of 6 selected</strong>
@@ -151,10 +151,11 @@ export function EvaluationMenu({ menu }: { menu: ReturnType<typeof useEvaluation
               {chosen && (
                 <label>
                   Describe {s.name}
-                  <input
+                  <textarea
+                    rows={2}
                     maxLength={384}
                     value={chosen.offer.description}
-                    onChange={(e) => menu.describe(s, e.target.value)}
+                    onChange={(e) => menu.describe(s, e.target.value.replace(/[\r\n\t]+/g, ' '))}
                     placeholder="Which rule does it check? (optional)"
                   />
                 </label>
@@ -189,29 +190,58 @@ export function ChoiceReceipt({ m }: { m: Mission }) {
   const choice = m.evaluationChoice
   if (!choice) return null
   const selected = choice.selected ? choice.options[choice.selected - 1] : undefined
+  const first = choice.first ? choice.options[choice.first.option - 1] : undefined
+  const alternate = choice.disagreement ? choice.options[choice.disagreement - 1] : undefined
   const title = selected
     ? 'Selected ' + selected.name
     : choice.attempt
       ? 'No check selected'
       : m.state === 'running'
-        ? 'Choosing a check'
+        ? first
+          ? 'Confirming the match'
+          : 'Choosing a check'
         : 'No decision recorded'
   return (
     <section className="choiceReceipt corpusChoice" aria-label="Lead selection">
       <span>On-device lead · Qwen3 4B</span>
       <b>{title}</b>
-      {choice.reason && <div>{choice.reason}</div>}
-      {!selected && choice.attempt && (
+      {first && (
+        <small>
+          {!choice.attempt
+            ? 'First reading · ' + first.name
+            : selected
+              ? 'Both readings chose the same check.'
+              : alternate
+                ? 'Readings disagreed · ' + first.name + ' and ' + alternate.name
+                : 'The second reading declined ' + first.name + '.'}
+        </small>
+      )}
+      {selected?.description && (
         <div>
-          No jobs were launched. Stop this mission and start a new one with a different goal or
-          list.
+          <strong>Approved rule</strong> · {selected.description}
         </div>
+      )}
+      {choice.reason && (
+        <div>
+          <strong>{alternate ? 'Second reading' : 'Model explanation'}</strong> · {choice.reason}
+        </div>
+      )}
+      {!selected && choice.attempt && (
+        <div>No jobs were launched. Start a new mission to change the goal or list.</div>
       )}
       <details>
         <summary>Review {choice.options.length} approved checks</summary>
         <p>
           Approval <code>{choice.digest}</code>
         </p>
+        {choice.first && (
+          <>
+            <p>
+              First reading <code>{choice.first.attempt}</code>
+            </p>
+            <p>{choice.first.reason}</p>
+          </>
+        )}
         {choice.attempt && (
           <p>
             Decision <code>{choice.attempt}</code>

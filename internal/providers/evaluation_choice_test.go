@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/eoisa/isa-harness/internal/core"
 	"github.com/eoisa/isa-harness/internal/workset"
@@ -23,7 +24,7 @@ func evaluationInput(t *testing.T) core.Job {
 		})
 	}
 	m := core.Mission{Mode: core.Evaluation, Goal: "Inspect seat usage", Revision: 1, EvaluationChoice: c}
-	raw, err := json.Marshal([]any{"evaluation-choice-v1", m.Owner, m.Goal, m.Binding, c.Model, c.Binding, c.Options})
+	raw, err := json.Marshal([]any{"evaluation-choice-v2", m.Owner, m.Goal, m.Binding, c.Model, c.Binding, c.Options})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -86,4 +87,35 @@ func TestEvaluationRequestAndResponse(t *testing.T) {
 			t.Fatal("invalid selector accepted")
 		}
 	}
+}
+
+func TestEvaluationRequestAndResponseSecondReading(t *testing.T) {
+	j := evaluationInput(t)
+	stamp := time.Date(2026, 1, 1, 1, 1, 1, 0, time.UTC)
+	j.Mission.EvaluationChoice.First = &core.EvaluationReading{Attempt: core.ID("secret"), Option: 2, Reason: "unique-first-answer", At: stamp}
+	b, opts, err := devicePrompt(j)
+	if err != nil || len(opts) != 2 || bytes.Contains(b, []byte("unique-first-answer")) || bytes.Contains(b, []byte(j.Mission.EvaluationChoice.First.Attempt)) {
+		t.Fatal("answer disclosure", err)
+	}
+	j.Mission.EvaluationChoice.First.Option = 1
+	j.Mission.EvaluationChoice.First.Reason = "Different claim."
+	changed, _, err := devicePrompt(j)
+	if err != nil || !bytes.Equal(b, changed) {
+		t.Fatal("first answer affected the second request", err)
+	}
+	test := func(text string, want string) {
+		t.Helper()
+		ch := deviceChoice{Reason: "stop"}
+		ch.Message.Content = text
+		out := deviceResult(j, deviceReply{Model: core.DeviceModel, ID: "reply", Usage: deviceUsage{200, 28, 228}, Choices: []deviceChoice{ch}}, opts)
+		if (out.Failure != "") != (want == "") || out.Action.Selection != want {
+			t.Fatal("unexpected response", out.Failure, out.Action)
+		}
+	}
+	test(`{"kind":"decline","text":"Needs an edit."}`, "none")
+	test(`{"kind":"select_evaluation","selection":"Waitlist","text":"Look at the priority."}`, j.Mission.EvaluationChoice.Options[1].Source)
+	test(`{"kind":"decline","selection":"Waitlist","text":"Not a match."}`, "")
+	test(`{"kind":"select_evaluation","text":"Run the check."}`, "")
+	test(`{"kind":"select_evaluation","selection":"No matching evaluation","text":"Needs changes."}`, "")
+	test(`{"kind":"decline","text":""}`, "")
 }

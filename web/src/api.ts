@@ -124,6 +124,8 @@ export type Mission = {
   follow?: string[]
   fullTopics?: string[]
   evaluationChoice?: {
+    first?: { attempt: string; option: number; reason: string; at: string }
+    disagreement?: number
     options: {
       source: string
       name: string

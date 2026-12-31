@@ -40,10 +40,27 @@ func chooseLaunch(t *testing.T, s *Store, p Principal, in NewMission) (string, J
 }
 func chooseStart(t *testing.T, s *Store, j Job) {
 	t.Helper()
-	j.Request = &ModelRequest{Bytes: 140, Digest: Digest([]byte("test")), Forum: []PostRange{}}
+	prompt := "pick-rule"
+	if j.Mission.EvaluationChoice.First != nil {
+		prompt = "read-action"
+	}
+	j.Request = &ModelRequest{Bytes: 140, Digest: Digest([]byte(prompt)), Forum: []PostRange{}}
 	if _, err := s.CheckIn(t.Context(), []Job{j}); err != nil {
 		t.Fatal(err)
 	}
+}
+func confirmJob(t *testing.T, s *Store, p Principal, j Job, expect int) Job {
+	t.Helper()
+	second, err := s.Claim(t.Context(), p.Scope, evaluationPrice)
+	if err != nil || !second.Mission.ChoosingEvaluation() || second.Mission.Corpus != nil || second.Task.ID != j.Task.ID ||
+		second.Task.Attempt == j.Task.Attempt || second.Mission.Snapshot != "" || second.Task.Partition != nil || len(second.Messages) > 0 {
+		t.Fatal("second reading not isolated", err, second.Task.Role, second.Mission.State)
+	}
+	receipt := second.Mission.EvaluationChoice.First
+	if receipt == nil || receipt.Attempt != j.Task.Attempt || receipt.Option != expect {
+		t.Fatal("lost proposal", receipt)
+	}
+	return second
 }
 func decisionChoice(source string) Outcome {
 	return Outcome{Action: Action{Kind: "select_evaluation", Selection: source, Text: "Inspect this check first."}, Input: 301, Output: 21, Reference: "device-1"}
@@ -99,7 +116,19 @@ func TestEvaluationChoice(t *testing.T) {
 		t.Fatal("duplicate", err)
 	}
 	m := inspect(t, b, p, id).Mission
-	if m.Snapshot != selected.Source || m.Corpus == nil || m.Corpus.Digest != selected.Digest || m.EvaluationChoice.Selected != 2 || m.EvaluationChoice.Attempt != j.Task.Attempt || m.DeviceTurns != 1 || m.State != "running" {
+	if m.Snapshot != "" || m.Corpus != nil || m.EvaluationChoice.Attempt != "" || m.EvaluationChoice.First == nil || m.DeviceTurns != 1 {
+		t.Fatal("one vote started work")
+	}
+	j = confirmJob(t, b, p, j, 2)
+	chooseStart(t, b, j)
+	if err := b.Complete(t.Context(), j, out); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.Complete(t.Context(), j, out); !errors.Is(err, ErrStale) {
+		t.Fatal("duplicate confirmation", err)
+	}
+	m = inspect(t, a, p, id).Mission
+	if m.Snapshot != selected.Source || m.Corpus == nil || m.Corpus.Digest != selected.Digest || m.EvaluationChoice.Selected != 2 || m.EvaluationChoice.Attempt != j.Task.Attempt || m.DeviceTurns != 2 || m.State != "running" {
 		t.Fatal("wrong choice", m.State, m.Snapshot, m.EvaluationChoice, m.DeviceTurns)
 	}
 	jobs, grades := evaluationWorkers(t, b, p, 4)
@@ -113,7 +142,7 @@ func TestEvaluationChoice(t *testing.T) {
 	}
 	evaluationLead(t, a, p, "reduce")
 	m = inspect(t, b, p, id).Mission
-	if m.State != "delivered" || m.Tally == nil || m.Tally.Jobs != 4 || m.Tally.Cases != 16 || m.DeviceTurns != 1 || m.Spent != 0 || m.Held != 0 {
+	if m.State != "delivered" || m.Tally == nil || m.Tally.Jobs != 4 || m.Tally.Cases != 16 || m.DeviceTurns != 2 || m.Spent != 0 || m.Held != 0 {
 		t.Fatal("incorrect settlement", m.State, m.Tally)
 	}
 }
@@ -186,6 +215,11 @@ func TestEvaluationChoiceStops(t *testing.T) {
 				if err = b.Complete(t.Context(), fresh, out); err != nil {
 					t.Fatal(err)
 				}
+				fresh = confirmJob(t, a, p, fresh, 1)
+				chooseStart(t, a, fresh)
+				if err = a.Complete(t.Context(), fresh, out); err != nil {
+					t.Fatal(err)
+				}
 				if got := inspect(t, a, p, id).Mission; got.Snapshot != out.Action.Selection || got.EvaluationChoice.Attempt != fresh.Task.Attempt {
 					t.Fatal("wrong selection on resume", got.State)
 				}
@@ -199,6 +233,11 @@ func TestEvaluationChoiceAssignmentFailure(t *testing.T) {
 	p := seed(t, s)
 	in := choiceFixture(t, s, p)
 	_, j := chooseLaunch(t, s, p, in)
+	chooseStart(t, s, j)
+	if err := s.Complete(t.Context(), j, decisionChoice(in.EvaluationOffers[1].Source)); err != nil {
+		t.Fatal(err)
+	}
+	j = confirmJob(t, s, p, j, 2)
 	chooseStart(t, s, j)
 	// Deny the entire first wave even after a valid sealed selection. A
 	// transaction may record this denial. It must not switch to the chosen
@@ -217,4 +256,75 @@ func TestEvaluationChoiceAssignmentFailure(t *testing.T) {
 		}
 		return tx.failure
 	})
+}
+
+func TestEvaluationChoiceNeedsMatchingReadings(t *testing.T) {
+	for _, variant := range []string{"disagree", "decline", "duplicate-prompt", "revoke-between", "limit"} {
+		t.Run(variant, func(t *testing.T) {
+			a, b := database(t), database(t)
+			p := seed(t, a)
+			in := choiceFixture(t, a, p)
+			id, original := chooseLaunch(t, a, p, in)
+			chooseStart(t, a, original)
+			first := decisionChoice(in.EvaluationOffers[1].Source)
+			if err := a.Complete(t.Context(), original, first); err != nil {
+				t.Fatal(err)
+			}
+			second := confirmJob(t, b, p, original, 2)
+			result := first
+			if variant == "duplicate-prompt" {
+				second.Request = &ModelRequest{Bytes: 140, Digest: Digest([]byte("pick-rule")), Forum: []PostRange{}}
+				if _, err := b.CheckIn(t.Context(), []Job{second}); err != nil {
+					t.Fatal(err)
+				}
+			} else {
+				chooseStart(t, b, second)
+			}
+			switch variant {
+			case "disagree":
+				result = decisionChoice(in.EvaluationOffers[0].Source)
+			case "decline":
+				result = decisionChoice("none")
+			case "revoke-between", "limit":
+				runCommand(t, a, p, id, Control{Action: "pause"})
+				if err := b.Complete(t.Context(), second, result); !errors.Is(err, ErrStale) {
+					t.Fatal("late second reading", err)
+				}
+				runCommand(t, a, p, id, Control{Action: "resume"})
+				second = confirmJob(t, b, p, original, 2)
+				chooseStart(t, b, second)
+				if variant == "limit" {
+					runCommand(t, a, p, id, Control{Action: "pause"})
+					runCommand(t, a, p, id, Control{Action: "resume"})
+					if next, _ := b.Claim(t.Context(), p.Scope, evaluationPrice); next.Task.ID != "" {
+						t.Fatal("fourth attempt claimed")
+					}
+				}
+			}
+			if variant != "limit" {
+				if err := b.Complete(t.Context(), second, result); err != nil {
+					t.Fatal(err)
+				}
+			}
+			m := inspect(t, a, p, id).Mission
+			if variant == "revoke-between" {
+				if m.Corpus == nil || m.Snapshot != in.EvaluationOffers[1].Source || m.DeviceTurns != 3 || m.EvaluationChoice.Attempt != second.Task.Attempt {
+					t.Fatal("failed to restore a single second reading", m.State, m.DeviceTurns)
+				}
+				return
+			}
+			if m.State != "blocked" || m.Corpus != nil || m.Snapshot != "" || m.EvaluationChoice.Selected != 0 || m.EvaluationChoice.First == nil ||
+				(variant == "disagree") != (m.EvaluationChoice.Disagreement == 1) || m.DeviceTurns > 3 {
+				t.Fatal("invalid confirmation", m.State, m.Snapshot, m.DeviceTurns, m.EvaluationChoice)
+			}
+			if err := a.View(t.Context(), p, func(tx *Tx) error {
+				if tx.counts(m).Total != 1 {
+					t.Fatal("unapproved jobs")
+				}
+				return tx.failure
+			}); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
 }
