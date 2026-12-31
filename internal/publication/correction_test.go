@@ -97,7 +97,7 @@ func (c *remoteCI) respond(f *fake, req *http.Request, path string) (any, error,
 		if mode == "after" && n > 0 {
 			head = afterID
 		}
-		return obj{"ref": name, "node_id": "ref-node", "object": object{head}}, nil, true
+		return obj{"ref": name, "node_id": "ref-node", "object": obj{"type": "commit", "sha": head}}, nil, true
 	case "/pulls":
 		if req.Method != "GET" || f.created == "" {
 			return nil, nil, false

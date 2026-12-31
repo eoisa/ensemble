@@ -87,6 +87,7 @@ func ValidateDestinations(c *config.Config) error {
 }
 
 type client struct {
+	checkpoint          checkpoint
 	ctx                 context.Context
 	cfg                 config.GitHub
 	token               string
@@ -100,6 +101,7 @@ type client struct {
 
 func (c *client) request(method, path string, data, dest any) error {
 	if c.authorize == nil || c.authorize(c.ctx, c.dispatch) != nil {
+		c.checkpoint = dispatchAuthority
 		return core.ErrStale
 	}
 	if method != "GET" && (method != "POST" || !c.approvedWrite(path, data)) {
@@ -180,49 +182,10 @@ func (c *client) login() error {
 	return nil
 }
 
-type ref struct {
-	Object object `json:"object"`
-}
 type object struct {
 	SHA string `json:"sha"`
 }
 
-func (c *client) preflight() error {
-	g := c.cfg
-	var repository struct {
-		ID       int64  `json:"id"`
-		Name     string `json:"full_name"`
-		Private  *bool  `json:"private"`
-		Archived bool   `json:"archived"`
-		Disabled bool   `json:"disabled"`
-	}
-	if err := c.get("", &repository); err != nil {
-		return err
-	}
-	if repository.ID != g.RepoID || repository.Name != g.Repository || repository.Private == nil || *repository.Private != g.Private || repository.Disabled || repository.Archived {
-		return invalid
-	}
-	var issue struct {
-		ID     int64  `json:"id"`
-		State  string `json:"state"`
-		PR     any    `json:"pull_request"`
-		Locked bool   `json:"locked"`
-	}
-	if err := c.get(fmt.Sprintf("/issues/%d", g.Issue), &issue); err != nil {
-		return err
-	}
-	if issue.ID != g.IssueID || issue.PR != nil || issue.State != "open" || issue.Locked {
-		return invalid
-	}
-	var base ref
-	if err := c.get("/git/ref/heads/"+g.Base, &base); err != nil {
-		return err
-	}
-	if base.Object.SHA != c.dispatch.Snapshot.Base || !sha.MatchString(base.Object.SHA) {
-		return invalid
-	}
-	return nil
-}
 func (p *Publisher) Publish(ctx context.Context, d core.Dispatch) core.Result {
 	w := p.Config.Workspace(d.Scope)
 	if w == nil || w.GitHub == nil || !w.GitHub.TrustedCI || w.Binding() != d.Mission.Binding || d.Mission.Mode != core.Connected || !d.Mission.Publish || d.Snapshot.ID != w.GitHub.Snapshot || !d.Verdict.Passed || d.Verdict.Verifies != d.Candidate.ID || d.Verdict.Hash != d.Candidate.Hash || !core.ValidID(d.Mission.ID) {
@@ -255,7 +218,7 @@ func (p *Publisher) Publish(ctx context.Context, d core.Dispatch) core.Result {
 		return result
 	}
 	if c.wrote || d.Reconcile {
-		return core.Result{Unknown: true, Detail: "No conclusive read-back. The original write will not be repeated."}
+		return core.Result{Unknown: true, Detail: "The original write remains unconfirmed and will not be repeated. " + c.checkpoint.detail()}
 	}
-	return core.Result{Failed: true, Detail: "GitHub target, evidence, account or check did not meet the publication policy"}
+	return core.Result{Failed: true, Detail: c.checkpoint.detail()}
 }

@@ -69,22 +69,21 @@ func (c *client) matchFile(f file, want string) error {
 	return nil
 }
 func (c *client) branchHead() (string, error) {
-	var r ref
-	if err := c.get("/git/ref/heads/"+c.branch, &r); err != nil {
+	r, err := c.readBranch(c.branch)
+	if err != nil {
 		return "", err
-	}
-	if !sha.MatchString(r.Object.SHA) {
-		return "", invalid
 	}
 	return r.Object.SHA, nil
 }
 func (c *client) prepare() (string, error) {
 	d := c.dispatch
+	c.checkpoint = candidatePaths
 	source := d.Snapshot
 	after, _, err := source.Apply(d.Candidate.Edits)
 	if err != nil || d.Candidate.Base != source.Hash() || d.Candidate.Hash != after.Hash() {
 		return "", invalid
 	}
+	c.checkpoint = sourceFiles
 	var base commit
 	if err = c.get("/git/commits/"+source.Base, &base); err != nil {
 		return "", err
@@ -105,6 +104,7 @@ func (c *client) prepare() (string, error) {
 			return "", err
 		}
 	}
+	c.checkpoint = candidatePaths
 	changes := []map[string]string{}
 	changed := map[string]bool{}
 	for _, edit := range d.Candidate.Edits {
@@ -116,8 +116,10 @@ func (c *client) prepare() (string, error) {
 		changes = append(changes, map[string]string{"path": p, "mode": "100644", "type": "blob", "content": after.Files[p]})
 	}
 	if d.Effect.Round > 0 {
+		c.checkpoint = correctionRound
 		return c.correct(old, after, changed)
 	}
+	c.checkpoint = missionBranch
 	message := headline(d.Mission.ID, 0, d.Candidate.Hash)
 	head, err := c.branchHead()
 	if err == missing && !d.Reconcile {

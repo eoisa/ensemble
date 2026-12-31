@@ -172,6 +172,7 @@ func (c *client) perform() (core.Result, error) {
 		head, err := c.prepare()
 		return core.Result{Reference: c.url + "/tree/" + c.branch, Head: head, Detail: "Verified remote tree and parent"}, err
 	}
+	c.checkpoint = missionBranch
 	head, err := c.branchHead()
 	if err != nil {
 		return r, err
@@ -185,6 +186,7 @@ func (c *client) perform() (core.Result, error) {
 	if prior["1-branch"].Head != head {
 		return r, invalid
 	}
+	c.checkpoint = pullTarget
 	pr, err := c.ensurePR(head, target == "2-pull-request")
 	if err != nil {
 		return r, err
@@ -199,6 +201,7 @@ func (c *client) perform() (core.Result, error) {
 	if prior["2-pull-request"].Reference != link || prior["2-pull-request"].Head != head {
 		return r, invalid
 	}
+	c.checkpoint = checkTarget
 	ok, failed, err := c.checks(head)
 	if err != nil {
 		return r, err
@@ -218,6 +221,7 @@ func (c *client) perform() (core.Result, error) {
 	if target != "4-issue" || prior["3-checks"].Head != head {
 		return r, invalid
 	}
+	c.checkpoint = commentTarget
 	id, err := c.updateIssue(pr, head)
 	if err != nil {
 		return r, err

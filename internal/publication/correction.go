@@ -194,16 +194,12 @@ func (c *client) correct(old map[string]file, after project.Snapshot, changed ma
 	if _, err = c.verifyCommit(parent, priorParent, headline(d.Mission.ID, round-1, before.Hash()), old, before, priorEdits); err != nil {
 		return "", err
 	}
-	var branch struct {
-		Ref    string `json:"ref"`
-		Node   string `json:"node_id"`
-		Object object `json:"object"`
-	}
-	if err = c.get("/git/ref/heads/"+c.branch, &branch); err != nil {
+	branch, err := c.readBranch(c.branch)
+	if err != nil {
 		return "", err
 	}
 	head := branch.Object.SHA
-	if branch.Ref != "refs/heads/"+c.branch || branch.Node == "" || len(branch.Node) > 512 || !sha.MatchString(head) {
+	if branch.Node == "" || len(branch.Node) > 512 {
 		return "", invalid
 	}
 	message := headline(d.Mission.ID, round, after.Hash())

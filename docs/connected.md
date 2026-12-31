@@ -266,6 +266,24 @@ The broker verifies an exact tree, creates a new mission branch, verifies the op
 
 By default, a failed check stops publication. The [CI correction guide](ci-repair.md) explains how an operator and a mission owner can opt into one or two independently verified follow-up commits to the original pull request, within the same budget.
 
+### When GitHub publication stops
+
+Open the mission's publication steps and read the first unresolved result. The broker identifies the step without copying any remote error body, source text, account token or API response into its failure message.
+
+| Unconfirmed step | Inspect before continuing |
+| --- | --- |
+| App installation grant | App ID, installation, key, exact repository grant and permissions for the step |
+| Repository or issue | Repository ID, name, visibility and active state. Issue number, ID, repository, open state and lock |
+| Base or source | Exact branch and commit, complete Git tree and source bytes |
+| Edit, branch or correction | Allowed files, selected candidate, expected parent and prior receipts |
+| Pull request or checks | Open PR, author, base, head, required names and trusted check-run App IDs |
+| Issue comment | One matching comment by the approved bot on the reviewed issue |
+| Publication authority | Current mission, revision, publisher assignment and stop state |
+
+A missing answer leaves the check unconfirmed. It does not show that the remote value was wrong. Before every step, the broker requires explicit [repository](https://docs.github.com/en/rest/repos/repos#get-a-repository) visibility, archive and disabled flags, the reviewed open [issue](https://docs.github.com/en/rest/issues/issues#get-an-issue) in the same repository with an explicit unlocked flag, and the exact [branch reference](https://docs.github.com/en/rest/git/refs#get-a-reference) pointing to a commit. These fields are in GitHub's [versioned REST schema](https://raw.githubusercontent.com/github/rest-api-description/f6e4f83cce295bae027f1e53bb6d36c97c945f5e/descriptions/api.github.com/api.github.com.2026-03-10.json). It rejects repeated keys, including case aliases, in those replies. A matching commit ID on another branch is insufficient.
+
+The [tests](../internal/publication/targets_test.go) substitute 17 incomplete, inconsistent or ambiguous replies. A first attempt must stop before any repository mutation. An attempt to resolve an earlier uncertain write must remain uncertain. A separate control substitutes the wrong reference after a branch was created and then supplies a valid response. Only the valid read resolves the step. Neither read repeats the write.
+
 ### Interrupted publication
 
 If multiple attempts produce patches, the lead must name a single passing candidate. Selection checks the revision, immutable patch ID, base digest, candidate digest and an independent verdict from another attempt. The release service binds every outbound request to the exact dispatch, including the target, prior receipts and whether the operation is read-only. An old permission cannot be used to change the operation.

@@ -56,6 +56,10 @@ type fake struct {
 }
 type obj = map[string]any
 
+func fakeRef(name, sha string) obj {
+	return obj{"ref": "refs/heads/" + name, "object": obj{"type": "commit", "sha": sha}}
+}
+
 func (r *fake) RoundTrip(req *http.Request) (*http.Response, error) {
 	parentID := baseID
 	if r.baseCommit != "" {
@@ -159,19 +163,19 @@ func (r *fake) RoundTrip(req *http.Request) (*http.Response, error) {
 	}
 	switch path {
 	case "":
-		return respond(obj{"id": 5, "full_name": "fiction/sample", "private": !r.invalidTarget}, 200)
+		return respond(obj{"id": 5, "full_name": "fiction/sample", "private": !r.invalidTarget, "archived": false, "disabled": false}, 200)
 	case "/issues/7":
-		return respond(obj{"id": 71, "state": "open"}, 200)
+		return respond(obj{"id": 71, "number": 7, "repository_url": "https://api.github.com/repos/fiction/sample", "state": "open", "locked": false}, 200)
 	case "/git/ref/heads/main":
-		return respond(ref{object{parentID}}, 200)
+		return respond(fakeRef("main", parentID), 200)
 	case "/git/ref/heads/isa/" + r.mission:
 		if !r.branch {
 			return respond(obj{}, 404)
 		}
 		if r.stale {
-			return respond(ref{object{updated}}, 200)
+			return respond(fakeRef("isa/"+r.mission, updated), 200)
 		}
-		return respond(ref{object{afterID}}, 200)
+		return respond(fakeRef("isa/"+r.mission, afterID), 200)
 	case "/git/commits/" + parentID:
 		return respond(commit{SHA: parentID, Tree: object{baseTree}}, 200)
 	case "/git/commits/" + afterID:
