@@ -141,12 +141,19 @@ func (e *Evaluator) compute(ctx context.Context, req engineCall, send func(engin
 
 func lowerCheckerPriority() error {
 	const niceness = 10
-	if runtime.GOOS == "linux" {
-		// The Linux syscall reports 20 - nice. Preserve a stricter
-		// inherited setting without trying to increase CPU priority.
-		raw, err := syscall.Getpriority(syscall.PRIO_PROCESS, 0)
-		if err != nil || raw <= 20-niceness {
+	// Never try to raise priority when the worker already inherited a
+	// stricter limit. The raw Linux syscall reports 20 - nice while
+	// Darwin's libc returns the nice value directly.
+	if runtime.GOOS == "linux" || runtime.GOOS == "darwin" {
+		current, err := syscall.Getpriority(syscall.PRIO_PROCESS, 0)
+		if err != nil {
 			return err
+		}
+		if runtime.GOOS == "linux" {
+			current = 20 - current
+		}
+		if current >= niceness {
+			return nil
 		}
 	}
 	return syscall.Setpriority(syscall.PRIO_PROCESS, 0, niceness)
