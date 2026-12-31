@@ -85,12 +85,47 @@ def observe(log, baseline_ns):
     raise RuntimeError("no synthetic policy plan arrived in 15 minutes")
 
 
+def cpu_list(spec):
+    if not re.fullmatch(r"[0-9]{1,5}(?:,[0-9]{1,5}){0,255}", spec):
+        raise ValueError("use comma-separated CPU numbers such as 14,15")
+    cpus = list(map(int, spec.split(",")))
+    if len(cpus) != len(set(cpus)):
+        raise ValueError("repeated CPU")
+    return sorted(cpus)
+
+
+def affinities(directory, api_pid, worker_pid):
+    pg = int((directory / "postgres/postmaster.pid").read_text().splitlines()[0])
+    pids = dict(postmaster=pg, api=api_pid, worker=worker_pid, observer=os.getpid())
+    return {role: sorted(os.sched_getaffinity(pid)) for role, pid in pids.items()}
+
+
+def verify_pin(pin, primary=None):
+    cpus = pin["requested"]
+    require(isinstance(cpus, list) and 1 <= len(cpus) <= 256
+            and all(type(n) is int and 0 <= n < 100000 for n in cpus)
+            and cpus == sorted(set(cpus)), "invalid processor list")
+    expected = dict.fromkeys(("observer", "postmaster", "api", "worker"), cpus)
+    require(pin["before"] == pin["after"] == expected, "peer processor assignment changed")
+    if primary is not None:
+        groups = primary["requested"]
+        require(set(groups) == {"control", "database", "workers"}
+                and all(set(cpus).isdisjoint(mask) for mask in groups.values()),
+                "primary and separate peer CPUs overlap")
+    print(f"Peer · postmaster, API, worker and observer on Linux CPUs {cpus}")
+
+
 class Peer(PolicyCapacity):
     # Fleet starts Juniper first. Zero additional launch requests means the
     # primary workload has no credentials, worker or storage in this cluster.
     workers = 0
 
-    def observe_peer(self, run, save):
+    def observe_peer(self, run, save, server_pid):
+        requested = os.environ.get("ISA_PEER_PIN")
+        if requested:
+            worker_pid = self.processes[self.other].pid
+            pin = dict(requested=cpu_list(requested),
+                       before=affinities(self.out.parent, server_pid, worker_pid))
         self.baseline(run, save)
         print("Peer ready · start the policy trial now", flush=True)
         signal = observe(os.environ["ISA_PEER_SCHEDULE"], self.before["endedNs"])
@@ -107,6 +142,10 @@ class Peer(PolicyCapacity):
                 time.sleep(max(0, start+offset-time.time()))
                 probe["later"].append(self.read_probes(self.before["mission"]))
                 save("peer.json", probe)
+        if requested:
+            pin["after"] = affinities(self.out.parent, server_pid, worker_pid)
+            verify_pin(pin)
+            save("affinity.json", pin)
         return lambda: print("Peer credentials removed before collection", flush=True)
 
 
@@ -120,6 +159,9 @@ def audit(data, issued=None):
             and data["layout"] == "separate-service-and-database", "wrong peer or schedule")
     if issued:
         require(first == select(issued), "primary did not run this plan")
+    if "affinity" in data:
+        require(data["system"] == "Linux", "unexpected peer platform")
+        verify_pin(data["affinity"])
     return check_peer(data, first["measurement"])
 
 
@@ -143,8 +185,14 @@ def exercise(args):
         digest = hashlib.sha256(binary.read_bytes()).hexdigest()
         env = dict(PATH=str(work / "bin")+":"+os.environ["PATH"], HOME=str(work / "home"),
                    ISA_PEER_SCHEDULE=str(log), LC_ALL="C")
+        prefix = []
+        if args.cpus:
+            require(sys.platform == "linux" and set(args.cpus) <= os.sched_getaffinity(0),
+                    "choose available Linux CPUs")
+            env["ISA_PEER_PIN"] = ",".join(map(str, args.cpus))
+            prefix = ["taskset", "-c", env["ISA_PEER_PIN"]]
         try:
-            sp.run(["scripts/scale", "corpus", "--policy-peer"], cwd=work, env=env, check=True)
+            sp.run(prefix + ["scripts/scale", "corpus", "--policy-peer"], cwd=work, env=env, check=True)
         finally:
             sp.run(["scripts/db", "stop"], cwd=work, env=env, check=True)
         directory, = (work / ".local").glob("corpus-*")
@@ -153,6 +201,9 @@ def exercise(args):
         data = dict(load("signal"), baseline=load("baseline"), probe=load("peer"),
                     layout="separate-service-and-database", machine=platform.machine(),
                     system=platform.system(), binarySHA256=digest)
+        if args.cpus:
+            data["affinity"] = load("affinity")
+            require(data["affinity"]["requested"] == args.cpus, "wrong peer CPU request")
         audit(data)
         dest = out / "peer.json"
         dest.write_text(json.dumps(data, sort_keys=True, separators=(",", ":"))+"\n")
@@ -170,8 +221,12 @@ def compare_stop(pair):
         audit_stop(shared, OriginalStop if shared["corpus"]["cases"] == 64*288**3 else PolicyStop)
     issued = dict(id=shared["mission"], measurement=shared["plan"])
     audit(pair["separate"], issued)
+    if "affinity" in pair["separate"]:
+        require("placement" in shared and "candidate" not in pair, "expected one pinned peer")
+        verify_pin(pair["separate"]["affinity"], shared["placement"])
     if "candidate" in pair:
         old, new = pair["separate"], pair["candidate"]
+        require("affinity" not in new, "use matched peer settings")
         audit(new, issued)
         a, b = old["probe"]["active"], new["probe"]["active"]
         require(old["binarySHA256"] != new["binarySHA256"] and a["mission"] != b["mission"]
@@ -194,6 +249,7 @@ def save_pair(args):
 
 
 PAIRS = {
+    "policy-peer-pinned.json.gz": "43aed848698a3df2e942b15db4f72484067214710a78fedb4f86016cf9ba73d8",
     "policy-peer-view-5.json.gz": "69eb1d415aaf6f5f417d0388f654a663a3276d09e5925662a2a33070b2defce0",
     "policy-peer-view-4.json.gz": "7bb3144380463b4c519e2a0db4225177fa29e2215a1bc85fe219791b46f19f11",
     "policy-peer-view-3.json.gz": "a5967712a51fdd5222e92690fce917103e94742fa640888391e42e4dd352f142",
@@ -221,6 +277,7 @@ def main():
     run = modes.add_parser("run")
     run.add_argument("--binary", type=Path, default=Path(".local/bin/isa"))
     run.add_argument("--watch", type=Path, required=True)
+    run.add_argument("--cpus", type=cpu_list, help="pin the observer and its services on Linux, e.g. 14,15")
     run.add_argument("--out", type=Path, required=True)
     check = modes.add_parser("check")
     check.add_argument("receipt", type=Path)

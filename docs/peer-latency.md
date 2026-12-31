@@ -15,6 +15,17 @@ The original probe shares Northstar's API and database. A second probe uses anot
 
 All four comparisons missed the relative limit. In the native trial both services ran on macOS. The Linux trial moved Northstar and its shared probe into an offline VM. Guest CPU 0 ran control and the peer, CPUs 1–2 ran PostgreSQL and CPUs 3–6 ran the primary workers. The other API and cluster stayed on macOS. Both used the same M5 Max, and independent verification work continued on the host. There was no dedicated second machine. Different slowdown ratios do not isolate the effect of the database.
 
+### Separate Linux CPU lists
+
+A [nine-CPU trial](results/policy-peer-pinned.json.gz) placed the main API and shared probe on CPU 0, PostgreSQL on 1–2 and four worker processes on 3–6. The separate observer, API, postmaster and worker all reported CPUs 7–8 before the baseline and after the samples. Both services used the new read path. All 2,100 interrupted assignments returned by 941.194 ms. None received a grade.
+
+| Probe | Baseline p95 | During p95 | Slowdown | Pause request |
+| --- | ---: | ---: | ---: | ---: |
+| Shared | 1.215 ms | 4.152 ms | 3.42× | 33.916 ms |
+| Separate | 1.360 ms | 3.859 ms | 2.84× | 32.585 ms |
+
+Both probes missed the 1.2× threshold. The two CPU lists are disjoint inside the guest. The virtual machine shares a host with background work and its virtual CPUs may run on different physical cores over time.
+
 ## Changing the read path
 
 A view used five sequential database commands before answering an authenticated user. The [candidate](../internal/core/store.go) sends those setup statements in order as one batch inside the same read-only repeatable-read transaction. The database takes the schema lock, sets the scope, looks up the current workspace and member, and samples the clock. Session and terminal checks still precede any mission read. A failed statement discards the batch. The [tests](../internal/core/view_identity_test.go) alternate the same user ID across workspaces on one connection and verify suspension, role and login boundaries.
@@ -64,6 +75,8 @@ The primary prints a results directory. Replace `DIRECTORY` with it after both c
 ```sh
 python3 -B scripts/peer_cell.py check .local/observer/peer.json DIRECTORY/issued.json
 ```
+
+On Linux add `--cpus 14,15` to the observer command to restrict its processes to those logical CPUs. Choose CPU numbers permitted by the current environment and absent from the primary control, database and worker CPU lists. Use `scripts/linux-capacity policy-stop` with the appropriate lists on the primary and capture its output in the watched log. The peer checks the kernel's effective masks for the observer, PostgreSQL, API and worker before the baseline and after the last sample. For a pinned stop `record-stop` also requires a primary placement report and disjoint CPU lists. These are endpoint observations. They neither reserve the CPUs from other applications nor establish physical separation.
 
 The optional `--binary` flag on `run` selects a locally built peer binary. For a comparison of two builds, start two observers with different output directories and the same fresh log path. Wait for both before launching the primary. To check a paired stop, run `python3 -B scripts/peer_cell.py record-stop DIRECTORY FIRST/peer.json NEW.json.gz --candidate SECOND/peer.json`. The two active samples must overlap.
 

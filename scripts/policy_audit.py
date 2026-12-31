@@ -387,6 +387,8 @@ def check_capacity_stops(results):
                                      5000, 125, 21330753, "the lease renewal timed out"),
         "policy-linux-gates": ("2c9f3b04eaa9369799dd228075b402f63a5408107f7afd89c7b0b217b46fd87a", 18578, 76,
                                      25000, 187, 31910810, "the lease renewal timed out"),
+        "policy-linux-sixteen": ("0bc65e090a35cf020e26e12d216c9a67fd95249535eb1d3e43d1711c5a32e539", 72, 36,
+                                     25000, 486, 82933972, "the lease renewal timed out"),
         "policy-linux-returns": ("68412b68b5989f0ab1bdaaf227b34bc1e79e68e81fdbbef2ebd4776c8140d761", 200, 30,
                                      26000, 5847, 997767362, "the lease renewal timed out"),
     }
@@ -413,10 +415,15 @@ def check_capacity_stops(results):
         if name in linux:
             band, graded, cases, reason = linux[name][3:]
             record = item["placement"]
+            layout = dict(control=[0, 1], database=list(range(2, 6)), workers=list(range(6, 14)))
+            if name == "policy-linux-sixteen":
+                layout = dict(control=[0, 1], database=[2, 3, 4], workers=list(range(5, 16)))
+                require(item["firstStops"] == {reason: 19, "the worker could not confirm lease renewal": 1}
+                        and "ramp" not in item and final["counts"]["leased"] == 0,
+                        "changed sixteen-CPU trial")
             require(record["succeeded"] is False and record["profile"] == "policy-reserve"
                     and record["observedLaunches"] == dict(api=1, peer=1, worker=20)
-                    and record["observedPostgres"] == [2, 3, 4, 5]
-                    and record["requested"] == dict(control=[0, 1], database=list(range(2, 6)), workers=list(range(6, 14)))
+                    and record["observedPostgres"] == layout["database"] and record["requested"] == layout
                     and final["state"] == "blocked" and final["slots"] == band
                     and final.get("tally", {}).get("jobs", 0) == graded
                     and final.get("tally", {}).get("passed", 0) == cases

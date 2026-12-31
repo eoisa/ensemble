@@ -18,7 +18,7 @@ def require(ok, message):
         raise RuntimeError(message)
 
 
-def exercise(env, out, large, fleet=None, table=None):
+def exercise(env, out, large, fleet=None, table=None, server_pid=None):
     def run(*args, output=None, failure="", seconds=120, profile="northstar/alex", progress=None):
         with ((out / output).open("wb") if output else nullcontext(sp.PIPE)) as stream, \
                 (progress.open("xb") if progress else nullcontext(sp.PIPE)) as log:
@@ -47,7 +47,7 @@ def exercise(env, out, large, fleet=None, table=None):
         return value
 
     if "--policy-peer" in sys.argv:
-        return fleet.observe_peer(run, save)
+        return fleet.observe_peer(run, save, server_pid)
     if table is not None and "--policy-browser" in sys.argv:
         return fleet.browser(table, run, save)
     if table is not None:
@@ -237,7 +237,7 @@ def main():
                 else:
                     raise RuntimeError("local API unavailable")
                 with fleet as processes:
-                    compare = exercise(env, out, "--large" in sys.argv, processes, table)
+                    compare = exercise(env, out, "--large" in sys.argv, processes, table, server.pid)
             finally:
                 server.terminate()
                 server.wait(timeout=20)

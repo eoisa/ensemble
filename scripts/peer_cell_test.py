@@ -64,6 +64,30 @@ class Schedule(unittest.TestCase):
                     peer_cell.observe(path, 0)
 
 
+class Placement(unittest.TestCase):
+    def test_controller_and_drill_cannot_overlap(self):
+        self.assertEqual(peer_cell.cpu_list("15,14"), [14, 15])
+        for bad in ("", "14,14", "-1", "3,3,4", "2,3,", "6-7", "100000"):
+            with self.assertRaises(ValueError):
+                peer_cell.cpu_list(bad)
+        observed = {role: [14, 15] for role in ("postmaster", "api", "worker", "observer")}
+        pin = dict(requested=[14, 15], before=observed, after=copy.deepcopy(observed))
+        record = dict(requested=dict(control=[0], database=[1], workers=[2, 3]))
+        with redirect_stdout(io.StringIO()):
+            peer_cell.verify_pin(pin, record)
+        for group in record["requested"]:
+            overlap = copy.deepcopy(record)
+            overlap["requested"][group].append(14)
+            with self.subTest(group=group), self.assertRaises(RuntimeError):
+                peer_cell.verify_pin(pin, overlap)
+        for phase in ("before", "after"):
+            for role in observed:
+                changed = copy.deepcopy(pin)
+                changed[phase][role] = [14]
+                with self.subTest(phase=phase, role=role), self.assertRaises(RuntimeError):
+                    peer_cell.verify_pin(changed)
+
+
 class RetainedGrade(unittest.TestCase):
     def test_isolate_completed_from_recalled(self):
         import policy_stop

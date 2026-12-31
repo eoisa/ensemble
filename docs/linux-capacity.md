@@ -52,7 +52,7 @@ The four-vCPU run started at `2026-12-30T21:48:46.557535Z`. Its launcher recorde
 
 ## Larger runs and scheduling
 
-The next trials used twenty worker processes with 1,300 slots each, two control CPUs (0–1), four database CPUs (2–5) and eight worker CPUs (6–13). One simulated owner authorized successive expansion bands. An approved slot is only a limit. The attempted minute starts two minutes after registration and needs 25,000 separate jobs with overlapping observed work throughout.
+The first five larger trials used twenty worker processes with 1,300 slots each, two control CPUs (0–1), four database CPUs (2–5) and eight worker CPUs (6–13). One simulated owner authorized successive expansion bands. An approved slot is only a limit. The attempted minute starts two minutes after registration and needs 25,000 separate jobs with overlapping observed work throughout.
 
 | Attempt | Largest approved band | Graded jobs | Deadline errors | Missed reports | Stop |
 | --- | ---: | ---: | ---: | ---: | --- |
@@ -61,6 +61,7 @@ The next trials used twenty worker processes with 1,300 slots each, two control 
 | [Inherited checker priority](results/policy-linux-nice.json) | 5,000 | 125 | 190 | 9 | A lease renewal timed out |
 | [Batched dispatch checks](results/policy-linux-gates.json) | 25,000 | 187 | 18,578 | 76 | A lease renewal timed out |
 | [Wider renewals](results/policy-linux-returns.json) | 26,000 | 5,847 | 200 | 30 | A lease renewal timed out |
+| [Sixteen logical CPUs](results/policy-linux-sixteen.json) | 25,000 | 486 | 72 | 36 | A lease renewal timed out |
 
 The stopped runs earned no capacity credit. In a local diagnostic sample at about +29 s on the second attempt, the worker group was busy across all eight logical CPUs. Nineteen database clients were waiting on advisory locks. Inside worker processes, 985 logged ordinary return transactions had p95 waits of about 4,988 ms in the local writer queue and 780 ms for the database lock. Time in the transaction body had p95 of 30 ms. These are separate distributions from an instrumented build. They do not establish which queue stalled first.
 
@@ -69,6 +70,8 @@ The same sample found 20 checker threads at nice 10 and 81 still at nice 0. [Lin
 The fourth trial added shared [lease checks](lease-storage.md#concurrent-matrix-renewals) on existing free matrix work, up to 20 ms of grouping before dispatch and a read-only negative publication check. It filled the 10,000 band, received the 25,000 authorization, then stopped at +117 s. The first checker warning at about +90 s identified a renewal timeout. The 18,578 deadline messages include worker returns during shutdown. They cannot be treated as 18,578 distinct failed renewals. The number of simultaneously active jobs in that run is unknown.
 
 The fifth trial widened renewals on existing, free matrix checks from 32 to 128. It reached all 26,000 reservations at +141.152 s, after the +120 s window start. The peer read p95 rose from 3.798 to 38.532 ms and pause took 64.115 ms. Its process returned in about one second. The server accepted 5,847 grades covering 997,767,362 matching comparisons before the renewal failures. All twenty pools reported the same first stop reason. There was no terminal delivery, complete interval recount or independent replay. The next change [limits entry to the grade queue](lease-storage.md#keeping-grades-out-of-the-renewal-queue) while renewal and stop checks continue.
+
+The sixth trial kept two control CPUs, used three for PostgreSQL (2–4) and gave eleven to the workers (5–15). It also included the [grade submission limit](lease-storage.md#keeping-grades-out-of-the-renewal-queue) from the completed native run. At about +83 seconds workers began reporting renewal failures. Nineteen recorded a timeout first and one could not confirm renewal. The mission closed before the 26,000-slot review. It had 486 accepted grades, 82,933,972 matching checks and zero leases left. Since it stopped before the window, the separate observer's timed reads cannot establish isolation. The changes to both placement and runtime prevent attributing the difference to either alone.
 
 ## Test environment
 
