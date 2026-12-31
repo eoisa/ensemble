@@ -154,6 +154,11 @@ mission-report:
 	python3 -B scripts/mission_bench.py report docs/results/missions-first.ndjson
 	python3 -B scripts/mission_bench.py report docs/results/missions-retry.ndjson
 	python3 -B scripts/mission_bench.py compare docs/results/products-before.ndjson docs/results/products-after.ndjson
+	python3 -B scripts/retry_study.py
+.PHONY: retry-replay
+retry-replay: .local/inference/invitecheck.wasm
+	go build -trimpath -o .local/bin/isa ./cmd/isa
+	python3 -B scripts/retry_study.py --replay
 mission-replay: .local/inference/invitecheck.wasm
 	go build -trimpath -o .local/bin/isa ./cmd/isa
 	python3 -B scripts/mission_bench.py replay docs/results/missions-first.ndjson

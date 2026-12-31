@@ -97,6 +97,28 @@ class MissionReports(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 bench.check_components(job["source"], dict(row, patch=row["parts"][0]["patch"]))
 
+    def test_retry_comparisons_are_paired(self):
+        from retry_study import compare
+
+        base = bench.records(Path("docs/results/missions-retry.ndjson"))
+        early = bench.records(Path("docs/results/missions-early.ndjson"))
+        self.assertEqual(compare(base, early), (39, 44, 589, 433346, [], [
+            "reminders-board", "reminders+board", "storage+board", "referrals+board",
+        ]))
+        with self.assertRaises(RuntimeError):
+            compare(base, list(reversed(early)))
+        with self.assertRaises(ValueError):
+            compare(base, early[:-1])
+        mutated = deepcopy(early)
+        control = next(row for _, row in mutated if row["result"] == "no_change")
+        control["result"] = "pass"
+        with self.assertRaises(RuntimeError):
+            compare(base, mutated)
+        mutated = deepcopy(early)
+        mutated[0][1]["forum"] = not mutated[0][1]["forum"]
+        with self.assertRaises(RuntimeError):
+            compare(base, mutated)
+
 
 if __name__ == "__main__":
     unittest.main()

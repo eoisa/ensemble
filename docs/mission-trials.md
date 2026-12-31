@@ -80,6 +80,27 @@ The sample has 401 protected and 397 additional examples. Reference changes pass
 
 The SHA-256 identity of the ordered input is `eca854ad83540761fb9db260e5fef8e86af289e4fec06cead9301fce0245bf37`. The original and revised macOS executables had digests `9e11e996ca7e745b33db5941cb02c70e8e544ed1973f235804ab5e95ddc33b82` and `312f2d9c64809ee510e148347b25e06fa139d00d4fc6841631fd287dee6edefd`. Both used the checker with digest `f63a2a13f41b2a4a4b25d0d8dcf3156c1c44cd4444676840e9433733e63e279d`. Executable digests identify the tested copies. They can differ after a rebuild.
 
+## When to shorten a builder's context
+
+After seeing both sets, we reused them to develop two retry policies. These are **development results**. A gain on these requests cannot establish that the policy will help on an unfamiliar product. There is one attempt per build and setting. Small model choices and the order in which teammates finish can change a result.
+
+Both experimental builds remind a lead handling a failed two-statement change to use the brief and verified scores when evaluating a teammate's concern. A builder without a suggested repair can get a shorter request if it has already read the complete authorized file. The request keeps the goal, brief excerpt, numbered original, up to four recent patch or verdict entries, and a one-statement action. It omits the conversation. A required read or check still takes priority. The **early** variant can do this after the first rejection. The **late** variant waits until the final retry. The ordinary adapter uses the existing repair suggestions and standard builder context.
+
+| Set | Policy | Passed | Model calls | Tokens | Tokens per success |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 44 missions | [Ordinary](results/missions-retry.ndjson) | 43 | 588 | 440,736 | 10,250 |
+| 44 missions | [Early](results/missions-early.ndjson) | 39 | 589 | 433,346 | 11,111 |
+| 44 missions | [Late](results/missions-late.ndjson) | 43 | 591 | 452,370 | 10,520 |
+| 12 products | [Ordinary](results/products-after.ndjson) | 7 | 186 | 141,699 | 20,243 |
+| 12 products | [Early](results/products-early.ndjson) | 10 | 192 | 148,203 | 14,820 |
+| 12 products | [Late](results/products-late.ndjson) | 9 | 194 | 149,196 | 16,577 |
+
+The early policy recovered themes, region labels and milestones, then lost both reminders runs and the board runs for storage and referrals. Counting each setting once gives three gains and four losses. The late policy recovered themes and region labels. It preserved all 43 previous successes on the larger set. Its only miss there was the same pooled recommendation. Independent replay checked all 32 deliveries against 1,236 original and 1,248 additional examples and reran 24 partial changes. The late policy is a candidate for another test. Its extra calls and the small, familiar samples warrant a new comparison on unseen products before adopting it.
+
+The [early](results/retry-early.patch) and [late](results/retry-late.patch) patches are separate alternatives for [the tested revision](https://github.com/eoisa/isa-harness/tree/3cd645b), before the [population rule](recommendations.md#specify-the-population-for-a-repeat-measurement). In a clean, disposable checkout of that revision, use `git apply --index --unidiff-zero /path/to/retry-late.patch` or its early counterpart. Each patch has zero lines of context and names the exact input blob. Both were applied independently and compared to the tested provider source. Run `go test -race ./internal/providers -run '^TestShortRepair'`. The tested macOS binary digests were `67e093942e01f8f2a53566d28b092a2bc3045153b8c42b272757fe1c74c2930e` for early and `d7e3a35502f03a3d22e039c9abe260d24183c0d55d9b4b9627885626d11ad42f` for late.
+
+On the current revision, `make mission-report` verifies the data and source patch digests and compares the paired outcomes. Two no-change controls are checked separately in each 46-row run. `make retry-replay` repeats the independent protected and additional grades for the four experimental samples, including partial components. It never needs a provider account.
+
 ## Reproduce the results
 
 ```sh
