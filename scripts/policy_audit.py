@@ -292,6 +292,7 @@ def read_archive(path, digest):
 
 
 ARCHIVES = {
+    "private-read-half-second-window": "d1b3922a45c34a658342054bb5b108c6b20b0c259efcab6f8fc43737cfc92f70",
     "private-read-half-second-reserve": "6038f5be5168ce96a14066a543c700c4ef4d283ec82c3c25173c6bedccf0bb9a",
     "private-read-half-second-small": "d28e9cbcfb1391d46f75dce4a03e32174e87002471eebad7944ab80ab8e4e9a0",
     "private-read-half-hour": "851b70c8cada26eee24bab241942efeefc497ab00aa13207fc5c9ae6da387db6",

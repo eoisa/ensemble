@@ -168,6 +168,30 @@ The first pass and a fresh replay matched all **4,607,442,944** cases, including
 
 The second workspace's 1,000 reads had p95 **0.724 → 4.890 ms** (6.753 times baseline). The pause command took 30.071 ms, the assignment was fenced in 7.171 ms and returned in 934.945 ms. **Isolation missed** the 1.2 ratio. Service speed varied across runs on this shared 18-core Apple silicon host. This trial establishes one minute of time-shared tool execution on synthetic data. It measures neither paid model concurrency nor customer latency in production.
 
+### A half hour with half-second evidence
+
+[Trial receipt](results/private-read-half-second-window/receipt.json) · [Assignment intervals](results/private-read-half-second-window/planned.ndjson.gz) · [Permission matrix](results/private-read-half-second-window/matrix.ndjson)
+
+One owner on a single Mac ran `make policy-window-large` with a **500 ms** limit fixed at admission. Twenty pools had 1,400 slots apiece. The first observation at or above 25,000 leases came after 15.702 s. The first full assignment count came after 17.365 s. Lease counts give no execution credit. Each interval comes from actual CEL tool comparisons, with both ends shortened for timing uncertainty. A worker contributes once regardless of the number of cases in its partition.
+
+| Interval on 31 December 2026 | Minimum | Mean | Peak | Time below 25,000 |
+| --- | ---: | ---: | ---: | ---: |
+| 03:08:50.987055 to 03:38:50.987055 UTC | **27,995** | 27,999.994 | 28,000 | 0 s |
+| Full 2,850.568 s including ramp and tail | 0 | 24,683.595 | 28,000 | 378.927279 s |
+
+The checker and an independent replay matched all **48,547,233,792** decisions over 30,000 distinct jobs. The reference has 2,904,450,200 allows and 45,642,783,592 denials. Every pool settled with zero unknowns, expirations and charges. Within the declared interval 28,015 distinct workers contributed time. The other 1,985 workers received no credit in that interval.
+
+The longest gap recorded within a span was 499.821 ms. Discarding an entire span if **any** of its gaps exceeds a lower limit gives these conservative minima. Dropping whole spans loses usable time on either side of the gap. A prospective run at a lower limit would split spans at that limit.
+
+| Maximum gap | 125 ms | 150 ms | 175 ms | 200 ms | 250 ms | 300 ms | 350 ms | 400 ms | 450 ms | 500 ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Minimum concurrent jobs | 0 | 1,176 | 7,620 | 8,653 | 18,049 | 23,364 | 25,089 | 25,215 | 25,283 | 27,995 |
+
+**The shared service missed the isolation target.** The other workspace's 1,000 reads had p95 0.731 ms before launch and 5.455 ms during the opening measurement, 7.467 times baseline. Follow-up p95 readings at 10, 20 and 29 minutes were 5.500, 5.049 and 5.318 ms. Its pause command took 27.921 ms. The assignment was fenced in 6.574 ms and returned in 949.544 ms.
+
+This was a synthetic, time-shared tool workload on Apple Silicon. It tested no paid model calls. The trial used source `de2792e`, Go 1.27.5, a placeholder UI and PostgreSQL 17 in a private checkout. The macOS executable SHA-256 was `3498ff4150f768260b55c4aa0128faae18031a253d7694ba3e4738dac04ff441`. During the planned interval, 60 host samples taken approximately 30 seconds apart showed no increase in swap-outs. Host observations are operator notes. The public recount uses the exported intervals and grades.
+
+
 ## Run a new trial
 
 Use a private development machine with the [local toolchain](../README.md#run-locally). These commands create disposable databases, generate temporary logins and can occupy many CPU cores for an extended time. They never run as part of routine CI. Expect different timings on another host. Inspect the printed directory under `.local`. A completed run can miss its predeclared activity goal.
