@@ -374,6 +374,7 @@ ENTRYPOINT ["/trial/suite.test"]
             flush=True,
         )
         self.exchange("touch", "/tmp/ready")
+        self.checkpoint("routed")
 
     def ready(self):
         ids = set()

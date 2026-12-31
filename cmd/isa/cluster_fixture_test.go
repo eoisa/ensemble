@@ -160,6 +160,15 @@ func runClusterGateway(t *testing.T, address netip.Addr) {
 	target := &url.URL{Scheme: "http", Host: clusterService}
 	proxy := httputil.NewSingleHostReverseProxy(target)
 	proxy.Transport = &http.Transport{DisableKeepAlives: true}
+	proxy.ErrorHandler = func(w http.ResponseWriter, r *http.Request, err error) {
+		// Withhold the path, query, headers and body of every request.
+		if problem, ok := err.(*net.OpError); ok {
+			t.Logf("gateway transport %s failure: %v", problem.Op, problem.Err)
+		} else {
+			t.Logf("gateway transport error %T", err)
+		}
+		w.WriteHeader(http.StatusBadGateway)
+	}
 	front := httptest.NewTLSServer(proxy)
 	t.Cleanup(front.Close)
 	const where = "../../examples/staging/"
@@ -252,6 +261,8 @@ func runClusterGateway(t *testing.T, address netip.Addr) {
 		t.Fatal(err)
 	}
 	clusterWait(t, "ready")
+	waitStageRoute(t, front)
+	stageFile(t, "/tmp/routed", []byte("ready"))
 	db.assertEncrypted(t, p)
 	send := stageClient(t, front, id, *w)
 	var first core.Receipt
@@ -286,6 +297,7 @@ func runClusterGateway(t *testing.T, address netip.Addr) {
 	t.Logf("Onboarding delivered with eight accepted tasks and four simulated effects. Verified checker executable SHA256 %s", w.Evaluator.Digest)
 	stageFile(t, "/tmp/delivered", []byte("ok"))
 	clusterWait(t, "replaced")
+	waitStageRoute(t, front)
 	db.assertEncrypted(t, p)
 	// Same login cookie, mission and idempotency key after replacing both pods.
 	var repeated core.Receipt

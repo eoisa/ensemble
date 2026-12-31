@@ -20,6 +20,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -95,6 +96,62 @@ func workloadEnvironments(t *testing.T, data []byte, file string, secrets map[st
 		t.Fatal("missing process")
 	}
 	return out
+}
+
+// A deployment can be ready before the Service routes connections from
+// the gateway. Wait through the actual proxy using only GET /readyz.
+// Never retry a login exchange, mission or publication on an HTTP error.
+func waitStageRoute(t *testing.T, front *httptest.Server) {
+	t.Helper()
+	client := *front.Client()
+	client.Timeout = 4 * time.Second
+	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	until := time.Now().Add(45 * time.Second)
+	for probe := 1; ; probe++ {
+		reply, err := client.Get(front.URL + "/readyz")
+		status := 0
+		if err == nil {
+			status = reply.StatusCode
+			var body struct {
+				OK bool `json:"ok"`
+			}
+			err = json.NewDecoder(io.LimitReader(reply.Body, 1024)).Decode(&body)
+			reply.Body.Close()
+			if err == nil && status == http.StatusOK && body.OK {
+				t.Logf("gateway reached ready API after %d probes", probe)
+				return
+			}
+		}
+		if time.Now().After(until) {
+			t.Fatalf("gateway could not reach a ready API, final status %d, error %v", status, err)
+		}
+		time.Sleep(250 * time.Millisecond)
+	}
+}
+
+func TestWaitStageRoute(t *testing.T) {
+	var requests atomic.Int32
+	front := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != "GET" || r.URL.Path != "/readyz" || r.Header.Get("Cookie") != "" {
+			t.Error("unexpected probe")
+		}
+		switch requests.Add(1) {
+		case 1:
+			w.WriteHeader(http.StatusBadGateway)
+		case 2:
+			w.WriteHeader(http.StatusServiceUnavailable)
+			w.Write([]byte(`{"ok":true}`))
+		case 3:
+			w.Write([]byte(`{"ok":false}`))
+		default:
+			w.Write([]byte(`{"ok":true}`))
+		}
+	}))
+	defer front.Close()
+	waitStageRoute(t, front)
+	if requests.Load() != 4 {
+		t.Fatal("route accepted before a successful readiness response")
+	}
 }
 
 func stageClient(t *testing.T, front *httptest.Server, id *testkit.Identity, w config.Workspace) func(string, any, string, any) {
