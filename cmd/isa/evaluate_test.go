@@ -89,6 +89,7 @@ func TestEvaluateFunction(t *testing.T) {
 				t.Fatal("extra patch content accepted")
 			}
 			if tt.source == "setup" {
+				exerciseOfflineHoldout(t, file, diff)
 				if err := check(strings.Replace(diff, "completed < required", "completed > required", 1)); err == nil || !strings.Contains(output.String(), `"verified":false`) {
 					t.Fatal("wrong result for a regression", err, output.String())
 				}

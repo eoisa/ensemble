@@ -21,7 +21,7 @@ import (
 	"github.com/eoisa/isa-harness/internal/strictjson"
 )
 
-var solveUsage = errors.New("use isa solve --repo DIR [--commit FULL_SHA] (--plan PLAN.json | --portfolio FILE.json) --out NEW.bundle [--team-only] [--run-id NAME] [--approve DIGEST] GOAL")
+var solveUsage = errors.New("use isa solve --repo DIR [--commit FULL_SHA] (--plan PLAN.json | --portfolio FILE.json) --out NEW.bundle [--team-only] [--holdout FILE.json] [--run-id NAME] [--approve DIGEST] GOAL")
 
 // The preview is a digest of a particular instruction and destination,
 // never a bearer token. No credential, local directory or source text
@@ -41,6 +41,7 @@ type solvePreview struct {
 	TeamOnly   bool           `json:"teamOnly"`
 	Visibility string         `json:"visibility"`
 	Delivery   string         `json:"delivery"`
+	Holdout    *holdoutReport `json:"holdout,omitempty"`
 	Approval   string         `json:"approval,omitempty"`
 }
 
@@ -194,6 +195,7 @@ func (c apiClient) solve(ctx context.Context, args []string, out, diagnostics io
 	plan := flags.String("plan", "", "")
 	portfolio := flags.String("portfolio", "", "")
 	dest := flags.String("out", "", "")
+	holdout := holdoutFlag(flags)
 	team := flags.Bool("team-only", false, "")
 	approval := flags.String("approve", "", "")
 	runID := flags.String("run-id", "first", "")
@@ -202,10 +204,18 @@ func (c apiClient) solve(ctx context.Context, args []string, out, diagnostics io
 	}
 	invalid := false
 	flags.Visit(func(f *flag.Flag) {
-		if f.Value.String() == "" {
+		// The holdout callback validates its own input. Go's flag.Func
+		// has no printable value, even after a successful parse.
+		if f.Name != "holdout" && f.Value.String() == "" {
 			invalid = true
 		}
 	})
+	for _, word := range flags.Args() {
+		name, _, _ := strings.Cut(word, "=")
+		if name == "--holdout" || name == "-holdout" {
+			return solveUsage
+		}
+	}
 	goal := strings.TrimSpace(strings.Join(flags.Args(), " "))
 	if invalid || goal == "" || !project.SafeText(goal, 4000) {
 		return solveUsage
@@ -224,6 +234,23 @@ func (c apiClient) solve(ctx context.Context, args []string, out, diagnostics io
 	if err != nil {
 		return err
 	}
+	// Keep local acceptance inputs and even their digest out of service
+	// idempotency keys. A fresh owner check can review the same delivery.
+	commands := p
+	var h *ownerHoldout
+	if *holdout != "" {
+		h, err = holdoutForInput(ctx, *holdout, data, p.Checker)
+		if err != nil {
+			return err
+		}
+		p.Holdout = &h.report
+		p.Approval = ""
+		raw, err := json.Marshal(p)
+		if err != nil {
+			return err
+		}
+		p.Approval = core.Digest(raw)
+	}
 	if *approval == "" {
 		enc := json.NewEncoder(out)
 		enc.SetIndent("", "  ")
@@ -232,7 +259,7 @@ func (c apiClient) solve(ctx context.Context, args []string, out, diagnostics io
 	if p.Approval != *approval {
 		return errors.New("the current preview differs from the approval. No upload attempted")
 	}
-	snapshot, err := c.solvePost(ctx, p, "snapshots", "src", data)
+	snapshot, err := c.solvePost(ctx, commands, "snapshots", "src", data)
 	if err != nil {
 		return err
 	}
@@ -240,7 +267,7 @@ func (c apiClient) solve(ctx context.Context, args []string, out, diagnostics io
 	if err != nil {
 		return err
 	}
-	id, err := c.solvePost(ctx, p, "missions", "mission", raw)
+	id, err := c.solvePost(ctx, commands, "missions", "mission", raw)
 	if err != nil {
 		return err
 	}
@@ -248,5 +275,5 @@ func (c apiClient) solve(ctx context.Context, args []string, out, diagnostics io
 	if err = c.awaitSolve(ctx, p, id, snapshot); err != nil {
 		return err
 	}
-	return c.reviewInput(ctx, *dir, *dest, id, data, &reviewSelection{source: snapshot, checker: p.Checker, revision: 1, selection: source.Selection}, out)
+	return c.reviewInput(ctx, *dir, *dest, id, data, &reviewSelection{source: snapshot, checker: p.Checker, revision: 1, selection: source.Selection}, h, out)
 }

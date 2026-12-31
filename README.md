@@ -34,6 +34,8 @@ To try your own testable change, [import a small JavaScript function](docs/funct
 
 For the broad goal **Make onboarding better**, try [choosing between three product areas](docs/portfolio.md). `isa solve --portfolio` uses workspace counts and reproducible failures to select a change. It can also conclude that no candidate qualifies. To review the ranking and start a local team in the browser, [open the snapshot and its survey together](docs/portfolio.md#start-from-a-browser-review). For a connected customer, [separate the selected source from private tests](docs/connected-portfolio.md) and authorize a pull request and issue update.
 
+To [keep additional examples on your machine](docs/owner-checks.md), pass `--holdout FILE.json` to `isa solve`, `isa review` or `isa evaluate`. A failed group withholds the local Git bundle.
+
 To [go from an approved Git selection to a review bundle](docs/intake.md#one-command-after-review), use `isa solve`. Preview the destination, exact source and goal before uploading anything. Run the same command with the approval digest to launch the team. If the CLI disconnects, repeat it to follow the same mission.
 
 Try `make pilot-handoff` to give two local teams the same request, “Make onboarding better.” Compare the [reviewed commits](docs/intake.md#one-goal-two-repositories) they return for two different products. Run `make product-report` to reproduce the commits and check the patches without any model download.

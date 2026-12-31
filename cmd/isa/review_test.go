@@ -79,7 +79,7 @@ func TestReviewFunction(t *testing.T) {
 	good := core.PatchExport{Mission: core.ID("mission"), Revision: 3, Snapshot: core.ID("src"), Candidate: core.ID("artifact"), Verdict: core.ID("artifact"),
 		ReviewHash: project.ReviewHash(s.Snapshot, info, values), BaseHash: s.Hash(), CandidateHash: next.Hash(), Digest: core.Digest([]byte(diff)), Diff: diff}
 	t.Run("approved_solve", func(t *testing.T) { exerciseSolve(t, dir, s, good, checker) })
-	for _, name := range []string{"digest", "brief", "malformed", "other", "wrong", "hold", "replaced", "delivered", "exists"} {
+	for _, name := range []string{"digest", "brief", "malformed", "other", "wrong", "hold", "withdrawn_holdout", "withdrawn_failure", "with_holdout", "replaced", "delivered", "exists"} {
 		t.Run(name, func(t *testing.T) {
 			var calls atomic.Int32
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -108,7 +108,7 @@ func TestReviewFunction(t *testing.T) {
 					reply.Diff = patch
 					reply.Digest = core.Digest([]byte(patch))
 					reply.CandidateHash = changed.Hash()
-				case "hold":
+				case "hold", "withdrawn_holdout", "withdrawn_failure":
 					if i == 2 {
 						http.Error(w, "untrusted response", 404)
 						return
@@ -133,7 +133,14 @@ func TestReviewFunction(t *testing.T) {
 			}
 			var out bytes.Buffer
 			c := apiClient{origin: server.URL, token: "test"}
-			err := c.review(t.Context(), []string{"--repo", dir, "--snapshot", "source.json", "--sha256", digest, "--out", dest, good.Mission}, &out)
+			args := []string{"--repo", dir, "--snapshot", "source.json", "--sha256", digest, "--out", dest}
+			switch name {
+			case "withdrawn_holdout", "with_holdout":
+				args = append(args, "--holdout", saveHoldout(t, privateChecks))
+			case "withdrawn_failure":
+				args = append(args, "--holdout", saveHoldout(t, failChecks()))
+			}
+			err := c.review(t.Context(), append(args, good.Mission), &out)
 			wantCalls := int32(2)
 			switch name {
 			case "digest":
@@ -145,7 +152,7 @@ func TestReviewFunction(t *testing.T) {
 				t.Fatalf("calls %d, want %d, error %v", calls.Load(), wantCalls, err)
 			}
 			b, readErr := os.ReadFile(dest)
-			if name != "delivered" {
+			if name != "delivered" && name != "with_holdout" {
 				if err == nil || strings.Contains(err.Error(), "untrusted response") || out.Len() != 0 {
 					t.Fatal("released invalid bundle or untrusted detail", err)
 				}
@@ -168,6 +175,9 @@ func TestReviewFunction(t *testing.T) {
 			var result reviewReceipt
 			if err := json.Unmarshal(out.Bytes(), &result); err != nil {
 				t.Fatal(err)
+			}
+			if name == "with_holdout" && (result.Holdout == nil || result.Holdout.Passed == nil || !*result.Holdout.Passed || result.Holdout.Total != 5) {
+				t.Fatal("missing holdout")
 			}
 			if result.Parent != s.Base || result.BundleSHA256 != core.Digest(b) || result.SourceSHA256 != sha || result.CandidateHash != next.Hash() ||
 				result.Checker != checker || result.Suite != info.Digest || result.Checks != 54 || !result.Verified || result.Verdict != good.Verdict ||

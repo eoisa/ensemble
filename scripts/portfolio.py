@@ -49,6 +49,27 @@ def inspect_bundle(copy, case, patch, selected, receipt):
     return tree
 
 
+OWNER = {
+    "return": ("3e482238f5a29f639385ae2e1050da6c2071c6cd48151d60d8defc9fafdb2efa",
+               [("invitation", 3, 5), ("after-sign-in", 3, 5), ("expired", 2, 4), ("without-link", 2, 4)]),
+    "setup": ("16c3e7b4d112168e3f21aab21b2fb86ef48d21d15115f0f39f968d0cec1acf51",
+              [("short-checklist", 3, 4), ("long-checklist", 3, 4), ("partial-and-invalid", 4, 4)]),
+}
+
+
+def owner_checks(env, case, product, patch):
+    file = ROOT / "examples" / "holdouts" / (case + ".json")
+    grade = cli(env, "evaluate", "--holdout", file, product, patch)
+    result = grade["holdout"]
+    checksum, expected = OWNER[case]
+    require(result["passed"] and sha(file.read_bytes()) == result["sha256"] == checksum
+            and result["total"] == sum(n for _, _, n in expected)
+            and result["groups"] == [dict(name=name, total=n, baseline=b, candidate=n) for name, b, n in expected],
+            "owner examples or grades changed")
+    print("Owner checks", case, " · ".join(f"{name} {b}/{n} → {n}/{n}" for name, b, n in expected))
+    return grade
+
+
 def reproduce(env, check_more, original, copy, out, case, winner, missed, before, total, extra_before, turns, tasks):
     out.mkdir()
     raw = original
@@ -86,7 +107,7 @@ def reproduce(env, check_more, original, copy, out, case, winner, missed, before
             and survey["sha256"] == sha(product.read_bytes()) == receipt["sourceSHA256"]
             and survey["files"] == chosen["files"] and receipt["suite"] == chosen["checks"]["digest"],
             "changed selected files, baseline or survey")
-    grade = cli(env, "evaluate", product, patch)
+    grade = owner_checks(env, case, product, patch)
     require(grade["verified"] and grade["reviewHash"] == receipt["reviewHash"]
             and grade["checker"] == actual["checker"]
             and grade["scores"] == dict(baseline=before, candidate=total, total=total),

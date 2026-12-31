@@ -1,0 +1,44 @@
+{
+  "path": "examples/intake/destination.js",
+  "function": "destination",
+  "groups": [
+    {
+      "name": "invitation",
+      "cases": [
+        {"args": [2,true,true,true], "expect": "workspace"},
+        {"args": [2,true,false,true], "expect": "denied"},
+        {"args": [2,true,true,false], "expect": "denied"},
+        {"args": [2,true,false,false], "expect": "denied"},
+        {"args": [2,false,true,true], "expect": "home"}
+      ]
+    },
+    {
+      "name": "after-sign-in",
+      "cases": [
+        {"args": [23,true,true,true], "expect": "workspace"},
+        {"args": [23,true,false,true], "expect": "denied"},
+        {"args": [23,true,true,false], "expect": "denied"},
+        {"args": [23,true,false,false], "expect": "denied"},
+        {"args": [23,false,true,true], "expect": "home"}
+      ]
+    },
+    {
+      "name": "expired",
+      "cases": [
+        {"args": [46,true,true,true], "expect": "home"},
+        {"args": [46,true,false,true], "expect": "denied"},
+        {"args": [46,true,true,false], "expect": "denied"},
+        {"args": [46,true,false,false], "expect": "denied"}
+      ]
+    },
+    {
+      "name": "without-link",
+      "cases": [
+        {"args": [46,false,true,true], "expect": "home"},
+        {"args": [46,false,false,true], "expect": "denied"},
+        {"args": [46,false,true,false], "expect": "denied"},
+        {"args": [46,false,false,false], "expect": "denied"}
+      ]
+    }
+  ]
+}

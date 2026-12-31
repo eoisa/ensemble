@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"flag"
 	"io"
 	"os"
 
@@ -33,12 +34,16 @@ func boundedFile(path string, n int) ([]byte, error) {
 }
 
 // Re-test a local export without assuming access to the original mission.
-// Read only the operator's two named inputs and the locally built checker.
+// Read only the operator's named inputs and the locally built checker.
 // Neither the snapshot nor a patch can supply paths to test harnesses.
 func evaluate(ctx context.Context, args []string, out io.Writer) error {
-	if len(args) != 2 {
-		return errors.New("use isa evaluate SNAPSHOT.json CANDIDATE.patch")
+	flags := flag.NewFlagSet("evaluate", flag.ContinueOnError)
+	flags.SetOutput(io.Discard)
+	path := holdoutFlag(flags)
+	if flags.Parse(args) != nil || flags.NArg() != 2 {
+		return errors.New("use isa evaluate [--holdout FILE.json] SNAPSHOT.json CANDIDATE.patch")
 	}
+	args = flags.Args()
 	b, err := boundedFile(args[0], 4<<20)
 	if err != nil {
 		return err
@@ -51,9 +56,23 @@ func evaluate(ctx context.Context, args []string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	receipt, _, err := recheck(ctx, sub, string(diff))
+	receipt, edits, err := recheck(ctx, sub, string(diff))
 	if err != nil {
 		return err
+	}
+	if *path != "" && receipt.Verified {
+		h, err := openHoldout(ctx, *path, sub, receipt.Checker)
+		if err != nil {
+			return err
+		}
+		receipt.Holdout, err = h.grade(ctx, sub.Snapshot, edits, receipt)
+		if err != nil {
+			return err
+		}
+		if !*receipt.Holdout.Passed {
+			receipt.Verified = false
+			receipt.Summary = "Protected checks passed. Additional owner checks failed."
+		}
 	}
 	if err = json.NewEncoder(out).Encode(receipt); err != nil {
 		return err
@@ -62,6 +81,7 @@ func evaluate(ctx context.Context, args []string, out io.Writer) error {
 }
 
 type checkReceipt struct {
+	Holdout    *holdoutReport    `json:"holdout,omitempty"`
 	Scores     *core.CheckScores `json:"scores,omitempty"`
 	Mode       string            `json:"mode"`
 	Verified   bool              `json:"verified"`
@@ -75,6 +95,9 @@ type checkReceipt struct {
 }
 
 func (r checkReceipt) requirePass() error {
+	if r.Holdout != nil && (r.Holdout.Passed == nil || !*r.Holdout.Passed) {
+		return errors.New("owner acceptance checks failed")
+	}
 	if !r.Verified {
 		return errors.New("the change did not correct a failing baseline and pass every check")
 	}

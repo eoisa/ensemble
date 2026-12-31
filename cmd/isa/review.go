@@ -18,6 +18,7 @@ import (
 )
 
 type reviewReceipt struct {
+	Holdout   *holdoutReport    `json:"holdout,omitempty"`
 	Selection *intake.Selection `json:"selection,omitempty"`
 	intake.Bundle
 	Mission       string `json:"mission"`
@@ -73,8 +74,9 @@ func (c apiClient) review(ctx context.Context, args []string, out io.Writer) err
 	src := f.String("snapshot", "", "")
 	expect := f.String("sha256", "", "")
 	dest := f.String("out", "", "")
+	holdout := holdoutFlag(f)
 	if f.Parse(args) != nil || f.NArg() != 1 || !hasID(f.Arg(0), "mission") || *dir == "" || *src == "" || len(*expect) != 64 || *dest == "" {
-		return errors.New("use isa review --repo DIR --snapshot SOURCE.json --sha256 DIGEST --out NEW.bundle MISSION")
+		return errors.New("use isa review --repo DIR --snapshot SOURCE.json --sha256 DIGEST --out NEW.bundle [--holdout FILE.json] MISSION")
 	}
 	id := f.Arg(0)
 	data, err := snapshotInput(*src)
@@ -85,7 +87,18 @@ func (c apiClient) review(ctx context.Context, args []string, out io.Writer) err
 	if sha != strings.ToLower(*expect) {
 		return errors.New("reviewed snapshot SHA-256 differs")
 	}
-	return c.reviewInput(ctx, *dir, *dest, id, data, nil, out)
+	var h *ownerHoldout
+	if *holdout != "" {
+		profile, err := localChecker()
+		if err != nil {
+			return err
+		}
+		h, err = holdoutForInput(ctx, *holdout, data, profile.Digest)
+		if err != nil {
+			return err
+		}
+	}
+	return c.reviewInput(ctx, *dir, *dest, id, data, nil, h, out)
 }
 
 type reviewSelection struct {
@@ -94,7 +107,7 @@ type reviewSelection struct {
 	revision        int
 }
 
-func (c apiClient) reviewInput(ctx context.Context, dir, dest, id string, data []byte, expected *reviewSelection, out io.Writer) error {
+func (c apiClient) reviewInput(ctx context.Context, dir, dest, id string, data []byte, expected *reviewSelection, h *ownerHoldout, out io.Writer) error {
 	sha := core.Digest(data)
 	var sub project.Submission
 	if strictjson.Decode(bytes.NewReader(data), &sub, 4<<20) != nil {
@@ -129,6 +142,31 @@ func (c apiClient) reviewInput(ctx context.Context, dir, dest, id string, data [
 	if (expected != nil && receipt.Checker != expected.checker) || p.CandidateHash != receipt.Candidate || p.Digest != receipt.Patch || p.ReviewHash != receipt.ReviewHash {
 		return noReview
 	}
+	var report *holdoutReport
+	if h != nil {
+		report, err = h.grade(ctx, sub.Snapshot, edits, receipt)
+		if err != nil {
+			return err
+		}
+		if !*report.Passed {
+			again, err := c.selected(ctx, id)
+			if err != nil || again != p {
+				return noReview
+			}
+			if err = ctx.Err(); err != nil {
+				return err
+			}
+			if err = json.NewEncoder(out).Encode(struct {
+				Action  string         `json:"action"`
+				Mission string         `json:"mission"`
+				Patch   string         `json:"patchSHA256"`
+				Holdout *holdoutReport `json:"holdout"`
+			}{"withheld", id, p.Digest, report}); err != nil {
+				return err
+			}
+			return errHoldout
+		}
+	}
 	b, err := intake.PrepareBundle(ctx, dir, dest, id, p.Revision, p.ReviewHash, sub.Snapshot, edits)
 	if err != nil {
 		return err
@@ -146,7 +184,7 @@ func (c apiClient) reviewInput(ctx context.Context, dir, dest, id string, data [
 		return err
 	}
 	return json.NewEncoder(out).Encode(reviewReceipt{
-		Selection: selection, Bundle: b, Mission: p.Mission, Revision: p.Revision, Snapshot: p.Snapshot, SourceSHA256: sha,
+		Holdout: report, Selection: selection, Bundle: b, Mission: p.Mission, Revision: p.Revision, Snapshot: p.Snapshot, SourceSHA256: sha,
 		ReviewHash: p.ReviewHash, Candidate: p.Candidate, Verdict: p.Verdict, BaseHash: p.BaseHash,
 		CandidateHash: p.CandidateHash, PatchSHA256: p.Digest, BundleSHA256: core.Digest(b.Data),
 		Checks: checks.Count, Suite: checks.Digest, Checker: receipt.Checker, Verified: true,

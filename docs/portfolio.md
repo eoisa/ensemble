@@ -43,6 +43,10 @@ The command repeats the local survey. If the approval still matches, the service
 
 [The usual retry and export rules](intake.md#one-command-after-review) apply. The service must verify the combined change. Before writing the bundle, the client checks the original commit, the current mission and patch, the independent checker identity, the selected suite, its original passing count and the corrected result. No checkout, branch, remote or issue changes.
 
+## Check additional examples privately
+
+Add [`--holdout examples/holdouts/return.json`](owner-checks.md) before the goal in both commands. The local export then requires every extra case to pass. The selected area and the service verdict stay the same.
+
 ## Compare without starting a mission
 
 After bootstrap, `make checker` builds the local checker. No database, credentials, inference or running service are needed to prepare or verify this input. Use a private fresh output directory.

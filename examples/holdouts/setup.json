@@ -1,0 +1,33 @@
+{
+  "path": "examples/intake/setup.js",
+  "function": "setupStatus",
+  "groups": [
+    {
+      "name": "short-checklist",
+      "cases": [
+        {"args": [0,4], "expect": "continue"},
+        {"args": [3,4], "expect": "continue"},
+        {"args": [4,4], "expect": "ready"},
+        {"args": [5,4], "expect": "invalid"}
+      ]
+    },
+    {
+      "name": "long-checklist",
+      "cases": [
+        {"args": [0,1234], "expect": "continue"},
+        {"args": [1233,1234], "expect": "continue"},
+        {"args": [1234,1234], "expect": "ready"},
+        {"args": [1235,1234], "expect": "invalid"}
+      ]
+    },
+    {
+      "name": "partial-and-invalid",
+      "cases": [
+        {"args": [-1,20], "expect": "invalid"},
+        {"args": [19,20], "expect": "continue"},
+        {"args": [20,-1], "expect": "invalid"},
+        {"args": [21,20], "expect": "invalid"}
+      ]
+    }
+  ]
+}

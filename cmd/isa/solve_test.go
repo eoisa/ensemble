@@ -63,6 +63,9 @@ func exerciseSolve(t *testing.T, dir string, sub project.Submission, good core.P
 			posts.Add(1)
 			key := r.Header.Get("Idempotency-Key")
 			body, err := io.ReadAll(r.Body)
+			if strings.Contains(string(body), "owner-only-result") || strings.Contains(string(body), `"groups"`) || strings.Contains(string(body), `"holdout"`) {
+				t.Error("sent owner checks")
+			}
 			if err != nil || !core.ValidID(key) || key == "irrelevant" || r.Header.Get("X-Isa-View") != "pilot/product/alex/admin" || r.Header.Get("X-Isa-Device") != binding {
 				t.Error("unpinned command")
 			}
@@ -163,4 +166,52 @@ func exerciseSolve(t *testing.T, dir string, sub project.Submission, good core.P
 	if run("--approve", approval, goal) == nil || posts.Load() != 12 {
 		t.Fatal("reused existing bundle path")
 	}
+	// A stricter local release decision for the same mission must not send
+	// any examples, change the idempotency key or incur a second model run.
+	again := filepath.Join(t.TempDir(), "with-owner-checks.bundle")
+	bad, goodCases := saveHoldout(t, failChecks()), saveHoldout(t, privateChecks)
+	previewWith := func(file string) string {
+		t.Helper()
+		if err := run("--out", again, "--holdout", file, goal); err != nil {
+			t.Fatal(err)
+		}
+		var p solvePreview
+		if json.Unmarshal(out.Bytes(), &p) != nil || p.Holdout == nil || p.Holdout.Total != 5 || len(p.Holdout.Groups) != 2 || p.Holdout.Groups[0].Baseline != 2 || p.Holdout.Groups[0].Candidate != nil || p.Holdout.Passed != nil || p.Approval == approval || len(p.Approval) != 64 || strings.Contains(out.String(), "owner-only-result") || strings.Contains(out.String(), file) {
+			t.Fatal("invalid owner preview")
+		}
+		return p.Approval
+	}
+	badApproval, goodApproval := previewWith(bad), previewWith(goodCases)
+	if run("--out", again, "--approve", approval, goal, "--holdout", bad) == nil || run("--out", again, "--holdout", bad, "--holdout", goodCases, "--approve", goodApproval, goal) == nil || posts.Load() != 12 {
+		t.Fatal("accepted a misplaced or duplicate holdout")
+	}
+	if badApproval == goodApproval {
+		t.Fatal("changed holdout did not invalidate approval")
+	}
+	for _, options := range [][]string{{"--holdout", bad, "--approve", goodApproval}, {"--approve", goodApproval}, {"--holdout", "", "--approve", approval}, {"--holdout", goodCases, "--approve", approval}} {
+		if run(append(append([]string{"--out", again}, options...), goal)...) == nil || out.Len() != 0 || posts.Load() != 12 {
+			t.Fatal("approval bypass")
+		}
+	}
+	if err = run("--out", again, "--holdout", bad, "--approve", badApproval, goal); err != errHoldout || strings.Contains(out.String(), "owner-only-result") {
+		t.Fatal("released failed holdout", err)
+	}
+	var withheld struct {
+		Action, Mission, PatchSHA256 string
+		Holdout                      *holdoutReport
+	}
+	if json.Unmarshal(out.Bytes(), &withheld) != nil || withheld.Action != "withheld" || withheld.Mission != good.Mission || withheld.PatchSHA256 != good.Digest || withheld.Holdout == nil || withheld.Holdout.Passed == nil || *withheld.Holdout.Passed {
+		t.Fatal("failed holdout has no evidence")
+	}
+	if _, err = os.Stat(again); !os.IsNotExist(err) {
+		t.Fatal("released withheld bundle")
+	}
+	if err = run("--out", again, "--holdout", goodCases, "--approve", goodApproval, goal); err != nil {
+		t.Fatal(err)
+	}
+	var accepted reviewReceipt
+	if json.Unmarshal(out.Bytes(), &accepted) != nil || accepted.Holdout == nil || accepted.Holdout.Passed == nil || !*accepted.Holdout.Passed || accepted.Holdout.SHA256 != core.Digest([]byte(privateChecks)) || !accepted.Verified || accepted.Mission != proof.Mission || accepted.CandidateHash != proof.CandidateHash || launched.Load() != 1 || posts.Load() != 16 || downloads.Load() != 8 {
+		t.Fatal("acceptance changed the underlying mission")
+	}
+
 }
