@@ -13,6 +13,7 @@ import (
 type Engine struct {
 	batch         collector
 	returns       collector
+	stops         matrixStops
 	grades        gradeWindow
 	watches       watchers
 	Store         *core.Store
@@ -225,15 +226,27 @@ func (e *Engine) turn(ctx context.Context, j core.Job) error {
 	if canConfirmOnly(context.Cause(call), j, out) && e.confirmReturn(ctx, j) == nil {
 		return core.ErrStale
 	}
-	end, finish := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
-	defer finish()
 	out.Clock = clock
-	return e.persist(end, j, &out, nil)
+	settle := func() error {
+		end, finish := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+		defer finish()
+		return e.persist(end, j, &out, nil)
+	}
+	// A synchronized checker deadline can otherwise create thousands
+	// of concurrent, exclusive writes against a single workspace.
+	if gated && e.Slots > 1 && canJoinMatrixStop(j, out) {
+		return e.stops.settle(j, func() error { return e.confirmReturn(ctx, j) }, settle)
+	}
+	return settle()
+}
+
+func freeReturn(j core.Job, out core.Outcome) bool {
+	return j.Reservation == 0 && strings.HasPrefix(j.Task.Provider, "local/") && out.Charge == 0 &&
+		!out.Uncertain && out.Throttle == nil && out.Reference == "" && out.Input == 0 && out.Output == 0
 }
 
 func canConfirmOnly(cause error, j core.Job, out core.Outcome) bool {
-	if j.Reservation != 0 || !strings.HasPrefix(j.Task.Provider, "local/") || out.Charge != 0 ||
-		out.Uncertain || out.Throttle != nil || out.Reference != "" || out.Input != 0 || out.Output != 0 {
+	if !freeReturn(j, out) {
 		return false
 	}
 	if errors.Is(cause, observed.ErrRevoked) {

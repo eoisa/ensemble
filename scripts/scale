@@ -51,10 +51,12 @@ case "${1:-}" in
     ISA_COLD_RECEIPTS=yes go test ./internal/core -run '^TestReceiptGrowth$' -count=1 -v -timeout 90s
     exit
     ;;
-  settlement|settlement-wide|settlement-large|settlement-sustained)
+  settlement|settlement-wide|settlement-large|settlement-sustained|settlement-stop|settlement-stop-large)
     go run ./cmd/isa migrate
     size=small
     if [[ "$1" == settlement-wide ]]; then size=wide; fi
+    if [[ "$1" == settlement-stop ]]; then size=stop; fi
+    if [[ "$1" == settlement-stop-large ]]; then size=stop-large; fi
     if [[ "$1" == settlement-large ]]; then size=large; fi
     if [[ "$1" == settlement-sustained ]]; then size=sustained; fi
     ISA_SETTLEMENT_TEST="$size" go test ./internal/execution -run '^TestGradeWave$' -count=1 -v -timeout 9m

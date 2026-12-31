@@ -288,3 +288,111 @@ func TestReturnGroupAndBillingBoundary(t *testing.T) {
 		t.Fatal("applied matrix fallback to another job")
 	}
 }
+
+func TestTerminalMatrixStops(t *testing.T) {
+	j := core.Job{Scope: core.Scope{Tenant: "example", Space: "product"}, Mission: core.Mission{ID: "first", Generation: 3, Mode: core.Evaluation},
+		Task: core.Task{Provider: core.PolicyChecker, Pack: &workset.Entry{}}, Matrix: &workset.Matrix{}}
+	terminal := core.Outcome{Failure: "checker deadline"}
+	for _, provider := range []string{core.PolicyChecker, core.CorpusChecker} {
+		j.Task.Provider = provider
+		if !canJoinMatrixStop(j, terminal) {
+			t.Fatal("failed to group", provider)
+		}
+	}
+	for _, other := range []core.Outcome{
+		{}, {Failure: "x", Retryable: true}, {Failure: "x", Charge: 1}, {Failure: "x", Reference: "remote"}, {Failure: "x", Uncertain: true},
+		{Failure: "x", Throttle: &core.Throttle{}}, {Failure: "x", Input: 1}, {Failure: "x", Output: 1},
+		{Failure: "x", Grade: &workset.Grade{}}, {Failure: "x", Action: core.Action{Kind: "grade"}},
+	} {
+		if canJoinMatrixStop(j, other) {
+			t.Fatal("unsafe return", other)
+		}
+	}
+	for _, change := range []func(*core.Job){
+		func(j *core.Job) { j.Task.Provider = "external/paid" },
+		func(j *core.Job) { j.Task.Provider = "local/other" },
+		func(j *core.Job) { j.Reservation = 1 },
+		func(j *core.Job) { j.Request = &core.ModelRequest{} },
+		func(j *core.Job) { j.Matrix = nil },
+		func(j *core.Job) { j.Task.Pack = nil },
+		func(j *core.Job) { j.Mission.Mode = core.Local },
+	} {
+		other := j
+		change(&other)
+		if canJoinMatrixStop(other, terminal) {
+			t.Fatal("non-matrix job joined")
+		}
+	}
+	var s matrixStops
+	first, release := s.enter(j)
+	if first != nil || release == nil {
+		t.Fatal("first failure delayed")
+	}
+	wait, other := s.enter(j)
+	if wait == nil || other != nil {
+		t.Fatal("a second writer raced")
+	}
+	for _, change := range []func(*core.Job){
+		func(j *core.Job) { j.Scope.Tenant = "other" },
+		func(j *core.Job) { j.Scope.Space = "other" },
+		func(j *core.Job) { j.Mission.ID = "second" },
+		func(j *core.Job) { j.Mission.Generation++ },
+	} {
+		independent := j
+		change(&independent)
+		w, done := s.enter(independent)
+		if w != nil || done == nil {
+			t.Fatal("unrelated work stalled")
+		}
+		done()
+	}
+	select {
+	case <-wait:
+		t.Fatal("premature signal")
+	default:
+	}
+	release()
+	select {
+	case <-wait:
+	default:
+		t.Fatal("completion not signaled")
+	}
+	if len(s.active) != 0 {
+		t.Fatal("retained stale missions")
+	}
+}
+
+func TestMatrixStopRequiresAnIndividualReceipt(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var s matrixStops
+		j := core.Job{Mission: core.Mission{ID: "first", Generation: 3}}
+		release := make(chan struct{})
+		failed := make(chan error, 1)
+		go func() {
+			failed <- s.settle(j, func() error { t.Error("initial writer skipped"); return nil },
+				func() error { <-release; return context.DeadlineExceeded })
+		}()
+		synctest.Wait()
+		confirmed := make(chan error, 1)
+		missing := make(chan error, 1)
+		go func() {
+			confirmed <- s.settle(j, func() error { return nil },
+				func() error { t.Error("attempted to write after a confirmed return"); return nil })
+		}()
+		go func() {
+			missing <- s.settle(j, func() error { return core.ErrStale },
+				func() error { return core.ErrConflict })
+		}()
+		synctest.Wait()
+		if len(confirmed)+len(missing) != 0 {
+			t.Fatal("checked returns before the attempt to stop completed")
+		}
+		close(release)
+		if <-failed != context.DeadlineExceeded || <-confirmed != core.ErrStale || <-missing != core.ErrConflict {
+			t.Fatal("hid a failed write or dropped a return without proof")
+		}
+		if err := s.settle(j, func() error { t.Error("assumed a prior stop"); return nil }, func() error { return nil }); err != nil {
+			t.Fatal("lingering stop", err)
+		}
+	})
+}

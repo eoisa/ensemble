@@ -45,7 +45,7 @@ The [plan review](assumptions.md#compare-the-plan-with-the-result) pairs the ori
 
 ### Expansion
 
-[Worker limits](scale-reviews.md), [stop receipts](recall.md), [account pauses](connected.md#provider-waits-and-hard-limits), [35,000 synthetic leases](control-drills.md#thirty-minutes-of-reservations), [an admission failure and a later pass](lease-storage.md#the-admission-deadline), [HTTP pause under forum traffic](forum-load.md) and [worker loss during real checks](processes.md).
+[Worker limits](scale-reviews.md), [stop receipts](recall.md), [account pauses](connected.md#provider-waits-and-hard-limits), [35,000 synthetic leases](control-drills.md#thirty-minutes-of-reservations), [an admission failure and a later pass](lease-storage.md#the-admission-deadline), [HTTP pause under forum traffic](forum-load.md), [simultaneous failures across 28,000 jobs](failed-checks.md#twenty-pools-of-1400-assignments) and [worker loss during real checks](processes.md).
 
 > Validate shared infrastructure under noisy peers, provider failures and sustained churn. Set independent service objectives for each customer and verify prompt emergency control under the production topology.
 

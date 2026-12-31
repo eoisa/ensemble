@@ -111,6 +111,9 @@ jobs:
       - name: Release 1,280 finished results across four independent worker pools
         if: matrix.suite == 'capacity'
         run: make settlement
+      - name: Account for 1,280 simultaneous checker failures
+        if: matrix.suite == 'capacity'
+        run: make settlement-stop
       - name: Exercise large synthetic workspace pause
         if: matrix.suite == 'capacity'
         run: make scale

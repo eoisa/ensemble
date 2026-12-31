@@ -105,6 +105,10 @@ Only a host timeout can request this recovery from a running checker. Explicit d
 
 [Migration 034](../internal/core/migrations/034_matrix.sql) replaces validation constraints on the job and grade tables. Allow time to validate existing rows under lock. The 64-bit implementation can represent up to 140 billion cases. A disposable registration test persisted 35,000 ranges with that combined size in 0.74 seconds and 5,504,300 bytes of range payload. This measures registration only. The test never executed those cases.
 
+### When many jobs fail at once
+
+If thousands of free matrix checkers reach an unrecoverable deadline together, each pool immediately reports one failure. Other checkers can [confirm individual returns in batches](failed-checks.md) once the service has recorded the stop. This does not change the deadline or authorize more attempts. The worker must still settle its own job if the confirmation is missing.
+
 ## Measure sustained work
 
 `make matrix` uses a local disposable database. Four workers check 32,000 combinations in a three-person invitation queue, then a separate process replays each group. The implementation sorts the queue by tier, waiting time and arrival order. The expected result comes from comparisons between the last applicant and each earlier applicant. The test also submits a small onboarding request in a second workspace while the four reservations are live.

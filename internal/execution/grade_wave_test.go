@@ -26,6 +26,13 @@ import (
 // pool and writer scheduler. The engines share one Go process.
 func TestGradeWave(t *testing.T) {
 	size := os.Getenv("ISA_SETTLEMENT_TEST")
+	stopping := size == "stop" || size == "stop-large"
+	if size == "stop" {
+		size = "small"
+	}
+	if size == "stop-large" {
+		size = "large"
+	}
 	db := os.Getenv("ISA_DATABASE_URL")
 	if (size != "small" && size != "wide" && size != "large" && size != "sustained") || testing.Short() {
 		t.Skip("use make settlement, settlement-wide, settlement-large or settlement-sustained")
@@ -153,6 +160,10 @@ func TestGradeWave(t *testing.T) {
 	var wg sync.WaitGroup
 	defer func() { stop(); release(); wg.Wait() }()
 	began := time.Now()
+	if stopping {
+		checkFailedReturns(t, run, stop, &wg, engines, s, p, mid, snapshot, workers, &trace)
+		return
+	}
 	for _, e := range engines {
 		wg.Go(func() { e.Run(run) })
 	}
@@ -335,4 +346,81 @@ func describeLock(times []time.Duration) string {
 	}
 	slices.Sort(times)
 	return fmt.Sprintf("%d samples, p95 %s, max %s", len(times), times[(len(times)*95-1)/100].Round(time.Microsecond), times[len(times)-1].Round(time.Microsecond))
+}
+
+// Exercise the real dispatch gate, settlement, recall and return paths.
+// The adapter returns an injected permanent failure after all approvals.
+// No successful check or activity credit belongs to this experiment.
+func checkFailedReturns(t *testing.T, run context.Context, stop context.CancelFunc, wg *sync.WaitGroup, engines []*Engine, s *core.Store, p core.Principal, mid string, snapshot func() core.Detail, workers int, trace *waveTrace) {
+	t.Helper()
+	const reason = "Injected simultaneous matrix deadline"
+	var held atomic.Int64
+	gate := make(chan struct{})
+	for _, engine := range engines {
+		perform := engine.Dispatch
+		engine.Dispatch = func(ctx context.Context, j core.Job, approve core.DispatchGate) core.Outcome {
+			if !j.MatrixClock() {
+				return perform(ctx, j, approve)
+			}
+			if err := approve(nil); err != nil {
+				return core.Outcome{Failure: "dispatch gate refused"}
+			}
+			held.Add(1)
+			select {
+			case <-ctx.Done():
+				return core.Outcome{Failure: "checker canceled before release"}
+			case <-gate:
+				return core.Outcome{Failure: reason}
+			}
+		}
+		wg.Go(func() { engine.Run(run) })
+	}
+	for held.Load() < int64(workers) {
+		select {
+		case <-run.Done():
+			t.Fatal("admission", run.Err(), held.Load())
+		case <-time.After(100 * time.Millisecond):
+			if m := snapshot().Mission; m.State != "running" {
+				t.Fatal("early stop", m.State, m.Result)
+			}
+		}
+	}
+	if d := snapshot(); d.Counts.Leased != workers || held.Load() != int64(workers) || d.Mission.State != "running" {
+		t.Fatal("unexpected admission", held.Load(), d.Counts)
+	}
+	start := time.Now()
+	trace.record.Store(true)
+	close(gate)
+	var recall core.Recall
+	for {
+		d := snapshot()
+		if d.Mission.State == "blocked" {
+			if err := s.View(run, p, func(tx *core.Tx) error {
+				var err error
+				recall, err = tx.Recall(mid, d.Mission.LastRecall, "")
+				return err
+			}); err != nil {
+				t.Fatal(err)
+			}
+			if recall.Returned == workers-1 {
+				break
+			}
+		}
+		if time.Since(start) > 45*time.Second || run.Err() != nil {
+			t.Fatalf("unconfirmed work after %v: %s %d of %d returned for %d admissions", time.Since(start), d.Mission.State, recall.Returned, recall.Assigned, workers)
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	trace.record.Store(false)
+	stop()
+	wg.Wait()
+	d := snapshot()
+	m := d.Mission
+	if m.State != "blocked" || m.Result != reason || m.Held != 0 || m.Spent != 0 || m.MatrixRetries != 0 || m.Partial != nil ||
+		d.Counts.Leased != 0 || d.Counts.Accepted != 0 || m.Tally != nil && m.Tally.Jobs != 0 || trace.grades != 0 ||
+		recall.Assigned != workers-1 || recall.Returned != recall.Assigned || recall.EarlierMissing != 0 ||
+		recall.UnknownBills != 0 || recall.UnknownEffects != 0 || recall.AtRisk != 0 || recall.LastReturn == nil {
+		t.Fatalf("unexpected settlement %s %s, %+v, %d of %d returned", m.State, m.Result, d.Counts, recall.Returned, recall.Assigned)
+	}
+	t.Logf("One blocking result, all %d other returns in %s, %d exclusive locks, no grades or retries", recall.Returned, recall.LastReturn.Sub(recall.StartedAt), len(trace.exclusive))
 }
