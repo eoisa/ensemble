@@ -48,6 +48,19 @@ This is a test overlay. The init container has only synthetic addresses, no moun
 
 The [first guarded trial](https://github.com/eoisa/isa-harness/actions/runs/52991002210) stopped before admission. The fixture binary was executable only by its own user inside the fixture image. Neither application could start it with the service identity. The driver now builds a separate scratch image with one executable and tests it offline using both non-root identities before cluster creation. Service permissions are unchanged.
 
+In the [guarded kindnet run](https://github.com/eoisa/isa-harness/actions/runs/52993457908/job/164081601347), five of six pods made an early connection on a forbidden path. The replacement API pod connected three times. All four application starts waited until the two required checks passed. The gateway confirmed that the same login, delivery and effect IDs survived replacement and verified a second evaluation. No credentials were sent over the probe connections.
+
+| Pod using the guard | Early connections | Rounds to admission | Time inside guard |
+| --- | ---: | ---: | ---: |
+| Initial API | 1 | 3 | 4.105 s |
+| Initial worker | 1 | 3 | 4.103 s |
+| API role probe | 1 | 3 | 4.103 s |
+| Worker role probe | 0 | 2 | 3.853 s |
+| Replacement API | 3 | 5 | 4.699 s |
+| Replacement worker | 1 | 3 | 4.104 s |
+
+This passed the **guarded** trial only. The seven early connections keep unguarded startup on this setup out of scope for customer workloads.
+
 ## Require isolation on the first attempt
 
 Use `make stage-cluster-calico` on a separate disposable host, or dispatch `cluster-calico`. The same application tests and denial checks run. Every init container must also see isolation in the first two rounds. Even a single observed connection to the forbidden destination fails the run, including on the two replacement pods.
@@ -55,6 +68,14 @@ Use `make stage-cluster-calico` on a separate disposable host, or dispatch `clus
 The driver [disables kind's default CNI](https://docs.tigera.io/calico/latest/getting-started/kubernetes/kind) and checks the SHA-256 of the [Calico 3.33.1 VXLAN manifest](https://raw.githubusercontent.com/projectcalico/calico/v3.33.1/manifests/calico-vxlan.yaml). It pins the three image indexes, sets the IP pool to the cluster's `10.244.0.0/16` pod range and configures the [Felix endpoint status path](https://docs.tigera.io/calico/latest/reference/felix/configuration) and [CNI policy wait](https://docs.tigera.io/calico/latest/reference/configure-cni-plugins) together. It checks the resulting plugin configuration on all three nodes. These privileged components need a compatible [host kernel and networking setup](https://docs.tigera.io/calico/latest/getting-started/kubernetes/requirements).
 
 The plugin can return after its 30-second wait expires. A timeout alone cannot attest to isolation. The test probes the first observed connection from a process inside each pod. A passing run cannot exclude a gap before that process first ran or cover all destinations.
+
+## First connection result with Calico
+
+The [Calico run](https://github.com/eoisa/isa-harness/actions/runs/52993464927/job/164081625876) at [the same revision](https://github.com/eoisa/isa-harness/tree/9a66e77) passed. Every guard saw the permitted path succeed and the forbidden path time out in **both rounds**. There were zero early connections across six pods. Guard times were 3.852 and 3.852 seconds for the initial API and worker, 3.852 and 3.851 for the role probes, and 3.853 and 3.852 after replacement. These times exclude scheduling and CNI setup.
+
+Both negative ingress probes were denied while their positive controls succeeded. Onboarding delivered with eight accepted tasks and four simulated effects. After both pods were replaced, the gateway verified the same login, candidate, mission and effect identities and completed another checker run.
+
+Use this configuration as a candidate for further testing. The runs used different disposable hosts. They show what was observed on these two deployments and do not establish which setting caused the difference. Repeat with the target cluster's exact plugin, policy, addressing, live rollouts and recovery behavior before customer use.
 
 ## Limits
 
