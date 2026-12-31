@@ -34,7 +34,8 @@ def capture(directory):
     return dict(launch=launch, selected=selected, requests=requests, ledger=ledger)
 
 
-def validate(receipt, header, directory, source, cmd, ticks, jobs, limit):
+def check_selection(receipt, header):
+    # Also usable for diagnostics without any completed worker trace.
     choice = receipt["selection"]
     selected = choice["selected"]
     c = selected["evaluationChoice"]
@@ -48,6 +49,36 @@ def validate(receipt, header, directory, source, cmd, ticks, jobs, limit):
             and c["plans"][1] == selected["measurement"] == plan and len(c["options"]) == len(c["plans"]) == 2
             and c["options"][1]["profile"] == header["corpus"] and c["options"][1]["source"] == selected["snapshot"]
             and c["options"][0]["source"] != selected["snapshot"], "different authorization or reading")
+    first, second = choice["requests"]
+    starts = [c["first"]["attempt"], c["attempt"]]
+    require(len(choice["ledger"]) == 2 and [first["attempt"], second["attempt"]] == starts
+            and set(starts) == {e["attempt"] for e in choice["ledger"]} and len(set(starts)) == 2
+            and first["task"] == second["task"] and first["request"]["digest"] != second["request"]["digest"],
+            "missing a distinct reading")
+    for x in (first, second):
+        event, = [e for e in choice["ledger"] if e["attempt"] == x["attempt"]]
+        req = x["request"]
+        require(x["mission"] == event["mission"] == mid and x["executor"] == first["executor"]
+                and x["poolTag"] == "shared" and x["revision"] == 1
+                and x["provider"] == event["provider"] == "local/isa-qwen3-4b"
+                and x["task"] == event["task"] and x["at"] == event["at"]
+                and event["state"] == "settled" and 0 < event["input"] and 0 < event["output"] <= 1024
+                and event["input"] + event["output"] <= 16384 and event["charged"] == event["reserved"] == 0
+                and not x["sources"] and not req["files"] and not req["forum"] and not req["measurements"]
+                and req["bytes"] > 0 and re.fullmatch(r"[a-f0-9]{64}", req["digest"]), "wrong start or inputs")
+    created, one, agreed, two, done = map(datetime.fromisoformat,
+        (selected["created"], first["at"], c["first"]["at"], second["at"], c["decided"]))
+    require(created <= one <= agreed <= two <= done, "readings out of order")
+    return created, done
+
+
+def validate(receipt, header, directory, source, cmd, ticks, jobs, limit):
+    created, done = check_selection(receipt, header)
+    choice = receipt["selection"]
+    selected = choice["selected"]
+    c = selected["evaluationChoice"]
+    plan = header["plan"]
+    first, second = choice["requests"]
     with tempfile.TemporaryDirectory() as work:
         mission = Path(work) / "choice.json"
         mission.write_text(json.dumps(selected))
@@ -60,31 +91,11 @@ def validate(receipt, header, directory, source, cmd, ticks, jobs, limit):
                       "--offer-id", c["digest"], "--choice", str(mission), str(directory / "planned.ndjson"))
         require(recount == dict(source="offer_and_corpus_matched_timing_and_grades_unverified",
                                 result=receipt["planned"]["summary"]), "offer does not match the trace")
-    first, second = choice["requests"]
-    starts = [c["first"]["attempt"], c["attempt"]]
-    require(len(choice["ledger"]) == 2 and [first["attempt"], second["attempt"]] == starts
-            and set(starts) == {e["attempt"] for e in choice["ledger"]} and len(set(starts)) == 2
-            and first["task"] == second["task"] and first["request"]["digest"] != second["request"]["digest"],
-            "missing a distinct reading")
     control, = [r for r in receipt["processes"] if r["poolTag"] == "shared"]
-    require(control["issued"] == control["settled"] == 2 and control["graded"] == control["recorded"] == 0
+    require(first["executor"] == control["executor"] and control["issued"] == control["settled"] == 2 and control["graded"] == control["recorded"] == 0
             and control["first"] == first["at"] and control["last"] == second["at"]
             and all(control[k] == 0 for k in ("outstanding", "unknown", "reserved", "expired", "charged")),
             "lead was credited with checker work or left an open reservation")
-    for x in (first, second):
-        event, = [e for e in choice["ledger"] if e["attempt"] == x["attempt"]]
-        req = x["request"]
-        require(x["mission"] == event["mission"] == mid and x["executor"] == control["executor"]
-                and x["poolTag"] == "shared" and x["revision"] == 1
-                and x["provider"] == event["provider"] == "local/isa-qwen3-4b"
-                and x["task"] == event["task"] and x["at"] == event["at"]
-                and event["state"] == "settled" and 0 < event["input"] and 0 < event["output"] <= 1024
-                and event["input"] + event["output"] <= 16384 and event["charged"] == event["reserved"] == 0
-                and not x["sources"] and not req["files"] and not req["forum"] and not req["measurements"]
-                and req["bytes"] > 0 and re.fullmatch(r"[a-f0-9]{64}", req["digest"]), "wrong start or inputs")
-    created, one, agreed, two, done = map(datetime.fromisoformat,
-        (selected["created"], first["at"], c["first"]["at"], second["at"], c["decided"]))
-    require(created <= one <= agreed <= two <= done and
-            all(datetime.fromisoformat(p["first"]) >= done for p in receipt["processes"] if p != control),
+    require(all(datetime.fromisoformat(p["first"]) >= done for p in receipt["processes"] if p != control),
             "checker began before agreement")
     print("Both model calls settled before checker work ·", (done-created).total_seconds(), "s from launch")

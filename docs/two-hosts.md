@@ -91,6 +91,21 @@ After rounding outward and adding the six-second clock allowances, the separate 
 
 `make policy-audit` rechecks both clock pairs and all probes against the trace, rebuilds the elapsed view, repeats the overlap calculation in Go and Python and checks the published account of the independent replay. The audit does not rerun 48.5 billion examples. The records come from the operator. They support this workload at this evidence resolution. Customer workloads, production isolation and a 25,000-worker model workload remain unproven.
 
+## When the model chose the full workload
+
+On 31 December the [on-device lead and a fresh second reading](model-lead.md) chose the private discussion test from two approved programs. Both calls used the same local 4B model. Together they consumed 537 input and 119 output tokens, with zero account charges. Agreement took 8.173 seconds. The driver approved all six scale requests for one synthetic owner. By 40.192 seconds all 28,000 seats had leases.
+
+**No capacity credit.** The 30,000-assignment mission stopped after 80 grades covering 129,459,290 examples. The first stop reported in each of 20 worker processes was a caller deadline. The final job reported a lease renewal timeout after 1,517,538 of 1,618,241 checks. It received no grade. The driver counted 9,794 turn timeouts and 66 missed check-ins. There was no complete trace, independent replay or second clock reading from the primary. A lease does not establish that work continued.
+
+The [separate observer](https://github.com/eoisa/isa-harness/actions/runs/52979373080/job/164035200492) completed its tests after an earlier attempt could not establish the clock. The following measurements are diagnostic only. Times are milliseconds.
+
+| Observer | Baseline p95 | First | +600 s | +1,200 s | +1,740 s | Pause CLI | Fence | Last return |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Shared | 0.744 | 29.187 | 26.965 | 45.585 | 61.232 | 61.037 | 9.012 | 921.608 |
+| Separate | 1.328 | 1.503 | 1.310 | 1.284 | 1.377 | 21.548 | 8.216 | 970.610 |
+
+The [diagnostic record](results/private-read-choice-stop.json) includes the approved menu, reading receipts, grant decisions, counters and both observers. Run `python3 -B scripts/pair_report.py` after a build to check it alongside the completed runs. The shared observer missed the latency goal at every sample. These records alone cannot identify the cause of the slowdown or attribute it to selection.
+
 ## Run the comparison
 
 For `choice`, prepare the [local model and rehearsal](model-lead.md#check-the-full-menu-before-starting-the-fleet) on the primary Mac before scheduling a slot. The two imports finish before the baseline. Both readings must finish on the original mission clock. The observer receives only a schedule and runs no model. A `window` record and a `choice` record cannot be substituted for each other.
