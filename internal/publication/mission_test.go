@@ -368,6 +368,10 @@ func runConnectedMission(t *testing.T, scenario string) {
 		return releases.AuthorizeRelease(ctx, d)
 	}
 	peers := &modelPeers{paired: paired, portfolio: portfolio, joint: joint, repair: repair, t: t, turns: map[string]int{}}
+	processes := os.Getenv("ISA_TEST_CHILD_BINARY") != ""
+	if processes && (split == nil || !ownerChecks || os.Getenv("ISA_HOSTED_INFERENCE") == "yes") {
+		t.Fatal("expected a scripted isolated owner test")
+	}
 	// At the transport boundary, independently read what was approved.
 	// Even a rate-limited request must already have an immutable manifest.
 	peers.inspect = func(raw []byte, turn turn) {
@@ -389,6 +393,7 @@ func runConnectedMission(t *testing.T, scenario string) {
 			if err != nil {
 				return err
 			}
+			matches := 0
 			for _, charge := range view.Expenses {
 				if charge.State != "held" {
 					continue
@@ -398,6 +403,9 @@ func runConnectedMission(t *testing.T, scenario string) {
 					return err
 				}
 				seal := record.Request
+				if processes && (seal == nil || seal.Digest != core.Digest(raw)) {
+					continue
+				}
 				if seal == nil || seal.Digest != core.Digest(raw) || seal.Bytes != len(raw) || len(seal.Forum) != len(turn.Forum) {
 					return fmt.Errorf("unmatched transport receipt for role %s", turn.Role)
 				}
@@ -417,9 +425,12 @@ func runConnectedMission(t *testing.T, scenario string) {
 						return fmt.Errorf("unmatched post for role %s", turn.Role)
 					}
 				}
-				return nil
+				matches++
 			}
-			return fmt.Errorf("request crossed boundary without reservation")
+			if matches != 1 {
+				return fmt.Errorf("request crossed boundary with %d matching reservations", matches)
+			}
+			return nil
 		}); err != nil {
 			t.Fatal(err)
 		}
@@ -438,27 +449,31 @@ func runConnectedMission(t *testing.T, scenario string) {
 		deadline = time.Now().Add(4 * time.Minute)
 	}
 	var d core.Detail
-	for time.Now().Before(deadline) {
-		err = engine.Step(t.Context(), p.Scope)
-		if split != nil && errors.Is(err, core.ErrIdle) {
-			err = publisher.Step(t.Context(), p.Scope)
-		}
-		if err != nil && !errors.Is(err, core.ErrIdle) {
-			t.Fatal(err)
-		}
-		idle := errors.Is(err, core.ErrIdle)
-		if err = s.View(t.Context(), p, func(tx *core.Tx) error {
-			var err error
-			d, err = tx.Detail(remote.mission)
-			return err
-		}); err != nil {
-			t.Fatal(err)
-		}
-		if d.Mission.State != "running" && d.Mission.State != "publishing" {
-			break
-		}
-		if idle {
-			time.Sleep(100 * time.Millisecond)
+	if processes {
+		d = runPilotProcesses(t, broker.Config, s, p, peers, remote)
+	} else {
+		for time.Now().Before(deadline) {
+			err = engine.Step(t.Context(), p.Scope)
+			if split != nil && errors.Is(err, core.ErrIdle) {
+				err = publisher.Step(t.Context(), p.Scope)
+			}
+			if err != nil && !errors.Is(err, core.ErrIdle) {
+				t.Fatal(err)
+			}
+			idle := errors.Is(err, core.ErrIdle)
+			if err = s.View(t.Context(), p, func(tx *core.Tx) error {
+				var err error
+				d, err = tx.Detail(remote.mission)
+				return err
+			}); err != nil {
+				t.Fatal(err)
+			}
+			if d.Mission.State != "running" && d.Mission.State != "publishing" {
+				break
+			}
+			if idle {
+				time.Sleep(100 * time.Millisecond)
+			}
 		}
 	}
 	retryCount := 1
@@ -535,7 +550,9 @@ func runConnectedMission(t *testing.T, scenario string) {
 	if repair {
 		observed += remote.ci.writes
 	}
-	if remote.calls != remote.gates || observed != writes || len(remote.permissions) != len(privileges) || remote.created == "" || remote.comment == "" {
+	// The direct harness counts every authorization at dispatch. The
+	// subprocess harness observes owner approval at each HTTPS request.
+	if (!processes && remote.calls != remote.gates) || (processes && (remote.gates != 0 || remote.calls == 0)) || observed != writes || len(remote.permissions) != len(privileges) || remote.created == "" || remote.comment == "" {
 		t.Fatalf("broker calls=%d gates=%d posts=%d permissions=%v", remote.calls, remote.gates, remote.posts, remote.permissions)
 	}
 	for i, privilege := range privileges {
@@ -636,7 +653,13 @@ func runConnectedMission(t *testing.T, scenario string) {
 		return
 	}
 	if joint {
-		if retry != 0 || unknown != 1 || peers.open != 7 || peers.claude != 4 {
+		expectedUnknown := 1
+		if processes && os.Getenv("ISA_TEST_CRASH_ISSUE") == "yes" {
+			// A killed publisher cannot record an unknown response. Its
+			// outstanding dispatch is the recovery record.
+			expectedUnknown = 0
+		}
+		if retry != 0 || unknown != expectedUnknown || peers.open != 7 || peers.claude != 4 {
 			t.Fatal("missing turns", retry, unknown, peers)
 		}
 		return

@@ -22,14 +22,14 @@ jobs:
   verify:
     if: github.event_name != 'workflow_dispatch'
     runs-on: ubuntu-24.04
-    # The application suite starts real TLS and Kubernetes processes on a cold runner.
+    # Keep the longer concurrent database tests separate from publication recovery.
     timeout-minutes: ${{ matrix.suite == 'application' && 25 || 18 }}
     strategy:
       fail-fast: false
       matrix:
         # Browser system packages are fetched from a separate mirror and can
         # take several minutes. Give them an independent job and deadline.
-        suite: [application, capacity, browser]
+        suite: [application, delivery, capacity, browser]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -84,16 +84,22 @@ jobs:
         if: matrix.suite == 'application'
         run: make isolation
       - name: Rehearse customer login through verified delivery
-        if: matrix.suite == 'application'
-        run: make hosted
+        if: matrix.suite == 'delivery'
+        run: make build hosted
       - name: Verify portfolio selection and private tests through publication
-        if: matrix.suite == 'application'
+        if: matrix.suite == 'delivery'
         run: make hosted-portfolio
       - name: Require extra owner examples before contacting GitHub
-        if: matrix.suite == 'application'
+        if: matrix.suite == 'delivery'
         run: make hosted-holdout hosted-split
+      - name: Rehearse a publisher restart and a lost issue response in separate processes
+        if: matrix.suite == 'delivery'
+        run: make hosted-processes
+      - name: Recover an issue update after losing the publisher process
+        if: matrix.suite == 'delivery'
+        run: make hosted-publisher-crash
       - name: Require independent verdicts for two statements in the same file
-        if: matrix.suite == 'application'
+        if: matrix.suite == 'delivery'
         run: make hosted-pair
       - name: Check deployment schemas and rehearse isolated TLS logins
         if: matrix.suite == 'application'

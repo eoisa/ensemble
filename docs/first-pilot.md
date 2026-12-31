@@ -23,9 +23,12 @@ From a [development checkout](../README.md#run-locally) with its local database 
 make hosted-pair
 make hosted-split
 make hosted-holdout
+make hosted-processes
 ```
 
-They exercise delegation, publication and additional checks with simulated remote services. In the [holdout test](connected-portfolio.md#require-extra-owner-checks-before-github-contact), inspect both the refused and successful paths. A withheld change should have no publication calls. Exercise the [local trial command](owner-trials.md) on a separate set of synthetic or de-identified goals. Choose those goals and reserve extra examples before the team sees them. Count every planned change, even if the team stops. Keep the report digest separately and replay the accepted changes offline.
+The [process rehearsal](connected-portfolio.md#rehearse-a-publisher-restart-with-private-checks) exercises overlapping requests, a damaged private mount and a lost issue reply on loopback HTTPS. Run [`make hosted-publisher-crash`](connected-portfolio.md#lose-the-publisher-before-it-can-record-the-reply) separately for an interrupted write and a real 90-second lease.
+
+Together these tests exercise delegation, publication and additional checks with simulated remote services. In the [holdout test](connected-portfolio.md#require-extra-owner-checks-before-github-contact), inspect both the refused and successful paths. A withheld change should have no publication calls. Exercise the [local trial command](owner-trials.md) on a separate set of synthetic or de-identified goals. Choose those goals and reserve extra examples before the team sees them. Count every planned change, even if the team stops. Keep the report digest separately and replay the accepted changes offline.
 
 ## 2. Establish the customer boundary
 

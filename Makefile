@@ -71,6 +71,16 @@ hosted-selection:
 hosted-selection-model: device
 	scripts/with-device scripts/scale hosted-selection-model
 
+.PHONY: hosted-processes hosted-publisher-crash pilot-process-binaries
+pilot-process-binaries: .local/inference/invitecheck.wasm
+	go build -trimpath -o .local/bin/isa ./cmd/isa
+	# Use the same compiler mode as the service. Run race checks separately.
+	go test -c -trimpath -o .local/bin/pilot-worker.test ./cmd/isa
+hosted-publisher-crash: pilot-process-binaries
+	ISA_TEST_CHILD_BINARY="$(CURDIR)/.local/bin/pilot-worker.test" ISA_HOSTED_SPLIT=yes ISA_OWNER_CASE=passed ISA_TEST_CRASH_ISSUE=yes scripts/scale hosted-holdout
+hosted-processes: pilot-process-binaries
+	for mode in rejected passed; do ISA_TEST_CRASH_ISSUE=no ISA_TEST_CHILD_BINARY="$(CURDIR)/.local/bin/pilot-worker.test" ISA_HOSTED_SPLIT=yes ISA_OWNER_CASE=$$mode scripts/scale hosted-holdout || exit 1; done
+
 .PHONY: hosted-holdout hosted-holdout-model hosted-split hosted-split-model
 hosted-split:
 	ISA_HOSTED_SPLIT=yes $(MAKE) hosted-holdout
@@ -497,6 +507,7 @@ verify:
 	$(MAKE) hosted-portfolio
 	$(MAKE) hosted-holdout
 	$(MAKE) hosted-split
+	$(MAKE) hosted-processes
 	$(MAKE) hosted-pair
 	$(MAKE) stage-smoke
 	$(MAKE) fleet
