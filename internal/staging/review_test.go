@@ -20,6 +20,7 @@ func pairedInputs(t *testing.T) []StageInput {
 	d.Origin = "https://north.example.org"
 	d.OIDC.ClientID = "north-client"
 	q.Namespace = "north-test"
+	q.Gateway.Namespace = "north-gateway"
 	q.Database.Host = "north-db.example.org"
 	q.Database.Addresses = []netip.Prefix{netip.MustParsePrefix("192.0.2.19/32")}
 	for role, r := range w.Routes {
@@ -45,6 +46,7 @@ func TestReviewSet(t *testing.T) {
 	}{
 		{"workspace", func(s *StageInput) { s.Plan.Tenant = "acme"; s.Policy.Workspaces[0].Tenant = "acme" }},
 		{"namespace", func(s *StageInput) { s.Plan.Namespace = inputs[0].Plan.Namespace }},
+		{"gateway_selector", func(s *StageInput) { s.Plan.Gateway = inputs[0].Plan.Gateway }},
 		{"gateway_in_workload_namespace", func(s *StageInput) { s.Plan.Gateway.Namespace = inputs[0].Plan.Namespace }},
 		{"browser_host", func(s *StageInput) { s.Policy.Origin = inputs[0].Policy.Origin + ":8443" }},
 		{"oidc_client", func(s *StageInput) { s.Policy.OIDC.ClientID = inputs[0].Policy.OIDC.ClientID }},
@@ -86,7 +88,7 @@ func TestStageReviewScope(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, reason := range []string{"github_installation", "github_repository", "workspace", "namespace", "browser_host", "provider_account", "credential", "database_host_or_range", "oidc_client"} {
+	for _, reason := range []string{"github_installation", "github_repository", "workspace", "namespace", "gateway_selector", "browser_host", "provider_account", "credential", "database_host_or_range", "oidc_client"} {
 		if !slices.Contains(r.Findings, Concern{First: 1, Second: 2, Reason: reason}) {
 			t.Errorf("missing %s", reason)
 		}
@@ -122,6 +124,31 @@ func TestBrowserHostBoundary(t *testing.T) {
 	} {
 		if got := browserHost(origin); got != want {
 			t.Errorf("%s: %q", origin, got)
+		}
+	}
+}
+
+func TestSeparateGatewaySelectors(t *testing.T) {
+	for _, sameNS := range []bool{false, true} {
+		pair := pairedInputs(t)
+		peer := &pair[1].Plan.Gateway
+		peer.Application = pair[0].Plan.Gateway.Application
+		if sameNS {
+			peer.Namespace = pair[0].Plan.Gateway.Namespace
+			peer.Application = "different-application"
+		}
+		for _, input := range [][]StageInput{pair, {pair[1], pair[0]}} {
+			report, err := ReviewSet(input)
+			if err != nil || len(report.Findings) != 0 {
+				t.Fatal("partially matching selector", report.Findings, err)
+			}
+		}
+		*peer = pair[0].Plan.Gateway
+		for _, input := range [][]StageInput{pair, {pair[1], pair[0]}} {
+			report, err := ReviewSet(input)
+			if err != nil || !slices.Equal(report.Findings, []Concern{{First: 1, Second: 2, Reason: "gateway_selector"}}) {
+				t.Fatal("shared gateway", report.Findings, err)
+			}
 		}
 	}
 }

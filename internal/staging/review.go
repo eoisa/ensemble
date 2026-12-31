@@ -155,6 +155,9 @@ func ReviewSet(inputs []StageInput) (Review, error) {
 			a, b := c.Workspaces[0], d.Workspaces[0]
 			check(a.Scope == b.Scope, "workspace")
 			check(p.Namespace == q.Namespace, "namespace")
+			// Both NetworkPolicies use this exact namespace AND label pair.
+			// A gateway pod matching it could reach both customers' APIs.
+			check(p.Gateway == q.Gateway, "gateway_selector")
 			check(p.Gateway.Namespace == q.Namespace || q.Gateway.Namespace == p.Namespace, "gateway_in_workload_namespace")
 			check(groups[i].host != "" && groups[i].host == groups[j].host, "browser_host")
 			check(c.OIDC.Issuer == d.OIDC.Issuer && c.OIDC.ClientID == d.OIDC.ClientID, "oidc_client")

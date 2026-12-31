@@ -20,6 +20,7 @@ The JSON output gives the number of workspaces, total configured replicas, worke
 | --- | --- |
 | `workspace` | The same tenant and space appear twice. Include each deployment once. |
 | `namespace` | Both renders use the same Kubernetes namespace. They emit identical object names. [Names are scoped by namespace](https://kubernetes.io/docs/concepts/overview/working-with-objects/namespaces/). |
+| `gateway_selector` | Both ingress rules allow the same namespace and gateway application label. A matching pod can reach both APIs. Check the [combined selector](https://kubernetes.io/docs/concepts/services-networking/network-policies/#behavior-of-to-and-from-selectors) and use separately controlled gateway namespaces for independent customers. |
 | `gateway_in_workload_namespace` | The other workspace occupies a gateway namespace. Check the ingress selectors and the authority to set labels. |
 | `shared_nodes` | The plan lacks dedicated node placement. Check the reservation and [node isolation controls](https://kubernetes.io/docs/concepts/security/multi-tenancy/). |
 | `origin_needs_canonical_host` | Supply an ASCII DNS name or unambiguous IP literal for the browser host. |
