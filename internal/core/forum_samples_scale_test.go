@@ -30,7 +30,7 @@ func checkReviewDraw(t *testing.T, tx *Tx, strategy string) error {
 	reads := func() int64 {
 		var n int64
 		tx.read(`SELECT sum(coalesce(idx_tup_fetch,0)+seq_tup_read)::bigint FROM pg_stat_xact_user_tables
-   WHERE schemaname='isa' AND relname IN ('posts','threads','forum_samples','model_requests')`, &n)
+   WHERE schemaname='isa' AND relname IN ('posts','threads','forum_samples','forum_positions','model_requests')`, &n)
 		return n
 	}
 	before := reads()
@@ -54,10 +54,39 @@ func checkReviewDraw(t *testing.T, tx *Tx, strategy string) error {
 	cost := reads() - before
 	t.Logf("%s · forum draw among 4,096 ranges from 35,000 approvals · %d heap rows · %s", strategy, cost, time.Since(started))
 	// One point read per post and thread, one votes lookup per post
-	// (only one previous vote in this test), plus the 128 approvals.
+	// (few previous votes in this test), plus the 128 approvals.
 	if cost > 9000 {
 		return fmt.Errorf("scanned unrelated approvals or forum history: %d", cost)
 	}
-	_, err = tx.ReviewForumSample(ForumSampleAction{Action: "assess", Sample: r.ID, Decision: "clear"})
-	return err
+
+	if _, err = tx.ReviewForumSample(ForumSampleAction{Action: "assess", Sample: r.ID, Decision: "clear"}); err != nil {
+		return err
+	}
+	for _, page := range []struct{ low, high int }{{34745, 34872}, {34617, 34744}, {1, 24}} {
+		if page.low == 1 {
+			// Seek near the far end. The query must not read all 34,976
+			// newer receipts before inspecting this final partial page.
+			tx.saveForumPosition("attempt_worker25")
+		}
+		before := reads()
+		started := time.Now()
+		older, err := tx.ReviewForumSample(ForumSampleAction{Action: "earlier"})
+		if err != nil {
+			return err
+		}
+		got, ok := tx.openSample()
+		n := 0
+		if _, e := fmt.Sscanf(got.Source, "review_post_%d", &n); e != nil || !ok || older.ID != got.ID || n < page.low || n > page.high {
+			return fmt.Errorf("incorrect earlier window %v: %v", got, e)
+		}
+		cost := reads() - before
+		t.Logf("%s · earlier forum draw %d..%d · %d heap rows · %s", strategy, page.low, page.high, cost, time.Since(started))
+		if cost > 800 {
+			return fmt.Errorf("read past the page of earlier approvals: %d", cost)
+		}
+		if _, err = tx.ReviewForumSample(ForumSampleAction{Action: "assess", Sample: older.ID, Decision: "clear"}); err != nil {
+			return err
+		}
+	}
+	return tx.failure
 }

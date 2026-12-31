@@ -10,6 +10,27 @@ const reasons: Record<string, string> = {
   privacy: 'Private information',
   accuracy: 'Misleading evidence',
 }
+function outcome(state?: string) {
+  switch (state) {
+    case 'unavailable':
+      return 'This excerpt was withdrawn. Your assessment was not counted.'
+    case 'empty':
+      return 'No eligible excerpts in the latest group. Try earlier requests.'
+    case 'earlier_more':
+      return 'No eligible excerpts in this group. Draw again from earlier requests to continue.'
+    case 'earlier_end':
+      return 'No eligible excerpt here. You reached the end of the week’s requests. The next earlier draw will start behind the latest group.'
+    case 'assigned':
+      return ''
+    case 'clear':
+      return 'Assessment saved. Existing reports stay open.'
+    default:
+      return state && reasons[state]
+        ? 'Concern sent to the incident queue. No hold was applied.'
+        : 'Check your latest assessment before trying again.'
+  }
+}
+
 type Review = {
   current?: { id: string; text: string; truncated: boolean }
   unavailable?: boolean
@@ -44,7 +65,7 @@ function Sample({ head, refresh }: { head: number; refresh: () => void }) {
     return () => request.abort()
   }, [key])
 
-  async function submit() {
+  async function submit(earlier = false) {
     if (submitting.current || !data || (sample && !reason)) return
     submitting.current = true
     lock(true)
@@ -53,19 +74,11 @@ function Sample({ head, refresh }: { head: number; refresh: () => void }) {
     try {
       const result = await post(
         endpoint,
-        sample ? { action: 'assess', sample: sample.id, decision: reason } : { action: 'draw' },
+        sample
+          ? { action: 'assess', sample: sample.id, decision: reason }
+          : { action: earlier ? 'earlier' : 'draw' },
       )
-      announce(
-        result.state === 'unavailable'
-          ? 'This excerpt was withdrawn. Your assessment was not counted.'
-          : result.state === 'empty'
-            ? 'No eligible excerpts right now. Check back after new model requests.'
-            : result.state === 'assigned'
-              ? ''
-              : result.state === 'clear'
-                ? 'Assessment saved. Existing reports stay open.'
-                : 'Concern sent to the incident queue. No hold was applied.',
-      )
+      announce(outcome(result.state))
       choose(undefined)
     } catch (e) {
       fail(errorText(e))
@@ -79,9 +92,9 @@ function Sample({ head, refresh }: { head: number; refresh: () => void }) {
   return (
     <div className="sampleBody">
       <p>
-        Check what a model was cleared to read. A random draw uses public excerpts from the latest
-        128 model requests with forum text approved in the past seven days. It excludes your posts
-        and anything flagged by screening.
+        Review a random excerpt a model was cleared to read in the last seven days. The default draw
+        uses the latest 128 requests with forum text. Restricted threads, your posts and flagged
+        content are excluded.
       </p>
       {sample ? (
         <>
@@ -113,7 +126,7 @@ function Sample({ head, refresh }: { head: number; refresh: () => void }) {
                 ))}
               </select>
             </label>
-            <button className="primary" disabled={!reason || busy} onClick={submit}>
+            <button className="primary" disabled={!reason || busy} onClick={() => submit()}>
               {busy
                 ? 'Saving…'
                 : reason && reason !== 'clear'
@@ -145,9 +158,18 @@ function Sample({ head, refresh }: { head: number; refresh: () => void }) {
               )}
             </div>
           )}
-          <button onClick={submit} disabled={busy}>
-            {busy ? 'Drawing…' : 'Draw an excerpt'}
-          </button>
+          <div className="sampleActions">
+            <button onClick={() => submit()} disabled={busy}>
+              {busy ? 'Drawing…' : 'Draw an excerpt'}
+            </button>
+            <button onClick={() => submit(true)} disabled={busy}>
+              Draw from earlier requests
+            </button>
+          </div>
+          <small>
+            Earlier draws move back one group of up to 128 requests at a time. Your place is saved.
+            A draw samples at most one excerpt from a group.
+          </small>
         </>
       ) : result?.key === key && result.error ? (
         <>

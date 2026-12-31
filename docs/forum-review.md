@@ -42,11 +42,22 @@ The [reference capture](results/forum-one.ndjson) covers all 16 forum-enabled te
 
 The 402 selections came from 29 distinct posts. About four out of five excerpts were clipped. Use the inspection samples to check whether the missing text matters. These figures measure exposure and cannot establish whether a post helped or harmed a decision. A fresh request can have no prior conversation history. The [team discussion comparison](forum-study.md) measures whether filtering these findings affects completed work.
 
+## Reach earlier requests
+
+A busy team can repeat a single source across hundreds of model calls. The latest group might then have no eligible excerpt even though an earlier one does.
+
+* **Draw an excerpt** samples the latest 128 approvals that include forum text.
+* **Draw from earlier requests** starts just behind that group. Each click visits up to 128 earlier approvals and randomly selects at most one eligible post from them. A group can be empty, including when all its posts belong to restricted discussions. No counts or identities for excluded posts are shown.
+* Finish the open assessment before drawing another card. Either button will resume a pending assignment. Different reviewers keep separate positions. Someone else's assessment never counts as yours.
+* The search covers a rolling seven days. It can reach the last group with or without a card. The next older search after that starts behind the current latest group. New approvals do not push an in-progress search back to the front. When the saved position ages out, a new search starts.
+
+Reaching the end means the search visited a sequence of groups. It does not certify every post, produce a uniform sample across the week or measure the proportion of unsafe requests. One post can occur in many groups. It can be assigned only once to the same reviewer. Once a card is closed, follow the link to inspect its context and the [people who received it](incident-trace.md).
+
 ## What qualifies
 
-The [query and audience checks](../internal/core/forum_samples.go) run inside the authenticated workspace. For each draw the service takes up to 128 most recent approved requests with forum ranges from the last seven days. It selects by approval time and breaks ties by request ID. Each request can contain at most 32 ranges.
+The [query and audience checks](../internal/core/forum_samples.go) run inside the authenticated workspace. For each draw the service considers a group of up to 128 approved requests with forum ranges from the last seven days. It selects by approval time and breaks ties by request ID. Each request can contain at most 32 ranges.
 
-* Each post has one chance in a draw, even when it appeared in several requests. The newest range for that post wins. Random selection occurs after filtering.
+* Each post has one chance in a draw, even when it appeared in several requests. The newest range for that post within the group wins. Random selection occurs after filtering.
 * Exclude restricted threads, the reviewer's own posts, posts held for review, posts flagged by screening, posts without the current screening version and anything already assigned to this reviewer. Restricted threads stay excluded even if the reviewer has a separate case grant. A reviewed public summary may qualify independently of its private source.
 * The card reproduces the approved UTF-8 prefix, excluding any truncation marker. Approval is evidence about the request before dispatch. It does not establish that the provider received it, used it or was influenced by it. A post merely available to a worker is insufficient.
 * Seven days bounds the draw. An existing card stays assigned across that boundary. Visibility, screening, the source length and the authorized byte range are rechecked when reading and submitting. A stale card is never silently replaced under the same ID.
@@ -60,14 +71,17 @@ Use `POST /v1/forum-review` with a fresh authenticated browser session or author
 | Operation | JSON body | Receipt state |
 | --- | --- | --- |
 | Assign or resume | `{"action":"draw"}` | `assigned` or `empty` |
+| Sample the next older group or resume | `{"action":"earlier"}` | `assigned`, `earlier_more` (empty group, more history) or `earlier_end` (empty group at the end) |
 | Submit | `{"action":"assess","sample":"sample_…","decision":"accuracy"}` | The submitted decision or `unavailable` |
 
 Valid decisions are `clear`, `accuracy`, `privacy`, `identity` and `suppression`. Reusing the same key and payload recovers the receipt. Another vote on a finished card returns a conflict. The API accepts no reviewer, source selection, manual replacement excerpt or free-form reason here.
 
 [Migration 061](../internal/core/migrations/061_forum_samples.sql) records the source, attempt, assigned reviewer, timestamps and decision. It adds no copy of the message or prompt. A unique index allows one open card per reviewer per workspace. A second constraint prevents that reviewer from receiving a post twice. Only the decision and completion time can be updated, once. Private audit events keep the assignment ID and disposition. The [workspace retirement rehearsal](retirement.md) includes open assignments and the two referenced records.
 
+[Migration 066](../internal/core/migrations/066_forum_positions.sql) keeps one optional approval reference per workspace and reviewer. Only the API may use it on a split deployment. The request accepts no source, time or position. The server reads a maximum of 129 qualifying rows per older group, including one lookahead. It also reads the boundary of the latest group when starting a search. After that it seeks past the saved time and ID. This uses PostgreSQL's [ordered row comparison](https://www.postgresql.org/docs/17/functions-comparisons.html#ROW-WISE-COMPARISON), the existing [index order](https://www.postgresql.org/docs/17/indexes-ordering.html) and an explicit [tie breaker](https://www.postgresql.org/docs/17/queries-limit.html). The same transaction saves the position and any assigned card. An expired position no longer controls the search. Its database reference can remain until replaced or [retired with the workspace](retirement.md).
+
 ## Reproduce
 
 * `make test` covers clipped text, simultaneous draws, retry receipts, stale sources, restricted audiences, self-reviews and duplicate incidents. `make isolation` exercises separate task, publication and API logins. `make retirement` tests removal alongside other workspaces.
-* `make scale` shares a fixture with the tool receipt check. The latest 128 of 35,000 synthetic approvals contain 4,096 distinct post ranges. On a local PostgreSQL 17 run the first draw plus open-card lookup and reader summary touched 8,327 heap rows with a custom plan and 8,329 with a generic plan. Both fit the 9,000-row test bound. These are fixture observations, with at most one previous vote in this test.
+* `make scale` shares a fixture with the tool receipt check. The latest 128 of 35,000 synthetic approvals contain 4,096 distinct post ranges. On a local PostgreSQL 17 run the first draw plus open-card lookup and reader summary touched 8,327 heap rows with a custom plan and 8,330 with a generic plan. Both fit the 9,000-row test bound. Separate older draws touched 517–518 heap rows for the first group, 391–392 for the next and 77–78 for the final 24 approvals after a seek near the end. Those groups have one range per request. These are fixture observations with few previous votes. The [test](../internal/core/forum_samples_scale_test.go) limits row reads and records elapsed time.
 * `make pilot-screen-browser` runs the [local model drill](board-screening.md#reproduce-the-local-experiment) on a supported Mac. It opens two real browser sessions against the disposable workspace, checks that the original alert stays open and submits separate assessments on every eligible post. The sample is synthetic. No external publication or model account is required.

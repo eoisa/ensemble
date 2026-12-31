@@ -106,7 +106,7 @@ func TestRetirementFixture(t *testing.T) {
 		complete(t, s, j, Action{Kind: "fork", Team: []Assignment{{"a", "analyst", "Inspect funnel"}, {"b", "analyst", "Inspect releases"}}}, 60)
 		next := take(t, s, p, 100)
 		if p == a {
-			// Give the deletion rehearsal both new foreign keys. These are
+			// Give the deletion rehearsal all sample foreign keys. These are
 			// synthetic rows on a local mission, with no external model.
 			mustWrite(t, s, Principal{p.Scope, "sam"}, func(tx *Tx) error {
 				th, err := tx.CreateThread(NewThread{Title: "Public evidence"})
@@ -123,6 +123,7 @@ func TestRetirementFixture(t *testing.T) {
 				return tx.failure
 			})
 			mustWrite(t, s, p, func(tx *Tx) error {
+				tx.saveForumPosition(j.Task.Attempt)
 				got, err := tx.ReviewForumSample(ForumSampleAction{Action: "draw"})
 				if err == nil && got.State != "assigned" {
 					t.Fatal("missing forum sample", got)

@@ -258,7 +258,15 @@ func verifyBoundaries(ctx context.Context, db interface {
               = (a.attname IN ('tenant','space','id','reviewer','source','attempt','drawn_at')))
         FROM pg_catalog.pg_attribute a
         WHERE a.attrelid='isa.forum_samples'::regclass AND a.attnum>0 AND NOT a.attisdropped)
-   AND (SELECT count(*)=15 FROM pg_catalog.pg_policy p JOIN (VALUES
+   AND NOT pg_catalog.has_table_privilege('isa_runtime','isa.forum_positions','DELETE,TRUNCATE,TRIGGER')
+   AND (SELECT count(*)=4 AND bool_and(
+          pg_catalog.has_column_privilege('isa_runtime',a.attrelid,a.attnum,'SELECT')
+          AND pg_catalog.has_column_privilege('isa_runtime',a.attrelid,a.attnum,'INSERT')
+          AND pg_catalog.has_column_privilege('isa_runtime',a.attrelid,a.attnum,'UPDATE') = (a.attname='edge'))
+        FROM pg_catalog.pg_attribute a
+        WHERE a.attrelid='isa.forum_positions'::regclass AND a.attnum>0 AND NOT a.attisdropped)
+   AND (SELECT count(*)=16 FROM pg_catalog.pg_policy p JOIN (VALUES
+      ('isa.forum_positions'::regclass,'api_process','*'),
       ('isa.forum_samples'::regclass,'api_process','*'),('isa.forum_samples'::regclass,'open_review','w'),
       ('isa.reviews'::regclass,'api_process','*'),('isa.releases'::regclass,'api_process','*'),
       ('isa.receipts'::regclass,'api_process','*'),('isa.events'::regclass,'public_events','r'),

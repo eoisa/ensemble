@@ -39,6 +39,8 @@ test('a forum sample needs a reviewer, a fresh command, and an approved model ex
   await reviewer.getByRole('button', { name: 'Forum spot check' }).click()
   await reviewer.getByRole('button', { name: 'Draw an excerpt' }).click()
   await expect(reviewer.getByText(/No eligible excerpts/)).toBeVisible()
+  await reviewer.getByRole('button', { name: 'Draw from earlier requests' }).click()
+  await expect(reviewer.getByText(/reached the end/)).toBeVisible()
   await reviewer.close()
 })
 
@@ -58,8 +60,12 @@ for (const width of [375, 1440]) {
         const inBody = req.postDataJSON()
         log.push(inBody)
         keys.push(req.headers()['idempotency-key'])
-        if (inBody.action === 'draw') {
-          state = state === 'stale' ? 'second' : 'first'
+        if (inBody.action === 'earlier' && state === 'stale') {
+          state = 'continue'
+          return route.fulfill({ json: { state: 'earlier_more' } })
+        }
+        if (inBody.action === 'draw' || inBody.action === 'earlier') {
+          state = state === 'continue' ? 'second' : 'first'
           return route.fulfill({ json: { id: 'sample_' + state, state: 'assigned' } })
         }
         state = state === 'first' ? 'stale' : 'complete'
@@ -83,7 +89,12 @@ for (const width of [375, 1440]) {
     const panel = page.getByRole('region', { name: 'Forum spot check' })
     await toggle.click()
     const draw = panel.getByRole('button', { name: 'Draw an excerpt' })
+    const earlier = panel.getByRole('button', { name: 'Draw from earlier requests' })
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      width,
+    )
     await draw.click()
+    await expect(earlier).toHaveCount(0)
     const quote = panel.locator('blockquote')
     await expect(quote).toHaveText(text)
     await expect(quote.locator('strong')).toHaveCount(0)
@@ -96,7 +107,9 @@ for (const width of [375, 1440]) {
     await panel.getByRole('combobox', { name: 'Assessment' }).selectOption('clear')
     await panel.getByRole('button', { name: 'Save assessment' }).click()
     await expect(panel.getByText(/assessment was not counted/)).toBeVisible()
-    await draw.click()
+    await earlier.click()
+    await expect(panel.getByText(/earlier requests to continue/)).toBeVisible()
+    await earlier.click()
     await panel.getByRole('combobox', { name: 'Assessment' }).selectOption('accuracy')
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
       width,
@@ -111,10 +124,11 @@ for (const width of [375, 1440]) {
     expect(log).toEqual([
       { action: 'draw' },
       { action: 'assess', sample: 'sample_first', decision: 'clear' },
-      { action: 'draw' },
+      { action: 'earlier' },
+      { action: 'earlier' },
       { action: 'assess', sample: 'sample_second', decision: 'accuracy' },
     ])
-    expect(new Set(keys.filter(Boolean)).size).toBe(4)
+    expect(new Set(keys.filter(Boolean)).size).toBe(5)
   })
 }
 

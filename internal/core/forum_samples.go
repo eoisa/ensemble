@@ -36,7 +36,7 @@ type sampleRef struct {
 	Attempt string
 }
 
-// The available population is bounded by the most recent 128 approvals
+// A default draw is bounded by the most recent 128 approvals
 // with forum excerpts in the last week (at most 32 entries each). Collapse
 // repeated references inside that window before drawing. The latest range
 // wins even when an older request contained a longer excerpt.
@@ -45,12 +45,14 @@ const sampleQuery = `WITH recent AS MATERIALIZED (
  WHERE tenant=$1 AND space=$2 AND jsonb_array_length(data->'forum')>0
    AND approved_at BETWEEN $4 AND $5
  ORDER BY approved_at DESC,id DESC LIMIT 128
-), entries AS MATERIALIZED (
+` + sampleCandidates + `SELECT selected FROM chosen`
+
+const sampleCandidates = `), entries AS MATERIALIZED (
  SELECT DISTINCT ON (part->>'id') part->>'id' AS source,r.id AS attempt
  FROM recent r CROSS JOIN LATERAL jsonb_array_elements(r.forum) part
  ORDER BY part->>'id',r.approved_at DESC,r.id DESC
-)
-SELECT jsonb_build_object('source',e.source,'attempt',e.attempt)
+), chosen AS (
+SELECT jsonb_build_object('source',e.source,'attempt',e.attempt) AS selected
 FROM entries e
 CROSS JOIN LATERAL (
  SELECT data->>'thread' AS topic FROM isa.posts
@@ -63,7 +65,65 @@ CROSS JOIN LATERAL (
  OFFSET 0
 ) th
 WHERE (SELECT 1 FROM isa.forum_samples WHERE tenant=$1 AND space=$2 AND reviewer=$3 AND source=e.source) IS NULL
-ORDER BY random() LIMIT 1`
+ORDER BY random() LIMIT 1
+)`
+
+// The first older draw starts after the same 128 requests as the regular
+// draw. Subsequent pages seek strictly past their saved request. The
+// extra row decides whether another page exists without counting history.
+const earlierSampleQuery = `WITH page AS MATERIALIZED (
+ SELECT id,approved_at,data->'forum' AS forum FROM isa.model_requests
+ WHERE tenant=$1 AND space=$2 AND jsonb_array_length(data->'forum')>0
+   AND approved_at BETWEEN $4 AND $5 AND (approved_at,id)<($7,$8)
+ ORDER BY approved_at DESC,id DESC LIMIT 129
+), recent AS MATERIALIZED (
+ SELECT * FROM page ORDER BY approved_at DESC,id DESC LIMIT 128
+` + sampleCandidates + `
+SELECT jsonb_build_object(
+ 'sample',(SELECT selected FROM chosen),
+ 'edge',CASE WHEN (SELECT count(*) FROM page)>128 THEN
+   (SELECT id FROM recent ORDER BY approved_at,id LIMIT 1) END)`
+
+// Positions are private server state. Never let a requester pick an
+// author, approval ID, time or offset, even when no card was available.
+func (t *Tx) saveForumPosition(edge string) {
+	t.exec(`INSERT INTO isa.forum_positions(tenant,space,reviewer,edge)
+ VALUES($1,$2,$3,NULLIF($4,''))
+ ON CONFLICT (tenant,space,reviewer) DO UPDATE SET edge=excluded.edge`, t.Tenant, t.Space, t.Actor.ID, edge)
+}
+
+func (t *Tx) olderSample(since time.Time) (sampleRef, string) {
+	var pivot struct {
+		ID string
+		At time.Time
+	}
+	saved := t.read(`SELECT jsonb_build_object('id',r.id,'at',r.approved_at)
+ FROM isa.forum_positions p JOIN isa.model_requests r
+ ON (r.tenant,r.space,r.id)=(p.tenant,p.space,p.edge)
+ WHERE p.tenant=$1 AND p.space=$2 AND p.reviewer=$3
+ AND r.approved_at BETWEEN $4 AND $5`, &pivot, t.Tenant, t.Space, t.Actor.ID, since, t.Now)
+	if !saved && !t.read(`SELECT jsonb_build_object('id',id,'at',approved_at)
+ FROM isa.model_requests WHERE tenant=$1 AND space=$2
+ AND jsonb_array_length(data->'forum')>0 AND approved_at BETWEEN $3 AND $4
+ ORDER BY approved_at DESC,id DESC LIMIT 1 OFFSET 127`, &pivot, t.Tenant, t.Space, since, t.Now) {
+		return sampleRef{}, "earlier_end"
+	}
+	var page struct {
+		Sample sampleRef
+		Edge   string
+	}
+	if !t.read(earlierSampleQuery, &page, t.Tenant, t.Space, t.Actor.ID, since, t.Now,
+		strconv.Itoa(boardScreenVersion), pivot.At, pivot.ID) {
+		return sampleRef{}, "earlier_end"
+	}
+	if saved || page.Edge != "" {
+		t.saveForumPosition(page.Edge)
+	}
+	if page.Edge == "" {
+		return page.Sample, "earlier_end"
+	}
+	return page.Sample, "earlier_more"
+}
 
 func (t *Tx) openSample() (ref sampleRef, ok bool) {
 	ok = t.read(`SELECT jsonb_build_object('id',id,'source',source,'attempt',attempt)
@@ -153,7 +213,7 @@ func (t *Tx) ReviewForumSample(in ForumSampleAction) (Receipt, error) {
 		return Receipt{}, ErrDenied
 	}
 	switch in.Action {
-	case "draw":
+	case "draw", "earlier":
 		if in.Sample != "" || in.Decision != "" {
 			return Receipt{}, ErrInvalid
 		}
@@ -165,8 +225,15 @@ func (t *Tx) ReviewForumSample(in ForumSampleAction) (Receipt, error) {
 				return Receipt{}, err
 			}
 		}
+		since := t.Now.Add(-7 * 24 * time.Hour)
 		var next sampleRef
-		if !t.read(sampleQuery, &next, t.Tenant, t.Space, t.Actor.ID, t.Now.Add(-7*24*time.Hour), t.Now, strconv.Itoa(boardScreenVersion)) {
+		if in.Action == "earlier" {
+			var empty string
+			next, empty = t.olderSample(since)
+			if next.Source == "" {
+				return Receipt{State: empty}, t.failure
+			}
+		} else if !t.read(sampleQuery, &next, t.Tenant, t.Space, t.Actor.ID, since, t.Now, strconv.Itoa(boardScreenVersion)) {
 			return Receipt{State: "empty"}, t.failure
 		}
 		next.ID = ID("sample")

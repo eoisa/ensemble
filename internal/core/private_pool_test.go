@@ -102,6 +102,7 @@ func TestLoginPrivateDiscussion(t *testing.T) {
 		if !tx.read(`SELECT count(*) FROM isa.incidents WHERE reported_source=$1 AND state='open'`, &count, summary.ID) || count != 1 {
 			t.Fatal("warning not recorded exactly once", count, tx.failure)
 		}
+		tx.saveForumPosition(job.Task.Attempt)
 		result, err := tx.Hold(r.Source, "Private concern about input records")
 		ticket = result.ID
 		return err
@@ -123,6 +124,7 @@ func TestLoginPrivateDiscussion(t *testing.T) {
 					"SELECT count(*) FROM isa.posts WHERE data->>'text' LIKE '%private-canary%'",
 					"SELECT count(*) FROM isa.reviews",
 					"SELECT count(*) FROM isa.forum_samples",
+					"SELECT count(*) FROM isa.forum_positions",
 					"SELECT count(*) FROM isa.releases",
 					"SELECT count(*) FROM isa.post_links WHERE kind='release'",
 					"SELECT count(*) FROM isa.post_links WHERE kind='citation'",
@@ -164,6 +166,10 @@ func TestLoginPrivateDiscussion(t *testing.T) {
 		expectSQLDenied(t, err)
 	}
 	for _, s := range []*Store{tasks, publisher} {
+		expectSQLDenied(t, s.system(ctx, d.Scope, func(tx *Tx) error {
+			tx.saveForumPosition(job.Task.Attempt)
+			return tx.failure
+		}))
 		expectSQLDenied(t, s.system(ctx, d.Scope, func(tx *Tx) error {
 			tx.exec(`INSERT INTO isa.forum_samples(tenant,space,id,reviewer,source,attempt,drawn_at)
  VALUES($1,$2,'test','invented',$3,$4,$5)`, d.Tenant, d.Space, summary.ID, job.Task.Attempt, tx.Now)
