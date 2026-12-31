@@ -107,3 +107,72 @@ test('follow selected public topics and inspect their contribution to the missio
   await expect(info).not.toContainText(omitted)
   expect(await page.pageErrors()).toEqual([])
 })
+
+test('exclude a contested finding and its citation before the first assignment', async ({
+  page,
+  browser,
+}) => {
+  const member = await browser.newPage()
+  await Promise.all([login(page, 3), login(member, 4)])
+  const topic = await submit(member, 'workspaces/product/threads', {
+    title: 'Proposed denominators',
+  })
+  const path = 'threads/' + topic + '/posts'
+  const source = await submit(member, path, {
+    intent: 'finding',
+    text: 'Count only signed-in visits.',
+    allowAgents: true,
+  })
+  const reply = await submit(member, path, {
+    intent: 'proposal',
+    text: 'Compare this with last week.',
+    references: [source],
+    allowAgents: true,
+  })
+  await member.close()
+  await submit(page, path, {
+    intent: 'challenge',
+    text: 'This excludes people who exited on sign-in.',
+    references: [source],
+  })
+  const mission = await submit(page, 'workspaces/product/missions', {
+    goal: 'Make onboarding better.',
+    forum: true,
+    follow: [topic],
+  })
+  await page.goto('/#mission/' + mission)
+  await expect(page.getByText('Local run complete')).toBeVisible({ timeout: 15000 })
+  const detail = await (await page.request.get('/v1/missions/' + mission)).json()
+  for (const id of [source, reply]) expect(detail.mission.context ?? []).not.toContain(id)
+  const turns = detail.expenses
+    .filter((entry: { task: string }) => entry.task === detail.tasks[0].id)
+    .sort((a: { at: string }, b: { at: string }) => Date.parse(a.at) - Date.parse(b.at))
+  const receipt = async (attempt: string) =>
+    (await page.request.get('/v1/attempts/' + attempt + '/inputs')).json()
+  const first = await receipt(turns[0].attempt)
+  expect(first.forumOmitted).toBe(2)
+  expect(first.direct ?? []).toHaveLength(0)
+  expect(first.sources ?? []).toHaveLength(0)
+  // The lead later challenges a team finding. Both that finding and
+  // the challenge reference it, independently of the followed topic.
+  const final = await receipt(detail.tasks[0].attempt)
+  expect(final.forumOmitted).toBe(4)
+  expect(final.direct ?? []).toHaveLength(0)
+  expect(final.sources.length).toBeGreaterThan(0)
+  await page.locator('.taskItem').first().click()
+  await page.getByRole('button', { name: 'Inspect inputs' }).click()
+  const info = page.getByRole('dialog')
+  await expect(info).toContainText('Forum review omitted 4 posts')
+  for (const id of [source, reply]) await expect(info).not.toContainText(id)
+  await expect(info).toContainText(final.sources[0])
+  await page.setViewportSize({ width: 375, height: 812 })
+  await expect
+    .poll(() => info.evaluate((e) => e.scrollWidth - e.clientWidth))
+    .toBeLessThanOrEqual(1)
+  await page.keyboard.press('Escape')
+  await page.goto('/#forum/' + topic)
+  await expect(page.locator('.post').filter({ hasText: 'This excludes people' })).toBeVisible()
+  await page.goto('/#forum/' + detail.mission.topic)
+  await expect(page.locator('.post').filter({ hasText: 'The activation gap alone' })).toBeVisible()
+  expect(await page.pageErrors()).toEqual([])
+})

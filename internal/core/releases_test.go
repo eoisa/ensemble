@@ -130,6 +130,23 @@ func TestReviewedReleaseAndWithdrawal(t *testing.T) {
 		}
 		c, err := tx.Post(r.Target, NewPost{Text: "A public follow-up", Intent: "challenge", References: []string{output}, AllowAgents: true})
 		child = c.ID
+		if err != nil {
+			return err
+		}
+		if _, err = tx.AnswerChallenge(child, Disposition{Claim: output, Outcome: "withdrawn", Reason: "Confirmed the aggregate"}); !errors.Is(err, ErrDenied) {
+			t.Fatal("service withdrew its own challenge", err)
+		}
+		return nil
+	})
+	// The public response has its own author. Use a reviewer outside
+	// the private discussion to keep the private identity canaries.
+	publicAdmin := Principal{f.admin.Scope, "public-reviewer"}
+	mustWrite(t, s, f.admin, func(tx *Tx) error {
+		tx.save("members", publicAdmin.User, Member{ID: publicAdmin.User, Name: "Public reviewer", Role: "admin"})
+		return nil
+	})
+	mustWrite(t, s, publicAdmin, func(tx *Tx) error {
+		_, err := tx.AnswerChallenge(child, Disposition{Claim: output, Outcome: "addressed", Reason: "The released aggregate matches the reviewed evidence"})
 		return err
 	})
 	if err := s.Write(t.Context(), f.proposer, func(tx *Tx) error {
@@ -159,7 +176,7 @@ func TestReviewedReleaseAndWithdrawal(t *testing.T) {
 	}
 	mustWrite(t, s, f.visitor, func(tx *Tx) error {
 		page, err := tx.Forum(ForumQuery{Thread: r.Target})
-		if err != nil || page.Discussion == nil || len(page.Discussion.Posts) != 2 || tx.BoardHead() <= head {
+		if err != nil || page.Discussion == nil || len(page.Discussion.Posts) != 3 || tx.BoardHead() <= head {
 			t.Fatal(page, err)
 		}
 		for _, v := range page.Discussion.Posts {

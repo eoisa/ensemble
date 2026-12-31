@@ -284,9 +284,10 @@ func (t *Tx) admit(m Mission, ready []Task, pricing Pricing) ([]Job, error) {
 		return nil, ErrDenied
 	}
 	var posts []Post
+	var omitted int
 	for _, x := range selected {
 		if x.Grant.Forum && !x.FirstObservation(m) {
-			posts = t.expose(&m, x)
+			posts, omitted = t.expose(&m, x)
 			break
 		}
 	}
@@ -419,7 +420,11 @@ func (t *Tx) admit(m Mission, ready []Task, pricing Pricing) ([]Job, error) {
 		if scoped || x.Role == "tool" || m.Mode == Evaluation && x.Pack == nil {
 			given = j.Snapshot.Hash()
 		}
-		inputs = append(inputs, t.inputs(j, given))
+		exposure := t.inputs(j, given)
+		if x.Grant.Forum && !x.FirstObservation(m) {
+			exposure.ForumOmitted = omitted
+		}
+		inputs = append(inputs, exposure)
 		events = append(events, Event{Actor: x.Attempt, Kind: "task.started", Mission: m.ID, Subject: x.ID, Detail: x.Name + " · " + x.Provider})
 	}
 	t.settlementKeys()

@@ -124,7 +124,7 @@ func TestAgentForumAcrossMissions(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		if d.Mission.State != "delivered" || len(d.Mission.Context) < 2 {
+		if d.Mission.State != "delivered" || len(d.Mission.Context) != 1 {
 			t.Fatalf("missing team exchange: %+v", d.Mission)
 		}
 		board, err := tx.Board("", "")
@@ -139,6 +139,12 @@ func TestAgentForumAcrossMissions(t *testing.T) {
 			t.Fatal(posts)
 		}
 		postID = posts[0].ID
+		// The team saw the finding before the challenge. The subsequent
+		// lead turn sees neither post but retains the original dependency.
+		input, err := tx.Inputs(d.Tasks[0].Attempt)
+		if err != nil || d.Mission.Context[0] != postID || input.ForumOmitted != 2 || len(input.Direct) != 0 || len(input.Sources) != 1 || input.Sources[0] != postID {
+			t.Fatal("disputed team inputs", err, input)
+		}
 		history, err := tx.Claim(core.ClaimQuery{Post: postID})
 		if err != nil || posts[0].Challenges != "open" || history.Check == nil || history.Check.Candidate != d.Mission.Candidate || len(history.Objections) != 1 || history.Objections[0].Challenge.ID != posts[1].ID || !history.Objections[0].CanReview {
 			t.Fatal("unlinked challenge", history, err)

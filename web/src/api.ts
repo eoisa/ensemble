@@ -214,6 +214,7 @@ export type Exposure = {
   mission: string
   at: string
   firstObservation?: boolean
+  forumOmitted?: number
   forumInputs?: {
     agentSnapshot?: string
     agentVersion?: string

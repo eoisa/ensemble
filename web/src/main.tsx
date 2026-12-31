@@ -1272,7 +1272,7 @@ function App() {
         ) : page === 'outcomes' && o.actor.role !== 'service' ? (
           <Outcomes o={o} />
         ) : page === 'forum' ? (
-          <Forum o={o} refresh={refresh} />
+          <Forum key={route} o={o} refresh={refresh} />
         ) : page === 'workspace' ? (
           <Workspace o={o} refresh={refresh} />
         ) : page === 'oversight' && ['admin', 'security'].includes(o.actor.role) ? (

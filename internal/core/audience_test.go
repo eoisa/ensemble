@@ -60,7 +60,7 @@ func TestModelAudiences(t *testing.T) {
 					m.TeamOnly = true
 					m.Topic = source.Thread
 				}
-				got := tx.expose(&m, Task{Grant: Grant{Forum: true}})
+				got, _ := tx.expose(&m, Task{Grant: Grant{Forum: true}})
 				if (len(got) == 1 && got[0].ID == source.ID) != test.allowed || len(got) > 1 {
 					t.Fatalf("%v %s selected %v", test, feed, got)
 				}

@@ -79,54 +79,89 @@ func (t *Tx) challengeStates(posts []Post) {
 	}
 }
 
-// Limit both unique nodes and round trips. A partial walk can inform a
-// reader, but is never sufficient for releasing a summary or promotion.
+// Walk one or more same-thread citation histories. All roots share one
+// bounded read per level and one challenge lookup, even for a full feed.
+// Depth, unique-node budgets, citation order and omissions stay per root.
+type claimWalk struct {
+	history ClaimHistory
+	missing bool
+	seen    map[string]bool
+	next    []string
+}
+
 func (t *Tx) claimTrail(p Post) (ClaimHistory, error) {
-	h := ClaimHistory{Complete: true, Origins: []Post{}}
-	seen := map[string]bool{p.ID: true}
-	level := []Post{p}
-	for depth := 0; len(level) > 0; depth++ {
+	w := t.claimTrails([]Post{p})[0]
+	if w.missing {
+		return ClaimHistory{}, ErrMissing
+	}
+	return w.history, t.failure
+}
+
+func (t *Tx) claimTrails(posts []Post) []claimWalk {
+	walks := make([]claimWalk, len(posts))
+	level := slices.Clone(posts)
+	for i, p := range posts {
+		walks[i] = claimWalk{history: ClaimHistory{Complete: true, Origins: []Post{}}, seen: map[string]bool{p.ID: true}, next: []string{p.ID}}
+	}
+	type key struct{ thread, id string }
+	for depth := 0; t.failure == nil; depth++ {
 		t.challengeStates(level)
-		var next []string
-		for _, post := range level {
-			if post.Thread != p.Thread || post.Held {
-				return ClaimHistory{}, ErrMissing
-			}
-			if post.signal() != "" || post.Challenges == "open" || post.Challenges == "limited" {
-				h.Limited = true
-			}
-			if depth == 0 {
-				h.Post = post
-			} else {
-				h.Citations = append(h.Citations, post)
-			}
-			if len(post.References) == 0 {
-				h.Origins = append(h.Origins, post)
-			}
-			for _, id := range post.References {
-				if seen[id] {
-					continue
+		byID := make(map[key]Post, len(level))
+		for _, p := range level {
+			byID[key{p.Thread, p.ID}] = p
+		}
+		queued := map[key]bool{}
+		var ids, threads []string
+		for i := range walks {
+			w, thread := &walks[i], posts[i].Thread
+			h := &w.history
+			batch := w.next
+			w.next = nil
+			for _, id := range batch {
+				p, ok := byID[key{thread, id}]
+				if !ok || p.Held {
+					w.missing = true
+					w.next = nil
+					break
 				}
-				if len(seen) >= maxClaimPosts || depth >= maxClaimDepth {
-					h.Complete = false
+				if p.signal() != "" || p.Challenges == "open" || p.Challenges == "limited" {
 					h.Limited = true
-					continue
 				}
-				seen[id] = true
-				next = append(next, id)
+				if depth == 0 {
+					h.Post = p
+				} else {
+					h.Citations = append(h.Citations, p)
+				}
+				if len(p.References) == 0 {
+					h.Origins = append(h.Origins, p)
+				}
+				for _, ref := range p.References {
+					if w.seen[ref] {
+						continue
+					}
+					if len(w.seen) >= maxClaimPosts || depth >= maxClaimDepth {
+						h.Complete = false
+						h.Limited = true
+						continue
+					}
+					w.seen[ref] = true
+					w.next = append(w.next, ref)
+					k := key{thread, ref}
+					if !queued[k] {
+						queued[k] = true
+						ids = append(ids, ref)
+						threads = append(threads, thread)
+					}
+				}
 			}
 		}
-		if len(next) == 0 {
+		if len(ids) == 0 {
 			break
 		}
-		level = list[Post](t, `SELECT p.data FROM unnest($3::text[]) WITH ORDINALITY w(id,n)
-     CROSS JOIN LATERAL (SELECT data FROM isa.posts WHERE tenant=$1 AND space=$2 AND id=w.id AND topic_id=$4 OFFSET 0) p
-     ORDER BY w.n`, t.Tenant, t.Space, next, p.Thread)
-		if len(level) != len(next) {
-			return ClaimHistory{}, ErrMissing
-		}
+		level = list[Post](t, `SELECT p.data FROM unnest($3::text[],$4::text[]) w(id,thread)
+    CROSS JOIN LATERAL (SELECT data FROM isa.posts WHERE tenant=$1 AND space=$2 AND id=w.id AND topic_id=w.thread OFFSET 0) p`, t.Tenant, t.Space, ids, threads)
 	}
-	return h, t.failure
+	return walks
 }
 
 func (t *Tx) releaseTrail(p Post) error {

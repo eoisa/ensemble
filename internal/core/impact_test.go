@@ -44,6 +44,11 @@ func TestImpactScope(t *testing.T) {
 		}
 		ref, err := tx.Post(r.Target, NewPost{Intent: "challenge", Text: "correction-canary", References: []string{r.Output, r.Output}, AllowAgents: true})
 		child = ref.ID
+		if err != nil {
+			return err
+		}
+		// Trace an eligible exchange including the human-only answer.
+		_, err = tx.AnswerChallenge(child, Disposition{Claim: r.Output, Outcome: "withdrawn", Reason: "Reviewed the aggregate"})
 		return err
 	})
 	hidden := impactAlert(t, s, f.admin, r.Source)
@@ -105,8 +110,8 @@ func TestImpactScope(t *testing.T) {
 			}
 			checkClean(graph)
 			private := id == hidden
-			if graph.Missions != 1 || graph.Revisions != 1 || len(graph.Items) != 1 || graph.Next != "" || graph.Citations != 1 || graph.Contexts != 1 || graph.Held != withdrawn ||
-				private && (graph.Posts != 4 || graph.Releases != 1) || !private && (graph.Posts != 3 || graph.Releases != 0) {
+			if graph.Missions != 1 || graph.Revisions != 1 || len(graph.Items) != 1 || graph.Next != "" || graph.Citations != 2 || graph.Contexts != 1 || graph.Held != withdrawn ||
+				private && (graph.Posts != 5 || graph.Releases != 1) || !private && (graph.Posts != 4 || graph.Releases != 0) {
 				t.Fatalf("wrong dependencies %+v", graph)
 			}
 			m := graph.Items[0]

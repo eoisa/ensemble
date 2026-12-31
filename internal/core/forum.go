@@ -86,6 +86,7 @@ type Exposure struct {
 	PoolTag          string          `json:"poolTag,omitempty"`
 	FirstObservation bool            `json:"firstObservation,omitempty"`
 	PathPolicy       int             `json:"pathPolicy,omitempty"`
+	ForumOmitted     int             `json:"forumOmitted,omitempty"`
 	ForumInputs      []PostSelection `json:"forumInputs,omitempty"`
 	Pack             *workset.Entry  `json:"pack,omitempty"`
 	Request          *ModelRequest   `json:"request,omitempty"`

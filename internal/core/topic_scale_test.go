@@ -48,7 +48,7 @@ func TestTopicBurst(t *testing.T) {
 		}
 		reads := func() int64 {
 			var n int64
-			tx.read(`SELECT sum(coalesce(idx_tup_fetch,0)+seq_tup_read)::bigint FROM pg_stat_xact_user_tables WHERE schemaname='isa' AND relname IN ('posts','threads')`, &n)
+			tx.read(`SELECT sum(coalesce(idx_tup_fetch,0)+seq_tup_read)::bigint FROM pg_stat_xact_user_tables WHERE schemaname='isa' AND relname IN ('posts','threads','objections')`, &n)
 			return n
 		}
 		planner := func() string {
@@ -72,7 +72,7 @@ func TestTopicBurst(t *testing.T) {
 				}
 				before := reads()
 				start := time.Now()
-				got := tx.expose(&m, Task{Grant: Grant{Forum: true}})
+				got, _ := tx.expose(&m, Task{Grant: Grant{Forum: true}})
 				elapsed := time.Since(start)
 				if flags := planner(); flags != initial {
 					t.Fatalf("feed changed planner from %s to %s", initial, flags)
@@ -97,7 +97,7 @@ func TestTopicBurst(t *testing.T) {
 					t.Errorf("unbounded %s with a cold plan, read %d rows", variant, cost)
 				}
 				before = reads()
-				again := tx.expose(&m, Task{Grant: Grant{Forum: true}})
+				again, _ := tx.expose(&m, Task{Grant: Grant{Forum: true}})
 				if len(again) != n || !tx.sourcesClear(m) {
 					t.Fatal("repeat delivery lost source eligibility", variant, tx.failure)
 				}

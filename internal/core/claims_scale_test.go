@@ -90,6 +90,41 @@ func TestChallengeBurst(t *testing.T) {
 				t.Errorf("scanned unrelated challenges: %d", cost)
 			}
 		}
+		// A full team feed shares one disputed ancestor. Inspect both
+		// access paths after many answers and a single older challenge.
+		m := Mission{Forum: true, TeamOnly: true}
+		for range maxContext {
+			post := Post{ID: ID("post"), Thread: th.ID, Author: "sam", Intent: "finding", Text: "Cohort sizing", Created: tx.Now, ScreenVersion: boardScreenVersion, References: []string{root}}
+			tx.save("posts", post.ID, post)
+			m.Context = append(m.Context, post.ID)
+		}
+		for _, open := range []bool{true, false} {
+			if !open {
+				// Populate the final row with the same synthetic answer used
+				// above. This transaction has already filled the posting limit.
+				response := "a_1"
+				tx.save("posts", response, Post{ID: response, Thread: th.ID, Author: "alex", Intent: "result", Text: "Synthetic response", References: []string{root, "q_1"}, Created: tx.Now})
+				tx.exec(`UPDATE isa.objections SET answer=$4,disposition='addressed' WHERE tenant=$1 AND space=$2 AND claim=$3 AND objection='q_1'`, tx.Tenant, tx.Space, root, response)
+			}
+			for _, plan := range []string{"force_generic_plan", "force_custom_plan"} {
+				tx.exec("SET LOCAL plan_cache_mode=" + plan)
+				prev := reads()
+				start := time.Now()
+				posts, omitted := tx.expose(&m, Task{Grant: Grant{Forum: true}})
+				took := time.Since(start)
+				cost := reads() - prev
+				if tx.failure != nil {
+					return tx.failure
+				}
+				t.Logf("35,000 challenges · %s · unresolved %t · %d posts omitted · %d rows · %s", plan, open, omitted, cost, took)
+				if len(m.Context) != maxContext || len(posts)+omitted != maxContext || open && omitted != maxContext || !open && omitted != 0 {
+					t.Fatal("incorrect disputed feed")
+				}
+				if cost > 256 {
+					t.Errorf("scanned unrelated challenges for feed: %d", cost)
+				}
+			}
+		}
 		return rollback
 	})
 	if !errors.Is(err, rollback) {

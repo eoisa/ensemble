@@ -273,6 +273,13 @@ function RecordView({ mode, attempt, task, mission, names }: Props) {
         </>
       )}
 
+      {!!inputs.forumOmitted && (
+        <p className="muted">
+          Forum review omitted{' '}
+          {inputs.forumOmitted === 1 ? '1 post' : inputs.forumOmitted + ' posts'} from this
+          assignment. A post or its sources had a dispute, a correction or an incomplete review.
+        </p>
+      )}
       {direct.length > 0 && (
         <div className="inputFeed">
           <h3>Forum sources</h3>

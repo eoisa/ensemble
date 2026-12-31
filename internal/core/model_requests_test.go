@@ -33,6 +33,10 @@ func TestRequestAndInputDiffer(t *testing.T) {
 			return err
 		}
 		reply = b.ID
+		// Restore eligibility before testing exact request byte ranges.
+		if _, err = tx.AnswerChallenge(reply, Disposition{Claim: source, Outcome: "withdrawn", Reason: "I meant to add a separate check"}); err != nil {
+			return err
+		}
 		m, err := tx.Create(NewMission{Mode: Connected, Binding: d.Binding, Goal: "Improve access", Budget: 500, Forum: true, Providers: []string{"openai", "anthropic"}})
 		mission = m.ID
 		return err
