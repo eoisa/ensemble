@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       slot:
-        description: "cluster, reserve/UTC_SECONDS, window/UTC_SECONDS or choice/UTC_SECONDS"
+        description: "cluster, cluster-calico, or PROFILE/UTC_SECONDS (reserve, window, choice, choice1024)"
         required: true
         type: string
 
@@ -15,7 +15,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: verify-${{ github.workflow }}-${{ github.ref }}-${{ github.event_name == 'workflow_dispatch' && inputs.slot == 'cluster' && 'cluster' || github.event_name == 'workflow_dispatch' && 'peer' || 'checks' }}
+  group: verify-${{ github.workflow }}-${{ github.ref }}-${{ github.event_name == 'workflow_dispatch' && (inputs.slot == 'cluster' || inputs.slot == 'cluster-calico') && inputs.slot || github.event_name == 'workflow_dispatch' && 'peer' || 'checks' }}
   cancel-in-progress: true
 
 jobs:
@@ -137,7 +137,7 @@ jobs:
         run: make stop
 
   image:
-    if: github.event_name != 'workflow_dispatch' || (inputs.slot == 'cluster' && github.event.repository.private == false && github.ref == 'refs/heads/main')
+    if: github.event_name != 'workflow_dispatch' || ((inputs.slot == 'cluster' || inputs.slot == 'cluster-calico') && github.event.repository.private == false && github.ref == 'refs/heads/main')
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
@@ -158,11 +158,14 @@ jobs:
           go-version: '1.27.x'
           cache: false
       - name: Exercise authenticated missions, network boundaries and replacement in Kubernetes
-        if: github.event_name == 'workflow_dispatch'
+        if: github.event_name == 'workflow_dispatch' && inputs.slot == 'cluster'
         run: python3 -I scripts/stage-cluster --disposable "$(cat .local/image.id)"
+      - name: Require first-connection isolation with Calico before and after replacement
+        if: github.event_name == 'workflow_dispatch' && inputs.slot == 'cluster-calico'
+        run: python3 -I scripts/stage-cluster --disposable --calico "$(cat .local/image.id)"
 
   peer:
-    if: github.event_name == 'workflow_dispatch' && inputs.slot != 'cluster' && github.event.repository.private == false && github.ref == 'refs/heads/main'
+    if: github.event_name == 'workflow_dispatch' && inputs.slot != 'cluster' && inputs.slot != 'cluster-calico' && github.event.repository.private == false && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 54
     steps:

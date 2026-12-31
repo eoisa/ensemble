@@ -33,8 +33,43 @@ def require(ok, message):
         raise RuntimeError(message)
 
 
+CALICO_URL = "https://raw.githubusercontent.com/projectcalico/calico/v3.33.1/manifests/calico-vxlan.yaml"
+CALICO_HASH = "7ef10527bef51afbaa0f1e2fbc8bd572200de51cd86484172bb2202a678d4e1c"
+CALICO_IMAGES = {
+    "calico": ("fc7c26a079896ada2bea3b0bd7732430e0b095a9af726ed2150fe0894d748d4b", 3),
+    "third-party-cni-plugins": ("3e1f07559df83c36cc3ff6db7d288e8893893ea9517434d5d9cf1e326737b6f3", 1),
+    "node": ("1820b229f4aa6192bd2fc73930fcebd724387e6b8ff944c45061e81529bbd337", 2),
+}
+
+
+def calico_manifest(raw):
+    # Edit only the verified upstream VXLAN manifest. Pin the platform
+    # indexes as well as the entire input file, including the CRDs.
+    require(hashlib.sha256(raw).hexdigest() == CALICO_HASH, "Calico manifest changed")
+    source = raw.decode()
+    for name, (digest, copies) in CALICO_IMAGES.items():
+        marker = f"image: quay.io/calico/{name}:v3.33.1"
+        require(source.count(marker) == copies, "unexpected container list")
+        source = source.replace(marker, marker + "@sha256:" + digest)
+    require(source.count("          image: ") == source.count("@sha256:") == 6, "unreviewed container")
+    for marker, value in [
+        (
+            '          "type": "calico",',
+            '          "type": "calico",\n          "policy_setup_timeout_seconds": 30,\n          "endpoint_status_dir": "/var/run/calico/endpoint-status",',
+        ),
+        (
+            '            # - name: CALICO_IPV4POOL_CIDR\n            #   value: "192.168.0.0/16"',
+            '            - name: CALICO_IPV4POOL_CIDR\n              value: "10.244.0.0/16"\n            - name: FELIX_ENDPOINTSTATUSPATHPREFIX\n              value: "/var/run/calico"',
+        ),
+    ]:
+        require(source.count(marker) == 1, "unexpected CNI configuration")
+        source = source.replace(marker, value)
+    return source.encode()
+
+
 class Trial:
-    def __init__(self, path, source):
+    def __init__(self, path, source, calico=False):
+        self.calico = calico
         self.home = path
         self.source = source
         self.guard_seen = set()
@@ -42,6 +77,7 @@ class Trial:
         self.control = self.name + "-control-plane"
         self.nodes = [self.name + "-worker", self.name + "-worker2"]
         self.app = "localhost/" + self.name + "-service:trial"
+        self.guard = "localhost/" + self.name + "-guard:trial"
         self.fixture = "localhost/" + self.name + "-fixtures:trial"
         self.kind = path / "kind"
         self.env = {
@@ -80,7 +116,7 @@ class Trial:
             self.control,
             "kubectl",
             "--kubeconfig=/etc/kubernetes/admin.conf",
-            "--request-timeout=110s",
+            f"--request-timeout={max(110, kwargs.get('timeout', 0) - 10)}s",
             *args,
             **kwargs,
         )
@@ -160,6 +196,14 @@ class Trial:
             for image, file in [
                 (self.app, f"FROM {base}\nENV SSL_CERT_FILE=/run/isa/config/database-ca.pem\n"),
                 (
+                    self.guard,
+                    """FROM scratch
+COPY --chmod=0555 suite.test /check-isolation
+USER 65532:65532
+ENTRYPOINT ["/check-isolation"]
+""",
+                ),
+                (
                     self.fixture,
                     f"""FROM {base} AS service
 FROM {PG}
@@ -183,8 +227,62 @@ ENTRYPOINT ["/trial/suite.test"]
                     data=file.encode(),
                     timeout=240,
                 )
+            # The service and fixture use different unprivileged IDs. Check
+            # both identities under the guard's file and process restrictions.
+            for user in ("65532:65532", "999:999"):
+                preflight = self.docker(
+                    "run",
+                    "--rm",
+                    "--network=none",
+                    "--read-only",
+                    "--cap-drop=ALL",
+                    "--security-opt=no-new-privileges",
+                    "--user",
+                    user,
+                    self.guard,
+                    "-test.run=^TestWaitForEgressChecks$",
+                    "-test.v",
+                    timeout=15,
+                )
+                require(b"--- PASS: TestWaitForEgressChecks " in preflight.stdout, "guard preflight")
         finally:
             self.docker("image", "rm", base, check=False)
+
+    def install_calico(self):
+        raw = self.run(
+            "curl",
+            "--disable",
+            "--fail",
+            "--silent",
+            "--show-error",
+            "--location",
+            "--retry",
+            "2",
+            "--proto",
+            "=https",
+            "--proto-redir",
+            "=https",
+            CALICO_URL,
+        ).stdout
+        manifest = calico_manifest(raw)
+        print("Installing pinned Calico VXLAN and enabling policy setup before first contact", flush=True)
+        self.cli("apply", "--server-side", "-f", "-", data=manifest, timeout=195)
+        self.cli(
+            "-n", "kube-system", "rollout", "status", "daemonset/calico-node", "--timeout=230s", timeout=255
+        )
+        self.cli(
+            "-n", "kube-system", "rollout", "status", "deployment/calico-kube-controllers", "--timeout=95s"
+        )
+        # Confirm every host received the intended CNI options.
+        for node in [self.control, *self.nodes]:
+            raw = self.docker("exec", node, "cat", "/etc/cni/net.d/10-calico.conflist").stdout
+            plugin = json.loads(raw)["plugins"][0]
+            require(
+                plugin["type"] == "calico"
+                and plugin["policy_setup_timeout_seconds"] == 30
+                and plugin["endpoint_status_dir"] == "/var/run/calico/endpoint-status",
+                "missing CNI startup policy",
+            )
 
     def start(self):
         # The control plane holds only the synthetic fixtures. Production
@@ -195,6 +293,8 @@ ENTRYPOINT ["/trial/suite.test"]
             "networking": {"apiServerAddress": "127.0.0.1", "podSubnet": "10.244.0.0/16"},
             "nodes": [{"role": r, "image": NODE} for r in ("control-plane", "worker", "worker")],
         }
+        if self.calico:
+            manifest["networking"]["disableDefaultCNI"] = True
         self.created = True
         self.run(
             self.kind,
@@ -204,13 +304,23 @@ ENTRYPOINT ["/trial/suite.test"]
             self.name,
             "--config=-",
             "--wait",
-            "150s",
+            "0s" if self.calico else "150s",
             data=json.dumps(manifest).encode(),
             timeout=360,
         )
+        if self.calico:
+            self.install_calico()
         self.cli("wait", "--for=condition=Ready", "nodes", "--all", "--timeout=100s")
         self.run(
-            self.kind, "load", "docker-image", "--name", self.name, self.app, self.fixture, timeout=210
+            self.kind,
+            "load",
+            "docker-image",
+            "--name",
+            self.name,
+            self.app,
+            self.fixture,
+            self.guard,
+            timeout=210,
         )
         digests = set()
         for node in self.nodes:
@@ -256,9 +366,9 @@ ENTRYPOINT ["/trial/suite.test"]
         # application configuration is available to this test-only process.
         return {
             "name": "check-isolation",
-            "image": self.fixture,
+            "image": self.guard,
             "imagePullPolicy": "Never",
-            "command": ["/trial/suite.test"],
+            "command": ["/check-isolation"],
             "args": ["-test.run=^TestDisposableCluster$", "-test.v", "-test.timeout=50s"],
             "env": [
                 {"name": "ISA_FIXTURE_ROLE", "value": "gate-" + role},
@@ -289,7 +399,8 @@ ENTRYPOINT ["/trial/suite.test"]
             and not init.get("volumeMounts")
             and not init.get("envFrom")
             and init["env"] == self.gate(role)["env"]
-            and init["image"] == self.fixture
+            and init["image"] == self.guard
+            and init["command"] == ["/check-isolation"]
             and not status["restartCount"]
             and status["state"]["terminated"]["exitCode"] == 0,
             "unexpected startup guard",
@@ -303,6 +414,11 @@ ENTRYPOINT ["/trial/suite.test"]
             for line in lines:
                 if line.startswith("    cluster_gate_test.go:"):
                     print(pod["metadata"]["name"], line[:220], flush=True)
+            if self.calico:
+                require(
+                    "with 2 rounds, 0 early connections before two clean checks" in admission[0],
+                    "early egress was open on the strict startup trial",
+                )
             self.guard_seen.add(uid)
 
     def pod(self, ns, role, labels, env, target=None):
@@ -567,7 +683,7 @@ ENTRYPOINT ["/trial/suite.test"]
             if self.created:
                 self.run(self.kind, "delete", "cluster", "--name", self.name, timeout=100)
         finally:
-            self.docker("image", "rm", self.fixture, self.app, check=False)
+            self.docker("image", "rm", self.fixture, self.guard, self.app, check=False)
 
 
 def main():
@@ -578,6 +694,9 @@ def main():
         required=True,
         help="Only on a disposable Linux Docker host with no other workloads",
     )
+    parser.add_argument(
+        "--calico", action="store_true", help="also require zero early forbidden connections with Calico"
+    )
     parser.add_argument("image", help="the local image ID written by make image")
     args = parser.parse_args()
     require(
@@ -587,7 +706,7 @@ def main():
     require(re.fullmatch("sha256:[0-9a-f]{64}", args.image), "need the immutable local image ID")
     os.umask(0o077)
     with tempfile.TemporaryDirectory(prefix="isa-pods-") as path:
-        trial = Trial(Path(path), args.image)
+        trial = Trial(Path(path), args.image, args.calico)
         try:
             trial.build()
             trial.start()

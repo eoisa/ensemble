@@ -464,7 +464,9 @@ wave:
 lifecycle:
 	scripts/scale lifecycle
 
-.PHONY: image image-test stage-cluster
+.PHONY: image image-test stage-cluster stage-cluster-calico
+stage-cluster-calico: image
+	python3 -I scripts/stage-cluster --disposable --calico "$$(cat .local/image.id)"
 stage-cluster: image
 	python3 -I scripts/stage-cluster --disposable "$$(cat .local/image.id)"
 image:
