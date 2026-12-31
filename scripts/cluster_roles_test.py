@@ -9,6 +9,32 @@ import runpy
 import sys
 
 
+def image_controls(module):
+    from unittest.mock import patch
+    trial = module["Trial"](Path("."), "test-image")
+    ref = trial.app.removesuffix(":trial") + "@sha256:" + "4" * 64
+    calls = []
+
+    def inspect(*args, **kwargs):
+        if args != ("exec", trial.nodes[1], "crictl", "inspecti", ref) or kwargs != dict(check=False, timeout=5):
+            raise RuntimeError("unapproved digest lookup")
+        calls.append(args)
+        return SimpleNamespace(returncode=0 if len(calls) == 3 else 1)
+
+    trial.docker = inspect
+    with patch("time.sleep") as delay:
+        trial.wait_image(trial.nodes[1], ref)
+        if len(calls) != 3 or delay.call_count != 2:
+            raise RuntimeError("failed to wait for digest")
+        try:
+            trial.wait_image(trial.nodes[1], ref)
+        except RuntimeError as err:
+            if "unavailable through CRI" not in str(err) or len(calls) != 24 or delay.call_count != 22:
+                raise
+        else:
+            raise RuntimeError("accepted missing image")
+
+
 def neighbor_controls(module):
     trial, check = module["Trial"], module["check_neighbors"]
     first = trial(Path("."), "test-image", True, False, True)
@@ -88,6 +114,7 @@ def neighbor_controls(module):
 
 def main(record):
     fixture = runpy.run_path(str(Path(__file__).with_name("stage-cluster")))
+    image_controls(fixture)
     neighbor_controls(fixture)
     verify = fixture["verify_role"]
     specs = {}

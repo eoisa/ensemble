@@ -413,8 +413,21 @@ ENTRYPOINT ["/trial/suite.test"]
                 "missing CNI startup policy",
             )
 
+    def wait_image(self, node, ref):
+        # A successful ctr tag can precede availability in the CRI.
+        # Always query the exact digest passed to the workload.
+        for attempt in range(21):
+            reply = self.docker("exec", node, "crictl", "inspecti", ref, check=False, timeout=5)
+            if reply.returncode == 0:
+                if attempt:
+                    print(node, "pinned digest visible on probe", attempt + 1, flush=True)
+                return
+            if attempt < 20:
+                time.sleep(0.5)
+        raise RuntimeError(f"pinned service digest unavailable through CRI on {node}")
+
     def start(self):
-        # The control plane holds only the synthetic fixtures. Production
+        # The control plane holds only the synthetic fixtures.
         # Each service role gets one distinct tainted node.
         manifest = {
             "kind": "Cluster",
@@ -467,7 +480,7 @@ ENTRYPOINT ["/trial/suite.test"]
             digests.add(ref)
             if not any(row.startswith(ref + " ") for row in listing.splitlines()):
                 self.docker("exec", node, "ctr", "-n", "k8s.io", "images", "tag", self.app, ref)
-            self.docker("exec", node, "crictl", "inspecti", ref)
+            self.wait_image(node, ref)
         require(len(digests) == 1, "different node images")
         self.approved = digests.pop()
         print(len(self.nodes) + 1, "nodes ready · pinned service", self.approved.split("@")[1], flush=True)
