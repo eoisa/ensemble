@@ -25,6 +25,25 @@ For [imported workspace measurements](measurements.md), each available check com
 
 The server resolves the selected key again within the delivery transaction. A report can only cite observations in the final lead attempt's immutable input record, in the same mission revision. Later evidence cannot silently change its basis. The report artifact has a `proposedCheck` with the key, basis artifact ID, eligible population, success criterion, comparison and limitation. The result message stores ordered evidence IDs. For a verified edit the two links instead point to the candidate and independent verdict.
 
+## Specify the population for a repeat measurement
+
+When two or more tables measure the **same rate** over the same file, a precise instruction can restrict which one the on-device lead recommends. For the [sample](../examples/measurements.json), import the file and replace `SOURCE_ID` with its receipt’s ID.
+
+```sh
+isa import examples/measurements.json
+ISA_SNAPSHOT=SOURCE_ID isa run --device --report "Which rate should we track? Use all rows."
+ISA_SNAPSHOT=SOURCE_ID isa run --device --report "Which rate should we track? Use only rows where period = late."
+```
+
+Under **Eligible group**, a constrained report shows the requested population and how many supplied rows it covers. Both tables can still provide context. The first source must support the recommendation. In the API the report’s `proposedCheck.populationFixed` is true when the constraint applies.
+
+* Use the instruction alone or after a short question. `Include all rows.` and `Include everyone in the sample.` also select all rows. For a subset, match the column and value exactly, including case. The short form accepts a single identifier and a single value without spaces.
+* The [matcher](../internal/core/population.go) checks the current mission goal. It does not read a teammate’s wording, a table name or a prior draft for instructions. All offered tables must have the same CSV digest, row count, group, numerator and denominator. Exactly one must match. These checks do not prove that the records describe disjoint people.
+* A vague question, a conflicting qualifier recognized by the matcher, an unsupported instruction or a missing match leaves the usual choices available. The wording rules cover a small English subset. Inspect the result before relying on its scope. The rule does not authorize an experiment or change who can see data.
+* The adapter narrows the allowed action and the transaction checks it again. A different numbered measure, a free-text replacement or a selection missing its complete source from the final request cannot satisfy an active constraint.
+
+In the [development retest](mission-trials.md#repeating-the-original-work-after-development), a team chose the latest period despite an instruction to include everyone. The follow-up repeated the broad question and an exact filter with discussion on and off, then reversed file order and lexical key order. Both the [original](results/population-before.ndjson) and [constrained](results/population-after.ndjson) runs chose the right population eight times in 72 calls. Only the second had an enforced rule for all eight. This measures enforcement. The original mistake did not recur in this comparison. Recheck the records with `make mission-report` or start eight new local missions with `make pilot-population`.
+
 ## What failed during development
 
 These are synthetic development cases on one Apple Silicon machine with the pinned Qwen3 4B model. Many instructions and formats were tried on the same examples. The [62 end-to-end report records](results/reports.ndjson) cover 588 local model turns. The file preserves unsuccessful missions and earlier drafts, including flawed advice. Draft text is untrusted model output. Each row describes a mission. A turn is one model reservation, including delegation and reading.

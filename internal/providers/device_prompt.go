@@ -413,7 +413,11 @@ func devicePrompt(j core.Job) ([]byte, []schema, error) {
 				}
 				input["possibleChecks"] = definitions
 				add("deliver", "Choose one measure that best answers the goal. The service will quote the measured results and the exact eligibility, success, comparison and limitation for your selection. Choose the most direct behavioral check for a failing path. Choose a controlled comparison to test a specific causal claim.", []string{"measure"}, schema{"measure": pick(keys)})
-				simple("deliver", "For a non-measurement request only, such as a source review, provide a report in text with specific evidence and limitations.")
+				if len(options) == 1 && options[0].PopulationFixed {
+					input["requiredPopulation"] = options[0].Population
+				} else {
+					simple("deliver", "For a non-measurement request only, such as a source review, provide a report in text with specific evidence and limitations.")
+				}
 			} else {
 				simple("deliver", "Answer the question directly with evidence, limitations and a specific recommendation. A report only needs evidence. Further investigation or a possible code change is a recommendation, not a blocker.")
 			}

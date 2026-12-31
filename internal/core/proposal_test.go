@@ -211,6 +211,18 @@ func TestDeviceReportUsesOnlyFinalTables(t *testing.T) {
 		if _, _, _, err := tx.deviceReport(j.Mission, j.Task, "not supported", "rate_1"); !errors.Is(err, ErrInvalid) {
 			t.Fatal("renumbered omitted table", err)
 		}
+		scoped := j.Mission
+		scoped.Goal = "Use all rows."
+		for _, key := range []string{"rate_1", "rate_2", ""} {
+			if _, _, _, err := tx.deviceReport(scoped, j.Task, "latest", key); !errors.Is(err, ErrInvalid) {
+				t.Fatal("delivered wrong or omitted population", key, err)
+			}
+		}
+		scoped.Goal = "Use only rows where period = late."
+		if _, refs, proposal, err := tx.deviceReport(scoped, j.Task, "select the correct group", "rate_2"); err != nil || proposal == nil || !proposal.PopulationFixed || !slices.Equal(refs, []string{a.ID}) {
+			t.Fatal("matching population unavailable", err)
+		}
+
 		if refs := tx.assumptionSources(j.Mission, j.Task); !slices.Equal(refs, []string{a.ID}) {
 			t.Fatal("wrong planning sources", refs)
 		}

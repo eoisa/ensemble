@@ -13,13 +13,14 @@ import (
 // by the model. The definitions come from the supplied data or checker.
 // A selection grants no authority to run an experiment or change product data.
 type ProposedCheck struct {
-	Title       string `json:"title"`
-	Basis       string `json:"basis"`
-	Key         string `json:"key"`
-	Population  string `json:"population"`
-	Success     string `json:"success"`
-	Comparison  string `json:"comparison"`
-	Uncertainty string `json:"uncertainty"`
+	Title           string `json:"title"`
+	Basis           string `json:"basis"`
+	Key             string `json:"key"`
+	PopulationFixed bool   `json:"populationFixed,omitempty"`
+	Population      string `json:"population"`
+	Success         string `json:"success"`
+	Comparison      string `json:"comparison"`
+	Uncertainty     string `json:"uncertainty"`
 }
 
 // CheckOptions uses source-specific definitions only when the corresponding
@@ -90,7 +91,7 @@ func CheckOptions(m Mission, observations []Artifact) []ProposedCheck {
 		options = append(options, option)
 	}
 	slices.SortFunc(options, func(a, b ProposedCheck) int { return strings.Compare(a.Key, b.Key) })
-	return options
+	return matchPopulation(m.Goal, options, observations)
 }
 
 func (p ProposedCheck) Summary() string {
@@ -155,8 +156,12 @@ func (t *Tx) deviceReport(m Mission, x Task, answer string, key string) (string,
 		lines = append(lines, "")
 	}
 	var proposal *ProposedCheck
+	options := CheckOptions(m, issued)
+	if len(options) == 1 && options[0].PopulationFixed && key != options[0].Key {
+		return "", nil, nil, invalid("the requested population requires the matching measurement from this report")
+	}
 	if key != "" {
-		for _, option := range CheckOptions(m, issued) {
+		for _, option := range options {
 			if option.Key == key {
 				proposal = &option
 				break
