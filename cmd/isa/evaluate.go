@@ -73,7 +73,7 @@ func evaluate(ctx context.Context, args []string, out io.Writer) error {
 		return err
 	}
 	if *path != "" && receipt.Verified {
-		h, err := openHoldout(ctx, *path, sub, receipt.Checker)
+		h, err := openHoldout(ctx, *path, sub, receipt.Checker, nil)
 		if err != nil {
 			return err
 		}
@@ -135,15 +135,16 @@ func verifyOffline(ctx context.Context, sub project.Submission, diff string, b *
 	if err != nil {
 		return checkReceipt{}, nil, err
 	}
-	var checker config.Evaluator
+	checker, err := localChecker()
+	if err != nil {
+		return checkReceipt{}, nil, err
+	}
+	if err = b.match(checker); err != nil {
+		return checkReceipt{}, nil, err
+	}
 	var runner *sandbox.Evaluator
-	if b == nil {
-		checker, err = localChecker()
-		if err != nil {
-			return checkReceipt{}, nil, err
-		}
-	} else {
-		checker, runner = b.pinned, b.runner
+	if b != nil {
+		runner = b.runner
 	}
 	sub.ID = "offline"
 	profile := config.Sandbox{Module: checker.Module, TestProgress: true, Digest: checker.Digest, Snapshot: sub.ID}

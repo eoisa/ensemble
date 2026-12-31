@@ -2,8 +2,10 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -85,4 +87,81 @@ func exerciseOfflineBatch(t *testing.T, data []byte, diff, checker string) {
 	if err := run(a + "\n\n" + b); err == nil || out.Len() != 0 {
 		t.Fatal("skipped blank line")
 	}
+}
+
+func TestTrialChecker(t *testing.T) {
+	root, digest := prepareFunctionChecker(t)
+	data, err := os.ReadFile(filepath.Join(root, "setup.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var src project.Submission
+	if err = json.Unmarshal(data, &src); err != nil {
+		t.Fatal(err)
+	}
+	_, fix, err := src.Apply([]project.Edit{{Path: src.Checks.Path, Before: "completed <= required", After: "completed < required"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	broken := strings.Replace(fix, "completed < required", "completed > required", 1)
+	ctx := t.Context()
+	small, err := openTrialChecker(ctx, 3)
+	if err != nil || small != nil {
+		t.Fatal("compiled a small trial", err)
+	}
+	small.close()
+	b, err := openTrialChecker(ctx, 4)
+	if err != nil || b == nil || b.pinned.Digest != digest {
+		t.Fatal("trial checkout", err)
+	}
+	defer b.close()
+	h, err := holdoutForInput(ctx, saveHoldout(t, failChecks()), data, b.pinned.Digest, b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var good checkReceipt
+	for i, patch := range []string{fix, broken, fix} {
+		r, _, err := verifyOffline(ctx, src, patch, b)
+		if err != nil || r.Verified != (i != 1) || r.Checker != digest {
+			t.Fatal("unexpected grade", i, err)
+		}
+		if i == 0 {
+			good = r
+		}
+		if i == 2 && !reflect.DeepEqual(r, good) {
+			t.Fatal("cross-case contamination")
+		}
+	}
+	altered := b.pinned
+	altered.Module += ".moved"
+	if _, _, err := b.baseline(ctx, altered); err == nil {
+		t.Fatal("changed module path")
+	}
+	canceled, cancel := context.WithCancel(ctx)
+	cancel()
+	if _, _, err := b.baseline(canceled, b.pinned); err != context.Canceled {
+		t.Fatal("ignored cancellation", err)
+	}
+	old, err := os.ReadFile(b.pinned.Module)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = os.WriteFile(b.pinned.Module, []byte("replaced"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	reject := func() {
+		t.Helper()
+		if _, err := h.scores(ctx, src.Snapshot); err == nil {
+			t.Fatal("stale owner checker")
+		}
+		if _, _, err := verifyOffline(ctx, src, fix, b); err == nil {
+			t.Fatal("stale offline checker")
+		}
+	}
+	reject()
+	if err = os.WriteFile(b.pinned.Module, old, 0600); err != nil {
+		t.Fatal(err)
+	}
+	b.close()
+	reject()
 }

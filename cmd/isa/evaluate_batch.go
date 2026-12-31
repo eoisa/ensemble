@@ -94,3 +94,53 @@ func evaluateBatch(ctx context.Context, path string, out io.Writer) error {
 	}
 	return nil
 }
+
+// A trial owns its compiled module from the start of planning through
+// review. No worker, guest instance, inputs or grades are shared.
+func openTrialChecker(ctx context.Context, size int) (*batchChecker, error) {
+	if size < 4 {
+		return nil, nil
+	}
+	c, err := localChecker()
+	if err != nil {
+		return nil, err
+	}
+	r, err := sandbox.OpenEvaluator(ctx, c)
+	if err != nil {
+		return nil, err
+	}
+	return &batchChecker{pinned: c, runner: r}, nil
+}
+
+func (b *batchChecker) close() {
+	if b != nil && b.runner != nil {
+		b.runner.Close()
+		b.runner = nil
+	}
+}
+
+func (b *batchChecker) match(c config.Evaluator) error {
+	if b != nil && (b.runner == nil || b.pinned != c || b.runner.Digest() != c.Digest) {
+		return errors.New("the local checker has changed or closed during evaluation")
+	}
+	return nil
+}
+
+// Callers authenticate the current checker from disk before each survey,
+// protected review and group of owner checks.
+func (b *batchChecker) baseline(ctx context.Context, c config.Evaluator) (*sandbox.Evaluator, func(), error) {
+	if err := ctx.Err(); err != nil {
+		return nil, nil, err
+	}
+	if err := b.match(c); err != nil {
+		return nil, nil, err
+	}
+	if b != nil {
+		return b.runner, func() {}, nil
+	}
+	r, err := sandbox.OpenBaseline(ctx, c)
+	if err != nil {
+		return nil, nil, err
+	}
+	return r, r.Close, nil
+}

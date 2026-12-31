@@ -56,7 +56,7 @@ func snapshotCommand(ctx context.Context, args []string, out io.Writer) error {
 	var receipt intake.Receipt
 	var data []byte
 	if *portfolio {
-		receipt, data, err = survey(ctx, *dir, *commit, plan, "")
+		receipt, data, err = survey(ctx, *dir, *commit, plan, "", nil)
 	} else {
 		receipt, data, err = intake.Prepare(ctx, *dir, *commit, plan)
 	}

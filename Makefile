@@ -182,7 +182,7 @@ pilot-repeat: db build device .local/inference/activation.wasm
 	scripts/with-device scripts/pilot --repeat
 checker: .local/inference/invitecheck.wasm
 	ISA_TEST_INVITE_MODULE="$(CURDIR)/$<" go test ./internal/sandbox -run '^TestIsolated(Invitation|Function|Joint|Pair|Prepared|Corpus|Matrix|Process)Checker$$' -count=1 -v
-	ISA_TEST_INVITE_MODULE="$(CURDIR)/$<" go test ./cmd/isa -run '^Test(EvaluateFunction|ReviewFunction|SolvePortfolio|SplitSnapshot|SplitSnapshotPair|LocalCorpusWASI|DeliveryArchive)$$' -count=1 -v
+	ISA_TEST_INVITE_MODULE="$(CURDIR)/$<" go test ./cmd/isa -run '^Test(EvaluateFunction|TrialChecker|ReviewFunction|SolvePortfolio|SplitSnapshot|SplitSnapshotPair|LocalCorpusWASI|DeliveryArchive)$$' -count=1 -v
 	ISA_TEST_INVITE_MODULE="$(CURDIR)/$<" scripts/scale matrix-recovery
 device: .local/inference/invitecheck.wasm
 	scripts/fetch-device
@@ -482,6 +482,13 @@ pilot-delivery-browser: db build device
 	scripts/with-device scripts/pilot --delivery-browser
 pilot-delivery-checks: db build device
 	scripts/with-device scripts/pilot --delivery-checks
+
+.PHONY: community-controls community-plan pilot-community
+community-controls: .local/inference/invitecheck.wasm
+	go build -trimpath -o .local/bin/isa ./cmd/isa
+	python3 -B scripts/journey_controls.py
+community-plan pilot-community: db build device
+	scripts/with-device scripts/pilot $(if $(filter community-plan,$@),--community-plan,--community)
 
 .PHONY: first-day
 first-day: .local/inference/invitecheck.wasm

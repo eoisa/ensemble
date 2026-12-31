@@ -35,6 +35,7 @@ On Apple silicon macOS or x86-64 Ubuntu, stop the foreground demo and run `make 
 | Give the lead three competing onboarding problems | [Choose an improvement using product counts and reproducible failures](docs/portfolio.md) |
 | Keep extra acceptance tests private | [Check a Git change before exporting a review bundle](docs/owner-checks.md) |
 | Assign a second team to test the delivered patch | [Replay the checklist and two-file invitation checks](docs/check-delivery.md) |
+| Compare a team with and without forum discussion | [Run 18 repairs and two clean controls on a twelve-file product](docs/community.md) |
 | Inspect a mistaken assumption | [Compare the lead’s words with the verified change](docs/assumptions.md#compare-the-plan-with-the-result) |
 | Speak to the lead | [Review a transcript before sending](docs/voice.md) |
 
@@ -49,6 +50,8 @@ isa status
 isa outcomes
 isa help
 ```
+
+Open **Change outcomes** or use `isa outcomes` to [count deliveries without recorded follow-up](docs/outcomes.md#which-changes-needed-no-recorded-follow-up). Failed and interrupted work stays in the cost calculation.
 
 The [command guide](docs/guide.md#try-the-cli) covers questions, mission history, pause and recovery, budgets and artifact export. See [terminal sign-in](docs/terminal.md) for a connected workspace.
 

@@ -94,7 +94,7 @@ func (c apiClient) review(ctx context.Context, args []string, out io.Writer) err
 		if err != nil {
 			return err
 		}
-		h, err = holdoutForInput(ctx, *holdout, data, profile.Digest)
+		h, err = holdoutForInput(ctx, *holdout, data, profile.Digest, nil)
 		if err != nil {
 			return err
 		}
@@ -130,7 +130,11 @@ func (c apiClient) reviewInput(ctx context.Context, dir, dest, id string, data [
 	if err != nil || (expected != nil && (p.Snapshot != expected.source || p.Revision != expected.revision)) || p.BaseHash != sub.Hash() || p.ReviewHash != project.ReviewHash(sub.Snapshot, checks, values) {
 		return noReview
 	}
-	receipt, edits, err := recheck(ctx, sub, p.Diff)
+	var batch *batchChecker
+	if h != nil {
+		batch = h.batch
+	}
+	receipt, edits, err := verifyOffline(ctx, sub, p.Diff, batch)
 	if err != nil {
 		return err
 	}

@@ -4,6 +4,8 @@ Before relying on a team, choose a small set of changes you would actually want.
 
 `isa trial` runs up to 32 independent [local solves](intake.md#one-command-after-review) sequentially. Review the whole set once. One goal can use a [portfolio of measured outcomes](portfolio.md), another a plan that already specifies the files. Each accepted result is a separate verified Git bundle based on its pinned commit. The command never combines branches, contacts GitHub, starts hosted models or installs packages.
 
+The [learning community study](community.md) uses this same command on a twelve-file product. It includes a healthy area with many drop-offs, another with a higher drop-off rate, and changes that need up to four coordinated edits.
+
 ## Try two public examples
 
 After [local model setup](on-device.md), leave the demo running. In another terminal at the project root, copy the public fixtures into a private directory outside the checkout. The command reads files from Git objects. Uncommitted edits are excluded.
@@ -98,6 +100,22 @@ On 31 December 2026 a single Qwen3 4B device ran the two synthetic requests abov
 For the second run, copy the files to another private directory and change only `groups[0].cases[0].expect` in `return.json` from `workspace` to `denied`. Preserve the study name, revision, owner and service. Preview the new approval and choose a new output directory. This is an intentional conflict to test the delivery gate. The private test changed the first baseline to 9/18. The first result improved but still missed that test.
 
 The second trial returned a nonzero exit code with both original mission IDs. It emitted only the numbered receipt for the withheld case. The other patch and resulting Git tree stayed identical, though creating a fresh commit changed the timestamp and bundle hash. Its offline replay covered 54 protected and 12 additional examples. The report still counted the original 28 turns. Neither trial contacted a hosted model or published to GitHub. The examples are public teaching material and provide no estimate of real product impact.
+
+## Larger trial previews
+
+A trial of four or more cases compiles the protected WebAssembly checker once within that CLI process. An offline replay does the same for four or more accepted cases. The CLI authenticates the checker again for each survey, each protected review and each set of owner checks. Closing the trial releases the module. Each invocation gets fresh guest state. No answer, score or model call is cached. Small trials still use the interpreter.
+
+On one Apple silicon laptop we ran the first 20, 10 and 4 cases of the learning community study against one disposable loopback service. The earlier CLI came from [3319ee2](https://github.com/eoisa/isa-harness/tree/3319ee2), with the same checker bytes, checkout, workspace, case order and destination. Each row used the earlier CLI, the updated CLI twice, then the earlier CLI again. Each comparison required byte-identical preview output including the approval digest. No mission was authorized.
+
+| Cases | Earlier seconds | Updated seconds | Reduction in mean wall time |
+| ---: | ---: | ---: | ---: |
+| 20 | 85.227, 73.673 | 19.734, 18.875 | 75.7% |
+| 10 | 32.129, 34.692 | 8.931, 9.454 | 72.5% |
+| 4 | 13.012, 13.657 | 7.773, 7.241 | 43.7% |
+
+These are short local measurements under concurrent load. They describe plan review only. Model inference and hosted work were outside the timer. Both historical two-case trials above retained their original offline outcomes.
+
+The compiled checker also passed a race-instrumented test covering failed changes, cancellation, a replaced checker and use after close. A separate experiment running the entire one-off setup evaluation with Go race instrumentation and the real guest failed to obtain valid baseline evidence under concurrent load. We reproduced that on the earlier CLI too. The evaluation withheld the result. The ordinary guest tests passed with the existing time limits.
 
 ## Recover a lost reply
 

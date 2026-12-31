@@ -97,20 +97,12 @@ type trialPlan struct {
 	Approval string     `json:"approval,omitempty"`
 }
 
-func (c apiClient) planTrial(ctx context.Context, o trialOptions) (trialPlan, error) {
+func (c apiClient) planTrial(ctx context.Context, o trialOptions, raw []byte, suite trialSuite, b *batchChecker) (trialPlan, error) {
 	var zero trialPlan
-	raw, err := snapshotInput(o.suite)
-	if err != nil {
-		return zero, err
-	}
-	suite, err := parseSuite(raw)
-	if err != nil {
-		return zero, err
-	}
 	plan := trialPlan{Version: 1, Study: suite.Study, Suite: core.Digest(raw)}
 	var account string
 	for i, test := range suite.Cases {
-		job, err := c.planTrialCase(ctx, o, suite.Study, test)
+		job, err := c.planTrialCase(ctx, o, suite.Study, test, b)
 		if err != nil {
 			return zero, fmt.Errorf("case %d: %w", i+1, err)
 		}
@@ -133,7 +125,7 @@ func (c apiClient) planTrial(ctx context.Context, o trialOptions) (trialPlan, er
 	return plan, nil
 }
 
-func (c apiClient) planTrialCase(ctx context.Context, o trialOptions, study string, test trialCase) (trialJob, error) {
+func (c apiClient) planTrialCase(ctx context.Context, o trialOptions, study string, test trialCase, b *batchChecker) (trialJob, error) {
 	job := trialJob{ID: test.ID}
 	file := func(name string) string {
 		if name == "" {
@@ -141,7 +133,7 @@ func (c apiClient) planTrialCase(ctx context.Context, o trialOptions, study stri
 		}
 		return filepath.Join(filepath.Dir(o.suite), name)
 	}
-	source, data, err := solveSource(ctx, o.repo, test.Commit, file(test.Plan), file(test.Portfolio), o.out)
+	source, data, err := solveSource(ctx, o.repo, test.Commit, file(test.Plan), file(test.Portfolio), o.out, b)
 	if err != nil {
 		return job, err
 	}
@@ -160,7 +152,7 @@ func (c apiClient) planTrialCase(ctx context.Context, o trialOptions, study stri
 	if err != nil {
 		return job, err
 	}
-	h, err := holdoutForInput(ctx, file(test.Holdout), data, p.Checker)
+	h, err := holdoutForInput(ctx, file(test.Holdout), data, p.Checker, b)
 	if err != nil {
 		return job, err
 	}
@@ -177,7 +169,20 @@ func (c apiClient) trial(ctx context.Context, args []string, out, diagnostics io
 	if err != nil {
 		return err
 	}
-	plan, err := c.planTrial(ctx, o)
+	raw, err := snapshotInput(o.suite)
+	if err != nil {
+		return err
+	}
+	suite, err := parseSuite(raw)
+	if err != nil {
+		return err
+	}
+	b, err := openTrialChecker(ctx, len(suite.Cases))
+	if err != nil {
+		return err
+	}
+	defer b.close()
+	plan, err := c.planTrial(ctx, o, raw, suite, b)
 	if err != nil {
 		return err
 	}

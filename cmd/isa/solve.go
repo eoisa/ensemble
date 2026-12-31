@@ -17,7 +17,6 @@ import (
 	"github.com/eoisa/isa-harness/internal/core"
 	"github.com/eoisa/isa-harness/internal/intake"
 	"github.com/eoisa/isa-harness/internal/project"
-	"github.com/eoisa/isa-harness/internal/sandbox"
 	"github.com/eoisa/isa-harness/internal/strictjson"
 )
 
@@ -59,7 +58,7 @@ func localChecker() (config.Evaluator, error) {
 	return config.Evaluator{Module: module, Digest: core.Digest(wasm)}, nil
 }
 
-func solveSource(ctx context.Context, dir, commit, plan, portfolio, dest string) (intake.Receipt, []byte, error) {
+func solveSource(ctx context.Context, dir, commit, plan, portfolio, dest string, b *batchChecker) (intake.Receipt, []byte, error) {
 	file := plan
 	if portfolio != "" {
 		file = portfolio
@@ -71,19 +70,19 @@ func solveSource(ctx context.Context, dir, commit, plan, portfolio, dest string)
 	if portfolio == "" {
 		return intake.PrepareReview(ctx, dir, commit, input, dest)
 	}
-	return survey(ctx, dir, commit, input, dest)
+	return survey(ctx, dir, commit, input, dest, b)
 }
 
-func survey(ctx context.Context, dir, commit string, input []byte, bundle string) (intake.Receipt, []byte, error) {
+func survey(ctx context.Context, dir, commit string, input []byte, bundle string, b *batchChecker) (intake.Receipt, []byte, error) {
 	profile, err := localChecker()
 	if err != nil {
 		return intake.Receipt{}, nil, err
 	}
-	checker, err := sandbox.OpenBaseline(ctx, profile)
+	checker, release, err := b.baseline(ctx, profile)
 	if err != nil {
 		return intake.Receipt{}, nil, err
 	}
-	defer checker.Close()
+	defer release()
 	return intake.PreparePortfolio(ctx, dir, commit, input, bundle, checker)
 }
 
@@ -241,7 +240,7 @@ func (c apiClient) solve(ctx context.Context, args []string, out, diagnostics io
 	if invalid || goal == "" || !project.SafeText(goal, 4000) {
 		return solveUsage
 	}
-	source, data, err := solveSource(ctx, *dir, *commit, *plan, *portfolio, *dest)
+	source, data, err := solveSource(ctx, *dir, *commit, *plan, *portfolio, *dest, nil)
 	if err != nil {
 		return err
 	}
@@ -260,7 +259,7 @@ func (c apiClient) solve(ctx context.Context, args []string, out, diagnostics io
 	commands := p
 	var h *ownerHoldout
 	if *holdout != "" {
-		h, err = holdoutForInput(ctx, *holdout, data, p.Checker)
+		h, err = holdoutForInput(ctx, *holdout, data, p.Checker, nil)
 		if err != nil {
 			return err
 		}

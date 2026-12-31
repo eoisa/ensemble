@@ -96,7 +96,7 @@ func TestSolvePortfolio(t *testing.T) {
 	if bytes.Contains(before, []byte("function currentInvitation")) || bytes.Contains(before, []byte("step,period,")) || bytes.Contains(before, []byte("expect\"")) {
 		t.Fatal("raw product or checks in preview")
 	}
-	r, data, err := solveSource(t.Context(), repo, base, "", "portfolio.json", "review.bundle")
+	r, data, err := solveSource(t.Context(), repo, base, "", "portfolio.json", "review.bundle", nil)
 	var sub project.Submission
 	if err != nil || json.Unmarshal(data, &sub) != nil || r.SHA256 != p.Source.SHA256 || core.Digest(data) != p.Source.SHA256 ||
 		!strings.Contains(sub.Brief, s.Rationale) || len(sub.Files) != 2 || len(sub.Measurements) != 0 || sub.Checks == nil || !s.MatchesBaseline(23, s.Areas[2].Checks) || s.MatchesBaseline(24, s.Areas[2].Checks) {

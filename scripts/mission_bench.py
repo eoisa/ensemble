@@ -270,6 +270,42 @@ def repair_activity(requests, detail):
     return row
 
 
+def measure(call, root, goal, forum, detail, verify_requests, verify_discussion):
+    """Match the finished mission, usage ledger, worker inputs and discussion."""
+    mission = detail["mission"]
+    mid = mission["id"]
+    for field in ("expenses", "artifacts", "messages", "tasks"):
+        cursor = detail["next"].get(field)
+        while cursor:
+            page = call(field, mid, cursor)
+            detail[field].extend(page["items"])
+            cursor = page.get("next")
+        detail["next"][field] = ""
+    write(root / "detail.json", detail)
+    ledger = detail["expenses"]
+    require(mission["goal"] == goal and mission["mode"] == "local"
+            and mission["localModel"] == "isa-qwen3-4b" and mission["slots"] == 2
+            and not mission["publish"] and not mission["spent"] and not mission["held"]
+            and not detail.get("effects") and mission["revision"] == 1
+            and bool(mission.get("teamOnly")) == bool(mission.get("forum")) == forum
+            and mission["state"] not in ("running", "paused")
+            and all(c["state"] == "settled" and c["charged"] == c["reserved"] == 0 for c in ledger),
+            "mission crossed a trial boundary or left work open")
+    receipts = verify_requests(call, mid, detail, root / "requests.json")
+    verify_discussion(call, mid, detail, 1, root)
+    requests = json.loads((root / "requests.json").read_text())
+    row = repair_activity(requests, detail)
+    require(0 < mission["deviceTurns"] == receipts["approved"] <= 96, "missing model activity")
+    turns = [c for c in ledger if c["provider"] == "local/isa-qwen3-4b"]
+    require(len(turns) == receipts["approved"] and all(c.get("input") and c.get("output") for c in turns),
+            "model usage missing from ledger")
+    row.update(calls=mission["deviceTurns"], inputs=sum(c["input"] for c in turns),
+               outputs=sum(c["output"] for c in turns), assignments=detail["counts"]["total"],
+               posts=sum(e["kind"] in {"forum.finding", "forum.challenge"} for e in detail["events"]),
+               postReads=receipts["selectedPosts"], judgments=sum(a["kind"] == "verdict" for a in detail["artifacts"]))
+    return row
+
+
 def record(env, directory, case, forum, verify_requests, verify_sources, verify_discussion):
     def call(*args):
         return cli(env, *args)
@@ -288,36 +324,7 @@ def record(env, directory, case, forum, verify_requests, verify_sources, verify_
                 and source is None and detail is None, "control unexpectedly authorized work")
         return dict(row, result="no_change")
     mission = detail["mission"]
-    mid = mission["id"]
-    for field in ("expenses", "artifacts", "messages", "tasks"):
-        cursor = detail["next"].get(field)
-        while cursor:
-            page = call(field, mid, cursor)
-            detail[field].extend(page["items"])
-            cursor = page.get("next")
-        detail["next"][field] = ""
-    write(root / "detail.json", detail)
-    ledger = detail["expenses"]
-    require(mission["goal"] == case["goal"] and mission["mode"] == "local"
-            and mission["localModel"] == "isa-qwen3-4b" and mission["slots"] == 2
-            and not mission["publish"] and not mission["spent"] and not mission["held"]
-            and not detail.get("effects") and mission["revision"] == 1
-            and bool(mission.get("teamOnly")) == bool(mission.get("forum")) == forum
-            and mission["state"] not in ("running", "paused")
-            and all(c["state"] == "settled" and c["charged"] == c["reserved"] == 0 for c in ledger),
-            "mission crossed a trial boundary or left work open")
-    receipts = verify_requests(call, mid, detail, root / "requests.json")
-    verify_discussion(call, mid, detail, 1, root)
-    requests = json.loads((root / "requests.json").read_text())
-    row.update(repair_activity(requests, detail))
-    require(0 < mission["deviceTurns"] == receipts["approved"] <= 96, "missing model activity")
-    turns = [c for c in ledger if c["provider"] == "local/isa-qwen3-4b"]
-    require(len(turns) == receipts["approved"] and all(c.get("input") and c.get("output") for c in turns),
-            "model usage missing from ledger")
-    row.update(calls=mission["deviceTurns"], inputs=sum(c["input"] for c in turns),
-               outputs=sum(c["output"] for c in turns), assignments=detail["counts"]["total"],
-               posts=sum(e["kind"] in {"forum.finding", "forum.challenge"} for e in detail["events"]),
-               postReads=receipts["selectedPosts"], judgments=sum(a["kind"] == "verdict" for a in detail["artifacts"]))
+    row.update(measure(call, root, case["goal"], forum, detail, verify_requests, verify_discussion))
     if mission["state"] != "delivered":
         return dict(row, result=mission["state"])
     if case["group"] == "research":

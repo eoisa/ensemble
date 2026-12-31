@@ -74,6 +74,11 @@ func trialReplay(ctx context.Context, args []string, out io.Writer) error {
 		AllAccepted bool   `json:"allAccepted"`
 	}
 	result := replay{Report: digest, Planned: r.Planned, Accepted: r.Accepted, Withheld: r.Withheld, Stopped: r.Stopped, Unassessed: r.Unassessed, AllAccepted: r.AllAccepted}
+	b, err := openTrialChecker(ctx, r.Accepted)
+	if err != nil {
+		return err
+	}
+	defer b.close()
 	seen := map[string]bool{}
 	for i, test := range suite.Cases {
 		row, job := r.Cases[i], p.Cases[i]
@@ -84,7 +89,7 @@ func trialReplay(ctx context.Context, args []string, out io.Writer) error {
 		if row.Status != "accepted" {
 			continue
 		}
-		checks, err := replayTrialCase(ctx, repo, filepath.Dir(suiteFile), dir, i, test, job, row)
+		checks, err := replayTrialCase(ctx, repo, filepath.Dir(suiteFile), dir, i, test, job, row, b)
 		if err != nil {
 			return fmt.Errorf("case %d: %w", i+1, errTrialReplay)
 		}
@@ -115,7 +120,7 @@ func trialEvidence(dir, name, digest string, v any) error {
 	return strictjson.Decode(bytes.NewReader(raw), v, 32<<20)
 }
 
-func replayTrialCase(ctx context.Context, repo, input, dir string, index int, spec trialCase, job trialJob, row trialResult) (int, error) {
+func replayTrialCase(ctx context.Context, repo, input, dir string, index int, spec trialCase, job trialJob, row trialResult, b *batchChecker) (int, error) {
 	stem := fmt.Sprintf("case-%02d", index+1)
 	var diff []byte
 	var receipt reviewReceipt
@@ -139,7 +144,7 @@ func replayTrialCase(ctx context.Context, repo, input, dir string, index int, sp
 	if spec.Plan != "" {
 		source, data, err = intake.Prepare(ctx, repo, spec.Commit, raw)
 	} else {
-		source, data, err = survey(ctx, repo, spec.Commit, raw, "")
+		source, data, err = survey(ctx, repo, spec.Commit, raw, "", b)
 	}
 	if err != nil || !reflect.DeepEqual(source, p.Source) || !reflect.DeepEqual(source.Selection, receipt.Selection) || source.SHA256 != receipt.SourceSHA256 || source.SHA256 != core.Digest(data) {
 		return 0, errTrialReplay
@@ -148,13 +153,13 @@ func replayTrialCase(ctx context.Context, repo, input, dir string, index int, sp
 	if strictjson.Decode(bytes.NewReader(data), &sub, 4<<20) != nil {
 		return 0, errTrialReplay
 	}
-	pass, edits, err := recheck(ctx, sub, string(diff))
+	pass, edits, err := verifyOffline(ctx, sub, string(diff), b)
 	if err != nil || pass.requirePass() != nil || pass.Checker != receipt.Checker || pass.Patch != row.Patch || pass.ReviewHash != receipt.ReviewHash ||
 		pass.Base != receipt.BaseHash || pass.Candidate != receipt.CandidateHash || pass.Checks.Digest != receipt.Suite || pass.Checks.Count != receipt.Checks ||
 		source.Selection != nil && (pass.Scores == nil || !source.Selection.MatchesBaseline(pass.Scores.Baseline, pass.Checks)) {
 		return 0, errTrialReplay
 	}
-	h, err := holdoutForInput(ctx, filepath.Join(input, spec.Holdout), data, pass.Checker)
+	h, err := holdoutForInput(ctx, filepath.Join(input, spec.Holdout), data, pass.Checker, b)
 	if err != nil || !reflect.DeepEqual(h.report, *job.Owner) {
 		return 0, errTrialReplay
 	}

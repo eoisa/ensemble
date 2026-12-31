@@ -11,7 +11,6 @@ import (
 	"github.com/eoisa/isa-harness/internal/acceptance"
 	"github.com/eoisa/isa-harness/internal/core"
 	"github.com/eoisa/isa-harness/internal/project"
-	"github.com/eoisa/isa-harness/internal/sandbox"
 	"github.com/eoisa/isa-harness/internal/strictjson"
 )
 
@@ -35,6 +34,7 @@ type holdoutReport struct {
 }
 
 type ownerHoldout struct {
+	batch                *batchChecker
 	report               holdoutReport
 	checks               []project.FunctionChecks
 	base, suite, checker string
@@ -80,12 +80,12 @@ func prepareHoldout(raw []byte, sub project.Submission) (*ownerHoldout, error) {
 	return h, nil
 }
 
-func holdoutForInput(ctx context.Context, path string, data []byte, checker string) (*ownerHoldout, error) {
+func holdoutForInput(ctx context.Context, path string, data []byte, checker string, b *batchChecker) (*ownerHoldout, error) {
 	var sub project.Submission
 	if err := strictjson.Decode(bytes.NewReader(data), &sub, 4<<20); err != nil {
 		return nil, errors.New("invalid reviewed submission")
 	}
-	return openHoldout(ctx, path, sub, checker)
+	return openHoldout(ctx, path, sub, checker, b)
 }
 
 // Mount only files in the approved snapshot. Candidate execution gets a
@@ -95,11 +95,11 @@ func (h *ownerHoldout) scores(ctx context.Context, s project.Snapshot) ([]int, e
 	if err != nil || c.Digest != h.checker {
 		return nil, errors.New("owner acceptance checker has changed")
 	}
-	runner, err := sandbox.OpenBaseline(ctx, c)
+	runner, release, err := h.batch.baseline(ctx, c)
 	if err != nil {
 		return nil, err
 	}
-	defer runner.Close()
+	defer release()
 	result := make([]int, len(h.checks))
 	for i := range h.checks {
 		n, err := runner.Baseline(ctx, s, &h.checks[i])
@@ -111,7 +111,7 @@ func (h *ownerHoldout) scores(ctx context.Context, s project.Snapshot) ([]int, e
 	return result, nil
 }
 
-func openHoldout(ctx context.Context, path string, sub project.Submission, checker string) (*ownerHoldout, error) {
+func openHoldout(ctx context.Context, path string, sub project.Submission, checker string, b *batchChecker) (*ownerHoldout, error) {
 	raw, err := boundedFile(path, 128<<10)
 	if err != nil {
 		return nil, errors.New("provide a regular owner acceptance file up to 128 KiB")
@@ -120,6 +120,7 @@ func openHoldout(ctx context.Context, path string, sub project.Submission, check
 	if err != nil {
 		return nil, err
 	}
+	h.batch = b
 	h.checker = checker
 	scores, err := h.scores(ctx, sub.Snapshot)
 	if err != nil {
