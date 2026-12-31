@@ -9,13 +9,19 @@ import (
 	"github.com/eoisa/isa-harness/internal/workset"
 )
 
+type checkObservation struct {
+	Attempt string           `json:"attempt"`
+	Receipt string           `json:"receipt"`
+	Data    capacity.Attempt `json:"data"`
+}
+
 // Only the trusted model and checker adapters can produce progress. Neither Action nor
 // a chat or board payload includes a timing field. This runs after the
 // application has accepted the action and before the transaction commits.
-func (t *Tx) observe(m Mission, x Task, r Outcome) {
+func (t *Tx) observation(m Mission, x Task, r Outcome) (checkObservation, bool) {
 	if r.Failure != "" || r.Uncertain || x.Revision != m.Revision || m.Withheld >= m.Revision ||
 		r.Clock.At().IsZero() || !r.Clock.At().Before(t.Now) {
-		return
+		return checkObservation{}, false
 	}
 	provider, _, _ := strings.Cut(x.Provider, "/")
 	role, reference := x.Role, r.Reference
@@ -23,7 +29,7 @@ func (t *Tx) observe(m Mission, x Task, r Outcome) {
 	if m.Mode == Evaluation {
 		if role != "analyst" || x.Pack == nil || m.Corpus == nil || x.State != "accepted" || x.Provider != m.CheckProvider() || !x.Grant.Verify ||
 			r.Grade == nil || !r.Grade.Matches(*x.Pack, *m.Corpus) || !r.Stream.Empty() || !r.Tests[1].Empty() {
-			return
+			return checkObservation{}, false
 		}
 		if m.Corpus.Matrix != "" {
 			spans = r.Tests[0].ProjectMatrix(m.Created, r.Clock, t.clock)
@@ -31,7 +37,7 @@ func (t *Tx) observe(m Mission, x Task, r Outcome) {
 			spans = r.Tests[0].Project(m.Created, r.Clock, t.clock)
 		}
 		if len(spans) == 0 {
-			return
+			return checkObservation{}, false
 		}
 		for i := range spans {
 			spans[i].Evidence = "test_progress"
@@ -44,7 +50,7 @@ func (t *Tx) observe(m Mission, x Task, r Outcome) {
 		local := x.Provider != "" && x.Provider == m.DeviceChecker()
 		hosted := m.Mode == Connected && x.Provider == "wasi/approved-checker"
 		if !local && !hosted || !x.Grant.Verify || !ValidID(x.Artifact) || r.Action.Kind != "verdict" || !r.Stream.Empty() {
-			return
+			return checkObservation{}, false
 		}
 		// The host measures two independent complete suites. Never bridge the
 		// pause between processes, count compilation, or credit a second check
@@ -52,10 +58,10 @@ func (t *Tx) observe(m Mission, x Task, r Outcome) {
 		for _, suite := range r.Tests {
 			part := suite.Project(m.Created, r.Clock, t.clock)
 			if len(part) == 0 {
-				return
+				return checkObservation{}, false
 			}
 			if len(spans) > 0 && part[0].StartNS < spans[len(spans)-1].EndNS {
-				return
+				return checkObservation{}, false
 			}
 			for i := range part {
 				part[i].Evidence = "test_progress"
@@ -67,18 +73,18 @@ func (t *Tx) observe(m Mission, x Task, r Outcome) {
 		connected := m.Mode == Connected && (provider == "openai" || provider == "anthropic")
 		device := m.Mode == Local && m.LocalModel == DeviceModel && x.Provider == "local/"+DeviceModel
 		if !connected && !device || r.Output <= 0 || !ValidID(reference) || !r.Tests[0].Empty() || !r.Tests[1].Empty() {
-			return
+			return checkObservation{}, false
 		}
 		spans = r.Stream.Project(m.Created, r.Clock, t.clock)
 		if len(spans) == 0 {
-			return
+			return checkObservation{}, false
 		}
 		switch role {
 		case "analyst", "builder", "researcher", "reviewer":
 			role = "worker"
 		case "coordinator", "lead":
 		default:
-			return
+			return checkObservation{}, false
 		}
 	}
 	a := capacity.Attempt{Worker: x.ID, Role: role, Generation: x.Epoch,
@@ -86,9 +92,31 @@ func (t *Tx) observe(m Mission, x Task, r Outcome) {
 	// A replay of one provider receipt, even on a different worker, cannot
 	// contribute a second interval. Keep the financial record independent.
 	receipt := fingerprint([]string{provider, reference})
+	return checkObservation{Attempt: x.Attempt, Receipt: receipt, Data: a}, true
+}
+
+func (t *Tx) observe(m Mission, x Task, r Outcome) {
+	row, ok := t.observation(m, x, r)
+	if !ok {
+		return
+	}
 	t.exec(`INSERT INTO isa.observations(tenant,space,mission,revision,task,attempt,epoch,receipt,data)
   VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT DO NOTHING`,
-		t.Tenant, t.Space, m.ID, m.Revision, x.ID, x.Attempt, x.Epoch, receipt, a)
+		t.Tenant, t.Space, m.ID, m.Revision, x.ID, x.Attempt, x.Epoch, row.Receipt, row.Data)
+}
+
+// Keep all evidence in the settlement transaction without waiting on the
+// database once per job under the exclusive workspace lock. Keep input order
+// for conflicting provider receipts. A conflict never duplicates activity.
+func (t *Tx) storeObservations(m Mission, rows []checkObservation) {
+	if len(rows) == 0 {
+		return
+	}
+	t.exec(`INSERT INTO isa.observations(tenant,space,mission,revision,task,attempt,epoch,receipt,data)
+ SELECT $1,$2,$3,$4,item->'data'->>'worker',item->>'attempt',(item->'data'->>'generation')::integer,
+        item->>'receipt',item->'data'
+ FROM jsonb_array_elements($5::jsonb) WITH ORDINALITY AS r(item,idx)
+ ORDER BY idx ON CONFLICT DO NOTHING`, t.Tenant, t.Space, m.ID, m.Revision, rows)
 }
 
 type Activity struct {

@@ -97,6 +97,21 @@ func TestObservedActivity(t *testing.T) {
 		if len(page.Items) != 5 || page.Next != "" {
 			t.Fatal("omitted assignments")
 		}
+		// In one PostgreSQL insert, the first appearance of the repeated
+		// provider receipt must win, including when unrelated rows have no
+		// usable timing. The later charge still belongs to the later task.
+		seen := map[string]bool{}
+		for _, x := range page.Items {
+			for _, attempt := range x.Attempts {
+				if attempt.Worker != x.ID || seen[x.ID] {
+					t.Fatal("duplicate observation or mismatched task")
+				}
+				seen[x.ID] = true
+			}
+		}
+		if len(seen) != 2 || !seen[jobs[0].Task.ID] || !seen[jobs[2].Task.ID] {
+			t.Fatal("lost order or recorded a duplicate", seen)
+		}
 		var buf bytes.Buffer
 		enc := json.NewEncoder(&buf)
 		if err := enc.Encode(page.Window); err != nil {

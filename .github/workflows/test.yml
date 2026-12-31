@@ -100,6 +100,9 @@ jobs:
       - name: Renew or recall finished jobs during a verifier backlog
         if: matrix.suite == 'capacity'
         run: make grade-backlog
+      - name: Release 1,280 finished results across four independent worker pools
+        if: matrix.suite == 'capacity'
+        run: make settlement
       - name: Exercise large synthetic workspace pause
         if: matrix.suite == 'capacity'
         run: make scale

@@ -188,3 +188,41 @@ Finishing thousands of checks in a burst can delay lease renewals. Two separate 
 * A large pool admits at most 64 successful matrix grades per workspace into the ordinary return path. These are two batches of 32 per process. Other customers have separate queues. Workers stop recording execution time before they enter the queue. While waiting, they still renew and listen for revocation. A permit conveys no authority. The ordinary receipt transaction still checks the assignment and commits the grade. Timeouts and the 30-second lease have not changed.
 
 Run `make grade-backlog` with the local toolchain. The [test](../internal/execution/grade_backlog_test.go) holds all submission permits, finishes 96 jobs against 512,000 cases, then waits at least eight seconds and checks each lease advanced. It requires the checker’s recorded intervals to exclude that wait. It then admits the results and verifies the totals. A second run pauses with all permits held. The test requires all 96 returns, no recorded grades and no outstanding liabilities before releasing any permits. This deliberate queue is a correctness test. It does not contribute to any capacity result.
+
+## Settling a full wave of grades
+
+The [failed two-host trial](two-hosts.md#first-two-host-half-hour) lost renewals under a burst of results. To isolate settlement, [TestGradeWave](../internal/execution/grade_wave_test.go) checks the private-thread policy with the actual CEL evaluator. It withholds every grade permit, waits for all jobs to finish checking, then releases the entire group. The test allows no matrix retry. A second read checks the final per-job grades and the timing records against the activity API. Clocks stop before the wait. The experiment earns **zero sustained concurrency credit**.
+
+| Command | Pools × slots | Jobs | Comparisons |
+| --- | ---: | ---: | ---: |
+| `make settlement` | 4 × 320 | 1,280 | 884,736 |
+| `make settlement-wide` | 20 × 320 | 6,400 | 7,077,888 |
+| `make settlement-large` | 20 × 1,400 | 28,000 | 16,777,216 |
+| `make settlement-sustained` | 20 × 1,400 | 28,000 | 452,984,832 |
+
+Each engine has its own identity, queue, scheduler and two-connection database pool. They run in a single Go process. The test uses a new disposable PostgreSQL database per repetition. The sustained variant changes the amount of checker work per job. It imposes no duration target.
+
+### One job lookup for each accepted grade
+
+Two large runs each issued all 28,000 grades, then retried the lead twice and failed the test at 29,444 settlements instead of 29,442. The 1,442 expected additional settlements come from 721 planning tasks that each split and reduce a group. PostgreSQL canceled the lead's independent recount at its deadline. On the freshly loaded tables `EXPLAIN` estimated one row in each input. A nested loop searched by tenant, workspace and source, then checked the ordinal in a join filter. The inner scan could read the entire source once per grade.
+
+[The proof query](../internal/core/corpus.go) now looks up the complete immutable job key through a [correlated subquery](https://www.postgresql.org/docs/17/queries-table-expressions.html#QUERIES-LATERAL). The ordinal is part of the index condition. The query still requires the correct mission, source, digest, example count and checker, and the lead still checks the tally against its children and the public manifest. Generic and custom plans on the same live fixture read one job per grade and returned in 57–92 ms.
+
+The [cold import test](../internal/core/corpus_test.go) loads 35,000 grades inside a transaction before PostgreSQL can analyze them. A false digest, a changed count and another checker are excluded. One partial result contributes its correct passed count. On PostgreSQL 17.12 each planning mode fetched 34,999 job rows and accepted exactly 34,997 matching proofs. The test fails if the read count exceeds twice the job count or any total changes.
+
+### Writing evidence in groups
+
+One settlement transaction now loads parent records for the whole matrix batch. It still validates each worker's ancestry, issued input, authority and current lease. It also writes qualifying observations in a single ordered insert. A repeated provider receipt still contributes at most one observation. A valid grade with an elapsed interval shorter than its clock uncertainty may have no observation.
+
+The following local measurements used the same proof query and four Go scheduling threads. The individual variant used [the earlier return path](https://github.com/eoisa/isa-harness/blob/dcc7102/internal/core/returns.go) and [observation writes](https://github.com/eoisa/isa-harness/blob/dcc7102/internal/core/activity.go). The order was reversed for the second pair. All four runs used 452,984,832 comparisons. Each settled 28,000 grades in 880 grade statements and reported 29,442 settlements, zero retries, zero remaining leases and no charges.
+
+| In order | Timed jobs | Timing inserts | Release to delivery | Exclusive lock request p95 | Final proof |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Grouped | 27,991 | 880 | 11.343 s | 136.700 ms | 63.521 ms |
+| Individual | 28,000 | 28,000 | 17.967 s | 211.963 ms | 90.655 ms |
+| Individual | 28,000 | 28,000 | 11.745 s | 128.817 ms | 76.471 ms |
+| Grouped | 27,970 | 880 | 11.395 s | 140.134 ms | 76.487 ms |
+
+The worker-side observer counts successful SQL statements and rows. Lock request time includes scope setup and the database round trip. It excludes any wait before SQL dispatch. Other local tests, including inference, shared this host. The clearest change is the lower number of writes. Four earlier 1,280-job repetitions per version gave median elapsed times of 1.042 s individual and 1.098 s grouped. There is no general latency guarantee.
+
+The 16.8-million-comparison workload also exposed a separate failure after the proof repair. One individual run settled in 13.855 s. The next lost 64 submissions to deadlines before the proof and blocked at its zero-retry limit. A grouped run completed in 16.077 s. The evidence does not establish that grouping prevents missed renewals under distributed load. Keep the two-host test and the admission, stop and recovery drills as separate gates.

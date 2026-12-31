@@ -27,6 +27,15 @@ case "${1:-}" in
     ISA_COLD_RECEIPTS=yes go test ./internal/core -run '^TestReceiptGrowth$' -count=1 -v -timeout 90s
     exit
     ;;
+  settlement|settlement-wide|settlement-large|settlement-sustained)
+    go run ./cmd/isa migrate
+    size=small
+    if [[ "$1" == settlement-wide ]]; then size=wide; fi
+    if [[ "$1" == settlement-large ]]; then size=large; fi
+    if [[ "$1" == settlement-sustained ]]; then size=sustained; fi
+    ISA_SETTLEMENT_TEST="$size" go test ./internal/execution -run '^TestGradeWave$' -count=1 -v -timeout 9m
+    exit
+    ;;
   grade-backlog)
     go run ./cmd/isa migrate
     ISA_GRADE_BACKLOG=yes go test ./internal/execution -run '^TestGradeBacklog$' -count=1 -race -v -timeout 165s

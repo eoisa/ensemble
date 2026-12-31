@@ -119,6 +119,19 @@ func (t *Tx) partition(m Mission, x *Task) error {
 const corpusChildren = `SELECT child FROM isa.child_tasks($1,$2,$3,$4,1,41) AS s(child)
  ORDER BY ((child->'partition'->>'first')::int)`
 
+// Bind the independent check to one immutable job key per grade.
+// On a fresh import, before the planner has a sample, a flat join can
+// scan a whole source per grade and compare ordinals only in a filter.
+// OFFSET 0 keeps this correlated lookup inside the subquery.
+const corpusProof = `SELECT jsonb_build_object('jobs',count(*),'passing',count(*) FILTER(WHERE g.data->>'passed'=g.data->>'count'),
+    'cases',sum(j.examples),'passed',sum((g.data->>'passed')::int))
+    FROM isa.corpus_grades g CROSS JOIN LATERAL (
+     SELECT digest,examples FROM isa.corpus_jobs
+     WHERE tenant=$1 AND space=$2 AND source=$4 AND ordinal=g.ordinal OFFSET 0
+    ) AS j
+    WHERE g.tenant=$1 AND g.space=$2 AND g.mission=$3 AND g.source=$4 AND g.data->>'digest'=j.digest
+    AND (g.data->>'count')::int=j.examples AND g.data->>'checker'=$5`
+
 // Recompute every parent summary from accepted children inside the same
 // transaction. A leaf without a matching durable grade cannot contribute.
 func (t *Tx) reduce(m Mission, x Task) (workset.Tally, error) {
@@ -144,11 +157,7 @@ func (t *Tx) reduce(m Mission, x Task) (workset.Tally, error) {
 		// The final independent rollup also catches a changed intermediate
 		// summary, a missing proof or a mismatch with the registered job.
 		var proof workset.Tally
-		if !t.read(`SELECT jsonb_build_object('jobs',count(*),'passing',count(*) FILTER(WHERE g.data->>'passed'=g.data->>'count'),
-    'cases',sum(j.examples),'passed',sum((g.data->>'passed')::int))
-    FROM isa.corpus_grades g JOIN isa.corpus_jobs j ON j.tenant=g.tenant AND j.space=g.space AND j.source=g.source AND j.ordinal=g.ordinal
-    WHERE g.tenant=$1 AND g.space=$2 AND g.mission=$3 AND g.source=$4 AND g.data->>'digest'=j.digest
-    AND (g.data->>'count')::int=j.examples AND g.data->>'checker'=$5`, &proof, t.Tenant, t.Space, m.ID, m.Snapshot, m.Corpus.Checker) ||
+		if !t.read(corpusProof, &proof, t.Tenant, t.Space, m.ID, m.Snapshot, m.Corpus.Checker) ||
 			m.Tally == nil || *m.Tally != sum || sum != proof || sum.Jobs != m.Corpus.Jobs || sum.Cases != m.Corpus.Cases {
 			return sum, ErrConflict
 		}

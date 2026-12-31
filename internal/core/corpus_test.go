@@ -167,6 +167,40 @@ func TestBurstLookups(t *testing.T) {
 		if taskReads > 512 || packReads > MaxBatch*4 || len(packs) != MaxBatch {
 			return errors.New("unbounded cold lookup")
 		}
+		// Guard the lead's last query in the same uncommitted import. The
+		// three incompatible proofs must not count. A valid partial grade
+		// contributes one pass, without becoming a passing job.
+		tx.exec(`INSERT INTO isa.exposures(tenant,space,id,data)
+ SELECT $1,$2,'proof_'||i,$3::jsonb||jsonb_build_object(
+   'id','proof_'||i,'attempt','proof_'||i,'task','task_'||i)
+ FROM generate_series(1,35000) i`, p.Tenant, p.Space, Exposure{Mission: m.ID, Revision: 1, Provider: "local/drill", At: tx.Now})
+		checker := strings.Repeat("c", 64)
+		tx.exec(`INSERT INTO isa.corpus_grades(tenant,space,mission,source,ordinal,task,attempt,data)
+ SELECT $1,$2,$3,$4,ordinal,'task_'||ordinal,'proof_'||ordinal,
+  jsonb_build_object('number',ordinal,'count',examples+(ordinal=2)::int,
+   'passed',examples-(ordinal=4)::int,
+   'digest',CASE WHEN ordinal=1 THEN repeat('a',64) ELSE digest END,
+   'checker',CASE WHEN ordinal=3 THEN repeat('b',64) ELSE $5::text END)
+ FROM isa.corpus_jobs WHERE tenant=$1 AND space=$2 AND source=$4`, p.Tenant, p.Space, m.ID, m.Snapshot, checker)
+		if tx.failure != nil {
+			return tx.failure
+		}
+		for _, mode := range []string{"force_generic_plan", "force_custom_plan"} {
+			tx.exec("SET LOCAL plan_cache_mode=" + mode)
+			// Cap a regressed quadratic query even on the full cold fixture.
+			tx.exec("SET LOCAL statement_timeout='10s'")
+			before = reads("corpus_jobs")
+			var tally workset.Tally
+			tx.read(corpusProof, &tally, p.Tenant, p.Space, m.ID, m.Snapshot, checker)
+			scanned := reads("corpus_jobs") - before
+			if tx.failure != nil {
+				return tx.failure
+			}
+			t.Logf("Independent proof · %s · %d job rows for 35,000 grades", mode, scanned)
+			if tally != (workset.Tally{Jobs: 34997, Passing: 34996, Cases: 69994, Passed: 69993}) || scanned < 34997 || scanned > 70000 {
+				t.Fatalf("unbounded or incorrect proof %s %+v, %d rows", mode, tally, scanned)
+			}
+		}
 		if tx.failure != nil {
 			return tx.failure
 		}

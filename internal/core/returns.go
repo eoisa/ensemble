@@ -176,7 +176,10 @@ func (s *Store) returns(ctx context.Context, jobs []Job, out []Outcome, sample *
 			return err
 		}
 		chain := map[string]Task{}
-		if mode.sharedClock() && len(selected) > 1 {
+		// The same ancestry check applies to returning matrix grades.
+		// Load one bounded set of parents instead of one query per parent.
+		matrixGrades := out != nil && m.Mode == Evaluation && m.Corpus != nil && m.Corpus.Matrix != ""
+		if (mode.sharedClock() || matrixGrades) && len(selected) > 1 {
 			if err := t.matrixParents(selected, chain); err != nil {
 				return err
 			}
@@ -232,6 +235,7 @@ func (t *Tx) reports(m Mission, selected []leaseRow, out []Outcome) error {
 		Grade   *workset.Grade `json:"grade"`
 	}
 	var grades []record
+	var timings []checkObservation
 	events := make([]Event, 0, 2*len(out))
 	parents := make([]string, 0, len(out))
 	for i, row := range selected {
@@ -270,8 +274,11 @@ func (t *Tx) reports(m Mission, selected []leaseRow, out []Outcome) error {
 		}
 		charges[i], tasks[i] = e, x
 		parents = append(parents, x.Parent)
-		t.observe(m, x, r)
+		if row, ok := t.observation(m, x, r); ok {
+			timings = append(timings, row)
+		}
 	}
+	t.storeObservations(m, timings)
 	t.exec(`INSERT INTO isa.expenses(tenant,space,id,mission,data)
    SELECT $1,$2,value->>'id',$3,value FROM jsonb_array_elements($4::jsonb)
    ON CONFLICT(tenant,space,id) DO UPDATE SET data=excluded.data`, t.Tenant, t.Space, m.ID, charges)
