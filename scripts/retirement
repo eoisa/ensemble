@@ -36,6 +36,15 @@ export ISA_ADMIN_URL="${ISA_ADMIN_URL/user=isa_setup/user=$owner}"
 [[ $ISA_ADMIN_URL == *"user=$owner"* && $ISA_ADMIN_URL == *"dbname=$src"* && $ISA_DATABASE_URL == *"dbname=$src"* ]]
 go build -o "$dir/isa" ./cmd/isa
 "$dir/isa" init
+# On this new, short-lived fixture only, keep the small seed below the
+# automatic maintenance thresholds. A worker starting after our idle
+# check can otherwise collide with the command's NOWAIT table lock.
+# Leave maintenance enabled and never retry a destructive operation.
+psql -X -v ON_ERROR_STOP=1 -qAt -h "$PWD/.local/pg" -p 55439 -U "$owner" "$src" <<'SQL'
+SELECT format('ALTER TABLE isa.%I SET (autovacuum_analyze_threshold=1000, autovacuum_vacuum_threshold=1000)',relname)
+FROM pg_class WHERE relnamespace='isa'::regnamespace AND relkind='r'
+\gexec
+SQL
 ISA_RETIREMENT_STEP=seed go test ./internal/core -run '^TestRetirementFixture$' -count=1 -timeout 2m -v
 export PATH="$dir:$PATH"
 target=(retirement-northstar product)
