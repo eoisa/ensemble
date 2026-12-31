@@ -320,7 +320,7 @@ func (t *Tx) post(th Thread, in NewPost, author, mission, attempt string) (Recei
 }
 func (t *Tx) openIncident(id string) bool {
 	var yes bool
-	t.read("SELECT EXISTS(SELECT 1 FROM isa.incidents WHERE tenant=$2 AND space=$3 AND state='open' AND affects_work AND data->'missions' ? $1)", &yes, id, t.Tenant, t.Space)
+	t.read("SELECT EXISTS(SELECT 1 FROM isa.incident_blocks WHERE tenant=$2 AND space=$3 AND affected <> '[]'::jsonb AND affected ? $1)", &yes, id, t.Tenant, t.Space)
 	return yes
 }
 

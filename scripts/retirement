@@ -89,9 +89,9 @@ p=json.loads((d/"blocked.json").read_bytes())
 assert p["blockers"]==["active_pool"],p["blockers"]
 assert p["authorization"]["state"]=="pending"
 assert "retirement-fixture-private-sample" not in json.dumps(p)
-assert len(p["collections"])==44 and p["rows"]==sum(v["rows"] for v in p["collections"])
+assert len(p["collections"])==45 and p["rows"]==sum(v["rows"] for v in p["collections"])
 present={v["table"] for v in p["collections"] if v["rows"]}
-assert {"events","recalls","recall_pages","recalled_work","reviews","threads","posts","incidents",
+assert {"events","recalls","recall_pages","recalled_work","reviews","threads","posts","incidents","incident_blocks",
         "members","sessions","expenses","artifacts","effects","provider_keys","tasks","missions",
         "provider_accounts","pool_logins","receipts","outbox"}<=present,present
 r=dict(tenant=p["tenant"],space=p["space"],request=p["authorization"]["request"],case=p["authorization"]["case"],
@@ -154,7 +154,7 @@ d=Path(sys.argv[1])
 receipt=json.loads((d/"removed.json").read_text())
 assert receipt==json.loads((d/"plan.json").read_text())["expectedReceipt"]
 assert receipt["guards"]==4
-print("Recounted all 44 collections. Peer and sibling inventories are unchanged. Verified rollback and the four identity guards.")
+print("Recounted all 45 collections. Peer and sibling inventories are unchanged. Verified rollback and the four identity guards.")
 PY
 reject sql "INSERT INTO isa.workspaces(tenant,space,data) SELECT 'retirement-northstar',space,data FROM isa.workspaces WHERE tenant='retirement-juniper' AND space='product'"
 grep -q 'retired identifier' "$dir/rejected"

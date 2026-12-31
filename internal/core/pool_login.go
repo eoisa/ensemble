@@ -242,6 +242,24 @@ func verifyBoundaries(ctx context.Context, db interface {
      AND tr.tgenabled IN ('A','O') AND f.oid='isa.guard_owner_receipt()'::regprocedure
      AND NOT f.prosecdef AND f.proconfig @> ARRAY['search_path=pg_catalog, pg_temp']
      AND NOT pg_catalog.has_function_privilege('isa_runtime',f.oid,'EXECUTE'))
+   AND EXISTS(SELECT 1 FROM pg_catalog.pg_trigger tr JOIN pg_catalog.pg_proc f ON tr.tgfoid=f.oid
+     WHERE tr.tgrelid='isa.incidents'::regclass AND tr.tgname='sync_incident_blocks'
+     AND tr.tgenabled IN ('A','O') AND tr.tgtype=21 AND f.oid='isa.sync_incident_blocks()'::regprocedure
+     AND NOT f.prosecdef AND f.proconfig @> ARRAY['search_path=pg_catalog']
+     AND NOT pg_catalog.has_function_privilege('isa_runtime',f.oid,'EXECUTE'))
+   AND NOT pg_catalog.has_table_privilege('isa_runtime','isa.incident_blocks','DELETE,TRUNCATE,TRIGGER')
+   AND NOT pg_catalog.has_column_privilege('isa_runtime','isa.incident_blocks','ticket','UPDATE')
+   AND (SELECT count(*)=13 FROM pg_catalog.pg_policy p JOIN (VALUES
+      ('isa.reviews'::regclass,'api_process','*'),('isa.releases'::regclass,'api_process','*'),
+      ('isa.receipts'::regclass,'api_process','*'),('isa.events'::regclass,'public_events','r'),
+      ('isa.threads'::regclass,'visible_thread','*'),('isa.posts'::regclass,'visible_post','*'),
+      ('isa.post_links'::regclass,'visible_link','*'),('isa.objections'::regclass,'visible_challenge','*'),
+      ('isa.incidents'::regclass,'case_read','r'),('isa.incidents'::regclass,'case_update','w'),
+      ('isa.incidents'::regclass,'case_insert','a'),('isa.incident_blocks'::regclass,'mirror_insert','a'),
+      ('isa.incident_blocks'::regclass,'mirror_update','w')
+    ) expected(target,guard,kind) ON p.polrelid=target AND p.polname=guard AND p.polcmd::text=kind
+    WHERE NOT p.polpermissive AND 'isa_runtime'::regrole::oid=ANY(p.polroles)
+     AND CASE WHEN kind='a' OR guard='mirror_update' THEN p.polwithcheck IS NOT NULL ELSE p.polqual IS NOT NULL END)
    AND (SELECT count(*)=7 FROM pg_catalog.pg_policy p JOIN (VALUES
       ('isa.sessions'::regclass,'api_process','*'),('isa.terminals'::regclass,'api_process','*'),
       ('isa.login_challenges'::regclass,'api_process','*'),

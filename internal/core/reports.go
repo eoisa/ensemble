@@ -38,12 +38,20 @@ func (t *Tx) alert(p Post, th Thread, category, actor string) (Receipt, error) {
 	if !ok {
 		return Receipt{}, ErrInvalid
 	}
-	var prior bool
-	t.read(`SELECT EXISTS(SELECT 1 FROM isa.incidents WHERE reported_source=$1
-      AND category=$2 AND state='open' AND tenant=$3 AND space=$4)`, &prior, p.ID, category, t.Tenant, t.Space)
-	if !prior {
-		i := Incident{ID: ID("incident"), Source: p.ID, Category: category, Reason: title, Actor: actor, State: "open", Created: t.Now, Missions: []string{}}
-		t.save("incidents", i.ID, i)
+	// Only the API may inspect cases. A worker can report without reading
+	// the inbox. The partial unique index admits one open report per
+	// source and category, including across simultaneous submissions.
+	if t.failure != nil {
+		return Receipt{}, t.failure
+	}
+	i := Incident{ID: ID("incident"), Source: p.ID, Category: category, Reason: title, Actor: actor, State: "open", Created: t.Now, Missions: []string{}}
+	tag, err := t.db.Exec(t.ctx, `INSERT INTO isa.incidents(tenant,space,id,data)
+ VALUES ($1,$2,$3,$4) ON CONFLICT DO NOTHING`, t.Tenant, t.Space, i.ID, i)
+	if err != nil {
+		t.fail(err)
+		return Receipt{}, t.failure
+	}
+	if tag.RowsAffected() != 0 {
 		t.notifyReviewers(th)
 		t.record(Event{Kind: "incident.reported", Actor: actor, Subject: i.ID, Detail: title, Private: true})
 	}

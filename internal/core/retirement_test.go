@@ -134,6 +134,19 @@ func TestRetirementFixture(t *testing.T) {
 			if _, err = tx.Resolve(cases[0].ID, "Verified in offline test"); err != nil {
 				return err
 			}
+			// Include a resolved private case that once blocked work. Both
+			// the original and the cleared projection belong to the customer.
+			held := Incident{ID: ID("incident"), Source: post.ID, Actor: p.User, State: "open", Created: tx.Now, Reason: "Private prior hold", Missions: []string{j.Mission.ID}}
+			tx.save("incidents", held.ID, held)
+			if !tx.openIncident(j.Mission.ID) {
+				t.Fatal("missing hold", tx.failure)
+			}
+			if _, err = tx.Resolve(held.ID, "Documented before retirement"); err != nil {
+				return err
+			}
+			if tx.openIncident(j.Mission.ID) {
+				t.Fatal("hold is still active")
+			}
 			if _, err = tx.Safety(SafetyChange{Action: "freeze", Reason: "synthetic customer request"}); err != nil {
 				return err
 			}

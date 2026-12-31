@@ -96,7 +96,8 @@ case "${1:-}" in
     ;;
 esac
 if [[ "${1:-}" == "isolation" ]]; then
-  ISA_LOGIN_DRILL=yes go test ./internal/core -run '^TestLogin(Boundaries|Retirement|Policies|LockVisibility)$' -race -v -count=1 -timeout 90s
+  ISA_UPGRADE_TEST=yes go test ./internal/core -run '^TestAttentionUpgrade$' -count=1 -timeout 45s -v
+  ISA_LOGIN_DRILL=yes go test ./internal/core -run '^TestLogin(Boundaries|Retirement|Policies|LockVisibility|PrivateDiscussion|Topics)$' -race -v -count=1 -timeout 90s
   scripts/isolation
   exit
 fi

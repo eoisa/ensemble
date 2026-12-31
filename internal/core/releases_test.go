@@ -25,6 +25,11 @@ func seedReleaseFor(t *testing.T, audience, snapshot string) releaseCase {
 	s := database(t)
 	p := seed(t, s)
 	f := releaseCase{store: s, proposer: Principal{p.Scope, "sam"}, admin: p, reviewer: Principal{p.Scope, "zoe"}, visitor: Principal{p.Scope, "bot"}}
+	return seedReleaseActors(t, f, audience, snapshot)
+}
+func seedReleaseActors(t *testing.T, f releaseCase, audience, snapshot string) releaseCase {
+	t.Helper()
+	s := f.store
 	mustWrite(t, s, f.visitor, func(tx *Tx) error {
 		r, err := tx.CreateThread(NewThread{Title: "Public findings"})
 		f.release.Target = r.ID

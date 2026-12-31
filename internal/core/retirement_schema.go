@@ -14,7 +14,7 @@ import (
 // count_posts_delete updates the latter. Never discover new delete targets.
 var retirementTables = strings.Fields(`
  tool_inclusions corpus_grades model_requests model_starts observations
- post_consumers post_links releases objections incidents posts reviews threads
+ post_consumers post_links releases objections incident_blocks incidents posts reviews threads
  live_leases recall_pages recalled_work recalls
  expenses exposures decisions effects artifacts task_counts tasks messages owner_attention missions
  corpus_jobs snapshots outbox events receipts

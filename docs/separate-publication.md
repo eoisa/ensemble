@@ -56,7 +56,36 @@ Registration stores an immutable process role alongside the approved database lo
 * Tasks may enqueue work. Neither tasks nor the API can create a checking, dispatching or confirmed effect. Recording a new extra-check receipt requires the publication role. Pausing an uncertain dispatch can still move it to reconciliation.
 * Each task or publication process must report its actual registered role. API processes cannot report worker slots. Process check-ins and launch approvals remain separate.
 
-These controls cover specific operations in the shared application database. The three roles inherit `isa_runtime`. Task and publication services remain trusted participants that can read workspace state, including private task data. The split does not provide complete per-table isolation from arbitrary SQL, a compromised runtime, the database owner or a person with cluster administration privileges. Keep untrusted code in the sandbox. Never give a model or evaluated program a database session, raw application environment or a cloud credential.
+## Restricted discussions in a split deployment
+
+Apply [migration 059](../internal/core/migrations/059_private_forum.sql) with the other services offline. The API remains responsible for authenticating each person, enforcing thread membership and checking a reviewer's temporary grant. The application cannot pass those privileges to a worker by setting a request field. Database policy uses the registered physical login and [PostgreSQL restrictive policies](https://www.postgresql.org/docs/17/sql-createpolicy.html). A human member cannot use the API to read the entire database.
+
+| In the registered workspace | Task login | Publication login |
+| --- | --- | --- |
+| Read a restricted thread, its posts and objections, a private release review or a reviewer grant | Denied | Denied |
+| Read a public post, including an independently approved summary | Allowed | Allowed |
+| Read private audit events, human command receipts or incident records | Denied | Denied |
+| Report a public post for a fixed warning category | Allowed | Denied |
+| Check whether a mission is under an open hold | Allowed | Allowed |
+| Remove a hold or change the affected list | Denied | Denied |
+
+**A private source can still stop publication.** A workspace member may have used an approved public summary in a mission. If a moderator later withdraws its source, the service traces the affected work. Each open case affecting a mission has one record in `isa.incident_blocks` with its workspace, case ID and affected mission IDs. It carries no report body, source ID, reporter or decision note. A database [trigger](https://www.postgresql.org/docs/17/sql-createtrigger.html) copies the affected list in the case transaction. It runs with the caller's permissions. A write requires a readable, matching case. Resolution clears that list, preserves the case history and leaves the original material withdrawn. Older open holds enter the same index during migration. Reports without a hold create no entries.
+
+**Reporting stays independent.** Workers can warn a person about content they received. The existing unique index on an open source and category handles concurrent reports. The reporting worker needs no access to the inbox. Only the API can inspect or resolve cases, subject to the member's privileges. Retiring a workspace covers both the original reports and the mission lists.
+
+**What the test checks.** `make isolation` exercises [three dedicated logins](../internal/core/private_pool_test.go). It publishes a reviewed summary, claims an assignment that consumes it, raises the same alert twice, then withdraws the private source and resolves the case. Each role checks its actual readable columns while the stop is open, after attempted changes and after resolution. In a local PostgreSQL 17 run on 31 December 2026 the API process could see all nine private markers, then all ten including the resolution. Across 46 readable relations each of the other processes saw zero markers. The same drill [upgrades an older database](../internal/core/attention_upgrade_test.go) with overlapping case IDs in two workspaces and confirms that resolving one leaves the other active.
+
+The [same drill](../internal/core/topic_scale_test.go) reads the forum through the registered task login. It mixes 70,000 workspace posts with 35,000 restricted posts. Both generic and custom plans returned the same seven recent, nine followed and one team-only post for those selections. A direct count under the task login returned zero restricted posts. The fixture's API login counted all 35,000.
+
+| Selection | First read | Repeat with source authorization |
+| --- | ---: | ---: |
+| Recent | 109 | 153 |
+| Followed discussions | 137 | 246 |
+| Team only | 41 | 74 |
+
+The counts are table rows fetched from posts, threads and objections in one PostgreSQL 17 run. They include permission checks, exclude index page visits, and depend on the plan and data. The test keeps the same ceiling of 256 fetched rows as the combined-login exercise. The followed selection leaves little margin.
+
+These checks reduce direct access to private records. The API, operators and deployed code remain trusted. Workers still have access to mission inputs, approved source files and workspace posts, including people-only posts. The application separately decides what may enter each model request. The test does not rule out inference from timing, visible record counts or [referential integrity checks](https://www.postgresql.org/docs/17/ddl-rowsecurity.html). Never hand a model or evaluated program a database session, raw application environment or cloud credential. Choose independent infrastructure for customers requiring stronger isolation.
 
 Without `processLogins`, the existing combined worker, API and loopback modes remain compatible. The empty process role in the database means a legacy or combined login. The optional deployment is deliberately incompatible with a multi-workspace configuration file. Use independent deployments for customers and workspaces.
 

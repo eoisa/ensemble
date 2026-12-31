@@ -65,6 +65,21 @@ func TestAttentionUpgrade(t *testing.T) {
     SELECT tenant,space,'write',id,jsonb_build_object('id','write','mission',id,'state','unknown','target','1-change')
     FROM isa.missions WHERE tenant='beta'`)
 		}
+		if strings.HasPrefix(f.Name(), "058_") {
+			// Two customers deliberately share a case key. Only the live
+			// mission holds should enter the restricted process projection.
+			exec(`INSERT INTO isa.threads(tenant,space,id,data)
+ SELECT tenant,space,'private',jsonb_build_object('id','private','title','Sensitive','private',true,'created',now())
+ FROM isa.workspaces;
+ INSERT INTO isa.posts(tenant,space,id,data)
+ SELECT tenant,space,'input',jsonb_build_object('id','input','thread','private','text','Retained confidentially','created',now())
+ FROM isa.workspaces;
+ INSERT INTO isa.incidents(tenant,space,id,data)
+ SELECT tenant,space,v.ticket,jsonb_build_object('id',v.ticket,'source','input','actor','admin',
+  'reason','Private case details','state',v.state,'created',now(),
+  'missions',CASE WHEN v.ticket='notice' THEN '[]'::jsonb ELSE jsonb_build_array('one',tenant) END)
+ FROM isa.workspaces CROSS JOIN (VALUES('current','open'),('past','closed'),('notice','open')) v(ticket,state)`)
+		}
 		if strings.HasPrefix(f.Name(), "041_") {
 			exec(`INSERT INTO isa.tasks(tenant,space,id,mission,data)
     SELECT tenant,space,'worker',id,jsonb_build_object('id','worker','mission',id,'revision',1,
@@ -106,6 +121,24 @@ func TestAttentionUpgrade(t *testing.T) {
 	// user. The two workspaces intentionally share mission and task IDs.
 	exec("SET LOCAL SESSION AUTHORIZATION isa_runtime")
 	exec("SELECT set_config('isa.tenant','alpha',true),set_config('isa.space','studio',true)")
+	// Real customer keys on both sides of the migration, including an
+	// independently resolvable active hold with the same case ID.
+	err = tx.QueryRow(ctx, `SELECT count(*)=1 AND bool_and(ticket='current' AND affected='["one","alpha"]'::jsonb)
+ FROM isa.incident_blocks`).Scan(&ok)
+	if err != nil || !ok {
+		t.Fatal("wrong workspace hold backfill", err)
+	}
+	exec(`UPDATE isa.incidents SET data=data||jsonb_build_object('state','closed','resolvedAt',now()) WHERE id='current'`)
+	err = tx.QueryRow(ctx, `SELECT count(*)=1 AND bool_and(affected='[]'::jsonb) FROM isa.incident_blocks`).Scan(&ok)
+	if err != nil || !ok {
+		t.Fatal("pre-migration case was not cleared", err)
+	}
+	exec("SELECT set_config('isa.tenant','beta',true)")
+	err = tx.QueryRow(ctx, `SELECT count(*)=1 AND bool_and(ticket='current' AND affected='["one","beta"]'::jsonb) FROM isa.incident_blocks`).Scan(&ok)
+	if err != nil || !ok {
+		t.Fatal("unrelated workspace lost its hold", err)
+	}
+	exec("SELECT set_config('isa.tenant','alpha',true)")
 	err = tx.QueryRow(ctx, `SELECT count(*)=1 AND bool_and(tenant='alpha'
     AND (data->>'partial')::int=96 AND (data->>'until')::timestamptz=now()+interval '20 seconds')
     AND isa.task_clock('beta','studio','worker','one','beta_attempt',7) IS NULL
