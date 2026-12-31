@@ -51,6 +51,8 @@ func TestDisposableCluster(t *testing.T) {
 	}
 	own := fixtureAddress(t, "ISA_POD_IPV4")
 	switch role {
+	case "gate-api", "gate-worker":
+		clusterAdmission(t, role, fixtureAddress(t, "ISA_TEST_ISSUER").String(), fixtureAddress(t, "ISA_TEST_PROVIDER").String())
 	case "gateway":
 		runClusterGateway(t, own)
 	case "provider":

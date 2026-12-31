@@ -32,6 +32,20 @@ The [driver](../scripts/stage-cluster) downloads a checksum-pinned [kind v0.33.0
 
 The last two rows use credential-free probe pods on the corresponding role nodes. They carry the deployment's network labels and never become ready service endpoints. The actual API and worker pods exercise the positive database, login and mission paths. The test issues no public provider or GitHub application requests.
 
+## What failed at startup
+
+In the [first cluster run](https://github.com/eoisa/isa-harness/actions/runs/52986087706), the gateway received HTTP 502 on login and exited. The later issuer probes could no longer reach a listening process. The driver now checks the proxy path before login and after replacement. It cannot establish the exact cause of the earlier response.
+
+In the [second run](https://github.com/eoisa/isa-harness/actions/runs/52988008476), login, onboarding and the policy exercise completed. Both ingress restrictions held in both rounds. On their first outbound checks, **both newly started role probes connected to a forbidden address**. The API probe reached the fake provider. The worker probe reached the synthetic issuer. Both probes failed in their first second. The probes exchanged no credentials or user data.
+
+A possible explanation is a delay between pod creation and recognition by the enforcement plugin. The [kind daemon](https://github.com/kubernetes-sigs/kind/blob/v0.33.0/images/kindnetd/cmd/kindnetd/main.go) obtains pod identities through an informer. The [policy engine](https://github.com/kubernetes-sigs/kube-network-policies/blob/f67f0fb35e2b/pkg/networkpolicy/engine.go) looks up the source address. Its [policy selection](https://github.com/kubernetes-sigs/kube-network-policies/blob/f67f0fb35e2b/pkg/networkpolicy/networkpolicy.go) returns no policies for an unknown pod. These observations alone cannot attribute a failed connection check to one component. Kubernetes documents [the expected isolation behavior and policy propagation limits](https://kubernetes.io/docs/concepts/services-networking/network-policies/#pod-lifecycle).
+
+## Guard the trial application
+
+The [test driver](../scripts/stage-cluster) adds a credential-free [init container](https://kubernetes.io/docs/concepts/workloads/pods/init-containers/) to both service deployments and both role probes. The API and worker do not start until their own process in the same pod has passed two consecutive rounds. The gate tries the forbidden test address first, then the permitted one. An opening on the forbidden path resets the count and remains in the log. A connection refusal, lookup failure, lost positive control or an expired test context cannot prove a denial. Each gate has a 42-second budget. Require a zero exit and no restarts, then test the rules again from separate probes. Check the same evidence on the replacement pods.
+
+This is a test overlay. The init container has only synthetic addresses, no mounted volumes, service token, application configuration or provider account. Keep the trial image out of a customer cluster. The production renderer does not supply these fixture addresses. A pass would establish the behavior after this test guard on those destinations. **Keep the unguarded startup failure open** until the target deployment separately proves first-packet protection throughout rollouts and plugin outages.
+
 ## Limits
 
 Network policy depends on the [enforcement plugin and service address translation](https://kubernetes.io/docs/concepts/services-networking/network-policies/). This test uses [kindnet's policy controller](https://github.com/kubernetes-sigs/kind/blob/v0.33.0/images/kindnetd/cmd/kindnetd/main.go) on an IPv4 cluster. Its failure behavior can allow traffic when the policy engine is unavailable. Successful denials only establish the named cases during this run. Check startup, policy outages, node-local traffic and all other policies in the target environment. Only fixture pods serving port 443 set the [namespaced low-port setting](https://kubernetes.io/docs/tasks/administer-cluster/sysctl-cluster/). The rendered applications receive no extra capabilities.

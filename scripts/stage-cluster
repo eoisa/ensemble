@@ -37,6 +37,7 @@ class Trial:
     def __init__(self, path, source):
         self.home = path
         self.source = source
+        self.guard_seen = set()
         self.name = "isa-" + secrets.token_hex(6)
         self.control = self.name + "-control-plane"
         self.nodes = [self.name + "-worker", self.name + "-worker2"]
@@ -249,6 +250,61 @@ ENTRYPOINT ["/trial/suite.test"]
         )
         self.dns = ",".join(sorted({dns, *(pod["status"]["podIP"] for pod in replicas["items"])}))
 
+    def gate(self, role):
+        require(role in ("api", "worker"), "invalid startup gate")
+        # No Secret, provider key, service account, mounted volume or
+        # application configuration is available to this test-only process.
+        return {
+            "name": "check-isolation",
+            "image": self.fixture,
+            "imagePullPolicy": "Never",
+            "command": ["/trial/suite.test"],
+            "args": ["-test.run=^TestDisposableCluster$", "-test.v", "-test.timeout=50s"],
+            "env": [
+                {"name": "ISA_FIXTURE_ROLE", "value": "gate-" + role},
+                {"name": "ISA_TEST_ISSUER", "value": self.issuer},
+                {"name": "ISA_TEST_PROVIDER", "value": self.canary},
+                {
+                    "name": "ISA_POD_IPV4",
+                    "valueFrom": {"fieldRef": {"apiVersion": "v1", "fieldPath": "status.podIP"}},
+                },
+            ],
+            "securityContext": {
+                "allowPrivilegeEscalation": False,
+                "readOnlyRootFilesystem": True,
+                "capabilities": {"drop": ["ALL"]},
+            },
+            "resources": {
+                "requests": {"cpu": "100m", "memory": "96Mi"},
+                "limits": {"cpu": "100m", "memory": "96Mi"},
+            },
+        }
+
+    def check_gate(self, pod, role):
+        # Check the observed init container and its own completion evidence.
+        (init,) = pod["spec"]["initContainers"]
+        (status,) = pod["status"]["initContainerStatuses"]
+        require(
+            init["name"] == status["name"] == "check-isolation"
+            and not init.get("volumeMounts")
+            and not init.get("envFrom")
+            and init["env"] == self.gate(role)["env"]
+            and init["image"] == self.fixture
+            and not status["restartCount"]
+            and status["state"]["terminated"]["exitCode"] == 0,
+            "unexpected startup guard",
+        )
+        uid = pod["metadata"]["uid"]
+        if uid not in self.guard_seen:
+            log = self.cli("-n", NS, "logs", pod["metadata"]["name"], "-c", "check-isolation")
+            lines = log.stdout.decode().splitlines()
+            admission = [line for line in lines if "gate " + role + " admitted after " in line]
+            require(len(admission) == 1, "missing startup evidence")
+            for line in lines:
+                if line.startswith("    cluster_gate_test.go:"):
+                    print(pod["metadata"]["name"], line[:220], flush=True)
+            self.guard_seen.add(uid)
+
     def pod(self, ns, role, labels, env, target=None):
         info = {"name": role, "namespace": ns, "labels": labels}
         place = {
@@ -265,6 +321,7 @@ ENTRYPOINT ["/trial/suite.test"]
             for field in ("nodeSelector", "tolerations"):
                 place[field] = target[field]
             # Probe the policy selector without becoming a ready endpoint.
+            place["initContainers"] = [self.gate(role)]
             place["readinessGates"] = [{"conditionType": "trial.isa/never-serve"}]
         values = [{"name": "ISA_POD_IPV4", "valueFrom": {"fieldRef": {"fieldPath": "status.podIP"}}}]
         for key, value in dict(ISA_FIXTURE_ROLE=role, **env).items():
@@ -364,6 +421,8 @@ ENTRYPOINT ["/trial/suite.test"]
             node = self.nodes[0 if role == "api" else 1]
             self.cli("label", "node", node, POOL + "=" + pool)
             self.cli("taint", "node", node, POOL + "=" + pool + ":NoSchedule")
+            require(not spec.get("initContainers"), "unexpected init container")
+            spec["initContainers"] = [self.gate(role)]
             self.deployments[role] = (node, item)
         require(len(self.deployments) == 2, "missing role")
         for _, item in self.deployments.values():
@@ -403,6 +462,7 @@ ENTRYPOINT ["/trial/suite.test"]
                 and spec["securityContext"]["runAsUser"] == 65532,
                 "placement, image, account or restart mismatch for " + role,
             )
+            self.check_gate(pod, role)
             ids.add(pod["metadata"]["uid"])
         require(len(ids) == 2, "distinct deployment pods required")
         return ids
@@ -437,6 +497,8 @@ ENTRYPOINT ["/trial/suite.test"]
             phase = pod["status"]["phase"]
             if phase in ("Succeeded", "Failed"):
                 require(phase == "Succeeded", name + " failed")
+                if ns == NS and name in self.deployments:
+                    self.check_gate(pod, name)
                 self.report(ns, name)
                 return
             time.sleep(2)
@@ -450,11 +512,12 @@ ENTRYPOINT ["/trial/suite.test"]
         self.exchange("touch", "/tmp/replaced")
         self.finish("edge", "gateway")
         require(self.ready() == newer, "pod replacement was unstable")
-        print("All checks passed after replacing both pods", flush=True)
+        require(len(self.guard_seen) == 6, "missing test, original or replacement guards")
+        print("All application checks passed after replacing both guarded pods", flush=True)
 
     def report(self, ns, name):
         # Limit the runner log to messages emitted by a fixture test.
-        result = self.cli("-n", ns, "logs", name, "--tail=30", timeout=10, check=False)
+        result = self.cli("-n", ns, "logs", name, "-c", "fixture", "--tail=30", timeout=10, check=False)
         for line in result.stdout.decode(errors="replace").splitlines():
             if line.startswith(
                 (
@@ -473,6 +536,20 @@ ENTRYPOINT ["/trial/suite.test"]
         for ns, name in self.pods:
             self.report(ns, name)
         for role in ("api", "worker"):
+            gate = self.cli(
+                "-n",
+                NS,
+                "logs",
+                "deployment/isa-" + role,
+                "-c",
+                "check-isolation",
+                "--tail=12",
+                check=False,
+                timeout=10,
+            )
+            for line in gate.stdout.decode(errors="replace").splitlines():
+                if line.startswith("    cluster_gate_test.go:"):
+                    print(role, line[:240], flush=True)
             log = self.cli("-n", NS, "logs", "deployment/isa-" + role, "--tail=8", check=False, timeout=10)
             for line in log.stdout.decode(errors="replace").splitlines():
                 if not any(
