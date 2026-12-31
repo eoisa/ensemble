@@ -34,6 +34,8 @@ Run `python3 -B scripts/reading_audit.py` to check the [file digests](results/re
 
 For a new local trial use an isolated checkout of [the baseline](https://github.com/eoisa/isa-harness/tree/9a8b636). Apply one of the source patches above with `git apply`, then run `make pilot-selection-library` or `make pilot-selection-shop` on [supported hardware](on-device.md). These patches change the device contract for an experiment. They have no release approval.
 
+The [model size trial](model-size.md) keeps the selection algorithm fixed and changes only the reader weights and associated identity.
+
 ## Two reserved catalogs
 
 [Studio and league](../scripts/selection_catalogs.py) each have five executable rules, ten covered requests and six outside requests in two orders. The author of the test knows these examples. No reader ran them in this study. `make selection-preflight` graded each of the 20 jobs through the local checker and matched all 200 expected answers. That tests the rule programs, separate from choosing the right rule for a question.

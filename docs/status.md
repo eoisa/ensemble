@@ -8,14 +8,74 @@ The [design review](design/README.md) records the original proposal. This page s
 
 ## Evidence by stage
 
-| Stage | Reproducible evidence | Remaining decision or test |
+| Goal | Best evidence so far | What remains |
 | --- | --- | --- |
-| 0 · Foundation | [Two customers, 94 persisted event schedules, races and restore](control-drills.md#local-evidence). Run `make test recovery isolation`. The [restore drill](restore.md) quarantines work before a service starts. | Rehearse on the intended infrastructure, backup medium and access roles. Document acceptable data loss and time to recover. |
-| 1 · One mission | [Pre-launch checks](launch.md), [two account routes selecting a protected check](account-readings.md), [on-device inference](on-device.md), [five authenticated model rehearsals](model-rehearsal.md), [approved tool use and model receipts](analysis-tools.md), [Git commit intake](intake.md), [two measured choices with complete Git trees](portfolio.md#both-recorded-runs), [owner acceptance checks](owner-checks.md), [separate verification of the delivered file](check-delivery.md), [extra examples before GitHub contact](connected-portfolio.md#require-extra-owner-checks-before-github-contact), [model selection and separate checker processes](model-lead.md), [nested delegation](delegation.md), [two builders with separate file assignments](connected-portfolio.md#two-files-with-the-local-model), [browser voice](voice.md), CLI and API. [`make hosted`](connected.md#rehearse-without-credentials) exercises two customers over TLS, OIDC, a dedicated worker login and verified delivery. Provider and GitHub responses are simulated. | With authorized accounts, use a dedicated test repo and issue. Check the actual branch, PR, check identity and revision, single comment, provider bills and absence of merge or deployment. Test failure and recovery with the real services. |
-| 2 · Workspace discussion | [Independent spot checks of approved excerpts](forum-review.md), [restricted threads and release decisions](control-drills.md#review-a-private-finding), [4,096 private-read decisions checked against the database](policy-checks.md), [independently authorized repeat requests](independent-checks.md), [snapshot limits](control-drills.md#limit-reuse-to-one-product-snapshot), [mixed-provider delivery checks](control-drills.md#exercise-the-boundary), [challenges and attribution](claims.md), [screening and direct escalation](board-screening.md) and [source holds](incident-trace.md). Run `make e2e` and, on supported hardware, `make pilot-screen`. | Perform independent tenant and privacy reviews across every deployed path, including logs, third-party retention and backups. Test local languages and human incident response. Reassess whenever adding a new delivery channel. |
-| 3 · Expansion | [Worker limits](scale-reviews.md), [stop receipts](recall.md), [account pauses](connected.md#provider-waits-and-hard-limits), [35,000 synthetic leases](control-drills.md#thirty-minutes-of-reservations), [an admission failure and a later pass](lease-storage.md#the-admission-deadline), [HTTP pause under forum traffic](forum-load.md) and [worker loss during real checks](processes.md). | Validate shared infrastructure under noisy peers, provider failures and sustained churn. Set independent service objectives for each customer and verify prompt emergency control under the production topology. |
-| 4 · Real capacity | [Observed execution intervals](capacity.md), [protected evaluations](evaluations.md) and [a half hour with four workers](matrices.md#a-measured-half-hour). A [second run](resilience.md) sustained at least eight through process loss and replayed all 37,044,000 outcomes. A [third half hour](expansion.md#thirty-minutes-through-a-failure) maintained at least 24 through a 12-job interruption. Both passes matched on all 18,966,528 cases. A [60-job half hour](paired.md#the-half-hour-missed-32) fell below its target of 32 for 146.782 seconds. A [repeat on the same input](paired.md#a-shortfall-in-the-final-two-seconds) missed for 1.837 seconds. Both passes matched on all 16,384,000 cases. A [32-million-case follow-up](paired.md#a-larger-workload-lost-coverage-early) missed 32 workers for 32.5145 seconds, all in the opening eight minutes. A [30-minute policy trial](policy-trials.md#a-half-hour-above-25000) measured at least 27,982 time-shared tool jobs with a one-second progress gap. Both passes matched on 22,330,474,496 inputs. With a 500 ms cutoff the conservative minimum falls to 2,654. The second customer's read p95 rose from 0.885 to 40.421 ms. A [new minute](policy-trials.md#a-minute-with-half-second-evidence) with the 500 ms limit sustained at least 25,910. All 4,607,442,944 cases matched twice. A [full half hour](policy-trials.md#a-half-hour-with-half-second-evidence) at 500 ms sustained at least 27,995 and matched twice on 48,547,233,792 inputs. The second customer's p95 rose from 0.731 to 5.455 ms, missing the isolation target. The [two-host half hour](two-hosts.md#a-complete-half-hour-on-two-hosts) repeated both passes, minimum 27,998 at 500 ms and 24,520 at 400 ms. The separate Linux observer passed all four latency samples. The shared observer missed all four. [Isolation tests](peer-latency.md) continue. | **Open.** At least 25,000 distinct authorized workers must be doing model or tool work at every instant of the target window for one owner. Preserve the second customer's service, reconcile bills, exercise stop and publish independently checkable coverage. |
-| 5 · Customer launch | [Deployment checks](deployment.md), [Kubernetes staging and a TLS process drill](staging.md), [tested node placement by workspace and role](staging.md#reserve-a-workspace-and-role-on-separate-nodes), [dedicated logins](database-identity.md), [separate publication credentials](separate-publication.md), [recovery](restore.md), [one-workspace retirement and backup checks](retirement.md) and [security reporting](../SECURITY.md) are available. | Resolve earlier gates. Review isolation, secrets, egress, storage, class-specific retention, deletion of external copies, support access, alerts and incident drills. Establish customer-specific acceptance tests and explicit operating authority. |
+| [Isolate customers](#foundation) | Two synthetic tenants, separate logins, race tests and recovery drills | Repeat on the intended storage and infrastructure |
+| [Finish an ambiguous mission](#one-mission) | A local model team chose a problem, changed code and produced a [reviewable Git bundle](portfolio.md). The adopted repair strategy delivered [26 of 32 requests](repair-study.md#decision-on-31-december-2026). | Broader work beyond the supported tasks, live provider charges, an authorized PR and exactly one issue update |
+| [Govern communication](#workspace-discussion) | Workspace forum, restricted threads, time-limited review and [sampled inspections](forum-review.md) | Independent privacy review, languages used by customers and real incident response |
+| [Control growth](#expansion) | Bounded delegation, advance spending reservations, approval bands and a [26,000-worker recall](recall.md) | Repeat with live accounts, service failures and customer-specific budgets |
+| [Sustain 25,000 active workers](#real-capacity) | The [two-host study](two-hosts.md#a-complete-half-hour-on-two-hosts) measured a minimum of 27,998 concurrent tool jobs under one owner at a 500 ms progress limit. The separate host met its latency target. The workspace sharing the busy host missed it. | Repeat on the intended fleet with tenant isolation, independent instrumentation, interruption and cost reconciliation |
+| [Offer hosted service](#customer-launch) | Deployment templates, identity checks and synthetic service rehearsals | Live operations, security sign-off and customer-specific acceptance tests |
+
+The mission and capacity rows measure different abilities. The team that changed the onboarding code was small. The tens of thousands of workers each checked distinct inputs to a policy. Combining both numbers into a claim about 25,000 coding agents would be misleading.
+
+### Foundation
+
+[Two customers, 94 persisted event schedules, races and restore](control-drills.md#local-evidence). Run `make test recovery isolation`. The [restore drill](restore.md) quarantines work before a service starts.
+
+> Rehearse on the intended infrastructure, backup medium and access roles. Document acceptable data loss and time to recover.
+
+### One mission
+
+[Pre-launch checks](launch.md), [two account routes selecting a protected check](account-readings.md), [on-device inference](on-device.md), [five authenticated model rehearsals](model-rehearsal.md), [approved tool use and model receipts](analysis-tools.md), [Git commit intake](intake.md), [two measured choices with complete Git trees](portfolio.md#both-recorded-runs), [owner acceptance checks](owner-checks.md), [separate verification of the delivered file](check-delivery.md), [extra examples before GitHub contact](connected-portfolio.md#require-extra-owner-checks-before-github-contact), [model selection and separate checker processes](model-lead.md), [nested delegation](delegation.md), [two builders with separate file assignments](connected-portfolio.md#two-files-with-the-local-model), [browser voice](voice.md), CLI and API.
+
+[`make hosted`](connected.md#rehearse-without-credentials) exercises two customers over TLS, OIDC, a dedicated worker login and verified delivery. Provider and GitHub responses are simulated.
+
+The [plan review](assumptions.md#compare-the-plan-with-the-result) pairs the original hypothesis with the selected change and its independently checked score. It can expose a wrong explanation even when the code passes.
+
+> With authorized accounts, use a dedicated test repo and issue. Check the actual branch, PR, check identity and revision, single comment, provider bills and absence of merge or deployment. Test failure and recovery with the real services.
+
+### Workspace discussion
+
+[Independent spot checks of approved excerpts](forum-review.md), [restricted threads and release decisions](control-drills.md#review-a-private-finding), [4,096 private-read decisions checked against the database](policy-checks.md), [independently authorized repeat requests](independent-checks.md), [snapshot limits](control-drills.md#limit-reuse-to-one-product-snapshot), [mixed-provider delivery checks](control-drills.md#exercise-the-boundary), [challenges and attribution](claims.md), [screening and direct escalation](board-screening.md) and [source holds](incident-trace.md). Run `make e2e` and, on supported hardware, `make pilot-screen`.
+
+> Perform independent tenant and privacy reviews across every deployed path, including logs, third-party retention and backups. Test local languages and human incident response. Reassess whenever adding a new delivery channel.
+
+### Expansion
+
+[Worker limits](scale-reviews.md), [stop receipts](recall.md), [account pauses](connected.md#provider-waits-and-hard-limits), [35,000 synthetic leases](control-drills.md#thirty-minutes-of-reservations), [an admission failure and a later pass](lease-storage.md#the-admission-deadline), [HTTP pause under forum traffic](forum-load.md) and [worker loss during real checks](processes.md).
+
+> Validate shared infrastructure under noisy peers, provider failures and sustained churn. Set independent service objectives for each customer and verify prompt emergency control under the production topology.
+
+### Real capacity
+
+[Observed execution intervals](capacity.md), [protected evaluations](evaluations.md) and [a half hour with four workers](matrices.md#a-measured-half-hour).
+
+A [second run](resilience.md) sustained at least eight through process loss and replayed all 37,044,000 outcomes.
+
+A [third half hour](expansion.md#thirty-minutes-through-a-failure) maintained at least 24 through a 12-job interruption. Both passes matched on all 18,966,528 cases.
+
+A [60-job half hour](paired.md#the-half-hour-missed-32) fell below its target of 32 for 146.782 seconds.
+
+A [repeat on the same input](paired.md#a-shortfall-in-the-final-two-seconds) missed for 1.837 seconds. Both passes matched on all 16,384,000 cases.
+
+A [32-million-case follow-up](paired.md#a-larger-workload-lost-coverage-early) missed 32 workers for 32.5145 seconds, all in the opening eight minutes.
+
+A [30-minute policy trial](policy-trials.md#a-half-hour-above-25000) measured at least 27,982 time-shared tool jobs with a one-second progress gap. Both passes matched on 22,330,474,496 inputs. With a 500 ms cutoff the conservative minimum falls to 2,654. The second customer's read p95 rose from 0.885 to 40.421 ms.
+
+A [new minute](policy-trials.md#a-minute-with-half-second-evidence) with the 500 ms limit sustained at least 25,910. All 4,607,442,944 cases matched twice.
+
+A [full half hour](policy-trials.md#a-half-hour-with-half-second-evidence) at 500 ms sustained at least 27,995 and matched twice on 48,547,233,792 inputs. The second customer's p95 rose from 0.731 to 5.455 ms, missing the isolation target.
+
+The [two-host half hour](two-hosts.md#a-complete-half-hour-on-two-hosts) repeated both passes, minimum 27,998 at 500 ms and 24,520 at 400 ms. The separate Linux observer passed all four latency samples. The shared observer missed all four. [Isolation tests](peer-latency.md) continue.
+
+> At least 25,000 distinct authorized workers must be doing model or tool work at every instant of the target window for one owner. Preserve the second customer's service, reconcile bills, exercise stop and publish independently checkable coverage.
+
+### Customer launch
+
+[Deployment checks](deployment.md), [Kubernetes staging and a TLS process drill](staging.md), [tested node placement by workspace and role](staging.md#reserve-a-workspace-and-role-on-separate-nodes), [dedicated logins](database-identity.md), [separate publication credentials](separate-publication.md), [recovery](restore.md), [one-workspace retirement and backup checks](retirement.md) and [security reporting](../SECURITY.md) are available.
+
+> Resolve earlier gates. Review isolation, secrets, egress, storage, class-specific retention, deletion of external copies, support access, alerts and incident drills. Establish customer-specific acceptance tests and explicit operating authority.
 
 ## How to interpret an autonomous result
 

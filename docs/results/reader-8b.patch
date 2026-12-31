@@ -1,0 +1,68 @@
+diff --git a/internal/core/types.go b/internal/core/types.go
+--- a/internal/core/types.go
++++ b/internal/core/types.go
+@@ -11,5 +11,5 @@
+
+ const (
+-	DeviceModel       = "isa-qwen3-4b"
++	DeviceModel       = "isa-qwen3-8b"
+ 	DeviceCalls       = 96
+ 	Local             = "local"
+diff --git a/scripts/fetch-device b/scripts/fetch-device
+--- a/scripts/fetch-device
++++ b/scripts/fetch-device
+@@ -47,6 +47,6 @@
+ archive = root / f"llama-{build}-{target}.tar.gz"
+ fetch(archive, f"https://github.com/ggml-org/llama.cpp/releases/download/{build}/llama-{build}-bin-{target}.tar.gz", expected)
+-fetch(root / "qwen.gguf", "https://huggingface.co/Qwen/Qwen3-4B-GGUF/resolve/bc640142c66e1fdd12af0bd68f40445458f3869b/Qwen3-4B-Q4_K_M.gguf",
+-      "7485fe6f11af29433bc51cab58009521f205840f5b4ae3a32fa7f92e8534fdf5")
++fetch(root / "qwen8-study.gguf", "https://huggingface.co/Qwen/Qwen3-8B-GGUF/resolve/7c41481f57cb95916b40956ab2f0b139b296d974/Qwen3-8B-Q4_K_M.gguf",
++      "d98cdcbd03e17ce47681435b5150e34c1417f50b5c0019dd560e4882c5745785")
+
+ # Extract into a fresh private directory to avoid reusing changed libraries.
+diff --git a/scripts/with-device b/scripts/with-device
+--- a/scripts/with-device
++++ b/scripts/with-device
+@@ -23,6 +23,6 @@
+ chmod 400 "$ISA_DEVICE_CHECKER"
+ env -i HOME="$runtime" PATH="/usr/bin:/bin" TMPDIR="$runtime" \
+-  "$root/verified-b13806/llama-server" --model "$root/qwen.gguf" --offline \
+-  --host "$ISA_DEVICE_SOCKET" --alias isa-qwen3-4b --no-agent --no-ui --no-slots \
++  "$root/verified-b13806/llama-server" --model "$root/qwen8-study.gguf" --offline \
++  --host "$ISA_DEVICE_SOCKET" --alias isa-qwen3-8b --no-agent --no-ui --no-slots \
+   --no-chat-input-special --no-context-shift --cache-ram 0 --no-cache-idle-slots \
+   --parallel 2 --ctx-size 32768 --reasoning off --prompt-hints off \
+diff --git a/scripts/selection_trial.py b/scripts/selection_trial.py
+--- a/scripts/selection_trial.py
++++ b/scripts/selection_trial.py
+@@ -21,5 +21,5 @@
+             or d.get("effects") or any(e["charged"] or e["reserved"] for e in d["expenses"] or [])):
+         raise RuntimeError(f"Trial {name} did not end with a bounded local selection")
+-    model = "local/isa-qwen3-4b"
++    model = "local/isa-qwen3-8b"
+     calls = [e for e in d["expenses"] if e["provider"] == model]
+     if (len(calls) != len(attempts) or set(attempts) != {e["attempt"] for e in calls}
+diff --git a/scripts/pilot b/scripts/pilot
+--- a/scripts/pilot
++++ b/scripts/pilot
+@@ -53,5 +53,5 @@
+     posts = sum(event["kind"] in {"forum.finding", "forum.challenge"} for event in d["events"])
+     if (m["mode"] != "local" or m["publish"] or m["held"] or m["spent"]
+-            or m["localModel"] != "isa-qwen3-4b" or m["deviceTurns"] > 96
++            or m["localModel"] != "isa-qwen3-8b" or m["deviceTurns"] > 96
+             or m["slots"] > 2 or (posts and not forum)
+             or any(c["charged"] or c["reserved"] for c in costs)
+@@ -62,5 +62,5 @@
+     if m["state"] != "delivered":
+         return m["state"], posts
+-    if not any(c["provider"] == "local/isa-qwen3-4b" and c.get("input") and c.get("output") for c in costs):
++    if not any(c["provider"] == "local/isa-qwen3-8b" and c.get("input") and c.get("output") for c in costs):
+         raise RuntimeError("Delivered without local inference")
+     if kind == "report":
+@@ -167,5 +167,5 @@
+             raise RuntimeError("Mismatched worker input")
+         record = manifest.get("request")
+-        if expense["provider"] != "local/isa-qwen3-4b":
++        if expense["provider"] != "local/isa-qwen3-8b":
+             if record or manifest.get("direct"):
+                 raise RuntimeError("Protected checker had a model body or forum feed")
