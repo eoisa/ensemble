@@ -112,8 +112,27 @@ Each tested cell above was exercised twice after startup, with 26 successful con
 
 The worker completed eight tasks. All four effects remained pending across both observations with the publisher absent. All three database logins used TLS once the publisher arrived. The original four effects were then confirmed. The original session, mission, candidate and effect identities survived replacement, and the second policy check completed. These were local effects. This trial did not measure what happens when real GitHub accepts a request and its reply is lost.
 
+## Two customers on one cluster
+
+Run `make stage-cluster-neighbors` on a disposable Linux host, or use `cluster-neighbors` as the manual workflow slot. The [driver](../scripts/stage-cluster) starts Calico, a control plane and four worker nodes. Each test customer has its own gateway, synthetic identity service, database, provider canary, API and combined task and publication worker. Each application role gets one dedicated node. The same application names and role labels are deliberately reused. Neither gateway has a Kubernetes token.
+
+1. Launch the same goal with the same space name, administrator ID and idempotency key in two distinct tenants. Require distinct mission IDs, eight accepted assignments and four simulated publication steps for each. Exchange only the opaque test mission IDs, never a login or cookie. Each authenticated customer administrator must see only a generic HTTP 404 for the other mission, both before and after replacement.
+2. Run two rounds of positive and negative connection probes. A matching gateway label in the wrong namespace must be insufficient. This checks the [namespace and pod selectors together](https://kubernetes.io/docs/concepts/services-networking/network-policies/#behavior-of-to-and-from-selectors) against [namespaced services](https://kubernetes.io/docs/concepts/services-networking/dns-pod-service/#services). A DNS failure, a missing test listener or a process crash cannot count as a successful denial. Both sides must independently reach their own control endpoints.
+3. Replace one customer's API and worker while the other repeatedly reads its own delivered mission through the original authenticated session. Require an initial read before replacement, keep reading after each 250 ms pause, and require a final read after both replacement pods are ready. Check the same mission, candidate and effect identities every time. Reverse the roles. Require that the observer's pod IDs remain unchanged during the other restart. Both customers must then replay the original submission key, verify the existing delivery and complete a second independent policy check.
+
+| Source per customer | Must connect | Must time out |
+| --- | --- | --- |
+| Gateway control | Own API, identity and provider | Peer API |
+| Wrong gateway label or namespace | Own identity and provider | Own API |
+| API policy probe | Own database and identity | Own provider, peer database, identity and provider |
+| Worker policy probe | Own database and provider | Own identity, peer database, identity and provider |
+
+Across the two customers the planned 88 probes include 44 expected successes and 44 expected denials. Of those denials, 28 target the other customer. The [gateway fixture](../cmd/isa/cluster_neighbors_test.go) checks the authenticated responses separately. The [offline controls](../scripts/cluster_roles_test.py) reject crossed endpoint data, a bad port, duplicate or malformed IDs and an early pod replacement.
+
+The control-plane host and disposable cluster are shared. Gateway client URLs are pod-local test listeners. Clients have separate cookie jars. The real deployment needs distinct browser hosts, admission control on gateway labels and [tenant network isolation](https://kubernetes.io/docs/concepts/security/multi-tenancy/#network-isolation). Sampled reads of the neighboring customer cannot establish continuous availability, latency under load or availability for the customer being restarted. The [strict deployment review](stage-review.md) and a production exercise remain separate requirements.
+
 ## Limits
 
 Network policy depends on the [enforcement plugin and service address translation](https://kubernetes.io/docs/concepts/services-networking/network-policies/). The default trial uses [kindnet's policy controller](https://github.com/kubernetes-sigs/kind/blob/v0.33.0/images/kindnetd/cmd/kindnetd/main.go) on an IPv4 cluster. Its failure behavior can allow traffic when the policy engine is unavailable. Successful denials only establish the named cases during this run. Check startup, policy outages, node-local traffic and all other policies in the target environment. Only fixture pods serving port 443 set the [namespaced low-port setting](https://kubernetes.io/docs/tasks/administer-cluster/sysctl-cluster/). The rendered applications receive no extra capabilities.
 
-The exercises use one synthetic workspace with one pod per service role. External provider identity, real GitHub effects, customer credentials and production storage recovery have their own acceptance tests. Check [release status](status.md) before considering any connected trial.
+The exercises use one synthetic workspace per deployment with one pod per service role. External provider identity, real GitHub effects, customer credentials and production storage recovery have their own acceptance tests. Check [release status](status.md) before considering any connected trial.

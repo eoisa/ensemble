@@ -1,13 +1,94 @@
 """Exercise the checks used on live pods with offline positive and negative controls."""
+from contextlib import redirect_stdout
 from copy import deepcopy
+from io import StringIO
+from types import SimpleNamespace
 import json
 from pathlib import Path
 import runpy
 import sys
 
 
+def neighbor_controls(module):
+    trial, check = module["Trial"], module["check_neighbors"]
+    first = trial(Path("."), "test-image", True, False, True)
+    second = first.neighbor()
+    if (len(set(first.nodes + second.nodes)) != 4 or first.edge == second.edge or first.ns == second.ns
+            or first.pods is second.pods or first.guard_seen is second.guard_seen or first.peers is second.peers):
+        raise RuntimeError("shared fixture state")
+
+    class Site:
+        def __init__(self, number):
+            self.issuer = f"10.244.1.{number}"
+            self.canary = f"10.244.2.{number}"
+            self.initial = self.live = {f"pod{number}"}
+            self.name = "mission_" + chr(97 + number) * 26
+            self.port = str(32000 + number)
+            self.transferred = None
+
+        def checkpoint(self, point):
+            if point not in ("mission", "sampling", "sampled"):
+                raise RuntimeError("wrong checkpoint")
+
+        def exchange(self, *args, sensitive=False):
+            if args in (("touch", "/tmp/observe"), ("touch", "/tmp/finish-sampling")):
+                return
+            if not sensitive:
+                raise RuntimeError("input should stay private")
+            if args == ("cat", "/tmp/mission"):
+                return SimpleNamespace(stdout=f"{self.name} {self.port}".encode())
+            if len(args) != 3 or args[0] != "touch" or args[2] != "/tmp/peer":
+                raise RuntimeError("unexpected handoff")
+            self.transferred = args[1]
+
+        def deploy(self):
+            pass
+
+        def policies(self):
+            pass
+
+        def ready(self):
+            return self.live
+
+        def restart(self):
+            self.live = {"new-" + id_ for id_ in self.initial}
+            return self.live
+
+        def confirm_restart(self, expected):
+            if not self.initial.isdisjoint(expected) or expected != self.live:
+                raise RuntimeError("stale pods")
+
+    a, b = Site(1), Site(2)
+    with redirect_stdout(StringIO()):
+        check(a, b)
+    for own, other in [(a, b), (b, a)]:
+        if own.transferred != "/tmp/peer-" + other.name or own.peers != {
+                "ISA_TEST_DB_PORT": own.port, "ISA_PEER_DB_PORT": other.port,
+                "ISA_PEER_ISSUER": other.issuer, "ISA_PEER_PROVIDER": other.canary}:
+            raise RuntimeError("wrong peer direction")
+    for field in ("port", "id", "endpoint", "malformed", "restarted"):
+        a, b = Site(1), Site(2)
+        if field == "port":
+            b.port = "65536"
+        elif field == "id":
+            a.name = b.name
+        elif field == "endpoint":
+            a.issuer = b.canary
+        elif field == "malformed":
+            b.name += "/unexpected"
+        else:
+            b.live = {"changed-too-soon"}
+        try:
+            check(a, b)
+        except RuntimeError:
+            continue
+        raise RuntimeError(f"unnoticed peer error in {field}")
+    print("Two independent pairs and five rejected peer handoffs")
+
+
 def main(record):
     fixture = runpy.run_path(str(Path(__file__).with_name("stage-cluster")))
+    neighbor_controls(fixture)
     verify = fixture["verify_role"]
     specs = {}
     for item in json.loads(record.read_text())["items"]:

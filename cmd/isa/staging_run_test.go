@@ -156,6 +156,12 @@ func TestWaitStageRoute(t *testing.T) {
 
 func stageClient(t *testing.T, front *httptest.Server, id *testkit.Identity, w config.Workspace) func(string, any, string, any) {
 	t.Helper()
+	send, _ := stageSession(t, front, id, w)
+	return send
+}
+
+func stageSession(t *testing.T, front *httptest.Server, id *testkit.Identity, w config.Workspace) (func(string, any, string, any), *http.Client) {
+	t.Helper()
 	client := *front.Client()
 	client.Timeout = 8 * time.Second
 	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
@@ -216,7 +222,7 @@ func stageClient(t *testing.T, front *httptest.Server, id *testkit.Identity, w c
 	if view.Tenant != w.Tenant || view.Actor.ID != w.Accounts[0].ID || !view.Actor.Admin() {
 		t.Fatal("wrong authenticated account")
 	}
-	return send
+	return send, &client
 }
 
 // Exercise the real child entry point from the race-instrumented test

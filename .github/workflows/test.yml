@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       slot:
-        description: "cluster, cluster-calico, cluster-publisher, or PROFILE/UTC_SECONDS (reserve, window, choice, choice1024)"
+        description: "cluster, cluster-calico, cluster-publisher, cluster-neighbors, or PROFILE/UTC_SECONDS (reserve, window, choice, choice1024)"
         required: true
         type: string
 
@@ -15,7 +15,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: verify-${{ github.workflow }}-${{ github.ref }}-${{ github.event_name == 'workflow_dispatch' && (inputs.slot == 'cluster' || inputs.slot == 'cluster-calico' || inputs.slot == 'cluster-publisher') && inputs.slot || github.event_name == 'workflow_dispatch' && 'peer' || 'checks' }}
+  group: verify-${{ github.workflow }}-${{ github.ref }}-${{ github.event_name == 'workflow_dispatch' && (inputs.slot == 'cluster' || inputs.slot == 'cluster-calico' || inputs.slot == 'cluster-publisher' || inputs.slot == 'cluster-neighbors') && inputs.slot || github.event_name == 'workflow_dispatch' && 'peer' || 'checks' }}
   cancel-in-progress: true
 
 jobs:
@@ -137,7 +137,7 @@ jobs:
         run: make stop
 
   image:
-    if: github.event_name != 'workflow_dispatch' || ((inputs.slot == 'cluster' || inputs.slot == 'cluster-calico' || inputs.slot == 'cluster-publisher') && github.event.repository.private == false && github.ref == 'refs/heads/main')
+    if: github.event_name != 'workflow_dispatch' || ((inputs.slot == 'cluster' || inputs.slot == 'cluster-calico' || inputs.slot == 'cluster-publisher' || inputs.slot == 'cluster-neighbors') && github.event.repository.private == false && github.ref == 'refs/heads/main')
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
@@ -167,8 +167,12 @@ jobs:
         if: github.event_name == 'workflow_dispatch' && inputs.slot == 'cluster-publisher'
         run: python3 -I scripts/stage-cluster --disposable --calico --publisher "$(cat .local/image.id)"
 
+      - name: Require independent missions and service replacement for two customers
+        if: github.event_name == 'workflow_dispatch' && inputs.slot == 'cluster-neighbors'
+        run: python3 -I scripts/stage-cluster --disposable --calico --neighbors "$(cat .local/image.id)"
+
   peer:
-    if: github.event_name == 'workflow_dispatch' && inputs.slot != 'cluster' && inputs.slot != 'cluster-calico' && inputs.slot != 'cluster-publisher' && github.event.repository.private == false && github.ref == 'refs/heads/main'
+    if: github.event_name == 'workflow_dispatch' && inputs.slot != 'cluster' && inputs.slot != 'cluster-calico' && inputs.slot != 'cluster-publisher' && inputs.slot != 'cluster-neighbors' && github.event.repository.private == false && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 54
     steps:

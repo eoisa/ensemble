@@ -30,8 +30,6 @@ import (
 	"github.com/eoisa/isa-harness/internal/workset"
 )
 
-const clusterService = "isa-api.acme-staging.svc.cluster.local:7310"
-
 func fixtureAddress(t *testing.T, name string) netip.Addr {
 	t.Helper()
 	address, err := netip.ParseAddr(os.Getenv(name))
@@ -99,8 +97,29 @@ func clusterReachability(t *testing.T, role string) {
 		pub := fixtureAddress(t, "ISA_TEST_PUBLICATION").String()
 		cases = append(cases, target{"publication", pub + ":443", role == "publisher" || external})
 	}
+	site := testSite(t)
 	if external {
-		cases = append(cases, target{"API", clusterService, role == "control"})
+		cases = append(cases, target{"API", site.service(), role == "control"})
+	}
+	if site.other != "" {
+		// The other gateway's own control must reach that service.
+		// Roles must be able to reach their own DB on the actual test port.
+		if role == "control" {
+			cases = append(cases, target{"peer-API", site.peerService(), false})
+		}
+		if !external {
+			peer := fixtureAddress(t, "ISA_PEER_ISSUER").String()
+			provider := fixtureAddress(t, "ISA_PEER_PROVIDER").String()
+			if peer == issuer || provider == canary {
+				t.Fatal("shared endpoint")
+			}
+			cases = append(cases,
+				target{"database", issuer + ":" + fixturePort(t, "ISA_TEST_DB_PORT"), true},
+				target{"peer-database", peer + ":" + fixturePort(t, "ISA_PEER_DB_PORT"), false},
+				target{"peer-OIDC", peer + ":443", false},
+				target{"peer-provider", provider + ":443", false},
+			)
+		}
 	}
 	for round := 1; round <= 2; round++ {
 		for _, test := range cases {
@@ -157,16 +176,17 @@ func clusterWait(t *testing.T, name string) {
 	t.Fatal("test signal timed out", name)
 }
 
-func clusterSecret(name string, values map[string]string) map[string]any {
+func clusterSecret(ns, name string, values map[string]string) map[string]any {
 	return map[string]any{
-		"apiVersion": "v1", "kind": "Secret", "type": "Opaque", "metadata": map[string]string{"name": name, "namespace": "acme-staging"},
+		"apiVersion": "v1", "kind": "Secret", "type": "Opaque", "metadata": map[string]string{"name": name, "namespace": ns},
 		"stringData": values,
 	}
 }
 
 func runClusterGateway(t *testing.T, address netip.Addr) {
 	t.Helper()
-	target := &url.URL{Scheme: "http", Host: clusterService}
+	site := testSite(t)
+	target := &url.URL{Scheme: "http", Host: site.service()}
 	proxy := httputil.NewSingleHostReverseProxy(target)
 	proxy.Transport = &http.Transport{DisableKeepAlives: true}
 	proxy.ErrorHandler = func(w http.ResponseWriter, r *http.Request, err error) {
@@ -194,6 +214,13 @@ func runClusterGateway(t *testing.T, address netip.Addr) {
 	if err != nil || json.Unmarshal(raw, &p) != nil {
 		t.Fatal("read plan")
 	}
+	if site.other != "" && separated {
+		t.Fatal("unexpected combined profile")
+	}
+	p.Tenant = site.tenant
+	p.Namespace = site.ns
+	p.Gateway.Namespace = site.edge
+	c.Workspaces[0].Tenant = site.tenant
 	db := stageDatabaseAt(t, &p, net.IP(address.AsSlice()))
 	id := clusterIdentity(t, address, db, front.URL)
 	c.Origin = front.URL
@@ -250,6 +277,9 @@ func runClusterGateway(t *testing.T, address netip.Addr) {
 	}
 	t.Setenv("ISA_OIDC_FIXTURE", "")
 	for role, route := range w.Routes {
+		if site.other != "" {
+			route.AccountID = site.tenant + "-" + route.AccountID
+		}
 		route.KeyDigest = core.Digest([]byte(keys[p.Workers.Secret][route.Secret]))
 		w.Routes[role] = route
 	}
@@ -268,13 +298,13 @@ func runClusterGateway(t *testing.T, address netip.Addr) {
 	if err = init.Run(); err != nil {
 		t.Fatal("initialize private test database", err)
 	}
-	secrets := []any{clusterSecret(p.ConfigSecret, map[string]string{"config.json": string(settings), "database-ca.pem": string(trust)})}
+	secrets := []any{clusterSecret(p.Namespace, p.ConfigSecret, map[string]string{"config.json": string(settings), "database-ca.pem": string(trust)})}
 	for _, pool := range pools {
 		dsn := db.grant(t, pool, c.Installation()[0])
 		dsn = strings.Replace(dsn, "host=127.0.0.1 ", "host="+p.Database.Host+" ", 1)
 		dsn = strings.Replace(dsn, "sslrootcert="+db.certificate+" ", "sslrootcert=/run/isa/config/database-ca.pem ", 1)
 		keys[pool.Secret]["ISA_DATABASE_URL"] = dsn
-		secrets = append(secrets, clusterSecret(pool.Secret, keys[pool.Secret]))
+		secrets = append(secrets, clusterSecret(p.Namespace, pool.Secret, keys[pool.Secret]))
 	}
 	payload, err := json.Marshal(map[string]any{"resources": json.RawMessage(resources.Bytes()), "secrets": secrets})
 	if err != nil {
@@ -290,14 +320,23 @@ func runClusterGateway(t *testing.T, address netip.Addr) {
 	active := p
 	active.Publisher = nil
 	db.assertEncrypted(t, active)
-	send := stageClient(t, front, id, *w)
+	send, session := stageSession(t, front, id, *w)
 	var first core.Receipt
 	key := core.ID("launch")
+	if site.other != "" {
+		// Same actor, space and idempotency key on independent customers.
+		key = "launch_neighbor_isolation"
+	}
 	route := "/v1/workspaces/" + w.Space + "/missions"
 	input := core.NewMission{Goal: "Make onboarding better.", Mode: core.Local, Forum: true}
 	send(route, input, key, &first)
 	if !core.ValidID(first.ID) {
 		t.Fatal("missing mission")
+	}
+	var foreign string
+	if site.other != "" {
+		foreign = peerMission(t, first.ID, db.port)
+		missingPeerMission(t, front, session, foreign)
 	}
 	read := func() core.Detail {
 		var d core.Detail
@@ -337,11 +376,19 @@ func runClusterGateway(t *testing.T, address netip.Addr) {
 	checkStagePolicy(t, send, *w)
 	t.Logf("Onboarding delivered with eight accepted tasks and four simulated effects. Verified checker executable SHA256 %s", w.Evaluator.Digest)
 	stageFile(t, "/tmp/delivered", []byte("ok"))
+	if foreign != "" {
+		clusterWait(t, "observe")
+		waitStageRoute(t, front)
+		observeNeighborRestart(t, done, read)
+	}
 	clusterWait(t, "replaced")
 	waitStageRoute(t, front)
 	db.assertEncrypted(t, p)
 	// Same login cookie, mission and idempotency key after replacing all service pods.
 	var repeated core.Receipt
+	if foreign != "" {
+		missingPeerMission(t, front, session, foreign)
+	}
 	send(route, input, key, &repeated)
 	live := read()
 	if repeated.ID != first.ID || live.Mission.Candidate != done.Mission.Candidate || live.Mission.State != "delivered" || len(live.Effects) != len(done.Effects) {

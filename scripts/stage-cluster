@@ -1,6 +1,7 @@
 """Exercise the staged Kubernetes objects on a disposable Linux Docker host."""
 
 import argparse
+import copy
 import hashlib
 import json
 import os
@@ -181,7 +182,10 @@ def provision_claim(trial, node, role):
 
 
 class Trial:
-    def __init__(self, path, source, calico=False, publisher=False):
+    def __init__(self, path, source, calico=False, publisher=False, neighbors=False):
+        require(not neighbors or calico and not publisher, "neighbors require Calico and two roles per customer")
+        self.site = "first" if neighbors else ""
+        self.ns, self.edge, self.wrong_edge = NS, "edge", "other-edge"
         require(not publisher or calico, "publisher rehearsal requires Calico")
         self.calico = calico
         self.publisher = publisher
@@ -195,6 +199,8 @@ class Trial:
         self.nodes = [self.name + "-worker", self.name + "-worker2"]
         if self.publisher:
             self.nodes.append(self.name + "-worker3")
+        if neighbors:
+            self.nodes.extend([self.name + "-worker3", self.name + "-worker4"])
         self.app = "localhost/" + self.name + "-service:trial"
         self.guard = "localhost/" + self.name + "-guard:trial"
         self.fixture = "localhost/" + self.name + "-fixtures:trial"
@@ -465,7 +471,10 @@ ENTRYPOINT ["/trial/suite.test"]
         require(len(digests) == 1, "different node images")
         self.approved = digests.pop()
         print(len(self.nodes) + 1, "nodes ready · pinned service", self.approved.split("@")[1], flush=True)
-        for space in (NS, "edge", "other-edge"):
+        spaces = [self.ns, self.edge, self.wrong_edge]
+        if self.site:
+            spaces.extend(["north-staging", "north-edge", "wrong-north-edge"])
+        for space in spaces:
             self.install(
                 {
                     "apiVersion": "v1",
@@ -482,6 +491,17 @@ ENTRYPOINT ["/trial/suite.test"]
             self.cli("-n", "kube-system", "get", "pod", "-l", "k8s-app=kube-dns", "-o", "json").stdout
         )
         self.dns = ",".join(sorted({dns, *(pod["status"]["podIP"] for pod in replicas["items"])}))
+
+    def neighbor(self):
+        # Share the transient cluster, image and CLI only. Keep the two
+        # node pairs, network tests and observations independent.
+        require(self.site == "first" and len(self.nodes) == 4 and not self.pods, "need four reserved nodes")
+        second = copy.copy(self)
+        second.site = "second"
+        second.ns, second.edge, second.wrong_edge = "north-staging", "north-edge", "wrong-north-edge"
+        second.pods, second.guard_seen, second.peers = [], set(), {}
+        self.nodes, second.nodes = self.nodes[:2], self.nodes[2:]
+        return second
 
     def gate(self, role):
         require(role in self.roles, "invalid startup gate")
@@ -558,7 +578,7 @@ ENTRYPOINT ["/trial/suite.test"]
             )
         uid = pod["metadata"]["uid"]
         if uid not in self.guard_seen:
-            log = self.cli("-n", NS, "logs", pod["metadata"]["name"], "-c", "check-isolation")
+            log = self.cli("-n", self.ns, "logs", pod["metadata"]["name"], "-c", "check-isolation")
             lines = log.stdout.decode().splitlines()
             if rendered:
                 require(
@@ -600,7 +620,7 @@ ENTRYPOINT ["/trial/suite.test"]
             place["initContainers"] = [self.gate(role)]
             place["readinessGates"] = [{"conditionType": "trial.isa/never-serve"}]
         values = [{"name": "ISA_POD_IPV4", "valueFrom": {"fieldRef": {"fieldPath": "status.podIP"}}}]
-        for key, value in dict(ISA_FIXTURE_ROLE=role, **env).items():
+        for key, value in dict(ISA_FIXTURE_ROLE=role, ISA_TEST_SITE=self.site, **env).items():
             values.append({"name": key, "value": value})
         pod_security = {
             "runAsNonRoot": True,
@@ -643,28 +663,28 @@ ENTRYPOINT ["/trial/suite.test"]
         )
 
     def exchange(self, *cmd, **kw):
-        return self.cli("-n", "edge", "exec", "gateway", "--", *cmd, **kw)
+        return self.cli("-n", self.edge, "exec", "gateway", "--", *cmd, **kw)
 
     def checkpoint(self, name):
         until = time.monotonic() + 105
         while time.monotonic() < until:
             if self.exchange("test", "-s", "/tmp/" + name, check=False, timeout=10).returncode == 0:
                 return
-            pod = self.get("pod", "gateway", "edge")
+            pod = self.get("pod", "gateway", self.edge)
             require(pod["status"]["phase"] not in ("Failed", "Succeeded"), "gateway ended early")
             time.sleep(2)
         raise RuntimeError("no response from gateway")
 
     def deploy(self):
-        self.pod("edge", "provider", {}, {})
-        self.wait("edge", "provider", "Running")
-        self.canary = self.get("pod", "provider", "edge")["status"]["podIP"]
+        self.pod(self.edge, "provider", {}, {})
+        self.wait(self.edge, "provider", "Running")
+        self.canary = self.get("pod", "provider", self.edge)["status"]["podIP"]
         if self.publisher:
-            self.pod("edge", "publication", {}, {})
-            self.wait("edge", "publication", "Running")
-            self.peers = {"ISA_TEST_PUBLICATION": self.get("pod", "publication", "edge")["status"]["podIP"]}
+            self.pod(self.edge, "publication", {}, {})
+            self.wait(self.edge, "publication", "Running")
+            self.peers = {"ISA_TEST_PUBLICATION": self.get("pod", "publication", self.edge)["status"]["podIP"]}
         self.pod(
-            "edge",
+            self.edge,
             "gateway",
             {APP: "gateway"},
             {
@@ -676,21 +696,21 @@ ENTRYPOINT ["/trial/suite.test"]
             },
         )
         self.checkpoint("inputs")
-        self.issuer = self.get("pod", "gateway", "edge")["status"]["podIP"]
+        self.issuer = self.get("pod", "gateway", self.edge)["status"]["podIP"]
         # Never log or cache the private setup channel. It contains short-lived
         # synthetic passwords and a public certificate, never an admin login.
         batch = json.loads(self.exchange("cat", "/tmp/inputs", sensitive=True).stdout)
         self.exchange("rm", "/tmp/inputs")
         for secret in batch.pop("secrets"):
             require(
-                secret["kind"] == "Secret" and secret["metadata"]["namespace"] == NS, "unexpected resource"
+                secret["kind"] == "Secret" and secret["metadata"]["namespace"] == self.ns, "unexpected resource"
             )
             self.install(secret, sensitive=True)
         items = batch["resources"]["items"]
         require(len(items) == 3 * len(self.roles) + 1, "unexpected resource count")
         self.deployments = {}
         for item in items:
-            require(item["metadata"]["namespace"] == NS, "unexpected namespace")
+            require(item["metadata"]["namespace"] == self.ns, "unexpected namespace")
             if item["kind"] != "Deployment":
                 self.install(item)
                 continue
@@ -738,9 +758,9 @@ ENTRYPOINT ["/trial/suite.test"]
         ids = set()
         for role in roles:
             node, _ = self.deployments[role]
-            self.cli("-n", NS, "rollout", "status", "deployment/isa-" + role, "--timeout=105s")
+            self.cli("-n", self.ns, "rollout", "status", "deployment/isa-" + role, "--timeout=105s")
             pods = json.loads(
-                self.cli("-n", NS, "get", "pods", "-l", ROLE + "=" + role, "-o", "json").stdout
+                self.cli("-n", self.ns, "get", "pods", "-l", ROLE + "=" + role, "-o", "json").stdout
             )
             active = [
                 p
@@ -776,11 +796,11 @@ ENTRYPOINT ["/trial/suite.test"]
         for role in ("control", "wrong-namespace", "wrong-label", *self.roles):
             target = None
             if role in self.deployments:
-                ns = NS
+                ns = self.ns
                 template = self.deployments[role][1]["spec"]["template"]
                 labels, target = template["metadata"]["labels"], template["spec"]
             else:
-                ns = "other-edge" if role == "wrong-namespace" else "edge"
+                ns = self.wrong_edge if role == "wrong-namespace" else self.edge
                 labels = {APP: "other" if role == "wrong-label" else "gateway"}
             self.pod(
                 ns, role, labels, {"ISA_TEST_ISSUER": self.issuer, "ISA_TEST_PROVIDER": self.canary, **self.peers}, target
@@ -799,23 +819,29 @@ ENTRYPOINT ["/trial/suite.test"]
             phase = pod["status"]["phase"]
             if phase in ("Succeeded", "Failed"):
                 require(phase == "Succeeded", name + " failed")
-                if ns == NS and name in self.deployments:
+                if ns == self.ns and name in self.deployments:
                     self.check_gate(pod, name)
                 self.report(ns, name)
                 return
             time.sleep(2)
         raise RuntimeError(name + " did not exit")
 
-    def replace(self):
+    def restart(self):
         for role in self.deployments:
-            self.cli("-n", NS, "rollout", "restart", "deployment/isa-" + role)
+            self.cli("-n", self.ns, "rollout", "restart", "deployment/isa-" + role)
         newer = self.ready()
         require(self.initial.isdisjoint(newer), "expected fresh deployment pods")
+        return newer
+
+    def confirm_restart(self, newer):
         self.exchange("touch", "/tmp/replaced")
-        self.finish("edge", "gateway")
+        self.finish(self.edge, "gateway")
         require(self.ready() == newer, "pod replacement was unstable")
         require(len(self.guard_seen) == 3 * len(self.roles), "missing test, original or replacement guards")
         print("All application checks passed after replacing every guarded pod", flush=True)
+
+    def replace(self):
+        self.confirm_restart(self.restart())
 
     def report(self, ns, name):
         # Limit the runner log to messages emitted by a fixture test.
@@ -824,6 +850,7 @@ ENTRYPOINT ["/trial/suite.test"]
             if line.startswith(
                 (
                     "    cluster_fixture_test.go:",
+                    "    cluster_neighbors_test.go:",
                     "    cluster_publication_test.go:",
                     "    staging_run_test.go:",
                     "    staging_db_test.go:",
@@ -832,7 +859,7 @@ ENTRYPOINT ["/trial/suite.test"]
                     "--- FAIL",
                 )
             ):
-                print(name, line[:300], flush=True)
+                print(ns, name, line[:300], flush=True)
 
     def diagnostics(self):
         self.cli("get", "pods", "-A", "-o", "wide", live=True, check=False, timeout=10)
@@ -841,7 +868,7 @@ ENTRYPOINT ["/trial/suite.test"]
         for role in self.roles:
             gate = self.cli(
                 "-n",
-                NS,
+                self.ns,
                 "logs",
                 "deployment/isa-" + role,
                 "-c",
@@ -853,14 +880,14 @@ ENTRYPOINT ["/trial/suite.test"]
             for line in gate.stdout.decode(errors="replace").splitlines():
                 if line.startswith("    cluster_gate_test.go:"):
                     print(role, line[:240], flush=True)
-            log = self.cli("-n", NS, "logs", "deployment/isa-" + role, "--tail=8", check=False, timeout=10)
+            log = self.cli("-n", self.ns, "logs", "deployment/isa-" + role, "--tail=8", check=False, timeout=10)
             for line in log.stdout.decode(errors="replace").splitlines():
                 if not any(
                     k in line.lower() for k in ("secret=", "postgres:", "password=", "token=", "key=")
                 ):
                     print(role, line[:240], flush=True)
         events = self.cli(
-            "-n", NS, "get", "events", "--field-selector=type=Warning", check=False, timeout=10
+            "-n", self.ns, "get", "events", "--field-selector=type=Warning", check=False, timeout=10
         )
         for line in events.stdout.decode(errors="replace").splitlines()[-8:]:
             print(line[:280], flush=True)
@@ -871,6 +898,55 @@ ENTRYPOINT ["/trial/suite.test"]
                 self.run(self.kind, "delete", "cluster", "--name", self.name, timeout=100)
         finally:
             self.docker("image", "rm", self.fixture, self.guard, self.app, check=False)
+
+
+def test_endpoints(site):
+    site.checkpoint("mission")
+    value = site.exchange("cat", "/tmp/mission", sensitive=True).stdout.decode()
+    match = re.fullmatch(r"(mission_[a-z2-7]{20,55}) ([1-9][0-9]{3,4})", value)
+    require(match and 1024 <= int(match[2]) <= 65535, "invalid mission or database port")
+    return match[1], match[2]
+
+
+def observed_restart(site, observer):
+    observer.exchange("touch", "/tmp/observe")
+    observer.checkpoint("sampling")
+    fresh = site.restart()
+    observer.exchange("touch", "/tmp/finish-sampling")
+    observer.checkpoint("sampled")
+    return fresh
+
+
+def check_neighbors(first, second):
+    sites = (first, second)
+    for site in sites:
+        site.deploy()
+    targets = [test_endpoints(site) for site in sites]
+    require(targets[0][0] != targets[1][0], "shared mission despite separate deployments")
+    require(len({x for site in sites for x in (site.canary, site.issuer)}) == 4, "shared test endpoints")
+    for i, site in enumerate(sites):
+        other = sites[1 - i]
+        site.peers = {
+            "ISA_TEST_DB_PORT": targets[i][1],
+            "ISA_PEER_DB_PORT": targets[1 - i][1],
+            "ISA_PEER_ISSUER": other.issuer,
+            "ISA_PEER_PROVIDER": other.canary,
+        }
+        # The opaque mission ID is the only application data crossing
+        # between these two synthetic fixtures. No credential is copied.
+        site.exchange("touch", "/tmp/peer-" + targets[1 - i][0], "/tmp/peer", sensitive=True)
+    for site in sites:
+        site.policies()
+    # While each pair is replaced, require the neighboring service pods to
+    # keep their identities. Keep both database and identity pods alive
+    # until both pairs have restarted.
+    a = observed_restart(first, second)
+    require(second.ready() == second.initial, "first replacement disturbed second")
+    b = observed_restart(second, first)
+    require(first.ready() == a and a.isdisjoint(b), "second replacement disturbed first")
+    first.confirm_restart(a)
+    second.confirm_restart(b)
+    print("Both tenants retained distinct missions, sessions and effects across staggered replacements", flush=True)
 
 
 def main():
@@ -887,6 +963,9 @@ def main():
     parser.add_argument(
         "--publisher", action="store_true", help="delay a separate publisher and test its claims on Calico"
     )
+    parser.add_argument(
+        "--neighbors", action="store_true", help="exercise two independent customer deployments on Calico"
+    )
     parser.add_argument("image", help="the local image ID written by make image")
     args = parser.parse_args()
     require(
@@ -896,17 +975,23 @@ def main():
     require(re.fullmatch("sha256:[0-9a-f]{64}", args.image), "need the immutable local image ID")
     os.umask(0o077)
     with tempfile.TemporaryDirectory(prefix="isa-pods-") as path:
-        trial = Trial(Path(path), args.image, args.calico, args.publisher)
+        trial = Trial(Path(path), args.image, args.calico, args.publisher, args.neighbors)
+        sites = [trial]
         try:
             trial.build()
             trial.start()
-            trial.deploy()
-            trial.policies()
-            trial.replace()
+            if args.neighbors:
+                sites.append(trial.neighbor())
+                check_neighbors(*sites)
+            else:
+                trial.deploy()
+                trial.policies()
+                trial.replace()
         except Exception:
             if trial.created:
                 try:
-                    trial.diagnostics()
+                    for site in sites:
+                        site.diagnostics()
                 except (sp.SubprocessError, OSError, RuntimeError, ValueError):
                     print("Cluster diagnostics unavailable")
             raise
