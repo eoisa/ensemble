@@ -277,6 +277,7 @@ pilot-decisions: db build device
 selection-preflight: .local/inference/invitecheck.wasm
 	go build -trimpath -o .local/bin/isa ./cmd/isa
 	python3 -B scripts/selection_preflight.py
+	python3 -B scripts/intent_reader.py --examples
 pilot-selection-studio pilot-selection-league pilot-selection-welcome pilot-selection-ferry: db build device
 	scripts/with-device scripts/pilot --$(patsubst pilot-%,%,$@)
 pilot-selection-library: db build device

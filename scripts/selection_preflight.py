@@ -1,4 +1,4 @@
-"""Exercise every synthetic job in the four prospective routing catalogs."""
+"""Exercise every synthetic job in the two prospective routing catalogs."""
 
 from hashlib import sha256
 import json
@@ -7,11 +7,10 @@ import subprocess as sp
 from tempfile import TemporaryDirectory
 
 from selection_catalogs import league, studio
-from intent_catalogs import welcome, ferry
 
 
 def exercise(root):
-    # The caller builds both tools from this checkout. Only the four
+    # The caller builds both tools from this checkout. Only the two
     # hard-coded fixtures below receive local execution approval.
     executable = root / ".local/bin/isa"
     module = root / ".local/inference/invitecheck.wasm"
@@ -21,7 +20,7 @@ def exercise(root):
         return json.loads(sp.check_output([executable, "corpus", *args], cwd=root, timeout=90))
 
     with TemporaryDirectory(dir=root / ".local") as tmp:
-        for catalog in (studio, league, welcome, ferry):
+        for catalog in (studio, league):
             seen, total, jobs = set(), 0, 0
             for file in catalog.packages(Path(tmp)):
                 manifest = cli("check", file)

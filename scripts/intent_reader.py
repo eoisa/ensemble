@@ -3,6 +3,8 @@ import json
 from hashlib import sha256
 from pathlib import Path
 import sys
+import subprocess as sp
+from tempfile import TemporaryDirectory
 
 from intent_catalogs import ferry, welcome
 from reading_audit import RESULTS, count, require, selection_library, selection_shop
@@ -45,6 +47,38 @@ def verify_inputs():
                     "both jobs must include a true and a false result")
 
 
+def exercise_examples():
+    """Run the two new catalogs without modifying the historical calibration script."""
+    verify_inputs()
+    root = Path(__file__).resolve().parents[1]
+    module = root / ".local/inference/invitecheck.wasm"
+    checker = sha256(module.read_bytes()).hexdigest()
+
+    def corpus(*args):
+        return json.loads(sp.check_output([root / ".local/bin/isa", "corpus", *args], cwd=root, timeout=90))
+
+    with TemporaryDirectory(dir=root / ".local") as tmp:
+        seen = set()
+        for name, catalog in FRESH.items():
+            files = catalog.packages(Path(tmp))
+            require(len(files) == 5, "incomplete catalog")
+            for file in files:
+                manifest = corpus("check", file)
+                identity = manifest["digest"]
+                require(identity not in seen and manifest["jobs"] == 2 and manifest["cases"] == 20,
+                        "unexpected or repeated program")
+                seen.add(identity)
+                for job in (1, 2):
+                    result = corpus("grade", "--manifest-id", identity, "--checker-id", checker,
+                                    "--job", str(job), "--module", module, file)
+                    grade = result["grade"]
+                    require(result["source"] == "local_job" and result["manifest"] == identity
+                            and grade["checker"] == checker and grade["number"] == job
+                            and grade["count"] == grade["passed"] == 10 and result["differences"] == 0,
+                            f"unexpected grade for {file.stem} job {job}")
+                print(name, file.stem, "· verified 20 examples", flush=True)
+
+
 def audit(pin=None):
     verify_inputs()
     raw = (HERE / "index.json").read_bytes()
@@ -81,7 +115,9 @@ if __name__ == "__main__":
     if sys.argv[1:] == ["--inputs"]:
         verify_inputs()
         print("Scope comparison · patch, catalog orders and all job grids verified")
+    elif sys.argv[1:] == ["--examples"]:
+        exercise_examples()
     elif len(sys.argv) == 1:
         audit()
     else:
-        raise SystemExit("use intent_reader.py [--inputs]")
+        raise SystemExit("use intent_reader.py [--inputs|--examples]")
