@@ -19,6 +19,21 @@ isa evaluate examples/setup.json .local/setup.patch
 
 The last command needs the checker built by `make checker` or `make start-device`. It uses no service, database, inference or credentials. A positive result requires a failing original and every example passing on the candidate. A negative result or malformed patch exits unsuccessfully. Compare the returned original, candidate, suite and checker digests with the approved records. The offline output describes the local inputs. An input file can be replaced, so keep the original identifiers separately.
 
+### Recheck a local set of patches
+
+To review several independent patches with the same operator-owned checker, prepare one JSON object per line. Each line contains a complete `source` and the literal text of one `patch`. A filename inside the request never loads another file.
+
+```sh
+umask 077
+jq -c --rawfile patch .local/setup.patch '{source: ., patch: $patch}' \
+  examples/setup.json > .local/checks.ndjson
+isa evaluate --batch .local/checks.ndjson > .local/grades.json
+```
+
+Provide 1 to 512 rows, at most 32 MiB total, in a regular file. The per-row limits are 5 MiB for the line, 4 MiB for the source and 128 KiB for the patch. No network, database or model is required. The command compiles the checker once. It checks the module digest again for each row and runs every baseline and candidate in a fresh instance. Complete the candidate list **before** adding any private checks. Never return their inputs or scores to an agent that can still change its candidate.
+
+The report includes `inputSHA256` over the exact file bytes, the `verified` count and one receipt per input in `grades` in the original order. A valid regression still gets a receipt. Exit status is zero only when all entries pass. Invalid input or a checker failure aborts the batch without a report. A caller must check both the status and the report, including count, order and digests. This is a local audit. It does not approve any delivery. Use [owner checks](owner-checks.md) for a separate, private delivery decision.
+
 ## Write a small contract
 
 ```json

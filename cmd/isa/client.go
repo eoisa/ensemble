@@ -83,6 +83,7 @@ const help = `isa · mission control
   isa review --repo DIR --snapshot SOURCE.json --sha256 DIGEST --out NEW.bundle [--holdout FILE.json] MISSION
                                           Recheck a delivered function patch and build a private Git bundle
   isa evaluate [--holdout FILE.json] SOURCE.json CANDIDATE.patch  Recheck a local function patch offline
+  isa evaluate --batch CASES.ndjson         Recheck a set of independent patches offline
   isa watch MISSION                         Follow status through delivery
   isa github-record MISSION                Export a delivered GitHub record as an administrator
   isa github-audit TENANT/SPACE RECORD.json [--contact-github REVIEW_SHA256]

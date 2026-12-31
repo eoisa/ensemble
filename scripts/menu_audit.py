@@ -24,7 +24,42 @@ def menus(work, cases):
     return json.loads((work / "menus.json").read_bytes())
 
 
-def grade(work, cases, proposed):
+def frozen_grades(work, cases, proposed):
+    # Generate every offer before reading any reserved result. Keep the
+    # independent verification inputs out of the builder's directory.
+    requests = []
+    for case, offered in zip(cases, proposed, strict=True):
+        source = case["source"]
+        reserve = dict(source, checks=dict(source["checks"], cases=case["reserve"]))
+        for choice in offered:
+            requests += [dict(source=x, patch=choice["patch"]) for x in (source, reserve)]
+    results = []
+    path = work / "checks.ndjson"
+    for start in range(0, len(requests), 256):
+        group = requests[start:start+256]
+        raw = b"".join(canonical(item) + b"\n" for item in group)
+        path.write_bytes(raw)
+        proc = sp.run(["isa", "evaluate", "--batch", path], timeout=720, capture_output=True)
+        require(proc.stdout and proc.returncode in (0, 1), "no valid offline batch")
+        report = json.loads(proc.stdout)
+        rows = report["grades"]
+        passed = sum(row["verified"] is True for row in rows)
+        require(report["inputSHA256"] == digest(raw) and len(group) == len(rows)
+                and passed == report["verified"] and (proc.returncode == 0) == (passed == len(rows)),
+                "batch count, status or inputs changed")
+        for request, row in zip(group, rows, strict=True):
+            require(row["patch"] == digest(request["patch"].encode())
+                    and row["scores"]["total"] == len(request["source"]["checks"]["cases"]),
+                    "wrong patch or test count")
+        for a, b in zip(rows[::2], rows[1::2], strict=True):
+            require(a["checker"] == b["checker"] and a["candidate"] == b["candidate"] and a["base"] == b["base"]
+                    and a["checks"]["digest"] != b["checks"]["digest"], "verification pair mismatch")
+            results.append((a, b))
+    return iter(results)
+
+
+def grade(work, cases, proposed, batch=False):
+    checked = frozen_grades(work, cases, proposed) if batch else None
     records = []
     for i, (case, offered) in enumerate(zip(cases, proposed, strict=True)):
         patches = []
@@ -42,7 +77,7 @@ def grade(work, cases, proposed):
                 require(case["group"] == "paired" and len(parts) == 2 and parts[0] < parts[1]
                         and set(parts) <= ids and tuple(parts) not in pairs, "invalid pair")
                 pairs.add(tuple(parts))
-            protected, extra = recheck(os.environ, root, case, case["source"], change)
+            protected, extra = next(checked) if batch else recheck(os.environ, root, case, case["source"], change)
             for grade in (protected, extra):
                 score = grade["scores"]
                 require(0 <= score["baseline"] < score["total"] and 0 <= score["candidate"] <= score["total"]
@@ -80,13 +115,14 @@ def report(rows):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--expected", help="require an exact record digest for a frozen menu")
+    parser.add_argument("--batch", action="store_true", help="reuse the compiled checker across independent grades")
     args = parser.parse_args()
     settings, fingerprint = plan(comparisons=True)
     cases = [c for c, _ in settings]
     with tempfile.TemporaryDirectory(dir=".local") as d:
         work = Path(d).resolve()
         proposals = menus(work, cases)
-        rows = grade(work, cases, proposals)
+        rows = grade(work, cases, proposals, args.batch)
     raw = canonical(dict(suite=fingerprint, rows=rows)) + b"\n"
     report(rows)
     print("Record digest", digest(raw))
