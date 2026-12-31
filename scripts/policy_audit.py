@@ -389,6 +389,8 @@ def check_capacity_stops(results):
                                      25000, 187, 31910810, "the lease renewal timed out"),
         "policy-linux-sixteen": ("0bc65e090a35cf020e26e12d216c9a67fd95249535eb1d3e43d1711c5a32e539", 72, 36,
                                      25000, 486, 82933972, "the lease renewal timed out"),
+        "policy-linux-renewals": ("1d99973f00c4e00d620fd95dacf4a364728092aff4fb2ac45bc14e8296354ab6", 6022, 60,
+                                     26000, 448, 76449423, "the lease renewal timed out"),
         "policy-linux-returns": ("68412b68b5989f0ab1bdaaf227b34bc1e79e68e81fdbbef2ebd4776c8140d761", 200, 30,
                                      26000, 5847, 997767362, "the lease renewal timed out"),
     }
@@ -428,7 +430,11 @@ def check_capacity_stops(results):
                     and final.get("tally", {}).get("jobs", 0) == graded
                     and final.get("tally", {}).get("passed", 0) == cases
                     and reason in final["result"], "changed Linux failure")
-            if name == "policy-linux-returns":
+            if name == "policy-linux-renewals":
+                require(item["peakReservation"]["leased"] == 26000 and item["peakReservation"]["after"] < 120
+                        and item["firstStops"] == {reason: 8, "one page reached its six-second checker limit": 12}
+                        and not check_peer(item, plan), "changed Linux renewal trial")
+            elif name == "policy-linux-returns":
                 require(item["peakReservation"]["leased"] == 26000 and item["peakReservation"]["after"] > 120
                         and item["firstStops"] == {reason: 20} and not check_peer(item, plan),
                         "changed Linux completion backlog")

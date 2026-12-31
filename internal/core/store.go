@@ -324,11 +324,16 @@ const (
 	txSetup
 	txWorker
 	txMatrixRenew
+	txMatrixStart
 	txReturn
 	txClaim
 	txCommand
 	txIntervention
 )
+
+// The same database locks protect both zero-cost matrix check-ins. A
+// preflight has not started an operation, so ordinary worker queueing applies.
+func (m txMode) sharedClock() bool { return m == txMatrixRenew || m == txMatrixStart }
 
 const guardSchema = "SELECT pg_advisory_xact_lock_shared(5830101)"
 const setScope = "SELECT set_config('isa.tenant',$1,true),set_config('isa.space',$2,true)"
@@ -410,7 +415,7 @@ func (s *Store) run(ctx context.Context, p Principal, mode txMode, fn func(*Tx) 
 			// A grant, pause, recovery or any other writer still takes
 			// the same exclusive lock before reading workspace state.
 			lock := ",pg_advisory_xact_lock($3::int,$4::int)"
-			if mode == txMatrixRenew || mode == txReturn {
+			if mode.sharedClock() || mode == txReturn {
 				lock = ",pg_advisory_xact_lock_shared($3::int,$4::int)"
 				// Protect the binding while allowing a progress event to
 				// increment the workspace cursor without a lock upgrade.
@@ -464,7 +469,7 @@ func (s *Store) run(ctx context.Context, p Principal, mode txMode, fn func(*Tx) 
 			return err
 		}
 		if t.Workspace != before && !setup {
-			if mode == txMatrixRenew || mode == txReturn {
+			if mode.sharedClock() || mode == txReturn {
 				return ErrDenied
 			}
 			t.exec("UPDATE isa.workspaces SET data=$1", t.Workspace)

@@ -174,6 +174,12 @@ The [tests](../internal/core/parallel_clocks_test.go) hold one transaction open 
 
 [The comparison](peer-latency.md) pairs two dedicated clusters with the same interruption on a third. It exercises API authentication, current permissions and a complete mission read, including the return of a worker in the other workspace. A large stop's own timing cannot establish whether a second customer stayed responsive.
 
+## Renewals during a burst of new work
+
+The process writer distinguishes the preflight of a new matrix check from the renewal of an active one. Both retain the same shared workspace lock in PostgreSQL. Within ordinary worker turns it alternates between waiting renewals and the other writers, starting with a renewal when both queues become busy. Human controls keep their priority. The two queues are local to a process. They cannot reserve CPU time or make an unresponsive checker safe to continue.
+
+[The writer test](../internal/core/writers_test.go) checks the ordering with a busy queue and a human intervention. [A large Linux trial](linux-capacity.md#larger-runs-and-scheduling) reached all 26,000 reservations before the planned start but lost renewals later. A missed renewal still stops that job without a grade.
+
 ## Keeping grades out of the renewal queue
 
 Finishing thousands of checks in a burst can delay lease renewals. Two separate controls address the problem.

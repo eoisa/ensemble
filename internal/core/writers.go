@@ -6,8 +6,8 @@ import (
 	"sync"
 )
 
-// All writes take a workspace row lock in PostgreSQL, including in other
-// processes. Queue local contenders *before* they borrow a database connection
+// All writes take a workspace lock in PostgreSQL, shared only by free
+// matrix clocks. Queue contenders before they borrow a database connection
 // so one busy workspace cannot occupy the entire pool waiting on that row.
 // Authorization and the serial order across replicas still come from the DB.
 type writers struct {
@@ -16,8 +16,9 @@ type writers struct {
 }
 
 type workspaceQueue struct {
-	interventions, commands, workers linked.List
-	burst, urgent                    int
+	interventions, commands, renewals, workers linked.List
+	renewed                                    bool
+	burst, urgent                              int
 }
 
 func (w *writers) enter(ctx context.Context, scope Scope, mode txMode) error {
@@ -36,6 +37,8 @@ func (w *writers) enter(ctx context.Context, scope Scope, mode txMode) error {
 	}
 	lane := &q.workers
 	switch mode {
+	case txMatrixRenew:
+		lane = &q.renewals
 	case txCommand:
 		lane = &q.commands
 	case txIntervention:
@@ -72,7 +75,7 @@ func (w *writers) advance(scope Scope) {
 	// at least every third human turn to a normal command and every
 	// fifth handoff to a worker (including receipts and heartbeats).
 	const maxBurst, maxUrgent = 4, 2
-	human := q.burst < maxBurst || q.workers.Len() == 0
+	human := q.burst < maxBurst || (q.workers.Len() == 0 && q.renewals.Len() == 0)
 	switch {
 	case human && q.interventions.Len() != 0 && (q.urgent < maxUrgent || q.commands.Len() == 0):
 		q.burst = min(maxBurst, q.burst+1)
@@ -82,7 +85,15 @@ func (w *writers) advance(scope Scope) {
 		q.burst = min(maxBurst, q.burst+1)
 		q.urgent = 0
 		close(q.commands.Remove(q.commands.Front()).(chan struct{}))
+	// Give already-running free checks an early renewal under a rush of
+	// starts. Alternate worker turns when both lanes have contenders. Never
+	// consume a human turn or let renewals starve stops and return receipts.
+	case q.renewals.Len() != 0 && (!q.renewed || q.workers.Len() == 0):
+		q.burst = 0
+		q.renewed = true
+		close(q.renewals.Remove(q.renewals.Front()).(chan struct{}))
 	case q.workers.Len() != 0:
+		q.renewed = false
 		q.burst = 0
 		close(q.workers.Remove(q.workers.Front()).(chan struct{}))
 	default:

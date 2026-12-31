@@ -62,6 +62,7 @@ The first five larger trials used twenty worker processes with 1,300 slots each,
 | [Batched dispatch checks](results/policy-linux-gates.json) | 25,000 | 187 | 18,578 | 76 | A lease renewal timed out |
 | [Wider renewals](results/policy-linux-returns.json) | 26,000 | 5,847 | 200 | 30 | A lease renewal timed out |
 | [Sixteen logical CPUs](results/policy-linux-sixteen.json) | 25,000 | 486 | 72 | 36 | A lease renewal timed out |
+| [Alternating renewals and preflight](results/policy-linux-renewals.json) | 26,000 | 448 | 6,022 | 60 | Renewal and page deadlines |
 
 The stopped runs earned no capacity credit. In a local diagnostic sample at about +29 s on the second attempt, the worker group was busy across all eight logical CPUs. Nineteen database clients were waiting on advisory locks. Inside worker processes, 985 logged ordinary return transactions had p95 waits of about 4,988 ms in the local writer queue and 780 ms for the database lock. Time in the transaction body had p95 of 30 ms. These are separate distributions from an instrumented build. They do not establish which queue stalled first.
 
@@ -72,6 +73,8 @@ The fourth trial added shared [lease checks](lease-storage.md#concurrent-matrix-
 The fifth trial widened renewals on existing, free matrix checks from 32 to 128. It reached all 26,000 reservations at +141.152 s, after the +120 s window start. The peer read p95 rose from 3.798 to 38.532 ms and pause took 64.115 ms. Its process returned in about one second. The server accepted 5,847 grades covering 997,767,362 matching comparisons before the renewal failures. All twenty pools reported the same first stop reason. There was no terminal delivery, complete interval recount or independent replay. The next change [limits entry to the grade queue](lease-storage.md#keeping-grades-out-of-the-renewal-queue) while renewal and stop checks continue.
 
 The sixth trial kept two control CPUs, used three for PostgreSQL (2–4) and gave eleven to the workers (5–15). It also included the [grade submission limit](lease-storage.md#keeping-grades-out-of-the-renewal-queue) from the completed native run. At about +83 seconds workers began reporting renewal failures. Nineteen recorded a timeout first and one could not confirm renewal. The mission closed before the 26,000-slot review. It had 486 accepted grades, 82,933,972 matching checks and zero leases left. Since it stopped before the window, the separate observer's timed reads cannot establish isolation. The changes to both placement and runtime prevent attributing the difference to either alone.
+
+The seventh returned to the 14-CPU layout. The [writer queue](lease-storage.md#renewals-during-a-burst-of-new-work) gave active checks a turn between bursts of new work. It also included the updated [worker stop path](recall.md#when-did-local-work-end). All reservations appeared at +92.582 s. The peer read p95 rose from 1.568 to 22.387 ms. Its pause command took 42.830 ms and the return was recorded 985.296 ms after the request. Later, 12 pools first reported a page exceeding six seconds and eight first reported a renewal timeout. The mission stopped with 76,449,423 checks in 448 graded jobs. Changes to the host load and the worker build prevent attributing the faster ramp to the queue alone. No overlap is credited for this run.
 
 ## Test environment
 

@@ -246,3 +246,54 @@ func TestClaimPressure(t *testing.T) {
 		t.Fatal("failed to resume", err)
 	}
 }
+
+func TestRenewalPriorityDoesNotDelayControlOrStarvePreflight(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var w writers
+		p := Scope{"first", "shared"}
+		if err := w.enter(t.Context(), p, txWorker); err != nil {
+			t.Fatal(err)
+		}
+		result := make(chan string, 16)
+		request := func(ctx context.Context, id string, m txMode) {
+			go func() {
+				if err := w.enter(ctx, p, m); err != nil {
+					if id != "cancelled" || !errors.Is(err, context.Canceled) {
+						t.Error(err)
+					}
+					return
+				}
+				result <- id
+				w.leave(p)
+			}()
+			synctest.Wait()
+		}
+		request(t.Context(), "claim", txClaim)
+		request(t.Context(), "preflight", txMatrixStart)
+		request(t.Context(), "grade", txWorker)
+		ctx, cancel := context.WithCancel(t.Context())
+		request(ctx, "cancelled", txMatrixRenew)
+		for _, id := range []string{"heartbeat-1", "heartbeat-2", "heartbeat-3", "heartbeat-4"} {
+			request(t.Context(), id, txMatrixRenew)
+		}
+		request(t.Context(), "owner", txCommand)
+		request(t.Context(), "stop", txIntervention)
+		cancel()
+		synctest.Wait()
+		w.leave(p)
+		synctest.Wait()
+		for _, want := range []string{"stop", "owner", "heartbeat-1", "claim", "heartbeat-2", "preflight", "heartbeat-3", "grade", "heartbeat-4"} {
+			select {
+			case got := <-result:
+				if got != want {
+					t.Fatalf("got %s, expected %s", got, want)
+				}
+			default:
+				t.Fatal("missing", want)
+			}
+		}
+		if len(result) != 0 || len(w.active) != 0 {
+			t.Fatal("leaked scope")
+		}
+	})
+}

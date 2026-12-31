@@ -95,6 +95,9 @@ func (s *Store) returns(ctx context.Context, jobs []Job, out []Outcome, sample *
 	mode := txWorker
 	if out == nil && !slices.ContainsFunc(jobs, func(j Job) bool { return !j.MatrixClock() }) {
 		mode = txMatrixRenew
+		if sample != nil {
+			mode = txMatrixStart
+		}
 	}
 	if len(jobs) > MaxBatch && (mode != txMatrixRenew || sample != nil) {
 		return ErrInvalid
@@ -173,7 +176,7 @@ func (s *Store) returns(ctx context.Context, jobs []Job, out []Outcome, sample *
 			return err
 		}
 		chain := map[string]Task{}
-		if mode == txMatrixRenew && len(selected) > 1 {
+		if mode.sharedClock() && len(selected) > 1 {
 			if err := t.matrixParents(selected, chain); err != nil {
 				return err
 			}
@@ -189,7 +192,7 @@ func (s *Store) returns(ctx context.Context, jobs []Job, out []Outcome, sample *
 			}
 		}
 		if out == nil {
-			if mode == txMatrixRenew && (m.Mode != Evaluation || m.Corpus == nil || m.Corpus.Matrix == "") {
+			if mode.sharedClock() && (m.Mode != Evaluation || m.Corpus == nil || m.Corpus.Matrix == "") {
 				return ErrStale
 			}
 			if sample != nil {
