@@ -1,0 +1,301 @@
+.outcomes {
+  max-width: 860px;
+  font-variant-numeric: tabular-nums;
+  container-type: inline-size;
+}
+.outcomes .pageTitle {
+  margin-bottom: 20px;
+}
+.outcomeWindow,
+.outcomeCaption,
+.outcomeFraction {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+}
+.outcomeWindow,
+.outcomeCaption span {
+  color: var(--muted);
+  font-size: 12px;
+}
+.outcomeWindow button {
+  font-size: 12px;
+}
+.outcomeWindow {
+  margin: 0 0 14px;
+}
+.outcomeRoutes,
+.outcomeFilters {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.outcomeRoutes {
+  border-bottom: 1px solid var(--line);
+  padding: 0 0 12px;
+  margin-bottom: 22px;
+}
+.outcomeRoutes button,
+.outcomeFilters button {
+  padding: 7px 10px;
+  font-weight: 500;
+  font-size: 13px;
+  box-shadow: none;
+  color: #555d6c;
+  border-color: transparent;
+}
+.outcomeRoutes button span {
+  font-size: 12px;
+  opacity: 0.88;
+}
+.outcomeRoutes button[aria-pressed='true'] {
+  background: var(--lav);
+  color: var(--purple);
+  font-weight: 620;
+}
+.outcomeFraction h2 {
+  font-weight: 500;
+  font-size: 19px;
+  letter-spacing: -0.03em;
+}
+.outcomeFraction strong {
+  font-size: 34px;
+  font-weight: 640;
+  letter-spacing: -0.05em;
+  margin-right: 1px;
+}
+.outcomeFraction span {
+  color: var(--green);
+  font-size: 24px;
+  font-weight: 580;
+  letter-spacing: -0.04em;
+}
+.outcomePlot p {
+  font-size: 13px;
+  margin: 5px 0;
+}
+.outcomeSegments {
+  display: flex;
+  gap: 2px;
+  border-radius: 4px;
+  overflow: hidden;
+  height: 13px;
+  margin: 20px 0 14px;
+}
+.outcomes i.initial {
+  background: #148365;
+}
+.outcomes i.reentered {
+  background: #63bca2;
+}
+.outcomes i.active {
+  background: #7866e4;
+}
+.outcomes i.waiting {
+  background: #d4942b;
+}
+.outcomes i.closed {
+  background: #a5acb9;
+}
+.outcomes i.withheld {
+  background: #b55357;
+}
+.outcomeFilters button {
+  border-radius: 22px;
+  border-color: var(--line);
+  font-size: 12px;
+  line-height: 1.35;
+}
+.outcomeFilters button[aria-pressed='true'] {
+  background: var(--faint);
+  border-color: #757e8d;
+  color: var(--dark);
+}
+.outcomeFilters i,
+.outcomeStage i {
+  width: 8px;
+  height: 8px;
+  flex: none;
+  border-radius: 50%;
+}
+.outcomePlot dl {
+  margin: 24px 0 8px;
+  border-radius: 12px;
+  padding: 17px 0;
+  background: var(--faint);
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+}
+.outcomePlot dl div {
+  padding: 0 20px;
+  overflow-wrap: anywhere;
+}
+.outcomePlot dl div + div {
+  border-left: 1px solid #dfe1e6;
+}
+.outcomePlot dt {
+  color: #5f6571;
+  font-size: 12px;
+}
+.outcomePlot dd {
+  font-size: 18px;
+  margin: 3px 0 0;
+  font-weight: 570;
+  letter-spacing: -0.025em;
+}
+.outcomePlot summary {
+  display: inline-flex;
+  gap: 5px;
+  align-items: center;
+  padding: 7px 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+.outcomePlot summary:hover {
+  color: var(--dark);
+}
+.outcomePlot details[open] svg {
+  transform: rotate(180deg);
+}
+.outcomeCaption {
+  margin-top: 26px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--line);
+}
+.outcomeCaption h2 {
+  font-size: 16px;
+}
+.outcomeList a {
+  display: grid;
+  align-items: center;
+  grid-template-columns: minmax(0, 1fr) min(26%, 190px) min(19%, 150px) 18px;
+  gap: 14px;
+  padding: 16px 3px;
+  font-size: 13px;
+  color: var(--dark);
+  text-decoration: none;
+  border-bottom: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.outcomeGoal strong {
+  font-size: 14px;
+}
+.outcomeList a:hover {
+  background: var(--faint);
+}
+.outcomeList a:hover strong {
+  color: var(--primary);
+}
+.outcomeList small {
+  display: block;
+  color: var(--muted);
+  margin-top: 3px;
+  font-size: 12px;
+}
+.outcomeList svg {
+  color: var(--muted);
+}
+.outcomeStage {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+}
+.outcomeSpend {
+  text-align: right;
+}
+.outcomeEmpty {
+  text-align: center;
+  padding: 64px 10px;
+  border-block: 1px solid var(--line);
+}
+.outcomeEmpty > svg {
+  color: var(--primary);
+}
+.outcomeEmpty h2 {
+  margin: 12px 0 6px;
+}
+.outcomeEmpty a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 14px;
+}
+@container (max-width: 600px) {
+  .outcomePlot dl {
+    display: block;
+    padding: 5px 16px;
+  }
+  .outcomePlot dl div {
+    padding: 9px 0;
+    display: grid;
+    grid-template-columns: 1fr minmax(0, auto);
+    align-items: center;
+    gap: 10px;
+  }
+  .outcomePlot dl div + div {
+    border: 0;
+    border-top: 1px solid var(--line);
+  }
+  .outcomePlot dd {
+    margin: 0;
+    font-size: 15px;
+    text-align: right;
+  }
+  .outcomeFraction strong {
+    font-size: 29px;
+  }
+  .outcomeFraction h2 {
+    font-size: 17px;
+  }
+  .outcomeFraction span {
+    font-size: 21px;
+  }
+  .outcomeList a {
+    grid-template-columns: 1fr minmax(0, 40%) 18px;
+    gap: 8px;
+    padding: 14px 0;
+  }
+  .outcomeGoal {
+    grid-area: 1 / 1 / 2 / 3;
+  }
+  .outcomeList svg {
+    grid-area: 1 / 3;
+  }
+  .outcomeSpend {
+    grid-area: 2/2/3/4;
+  }
+  .outcomeStage {
+    grid-area: 2/1;
+  }
+  .outcomeWindow button {
+    padding: 3px 0;
+  }
+  .outcomeFilters button {
+    min-height: 34px;
+  }
+  .outcomeRoutes button {
+    padding-inline: 7px;
+  }
+}
+
+.outcomeActivity {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  color: var(--muted);
+  font-size: 12px;
+  margin-top: 18px;
+}
+.outcomeActivity strong {
+  color: var(--dark);
+}
+.outcomeActivity small {
+  color: var(--yellow);
+  flex-basis: 100%;
+  font-size: 12px;
+}

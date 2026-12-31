@@ -148,6 +148,8 @@ func TestTerminalRights(t *testing.T) {
 		}
 		call("GET", "/v1/overview", "", 200)
 		call("GET", "/v1/attention", "", 200)
+		call("GET", "/v1/outcomes", "", 200)
+		call("GET", "/v1/outcomes?owner=sam", "", 400)
 		call("GET", "/v1/attention?kind=paused", "", 200)
 		call("GET", "/v1/attention?kind=other", "", 400)
 		call("GET", "/v1/audit", "", 200)

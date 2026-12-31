@@ -7,6 +7,7 @@ import {
   Activity,
   ArrowRight,
   ArrowUp,
+  ChartColumnIncreasing,
   ChevronDown,
   ChevronRight,
   Cpu,
@@ -50,6 +51,7 @@ import type { Overview, Options, Mission } from './api'
 import { Dialog, Logo, Notice } from './shared'
 import { ProjectList, modeLabel } from './history'
 import { Forum, Workspace } from './workspace'
+import { Outcomes } from './outcomes'
 import { ReviewQueue } from './attention'
 import { Oversight } from './oversight'
 import { MissionPage } from './mission'
@@ -960,6 +962,7 @@ function Home({ o, refresh }: { o: Overview; refresh: () => void }) {
 const destinations = [
   { id: 'home', name: 'Missions', Icon: FolderKanban },
   { id: 'attention', name: 'Review queue', Icon: Inbox },
+  { id: 'outcomes', name: 'Change outcomes', Icon: ChartColumnIncreasing },
   { id: 'forum', name: 'Forum', Icon: MessageSquareText },
   { id: 'oversight', name: 'Oversight', Icon: ShieldCheck },
   { id: 'workspace', name: 'Workspace', Icon: Settings2 },
@@ -1002,7 +1005,7 @@ function Side({
       </button>
       <nav>
         {destinations
-          .filter((d) => d.id !== 'attention' || o.actor.role !== 'service')
+          .filter((d) => !['attention', 'outcomes'].includes(d.id) || o.actor.role !== 'service')
           .filter((d) => d.id !== 'oversight' || ['admin', 'security'].includes(o.actor.role))
           .map(({ id, name, Icon }) => (
             <a
@@ -1266,6 +1269,8 @@ function App() {
           </main>
         ) : page === 'attention' && o.actor.role !== 'service' ? (
           <ReviewQueue o={o} />
+        ) : page === 'outcomes' && o.actor.role !== 'service' ? (
+          <Outcomes o={o} />
         ) : page === 'forum' ? (
           <Forum o={o} refresh={refresh} />
         ) : page === 'workspace' ? (

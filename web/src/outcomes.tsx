@@ -1,0 +1,311 @@
+import { useEffect, useState } from 'react'
+import { ArrowUpRight, ChartNoAxesCombined, ChevronDown, RefreshCw } from 'lucide-react'
+import { api, date, errorText, human, money, type Overview } from './api'
+import './outcomes.css'
+
+const routes = {
+  publish: [
+    'GitHub',
+    'Connected teams need a confirmed pull request, passing checks and an issue update.',
+  ],
+  connected: [
+    'Connected',
+    'Connected teams deliver a verified change in this workspace. GitHub publishing is off.',
+  ],
+  device: [
+    'On-device',
+    'Local models deliver a verified change. Any GitHub activity is simulated.',
+  ],
+  practice: ['Practice', 'A scripted team uses the sample product and simulated publication.'],
+}
+const stages = {
+  initial: 'Initial run',
+  reentered: 'After restart or revision',
+  active: 'In progress',
+  waiting: 'Waiting',
+  closed: 'Closed without a change',
+  withheld: 'Withheld',
+}
+type Stage = keyof typeof stages
+type Route = keyof typeof routes
+type Activity = {
+  approved: number
+  rejected: number
+  steered: number
+  answered: number
+  resumed: number
+  blocked: number
+  limited: boolean
+}
+
+function touchSummary(a: Activity) {
+  const n = (v: number, label: string) => (v > 0 ? v + ' ' + label + (v === 1 ? '' : 's') : '')
+  return [
+    n(a.approved, 'limit approval'),
+    n(a.rejected, 'declined request'),
+    n(a.answered, 'clarification'),
+    n(a.steered, 'goal edit'),
+    n(a.resumed, 'resume'),
+    n(a.blocked, 'block'),
+  ]
+    .filter(Boolean)
+    .join(' · ')
+}
+
+function elapsed(r: Entry) {
+  if (!r.delivered) return ''
+  const s = Math.floor((Date.parse(r.delivered) - Date.parse(r.opened)) / 1000)
+  const amount =
+    s < 1
+      ? '<1s'
+      : s < 60
+        ? s + 's'
+        : s < 3600
+          ? Math.floor(s / 60) + 'm ' + (s % 60) + 's'
+          : Math.floor(s / 3600) + 'h ' + (Math.floor(s / 60) % 60) + 'm'
+  return 'Delivered in ' + amount
+}
+
+type Entry = {
+  delivered?: string
+  activity: Activity
+  mission: string
+  goal: string
+  revision: number
+  generation: number
+  state: string
+  opened: string
+  forum: boolean
+  held: number
+  spent: number
+  result: Stage
+}
+type Group = Record<Stage, number> & {
+  route: Route
+  activity: Activity
+  held: number
+  spent: number
+  perDelivery?: number
+  items: Entry[]
+}
+type Summary = { scanned: number; more: boolean; excluded: number; now: string; groups: Group[] }
+const keys = Object.keys(stages) as Stage[]
+
+function Distribution({ group }: { group: Group }) {
+  const total = group.items.length
+  const delivered = group.initial + group.reentered
+  const [picked, filter] = useState<Stage | ''>('')
+  const stage = picked && group[picked] ? picked : ''
+  const entries = group.items.filter((r) => !stage || r.result === stage)
+  const local = group.route === 'device' || group.route === 'practice'
+  return (
+    <>
+      <section className="outcomePlot" aria-label="Delivery summary">
+        <div className="outcomeFraction">
+          <h2>
+            <strong>{delivered}</strong> of {total} delivered
+          </h2>
+          <span>{Math.round((1000 * delivered) / total) / 10}%</span>
+        </div>
+        <p>{routes[group.route][1]}</p>
+        <div className="outcomeSegments" aria-hidden="true">
+          {keys.map((k) => group[k] > 0 && <i key={k} className={k} style={{ flex: group[k] }} />)}
+        </div>
+        <div className="outcomeFilters" role="group" aria-label="Filter by outcome">
+          <button aria-pressed={!stage} onClick={() => filter('')}>
+            All <strong>{total}</strong>
+          </button>
+          {keys.map(
+            (k) =>
+              group[k] > 0 && (
+                <button key={k} aria-pressed={stage === k} onClick={() => filter(k)}>
+                  <i className={k} />
+                  {stages[k]} <strong>{group[k]}</strong>
+                </button>
+              ),
+          )}
+        </div>
+        <dl>
+          <div>
+            <dt>
+              Spent across {total} {total === 1 ? 'request' : 'requests'}
+            </dt>
+            <dd>{money(group.spent)}</dd>
+          </div>
+          <div>
+            <dt>Still reserved</dt>
+            <dd>{money(group.held)}</dd>
+          </div>
+          <div>
+            <dt>Spend per delivery</dt>
+            <dd>
+              {group.perDelivery != null ? money(group.perDelivery) : group.held ? 'Pending' : '—'}
+            </dd>
+          </div>
+        </dl>
+        <div className="outcomeActivity">
+          <strong>Across this group</strong>
+          <span>
+            {touchSummary(group.activity) ||
+              'No recorded decisions, goal edits, clarifications, resumes or blocks.'}
+          </span>
+          {group.activity.limited && (
+            <small>Counts include only the latest 64 relevant events on a long mission.</small>
+          )}
+        </div>
+        <details>
+          <summary>
+            How to read these numbers <ChevronDown size={15} aria-hidden />
+          </summary>
+          <p>
+            Initial run means the original revision and execution period. It can include several
+            edits, retries or approvals. A pause and resume counts as a restart.
+          </p>
+          <p>
+            Limit decisions are separate from clarifications and goal edits. A team may block for a
+            hard limit. Delivery time includes waits from the original start.
+          </p>
+          <p>
+            Spend per delivery divides settled charges for this whole group, including unfinished
+            and failed work, by the number delivered. It can change as work finishes. Open
+            reservations delay the calculation.{' '}
+            {local
+              ? group.route === 'practice'
+                ? 'Practice charges are simulated.'
+                : 'Local computing costs are outside the ledger.'
+              : 'The ledger uses workspace rates and excludes hosting.'}
+          </p>
+          <p>
+            Held-back owner tests, merges and customer impact are outside these results. If a source
+            is withdrawn, the affected change loses delivery credit and its charges stay in the
+            total.
+          </p>
+        </details>
+      </section>
+      <section aria-label="Change requests" className="outcomeList">
+        <div className="outcomeCaption">
+          <h2>{stage ? stages[stage] : 'All requests'}</h2>
+          <span role="status">{entries.length} shown · Newest first</span>
+        </div>
+        {entries.map((r) => (
+          <a key={r.mission} href={'#mission/' + r.mission}>
+            <div className="outcomeGoal">
+              <strong>{r.result === 'withheld' ? 'Withheld mission' : r.goal}</strong>
+              <small>
+                {date(r.opened)} · Rev {r.revision} · {r.forum ? 'Forum on' : 'Forum off'} ·{' '}
+                {r.mission.slice(-7)}
+              </small>
+              {(r.delivered || touchSummary(r.activity)) && (
+                <small>
+                  {[
+                    elapsed(r),
+                    touchSummary(r.activity),
+                    r.activity.limited ? 'Partial history' : '',
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}
+                </small>
+              )}
+            </div>
+            <div className="outcomeStage">
+              <i className={r.result} />
+              {r.result === 'initial' || r.result === 'reentered' || r.result === 'withheld'
+                ? stages[r.result]
+                : r.state === 'delivered'
+                  ? 'No selected change'
+                  : human(r.state)}
+            </div>
+            <div className="outcomeSpend">
+              <span>{money(r.spent)}</span>
+              {r.held > 0 && <small>{money(r.held)} reserved</small>}
+            </div>
+            <ArrowUpRight size={16} aria-hidden />
+          </a>
+        ))}
+      </section>
+    </>
+  )
+}
+
+export function Outcomes({ o }: { o: Overview }) {
+  const [choice, choose] = useState<Route>()
+  const [retry, refresh] = useState(0)
+  const [loaded, show] = useState<{ page?: Summary; error?: string }>()
+  useEffect(() => {
+    const req = new AbortController()
+    api<Summary>('/v1/outcomes', { signal: req.signal })
+      .then((page) => {
+        if (!req.signal.aborted) {
+          show({ page })
+          choose((prev) =>
+            page.groups.some((g) => g.route === prev) ? prev : page.groups[0]?.route,
+          )
+        }
+      })
+      .catch((e) => {
+        if (!req.signal.aborted) show({ error: errorText(e) })
+      })
+    return () => req.abort()
+  }, [o.cursor, retry])
+  const page = loaded?.page
+  const group = page?.groups.find((g) => g.route === choice)
+  return (
+    <main className="page outcomes">
+      <div className="pageTitle">
+        <h1>Change outcomes</h1>
+        <p>Your requests in {o.workspace.name}. Each mission counts once, across all revisions.</p>
+      </div>
+      {loaded?.error ? (
+        <div role="alert">
+          {loaded.error} <button onClick={() => refresh((n) => n + 1)}>Retry</button>
+        </div>
+      ) : !page ? (
+        <p role="status">Checking your requests…</p>
+      ) : (
+        <>
+          <div className="outcomeWindow">
+            <span>
+              {page.more ? 'Latest ' : ''}
+              {page.scanned} {page.scanned === 1 ? 'mission' : 'missions'} reviewed ·{' '}
+              {page.excluded} outside change work
+            </span>
+            <button
+              className="plain"
+              onClick={() => refresh((n) => n + 1)}
+              title="Refresh outcomes"
+              aria-label="Refresh outcomes"
+            >
+              <RefreshCw size={13} aria-hidden />
+              {date(page.now)}
+            </button>
+          </div>
+          {!group ? (
+            <div className="outcomeEmpty">
+              <ChartNoAxesCombined size={28} />
+              <h2>No changes in this window</h2>
+              <p>Ask a team for a verified change to see its progress and cost here.</p>
+              <a href="#home">
+                Start a mission <ArrowUpRight size={16} />
+              </a>
+            </div>
+          ) : (
+            <>
+              <div role="group" className="outcomeRoutes" aria-label="Delivery route">
+                {page.groups.map((g) => (
+                  <button
+                    key={g.route}
+                    aria-pressed={choice === g.route}
+                    onClick={() => choose(g.route)}
+                  >
+                    {routes[g.route][0]} <span>{g.items.length}</span>
+                  </button>
+                ))}
+              </div>
+              <Distribution key={group.route} group={group} />
+            </>
+          )}
+        </>
+      )}
+    </main>
+  )
+}

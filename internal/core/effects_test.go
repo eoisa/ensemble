@@ -72,6 +72,9 @@ func TestInterruptedPublication(t *testing.T) {
 				}
 				return d
 			}
+			if g := outcomesFor(t, s, p).Groups[0]; g.Active != 1 || g.Initial+g.Reentered != 0 || g.PerDelivery != nil {
+				t.Fatal("premature delivery credit", g)
+			}
 			pause := func() { runCommand(t, s, p, id, Control{Action: "pause"}) }
 			success := func(d Dispatch) {
 				t.Helper()
@@ -165,6 +168,9 @@ func TestInterruptedPublication(t *testing.T) {
 			}
 			if _, err := s.NextEffect(t.Context(), p.Scope); !errors.Is(err, ErrIdle) {
 				t.Fatal("replayed after delivery", err)
+			}
+			if g := outcomesFor(t, s, p).Groups[0]; g.Route != "practice" || g.Reentered != 1 || g.Initial != 0 || g.Activity.Resumed != 1 || g.Items[0].Delivered == nil || g.Spent != 100 || g.PerDelivery == nil || *g.PerDelivery != 100 {
+				t.Fatal("resumed publication", g)
 			}
 		})
 	}

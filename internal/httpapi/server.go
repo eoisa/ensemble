@@ -190,6 +190,12 @@ func (s *Server) Handler(ctx context.Context) (http.Handler, error) {
 	mux.HandleFunc("GET /v1/fleet", s.query(false, func(t *core.Tx, r *http.Request) (any, error) {
 		return t.Fleet(r.URL.Query().Get("after"))
 	}))
+	mux.HandleFunc("GET /v1/outcomes", s.query(false, func(t *core.Tx, r *http.Request) (any, error) {
+		if r.URL.RawQuery != "" {
+			return nil, core.ErrInvalid
+		}
+		return t.ChangeOutcomes()
+	}))
 	mux.HandleFunc("GET /v1/attention", s.query(false, func(t *core.Tx, r *http.Request) (any, error) {
 		q := r.URL.Query()
 		return t.Attention(q.Get("kind"), q.Get("after"))

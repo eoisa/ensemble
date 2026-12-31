@@ -39,7 +39,7 @@ func (v viewer) terminalRoute(r *http.Request) bool {
 		// The transaction rechecks the live account and each thread
 		// grant. Control rights do not confer oversight or mutation.
 		return v.role == "admin" || v.role == "security"
-	case "GET /v1/attention", "GET /v1/overview", "GET /v1/events", "GET /v1/audit", "GET /v1/missions/{id}",
+	case "GET /v1/outcomes", "GET /v1/attention", "GET /v1/overview", "GET /v1/events", "GET /v1/audit", "GET /v1/missions/{id}",
 		"GET /v1/missions/{id}/artifacts/{artifact}",
 		"GET /v1/attempts/{id}/inputs", "POST /v1/workspaces/{space}/history", "POST /v1/workspaces/{space}/forum", "POST /v1/workspaces/{space}/claim":
 		return true

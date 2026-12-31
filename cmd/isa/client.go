@@ -74,6 +74,7 @@ const help = `isa · mission control
                                           Recheck a delivered function patch and build a private Git bundle
   isa evaluate [--holdout FILE.json] SOURCE.json CANDIDATE.patch  Recheck a local function patch offline
   isa watch MISSION                         Follow status through delivery
+  isa outcomes                             Review your recent changes and cost per delivery
   isa attention [--paused] [AFTER]          Review your decisions, blockers and unsettled calls
   isa tasks|expenses|messages|artifacts MISSION [AFTER]
                                            Read the next page of mission records
@@ -410,6 +411,11 @@ func client(ctx context.Context, file string, args []string) error {
 		if len(args) == 2 {
 			path += "?after=" + url.QueryEscape(args[1])
 		}
+	case "outcomes":
+		if len(args) != 1 {
+			return errors.New("use isa outcomes")
+		}
+		path = "/v1/outcomes"
 	case "attention":
 		kind, markers := "required", args[1:]
 		if len(markers) > 0 && markers[0] == "--paused" {

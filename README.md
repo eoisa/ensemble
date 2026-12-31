@@ -63,6 +63,8 @@ isa status
 isa help
 ```
 
+Open **Change outcomes** or run `isa outcomes` to see [your delivery rate and spend per change](docs/outcomes.md). Each route has its own totals, including the cost of unfinished attempts.
+
 Find older runs with **Search missions** or `isa history --mine 'onboarding'`. [Mission history](docs/attention.md#find-an-older-mission) covers every start in the workspace, including runs outside the recent list.
 
 Choose **Update since here** on one of your answers or run `isa ask MISSION_ID --since last` for a [check-in](docs/questions.md#compare-with-an-earlier-answer). Use `isa ask MISSION_ID "What changed and which checks passed?"` to ask about the current plan, assignments, spend or evidence. The console and CLI use the same [read-only record lookup](docs/questions.md) for questions about approvals, CI failures, capacity, measured concurrency and provisional checks. Questions and answers appear in the mission conversation. Only **Change objective** revises the task.
