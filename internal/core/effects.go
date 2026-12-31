@@ -21,6 +21,7 @@ type Dispatch struct {
 	Reconcile bool
 }
 type Result struct {
+	Holdout      *HoldoutReceipt `json:",omitempty"`
 	FailedChecks []CheckFailure
 	Reference    string
 	Head         string
@@ -94,7 +95,21 @@ func (s *Store) NextEffect(ctx context.Context, scope Scope) (Dispatch, error) {
 					break
 				}
 				e.State = "dispatching"
+				kind := "effect.dispatching"
 				e.Attempt = ID("release")
+				if !releasePassed(m, steps) {
+					// Before the first external attempt, use a separate
+					// read-only lease. Its loss can never require a GitHub read.
+					if e.Target != "1-branch" || d.Reconcile || e.Holdout != nil || e.Head != "" || e.Reference != "" ||
+						m.Candidate != e.Artifact || m.Mode != Connected || !m.Publish || m.SourceReview == "" {
+						t.invalidate(&m, "partial", "Publication requires owner acceptance on the exact candidate")
+						break
+					}
+					kind = "publication.owner_checking"
+					e.State = "checking"
+					e.Attempt = ID("accept")
+					e.Detail = "Checking the selected change against extra owner examples"
+				}
 				e.Until = t.Now.Add(90 * time.Second)
 				e.Generation = m.Generation
 				d = Dispatch{Executor: t.executor, Scope: scope, Mission: m, Effect: e, Candidate: a, Verdict: v, Steps: steps, Snapshot: snap, Reconcile: d.Reconcile}
@@ -108,7 +123,7 @@ func (s *Store) NextEffect(ctx context.Context, scope Scope) (Dispatch, error) {
 				e.DispatchDigest = d.digest()
 				d.Effect = e
 				t.save("effects", e.ID, e, m.ID)
-				t.record(Event{Actor: "publisher", Kind: "effect.dispatching", Mission: m.ID, Subject: e.Attempt, Detail: e.Target})
+				t.record(Event{Actor: "publisher", Kind: kind, Mission: m.ID, Subject: e.Attempt, Detail: e.Target})
 				return nil
 			}
 		}
@@ -125,12 +140,18 @@ func (s *Store) NextEffect(ctx context.Context, scope Scope) (Dispatch, error) {
 func (s *Store) Confirm(ctx context.Context, d Dispatch, r Result) error {
 	return s.system(ctx, d.Scope, func(t *Tx) error {
 		var e Effect
-		if t.executor == "" || t.executor != d.Executor || !t.get("effects", d.Effect.ID, &e) || e.Attempt != d.Effect.Attempt || !d.matches(e) || e.State != "dispatching" && e.State != "unknown" {
+		if t.executor == "" || t.executor != d.Executor || !t.get("effects", d.Effect.ID, &e) || e.Attempt != d.Effect.Attempt || !d.matches(e) || e.State != "dispatching" && e.State != "unknown" && e.State != "checking" {
 			return ErrStale
 		}
 		m, err := t.Mission(e.Mission)
 		if err != nil {
 			return err
+		}
+		if e.State == "checking" {
+			return t.confirmHoldout(d, m, e, r)
+		}
+		if r.Holdout != nil || !d.ReleasePassed() || m.RequireHoldout && !releasePassed(m, t.effects(m.ID)) {
+			return ErrDenied
 		}
 		if !project.SafeText(r.Detail, 2000) || !project.SafeText(r.Reference, 500) || !project.SafeText(r.Head, 100) {
 			r = Result{Unknown: true, Detail: "Unable to validate publication receipt"}
@@ -240,7 +261,8 @@ func (s *Store) AuthorizeRelease(ctx context.Context, d Dispatch) error {
 			return ErrStale
 		}
 		a, v, ok := t.validEffect(m, e)
-		if !ok || a.Hash != d.Candidate.Hash || v.ID != d.Verdict.ID {
+		if !ok || a.Hash != d.Candidate.Hash || v.ID != d.Verdict.ID || !d.ReleasePassed() ||
+			m.RequireHoldout && !releasePassed(m, t.effects(m.ID)) {
 			return ErrDenied
 		}
 		return nil
@@ -305,7 +327,7 @@ func (d Dispatch) matches(e Effect) bool {
 // already-confirmed mission without another external call.
 func (t *Tx) finishPublication(m *Mission) bool {
 	steps := t.effects(m.ID)
-	if len(steps) != 4 || m.Withheld >= m.Revision || m.Repairing {
+	if len(steps) != 4 || m.Withheld >= m.Revision || m.Repairing || !releasePassed(*m, steps) {
 		return false
 	}
 	for i, expected := range []string{"1-branch", "2-pull-request", "3-checks", "4-issue"} {

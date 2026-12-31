@@ -385,6 +385,9 @@ func (t *Tx) prepareMission(in NewMission, preview *LaunchPreview) (Mission, err
 		(!in.Publish || in.Mode != Connected || len(in.Editable) == 0 || !slices.Contains(in.Roles, "lead") || !slices.Contains(in.Roles, "builder") || in.RepairLimit > 1 && !slices.Contains(in.Roles, "reviewer")) {
 		return Mission{}, ErrDenied
 	}
+	if in.RequireHoldout && (!in.Publish || in.Mode != Connected || in.SourceReview == "" || in.Binding == "" || in.Deliverable != "change") {
+		return Mission{}, ErrDenied
+	}
 	if in.Publish && in.Mode != Connected {
 		return Mission{}, invalid("external writes are disabled in local mode")
 	}
@@ -399,7 +402,7 @@ func (t *Tx) prepareMission(in NewMission, preview *LaunchPreview) (Mission, err
 		(in.Deliverable == "change" && !slices.Contains(in.Roles, "builder"))) {
 		return Mission{}, invalid("a verified change requires a builder route and an approved checker for this snapshot")
 	}
-	m := Mission{DetachedPair: in.DetachedPair, SourceReview: in.SourceReview, RepairLimit: in.RepairLimit, TeamOnly: in.TeamOnly, Follow: slices.Clone(in.Follow), Corpus: corpus, Checks: checks, Helpers: helpers, Roles: slices.Clone(in.Roles), Editable: slices.Clone(in.Editable), LocalModel: in.LocalModel, Deliverable: in.Deliverable, Providers: in.Providers, Binding: in.Binding, ID: ID("mission"), Owner: t.Actor.ID, Goal: in.Goal, Revision: 1, Generation: 1, Slots: slots, Mode: in.Mode, Snapshot: in.Snapshot, State: "running", Created: t.Now, Expires: t.Now.Add(24 * time.Hour), BaseBudget: in.Budget, Budget: in.Budget, Forum: in.Forum, Publish: in.Publish}
+	m := Mission{RequireHoldout: in.RequireHoldout, DetachedPair: in.DetachedPair, SourceReview: in.SourceReview, RepairLimit: in.RepairLimit, TeamOnly: in.TeamOnly, Follow: slices.Clone(in.Follow), Corpus: corpus, Checks: checks, Helpers: helpers, Roles: slices.Clone(in.Roles), Editable: slices.Clone(in.Editable), LocalModel: in.LocalModel, Deliverable: in.Deliverable, Providers: in.Providers, Binding: in.Binding, ID: ID("mission"), Owner: t.Actor.ID, Goal: in.Goal, Revision: 1, Generation: 1, Slots: slots, Mode: in.Mode, Snapshot: in.Snapshot, State: "running", Created: t.Now, Expires: t.Now.Add(24 * time.Hour), BaseBudget: in.Budget, Budget: in.Budget, Forum: in.Forum, Publish: in.Publish}
 	// Persist the assignment rule on the mission. An older in-flight
 	// grant must not silently change when a worker upgrades.
 	if m.Mode == Connected && m.Publish && m.SourceReview != "" && len(m.Editable) > 1 {
@@ -510,6 +513,11 @@ func (t *Tx) closeAdmission(m *Mission, state, reason string, blocker *Blocker) 
 	t.exec(`SELECT isa.fence_work($1,$2,$3,$4,$5)`, t.Tenant, t.Space, m.ID, m.Revision, terminal)
 	t.exec(`UPDATE isa.decisions SET data=data || '{"state":"superseded"}'::jsonb WHERE mission=$1 AND data->>'state'='pending'`, m.ID)
 	t.exec(`UPDATE isa.effects SET data=data || '{"state":"unknown"}'::jsonb WHERE mission=$1 AND data->>'state'='dispatching'`, m.ID)
+	if m.RequireHoldout {
+		// A fenced local review has no external effect to reconcile.
+		t.exec(`UPDATE isa.effects SET data=(data-'attempt'-'until'-'dispatchDigest'-'detail')||'{"state":"pending"}'::jsonb
+			WHERE mission=$1 AND data->>'state'='checking'`, m.ID)
+	}
 	t.putMission(m)
 	t.Event(m.ID, "mission."+state, reason)
 	t.recordRecall(*m, captured)
@@ -559,6 +567,13 @@ func (t *Tx) CommandMission(id string, c Control) (Receipt, error) {
 		}
 		t.invalidate(&m, state, reason)
 	case "resume":
+		if m.RequireHoldout {
+			for _, e := range t.effects(m.ID) {
+				if h := e.Holdout; h != nil && !h.Passed {
+					return Receipt{}, invalid("owner checks rejected the selected change. Start a new mission")
+				}
+			}
+		}
 		if m.CrossCheck != nil && m.CrossCheck.State == "different" {
 			if m.RepeatPost != "" {
 				return Receipt{}, invalid("the repeated calculation disagreed. Inspect both results and stop this check")

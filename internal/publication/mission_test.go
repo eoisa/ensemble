@@ -227,9 +227,10 @@ func TestConnectedMission(t *testing.T) { runConnectedMission(t, "standard") }
 
 func runConnectedMission(t *testing.T, scenario string) {
 	t.Helper()
+	ownerChecks := strings.HasPrefix(scenario, "owner-")
 	paired := scenario == "same-file" || scenario == "same-file-model"
-	portfolio := scenario == "portfolio" || scenario == "portfolio-model" || scenario == "joint-model" || paired
-	joint, repair := scenario == "joint" || scenario == "portfolio" || scenario == "same-file" || scenario == "joint-model", scenario == "repair"
+	portfolio := ownerChecks || scenario == "portfolio" || scenario == "portfolio-model" || scenario == "joint-model" || paired
+	joint, repair := ownerChecks || scenario == "joint" || scenario == "portfolio" || scenario == "same-file" || scenario == "joint-model", scenario == "repair"
 	if testing.Short() || os.Getenv("ISA_DATABASE_URL") == "" {
 		t.Skip("use make test")
 	}
@@ -253,6 +254,9 @@ func runConnectedMission(t *testing.T, scenario string) {
 	var files []string
 	if portfolio {
 		src, approved = stagePortfolio(t, scenario == "portfolio-model", paired)
+		if ownerChecks {
+			approved.Function.Holdout = stageOwnerChecks(t, scenario)
+		}
 		files = src.Paths()
 		remote.baseCommit = src.Base
 	} else {
@@ -291,6 +295,16 @@ func runConnectedMission(t *testing.T, scenario string) {
 	var verifyHTTP func(core.Detail)
 	if scenario == "hosted" || scenario == "inference" || portfolio {
 		s, remote.mission, verifyHTTP = hostedLaunch(t, s, broker.Config, src, approved, files, scenario == "hosted")
+		if ownerChecks {
+			// Inspect ordinary JSON plus decoded Git blob content.
+			markers := testkit.Audience{Aggregate: ownerMarker, Output: approved.Function.Holdout.SHA256}
+			remote.inspect = func(r *http.Request) { markers.InspectGitHub(t, r) }
+		}
+		if scenario == "owner-changed" {
+			if err := os.WriteFile(approved.Function.Holdout.File, []byte("{}"), 0600); err != nil {
+				t.Fatal(err)
+			}
+		}
 	} else {
 		if err = s.Provision(t.Context(), p.Scope, core.Workspace{ID: w.Space, Name: "Pilot", Budget: 5_000_000, MaxWorkers: 32}, testkit.AudienceMembers(p)); err != nil {
 			t.Fatal(err)
@@ -342,6 +356,9 @@ func runConnectedMission(t *testing.T, scenario string) {
 	// At the transport boundary, independently read what was approved.
 	// Even a rate-limited request must already have an immutable manifest.
 	peers.inspect = func(raw []byte, turn turn) {
+		if ownerChecks {
+			checkOwnerBoundary(t, raw, approved)
+		}
 		if portfolio {
 			for _, bad := range []string{"examples/intake/profile.js", approved.Function.SHA256, "verifier.json", `\"cases\"`, `\"expect\"`, `\\"cases\\"`, `\\"expect\\"`} {
 				if strings.Contains(string(raw), bad) {
@@ -395,7 +412,7 @@ func runConnectedMission(t *testing.T, scenario string) {
 	g := providers.Gateway{Config: broker.Config, Transport: peers}
 	engine := execution.Engine{Store: s, Pricing: g.Price, Dispatch: g.Dispatch, Publish: broker.Publish}
 	deadline := time.Now().Add(45 * time.Second)
-	if scenario == "inference" || scenario == "portfolio-model" || scenario == "joint-model" || scenario == "same-file-model" {
+	if scenario == "inference" || scenario == "portfolio-model" || scenario == "joint-model" || scenario == "same-file-model" || (ownerChecks && os.Getenv("ISA_HOSTED_INFERENCE") == "yes") {
 		peers.local = newLocalPeer(t)
 		peers.local.portfolio = portfolio
 		peers.local.joint = joint
@@ -449,6 +466,34 @@ func runConnectedMission(t *testing.T, scenario string) {
 		if a == nil || a.ID != d.Mission.AssumptionID || a.Assumption == nil || a.Assumption.Alternative != "The original invitation may have expired." || a.Attempt == "" || a.Task == "" {
 			t.Fatal("missing connected lead assumption")
 		}
+	}
+	if ownerChecks {
+		if d.Mission.Candidate != peers.selected || peers.selected == "" || !d.Mission.RequireHoldout || d.Mission.Held != 0 ||
+			d.Mission.Spent != expectedCharge || len(d.Effects) != 4 || d.Counts.Accepted != d.Counts.Total {
+			t.Fatal("owner check lost selected candidate or ledger")
+		}
+		checkOwnerCandidate(t, d)
+		h := d.Effects[0].Holdout
+		if scenario != "owner-passed" {
+			if d.Mission.State != "partial" || d.Effects[0].State != "failed" || remote.calls != 0 || remote.gates != 0 ||
+				len(remote.permissions) > 0 || remote.posts != 0 || remote.created != "" || remote.comment != "" ||
+				(scenario == "owner-rejected" && (h == nil || h.Passed)) || (scenario == "owner-changed" && h != nil) {
+				t.Fatal("negative owner gate reached GitHub or lacked a receipt", d.Mission.State, remote.calls)
+			}
+			verifyHTTP(d)
+			if peers.local != nil {
+				if peers.open == 0 || peers.claude == 0 || peers.turns["builder"] < 2 || peers.turns["lead"] < 2 {
+					t.Fatal("missing local model turns")
+				}
+				t.Logf("Local model · %d requests (%d via Responses envelope and %d via Messages envelope), %d input and %d output tokens, %d accepted assignments", peers.requests, peers.open, peers.claude, peers.local.input, peers.local.output, assignments)
+			}
+			t.Logf("%s · independent verifier passed · zero GitHub requests, tokens and writes", scenario)
+			return
+		}
+		if h == nil || !h.Passed || h.At.IsZero() || h.Checked == "" {
+			t.Fatal("missing extra approval")
+		}
+		t.Logf("%s · extra owner checks passed before publication", scenario)
 	}
 	if d.Mission.State != "delivered" || d.Mission.Candidate != peers.selected || peers.selected == "" ||
 		d.Mission.Held != 0 || d.Mission.Spent != expectedCharge || d.Counts.Total != assignments || d.Counts.Accepted != assignments || len(d.Effects) != 4 {

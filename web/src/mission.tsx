@@ -432,6 +432,37 @@ function ArtifactView({ a, d, sources = true }: { a: Artifact; d: Detail; source
     </details>
   )
 }
+function OwnerChecks({ d }: { d: Detail }) {
+  if (!d.mission.requireHoldout) return null
+  const branch = d.effects.find((step) => step.target === '1-branch')
+  const h = branch?.holdout
+  const state = d.mission.repairing
+    ? 'A correction needs a fresh check.'
+    : h
+      ? h.passed
+        ? 'Passed before publication'
+        : 'Rejected before GitHub contact'
+      : branch?.state === 'checking'
+        ? 'Checking the selected patch…'
+        : branch?.state === 'failed'
+          ? 'Unavailable. A new review is required.'
+          : 'Required before publication'
+  return (
+    <section className="corrections" aria-label="Extra owner checks">
+      <div className="row spread">
+        <b>Extra owner checks</b>
+        {h && !d.mission.repairing && <small>{time(h.at)}</small>}
+      </div>
+      <p>{state}</p>
+      {h && !d.mission.repairing && (
+        <small>
+          Receipt <code>{h.checked.slice(0, 12)}</code> · Only this patch and verdict
+        </small>
+      )}
+    </section>
+  )
+}
+
 function CorrectionHistory({ d }: { d: Detail }) {
   const m = d.mission
   const history = m.repairs || []
@@ -473,6 +504,9 @@ function CorrectionHistory({ d }: { d: Detail }) {
           </button>
           {expanded === i && (
             <>
+              {branch.holdout?.passed && (
+                <p>Owner checks passed on the earlier patch at {time(branch.holdout.at)}.</p>
+              )}
               <p>
                 Original pull request <SafeLink href={pull.reference} />
               </p>
@@ -551,6 +585,7 @@ function Evidence({ d, inspect }: { d: Detail; inspect: boolean }) {
             <GitPullRequest size={16} />
             {d.mission.mode === 'local' ? 'Local publication simulation' : 'GitHub publication'}
           </h4>
+          <OwnerChecks d={d} />
           <CorrectionHistory d={d} />
           {d.effects.map((e) => (
             <div key={e.id} className="row spread">
@@ -687,6 +722,7 @@ export function MissionPage({ id, o, refresh }: { id: string; o: Overview; refre
   const active = d.counts.leased
   const scope = [m.id, m.revision, m.withheldThrough].join('/')
   const unknown = d.expenses.filter((e) => e.state === 'unknown')
+  const ownerRejected = m.requireHoldout && d.effects.some((e) => e.holdout?.passed === false)
   const canEdit = o.actor.id === m.owner || o.actor.role === 'admin'
   const canChangeGoal =
     canEdit &&
@@ -819,7 +855,10 @@ export function MissionPage({ id, o, refresh }: { id: string; o: Overview; refre
                   <Pause size={14} />
                   Pause
                 </button>
-              ) : canEdit && !m.waitForOwner && m.crossCheck?.state !== 'different' ? (
+              ) : canEdit &&
+                !ownerRejected &&
+                !m.waitForOwner &&
+                m.crossCheck?.state !== 'different' ? (
                 <button onClick={() => command({ action: 'resume' })} disabled={busy}>
                   <Play size={14} />
                   Resume

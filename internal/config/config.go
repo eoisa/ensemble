@@ -59,13 +59,21 @@ type GitHub struct {
 	Private      bool              `json:"private"`
 }
 
+// HoldoutPin identifies extra owner examples on the publisher. They are
+// evaluated only for the final candidate of each publication round.
+type HoldoutPin struct {
+	File   string `json:"file"`
+	SHA256 string `json:"sha256"`
+}
+
 // FunctionPin binds an operator's detached JS acceptance tests. The
 // API sees this description but only the worker opens the private file.
 type FunctionPin struct {
-	PairStatements bool   `json:"pairStatements,omitempty"`
-	File           string `json:"file"`
-	SHA256         string `json:"sha256"`
-	Review         string `json:"sourceReview"`
+	Holdout        *HoldoutPin `json:"holdout,omitempty"`
+	PairStatements bool        `json:"pairStatements,omitempty"`
+	File           string      `json:"file"`
+	SHA256         string      `json:"sha256"`
+	Review         string      `json:"sourceReview"`
 }
 type Sandbox struct {
 	Function     *FunctionPin `json:"function,omitempty"`
@@ -79,6 +87,12 @@ func (p Sandbox) ValidFunction() bool {
 	f := p.Function
 	if f == nil {
 		return true
+	}
+	if h := f.Holdout; h != nil {
+		if !filepath.IsAbs(h.File) || filepath.Clean(h.File) != h.File || h.File == f.File || h.File == p.Module ||
+			!digestPattern.MatchString(h.SHA256) || h.SHA256 == f.SHA256 || h.SHA256 == p.Digest {
+			return false
+		}
 	}
 	return p.TestProgress && core.ValidID(p.Snapshot) && digestPattern.MatchString(p.Digest) &&
 		filepath.IsAbs(p.Module) && filepath.Clean(p.Module) == p.Module && filepath.IsAbs(f.File) && filepath.Clean(f.File) == f.File &&
@@ -221,6 +235,10 @@ func (c Config) Validate() error {
 		seen[w.Scope] = true
 		if w.Sandbox != nil && !w.Sandbox.ValidFunction() {
 			return errors.New("a detached function suite requires an absolute path, source review, pinned checker and progress")
+		}
+		if s := w.Sandbox; s != nil && s.Function != nil && s.Function.Holdout != nil &&
+			(w.GitHub == nil || w.GitHub.Snapshot != s.Snapshot) {
+			return errors.New("owner acceptance checks require a GitHub destination for the reviewed source")
 		}
 		if p := w.Evaluator; p != nil && (!digestPattern.MatchString(p.Digest) ||
 			p.Engine == "" && !filepath.IsAbs(p.Module) ||

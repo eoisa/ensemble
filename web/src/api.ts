@@ -50,6 +50,7 @@ export type Corpus = {
 }
 export type Tally = { jobs: number; passing: number; cases: number; passed: number }
 export type PublicationStep = {
+  holdout?: { attempt: string; checked: string; passed: boolean; at: string }
   id: string
   target: string
   state: string
@@ -106,6 +107,7 @@ type Blocker = {
   guidance: string
 }
 export type Mission = {
+  requireHoldout?: boolean
   previewId?: string
   assumptionId?: string
   baseBudget?: number

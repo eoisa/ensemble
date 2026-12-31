@@ -36,6 +36,7 @@ export type LaunchPreview = {
   leadReserve: number
   localCalls?: number
   routes: Forecast['routes'] | null
+  requireHoldout?: boolean
   assignFiles?: boolean
   publish: boolean
   forum: boolean
@@ -79,7 +80,7 @@ export function checkTerms(
     v.deliverable !== draft.deliverable ||
     v.publish !== draft.publish ||
     v.forum !== draft.forum ||
-    (!v.publish && (v.destination || v.assignFiles)) ||
+    (!v.publish && (v.destination || v.assignFiles || v.requireHoldout)) ||
     (v.assignFiles && (v.mode !== 'connected' || (v.destination?.files?.length ?? 0) < 2)) ||
     (v.mode === 'connected' ? v.budget !== draft.budget : v.localCalls !== 96)
   ) {
@@ -219,6 +220,12 @@ export function LaunchReview({
                 <p>
                   Each builder can read and edit one assigned source file. The team still shares the
                   brief, messages and approved discussion.
+                </p>
+              )}
+              {v.requireHoldout && (
+                <p>
+                  Extra owner checks must pass before GitHub receives each change, including any CI
+                  correction.
                 </p>
               )}
               <p>CI corrections allowed · {d.repairLimit}. No merge or deployment.</p>

@@ -85,6 +85,9 @@ jobs:
       - name: Verify portfolio selection and private tests through publication
         if: matrix.suite == 'application'
         run: make hosted-portfolio
+      - name: Require extra owner examples before contacting GitHub
+        if: matrix.suite == 'application'
+        run: make hosted-holdout
       - name: Require independent verdicts for two statements in the same file
         if: matrix.suite == 'application'
         run: make hosted-pair

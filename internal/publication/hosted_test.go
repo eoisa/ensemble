@@ -312,7 +312,7 @@ func hostedLaunch(t *testing.T, setup *core.Store, cfg *config.Config, src proje
 	}
 	// Clients cannot add, remove or otherwise override the operator pin.
 	if checker.Function != nil {
-		for _, field := range []string{"detachedPair", "pairStatements", "sourceReview"} {
+		for _, field := range []string{"detachedPair", "pairStatements", "sourceReview", "requireHoldout", "holdout"} {
 			raw, err := json.Marshal(launch)
 			if err != nil {
 				t.Fatal(err)
@@ -340,6 +340,13 @@ func hostedLaunch(t *testing.T, setup *core.Store, cfg *config.Config, src proje
 		bytes.Contains(data, []byte("installationId")) || bytes.Contains(data, []byte("privateKey")) {
 		t.Fatal("wrong publication preview")
 	}
+	ownerChecks := checker.Function != nil && checker.Function.Holdout != nil
+	if terms.RequireHoldout != ownerChecks {
+		t.Fatal("extra check missing from launch preview")
+	}
+	if ownerChecks {
+		checkOwnerBoundary(t, data, checker)
+	}
 	launch.PreviewID = terms.ID
 	disabled := launch
 	disabled.Publish = false
@@ -364,10 +371,18 @@ func hostedLaunch(t *testing.T, setup *core.Store, cfg *config.Config, src proje
 		retire()
 		var got core.Detail
 		data := user.send(path, nil, "", 200)
-		if json.Unmarshal(data, &got) != nil || got.Mission.ID != id || got.Mission.State != "delivered" || got.Mission.Snapshot != source ||
+		if json.Unmarshal(data, &got) != nil || got.Mission.ID != id || got.Mission.State != want.Mission.State || got.Mission.Snapshot != source ||
 			got.Mission.Held != 0 || got.Mission.Spent != want.Mission.Spent || got.Mission.Candidate != want.Mission.Candidate ||
 			got.Counts.Accepted != want.Counts.Accepted || len(got.Effects) != 4 {
 			t.Fatal("HTTPS receipts disagree with authoritative ledger")
+		}
+		if ownerChecks {
+			checkOwnerBoundary(t, data, checker)
+			h := got.Effects[0].Holdout
+			expected := want.Effects[0].Holdout
+			if !got.Mission.RequireHoldout || (h == nil) != (expected == nil) || h != nil && (expected.Checked != h.Checked || expected.Attempt != h.Attempt || expected.Passed != h.Passed) {
+				t.Fatal("HTTPS owner decision disagreed")
+			}
 		}
 		var usage core.Page[core.ExecutorUsage]
 		data = user.send(path+"/executors", nil, "", 200)
@@ -378,6 +393,14 @@ func hostedLaunch(t *testing.T, setup *core.Store, cfg *config.Config, src proje
 		if ledger.PoolTag != tag || tag == "" || tag == "shared" || ledger.Settled != ledger.Issued || ledger.Issued != len(want.Expenses) || ledger.Issued < 2 ||
 			ledger.Reserved != 0 || ledger.Charged != want.Mission.Spent || ledger.Unknown+ledger.Outstanding+ledger.Expired != 0 {
 			t.Fatal("wrong assignment attribution or unsettled charges", ledger.Issued, ledger.Settled, ledger.Charged)
+		}
+		if got.Mission.State != "delivered" {
+			if !ownerChecks || got.Mission.State != "partial" {
+				t.Fatal("unexpected failed delivery")
+			}
+			user.send(path+"/patch", nil, "", 404)
+			other.send(path+"/patch", nil, "", 404)
+			return
 		}
 		var patch core.PatchExport
 		data = user.send(path+"/patch", nil, "", 200)

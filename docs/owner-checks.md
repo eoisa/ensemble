@@ -4,6 +4,8 @@ An owner can withhold additional examples from the service, the lead and its bui
 
 This option controls one local export. It does not change the service verdict, block another authorized export, apply an organization policy or authorize GitHub writes. Use the [detached verification service](connected-portfolio.md) to require protected tests in a connected deployment.
 
+To apply extra examples to **every GitHub publication** on an approved snapshot, configure the [publisher’s owner check](connected-portfolio.md#require-extra-owner-checks-before-github-contact). This separate option places an operator-approved copy on the authorized worker. The local `--holdout` option does not upload that file.
+
 ## Run with a local team
 
 After the [on-device setup](on-device.md), leave `make start-device` running. From a second terminal at the project root, ask for a preview.

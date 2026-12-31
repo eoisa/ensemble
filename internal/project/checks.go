@@ -99,38 +99,56 @@ func (checks *FunctionChecks) Inspect(s Snapshot) (CheckInfo, error) {
 	if err := checks.validateHelpers(s); err != nil {
 		return ret, err
 	}
+	data, err := checks.exampleData()
+	if err != nil {
+		return ret, err
+	}
+	hash := sha256.Sum256(data)
+	return CheckInfo{PairStatements: checks.PairStatements, Path: checks.Path, Function: checks.Function, Count: len(checks.Cases), Digest: hex.EncodeToString(hash[:])}, nil
+}
+
+// ValidateExamples checks the case format without a checkout. For
+// execution, Inspect must also match the source, function and helpers.
+func (checks *FunctionChecks) ValidateExamples() error {
+	_, err := checks.exampleData()
+	return err
+}
+
+func (checks *FunctionChecks) exampleData() ([]byte, error) {
+	if checks == nil {
+		return nil, errors.New("missing example suite")
+	}
 	if len(checks.Cases) < 2 || len(checks.Cases) > 96 {
-		return ret, errors.New("supply 2 to 96 distinct function checks")
+		return nil, errors.New("supply 2 to 96 distinct function checks")
 	}
 	seen := map[string]bool{}
 	answers := map[string]bool{}
 	for _, example := range checks.Cases {
 		if len(example.Args) < 1 || len(example.Args) > 8 {
-			return ret, errors.New("supply one to eight arguments per check")
+			return nil, errors.New("supply one to eight arguments per check")
 		}
 		inputs, err := json.Marshal(example.Args)
 		if err != nil {
-			return ret, errScalar
+			return nil, errScalar
 		}
 		if seen[string(inputs)] {
-			return ret, errors.New("repeated function inputs")
+			return nil, errors.New("repeated function inputs")
 		}
 		seen[string(inputs)] = true
 		want, err := example.Expect.MarshalJSON()
 		if err != nil {
-			return ret, errScalar
+			return nil, errScalar
 		}
 		answers[string(want)] = true
 	}
 	if len(answers) < 2 {
-		return ret, errors.New("exercise at least two different expected outputs")
+		return nil, errors.New("exercise at least two different expected outputs")
 	}
 	data, err := json.Marshal(checks)
 	if err != nil || len(data) > 64<<10 {
-		return ret, errors.New("keep protected checks within 64 KiB")
+		return nil, errors.New("keep protected checks within 64 KiB")
 	}
-	hash := sha256.Sum256(data)
-	return CheckInfo{PairStatements: checks.PairStatements, Path: checks.Path, Function: checks.Function, Count: len(checks.Cases), Digest: hex.EncodeToString(hash[:])}, nil
+	return data, nil
 }
 
 // LocalStatement limits a model repair to one displayed statement.

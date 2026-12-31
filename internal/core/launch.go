@@ -6,28 +6,29 @@ import "time"
 // snapshot. Only the static terms go into ID. The remaining counts are
 // observations, never a promise of availability or an admission ticket.
 type LaunchPreview struct {
-	AssignFiles   bool            `json:"assignFiles,omitempty"`
-	ID            string          `json:"id"`
-	At            time.Time       `json:"at"`
-	Mode          string          `json:"mode"`
-	Snapshot      string          `json:"snapshot"`
-	Source        string          `json:"source"`
-	Base          string          `json:"base"`
-	Files         int             `json:"files"`
-	Deliverable   string          `json:"deliverable"`
-	Budget        int64           `json:"budget"`
-	Remaining     int64           `json:"workspaceRemaining"`
-	Slots         int             `json:"slots"`
-	Available     int             `json:"availableSlots"`
-	RecentWorkers int             `json:"recentProcesses"`
-	ReadySeconds  int             `json:"checkinSeconds"`
-	LeadStatus    string          `json:"leadStatus"`
-	LeadReserve   int64           `json:"leadReserve"`
-	LocalCalls    int             `json:"localCalls,omitempty"`
-	Routes        []RouteCapacity `json:"routes"`
-	Publish       bool            `json:"publish"`
-	Forum         bool            `json:"forum"`
-	WaitForOwner  bool            `json:"waitForOwner"`
+	RequireHoldout bool            `json:"requireHoldout,omitempty"`
+	AssignFiles    bool            `json:"assignFiles,omitempty"`
+	ID             string          `json:"id"`
+	At             time.Time       `json:"at"`
+	Mode           string          `json:"mode"`
+	Snapshot       string          `json:"snapshot"`
+	Source         string          `json:"source"`
+	Base           string          `json:"base"`
+	Files          int             `json:"files"`
+	Deliverable    string          `json:"deliverable"`
+	Budget         int64           `json:"budget"`
+	Remaining      int64           `json:"workspaceRemaining"`
+	Slots          int             `json:"slots"`
+	Available      int             `json:"availableSlots"`
+	RecentWorkers  int             `json:"recentProcesses"`
+	ReadySeconds   int             `json:"checkinSeconds"`
+	LeadStatus     string          `json:"leadStatus"`
+	LeadReserve    int64           `json:"leadReserve"`
+	LocalCalls     int             `json:"localCalls,omitempty"`
+	Routes         []RouteCapacity `json:"routes"`
+	Publish        bool            `json:"publish"`
+	Forum          bool            `json:"forum"`
+	WaitForOwner   bool            `json:"waitForOwner"`
 }
 
 // Checking a draft never submits it. This path is also run inside a
@@ -69,6 +70,9 @@ func (t *Tx) checkLaunch(in NewMission, m *Mission, source storedSource, preview
 	if m.AssignFiles {
 		id = fingerprint([]string{"file-assignments-v1", id})
 	}
+	if m.RequireHoldout {
+		id = fingerprint([]string{"owner-acceptance-v1", id})
+	}
 	if preview == nil {
 		if reviewed != id {
 			return invalid("the launch settings have changed. Check this request again")
@@ -88,7 +92,7 @@ func (t *Tx) checkLaunch(in NewMission, m *Mission, source storedSource, preview
 		ID: id, At: t.Now, Mode: m.Mode, Snapshot: m.Snapshot, Source: source.Name, Base: source.Base, Files: len(source.Files),
 		Deliverable: m.Deliverable, Budget: m.Budget, Remaining: f.WorkspaceRemaining, Slots: m.Slots, Available: f.Free,
 		RecentWorkers: workers.Recent, ReadySeconds: workers.WindowSeconds, Routes: f.Routes,
-		AssignFiles: m.AssignFiles, Publish: m.Publish, Forum: m.Forum, WaitForOwner: m.WaitForOwner,
+		RequireHoldout: m.RequireHoldout, AssignFiles: m.AssignFiles, Publish: m.Publish, Forum: m.Forum, WaitForOwner: m.WaitForOwner,
 	}
 	lead := "lead"
 	if m.LocalModel != "" {

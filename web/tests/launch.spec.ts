@@ -71,6 +71,7 @@ async function draft(page: Page, local: boolean) {
         waitForOwner: false,
         publish: q.publish,
         assignFiles: q.publish,
+        requireHoldout: q.publish,
         destination: q.publish
           ? {
               ...destination,
@@ -103,8 +104,11 @@ async function draft(page: Page, local: boolean) {
   }
 }
 
-for (const width of [375, 1440]) {
-  const local = width === 375
+for (const [width, local] of [
+  [375, true],
+  [375, false],
+  [1440, false],
+] as const) {
   test(`review ${local ? 'on-device' : 'connected'} launch limits and recover a submission at ${width}px`, async ({
     page,
   }) => {
@@ -137,6 +141,7 @@ for (const width of [375, 1440]) {
     ).toBeVisible()
     if (!local) {
       await expect(modal).toContainText('issue #47')
+      await expect(modal).toContainText('Extra owner checks must pass before GitHub')
       await expect(modal).toContainText('src/invite.js, src/continue.js')
       await expect(modal).toContainText('Each builder can read and edit one assigned source file.')
       await expect(modal).toContainText('src/invite.js')

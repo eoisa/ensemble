@@ -54,6 +54,15 @@ stage-check:
 stage-smoke: build
 	ISA_STAGE_TEST=yes go test -count=1 -race -v -timeout=5m ./cmd/isa -run '^TestStaged(Policy)?Processes$$'
 
+.PHONY: hosted-holdout hosted-holdout-model
+hosted-holdout-model: device
+	go build -trimpath -o .local/bin/isa ./cmd/isa
+	for mode in rejected changed passed; do ISA_HOSTED_INFERENCE=yes ISA_OWNER_CASE=$$mode scripts/with-device scripts/scale hosted-holdout || exit 1; done
+
+hosted-holdout: .local/inference/invitecheck.wasm
+	go build -trimpath -o .local/bin/isa ./cmd/isa
+	for mode in rejected changed passed; do ISA_OWNER_CASE=$$mode scripts/scale hosted-holdout || exit 1; done
+
 .PHONY: hosted hosted-model hosted-portfolio hosted-portfolio-model hosted-pair hosted-pair-model hosted-joint-model
 hosted-portfolio hosted-pair: .local/inference/invitecheck.wasm
 	go build -trimpath -o .local/bin/isa ./cmd/isa
@@ -356,6 +365,7 @@ verify:
 	$(MAKE) isolation
 	$(MAKE) hosted
 	$(MAKE) hosted-portfolio
+	$(MAKE) hosted-holdout
 	$(MAKE) hosted-pair
 	$(MAKE) stage-smoke
 	$(MAKE) fleet

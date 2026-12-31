@@ -192,6 +192,10 @@ func (p Plan) validate(c *config.Config) error {
 	if s := w.Sandbox; s != nil && s.Function != nil && (!s.ValidFunction() || !module(s.Function.File, s.Function.SHA256)) {
 		return errors.New("mount the private function tests directly under " + checksDir)
 	}
+	if s := w.Sandbox; s != nil && s.Function != nil && s.Function.Holdout != nil &&
+		(!module(s.Function.Holdout.File, s.Function.Holdout.SHA256) || w.GitHub == nil || w.GitHub.Snapshot != s.Snapshot) {
+		return errors.New("mount the extra owner checks directly under " + checksDir + " and bind the publication target")
+	}
 	for _, tool := range w.Tools {
 		if !module(tool.Program, tool.Spec.Module) {
 			return errors.New("mount pinned analysis tools directly under " + checksDir)

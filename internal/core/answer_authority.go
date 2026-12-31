@@ -86,6 +86,18 @@ func (t *Tx) publicationAnswer(m Mission) (string, []string) {
 		if step.State == "unknown" {
 			notes = append(notes, "The "+label+" outcome is unconfirmed. Verify the remote state before another write.")
 		}
+		if step.Target == "1-branch" && m.RequireHoldout && step.Artifact == m.Candidate && !m.Repairing {
+			switch {
+			case step.Holdout != nil && step.Holdout.Passed:
+				notes = append(notes, "Extra owner checks passed for the selected patch before publication.")
+			case step.Holdout != nil:
+				notes = append(notes, "Extra owner checks rejected this patch. Nothing was sent to GitHub for this version.")
+			case step.State == "failed":
+				notes = append(notes, "Extra owner checks were unavailable. This version cannot be published without them.")
+			default:
+				notes = append(notes, "Extra owner checks are required before GitHub receives this patch.")
+			}
+		}
 		if step.Target == "3-checks" && m.Mode == Connected && step.Artifact == m.Candidate {
 			switch step.State {
 			case "confirmed":

@@ -69,6 +69,10 @@ case "${1:-}" in
     ISA_TEST_CLI="$PWD/.local/bin/isa" ISA_TEST_INVITE_MODULE="$PWD/.local/inference/invitecheck.wasm" ISA_HOSTED_PORTFOLIO=yes ISA_HOSTED_DRILL=yes ISA_HOSTED_INFERENCE=yes go test ./internal/publication -run '^TestHostedPortfolioModel$' -count=1 -v -timeout 6m
     exit
     ;;
+  hosted-holdout)
+    ISA_TEST_CLI="$PWD/.local/bin/isa" ISA_TEST_INVITE_MODULE="$PWD/.local/inference/invitecheck.wasm" ISA_HOSTED_PORTFOLIO=yes ISA_HOSTED_DRILL=yes go test ./internal/publication -run '^TestHostedOwnerChecks$' -count=1 -v -timeout 4m
+    exit
+    ;;
   hosted-portfolio)
     ISA_TEST_CLI="$PWD/.local/bin/isa" ISA_TEST_INVITE_MODULE="$PWD/.local/inference/invitecheck.wasm" ISA_HOSTED_PORTFOLIO=yes ISA_HOSTED_DRILL=yes go test ./internal/publication -run '^TestHostedPortfolio$' -count=1 -v -timeout 4m
     exit

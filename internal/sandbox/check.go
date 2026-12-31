@@ -60,7 +60,10 @@ func Validate(c config.Sandbox) error {
 		return err
 	}
 	if c.Function != nil {
-		_, err := loadContract(c)
+		contract, err := loadContract(c)
+		if err == nil && c.Function.Holdout != nil {
+			return validateOwnerExamples(c, contract)
+		}
 		return err
 	}
 	return nil

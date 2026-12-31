@@ -172,3 +172,71 @@ func updatedFixture(name, before string) string {
 	e := selectedEdit(name)
 	return strings.Replace(before, e.Before, e.After, 1)
 }
+
+func TestHostedOwnerChecks(t *testing.T) {
+	if os.Getenv("ISA_HOSTED_PORTFOLIO") != "yes" {
+		t.Skip("use make hosted-holdout")
+	}
+	switch scenario := os.Getenv("ISA_OWNER_CASE"); scenario {
+	case "rejected", "changed", "passed":
+		hostedTrial(t, "owner-"+scenario)
+	default:
+		t.Fatal("use make hosted-holdout")
+	}
+}
+
+const ownerMarker = "private-owner-group-marker"
+
+func stageOwnerChecks(t *testing.T, scenario string) *config.HoldoutPin {
+	t.Helper()
+	raw, err := os.ReadFile("../../examples/holdouts/return.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw = bytes.Replace(raw, []byte(`"name": "invitation"`), []byte(`"name": "`+ownerMarker+`"`), 1)
+	if !bytes.Contains(raw, []byte(ownerMarker)) {
+		t.Fatal("missing canary")
+	}
+	if scenario == "owner-rejected" {
+		// Owner requires an extra outcome that the selected patch cannot deliver.
+		raw = bytes.Replace(raw, []byte(`"expect": "workspace"`), []byte(`"expect": "private-expectation-marker"`), 1)
+		if !bytes.Contains(raw, []byte("private-expectation-marker")) {
+			t.Fatal("missing negative control")
+		}
+	}
+	f := filepath.Join(t.TempDir(), "publisher-holdout.json")
+	if err := os.WriteFile(f, raw, 0600); err != nil {
+		t.Fatal(err)
+	}
+	return &config.HoldoutPin{File: f, SHA256: core.Digest(raw)}
+}
+func checkOwnerBoundary(t *testing.T, raw []byte, checker config.Sandbox) {
+	t.Helper()
+	h := checker.Function.Holdout
+	for _, secret := range []string{ownerMarker, "private-expectation-marker", h.SHA256, h.File, filepath.Base(h.File)} {
+		if bytes.Contains(raw, []byte(secret)) {
+			t.Fatal("private owner examples or mount crossed boundary")
+		}
+	}
+}
+
+// A refused owner check must have evaluated a real, independently verified
+// two-part change. A broken or missing proposal cannot pass this rehearsal.
+func checkOwnerCandidate(t *testing.T, d core.Detail) {
+	t.Helper()
+	artifacts := make(map[string]core.Artifact)
+	for _, a := range d.Artifacts {
+		artifacts[a.ID] = a
+	}
+	combined, proof := artifacts[d.Mission.Candidate], artifacts[d.Effects[0].Verdict]
+	want := core.CheckScores{Baseline: 23, Candidate: 48, Total: 48}
+	if combined.Kind != "patch" || len(combined.Parts) != 2 || !proof.Passed || proof.Kind != "verdict" ||
+		proof.Verifies != combined.ID || proof.Scores == nil || *proof.Scores != want {
+		t.Fatal("missing verified 23/48 to 48/48 integrated candidate")
+	}
+	for _, e := range d.Effects {
+		if e.Verdict != proof.ID {
+			t.Fatal("owner check did not cover every effect")
+		}
+	}
+}

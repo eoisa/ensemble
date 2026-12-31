@@ -19,6 +19,7 @@ import (
 	"github.com/eoisa/isa-harness/internal/config"
 	"github.com/eoisa/isa-harness/internal/core"
 	"github.com/eoisa/isa-harness/internal/project"
+	"github.com/eoisa/isa-harness/internal/sandbox"
 	"github.com/golang-jwt/jwt/v5"
 )
 
@@ -225,6 +226,16 @@ func (p *Publisher) Publish(ctx context.Context, d core.Dispatch) core.Result {
 	g := *w.GitHub
 	if !authorizedRound(d, g) {
 		return core.Result{Failed: true, Detail: "Follow-up publication authority or prior receipts changed"}
+	}
+	required := w.Sandbox != nil && w.Sandbox.Function != nil && w.Sandbox.Function.Holdout != nil
+	if required != d.Mission.RequireHoldout {
+		return core.Result{Failed: true, Detail: "Owner acceptance policy changed"}
+	}
+	if d.CheckingHoldout() {
+		return sandbox.CheckRelease(ctx, *w.Sandbox, d)
+	}
+	if !d.ReleasePassed() {
+		return core.Result{Failed: true, Detail: "The selected change lacks owner acceptance"}
 	}
 	c := client{ctx: ctx, cfg: g, prefix: "/repos/" + g.Repository, branch: "isa/" + d.Mission.ID, url: "https://github.com/" + g.Repository, authorize: p.Authorize, dispatch: d, http: http.Client{Timeout: 12 * time.Second, Transport: p.Transport, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
 	var result core.Result

@@ -192,3 +192,57 @@ The service binds the source review from server configuration. It checks the imp
 Choose **Verified change** for that snapshot and enter the goal. The builder reads the file before editing. Each builder is limited to one complete executable statement per selected file. Each option corresponds to a complete, unique source line in the same model input. A failed guard can expose an untried source-only alternative. The verifier still checks the exact resulting bytes. The lead must identify the passing candidate when there are several attempts.
 
 For a real publication, bind a [GitHub App and isolated CI](connected.md#optional-github-app) to this snapshot, its approved path set, base branch, repository ID, existing issue and required check identities. Review the destination, publication authority and hard budget before starting. A changed base, withdrawn source, failing checks, uncertain effects or missing authority can stop progress. No merge or deployment is granted. Keep publication disabled when evaluating only the patch.
+
+## Require extra owner checks before GitHub contact
+
+Use `sandbox.function.holdout` when an operator wants a second set of examples to decide if a selected candidate may leave the workspace for GitHub. This is optional for connected deployments with a detached function suite. It covers every mission requesting publication on the bound snapshot, including CI corrections. A report, a local run or an unpublished draft gets no GitHub authority.
+
+1. Prepare a [separate acceptance file](owner-checks.md#supply-examples) for the selected function. Use the same input format as the local `--holdout` check. Keep its argument tuples separate from all original examples. Review all outputs independently. Use the [public fixture](../examples/holdouts/return.json) only for the invitation rehearsal.
+2. Mount that file on the authorized worker alongside the private verifier contract. The example below prints the additional configuration for the existing `sandbox.function` object. Supply the actual absolute mount path and use a read-only volume. Keep the example file out of Git, provider prompts, source snapshots, issue descriptions and container images.
+3. Validate both the service configuration and the worker mounts, synchronize the reviewed workspace binding and obtain a fresh launch preview. The API needs the configuration pin. The worker needs the file. Changing the pin or removing the requirement invalidates the old preview. Users cannot remove or add this condition in a mission request.
+
+```sh
+# On a trusted machine, outside the prepared source tree
+file=/run/isa/checks/owner.json
+jq -n --arg file "$file" --arg digest "$(shasum -a 256 < "$file" | awk '{print $1}')" \
+  '{holdout:{file:$file,sha256:$digest}}'
+```
+
+At launch, **Extra owner checks** appears with the publication destination. The regular verifier grades individual patches as before. After the lead selects an independently verified patch, the publisher takes a separate lease for local checking. It reopens the pinned artifacts, reconstructs the candidate against the approved snapshot and checks the original and modified program in fresh WASI instances for each group. It evaluates all groups even after an individual example misses. Each group can already pass on the original. Every additional example must pass on the candidate. This work earns no worker activity credit.
+
+### Read the result
+
+| Observation | Outcome |
+| --- | --- |
+| Owner check running | The branch step is `checking`. No GitHub token or API request is authorized for this version. |
+| Worker lost during local checking | Another worker may repeat the local check after lease expiry. Pausing fences the old result without issuing a GitHub read-back. |
+| Test mount missing, changed or invalid at check time | The mission reports incomplete publication. Restore the originally approved inputs before resuming. |
+| Owner examples reject the candidate | The mission reports a partial outcome. The same candidate cannot be resumed for publication. Investigate separately and start a fresh mission for a different change. |
+| All examples pass | The branch step retains the acceptance receipt. The ordinary GitHub authorization and read-back checks still apply. |
+| Required CI fails after a branch was published | A new candidate needs a new independent verdict and a new owner check before updating the branch. Older GitHub actions remain visible. |
+
+Find the receipt in **Evidence → GitHub publication**, ask the lead about publication, or inspect `isa status MISSION_ID`. The branch step contains a decision, time, attempt and subject digest. The digest covers the configuration binding, source review, snapshot, mission, revision, round, branch step, candidate and verifier artifact IDs. An unchanged candidate keeps its receipt across pause and read-back. The decision is evidence from the trusted publisher process. It depends on the worker, configuration and database being trustworthy. Neither the checker inputs nor per-example scores are stored in the mission.
+
+The owner file is private to the operator and authorized worker. The separate [local check](owner-checks.md) is available when it must stay off the service entirely. An operator should rotate exclusive test sets after repeated trials, since even a binary accept or reject decision can reveal information over time.
+
+### Test the boundary without a GitHub account
+
+Run `make hosted-holdout`. Each of three trials uses a fresh database, two synthetic customers, signed logins, separate HTTPS API instances, a worker database identity, Git intake and a real WASI checker. Model and GitHub transports are simulated.
+
+- One private expectation rejects a change that passed the ordinary suite. A separate trial changes the file after the initial review. Both require zero GitHub requests, including installation token requests. Neither permits a selected-patch download.
+- The passing trial starts at 23/48 on the original suite, combines two incomplete changes into 48/48, checks 18 extra examples, and recovers a lost GitHub acknowledgement without repeating the write. It requires the four simulated delivery receipts and applies the exported patch with Git.
+- The test searches model requests, browser receipts and simulated repository payloads for private markers. The [database tests](../internal/core/publication_holdout_test.go) cover lease expiry, interruption, a modified receipt, a denied resume and reuse after a CI failure.
+
+### The same gate with local inference
+
+Run `make hosted-holdout-model` after [setting up the local model](on-device.md). It starts an isolated model server for each case. The connected worker uses real local Qwen3 4B inference behind both provider test adapters. It exercises the same source intake, two-file assignments, authorization, HTTPS and database path as the scripted tests. Every case requires the regular verifier to confirm a two-part patch with a 23/48 baseline and a 48/48 result. A failure to produce a candidate cannot count as a successful refusal.
+
+In one run on 31 December 2026 each lead assigned both files, the builders read their own files and proposed edits, and the lead requested a combined test before selecting the result. Each case had six accepted assignments and seven requests, three through the Responses adapter and four through Messages.
+
+| Extra owner examples | Input tokens | Output tokens | GitHub outcome |
+| --- | ---: | ---: | --- |
+| One expectation disagreed | 9,960 | 227 | No requests, including token requests |
+| File changed after launch | 9,917 | 241 | No requests, including token requests |
+| Original file, all 18 passed | 9,958 | 253 | 49 authorization checks, five simulated writes and four confirmed steps |
+
+The successful test applied both files from the downloaded patch and checked the result against the content received by the simulated repository. All three passed the private marker tests. This is a small local rehearsal with synthetic data. It does not measure production conversion, guarantee privacy for arbitrary inputs or establish that a live provider or GitHub installation is configured.

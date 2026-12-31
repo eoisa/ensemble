@@ -3,12 +3,12 @@ package main
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
 	"strings"
 
+	"github.com/eoisa/isa-harness/internal/acceptance"
 	"github.com/eoisa/isa-harness/internal/core"
 	"github.com/eoisa/isa-harness/internal/project"
 	"github.com/eoisa/isa-harness/internal/sandbox"
@@ -19,15 +19,6 @@ import (
 // The owner supplies cases for one existing target. Every other property
 // of the check, including helpers and the editable scope, comes from the
 // approved submission.
-type holdoutFile struct {
-	Path     string `json:"path"`
-	Function string `json:"function"`
-	Groups   []struct {
-		Name  string                 `json:"name"`
-		Cases []project.FunctionCase `json:"cases"`
-	} `json:"groups"`
-}
-
 type holdoutGroup struct {
 	Name      string `json:"name"`
 	Total     int    `json:"total"`
@@ -65,61 +56,26 @@ func holdoutFlag(f *flag.FlagSet) *string {
 	return &path
 }
 
-// Canonical scalar arguments rule out repeated tests even if input JSON
-// used alternate whitespace, escapes, or a negative integer zero.
 func prepareHoldout(raw []byte, sub project.Submission) (*ownerHoldout, error) {
-	var file holdoutFile
-	if err := strictjson.Decode(bytes.NewReader(raw), &file, 128<<10); err != nil {
-		return nil, errors.New("invalid owner acceptance file")
-	}
 	if _, err := sub.Prepare(); err != nil {
+		return nil, err
+	}
+	groups, err := acceptance.Parse(raw, sub.Snapshot, sub.Checks)
+	if err != nil {
 		return nil, err
 	}
 	info, err := sub.Checks.Inspect(sub.Snapshot)
 	if err != nil {
 		return nil, err
 	}
-	if file.Path != info.Path || file.Function != info.Function || len(file.Groups) < 1 || len(file.Groups) > 8 {
-		return nil, errors.New("provide 1 to 8 groups for the selected file and function")
-	}
 	h := &ownerHoldout{base: sub.Hash(), suite: info.Digest, report: holdoutReport{
 		SHA256: core.Digest(raw),
 		Rule:   "Every additional example must pass on the candidate. These checks stay on this machine.",
 	}}
-	used := map[string]bool{}
-	addInputs := func(cases []project.FunctionCase) error {
-		for _, c := range cases {
-			args, err := json.Marshal(c.Args)
-			if err != nil || used[string(args)] {
-				return errors.New("owner acceptance inputs must be unique and separate from the original examples")
-			}
-			used[string(args)] = true
-		}
-		return nil
-	}
-	if err := addInputs(sub.Checks.Cases); err != nil {
-		return nil, err
-	}
-	names := map[string]bool{}
-	for i, g := range file.Groups {
-		if !core.ValidID(g.Name) || !project.SafeText(g.Name, 64) || names[g.Name] {
-			return nil, errors.New("choose unique short identifiers for owner acceptance groups")
-		}
-		names[g.Name] = true
-		h.report.Total += len(g.Cases)
-		if h.report.Total > 96 {
-			return nil, errors.New("supply at most 96 additional examples in total")
-		}
-		checks := *sub.Checks
-		checks.Cases = g.Cases
-		if _, err := checks.Inspect(sub.Snapshot); err != nil {
-			return nil, fmt.Errorf("invalid acceptance group %d: %w", i+1, err)
-		}
-		if err := addInputs(checks.Cases); err != nil {
-			return nil, err
-		}
-		h.checks = append(h.checks, checks)
-		h.report.Groups = append(h.report.Groups, holdoutGroup{Name: g.Name, Total: len(g.Cases)})
+	for _, g := range groups {
+		h.checks = append(h.checks, g.Checks)
+		h.report.Total += len(g.Checks.Cases)
+		h.report.Groups = append(h.report.Groups, holdoutGroup{Name: g.Name, Total: len(g.Checks.Cases)})
 	}
 	return h, nil
 }

@@ -106,6 +106,12 @@ test('follow-up commits require explicit consent and retain earlier evidence', a
   d.artifacts.unshift(prior, check)
   const link = 'https://github.com/fiction/product/pull/9'
   const earlier = d.effects.map((e) => ({ ...e, artifact: prior.id, verdict: check.id, head }))
+  earlier[0].holdout = {
+    attempt: 'old',
+    checked: 'b'.repeat(64),
+    passed: true,
+    at: d.mission.created,
+  }
   earlier[1].reference = link
   earlier[2] = {
     ...earlier[2],
@@ -118,13 +124,24 @@ test('follow-up commits require explicit consent and retain earlier evidence', a
     publish: true,
     mode: 'connected',
     repairLimit: 2,
+    requireHoldout: true,
     repairs: [{ at: d.mission.created, branch: earlier[0], pull: earlier[1], check: earlier[2] }],
   }
   d.effects = d.effects.map((e) => ({ ...e, round: 1, detail: 'Verified', reference: link }))
+  d.effects[0].holdout = {
+    attempt: 'fresh',
+    checked: 'c'.repeat(64),
+    passed: true,
+    at: d.mission.created,
+  }
   await page.route('**' + url, (r) => r.fulfill({ json: d }))
   await page.goto('/#mission/' + id)
   await page.locator('.tabs button').filter({ hasText: 'Evidence' }).click()
   const history = page.getByRole('region', { name: 'CI corrections' })
+  const owner = page.getByRole('region', { name: 'Extra owner checks' })
+  await expect(owner).toContainText('Passed before publication')
+  await expect(owner).toContainText('cccccccccccc')
+  await expect(owner).not.toContainText('bbbbbbbbbbbb')
   await expect(history).toContainText('1 of 2 started')
   await expect(history).toContainText('Preserve invitation preferences failed on 0123456789')
   await expect(history.getByRole('link')).toHaveAttribute('href', link + '/checks')
@@ -132,7 +149,29 @@ test('follow-up commits require explicit consent and retain earlier evidence', a
   await expect(history).toContainText('App 53 · Run 101')
   await expect(history).toContainText('Prior invitation policy')
   await expect(history).toContainText('Earlier verification')
+  await expect(history).toContainText('Owner checks passed on the earlier patch')
   expect(await history.evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThan(2)
   await history.getByRole('button', { name: 'Hide prior evidence' }).click()
   await expect(history).not.toContainText('Prior invitation policy')
+  // An owner refusal cannot be retried as a publication. Keep the prior
+  // checked version available while hiding the ordinary Resume button.
+  d.mission.state = 'partial'
+  d.mission.result = 'Owner checks rejected this change before GitHub contact.'
+  d.effects = d.effects.map((step, i) => ({
+    ...step,
+    state: i === 0 ? 'failed' : 'pending',
+    detail: '',
+    head: undefined,
+    reference: undefined,
+    holdout:
+      i === 0
+        ? { attempt: 'refused', checked: 'e'.repeat(64), at: d.mission.created, passed: false }
+        : undefined,
+  }))
+  await page.reload()
+  await page.locator('.tabs button').filter({ hasText: 'Evidence' }).click()
+  await expect(owner).toContainText('Rejected before GitHub contact')
+  await expect(page.getByRole('button', { name: 'Resume', exact: true })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Stop', exact: true })).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375)
 })
