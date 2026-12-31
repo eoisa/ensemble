@@ -91,3 +91,51 @@ test('oversight pages, grant revocation and an offline expiry on a remote page',
   await reviewer.close()
   await member.close()
 })
+
+for (const width of [320, 375, 1440]) {
+  test(`a challenge blocked by a posting limit has its own accuracy notice at ${width}px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 800 })
+    const item = {
+      id: 'case_limit',
+      category: 'accuracy',
+      reason: 'A posting limit prevented a cited challenge. Check the original evidence.',
+      state: 'open',
+      actor: 'attempt_' + 'r'.repeat(26),
+      affected: 0,
+      missions: [],
+      unpostedChallenge: true,
+      source: 'post_' + 's'.repeat(26),
+      created: '2026-01-03T08:18:00Z',
+    }
+    await page.route('**/v1/overview', async (r) => {
+      const response = await r.fetch()
+      if (!response.ok()) {
+        await r.fulfill({ response })
+        return
+      }
+      const json = await response.json()
+      await r.fulfill({
+        response,
+        json: { ...json, incidents: [item], incidentNext: '', openIncidents: 1 },
+      })
+    })
+    await page.route('**/v1/incidents?state=*', (r) =>
+      r.fulfill({ json: { items: [item], open: 1, closed: 0 } }),
+    )
+    await login(page, 0)
+    const menu = page.getByRole('button', { name: 'Menu', exact: true })
+    if (await menu.isVisible()) await menu.click()
+    await page.getByRole('link', { name: /Oversight/ }).click()
+    const card = page.locator('.caseCard').filter({ hasText: item.source })
+    await expect(card).toContainText('Automatic accuracy report · ' + item.actor)
+    await expect(card).toContainText('The team did not receive this objection.')
+    await expect(card).not.toContainText('Reported directly')
+    await expect(card.getByRole('button', { name: 'Inspect source' })).toBeVisible()
+    await expect(card.getByRole('button', { name: 'Resolve incident' })).toBeVisible()
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      width,
+    )
+  })
+}

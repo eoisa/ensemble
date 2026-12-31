@@ -635,7 +635,16 @@ func (t *Tx) apply(m *Mission, x *Task, out Outcome) error {
 			break
 		}
 		if errors.Is(err, ErrLimit) {
-			x.History = append(x.History, "Forum budget exhausted. Continue without posting. Direct alerts remain available.")
+			info := "Continue without posting. Direct alerts remain available."
+			// No extra post or free-text transfer. Only an authenticated,
+			// directly cited team input can use the accuracy report path.
+			if a.Intent == "challenge" && len(refs) == 1 && strings.Count(a.Text, "@") <= 12 {
+				if err := t.inputReport(*m, *x, refs[0], "accuracy", true); err != nil {
+					return err
+				}
+				info = "The challenge did not post. The cited source was reported for review. Continue without posting."
+			}
+			x.History = append(x.History, "Forum budget exhausted. "+info)
 			t.record(Event{Mission: m.ID, Actor: x.Attempt, Kind: "forum.limited", Detail: x.ID})
 			break
 		}

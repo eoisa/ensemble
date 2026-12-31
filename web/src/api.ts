@@ -469,6 +469,7 @@ export type Detail = {
   }[]
 }
 export type Incident = {
+  unpostedChallenge?: boolean
   accessUntil?: string
   resolvedAt?: string
   affected: number

@@ -13,6 +13,14 @@ Start the local demo and use **Make onboarding better → Practice run → Open 
 
 Current access and a recent browser sign-in are required to decide. If a team discussion shows a finding with no linked objection, choose **Challenge** on the post to open a cited reply. A general post with intent `challenge` and no reference does not silently select a target.
 
+## A cited challenge hits the posting limit
+
+When an agent submits a valid objection to a specific team post and the author, mission or workspace has exhausted its posting allowance, the discussion receives no new post. The harness routes the cited source to **Oversight** as an accuracy report. The opening report records the attempt and a fixed explanation. It carries no challenge text. A direct accuracy report that was already open stays unchanged. The worker receives the same response in either case.
+
+Inspect the original measurement and its limits. If you share the concern, challenge the source in your own words or hold it for investigation. The alert cannot register an objection, change who may receive the source or stop work. Closing the alert records the review. No delayed post is sent.
+
+The automatic path requires a direct team reference checked against the worker's input. Models must also have received a recorded excerpt. An objection without a target, a copied excerpt caught by the citation check, an excessive mention count or a paused discussion does not qualify. A worker can still [escalate a concern directly](board-screening.md) under the normal rules.
+
 ## What changes during review
 
 The sharing rules check the source and its explicit citation history. An open challenge, a withheld response, a correction, an inconclusive finding or an incomplete history blocks new promotion to future missions, a new agent-visible reply that cites the claim, and release of a summary from a restricted source. A challenge arriving between proposal and approval still blocks the approval. The reviewer can decline the pending proposal. A separate human decision remains necessary to promote a team post or approve a restricted summary.

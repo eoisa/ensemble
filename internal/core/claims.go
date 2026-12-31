@@ -341,17 +341,12 @@ func (t *Tx) agentCitation(m Mission, x Task, a Action) ([]string, error) {
 		return nil, ErrDenied
 	}
 	if m.Mode == Connected || m.LocalModel != "" {
-		var r ModelRequest
-		if !t.get("model_requests", x.Attempt, &r) {
-			return nil, ErrDenied
-		}
-		idx := slices.IndexFunc(r.Forum, func(p PostRange) bool { return p.ID == a.Post && p.Bytes > 0 })
-		if idx < 0 {
-			return nil, ErrDenied
-		}
-		part := r.Forum[idx]
 		var post Post
-		if !t.get("posts", a.Post, &post) || post.Thread != m.Topic || post.Held || post.Author == x.ID || part.Total != len(post.Text) || part.Bytes > part.Total {
+		if !t.get("posts", a.Post, &post) || post.Thread != m.Topic || post.Held || post.Author == x.ID {
+			return nil, ErrDenied
+		}
+		part, ok := t.citedExcerpt(x.Attempt, post)
+		if !ok {
 			return nil, ErrDenied
 		}
 		if part.Bytes < part.Total && copiedClaim(strings.TrimSuffix(strings.TrimSpace(a.Text), ExcerptSuffix), post.Text[:part.Bytes]) {
@@ -359,4 +354,19 @@ func (t *Tx) agentCitation(m Mission, x Task, a Action) ([]string, error) {
 		}
 	}
 	return []string{a.Post}, nil
+}
+
+// Check the actual model request, since an assigned source can be omitted
+// from that request or shown as a shorter excerpt.
+func (t *Tx) citedExcerpt(attempt string, p Post) (PostRange, bool) {
+	var r ModelRequest
+	if !t.get("model_requests", attempt, &r) {
+		return PostRange{}, false
+	}
+	idx := slices.IndexFunc(r.Forum, func(v PostRange) bool { return v.ID == p.ID && v.Bytes > 0 })
+	if idx < 0 {
+		return PostRange{}, false
+	}
+	v := r.Forum[idx]
+	return v, v.Total == len(p.Text) && v.Bytes <= v.Total
 }

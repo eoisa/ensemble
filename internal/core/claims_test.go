@@ -287,7 +287,15 @@ func TestCitationWalkBounds(t *testing.T) {
 	})
 }
 
-func TestModelChallengeRequiresActualTeamExcerpt(t *testing.T) {
+func TestModelChallengeRequiresActualTeamExcerpt(t *testing.T) { exerciseChallenge(t, "open") }
+
+func TestLimitedChallenge(t *testing.T) {
+	for _, s := range []string{"full", "reported", "no-target", "paused", "mentions"} {
+		t.Run(s, func(t *testing.T) { exerciseChallenge(t, s) })
+	}
+}
+func exerciseChallenge(t *testing.T, scenario string) {
+	t.Helper()
 	db := database(t)
 	s, p, d, price := limitFixture(t, db)
 	var shown, absent, external string
@@ -333,6 +341,40 @@ func TestModelChallengeRequiresActualTeamExcerpt(t *testing.T) {
 			if _, err := tx.agentCitation(j.Mission, j.Task, q); !errors.Is(err, ErrDenied) {
 				t.Fatal("invalid citation to", id, err)
 			}
+			if err := tx.inputReport(j.Mission, j.Task, id, "accuracy", true); !errors.Is(err, ErrDenied) {
+				t.Fatal("automatic report about an unseen or unrelated post", id, err)
+			}
+		}
+		if scenario == "paused" {
+			var th Thread
+			if !tx.get("threads", j.Mission.Topic, &th) {
+				t.Fatal("missing topic")
+			}
+			th.AgentsPaused = true
+			tx.save("threads", th.ID, th)
+			if err := tx.inputReport(j.Mission, j.Task, shown, "accuracy", true); !errors.Is(err, ErrDenied) {
+				t.Fatal("automatic report during pause", err)
+			}
+		}
+		if scenario == "mentions" {
+			a.Text = strings.Repeat("@", 13) + " When was this measured?"
+		}
+		if scenario == "reported" {
+			if _, err := tx.Report(shown, "accuracy"); err != nil {
+				return err
+			}
+		}
+		if scenario == "no-target" {
+			a.Post = ""
+		}
+		if scenario == "full" || scenario == "reported" || scenario == "no-target" {
+			for range 60 {
+				key := ID("post")
+				tx.save("posts", key, Post{ID: key, Author: ID("agent"), Thread: j.Mission.Topic, Mission: j.Mission.ID, Intent: "finding", Text: "Another observation", Created: tx.Now})
+			}
+			if tx.allowPost(false, j.Task.ID, j.Mission.ID, a.Text) {
+				t.Fatal("expected saturated topic")
+			}
 		}
 		return nil
 	})
@@ -341,6 +383,52 @@ func TestModelChallengeRequiresActualTeamExcerpt(t *testing.T) {
 	}
 	mustWrite(t, s, p, func(tx *Tx) error {
 		h, err := tx.Claim(ClaimQuery{Post: shown})
+		if err != nil {
+			return err
+		}
+		items := tx.Incidents()
+		if scenario != "open" {
+			if len(h.Objections) != 0 || h.Limited || h.Post.Held {
+				t.Fatal("a report cannot create or adjudicate an objection", h)
+			}
+			if scenario != "full" && scenario != "reported" {
+				if len(items) != 0 {
+					t.Fatal("unexpected report", items)
+				}
+				return nil
+			}
+			if len(items) != 1 || items[0].Source != shown || items[0].Category != "accuracy" || items[0].Affected != 0 || items[0].State != "open" {
+				t.Fatal(items)
+			}
+			one := items[0]
+			if scenario == "reported" {
+				if one.Actor != p.User || one.Unposted {
+					t.Fatal("existing report changed", one)
+				}
+				return nil
+			}
+			if !one.Unposted || one.Actor != j.Task.Attempt || !strings.Contains(one.Reason, "posting limit") {
+				t.Fatal(one)
+			}
+			if src, err := tx.InspectIncident(one.ID); err != nil || src.Text != msg {
+				t.Fatal(src, err)
+			}
+			b, err := json.Marshal(items)
+			if err != nil || strings.Contains(string(b), msg) || strings.Contains(string(b), a.Text) {
+				t.Fatal("transferred free text")
+			}
+			if _, err := tx.Resolve(one.ID, "Reviewed the measurement window."); err != nil {
+				return err
+			}
+			done, err := tx.Cases("closed", "")
+			if err != nil || len(done.Items) != 1 || !done.Items[0].Unposted {
+				t.Fatal(done, err)
+			}
+			return nil
+		}
+		if len(items) != 0 {
+			t.Fatal("successful post raised an incident", items)
+		}
 		if err != nil || len(h.Objections) != 1 || !h.Limited || h.Objections[0].Challenge.Attempt != j.Task.Attempt {
 			t.Fatal("lost agent attribution", h, err)
 		}

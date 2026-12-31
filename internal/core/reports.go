@@ -22,21 +22,41 @@ func (t *Tx) Report(id, category string) (Receipt, error) {
 }
 
 func (t *Tx) workerReport(m Mission, x Task, id, category string) error {
+	return t.inputReport(m, x, id, category, false)
+}
+
+func (t *Tx) inputReport(m Mission, x Task, id, category string, unposted bool) error {
 	var p Post
 	var th Thread
 	var inputs Exposure
-	if !x.Grant.Forum || !t.get("exposures", x.Attempt, &inputs) || inputs.Mission != m.ID || inputs.Task != x.ID ||
+	if !x.Grant.Forum || !t.get("exposures", x.Attempt, &inputs) || inputs.Mission != m.ID || inputs.Task != x.ID || inputs.Revision != m.Revision ||
 		!slices.Contains(inputs.Direct, id) || !t.get("posts", id, &p) || !t.get("threads", p.Thread, &th) || th.Private {
 		return ErrDenied
 	}
-	_, err := t.alert(p, th, category, x.Attempt)
+	if unposted && (!m.Forum || th.AgentsPaused || category != "accuracy" || p.Author == x.ID || p.Held || p.Thread != m.Topic ||
+		!slices.ContainsFunc(inputs.ForumInputs, func(s PostSelection) bool { return s.Thread == m.Topic && s.ID == id && s.Reason == "team" })) {
+		return ErrDenied
+	}
+	if unposted && (m.Mode == Connected || m.LocalModel != "") {
+		if _, ok := t.citedExcerpt(x.Attempt, p); !ok {
+			return ErrDenied
+		}
+	}
+	_, err := t.openReport(p, th, category, x.Attempt, unposted)
 	return err
 }
 
 func (t *Tx) alert(p Post, th Thread, category, actor string) (Receipt, error) {
+	return t.openReport(p, th, category, actor, false)
+}
+
+func (t *Tx) openReport(p Post, th Thread, category, actor string, unposted bool) (Receipt, error) {
 	title, ok := categories[category]
 	if !ok {
 		return Receipt{}, ErrInvalid
+	}
+	if unposted {
+		title = "A posting limit prevented a cited challenge. Check the original evidence."
 	}
 	// Only the API may inspect cases. A worker can report without reading
 	// the inbox. The partial unique index admits one open report per
@@ -44,7 +64,7 @@ func (t *Tx) alert(p Post, th Thread, category, actor string) (Receipt, error) {
 	if t.failure != nil {
 		return Receipt{}, t.failure
 	}
-	i := Incident{ID: ID("incident"), Source: p.ID, Category: category, Reason: title, Actor: actor, State: "open", Created: t.Now, Missions: []string{}}
+	i := Incident{Unposted: unposted, ID: ID("incident"), Source: p.ID, Category: category, Reason: title, Actor: actor, State: "open", Created: t.Now, Missions: []string{}}
 	tag, err := t.db.Exec(t.ctx, `INSERT INTO isa.incidents(tenant,space,id,data)
  VALUES ($1,$2,$3,$4) ON CONFLICT DO NOTHING`, t.Tenant, t.Space, i.ID, i)
 	if err != nil {

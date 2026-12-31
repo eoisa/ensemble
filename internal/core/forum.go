@@ -70,6 +70,7 @@ type Review struct {
 	Expires  time.Time `json:"expires"`
 }
 type Incident struct {
+	Unposted   bool       `json:"unpostedChallenge,omitempty"`
 	ResolvedAt *time.Time `json:"resolvedAt,omitempty"`
 	Category   string     `json:"category,omitempty"`
 	ID         string     `json:"id"`

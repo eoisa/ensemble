@@ -217,7 +217,15 @@ export function Oversight({ o, refresh }: Props) {
             <h3>{i.reason}</h3>
             <code>{i.source}</code>
             {i.category ? (
-              i.actor === 'isa-system' ? (
+              i.unpostedChallenge ? (
+                <>
+                  <p>Automatic accuracy report · {i.actor}</p>
+                  <p>
+                    The team did not receive this objection. Its text was excluded. Inspect the
+                    claim and decide whether to challenge it or hold the source.
+                  </p>
+                </>
+              ) : i.actor === 'isa-system' ? (
                 <p>Flagged automatically · Forum screening</p>
               ) : (
                 <p>Reported directly · {i.actor}</p>
