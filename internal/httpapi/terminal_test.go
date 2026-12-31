@@ -367,6 +367,30 @@ func TestTerminalCaseAccess(t *testing.T) {
 		t.Fatal("revoked grant in list")
 	}
 	get(reviewer, item+"/impact/mission/1", 404)
+	inspections := func(bearer, purpose string, want int) core.InspectionPage {
+		t.Helper()
+		res := request(a.first, nil, "POST", "/v1/workspaces/product/thread-inspections",
+			termJSON(core.InspectionQuery{Thread: th.ID, Purpose: purpose}), "Authorization", "Bearer "+bearer)
+		expect(t, res, want)
+		var page core.InspectionPage
+		if strings.Contains(res.Body.String(), marker) || want == 200 && json.Unmarshal(res.Body.Bytes(), &page) != nil {
+			t.Fatal("wrong inspection projection")
+		}
+		return page
+	}
+	inspections(reviewer, "review closed case", 403)
+	inspections(member, "review own thread", 403)
+	inspections(admin, "", 404)
+	prior := inspections(admin, "confirm past use", 200)
+	found := false
+	for _, e := range prior.Items {
+		if e.Actor == "jo" && e.Inspection != nil && e.Inspection.Grant != nil && e.Inspection.Grant.ID == grant.ID && e.Inspection.Grant.Case == id && e.Inspection.Action == "incident" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatal("missing historic grant after revocation", prior)
+	}
 	if !strings.Contains(get(admin, item+"/source", 200), marker) {
 		t.Fatal("admin authority changed")
 	}

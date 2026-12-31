@@ -35,7 +35,7 @@ func (t *Tx) ThreadReaders(q ReaderQuery) (ThreadAccess, error) {
 		return ThreadAccess{}, ErrInvalid
 	}
 	var th Thread
-	if !t.get("threads", q.Thread, &th) || !th.Private || !t.access(th, q.Purpose) {
+	if !t.get("threads", q.Thread, &th) || !th.Private || !t.inspect(th, q.Purpose, "readers") {
 		return ThreadAccess{}, ErrMissing
 	}
 	out := ThreadAccess{Thread: th.ID, Revision: th.Revision, AsOf: t.Now, Readers: []ThreadReader{}}

@@ -206,7 +206,7 @@ func (t *Tx) Claim(q ClaimQuery) (ClaimHistory, error) {
 	}
 	var p Post
 	var th Thread
-	if !t.get("posts", q.Post, &p) || p.Held || !t.get("threads", p.Thread, &th) || !t.access(th, q.Purpose) {
+	if !t.get("posts", q.Post, &p) || p.Held || !t.get("threads", p.Thread, &th) || !t.inspect(th, q.Purpose, "claim") {
 		return ClaimHistory{}, ErrMissing
 	}
 	h, err := t.claimTrail(p)
@@ -286,7 +286,7 @@ func (t *Tx) AnswerChallenge(id string, in Disposition) (Receipt, error) {
 	var claim, objection Post
 	var th Thread
 	if !t.get("posts", in.Claim, &claim) || !t.get("threads", claim.Thread, &th) || th.Private && !slices.Contains(th.Members, t.Actor.ID) ||
-		!t.access(th, "Record a response to a challenge") || claim.Held ||
+		!t.inspect(th, "Record a response to a challenge", "challenge") || claim.Held ||
 		!t.get("posts", id, &objection) || objection.Thread != th.ID || objection.Held || objection.Intent != "challenge" || !slices.Contains(objection.References, claim.ID) {
 		return Receipt{}, ErrMissing
 	}

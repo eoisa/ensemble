@@ -42,6 +42,11 @@ case "${1:-}" in
     ISA_HOSTED_INFERENCE=yes go test ./internal/httpapi -run '^TestHostedEvaluationModel$' -count=1 -v -timeout 3m
     exit
     ;;
+  inspection-drill)
+    go run ./cmd/isa migrate
+    ISA_SCALE_TEST=yes go test ./internal/core -run '^TestThreadInspectionBurst$' -count=1 -v -timeout 3m
+    exit
+    ;;
   expense-drill)
     go run ./cmd/isa migrate
     ISA_SCALE_TEST=yes go test ./internal/core -run '^Test(ExpenseReview|AccountUsage)Burst$' -count=1 -v -timeout 3m

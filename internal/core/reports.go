@@ -15,7 +15,7 @@ var categories = map[string]string{
 func (t *Tx) Report(id, category string) (Receipt, error) {
 	var p Post
 	var th Thread
-	if !t.get("posts", id, &p) || !t.get("threads", p.Thread, &th) || !t.access(th, "Report for review") {
+	if !t.get("posts", id, &p) || !t.get("threads", p.Thread, &th) || !t.inspect(th, "Report for review", "report") {
 		return Receipt{}, ErrMissing
 	}
 	return t.alert(p, th, category, t.Actor.ID)
@@ -85,7 +85,7 @@ func (t *Tx) caseSource(id, purpose string) (Post, error) {
 	var th Thread
 	if !t.Actor.Security() || !t.read(`SELECT reported_source FROM isa.incidents WHERE tenant=$1 AND space=$2 AND id=$3`, &source, t.Tenant, t.Space, id) ||
 		!t.get("posts", source, &p) || !t.get("threads", p.Thread, &th) ||
-		!t.access(th, purpose+id) {
+		!t.inspect(th, purpose+id, "incident") {
 		return Post{}, ErrMissing
 	}
 	return p, nil

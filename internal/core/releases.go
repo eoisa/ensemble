@@ -54,7 +54,7 @@ func (t *Tx) releaseContext(source, target, by string) (releaseContext, error) {
 		return ctx, ErrDenied
 	}
 	if !t.get("posts", source, &ctx.Source) || !t.get("threads", ctx.Source.Thread, &ctx.Thread) || !ctx.Thread.Private ||
-		!slices.Contains(ctx.Thread.Members, t.Actor.ID) || !t.access(ctx.Thread, "Review a proposed workspace finding") {
+		!slices.Contains(ctx.Thread.Members, t.Actor.ID) || !t.inspect(ctx.Thread, "Review a proposed workspace finding", "release") {
 		return ctx, ErrMissing
 	}
 	if !t.get("threads", target, &ctx.Destination) || ctx.Destination.Private {

@@ -143,6 +143,12 @@ func (t *Tx) CreateThread(in NewThread) (Receipt, error) {
 	return Receipt{ID: thread.ID}, nil
 }
 func (t *Tx) access(thread Thread, purpose string) bool {
+	return t.inspect(thread, purpose, "forum")
+}
+
+// Keep the source of authority separate from the inspector's own statement.
+// Ordinary participants do not require a grant, even if they also hold one.
+func (t *Tx) inspect(thread Thread, purpose, action string) bool {
 	if !thread.Private {
 		return true
 	}
@@ -153,6 +159,7 @@ func (t *Tx) access(thread Thread, purpose string) bool {
 	if member && !t.Actor.Admin() {
 		return true
 	}
+	inspection := Inspection{Action: action, Role: t.Actor.Role, Participant: member}
 	if !member {
 		if !validText(purpose, 180) {
 			return false
@@ -162,16 +169,18 @@ func (t *Tx) access(thread Thread, purpose string) bool {
 				return false
 			}
 			var r Review
-			if !t.read("SELECT data FROM isa.reviews WHERE topic_id=$1 AND reviewer=$2 AND valid_until>$3 ORDER BY valid_until DESC LIMIT 1", &r, thread.ID, t.Actor.ID, t.Now) {
+			if !t.read("SELECT data FROM isa.reviews WHERE topic_id=$1 AND reviewer=$2 AND valid_until>$3 ORDER BY valid_until DESC, id LIMIT 1", &r, thread.ID, t.Actor.ID, t.Now) ||
+				r.Thread != thread.ID || r.Reviewer != t.Actor.ID || !r.Expires.After(t.Now) {
 				return false
 			}
+			inspection.Grant = &r
 			purpose = "Case " + r.Case + " · " + purpose
 		}
 	}
 	if member && purpose == "" {
 		purpose = "thread participant"
 	}
-	t.record(Event{Kind: "private.inspected", Detail: purpose, Subject: thread.ID, Private: true})
+	t.record(Event{Kind: "private.inspected", Detail: purpose, Subject: thread.ID, Private: true, Inspection: &inspection})
 	return true
 }
 
@@ -340,7 +349,7 @@ func (t *Tx) Hold(id, reason string) (Receipt, error) {
 	}
 	var p Post
 	var th Thread
-	if !t.get("posts", id, &p) || !t.get("threads", p.Thread, &th) || !t.access(th, "Review hold on "+id) {
+	if !t.get("posts", id, &p) || !t.get("threads", p.Thread, &th) || !t.inspect(th, "Review hold on "+id, "hold") {
 		return Receipt{}, ErrMissing
 	}
 	if !t.canModerate(th) {
@@ -417,7 +426,7 @@ func (t *Tx) Resolve(id, resolution string) (Receipt, error) {
 	}
 	var source Post
 	var th Thread
-	if !t.get("posts", i.Source, &source) || !t.get("threads", source.Thread, &th) || !t.access(th, "Resolve "+id) {
+	if !t.get("posts", i.Source, &source) || !t.get("threads", source.Thread, &th) || !t.inspect(th, "Resolve "+id, "resolve") {
 		return Receipt{}, ErrMissing
 	}
 	if !t.canModerate(th) {

@@ -507,6 +507,10 @@ verify:
 	$(MAKE) e2e
 	$(MAKE) policy-browser
 
+.PHONY: inspection-drill
+inspection-drill:
+	scripts/scale inspection-drill
+
 .PHONY: expense-drill
 expense-drill:
 	scripts/scale expense-drill

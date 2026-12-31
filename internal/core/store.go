@@ -101,14 +101,15 @@ type Workspace struct {
 	AllowLarge bool   `json:"allowLarge"`
 }
 type Event struct {
-	Seq     int64     `json:"seq"`
-	Mission string    `json:"mission,omitempty"`
-	Actor   string    `json:"actor"`
-	Kind    string    `json:"kind"`
-	Detail  string    `json:"detail"`
-	At      time.Time `json:"at"`
-	Private bool      `json:"private,omitempty"`
-	Subject string    `json:"subject,omitempty"`
+	Seq        int64       `json:"seq"`
+	Mission    string      `json:"mission,omitempty"`
+	Actor      string      `json:"actor"`
+	Kind       string      `json:"kind"`
+	Detail     string      `json:"detail"`
+	At         time.Time   `json:"at"`
+	Private    bool        `json:"private,omitempty"`
+	Subject    string      `json:"subject,omitempty"`
+	Inspection *Inspection `json:"inspection,omitempty"`
 }
 type Store struct {
 	process   ProcessRole

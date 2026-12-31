@@ -68,7 +68,7 @@ func (t *Tx) topicPage(q ForumQuery) (ForumPage, error) {
 	after := newestCursor()
 	if q.After != "" {
 		var th Thread
-		if !t.get("threads", q.After, &th) || q.PublicOnly && th.Private || !t.access(th, q.Purpose) {
+		if !t.get("threads", q.After, &th) || q.PublicOnly && th.Private || !t.inspect(th, q.Purpose, "page_marker") {
 			return ForumPage{}, ErrMissing
 		}
 		if !t.read("SELECT accepted_at FROM isa.threads WHERE tenant=$1 AND space=$2 AND id=$3", &after, t.Tenant, t.Space, q.After) {

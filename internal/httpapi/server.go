@@ -335,6 +335,7 @@ func (s *Server) Handler(ctx context.Context) (http.Handler, error) {
 	mux.HandleFunc("POST /v1/workspaces/{space}/model-response", s.modelResponse)
 	mux.HandleFunc("POST /v1/workspaces/{space}/forum", s.forumPage)
 	mux.HandleFunc("POST /v1/workspaces/{space}/thread-readers", s.threadReaders)
+	mux.HandleFunc("POST /v1/workspaces/{space}/thread-inspections", s.threadInspections)
 	mux.HandleFunc("POST /v1/workspaces/{space}/claim", s.claimPage)
 	mux.HandleFunc("POST /v1/posts/{id}/answer", command(s, true, func(t *core.Tx, id string, in core.Disposition) (core.Receipt, error) {
 		return t.AnswerChallenge(id, in)
@@ -585,6 +586,20 @@ func (s *Server) threadReaders(w http.ResponseWriter, r *http.Request) {
 	}
 	s.forumRead(w, r, v, v.role == "admin", func(t *core.Tx, _ *http.Request) (any, error) {
 		return t.ThreadReaders(in)
+	})
+}
+
+func (s *Server) threadInspections(w http.ResponseWriter, r *http.Request) {
+	v, ok := s.principal(w, r)
+	if !ok {
+		return
+	}
+	var in core.InspectionQuery
+	if !decode(w, r, &in) {
+		return
+	}
+	s.forumRead(w, r, v, v.role == "admin", func(t *core.Tx, _ *http.Request) (any, error) {
+		return t.ThreadInspections(in)
 	})
 }
 

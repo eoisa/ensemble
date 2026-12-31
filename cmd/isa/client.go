@@ -114,6 +114,7 @@ const help = `isa · mission control
                                            Export a terminal mission for recount
   isa incidents [--closed] [AFTER]          List visible alerts without post text
   isa thread-readers THREAD [-]            Inspect restricted access as admin. Pipe a purpose with -
+  isa thread-inspections THREAD [BEFORE] [-] List prior privileged reads. Pipe a purpose with -
   isa review-access [AFTER]                  List active reviewer grants in scope
   isa incident ID source                     Inspect the reported post (logged)
   isa incident ID affected [AFTER]           List missions held at withdrawal
@@ -623,20 +624,18 @@ func client(ctx context.Context, file string, args []string) error {
 		}
 		path = "/v1/threads/" + id + "/posts"
 		payload = core.NewPost{Intent: "challenge", Text: strings.Join(args[3:], " "), References: []string{args[2]}}
-	case "thread-readers":
-		if (len(args) != 2 && (len(args) != 3 || args[2] != "-")) || !core.ValidID(id) {
-			return errors.New("use isa thread-readers THREAD [-]")
+
+	case "thread-readers", "thread-inspections":
+		q, err := parseThreadAccess(args, os.Stdin)
+		if err != nil {
+			return err
 		}
-		query := core.ReaderQuery{Thread: id}
-		if len(args) == 3 {
-			b, err := io.ReadAll(io.LimitReader(os.Stdin, 183))
-			query.Purpose = strings.TrimSpace(string(b))
-			if err != nil || len(b) > 182 || len(query.Purpose) < 1 || len(query.Purpose) > 180 {
-				return errors.New("pipe a purpose of at most 180 bytes")
-			}
+		if args[0] == "thread-inspections" {
+			payload = q
+		} else {
+			payload = core.ReaderQuery{Thread: q.Thread, Purpose: q.Purpose}
 		}
-		path = ws + "/thread-readers"
-		payload = query
+		path = ws + "/" + args[0]
 	case "forum":
 		path = ws + "/forum"
 		f := flag.NewFlagSet("forum", flag.ContinueOnError)
@@ -914,6 +913,43 @@ func parseQuestion(args []string) (core.Question, error) {
 	q.Text = strings.TrimSpace(strings.Join(args, " "))
 	if q.Text == "" {
 		return q, errors.New("provide a question")
+	}
+	return q, nil
+}
+
+func parseThreadAccess(args []string, input io.Reader) (core.InspectionQuery, error) {
+	var q core.InspectionQuery
+	if len(args) == 0 || args[0] != "thread-readers" && args[0] != "thread-inspections" {
+		return q, errors.New("expected a thread inspection command")
+	}
+	history := args[0] == "thread-inspections"
+	usage := errors.New("use isa thread-readers THREAD [-]")
+	if history {
+		usage = errors.New("use isa thread-inspections THREAD [BEFORE] [-]")
+	}
+	if len(args) < 2 || !core.ValidID(args[1]) {
+		return q, usage
+	}
+	q.Thread = args[1]
+	pipe := len(args) > 2 && args[len(args)-1] == "-"
+	if pipe {
+		args = args[:len(args)-1]
+	}
+	if len(args) == 3 && history {
+		n, err := strconv.ParseInt(args[2], 10, 64)
+		if err != nil || n < 1 || strconv.FormatInt(n, 10) != args[2] {
+			return q, usage
+		}
+		q.Before = args[2]
+	} else if len(args) != 2 {
+		return q, usage
+	}
+	if pipe {
+		b, err := io.ReadAll(io.LimitReader(input, 183))
+		q.Purpose = strings.TrimSpace(string(b))
+		if err != nil || len(b) > 182 || len(q.Purpose) < 1 || len(q.Purpose) > 180 {
+			return q, errors.New("pipe a purpose of at most 180 bytes")
+		}
 	}
 	return q, nil
 }

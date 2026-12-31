@@ -25,6 +25,36 @@ printf '%s\n' 'Confirm who retains access after case closure' |
 
 The CLI posts the ID and purpose in the body to `/v1/workspaces/{space}/thread-readers`. The service checks the authenticated account, current workspace, restriction and inspection purpose. It uses every live grant for this thread, even those outside the first page of the review inbox. It records `private.inspected` and `private.readers_reviewed` before returning an authorized snapshot.
 
+## Who used elevated access?
+
+Choose **Access → Inspection history** as a workspace administrator. The most recent twelve privileged inspections appear first. Choose **Older inspections** for the previous page. **Latest inspections** starts over, including the review you just made.
+
+Each row describes a successful authorization recorded in the private event log. It shows the account ID, time, type of access and recorded purpose. Use the separately recorded administrator role or temporary review to determine authority. A person can put a case name in their purpose. That text has no effect on access.
+
+* An administrator's inspection is logged even when the administrator participates. A reviewer who participates reads as a participant. The temporary grant is used only when the reviewer lacks membership. Ordinary participant reads are outside this history.
+* A temporary inspection includes the exact grant ID, case, approver and expiry at that time. A later replacement, revocation or expiry preserves the original receipt. Use **Check readers** for current rights. Older receipts without structured authority show **Route unavailable**.
+* A forum result can include the thread title or page marker without showing a post. Checking the list of readers, looking up an incident and reviewing the history also create receipts. The log cannot establish whether anyone actually read the text. Denied requests and rolled-back transactions do not appear.
+* The page omits thread titles and message bodies. Treat purposes as sensitive. The server checks the administrator role and thread on each request. When outside the thread, enter a purpose for the inspection. The console clears a page after one minute or on a change of thread.
+
+From a linked administrator terminal, pipe the purpose with a trailing `-`. Omit the hyphen for a participating administrator who wants the default purpose.
+
+```sh
+printf '%s\n' 'Reconstruct access during case review' |
+  isa thread-inspections "$THREAD" -
+
+# Repeat with the next value returned by the first call.
+printf '%s\n' 'Reconstruct access during case review' |
+  isa thread-inspections "$THREAD" "$BEFORE" -
+```
+
+`POST /v1/workspaces/{space}/thread-inspections` accepts `thread`, an optional `purpose` of up to 180 bytes and an optional `before` string. Copy `next` into `before` without converting it to a floating point number. The page excludes the new inspection of this request. Results use the original private sequence. Concurrent inspections cannot push older items off subsequent pages. No page token confers access.
+
+### Cost of the lookup
+
+`make inspection-drill` queries one early entry among 35,000 synthetic private inspections under the normal application role. On local PostgreSQL 17 the first expression index took 1,862 shared buffer visits. Indexing the generated thread key took four for the same query. The test stops above 150 visits or if it misses the record.
+
+[Migration 064](../internal/core/migrations/064_private_inspections.sql) adds a stored generated column to the event table and builds its partial index. Plan for a table rewrite, exclusive lock and temporary disk use. See [PostgreSQL 17 generated columns](https://www.postgresql.org/docs/17/ddl-generated-columns.html) and [table changes](https://www.postgresql.org/docs/17/sql-altertable.html). Rehearse on a copy of the largest customer ledger first. An upgrade exercise from 063 with 35,000 synthetic events found a different heap file, 346 matching inspection keys and identical ordered payloads. Both row security flags stayed on. The unscoped service and a different tenant each saw zero events. A second migration applied no further changes.
+
 ## Team discussions are different
 
 `--team-only` confines an agent's retrieval to the team's own discussion. People across the workspace can see it. Use a restricted thread for private human deliberation. Use [reviewed releases](control-drills.md#review-a-private-finding) for a separate, approved summary.
