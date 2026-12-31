@@ -19,6 +19,16 @@ The service reads the owner index first and projects a bounded set of current mi
 
 Acceptance requires an independent passing verdict on the selected candidate. The report checks for delivered state, a selected candidate and a delivery event at or after the start. It does not rerun checks, inspect a live PR or issue an export grant. A service pointed at test doubles still reports the route it was configured to use. Check the deployment before treating a receipt as external. [Private owner checks](owner-checks.md) occur locally after delivery and cannot be inferred here. Merges and product impact require separate evidence.
 
+## Which changes needed no recorded follow-up?
+
+Use **Show these deliveries** under **Change outcomes**. For each route, the view counts the qualifying deliveries against all of your change requests in that route and window. The filter narrows the list while keeping the denominator and costs fixed. A personal example would be two deliveries out of three requests, with one delivered without recorded follow-up.
+
+For the narrower count, the change must be a qualifying `initial` delivery with no open reservation on that mission. A limit approval or rejection, goal edit, clarification, resume or block on that mission disqualifies it. A partial control history also disqualifies it. The API returns `withoutFollowUp` as a boolean per item and a count per route.
+
+The count measures these recorded controls only. It can include multiple automatic repair attempts under one grant. Read-only questions, forum advice, private discussions, initial launch consent and outside assistance are outside this measure. Reentry can result from recovery. This report cannot prove a person never helped or that a user accepted the change.
+
+`perDeliveryWithoutFollowUp` divides the **entire route's settled spend** by this narrower count. It is absent when there are no qualifying deliveries or any charge remains reserved on that route. For example, suppose an initial delivery costs $3, a delivery after a limit approval costs $1 and an unsuccessful request costs $2. The group spent $6, or $3 per delivery and $6 per delivery without recorded follow-up. Neither figure attributes all the spending to the individual successful mission.
+
 ## Reading the numbers
 
 The delivery fraction uses **every change in the selected route** as the denominator, even when the work is still in progress. Picking a filter changes the list below the figures. It leaves the population, delivery fraction and cost totals fixed.

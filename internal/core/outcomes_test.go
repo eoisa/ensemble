@@ -81,11 +81,19 @@ func TestChangeOutcomes(t *testing.T) {
 	if c.Initial != 1 || c.Reentered != 2 || c.Active != 1 || c.Closed != 4 || c.Withheld != 1 || len(c.Items) != 9 || c.Spent != 19 || c.PerDelivery == nil || *c.PerDelivery != 6 {
 		t.Fatal(c)
 	}
+	if c.WithoutFollowUp != 1 || c.PerDeliveryWithoutFollowUp == nil || *c.PerDeliveryWithoutFollowUp != 19 {
+		t.Fatal(c)
+	}
+	for _, r := range c.Items {
+		if r.WithoutFollowUp != (r.Mission == "example_initial") {
+			t.Fatal(r)
+		}
+	}
 	d := groups["publish"]
-	if d.Initial != 1 || d.Active != 1 || d.Waiting != 1 || d.Held != 1 || d.PerDelivery != nil || d.Spent != 6 {
+	if d.Initial != 1 || d.Active != 1 || d.Waiting != 1 || d.Held != 1 || d.PerDelivery != nil || d.Spent != 6 || d.WithoutFollowUp != 1 || d.PerDeliveryWithoutFollowUp != nil {
 		t.Fatal(d)
 	}
-	if g := groups["practice"]; g.PerDelivery != nil || g.Waiting != 1 {
+	if g := groups["practice"]; g.PerDelivery != nil || g.Waiting != 1 || g.WithoutFollowUp != 0 || g.PerDeliveryWithoutFollowUp != nil {
 		t.Fatal(g)
 	}
 	if g := groups["device"]; g.Initial != 1 || g.PerDelivery == nil || *g.PerDelivery != 0 {
@@ -199,5 +207,40 @@ func TestChangeOutcomeReadCost(t *testing.T) {
 	})
 	if !errors.Is(err, rollback) {
 		t.Fatal(err)
+	}
+}
+
+// Seven initial deliveries can have seven different intervention records.
+// A question and the original publication grant do not change the execution.
+func TestChangeOutcomeControls(t *testing.T) {
+	s := database(t)
+	p := seed(t, s)
+	mustWrite(t, s, p, func(tx *Tx) error {
+		for i, k := range []string{"conversation.question", "decision.approved", "decision.rejected", "conversation.steer", "conversation.clarification", "mission.resumed", "mission.blocked"} {
+			m := Mission{ID: fmt.Sprintf("example_%d", i), Owner: p.User, Created: tx.Now, State: "delivered", Revision: 1, Generation: 1, Goal: "Improve onboarding", Mode: Connected, Deliverable: "change", Candidate: "proof", Budget: 50, Spent: 2}
+			tx.putMission(&m)
+			tx.Event(m.ID, k, "Control")
+			tx.Event(m.ID, "mission.delivered", "receipt")
+		}
+		return tx.failure
+	})
+	g := outcomesFor(t, s, p).Groups[0]
+	if g.Initial != 7 || g.WithoutFollowUp != 1 || g.PerDeliveryWithoutFollowUp == nil || *g.PerDeliveryWithoutFollowUp != 14 || g.PerDelivery == nil || *g.PerDelivery != 2 {
+		t.Fatal(g)
+	}
+	for _, r := range g.Items {
+		if (r.Mission == "example_0") != r.WithoutFollowUp {
+			t.Fatal(r)
+		}
+	}
+	for _, limited := range []bool{false, true} {
+		r := changeRecord{ChangeOutcome: ChangeOutcome{State: "delivered", Revision: 1, Generation: 1, Delivered: g.Items[0].Delivered, WithoutFollowUp: true, Activity: ChangeActivity{Limited: limited}}, Selected: true}
+		if !limited {
+			r.Held = 1
+		}
+		var empty ChangeGroup
+		if err := empty.add(r); err != nil || empty.Initial != 1 || empty.WithoutFollowUp != 0 || empty.Items[0].WithoutFollowUp {
+			t.Fatal(err, empty)
+		}
 	}
 }

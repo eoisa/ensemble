@@ -67,6 +67,7 @@ function elapsed(r: Entry) {
 }
 
 type Entry = {
+  withoutFollowUp?: boolean
   delivered?: string
   activity: Activity
   mission: string
@@ -81,6 +82,8 @@ type Entry = {
   result: Stage
 }
 type Group = Record<Stage, number> & {
+  withoutFollowUp?: number
+  perDeliveryWithoutFollowUp?: number
   route: Route
   activity: Activity
   held: number
@@ -94,9 +97,12 @@ const keys = Object.keys(stages) as Stage[]
 function Distribution({ group }: { group: Group }) {
   const total = group.items.length
   const delivered = group.initial + group.reentered
-  const [picked, filter] = useState<Stage | ''>('')
+  const [picked, filter] = useState<Stage | 'withoutFollowUp' | ''>('')
   const stage = picked && group[picked] ? picked : ''
-  const entries = group.items.filter((r) => !stage || r.result === stage)
+  const clean = stage === 'withoutFollowUp'
+  const entries = group.items.filter((r) =>
+    clean ? r.withoutFollowUp : !stage || r.result === stage,
+  )
   const local = group.route === 'device' || group.route === 'practice'
   return (
     <>
@@ -125,6 +131,37 @@ function Distribution({ group }: { group: Group }) {
               ),
           )}
         </div>
+        {group.withoutFollowUp != null && (
+          <div className="outcomeFollow">
+            <div>
+              <strong>
+                {group.withoutFollowUp} of {total}
+              </strong>{' '}
+              delivered without recorded follow-up
+              <p>
+                Initial run with no recorded limit decision, goal edit, clarification, resume or
+                block.
+              </p>
+              {!local && group.withoutFollowUp > 0 && (
+                <p>
+                  {group.perDeliveryWithoutFollowUp != null
+                    ? money(group.perDeliveryWithoutFollowUp) +
+                      ' per such delivery across all attempts'
+                    : 'Cost pending while charges are reserved.'}
+                </p>
+              )}
+            </div>
+            {group.withoutFollowUp > 0 && (
+              <button
+                type="button"
+                aria-pressed={clean}
+                onClick={() => filter(clean ? '' : 'withoutFollowUp')}
+              >
+                {clean ? 'Show all requests' : 'Show these deliveries'}
+              </button>
+            )}
+          </div>
+        )}
         <dl>
           <div>
             <dt>
@@ -162,6 +199,11 @@ function Distribution({ group }: { group: Group }) {
             edits, retries or approvals. A pause and resume counts as a restart.
           </p>
           <p>
+            The follow-up count also requires a complete control history and no open charge on that
+            delivery. Forum advice, read-only questions and help outside the harness are outside the
+            count. Automatic edits and retries within the run are allowed.
+          </p>
+          <p>
             Limit decisions are separate from clarifications and goal edits. A team may block for a
             hard limit. Delivery time includes waits from the original start.
           </p>
@@ -184,7 +226,7 @@ function Distribution({ group }: { group: Group }) {
       </section>
       <section aria-label="Change requests" className="outcomeList">
         <div className="outcomeCaption">
-          <h2>{stage ? stages[stage] : 'All requests'}</h2>
+          <h2>{clean ? 'Without recorded follow-up' : stage ? stages[stage] : 'All requests'}</h2>
           <span role="status">{entries.length} shown · Newest first</span>
         </div>
         {entries.map((r) => (
@@ -199,6 +241,7 @@ function Distribution({ group }: { group: Group }) {
                 <small>
                   {[
                     elapsed(r),
+                    r.withoutFollowUp ? 'No recorded follow-up' : '',
                     touchSummary(r.activity),
                     r.activity.limited ? 'Partial history' : '',
                   ]

@@ -121,6 +121,26 @@
   flex: none;
   border-radius: 50%;
 }
+.outcomeFollow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 15px 0 0;
+  border-top: 1px solid var(--line);
+  font-size: 14px;
+}
+.outcomeFollow > div {
+  flex: 1 1 320px;
+}
+.outcomeFollow button {
+  font-size: 13px;
+}
+.outcomeFollow button[aria-pressed='true'] {
+  background: var(--lav);
+  color: var(--purple);
+}
 .outcomePlot dl {
   margin: 24px 0 8px;
   border-radius: 12px;

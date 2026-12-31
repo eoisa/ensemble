@@ -29,33 +29,36 @@ func (h *ChangeActivity) sum(v ChangeActivity) {
 // ChangeOutcome is a projection of the current service record. It contains
 // neither the proposed edit nor a capability to export or publish one.
 type ChangeOutcome struct {
-	Mission    string         `json:"mission"`
-	Goal       string         `json:"goal"`
-	Revision   int            `json:"revision"`
-	Generation int            `json:"generation"`
-	State      string         `json:"state"`
-	Opened     time.Time      `json:"opened"`
-	Forum      bool           `json:"forum"`
-	Spent      int64          `json:"spent"`
-	Held       int64          `json:"held"`
-	Activity   ChangeActivity `json:"activity"`
-	Delivered  *time.Time     `json:"delivered,omitempty"`
-	Result     string         `json:"result"`
+	Mission         string         `json:"mission"`
+	Goal            string         `json:"goal"`
+	Revision        int            `json:"revision"`
+	Generation      int            `json:"generation"`
+	State           string         `json:"state"`
+	Opened          time.Time      `json:"opened"`
+	Forum           bool           `json:"forum"`
+	Spent           int64          `json:"spent"`
+	Held            int64          `json:"held"`
+	Activity        ChangeActivity `json:"activity"`
+	Delivered       *time.Time     `json:"delivered,omitempty"`
+	Result          string         `json:"result"`
+	WithoutFollowUp bool           `json:"withoutFollowUp"`
 }
 
 type ChangeGroup struct {
-	Route       string          `json:"route"`
-	Initial     int             `json:"initial"`
-	Reentered   int             `json:"reentered"`
-	Active      int             `json:"active"`
-	Waiting     int             `json:"waiting"`
-	Closed      int             `json:"closed"`
-	Withheld    int             `json:"withheld"`
-	Spent       int64           `json:"spent"`
-	Held        int64           `json:"held"`
-	PerDelivery *int64          `json:"perDelivery,omitempty"`
-	Activity    ChangeActivity  `json:"activity"`
-	Items       []ChangeOutcome `json:"items"`
+	Route                      string          `json:"route"`
+	Initial                    int             `json:"initial"`
+	WithoutFollowUp            int             `json:"withoutFollowUp"`
+	PerDeliveryWithoutFollowUp *int64          `json:"perDeliveryWithoutFollowUp,omitempty"`
+	Reentered                  int             `json:"reentered"`
+	Active                     int             `json:"active"`
+	Waiting                    int             `json:"waiting"`
+	Closed                     int             `json:"closed"`
+	Withheld                   int             `json:"withheld"`
+	Spent                      int64           `json:"spent"`
+	Held                       int64           `json:"held"`
+	PerDelivery                *int64          `json:"perDelivery,omitempty"`
+	Activity                   ChangeActivity  `json:"activity"`
+	Items                      []ChangeOutcome `json:"items"`
 }
 
 type ChangeSummary struct {
@@ -156,9 +159,18 @@ func (t *Tx) ChangeOutcomes() (ChangeSummary, error) {
 	}
 	for i := range out.Groups {
 		g := &out.Groups[i]
-		if n := int64(g.Initial + g.Reentered); n > 0 && g.Held == 0 {
-			per := (g.Spent + n/2) / n
-			g.PerDelivery = &per
+		// Both rates include spending on every attempt. A single
+		// outstanding reservation leaves the whole group's cost pending.
+		if g.Held == 0 {
+			per := func(n int) *int64 {
+				if n == 0 {
+					return nil
+				}
+				v := (g.Spent + int64(n)/2) / int64(n)
+				return &v
+			}
+			g.PerDelivery = per(g.Initial + g.Reentered)
+			g.PerDeliveryWithoutFollowUp = per(g.WithoutFollowUp)
 		}
 	}
 	return out, nil
@@ -170,6 +182,7 @@ func (g *ChangeGroup) add(r changeRecord) error {
 	if r.Spent < 0 || r.Held < 0 || r.Spent > maxSafe-g.Spent || r.Held > maxSafe-g.Held {
 		return ErrLimit
 	}
+	r.WithoutFollowUp = false
 	g.Activity.sum(r.Activity)
 	g.Spent += r.Spent
 	g.Held += r.Held
@@ -185,6 +198,13 @@ func (g *ChangeGroup) add(r changeRecord) error {
 		if r.Revision == 1 && r.Generation == 1 {
 			g.Initial++
 			r.Result = "initial"
+			// This measures only the listed public controls. A restart,
+			// partial event history or open hold can never qualify. Reading
+			// the mission or helping through a forum is outside this count.
+			if r.Held == 0 && r.Activity == (ChangeActivity{}) {
+				r.WithoutFollowUp = true
+				g.WithoutFollowUp++
+			}
 		} else {
 			g.Reentered++
 			r.Result = "reentered"
