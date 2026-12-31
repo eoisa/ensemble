@@ -94,6 +94,25 @@ The primary service reported 16,384,000 passes on 60 jobs at +1,305.268331 s. Th
 
 Subsequent runs still require overlap on the two early probes and a successful handoff. For the other 28 probes the driver records the primary state before and after the second customer's request. It checks the original plan at both points and rejects interruptions or a return to running after delivery. A short run must count every missing second through the agreed end. The runner also attempts to retain private diagnostics if a probe fails before cleanup.
 
+## A shortfall in the final two seconds
+
+[Attempt 13](results/paired-fair-window/receipt.json) on 31 December 2026 used the [same input](results/paired-fair-window/matrix.ndjson) as attempt 10. The audit compares both manifests byte for byte. It used the cooperative checker scheduling from attempt 11 and the revised probe recorder. The target stayed at 32 workers throughout the 1,800 seconds starting at +25 s. A worker needed qualifying progress at least once per second.
+
+| Same 16,384,000 cases | Attempt 10 | Attempt 13 |
+| --- | ---: | ---: |
+| Minimum active | 5 | 27 |
+| Mean active | 54.658 | 58.760 |
+| Peak active | 60 | 60 |
+| Time below 32 | 146.782 s | 1.837 s |
+| Correct cases on each of two passes | 16,384,000 | 16,384,000 |
+| Met the entire window | No | No |
+
+At +2.363 s all 60 slots had leases. At +100.112 s the harness had reported 812,172 provisional checks and no grades. Two processes with ten active jobs apiece were stopped. Fresh attempts on other processes held all 20 jobs 22.977 seconds later. The other workspace completed its request during recovery in 1.593 s including CLI polling. Across 30 probes its median was 0.842 s, p95 2.345 s and maximum 2.421 s. All 28 later probes began and ended while the first mission was running.
+
+The [planned trace](results/paired-fair-window/planned.ndjson) first fell below 32 at +1,823.163 s after creation. Its five adjacent intervals below the threshold last until the planned end at +1,825 s. The [full trace](results/paired-fair-window/elapsed.ndjson) covers 1,891.188 s. All 60 jobs passed. After shutting down the service a fresh WebAssembly replay checked all 16,384,000 cases again.
+
+The shortfall came as jobs finished. The process interruptions happened much earlier. This comparison does not isolate a cause for the change in timing. Other local tests and small model runs shared the machine. Preserve both misses when reporting the larger 100-day workload.
+
 ## Recount
 
 Run `make paired-audit` from the repository root after setup. It requires no service, credentials or customer data. It checks the stored inputs, decision digest, tree, parent and child tallies, 20 distinct expired assignments, exact replacement digests, ledger totals and both interval exports. It also checks that changing the sublead, substituting a duplicate grade, changing the receiving pool or delaying the second kill signal fails review.

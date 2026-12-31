@@ -200,6 +200,9 @@ ARCHIVES = {
     "paired-fair": (Paired, False,
                     "f80fa94b70d5ca2f585c8ac84539b0db83766749c5c2723c324234b86f075d24",
                     "df11c464f80b9476d7bf8e85cc1fbdb7a0896ffc2064f9734f9184bfa81a55c7"),
+    "paired-fair-window": (Paired, True,
+                           "e23faf95698751f6597b21ca6b3161c6d305263c85d916d60c735110425a1ff9",
+                           "6caf735f0485868f60a48cf77ef510ec63cb3370cb5f2a8dc98868ccbf7633c1"),
     "paired-window": (Paired, True,
                       "9ca12c3c896fa6cd571c89363646502ed466d7b1cf3f7c7965c387cd6bdb8e25",
                       "6caf735f0485868f60a48cf77ef510ec63cb3370cb5f2a8dc98868ccbf7633c1"),
@@ -420,7 +423,8 @@ def audit(directory, record, *, sustained=True, published=False, profile=Recover
                 "different experiment")
         summary = record["planned"]["summary"]
         misses = {"paired-dip": (31,60,152658816), "paired-priority": (23,44,15847700867),
-                  "paired-window": (5,60,146782457081)}
+                  "paired-window": (5,60,146782457081),
+                  "paired-fair-window": (27,60,1836955900)}
         if directory.name == "paired-dip":
             check_prior_starts(directory, record["planned"]["summary"]["window"])
         if directory.name in misses:
