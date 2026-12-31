@@ -271,7 +271,15 @@ func repairOptions(j core.Job) []trial {
 			}
 		}
 	}
-	if len(options) == 0 && x.Failures == 2 && checked != nil && !displaced &&
+	// Once a local builder has had a rejection and can already ask
+	// for a menu, fill unused slots with other bounded proposals.
+	// Keep the empty-menu fallback on the final retry.
+	info, authorized := m.BuilderCheck(x)
+	extend := len(options) > 0 && len(options) < 8 && authorized && m.Mode == core.Local && m.LocalModel == core.DeviceModel &&
+		m.Deliverable == "change" && !m.Publish && !m.AssignFiles && len(m.Helpers) == 0 &&
+		len(m.Editable) == 1 && m.Editable[0] == info.Path && x.Parent != "" && x.Grant.Read &&
+		x.Failures >= 1 && len(x.Needs) == 0 && len(x.Enables) == 0
+	if (len(options) == 0 && x.Failures == 2 || extend) && checked != nil && !displaced &&
 		!m.RequireCheck && len(m.Helpers) == 0 && !x.FirstObservation(m) &&
 		complete >= len(strings.Split(strings.TrimSuffix(code, "\n"), "\n")) {
 		retryProposals(lines, m.Checks.Function, j.Snapshot.Brief, func(i int, replacement string) {

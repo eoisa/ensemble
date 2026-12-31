@@ -18,6 +18,11 @@ func TestProposeSmallEdits(t *testing.T) {
 	for _, tc := range []struct {
 		line, want string
 	}{
+		{`if (b) return "C";`, `if (c) return "C";`},
+		{`if (a && b) return 'B';`, `if (b) return 'B';`},
+		{`if (a || b) return "A";`, `if (a) return "A";`},
+		{`return c + " | " + a;`, `return a + " | " + c;`},
+		{`return Math.min(0, c - a);`, `return Math.max(0, c - a);`},
 		{"let total = a*b+c;", "let total = a * b - c;"},
 		{"const sum = a - b;", "const sum = a + b;"},
 		{"return a+b-c;", "return a * b - c;"},
@@ -43,6 +48,9 @@ func TestProposeSmallEdits(t *testing.T) {
 		}
 	}
 	for _, line := range []string{
+		`if (other) return "A";`, `if (b) return "unknown";`, `if (a) return 'A';`,
+		`if (!a) return 'B';`, `if (b()) return 'A';`, `if (c || global) return 'C';`,
+		`return Math.max(0, a - z);`, `return Math.min(0, a - call());`,
 		"return a*b.x;", "return a * z;", "return a + b();", "return Math.log(a / b);", "return Math.max(a,run());",
 		"return Math.ceil(z/b)*c;", "return Math.round(a/b)*z;", "return Math.floor(a/z);",
 		"if (b || a > global) return false;", "return a && b.c;", "return a && b && c;",

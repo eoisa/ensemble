@@ -201,6 +201,11 @@ mission-report:
 	python3 -B scripts/mission_bench.py report docs/results/missions-retry.ndjson
 	python3 -B scripts/mission_bench.py compare docs/results/products-before.ndjson docs/results/products-after.ndjson
 	python3 -B scripts/retry_study.py
+	python3 -B scripts/comparison_study.py archive
+.PHONY: repair-replay
+repair-replay: .local/inference/invitecheck.wasm
+	go build -trimpath -o .local/bin/isa ./cmd/isa
+	python3 -B scripts/comparison_study.py replay
 .PHONY: retry-replay
 retry-replay: .local/inference/invitecheck.wasm
 	go build -trimpath -o .local/bin/isa ./cmd/isa

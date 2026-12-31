@@ -8,7 +8,7 @@ import (
 	"github.com/eoisa/isa-harness/internal/project"
 )
 
-// On the final retry, offer a different operator, rounding rule or
+// On a bounded retry, offer a different operator, rounding rule or
 // argument order for a tiny expression. These proposals never inspect a
 // checker, execute code, or establish that a replacement is correct.
 const plainOperand = `(?:` + ident + `|0|[1-9][0-9]{0,5})`
@@ -16,14 +16,19 @@ const plainOperand = `(?:` + ident + `|0|[1-9][0-9]{0,5})`
 var (
 	assignment   = regexp.MustCompile(`^((?:const|let|var)[ \t]+(` + ident + `)[ \t]*=[ \t]*|return[ \t]+)(.+);$`)
 	guardedValue = regexp.MustCompile(`^(if[ \t]*\([ \t]*)([^()]+)(\)[ \t]+return[ \t]+(?:true|false|"[A-Za-z0-9_-]{1,32}"|'[A-Za-z0-9_-]{1,32}');)$`)
-	logic        = regexp.MustCompile(`^(!?(` + ident + `)[ \t]*)(&&|\|\|)([ \t]*!?(` + ident + `)(?:[ \t]*(?:<=|>=|<|>|===|!==|==|!=)[ \t]*(` + plainOperand + `))?)$`)
-	mathOp       = regexp.MustCompile(`^(` + ident + `)[ \t]*([+*-])[ \t]*(` + ident + `)(?:[ \t]*([+*-])[ \t]*(` + ident + `))?$`)
-	roundRatio   = regexp.MustCompile(`^Math\.(ceil|round|floor)(\([ \t]*(` + ident + `)[ \t]*/[ \t]*(` + ident + `)[ \t]*(\)(?:[ \t]*\*[ \t]*(` + ident + `))?))$`)
-	extrema      = regexp.MustCompile(`^Math\.(min|max)(\([ \t]*(` + plainOperand + `)[ \t]*,[ \t]*(` + plainOperand + `)[ \t]*\))$`)
-	textPair     = regexp.MustCompile(`^(` + ident + `)([ \t]*\+[ \t]*(?:"[ ./_:-]{1,8}"|'[ ./_:-]{1,8}')[ \t]*\+[ \t]*)(` + ident + `)$`)
+	// A single word status can have the same name as a parameter.
+	// Use only existing positive flags and existing, quoted return labels.
+	plainFlags    = regexp.MustCompile(`^([a-zA-Z_$][a-zA-Z_$0-9]*)(?:[ \t]*(?:\|\||&&)[ \t]*([a-zA-Z_$][a-zA-Z_$0-9]*))?$`)
+	statusLiteral = regexp.MustCompile(`^\)[ \t]+return[ \t]+["']([a-zA-Z_$][a-zA-Z_$0-9]*)["'];$`)
+	logic         = regexp.MustCompile(`^(!?(` + ident + `)[ \t]*)(&&|\|\|)([ \t]*!?(` + ident + `)(?:[ \t]*(?:<=|>=|<|>|===|!==|==|!=)[ \t]*(` + plainOperand + `))?)$`)
+	mathOp        = regexp.MustCompile(`^(` + ident + `)[ \t]*([+*-])[ \t]*(` + ident + `)(?:[ \t]*([+*-])[ \t]*(` + ident + `))?$`)
+	roundRatio    = regexp.MustCompile(`^Math\.(ceil|round|floor)(\([ \t]*(` + ident + `)[ \t]*/[ \t]*(` + ident + `)[ \t]*(\)(?:[ \t]*\*[ \t]*(` + ident + `))?))$`)
+	clampedSum    = regexp.MustCompile(`^Math\.(min|max)(\([ \t]*(-?[0-9]{1,6})[ \t]*,[ \t]*([a-zA-Z_$][a-zA-Z_$0-9]*)[ \t]*[-+][ \t]*([a-zA-Z_$][a-zA-Z_$0-9]*)[ \t]*\))$`)
+	extrema       = regexp.MustCompile(`^Math\.(min|max)(\([ \t]*(` + plainOperand + `)[ \t]*,[ \t]*(` + plainOperand + `)[ \t]*\))$`)
+	textPair      = regexp.MustCompile(`^(` + ident + `)([ \t]*\+[ \t]*(?:"[ ./_:|-]{1,8}"|'[ ./_:|-]{1,8}')[ \t]*\+[ \t]*)(` + ident + `)$`)
 	// Exclude comments, nested functions, templates, escapes and multiline
 	// literals anywhere in the function, even on a line we would not edit.
-	plainStatement = regexp.MustCompile(`^(?:[a-zA-Z0-9_$.+%*,() \t=<>!&|-]|/[ \tA-Za-z0-9_$]|"[a-zA-Z0-9 .?!_/:-]{0,32}"|'[a-zA-Z0-9 .?!_/:-]{0,32}')+;$`)
+	plainStatement = regexp.MustCompile(`^(?:[a-zA-Z0-9_$.+%*,() \t=<>!&|-]|/[ \tA-Za-z0-9_$]|"[a-zA-Z0-9 .?!_/:|-]{0,32}"|'[a-zA-Z0-9 .?!_/:|-]{0,32}')+;$`)
 )
 
 func retryProposals(lines []string, name string, brief string, add func(int, string)) {
@@ -51,6 +56,7 @@ func retryProposals(lines []string, name string, brief string, add func(int, str
 			return
 		}
 	}
+	paramsCount := len(bound)
 	for _, line := range lines[1 : len(lines)-1] {
 		s := strings.TrimSpace(line)
 		if s != "" && (!project.LocalStatement(line) || !plainStatement.MatchString(s) || strings.Contains(s, "*/") || strings.Contains(s, "=>")) {
@@ -77,11 +83,25 @@ func retryProposals(lines []string, name string, brief string, add func(int, str
 		}
 		recognized := false
 		emit := func(s string) { recognized = true; add(i, prefix+s+suffix) }
+		if label := statusLiteral.FindStringSubmatch(suffix); len(label) > 0 {
+			if flags := plainFlags.FindStringSubmatch(expr); len(flags) > 0 && known(flags[1], flags[2]) {
+				for _, param := range bound[:paramsCount] {
+					if strings.EqualFold(param, label[1]) && param != expr {
+						emit(param)
+					}
+				}
+			}
+		}
 		if m := logic.FindStringSubmatch(expr); len(m) > 0 && known(m[2], m[5], m[6]) && m[2] != m[5] {
 			emit(m[1] + map[string]string{"&&": "||", "||": "&&"}[m[3]] + m[4])
 		}
 		if m := textPair.FindStringSubmatch(expr); len(m) > 0 && known(m[1], m[3]) && m[1] != m[3] {
 			emit(m[3] + m[2] + m[1])
+		}
+		// Keep both operands and the declared bound. Only swap the
+		// direction of an existing clamp, never invent a numeric limit.
+		if m := clampedSum.FindStringSubmatch(expr); len(m) > 0 && known(m[4], m[5]) && m[4] != m[5] {
+			emit("Math." + map[string]string{"min": "max", "max": "min"}[m[1]] + m[2])
 		}
 		if m := extrema.FindStringSubmatch(expr); len(m) > 0 && known(m[3], m[4]) && m[3] != m[4] {
 			emit("Math." + map[string]string{"min": "max", "max": "min"}[m[1]] + m[2])

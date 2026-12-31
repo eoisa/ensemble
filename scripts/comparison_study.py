@@ -2,7 +2,7 @@
 from pathlib import Path
 import sys
 
-from mission_bench import records, replay, require
+from mission_bench import digest, records, replay, require
 from retry_study import compare, validation
 
 
@@ -56,7 +56,30 @@ def report(base_path, solo_path, candidate_path, recheck=False):
     return result
 
 
+ARCHIVES = {
+    "comparison-current.ndjson": "8d053ee9b5b6c1f75f7ca5670e206475b39c00732cf1c1ed53fac2240c1e5b43",
+    "comparison-one.ndjson": "b6ccff6f55c9b56b5d523691e2e0857516df2cd14579a870610d7bded28002cb",
+    "comparison-two.ndjson": "7c2fe686cec7d611a9d5929ec58a3093b2044c8e7cf9cecd997a4538e3954ba3",
+    "one-choice.patch": "43ee54df853b16ef8da92d88925a853ed262054362fb097ec6f78f566e8abed1",
+    "two-choices.patch": "86f25848ff88266a79ebb2202b8af3cf8d71f9fb34b1df6f4f18989873c42191",
+}
+
+
+def archived(root, recheck=False):
+    for name, sha in ARCHIVES.items():
+        require(digest((root / name).read_bytes()) == sha, "unexpected artifact " + name)
+    result = report(root / "comparison-current.ndjson", root / "comparison-one.ndjson",
+                    root / "comparison-two.ndjson", recheck)
+    require(result["choice"] == "solo" and result["solo_passes_gate"]
+            and result["two"]["prefer_comparisons"] and not result["second_over_solo"],
+            "the adoption decision changed")
+    return result
+
+
 if __name__ == "__main__":
-    if len(sys.argv) != 5 or sys.argv[1] not in ("report", "recheck"):
-        raise SystemExit("use comparison_study.py report|recheck CURRENT.ndjson SOLO.ndjson TWO.ndjson")
-    report(Path(sys.argv[2]), Path(sys.argv[3]), Path(sys.argv[4]), sys.argv[1] == "recheck")
+    if len(sys.argv) == 2 and sys.argv[1] in ("archive", "replay"):
+        archived(Path("docs/results"), sys.argv[1] == "replay")
+    elif len(sys.argv) == 5 and sys.argv[1] in ("report", "recheck"):
+        report(Path(sys.argv[2]), Path(sys.argv[3]), Path(sys.argv[4]), sys.argv[1] == "recheck")
+    else:
+        raise SystemExit("use comparison_study.py archive|replay or report|recheck CURRENT.ndjson SOLO.ndjson TWO.ndjson")

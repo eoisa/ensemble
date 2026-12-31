@@ -2,7 +2,7 @@
 
 ## Decision frozen before the trial
 
-Start from [029267f](https://github.com/eoisa/isa-harness/tree/029267f) and the trial driver in this revision. A single goal, “Make onboarding better.”, goes to one local Qwen team with two worker slots, 96 model turns and no outside writes. The lead can inspect the supplied brief, delegate, request independent checks, combine eligible statements and deliver a patch. Count a success only if the delivered bytes improve the original on **both** the protected examples and the separate reserve. Require every example to pass. Retain all blocked attempts, failures and regressions.
+To reproduce the original decision, use [ad4e77a](https://github.com/eoisa/isa-harness/tree/ad4e77a) with the baseline from [029267f](https://github.com/eoisa/isa-harness/tree/029267f) and the trial driver from that freeze. A single goal, “Make onboarding better.”, goes to one local Qwen team with two worker slots, 96 model turns and no outside writes. The lead can inspect the supplied brief, delegate, request independent checks, combine eligible statements and deliver a patch. Count a success only if the delivered bytes improve the original on **both** the protected examples and the separate reserve. Require every example to pass. Retain all blocked attempts, failures and regressions.
 
 | Arm | Builder behavior | Frozen changes |
 | --- | --- | --- |
@@ -45,3 +45,29 @@ For the crossover run the following in sequence, using the indicated directory. 
 Concatenate each split pair of `missions.ndjson` files in schedule order. Run `python3 -B scripts/comparison_study.py recheck CURRENT.ndjson ONE.ndjson TWO.ndjson`. This replays successful changes and their components from the compact records. The live driver also checks sealed receipts and verifier authors against private records. The compact records omit account credentials, raw conversations and job identities, so offline replay cannot reauthenticate those identities.
 
 Ten missed requests from the earlier options trial informed development. Replaying those ten during tuning produced one, then three, then five passes. No second choice contributed to any of the five in the last version. These results motivated the separate One arm and do not enter the decision.
+
+## Decision on 31 December 2026
+
+**Adopt One.** On [the frozen schedule](https://github.com/eoisa/isa-harness/tree/ad4e77a), filling more slots in the retry menu and submitting one proposal helped the team finish three more requests. Comparing two proposals finished four more than Current. It did not meet the final requirement to replace One.
+
+| Delivery record | All | Single fault | Paired faults | Board | No board | Model calls | Tokens | Tokens per pass | Assignments |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| [Current](results/comparison-current.ndjson) | 23/32 | 13/16 | 10/16 | 12/16 | 11/16 | 666 | 727,604 | 31,635 | 319 |
+| [One](results/comparison-one.ndjson) | 26/32 | 15/16 | 11/16 | 12/16 | 14/16 | 673 | 778,917 | 29,958 | 330 |
+| [Two](results/comparison-two.ndjson) | 27/32 | 15/16 | 12/16 | 13/16 | 14/16 | 658 | 769,002 | 28,482 | 353 |
+
+One delivered four previously blocked requests (`entry`, `resend`, `roster` and `unbox`) and lost `seatsleft`. It used 7.1% more tokens in total, 5.3% fewer per pass and 3.4% more assignments. All six remaining requests blocked. No completed patch in any arm failed the reserve.
+
+Two graded 46 proposals across 23 comparisons. Two delivered fixes used a second option (`bannerfee` and `unbox`). One already passed both. The only extra pass over One, `seatsleft`, did **not** use a second option. This is why the extra verifier work stays experimental despite its higher observed pass count. Every arm still blocked on `carry`, `rooms`, `kitrate`, `rotation` and `module`. The next test should ask what evidence or editing capability those cases were missing.
+
+### Audit the result
+
+Run `make mission-report` to check all three ledgers, both frozen patches and the decision rule. `make repair-replay` independently reapplies the delivered changes using the local checker. It needs no model account. The replay covers the following inputs across delivered requests. The remaining requests did not deliver a patch to replay.
+
+| Arm | Changes | Protected | Reserve | Component patches checked separately |
+| --- | ---: | ---: | ---: | ---: |
+| Current | 23 | 1,178 | 1,130 | 20 |
+| One | 26 | 1,330 | 1,282 | 22 |
+| Two | 27 | 1,366 | 1,318 | 24 |
+
+The archived edits are limited to the small synthetic products. The crossover ran on one machine with other activity. Each mission ran once per arm. These totals describe that run. They cannot isolate the effect of scheduling, conversation order or model variation. The forum split does not establish a causal effect of enabling discussion.

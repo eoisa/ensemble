@@ -206,6 +206,20 @@ class MissionReports(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             bench.repair_activity(records, detail)
 
+    def test_comparison_archive(self):
+        from comparison_study import ARCHIVES, archived
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            for name in ARCHIVES:
+                (root / name).write_bytes((Path("docs/results") / name).read_bytes())
+            for name in ARCHIVES:
+                file = root / name
+                original = file.read_bytes()
+                file.write_bytes(original + b"\n")
+                with self.subTest(artifact=name), self.assertRaisesRegex(RuntimeError, "unexpected artifact"):
+                    archived(root)
+                file.write_bytes(original)
+
     def test_comparison_gate(self):
         from comparison_study import decide
 
