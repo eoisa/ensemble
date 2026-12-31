@@ -60,6 +60,36 @@ def read_plan(raw):
     return first
 
 
+# Two independently deployed cells can share a planned UTC second
+# without opening a network path between their APIs, workers or databases.
+# The planned second cannot substitute for an issued mission or its trace.
+PAIR_DELAY = 15
+PAIR_SPECS = {
+    # seconds from issue, window, slots busy, total assignments, input grid
+    "reserve": (120, 60, 25000, 27000, 416),
+    "window": (150, 1800, 25000, 30000, 912),
+}
+
+
+def pair_slot(raw):
+    profile, _, when = raw.partition("/")
+    require(profile in PAIR_SPECS and re.fullmatch(r"[1-9][0-9]{9}", when), "invalid split-host schedule")
+    return profile, int(when)
+
+
+def align_primary(raw, manifest, target, offset, duration):
+    profile, when = pair_slot(raw)
+    after, seconds, count, jobs, ticks = PAIR_SPECS[profile]
+    require((offset, duration, target) == (after, seconds, count) and
+            manifest["engine"] == "cel-v1" and manifest["cases"] == 64*ticks**3 and
+            manifest["jobs"] == jobs, "different primary profile")
+    delay = when - time.time()
+    require(0 < delay <= 900, "missed primary start or start too far away")
+    print(f"Primary baseline complete · issue in {delay:.1f} s", flush=True)
+    time.sleep(delay)
+    require(0 <= time.time()-when <= 2, "missed primary start")
+
+
 def observe(log, baseline_ns):
     deadline = time.monotonic() + 900
     while time.monotonic() < deadline:
@@ -127,15 +157,25 @@ class Peer(PolicyCapacity):
             pin = dict(requested=cpu_list(requested),
                        before=affinities(self.out.parent, server_pid, worker_pid))
         self.baseline(run, save)
-        print("Peer ready · start the policy trial now", flush=True)
-        signal = observe(os.environ["ISA_PEER_SCHEDULE"], self.before["endedNs"])
-        first = signal["primary"]
-        save("signal.json", signal)
-        plan = first["measurement"]
-        _, start = validate(first)
-        print(f"Separate peer · received {plan['id']} before the window", flush=True)
-        self.recover(run, first, save, False, time.monotonic())
-        if plan["durationSeconds"] == 1800:
+        if raw := os.environ.get("ISA_COMPARISON_SLOT"):
+            profile, when = pair_slot(raw)
+            after, duration, *_ = PAIR_SPECS[profile]
+            require(10 <= when-time.time() <= 900, "missed independent baseline")
+            save("signal.json", {"slot": raw})
+            start = when + after + PAIR_DELAY
+            print(f"Peer baseline complete · observing {profile} at {start}", flush=True)
+            self.interrupt_peer(run, save, start)
+        else:
+            print("Peer ready · start the policy trial now", flush=True)
+            signal = observe(os.environ["ISA_PEER_SCHEDULE"], self.before["endedNs"])
+            first = signal["primary"]
+            save("signal.json", signal)
+            plan = first["measurement"]
+            duration = plan["durationSeconds"]
+            _, start = validate(first)
+            print(f"Separate peer · received {plan['id']} before the window", flush=True)
+            self.recover(run, first, save, False, time.monotonic())
+        if duration == 1800:
             probe = json.loads((self.out / "peer.json").read_bytes())
             probe["later"] = []
             for offset in (600, 1200, 1740):
@@ -165,11 +205,15 @@ def audit(data, issued=None):
     return check_peer(data, first["measurement"])
 
 
-def exercise(args):
+def exercise(args, *, slot=None):
     os.umask(0o077)
     source = Path(__file__).resolve().parent
-    log = args.watch.absolute()
-    require(not log.exists() and not log.is_symlink(), "choose the path of a fresh trial log")
+    if slot is None:
+        log = args.watch.absolute()
+        require(not log.exists() and not log.is_symlink(), "choose the path of a fresh trial log")
+    else:
+        pair_slot(slot)
+        log = "fixed"
     out = args.out.absolute()
     out.mkdir(mode=0o700)
     with tempfile.TemporaryDirectory(prefix="isa-peer-", dir="/tmp") as tmp:
@@ -185,6 +229,8 @@ def exercise(args):
         digest = hashlib.sha256(binary.read_bytes()).hexdigest()
         env = dict(PATH=str(work / "bin")+":"+os.environ["PATH"], HOME=str(work / "home"),
                    ISA_PEER_SCHEDULE=str(log), LC_ALL="C")
+        if slot is not None:
+            env["ISA_COMPARISON_SLOT"] = slot
         prefix = []
         if args.cpus:
             require(sys.platform == "linux" and set(args.cpus) <= os.sched_getaffinity(0),
@@ -204,6 +250,9 @@ def exercise(args):
         if args.cpus:
             data["affinity"] = load("affinity")
             require(data["affinity"]["requested"] == args.cpus, "wrong peer CPU request")
+        if slot is not None:
+            require(data["slot"] == slot, "different observation slot")
+            return data
         audit(data)
         dest = out / "peer.json"
         dest.write_text(json.dumps(data, sort_keys=True, separators=(",", ":"))+"\n")

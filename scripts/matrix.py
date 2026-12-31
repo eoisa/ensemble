@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import os
 from pathlib import Path
 import subprocess as sp
 import time
@@ -124,6 +125,9 @@ def exercise(path, sustained, run, save, require, fleet=None, *, stop_only=False
     run(*params, title, failure="400")
     if fleet and hasattr(fleet, "baseline"):
         fleet.baseline(run, save)
+    if "ISA_TRIAL_EPOCH" in os.environ:
+        from peer_cell import align_primary
+        align_primary(os.environ["ISA_TRIAL_EPOCH"], manifest, target, offset, duration)
     started = time.monotonic()
     mid = run(*params, "--matrix-id", digest, title)["id"]
     initial = save("issued.json", run("status", mid)["mission"])

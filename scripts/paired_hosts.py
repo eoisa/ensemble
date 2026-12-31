@@ -1,0 +1,341 @@
+"""Compare synthetic workspaces on two hosts, with no route between their services."""
+
+import argparse
+import email.utils
+import gzip
+import hashlib
+import http.client
+import json
+import os
+from pathlib import Path
+import platform
+import re
+import subprocess as sp
+import sys
+import time
+from types import SimpleNamespace
+
+sys.dont_write_bytecode = True
+
+from fleet import require
+import peer_cell
+from policy_audit import archive, read_archive, check_peer
+from recall import stamp
+
+
+NS = 10**9
+# The two clocks are screened independently against HTTP dates, not
+# synchronized by this script. Reserve three seconds of margin per host.
+MARGIN = 3*NS
+ACTIONS = {"reserve": "policy-reserve", "window": "policy-window-large"}
+HEX = r"[0-9a-f]{64}"
+LOG_PREFIX = "ISA_PEER_SAMPLE "
+LIMIT = 128 << 10
+
+
+def digest(b):
+    return hashlib.sha256(b).hexdigest()
+
+
+def sources():
+    files = [Path(p) for p in ("go.mod", "go.sum", "Makefile")]
+    files += [Path("scripts") / p for p in (*peer_cell.SCRIPTS, "paired_hosts.py")]
+    for root in ("cmd/isa", "internal"):
+        files.extend(p for p in Path(root).rglob("*") if p.suffix in (".go", ".sql"))
+    h = hashlib.sha256()
+    for path in sorted(files):
+        h.update(f"{path} {digest(path.read_bytes())}\n".encode())
+    return h.hexdigest()
+
+
+def compact(data):
+    return json.dumps(data, sort_keys=True, separators=(",", ":"), allow_nan=False)
+
+
+def utc_check():
+    # The only off-host check. No cookies, netrc, redirects or credentials.
+    conn = http.client.HTTPSConnection("api.github.com", timeout=5)
+    try:
+        conn.connect()
+        begin, mono = time.time_ns(), time.monotonic_ns()
+        conn.request("HEAD", f"/repos/eoisa/isa-harness?check={begin}",
+                     headers={"Cache-Control": "no-cache", "User-Agent": "isa-harness-isolation-test"})
+        reply = conn.getresponse()
+        end = time.time_ns()
+        require(reply.status == 200 and reply.getheader("Age", "0") == "0", "no fresh clock observation")
+        sampled = email.utils.parsedate_to_datetime(reply.getheader("Date"))
+        require(sampled.utcoffset().total_seconds() == 0, "expected UTC")
+        result = dict(begin=begin, mono=mono, end=end, utc=int(sampled.timestamp()))
+        screen(result)
+        return result
+    finally:
+        conn.close()
+
+
+def screen(row):
+    require(set(row) == {"begin", "mono", "end", "utc"} and all(type(v) is int for v in row.values()),
+            "invalid clock sample")
+    # HTTP Date has one-second precision. Check the extremes of the
+    # possible offset interval, including the full network round trip.
+    require(0 < row["mono"] and 0 < row["end"]-row["begin"] <= 2*NS
+            and row["utc"]*NS - row["end"] >= -MARGIN
+            and (row["utc"]+1)*NS - row["begin"] <= MARGIN, "clock uncertainty or network delay too high")
+
+
+def clocks(samples, begin, end):
+    before, after = samples
+    screen(before)
+    screen(after)
+    require(before["end"] < begin < end < after["begin"] and
+            abs(after["mono"] - before["mono"] - (after["begin"] - before["begin"])) <= NS//2,
+            "missing clock bracket or inconsistent elapsed time")
+
+
+def start_slot(slot):
+    profile, epoch = peer_cell.pair_slot(slot)
+    offset, duration, target, jobs, ticks = peer_cell.PAIR_SPECS[profile]
+    return SimpleNamespace(profile=profile, epoch=epoch, offset=offset, duration=duration, target=target,
+                           jobs=jobs, ticks=ticks, start=epoch+offset, end=epoch+offset+duration)
+
+
+def primary(slot, dest):
+    spec = start_slot(slot)
+    # No HTTP clock calls in the API, worker processes or measured clients.
+    # This operator process never reads their keys or handles customer data.
+    raw = corpus = None
+    clock = utc_check()
+    with (dest / "primary.log").open("x") as log:
+        with sp.Popen(["make", ACTIONS[spec.profile]], env=dict(os.environ, ISA_TRIAL_EPOCH=slot),
+                      stdout=sp.PIPE, stderr=sp.STDOUT, text=True) as child:
+            for line in child.stdout:
+                log.write(line)
+                log.flush()
+                if result := re.fullmatch(r"Results under (\.local/corpus-[a-zA-Z0-9_-]+)\s*", line):
+                    require(corpus is None, "more than one corpus")
+                    corpus = Path(result[1])
+                if line.startswith("ISA_WINDOW "):
+                    require(raw is None, "more than one launch")
+                    raw = peer_cell.read_plan(line[len("ISA_WINDOW "):])
+                print(line.rstrip(), flush=True)
+        require(not child.returncode and raw and corpus, "primary did not finish and replay")
+    # Keep successful primary evidence even if the second host missed or
+    # a post-run clock check cannot be obtained.
+    os.environ["PATH"] = str(Path(".local/bin").resolve()) + ":" + os.environ["PATH"]
+    archive(corpus, dest / "trial", dict(ticks=spec.ticks, jobs=spec.jobs, pools=20, limit=3600,
+                                         target=spec.target, offset=spec.offset, duration=spec.duration,
+                                         seats=26000 if spec.profile=="reserve" else 28000))
+    return dict(slot=slot, issued=raw, system=platform.system(), machine=platform.machine(),
+                binarySHA256=digest(Path(".local/bin/isa").read_bytes()), clocks=[clock, utc_check()])
+
+
+def observe(slot, dest):
+    clock = utc_check()
+    args = SimpleNamespace(out=dest / "cell", binary=Path(".local/bin/isa"), cpus=None)
+    data = peer_cell.exercise(args, slot=slot)
+    data["clocks"] = [clock, utc_check()]
+    return data
+
+
+def keys(obj, names):
+    require(type(obj) is dict and set(obj) == set(names.split()), "unexpected observation fields")
+
+
+def checked_peer(peer):
+    # This allowlist is also the boundary for the optional test log export.
+    keys(peer, "slot system machine layout binarySHA256 sourceSHA256 clocks baseline probe")
+    spec = start_slot(peer["slot"])
+    require(peer["layout"] == "separate-service-and-database" and
+            peer["system"] in ("Darwin", "Linux") and peer["machine"] in ("arm64", "aarch64", "x86_64") and
+            all(re.fullmatch(HEX, peer[k]) for k in ("binarySHA256", "sourceSHA256")), "wrong observer")
+    probe = peer["probe"]
+    offsets = (600, 1200, 1740) if spec.duration == 1800 else ()
+    keys(probe, "active stop later" if offsets else "active stop")
+    require(len(probe.get("later", [])) == len(offsets), "incomplete observations")
+    base = peer["baseline"]
+    rows = (base, probe["active"], *probe.get("later", []))
+    for row in rows:
+        keys(row, "mission startedNs endedNs samplesNs p95Ns")
+        values = row["samplesNs"]
+        require(re.fullmatch(r"mission_[a-z0-9]{26}", row["mission"]) and row["mission"] == base["mission"]
+                and type(values) is list and len(values) == 1000 and
+                all(type(ns) is int and ns > 0 for ns in values + [row["startedNs"], row["endedNs"], row["p95Ns"]])
+                and sorted(values)[949] == row["p95Ns"] and sum(values) <= row["endedNs"]-row["startedNs"],
+                "invalid latency series")
+    keys(probe["stop"], "requestNs firstSeen receipt")
+    require(type(probe["stop"]["requestNs"]) is int and probe["stop"]["requestNs"] > 0
+            and probe["stop"]["firstSeen"] == 0, "invalid stop sample")
+    receipt = probe["stop"]["receipt"]
+    keys(receipt, "actor assigned atRisk earlierMissing fencedAt generation lastReturn lockedAt maximum "
+         "mission returned revision startedAt state unknownBills unknownEffects work")
+    keys(receipt["work"], "items revision")
+    item, = receipt["work"]["items"]
+    keys(item, "attempt bill returnedAt task")
+    require(re.fullmatch(r"mission_[a-z0-9]{26}", receipt["mission"]) and
+            re.fullmatch(r"attempt_[a-z0-9]{26}", item["attempt"]) and
+            re.fullmatch(r"task_[a-z0-9]{26}", item["task"]) and
+            receipt["actor"] == "alex" and receipt["mission"] != base["mission"]
+            and receipt["generation"] == 2 and receipt["revision"] == receipt["work"]["revision"] == 1
+            and receipt["assigned"] == receipt["returned"] == 1
+            and receipt["state"] == "paused" and item["bill"] == "settled"
+            and all(receipt[k] == 0 for k in ("atRisk", "earlierMissing", "unknownBills", "unknownEffects", "maximum")),
+            "unexpected stop scope or unresolved activity")
+    timestamps = [receipt[k] for k in ("startedAt", "lockedAt", "fencedAt", "lastReturn")]
+    require(item["returnedAt"] == timestamps[-1] and
+            all(re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,9})?(?:Z|[-+]\d\d:\d\d)", s)
+                for s in timestamps), "unexpected timestamps")
+    began, locked, fenced, returned = (round(stamp(t).timestamp()*NS) for t in timestamps)
+    planned = (spec.start + peer_cell.PAIR_DELAY)*NS
+    require(base["endedNs"] <= (spec.epoch-10)*NS and
+            planned <= began <= planned + 5*NS and began <= locked <= fenced <= returned <= rows[1]["startedNs"],
+            "pause or baseline outside the declared timing")
+    for row, offset in zip(rows[2:], offsets):
+        require(planned + offset*NS <= row["startedNs"] <= planned + (offset+5)*NS, "mistimed measurement")
+    clocks(peer["clocks"], base["startedNs"], rows[-1]["endedNs"])
+    return began, rows[-1]["endedNs"]
+
+
+def compare(main, peer, archive):
+    keys(main, "slot issued sourceSHA256 system machine binarySHA256 clocks")
+    spec = start_slot(main["slot"])
+    require(peer["slot"] == main["slot"] and main["sourceSHA256"] == peer["sourceSHA256"]
+            and re.fullmatch(HEX, main["binarySHA256"]), "different build sources or planned start")
+    pause, last = checked_peer(peer)
+    created, opening = peer_cell.validate(main["issued"])
+    plan = main["issued"]["measurement"]
+    require(spec.epoch <= created <= spec.epoch+4 and
+            (plan["target"], plan["durationSeconds"], plan["afterSeconds"]) ==
+            (spec.target, spec.duration, spec.offset), "primary missed its launch slot")
+    clocks(main["clocks"], round(created*NS), round((opening+spec.duration)*NS))
+    require(peer["baseline"]["endedNs"] + 2*MARGIN < created*NS and
+            pause - 2*MARGIN > opening*NS and last + 2*MARGIN < (opening+spec.duration)*NS,
+            "clock margins leave an unproven overlap")
+    summary = archive["measurements"]["planned"]["summary"]
+    window = summary["window"]
+    actual = peer_cell.select(dict(id=window["mission"], measurement=window["plan"]))
+    terminal = archive["measurements"]["terminal"]
+    require(actual == main["issued"] and window["maxGapNs"] == 500_000_000 and
+            window["principal"] == "alex" and window["tenant"] == "evaluation-northstar" and
+            window["workspace"] == "product" and window["durationNs"] == spec.duration*NS and
+            window["target"] == spec.target and
+            window["final"] == dict(jobs=spec.jobs, passing=spec.jobs, cases=64*spec.ticks**3, passed=64*spec.ticks**3) and
+            terminal["phase"] == "compared" and terminal["unfinished"] == {} and
+            terminal["jobs"] == terminal["comparedJobs"] == spec.jobs and
+            terminal["cases"] == terminal["comparedCases"] == 64*spec.ticks**3, "different primary or incomplete replay")
+    shared = check_peer(archive["measurements"], window["plan"])
+    separate = check_peer(peer, window["plan"])
+    load_ok = summary["minimumActive"] >= spec.target and summary["belowTargetNs"] == 0
+    return dict(active=load_ok, shared=shared, separate=separate)
+
+def log_evidence(peer):
+    # Plain, human-readable JSON with no general directory or log upload.
+    checked_peer(peer)
+    data = compact(peer)
+    require(len(data) <= LIMIT, "oversize observation")
+    prefix = LOG_PREFIX + digest(data.encode()) + " "
+    for i in range(0, len(data), 1024):
+        print(prefix + str(i) + " " + data[i:i+1024])
+
+
+def read_evidence(lines):
+    chunks = []
+    checksum = None
+    size = 0
+    for line in lines:
+        if LOG_PREFIX not in line:
+            continue
+        tag, offset, part = line.partition(LOG_PREFIX)[2].rstrip("\r\n").split(" ", 2)
+        require(re.fullmatch(HEX, tag) and tag == (checksum or tag)
+                and offset == str(size) and 0 < len(part) <= 1024 and size + len(part) <= LIMIT,
+                "invalid, missing or duplicate chunk")
+        checksum = tag
+        chunks.append(part)
+        size += len(part)
+    data = "".join(chunks)
+    require(checksum and digest(data.encode()) == checksum, "changed or incomplete observation")
+    peer = json.loads(data)
+    require(compact(peer) == data, "expected canonical receipt")
+    checked_peer(peer)
+    return peer
+
+
+def combine(path, main, peer, trial):
+    require(not path.exists(), "choose a new path")
+    data = trial.read_bytes()
+    outcome = compare(main, peer, json.loads(data))
+    bundle = dict(primary=main, peer=peer, results=outcome, primaryReceiptSHA256=digest(data))
+    binary = gzip.compress((compact(bundle)+"\n").encode(), mtime=0)
+    with path.open("xb") as file:
+        file.write(binary)
+    print(f"Primary coverage {outcome['active']} · shared API {outcome['shared']} · separate API {outcome['separate']}")
+    print(f"SHA256 {digest(binary)}")
+    print("Check the full primary trace separately with make policy-audit.")
+
+
+def verify(packed, receipt):
+    with gzip.open(packed, "rb") as file:
+        data = file.read(2*LIMIT)
+        require(not file.read(1), "oversize record")
+    record = json.loads(data)
+    trial = receipt.read_bytes()
+    require(digest(trial) == record["primaryReceiptSHA256"] and
+            compare(record["primary"], record["peer"], json.loads(trial)) == record["results"],
+            "primary archive mismatch or different result")
+    return record["results"]
+
+
+def main():
+    os.umask(0o077)
+    parser = argparse.ArgumentParser(description=__doc__)
+    modes = parser.add_subparsers(dest="action", required=True)
+    for action in ("primary", "observe"):
+        mode = modes.add_parser(action)
+        mode.add_argument("slot", help="reserve/UTC_SECONDS or window/UTC_SECONDS")
+        mode.add_argument("out", type=Path)
+        mode.add_argument("--github-clock", required=True, action="store_true",
+                          help="compare host time against two public api.github.com HTTP Date headers")
+        if action == "observe":
+            mode.add_argument("--export-log", action="store_true", help="print the synthetic timing series")
+    unpack = modes.add_parser("extract")
+    unpack.add_argument("out", type=Path)
+    pack = modes.add_parser("combine")
+    for arg in ("main", "peer", "trial", "out"):
+        pack.add_argument(arg, type=Path)
+    check = modes.add_parser("verify")
+    check.add_argument("bundle", type=Path)
+    check.add_argument("trial", type=Path)
+
+    args = parser.parse_args()
+    if args.action == "combine":
+        combine(args.out, json.loads(args.main.read_bytes()), json.loads(args.peer.read_bytes()), args.trial)
+        return
+    if args.action == "verify":
+        outcome = verify(args.bundle, args.trial)
+        read_archive(args.trial.parent, digest(args.trial.read_bytes()))
+        print(compact(outcome))
+        return
+    if args.action == "extract":
+        raw = read_evidence(sys.stdin)
+        with args.out.open("x") as f:
+            print(compact(raw), file=f)
+        return
+
+    spec = start_slot(args.slot)
+    require(10 < spec.epoch-time.time() <= 900, "choose a start within 15 minutes")
+    source = sources()
+    args.out.mkdir(mode=0o700, parents=True)
+    peer = args.action == "observe"
+    result = (observe if peer else primary)(args.slot, args.out)
+    require(source == sources(), "source changed during measurement")
+    result["sourceSHA256"] = source
+    output = args.out / ("peer.json" if peer else "primary.json")
+    with output.open("x") as file:
+        print(compact(result), file=file)
+    if peer:
+        checked_peer(result)
+        if args.export_log:
+            log_evidence(result)
+    print(f"{args.action} observation complete. Match both records and the primary trial before drawing conclusions.")
+
+
+if __name__ == "__main__":
+    main()

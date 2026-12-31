@@ -4,6 +4,8 @@ A Juniper operator reads the same delivered mission 1,000 times before Northstar
 
 The proposed limit requires p95 at most 100 ms and at most 1.2 times that observer's baseline, a pause request at most two seconds, and all samples in their declared windows. A responsive pause alone is insufficient. Workload tests on this page interrupt real policy checks and award no capacity credit.
 
+For a comparison on machines that have no route to each other, use the [two-host test](two-hosts.md). Its peer must complete its baseline before the same predeclared UTC launch, and the final check uses the actual primary mission and clock margins.
+
 ## Isolating an API and database
 
 The original probe shares Northstar's API and database. A second probe uses another disposable PostgreSQL cluster, API, credentials and worker. It learns only the synthetic mission identifier and seven schedule fields. It receives no service address or login. In both runs the larger swarm had 2,100 assignments and 100 jobs queued. Each cell runs its own Juniper delivery before measuring.

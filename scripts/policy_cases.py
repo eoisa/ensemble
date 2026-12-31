@@ -280,13 +280,17 @@ class PolicyCapacity(PolicyTrial):
         self.before = save("baseline.json", self.read_probes(mid))
 
     def recover(self, run, first, save, sustained, started):
-        from recall import Recall, stamp
-        other = "juniper/alex"
+        from recall import stamp
         plan = first["measurement"]
         at = stamp(plan["created"]).timestamp()+plan["afterSeconds"]
+        return self.interrupt_peer(run, save, at+1, first["id"])
+
+    def interrupt_peer(self, run, save, at, primary_id=None):
+        from recall import Recall
+        other = "juniper/alex"
         # Schedule the observer inside the window. Tool jobs are already
         # running independently and never wait for the probes.
-        time.sleep(max(0, at+1-time.time()))
+        time.sleep(max(0, at-time.time()))
         begin = time.monotonic()
         small = run("run", "Make onboarding better.", profile=other)["id"]
         for _ in range(80):
@@ -297,7 +301,8 @@ class PolicyCapacity(PolicyTrial):
             raise RuntimeError("other customer never acquired work")
         receipt = Recall.stop(self, run, small, 1, other)
         run("recall", small, failure="404")
-        run("status", first["id"], failure="404", profile=other)
+        if primary_id:
+            run("status", primary_id, failure="404", profile=other)
         run("resume", small, profile=other)
         after = self.read_probes(self.before["mission"])
         run("watch", small, output="peer.log", profile=other, seconds=120)

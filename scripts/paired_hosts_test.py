@@ -1,0 +1,144 @@
+"""Reject unaligned, incomplete, untrusted or re-labeled peer measurements."""
+
+import contextlib
+from datetime import datetime, timezone
+from io import StringIO
+import json
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch
+
+import paired_hosts as h
+
+NS = h.NS
+EPOCH = 1800000000
+
+
+def iso(t):
+    return datetime.fromtimestamp(t, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def series(t):
+    return dict(mission="mission_"+"a"*26, startedNs=t*NS, endedNs=t*NS+NS//4,
+                samplesNs=[100000]*1000, p95Ns=100000)
+
+
+def clocks(a, b):
+    return [dict(begin=t*NS, end=t*NS+200000, mono=(t-a+2)*NS, utc=t) for t in (a, b)]
+
+
+def setup(profile="reserve"):
+    slot = profile+"/"+str(EPOCH)
+    s = h.start_slot(slot)
+    t = s.start+h.peer_cell.PAIR_DELAY+1
+    later = [series(t+i) for i in (600,1200,1740)] if s.duration == 1800 else []
+    item = dict(task="task_"+"b"*26, attempt="attempt_"+"c"*26, bill="settled", returnedAt=iso(t+1))
+    receipt = dict(actor="alex", assigned=1, revision=1, generation=2, returned=1, atRisk=0, earlierMissing=0,
+                   maximum=0, unknownBills=0, unknownEffects=0, startedAt=iso(t), lockedAt=iso(t),
+                   fencedAt=iso(t), lastReturn=iso(t+1), state="paused", mission="mission_"+"d"*26,
+                   work=dict(items=[item], revision=1))
+    probe = dict(stop=dict(requestNs=4000000, firstSeen=0, receipt=receipt), active=series(t+2))
+    if later:
+        probe.update(later=later)
+    source = dict(slot=slot, sourceSHA256="0"*64, system="Linux", machine="x86_64", binarySHA256="3"*64)
+    peer = dict(source, layout="separate-service-and-database", baseline=series(EPOCH-21), probe=probe,
+                clocks=clocks(EPOCH-24,s.end+2))
+    plan = dict(id="e"*64, created=iso(EPOCH+1), revision=1, generation=1, target=s.target,
+                afterSeconds=s.offset, durationSeconds=s.duration)
+    mid = "mission_"+"f"*26
+    main = dict(source, issued=dict(id=mid,measurement=plan.copy()),clocks=clocks(EPOCH-19,s.end+20))
+    cases = 64*s.ticks**3
+    window = dict(plan=plan,mission=mid,tenant="evaluation-northstar",workspace="product",principal="alex",
+                  target=s.target,durationNs=s.duration*NS,maxGapNs=500000000,
+                  final=dict(jobs=s.jobs,passing=s.jobs,cases=cases,passed=cases))
+    terminal = dict(phase="compared",jobs=s.jobs,comparedJobs=s.jobs,cases=cases,comparedCases=cases,unfinished={})
+    summary = dict(window=window,minimumActive=25900,belowTargetNs=0)
+    shared = json.loads(json.dumps(dict(baseline=peer["baseline"],probe=probe)))
+    shared["probe"]["active"].update(p95Ns=150000,samplesNs=[150000]*1000)
+    return main, peer, dict(measurements=dict(shared,terminal=terminal,planned=dict(summary=summary)))
+
+
+class Comparison(unittest.TestCase):
+    def setUp(self):
+        sink = contextlib.redirect_stdout(StringIO())
+        sink.__enter__()
+        self.addCleanup(sink.__exit__, None,None,None)
+
+    def test_round_trip(self):
+        for profile in h.ACTIONS:
+            main, peer, trial = setup(profile)
+            expected = dict(active=True, shared=False, separate=True)
+            self.assertEqual(h.compare(main,peer,trial),expected)
+            with tempfile.TemporaryDirectory() as out:
+                doc = Path(out)/"trial"
+                doc.write_text(json.dumps(trial))
+                path = Path(out)/"pair.gz"
+                h.combine(path,main,peer,doc)
+                self.assertEqual(h.verify(path,doc),expected)
+                doc.write_text(json.dumps(trial)+" ")
+                with self.assertRaises(RuntimeError):
+                    h.verify(path,doc)
+            last = (peer["probe"].get("later") or [peer["probe"]["active"]])[-1]
+            last.update(p95Ns=120001,samplesNs=[120001]*1000)
+            self.assertFalse(h.compare(main,peer,trial)["separate"])
+            trial["measurements"]["planned"]["summary"]["minimumActive"] = 24999
+            self.assertFalse(h.compare(main,peer,trial)["active"])
+
+    def test_log(self):
+        _,peer,_ = setup("window")
+        stream = StringIO()
+        with contextlib.redirect_stdout(stream):
+            h.log_evidence(peer)
+        lines = ["step\tclock  "+line for line in stream.getvalue().splitlines(True)]
+        self.assertEqual(h.read_evidence(lines),peer)
+        for changed in ([], lines[:-1], lines[1:], reversed(lines), lines+lines, lines[:2]+lines[1:]):
+            with self.assertRaises(RuntimeError):
+                h.read_evidence(changed)
+        peer["probe"]["active"]["secret"] = "do not log"
+        with self.assertRaises(RuntimeError):
+            h.log_evidence(peer)
+
+    def test_reject(self):
+        for edit in (
+            lambda m,p,a:m.update(slot="reserve/"+str(EPOCH+1)),
+            lambda m,p,a:m["issued"]["measurement"].update(created=iso(EPOCH+5)),
+            lambda m,p,a:m["clocks"][0].update(utc=EPOCH+10),
+            lambda m,p,a:m["clocks"][1].update(mono=0),
+            lambda m,p,a:p["clocks"][1].update(begin=EPOCH*NS),
+            lambda m,p,a:p.update(sourceSHA256="1"*64),
+            lambda m,p,a:p.update(baseline=series(EPOCH-2)),
+            lambda m,p,a:p["probe"]["active"]["samplesNs"].pop(),
+            lambda m,p,a:p["probe"]["later"].pop(),
+            lambda m,p,a:p["probe"]["stop"]["receipt"].update(unknownBills=1),
+            lambda m,p,a:p["probe"]["stop"]["receipt"].update(startedAt=iso(EPOCH+150)),
+            lambda m,p,a:p["probe"]["later"][-1].update(series(EPOCH+150+1796)),
+            lambda m,p,a:a["measurements"]["planned"]["summary"]["window"]["plan"].update(id="9"*64),
+            lambda m,p,a:a["measurements"]["terminal"].update(comparedCases=1),
+            lambda m,p,a:a["measurements"]["planned"]["summary"]["window"]["final"].update(passed=1),
+        ):
+            values = setup("window")
+            edit(*values)
+            with self.assertRaises(RuntimeError):
+                h.compare(*values)
+
+    def test_schedule(self):
+        for raw in ("reserve", "bogus/1800000000", "reserve/1800000000.1", "window/-1", "reserve/1;false"):
+            with self.assertRaises(RuntimeError):
+                h.start_slot(raw)
+        s=h.start_slot("reserve/"+str(EPOCH))
+        manifest=dict(engine="cel-v1",cases=64*s.ticks**3,jobs=s.jobs)
+        check=lambda: h.peer_cell.align_primary("reserve/"+str(EPOCH),manifest,25000,120,60)
+        with patch("time.time",side_effect=[EPOCH-30,EPOCH+1]),patch("time.sleep") as delay:
+            check()
+            delay.assert_called_once_with(30)
+        for start in [EPOCH+1,EPOCH-901]:
+            with patch("time.time",return_value=start), self.assertRaises(RuntimeError):
+                check()
+        manifest["jobs"]-=1
+        with self.assertRaises(RuntimeError):
+            check()
+
+
+if __name__=="__main__":
+    unittest.main()
