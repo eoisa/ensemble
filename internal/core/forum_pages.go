@@ -61,6 +61,10 @@ func (t *Tx) topicPage(q ForumQuery) (ForumPage, error) {
 	if !q.valid() {
 		return ForumPage{}, ErrInvalid
 	}
+	// A new workspace can have just one discussion while a peer already
+	// has thousands. Keep the tenant and cursor on the ordered index even
+	// when the database has statistics only for the older tenant.
+	defer t.preferRange()()
 	after := newestCursor()
 	if q.After != "" {
 		var th Thread

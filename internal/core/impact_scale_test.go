@@ -118,4 +118,47 @@ func TestImpactSkew(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Run("ManySmallThreads", TestTopicBurst)
+	// Exercise the first topic page before and after the planner learns
+	// about the larger workspace. This probe uses a fresh tenant each time.
+	t.Run("ColdTopicList", testNewWorkspaceTopic)
+	if _, err := admin.Exec(ctx, "ANALYZE isa.threads"); err != nil {
+		t.Fatal(err)
+	}
+	t.Run("WarmTopicList", testNewWorkspaceTopic)
+}
+
+func testNewWorkspaceTopic(t *testing.T) {
+	s := database(t)
+	p := seed(t, s)
+	mustWrite(t, s, p, func(tx *Tx) error {
+		th, err := tx.CreateThread(NewThread{Title: "First discussion"})
+		if err != nil {
+			return err
+		}
+		citePost(t, tx, th.ID, "finding", "One reading")
+		reads := func() int64 {
+			var n int64
+			tx.read(`SELECT sum(coalesce(idx_tup_fetch,0)+seq_tup_read)::bigint FROM pg_stat_xact_user_tables WHERE schemaname='isa' AND relname IN ('posts','threads')`, &n)
+			return n
+		}
+		for _, mode := range []string{"force_generic_plan", "force_custom_plan"} {
+			tx.exec("SET LOCAL plan_cache_mode=" + mode)
+			tx.exec("SET LOCAL enable_seqscan=on")
+			base := reads()
+			page, err := tx.topicPage(ForumQuery{})
+			if err != nil {
+				return err
+			}
+			used := reads() - base
+			t.Logf("%s · %d row reads for the new workspace", mode, used)
+			if used <= 0 || used > 60 || len(page.Topics) != 1 || page.Topics[0].Thread.ID != th.ID || page.Topics[0].Count != 1 {
+				t.Errorf("wrong or unbounded first topic page")
+			}
+			var restored string
+			if !tx.read("SHOW enable_seqscan", &restored) || restored != "on" {
+				t.Fatal("topic paging changed caller preferences")
+			}
+		}
+		return tx.failure
+	})
 }
