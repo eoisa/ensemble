@@ -40,6 +40,28 @@ A successful replay means the grades reproduced. An evaluation that found produc
 
 For a finite product of argument values and an independent Boolean rule, see [input matrices](matrices.md). That format uses a single bounded definition, requires an explicit confirmation of the manifest and executes each assigned range in pages.
 
+## Grade one job before launch
+
+An operator with the approved file and checker can reproduce one numbered job before starting a mission, or compare a saved grade after delivery. This works for explicit cases, JavaScript matrices and [CEL policies](policy-checks.md). No server, customer model account, worker grant or GitHub connection is involved.
+
+This example generates a small synthetic file locally and uses the checker built from this checkout.
+
+```sh
+make build .local/inference/invitecheck.wasm
+export PATH="$PWD/.local/bin:$PATH"
+file=.local/seat-probe.ndjson
+isa corpus example --jobs 4 --cases 8 > "$file"
+manifest=$(isa corpus check "$file" | python3 -c 'import json,sys; print(json.load(sys.stdin)["digest"])')
+checker=$(python3 -c 'from pathlib import Path; import hashlib; print(hashlib.sha256(Path(".local/inference/invitecheck.wasm").read_bytes()).hexdigest())')
+isa corpus grade --manifest-id "$manifest" --checker-id "$checker" --job 3 "$file"
+```
+
+For an imported file, compare the manifest and checker digests to the independently approved values. A hash computed from an unfamiliar file alone cannot establish approval. Job numbers start at 1. Review the job's case count and runtime limit before running it. This executes the entire selected group, including every page of a matrix shard. The command accepts no implicit approval. For a different trusted WASI checker use `--module PATH` with its expected digest. For CEL use the approved `sha256` from `isa corpus policy-digest` with no module argument.
+
+* A `source` of `local_job` describes the one local grade. Compare `grade.passed` to `grade.count`. A completed check can show differences. This command makes no statement about other jobs or worker activity.
+* Add `--receipt PAGE.json` before the filename to compare a page previously exported by `isa mismatches`. Each row must name an entry from the same input, name the approved checker and report at least one difference. Job numbers must increase without duplicates. Only the requested job is rerun. A successful comparison returns `local_job_matches_supplied_grade`. The page itself is operator-supplied evidence. Independent provenance and timing still require separate checks.
+* A changed input, checker, receipt, interrupted job or partial result produces no grade. The output includes digests and counts. It omits program text, examples and provider data. Use `isa corpus explain` for policy counterexamples or `isa corpus replay` to compare an entire run.
+
 ## How to supply cases
 
 Use UTF-8 NDJSON. The first line is a definition, then exactly one object per numbered job. Each line is a single JSON object. Job numbers start at one and follow file order. The following valid file evaluates four independent cases.

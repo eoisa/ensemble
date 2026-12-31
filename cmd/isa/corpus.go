@@ -16,6 +16,9 @@ import (
 )
 
 func corpusCommand(ctx context.Context, args []string, out io.Writer) error {
+	if len(args) > 0 && args[0] == "grade" {
+		return gradeCorpus(ctx, args[1:], out)
+	}
 	if len(args) > 0 && args[0] == "explain" {
 		return explainPolicy(ctx, args[1:], out)
 	}
@@ -57,7 +60,7 @@ func corpusCommand(ctx context.Context, args []string, out io.Writer) error {
 		}
 		return json.NewEncoder(out).Encode(set.Manifest())
 	}
-	return errors.New("use isa corpus example or isa corpus check FILE.ndjson")
+	return errors.New("use isa corpus example, check, grade, explain, replay or policy-digest")
 }
 
 func (c apiClient) importCorpus(ctx context.Context, path, file string, out io.Writer) error {

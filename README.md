@@ -164,6 +164,7 @@ The [control drills](docs/control-drills.md) exercise 94 event orders, session r
 | Can a lead keep two partial repairs and discard a regression? | `make pilot-pair` or offline `make product-report` | [Recheck each proposal, the combined change and the complete Git tree](docs/function-checks.md#recorded-same-file-run) |
 | Where does a visitor land before and after the fixes? | `make first-day` | [Try 569 example visits in an offline browser](docs/portfolio.md#try-the-same-visit-on-both-versions) |
 | Does changing product data change a verified handoff? | `make portfolio-report` | [Compare two recorded fixes and both complete Git trees](docs/portfolio.md#both-recorded-runs) |
+| Can I test one job before launching workers? | `isa corpus grade` | [Offline grade with an approved manifest and checker](docs/evaluations.md#grade-one-job-before-launch) |
 | Can I recompute protected results? | `make corpus-report` or `make corpus-scale` | [Small exercise and 35,000 verified jobs](docs/evaluations.md#repeat-the-drills) |
 | Can one lead finish 35,000 journey comparisons? | `make cascade` | [Nested planning with 256 slots](docs/control-drills.md#one-lead-and-35000-journey-comparisons) |
 | How can an administrator resolve a wave of unknown charges? | `make expense-drill` | [Group review of 35,000 synthetic holds](docs/recall.md#review-unresolved-calls-together) |

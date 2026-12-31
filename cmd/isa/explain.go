@@ -9,10 +9,8 @@ import (
 	"io"
 	"time"
 
-	"github.com/eoisa/isa-harness/internal/core"
 	"github.com/eoisa/isa-harness/internal/project"
 	"github.com/eoisa/isa-harness/internal/sandbox"
-	"github.com/eoisa/isa-harness/internal/strictjson"
 	"github.com/eoisa/isa-harness/internal/workset"
 )
 
@@ -65,28 +63,9 @@ func explainPolicy(ctx context.Context, args []string, out io.Writer) error {
 		Grade: workset.Grade{Entry: shard.Entry(), Checker: checker}, Examples: []policyDifference{}}
 	var receipt workset.Grade
 	if *page != "" {
-		data, err := boundedFile(*page, 64<<10)
+		receipt, err = readMismatch(*page, set, *number, checker)
 		if err != nil {
 			return err
-		}
-		var list core.Mismatches
-		if strictjson.Decode(bytes.NewReader(data), &list, 64<<10) != nil || len(list.Items) > 24 || !core.ValidID(list.Mission) {
-			return errors.New("expected one page from isa mismatches")
-		}
-		previous := 0
-		for _, x := range list.Items {
-			entry, found := set.Entry(x.Number)
-			if !found || x.Entry != entry || x.Checker != checker || x.Number <= previous ||
-				x.Passed < 0 || x.Passed >= x.Count || !core.ValidID(x.Attempt) || !core.ValidID(x.Task) {
-				return errors.New("mismatch page differs from this build or matrix")
-			}
-			previous = x.Number
-			if x.Number == *number {
-				receipt = x.Grade
-			}
-		}
-		if receipt.Number == 0 {
-			return errors.New("requested job is absent from the mismatch page")
 		}
 	}
 	matrix := set.Matrix()
