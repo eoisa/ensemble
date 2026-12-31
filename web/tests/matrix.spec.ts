@@ -123,6 +123,22 @@ test('provisional cases are visible before grading and vanish when paused', asyn
   expect(before.mission.tally).toBeUndefined()
   await expect(pending).toContainText('unfinished job')
   await expect(pending).toContainText('393,216')
+  const pace = page.getByRole('region', { name: 'Job pace' })
+  await pace.getByRole('button', { name: 'Check job pace' }).click()
+  await expect(pace.getByText('Median progress')).toBeVisible()
+  await expect(pace).toContainText('180 seconds')
+  await expect(pace).toContainText('1 unexpired assignment')
+  const sample = await (await page.request.get('/v1/missions/' + mid + '/pace')).json()
+  expect(sample).toMatchObject({
+    jobs: 1,
+    graded: 0,
+    unexpired: 1,
+    expired: 0,
+    noPage: 0,
+    jobSeconds: 180,
+  })
+  expect(sample.reportedCases).toBeGreaterThanOrEqual(before.mission.partial.cases)
+  expect(sample.progress.p50).toBeLessThan(10000)
   const live = await (await page.request.get('/v1/missions/' + mid + '/activity')).json()
   expect(live.summary.peakActive).toBe(0)
   await page.setViewportSize({ width: 375, height: 812 })
@@ -137,6 +153,7 @@ test('provisional cases are visible before grading and vanish when paused', asyn
   await expect(strip).toContainText('1 of 1 worker returns confirmed', { timeout: 10000 })
   const stopReceipt = page.getByRole('button', { name: 'Stop receipt' })
   await stopReceipt.click()
+  await expect(pace).toHaveCount(0)
   const receipt = page.getByRole('dialog', { name: 'Stop receipt' })
   await expect(receipt).toContainText('No unresolved charges')
   await inspectExport(page, receipt, before.mission.id)

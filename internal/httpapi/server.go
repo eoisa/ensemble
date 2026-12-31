@@ -221,6 +221,11 @@ func (s *Server) Handler(ctx context.Context) (http.Handler, error) {
 				return nil, core.ErrInvalid
 			}
 			return t.GitHubRecord(m)
+		case "pace":
+			if r.URL.RawQuery != "" {
+				return nil, core.ErrInvalid
+			}
+			return t.MatrixPace(m)
 		case "account-usage":
 			if r.URL.RawQuery != "" {
 				return nil, core.ErrInvalid

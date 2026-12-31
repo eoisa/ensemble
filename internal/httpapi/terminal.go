@@ -35,7 +35,7 @@ func (v viewer) terminalRoute(r *http.Request) bool {
 			return v.role == "admin"
 		case "forum-traffic":
 			return v.role == "admin" || v.role == "security"
-		case "forecast", "activity", "executors", "recall", "intervals", "mismatches", "tasks", "expenses", "messages", "artifacts", "patch":
+		case "forecast", "pace", "activity", "executors", "recall", "intervals", "mismatches", "tasks", "expenses", "messages", "artifacts", "patch":
 			return true
 		}
 		return false

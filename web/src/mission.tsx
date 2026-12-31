@@ -58,6 +58,7 @@ import { CapacityCheck, CapacityPreview } from './forecast'
 import { ToolCounts, ToolUsage } from './analysis-tools'
 import { ForumUse } from './forum-traffic'
 import { ChoiceReceipt } from './evaluation-choice'
+import { MatrixPace } from './matrix-pace'
 import { CorpusEvidence, DeliveryChecks } from './corpus'
 import { Observations } from './observations'
 import { Executors } from './executors'
@@ -1019,6 +1020,12 @@ export function MissionPage({ id, o, refresh }: { id: string; o: Overview; refre
           </p>
         </section>
       )}
+      {m.corpus?.matrix &&
+        m.state === 'running' &&
+        (canEdit || o.actor.role === 'security') &&
+        (m.withheldThrough ?? 0) < m.revision && (
+          <MatrixPace key={[scope, m.generation, o.actor.id, o.actor.role].join('/')} m={m} />
+        )}
       {error && <p role="alert">{error}</p>}
       {m.scaleReview && o.actor.id === m.owner && (
         <div className="row spread reviewBanner">

@@ -104,6 +104,7 @@ const help = `isa · mission control
   isa recall MISSION [GENERATION [AFTER]]  Inspect a stop, local returns and outstanding liabilities
   isa recall MISSION GENERATION --all      Export one stop once every local worker has returned
   isa executors MISSION [AFTER]             Inspect process, pool, lease and settlement totals
+  isa pace MISSION                          Check unfinished matrix jobs against their time limits
   isa forecast MISSION                      Inspect slot, account and spending headroom
   isa activity [--planned] [--timeline] MISSION
                                             Count work and inspect each second
@@ -293,7 +294,7 @@ func client(ctx context.Context, file string, args []string) error {
 		return c.solve(ctx, args[1:], os.Stdout, os.Stderr)
 	case "review":
 		return c.review(ctx, args[1:], os.Stdout)
-	case "status", "watch", "open", "decisions", "forecast", "activity", "intervals", "patch", "ask", "pause", "resume", "stop", "steer", "clarify":
+	case "status", "watch", "open", "decisions", "forecast", "pace", "activity", "intervals", "patch", "ask", "pause", "resume", "stop", "steer", "clarify":
 		if args[0] == "status" && id == "" {
 			break
 		}
@@ -319,7 +320,7 @@ func client(ctx context.Context, file string, args []string) error {
 				return openPage(page)
 			}
 			return json.NewEncoder(os.Stdout).Encode(map[string]any{"mission": id, "review": page, "decisions": details.Decisions})
-		case "forecast", "activity":
+		case "forecast", "activity", "pace":
 			if len(args) != 2 {
 				return errors.New("provide a single mission ID")
 			}

@@ -60,6 +60,29 @@ The console, `isa watch MISSION_ID` and questions such as “How many cases are 
 
 The counter is scoped to the current executor and attempt. It can only advance to a valid page boundary before the final grade. Equal reports change nothing. A regression, a partial page or an invalid lease rejects the whole renewal group. Once a job settles its provisional count leaves the total in the same transaction. An interruption can decrease the count. Pausing discards unfinished progress. Only complete grades contribute to **Evidence** and **Activity**.
 
+### Check whether unfinished jobs could run out of time
+
+On a running matrix mission, choose **Check job pace** or run `isa pace MISSION`. The mission owner, an administrator or a security reviewer can take this sample. `GET /v1/missions/{id}/pace` accepts no query options. The browser does not repeat the scan in the background.
+
+* Count graded jobs, unassigned jobs, expired leases and unexpired assignments separately. Other roles never contribute. The three percentiles summarize the reported fraction of cases for each unexpired assignment. Each job has equal weight. Missing page reports count as zero. The API expresses fractions in basis points, so `5785` means 57.85%.
+* Compare an attempt only after a quarter of its budget and at least 30 seconds. A single-page job cannot report progress before grading and is excluded from that comparison. For other jobs, subtract ten seconds of reporting delay from the age and add 96 cases of allowance to the reported count. Flag a job if this adjusted fraction is still below the elapsed fraction of its time budget, capped at 100%.
+* `pastBudget` counts unexpired assignments old enough to have used the whole allowance since issue. It can overlap with `behind`. An assignment can wait before its worker starts the timeout clock. The estimate uses the database's record of issue and recent renewals. It cannot prove a timeout, completion or concurrent work.
+* A warning is a reason to check machine contention, the distribution of work and the cost of a new run. It cannot extend a deadline, approve new retries or change a grade. Pausing discards provisional work. Preserve the sample with its timestamp before making a decision.
+
+#### Example with 28,000 unfinished checks
+
+At 19:54:11.512 UTC on 31 December 2026 a model-led run on [84749f9](https://github.com/eoisa/isa-harness/tree/84749f9) had nine accepted grades, 1,991 unassigned jobs and 28,000 unexpired checker assignments. A read-only database sample captured the following **provisional** signal.
+
+| Observation | Result |
+| --- | ---: |
+| Assessed assignments | 27,998 |
+| Behind pace under the above rule | 27,473 |
+| Cases reported toward ongoing assignments | 41,429,393,632 of 64,138,178,289 |
+| 10th percentile, median and 90th percentile progress | 63.76%, 64.53%, 65.26% |
+| Oldest time since issue | 2,420.621 s of 3,600 s |
+
+This reading was collected during development by a separate query. The [fixture](results/pace-window.psv.gz) has one line per unfinished job. The pipe-separated integers record Unix time in milliseconds, job ordinal, cases assigned, cases reported, age in milliseconds and milliseconds remaining on the renewable lease. The job time allowance is separate from the lease. Run `go test ./internal/core -run TestMatrixPaceRecordedWindow -count=1` to recompute the warning and check every job size and page boundary. This sample establishes neither completed work nor a floor on simultaneous workers.
+
 ## Bound the cost
 
 Hosted workspaces default to matrix execution disabled. Set the following `matrix` object inside a workspace’s pinned `evaluator` configuration to enable a small run.

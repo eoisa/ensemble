@@ -1,0 +1,53 @@
+.matrixPace {
+  margin-block: 8px;
+  min-width: 0;
+  font-size: 13px;
+}
+.matrixPace > .plain {
+  padding: 4px 0;
+  color: var(--purple);
+  font-size: 13px;
+}
+.paceSample {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  padding: 14px;
+  margin-top: 6px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.paceSample > .row {
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.paceFigures {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(126px, 100%), 1fr));
+  gap: 8px;
+}
+.paceFigures > div {
+  display: grid;
+  gap: 4px;
+  padding: 10px;
+  border-radius: 8px;
+  background: var(--faint);
+}
+.paceFigures span {
+  font-size: 12px;
+}
+.paceFigures strong {
+  font-size: 16px;
+}
+.paceSample p {
+  margin: 0;
+  line-height: 1.55;
+}
+.paceSample summary {
+  cursor: pointer;
+}
+.paceSample details p {
+  margin-top: 8px;
+}

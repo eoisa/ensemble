@@ -23,6 +23,30 @@ func TestMatrixHeartbeat(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	checkPace := func(ungraded, provisional, graded, noPage int) {
+		t.Helper()
+		err := s.View(ctx, p, func(tx *Tx) error {
+			m, err := tx.Mission(id)
+			if err != nil {
+				return err
+			}
+			result, err := tx.MatrixPace(m)
+			if err != nil {
+				return err
+			}
+			if result.Unexpired != ungraded || result.NoPage != noPage || result.Reported != provisional || result.Graded != graded || result.Jobs != 4 || result.Expired != 0 || result.Unassigned != 0 || result.Assessed != 0 || result.Behind != 0 || result.Progress == nil || result.Mission != id || result.Generation != m.Generation {
+				t.Fatal("wrong coverage", result)
+			}
+			if provisional == 672 && (result.Progress.Low != 2500 || result.Progress.Median != 2500 || result.Progress.High != 7500) {
+				t.Fatal(result.Progress)
+			}
+			return nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	checkPace(4, 0, 0, 4)
 	next := slices.Clone(jobs)
 	next[0].PageCases = 96
 	next[1].PageCases = 192
@@ -47,6 +71,7 @@ func TestMatrixHeartbeat(t *testing.T) {
 	if d.Mission.Partial == nil || d.Mission.Partial.Jobs != 4 || d.Mission.Partial.Cases != 672 || d.Mission.Tally != nil || d.Counts.Accepted != 0 {
 		t.Fatal(d.Mission)
 	}
+	checkPace(4, 672, 0, 0)
 	if err := s.RenewBatch(ctx, next); err != nil {
 		t.Fatal(err)
 	}
@@ -91,6 +116,7 @@ func TestMatrixHeartbeat(t *testing.T) {
 		t.Fatal(err)
 	}
 	d = inspect(t, s, p, id)
+	checkPace(1, 96, 3, 0)
 	if d.Mission.Partial == nil || d.Mission.Partial.Cases != 96 || d.Mission.Partial.Jobs != 1 || d.Mission.Tally.Cases != 1152 {
 		t.Fatal(d.Mission)
 	}
