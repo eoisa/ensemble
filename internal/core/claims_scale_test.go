@@ -23,16 +23,23 @@ func TestChallengeBurst(t *testing.T) {
 			return err
 		}
 		root := citePost(t, tx, th.ID, "finding", "Observed rates")
-		tx.exec(`INSERT INTO isa.posts(tenant,space,id,data,accepted_at)
+		// Keep each fixture statement within normal timeouts on a busy host.
+		// Build the whole graph in this transaction before measuring the reads.
+		const batch = 5000
+		for start := 1; start <= 35000; start += batch {
+			tx.exec(`INSERT INTO isa.posts(tenant,space,id,data,accepted_at)
      SELECT $1,$2,'q_'||n,jsonb_build_object('id','q_'||n,'thread',$3::text,'held',false,
       'author','sam','intent','challenge','text','Synthetic objection','references',jsonb_build_array($4::text),
       'created',$5::timestamptz),$5::timestamptz+n*interval '1 microsecond'
-     FROM generate_series(1,35000) n`, tx.Tenant, tx.Space, th.ID, root, tx.Now)
-		tx.exec(`INSERT INTO isa.posts(tenant,space,id,data)
+     FROM generate_series($6::int,$7::int) n`, tx.Tenant, tx.Space, th.ID, root, tx.Now, start, start+batch-1)
+		}
+		for start := 1; start <= 35000; start += batch {
+			tx.exec(`INSERT INTO isa.posts(tenant,space,id,data)
      SELECT $1,$2,'a_'||n,jsonb_build_object('id','a_'||n,'thread',$3::text,'held',false,
       'author','alex','intent','result','text','Synthetic response','references',jsonb_build_array($4::text,'q_'||n),
       'created',$5::timestamptz)
-     FROM generate_series(2,35000) n`, tx.Tenant, tx.Space, th.ID, root, tx.Now)
+     FROM generate_series($6::int,$7::int) n`, tx.Tenant, tx.Space, th.ID, root, tx.Now, max(start, 2), start+batch-1)
+		}
 		tx.exec(`UPDATE isa.objections SET answer='a_'||substr(objection,3),disposition='addressed'
        WHERE tenant=$1 AND space=$2 AND claim=$3 AND objection<>'q_1'`, tx.Tenant, tx.Space, root)
 		if tx.failure != nil {
