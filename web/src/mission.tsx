@@ -38,6 +38,7 @@ import {
 import type { Artifact, Baseline, Detail, Mission, Overview, Task } from './api'
 import { Dialog, Events, Mark, Notice, SafeLink } from './shared'
 import { StopReceipt } from './recall'
+import { Clarification } from './clarify'
 import { Dictation, Speak } from './voice'
 
 import { CapacityCheck, CapacityPreview } from './forecast'
@@ -684,6 +685,18 @@ export function MissionPage({ id, o, refresh }: { id: string; o: Overview; refre
     !o.workspace.frozen &&
     d.effects.length === 0
   const canAsk = canEdit && (m.withheldThrough ?? 0) < m.revision && o.actor.role !== 'service'
+  const clarification = 'clarify/' + scope + '/' + m.generation
+  const canClarify =
+    canAsk &&
+    canRevise &&
+    o.actor.id === m.owner &&
+    m.state === 'blocked' &&
+    m.blocker?.category === 'missing_input' &&
+    !m.repairing &&
+    !unknown.length &&
+    (m.baseBudget ?? 0) > m.spent + m.held &&
+    Date.parse(m.expires) > Date.parse(o.now) &&
+    (!m.localModel || (m.deviceTurns ?? 0) < 96)
   // A source hold, changed revision or delivery must never turn a
   // question into an instruction (or an instruction into a question).
   const current: LeadDraft =
@@ -966,6 +979,7 @@ export function MissionPage({ id, o, refresh }: { id: string; o: Overview; refre
             o={o}
             select={select}
             compare={canAsk && !changing && !busy ? compare : undefined}
+            clarify={canClarify && !busy ? () => open(clarification) : undefined}
           />
           {m.state === 'delivered' && (
             <div className="delivered">
@@ -1101,6 +1115,15 @@ export function MissionPage({ id, o, refresh }: { id: string; o: Overview; refre
           </div>
         </section>
       </div>
+      {canClarify && modal === clarification && (
+        <Clarification
+          key={clarification}
+          mission={m}
+          voice={!!o.voice}
+          close={() => open('')}
+          refresh={refresh}
+        />
+      )}
       {modal === 'limits' && (
         <Dialog title="Adjust limits" close={() => open('')}>
           <Limits o={o} m={m} run={command} />
@@ -1339,7 +1362,9 @@ function Conversation({
   o,
   select,
   compare,
+  clarify,
 }: {
+  clarify?: () => void
   d: Detail
   o: Overview
   select: (tab: string) => void
@@ -1415,6 +1440,9 @@ function Conversation({
               <time>{time(entry.at)}</time>
               {entry.kind === 'plan' && <small className="proposal">Proposed plan</small>}
               {entry.kind === 'answer' && <small>From mission records</small>}
+              {entry.kind === 'clarification' && (
+                <small>Owner clarification · Rev {entry.revision}</small>
+              )}
               {entry.kind === 'blocked' && entry.blocker && (
                 <small className="proposal">
                   {entry.blocker.role === 'verifier' ? 'Verifier' : 'Lead'} reported ·{' '}
@@ -1428,6 +1456,11 @@ function Conversation({
               <aside className="blockGuide" aria-label="Review this decision">
                 <strong>Before continuing</strong>
                 <p>{m.blocker.guidance}</p>
+                {clarify && (
+                  <button className="plain link" type="button" onClick={clarify}>
+                    Add missing detail <ArrowUpRight size={14} />
+                  </button>
+                )}
                 <button className="plain link" type="button" onClick={() => select('evidence')}>
                   Review evidence <ArrowUpRight size={14} />
                 </button>

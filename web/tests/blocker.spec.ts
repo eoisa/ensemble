@@ -68,3 +68,106 @@ test('separate a reported constraint from controls and clear advice on a new rev
   await expect(guide).toHaveCount(0)
   expect(writes).toEqual([])
 })
+
+for (const width of [375, 1440]) {
+  test(`bind an owner reply to the current missing-input stop at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 820 })
+    await page.goto('/')
+    await page.getByLabel('Demo identity').selectOption('0')
+    await page.getByRole('button', { name: 'Continue' }).click()
+    await expect(page.getByText('Recent missions')).toBeVisible()
+    const origin = 'http://127.0.0.1:7312'
+    const response = await page.request.post('/v1/workspaces/product/missions', {
+      data: { goal: 'Compare onboarding for the selected period ' + crypto.randomUUID().slice(-8) },
+      headers: { 'Idempotency-Key': crypto.randomUUID(), Origin: origin },
+    })
+    expect(response.status()).toBe(200)
+    const { id } = await response.json()
+    const url = '/v1/missions/' + id
+    const saved = (await (await page.request.get(url)).json()) as Detail
+    // Route just the stop and submission. Database tests exercise the real
+    // permission checks, version conflict and next admission.
+    const reason = 'Which month should the team use?'
+    const blocker: NonNullable<Detail['mission']['blocker']> = {
+      role: 'lead',
+      category: 'missing_input',
+      label: 'Missing input',
+      guidance: 'Keep credentials out of the conversation.',
+    }
+    const mission = { ...saved.mission, state: 'blocked', blocker, result: reason, generation: 4 }
+    const detail: Detail = {
+      ...saved,
+      mission,
+      effects: [],
+      expenses: [],
+      messages: [
+        {
+          author: 'lead',
+          kind: 'blocked',
+          text: reason,
+          revision: 1,
+          id: 'msg_period',
+          at: mission.updated,
+          blocker,
+        },
+      ],
+    }
+    const sent: { body: unknown; key?: string }[] = []
+    await page.route('**' + url, (r) => r.fulfill({ json: detail }))
+    await page.route('**' + url + '/commands', async (r) => {
+      sent.push({ body: r.request().postDataJSON(), key: r.request().headers()['idempotency-key'] })
+      if (sent.length === 1)
+        return r.fulfill({ status: 503, json: { error: 'No response. Please retry.' } })
+      detail.mission = {
+        ...mission,
+        state: 'running',
+        revision: 2,
+        generation: 5,
+        result: undefined,
+        blocker: undefined,
+      }
+      await r.fulfill({ json: { id, state: 'running' } })
+    })
+    await page.goto('/#mission/' + id)
+    const open = page.getByRole('button', { name: 'Add missing detail' })
+    await open.click()
+    const dialog = page.getByRole('dialog', { name: 'Add missing detail' })
+    await expect(dialog).toContainText(mission.goal)
+    await expect(dialog).toContainText(reason)
+    await expect(dialog).toContainText('Prior charges')
+    const answer = dialog.getByLabel('Your clarification')
+    const submit = dialog.getByRole('button', { name: 'Start revision 2' })
+    await expect(submit).toBeDisabled()
+    await answer.fill('界'.repeat(700))
+    await expect(submit).toBeDisabled()
+    await expect(dialog.getByRole('alert')).toBeVisible()
+    await dialog.getByRole('button', { name: 'Cancel' }).click()
+    await open.click()
+    await expect(answer).toHaveValue('')
+    expect(sent).toHaveLength(0)
+    await answer.fill('Use the June cohort.')
+    expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true)
+    await submit.click()
+    await expect(dialog.getByRole('alert')).toContainText('Please retry')
+    await expect(answer).toHaveValue('Use the June cohort.')
+    await submit.click()
+    await expect(dialog).toHaveCount(0)
+    await expect(open).toHaveCount(0)
+    expect(sent).toHaveLength(2)
+    expect(sent[0].body).toEqual({
+      action: 'clarify',
+      revision: 1,
+      generation: 4,
+      text: 'Use the June cohort.',
+    })
+    expect(sent[0].key).toBeTruthy()
+    expect(sent[0]).toEqual(sent[1])
+    // Safety reports never offer the missing-input control.
+    detail.mission = { ...mission, generation: 6, blocker: { ...blocker, category: 'safety' } }
+    detail.messages[0].blocker = detail.mission.blocker
+    await page.reload()
+    await expect(page.getByRole('complementary', { name: 'Review this decision' })).toBeVisible()
+    await expect(open).toHaveCount(0)
+    expect(sent).toHaveLength(2)
+  })
+}

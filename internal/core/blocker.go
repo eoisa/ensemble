@@ -20,7 +20,7 @@ func reportedBlocker(role, category string) *Blocker {
 	switch category {
 	case "missing_input":
 		b.Label = "Missing input"
-		b.Guidance = "Check which input is absent. A revised objective can supply non-sensitive context. Keep credentials out of the conversation."
+		b.Guidance = "The owner can add a non-sensitive clarification in a new revision. Keep credentials out of the conversation."
 	case "irreversible":
 		b.Label = "Irreversible decision"
 		b.Guidance = "Review the consequences and look for a reversible objective. Resuming does not authorize an irreversible action."
@@ -38,6 +38,25 @@ func reportedBlocker(role, category string) *Blocker {
 		b.Guidance = "Review the reported constraint and evidence before deciding whether to continue."
 	}
 	return b
+}
+
+// Include only instructions the owner supplied. A worker controls the
+// wording of its report and cannot insert that text into the next objective.
+func (t *Tx) clarifiedGoal(m Mission, c Control) (string, error) {
+	if !t.Actor.human() || t.Actor.ID != m.Owner || m.Withheld >= m.Revision || !t.sourcesClear(m) {
+		return "", ErrDenied
+	}
+	if m.State != "blocked" || m.Blocker == nil || m.Blocker.Category != "missing_input" ||
+		m.Repairing || !t.Now.Before(m.Expires) || t.unsettled(m.ID) {
+		return "", ErrConflict
+	}
+	if c.Proposed != 0 || c.OptIn || !validText(c.Text, 2000) {
+		return "", ErrInvalid
+	}
+	if m.Spent+m.Held >= m.BaseBudget || m.LocalModel != "" && m.DeviceTurns >= DeviceCalls {
+		return "", ErrLimit
+	}
+	return m.Goal + "\n\nOwner clarification\n" + c.Text, nil
 }
 
 func (q questionWords) decisionsFor(m Mission) bool {

@@ -469,7 +469,7 @@ func (t *Tx) CommandMission(id string, c Control) (Receipt, error) {
 	if !stop && (m.Revision != c.Revision || m.Generation != c.Generation) {
 		return Receipt{}, ErrConflict
 	}
-	if m.Mode == Evaluation && (c.Action == "steer" || c.Action == "budget") {
+	if m.Mode == Evaluation && (c.Action == "steer" || c.Action == "clarify" || c.Action == "budget") {
 		return Receipt{}, ErrDenied
 	}
 	switch c.Action {
@@ -511,14 +511,25 @@ func (t *Tx) CommandMission(id string, c Control) (Receipt, error) {
 			t.finishPublication(&m)
 		}
 		t.putMission(&m)
-	case "steer":
+	case "steer", "clarify":
+		// A missing-input answer is a change to the instructions. It cannot
+		// resume old work or authorize an effect under the old objective.
+		goal := c.Text
+		kind := "steer"
+		if c.Action == "clarify" {
+			goal, err = t.clarifiedGoal(m, c)
+			if err != nil {
+				return Receipt{}, err
+			}
+			kind = "clarification"
+		}
 		if m.RequireCheck && m.CrossCheck != nil {
 			return Receipt{}, invalid("the required request is already drafted. Start a new mission to change its objective")
 		}
 		if m.RepeatPost != "" {
 			return Receipt{}, invalid("a comparison is limited to one approved request. Start a new mission for a different objective")
 		}
-		if !validText(c.Text, 4000) {
+		if !validText(goal, 4000) {
 			return Receipt{}, ErrInvalid
 		}
 		if len(t.effects(id)) > 0 || t.openIncident(id) {
@@ -542,7 +553,7 @@ func (t *Tx) CommandMission(id string, c Control) (Receipt, error) {
 			m.Slots = min(2, m.Slots)
 		}
 		m.Revision++
-		m.Goal = c.Text
+		m.Goal = goal
 		m.Result = ""
 		m.State = "running"
 		if m.Mode == Connected && t.unsettled(m.ID) {
@@ -564,7 +575,7 @@ func (t *Tx) CommandMission(id string, c Control) (Receipt, error) {
 			m.Topic = topic.ID
 		}
 		t.putMission(&m)
-		t.say(m, t.Actor.ID, "steer", c.Text)
+		t.say(m, t.Actor.ID, kind, c.Text)
 		if err = t.startLead(m); err != nil {
 			return Receipt{}, err
 		}

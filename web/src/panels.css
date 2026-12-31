@@ -2002,3 +2002,28 @@ summary::-webkit-details-marker {
   color: inherit;
   font-size: 0.96em;
 }
+
+.clarifyForm,
+.clarifyForm label {
+  display: grid;
+  min-width: 0;
+  gap: 12px;
+}
+.clarifyForm p {
+  margin: 4px 0 0;
+  line-height: 1.55;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.clarifyForm textarea {
+  resize: vertical;
+  width: 100%;
+  min-height: 86px;
+}
+.bubble .blockGuide button + button {
+  margin-left: 12px;
+}
+.clarifyForm .row {
+  flex-wrap: wrap;
+}

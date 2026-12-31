@@ -192,6 +192,7 @@ func TestTerminalRights(t *testing.T) {
 				call("POST", endpoint, `{"action":"pause"}`, 200)
 				call("POST", endpoint, `{"action":"resume","revision":1,"generation":2}`, 403)
 				call("POST", endpoint, `{"action":"steer","revision":1,"generation":2,"text":"Change course"}`, 403)
+				call("POST", endpoint, `{"action":"clarify","revision":1,"generation":2,"text":"June"}`, 403)
 				call("POST", endpoint, `{"action":"stop"}`, 200)
 			}
 		}
@@ -340,5 +341,60 @@ func TestTerminalCaseAccess(t *testing.T) {
 	get(reviewer, item+"/impact/mission/1", 404)
 	if !strings.Contains(get(admin, item+"/source", 200), marker) {
 		t.Fatal("admin authority changed")
+	}
+}
+
+func TestClarifyThroughTwoAPIs(t *testing.T) {
+	a := setup(t)
+	const path = "/v1/workspaces/product/missions"
+	created := expect(t, request(a.first, a.admin, "POST", path, `{"goal":"Compare onboarding over a month."}`), 200)
+	base := "/v1/missions/" + created.ID
+	route := base + "/commands"
+	claim := func() core.Job {
+		j, err := a.store.Claim(t.Context(), a.workspace.Scope, func(core.Scope, core.Mission, core.Task) (core.Quote, error) {
+			return core.Quote{Provider: "local/test"}, nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return j
+	}
+	const body = `{"action":"clarify","revision":1,"generation":2,"text":"Use the June cohort."}`
+	expect(t, request(a.second, a.admin, "POST", route, `{"action":"clarify","revision":1,"generation":1,"text":"Use June."}`), 409)
+	if err := a.store.Complete(t.Context(), claim(), core.Outcome{Action: core.Action{Kind: "block", Text: "Which month?", Category: "missing_input"}}); err != nil {
+		t.Fatal(err)
+	}
+	expect(t, request(a.second, a.user, "POST", route, body), 403)
+	expect(t, request(a.second, a.reviewer, "POST", route, body), 403)
+	auth := func(control bool) string {
+		p := link(a, control)
+		token := parseSession(t, exchange(a.second, p, approve(t, a, p.Request)), p.Request).Access
+		return "Bearer " + token
+	}
+	expect(t, request(a.second, nil, "POST", route, body, "Authorization", auth(false)), 403)
+	key := core.ID("reply")
+	h := []string{"Authorization", auth(true), "Idempotency-Key", key}
+	reply := expect(t, request(a.second, nil, "POST", route, body, h...), 200)
+	if reply.ID != created.ID || reply.State != "running" {
+		t.Fatal(reply)
+	}
+	if got := expect(t, request(a.first, nil, "POST", route, body, h...), 200); got.ID != reply.ID || got.State != reply.State {
+		t.Fatal(got)
+	}
+	expect(t, request(a.second, nil, "POST", route, strings.Replace(body, "June", "July", 1), h...), 409)
+	expect(t, request(a.first, a.admin, "POST", route, body), 409)
+	next := claim()
+	if next.Task.Role != "lead" || next.Mission.Revision != 2 || next.Mission.Generation != 3 ||
+		next.Mission.Goal != "Compare onboarding over a month.\n\nOwner clarification\nUse the June cohort." {
+		t.Fatal(next.Mission)
+	}
+	if err := a.store.Complete(t.Context(), next, core.Outcome{Action: core.Action{Kind: "block", Text: "Which plans?", Category: "missing_input"}}); err != nil {
+		t.Fatal(err)
+	}
+	expect(t, request(a.first, a.admin, "POST", route, body), 409)
+	expect(t, request(a.second, a.admin, "POST", route, `{"action":"clarify","revision":2,"generation":4,"text":"Free plans only."}`), 200)
+	j := claim()
+	if j.Mission.Revision != 3 || !strings.HasSuffix(j.Mission.Goal, "Free plans only.") {
+		t.Fatal(j.Mission)
 	}
 }

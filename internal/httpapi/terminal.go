@@ -55,7 +55,7 @@ func (v viewer) terminalCommand(in any) bool {
 	}
 	switch cmd := in.(type) {
 	case core.Control:
-		return cmd.Action == "pause" || cmd.Action == "stop" || cmd.Action == "resume" || cmd.Action == "steer"
+		return cmd.Action == "pause" || cmd.Action == "stop" || cmd.Action == "resume" || cmd.Action == "steer" || cmd.Action == "clarify"
 	case core.NewMission:
 		return (cmd.Mode == "" || cmd.Mode == core.Local) && cmd.LocalModel == "" && len(cmd.ToolIDs) == 0 && cmd.Measurement == nil && !cmd.Publish && cmd.ReviewSlots == 0 && !cmd.ReviewLarge
 	case core.Question, core.NewThread:

@@ -103,6 +103,9 @@ const help = `isa · mission control
   isa events                                Stream change cursors
   isa pause|resume|stop MISSION             Control work
   isa steer MISSION "Updated goal"          Start a fresh revision
+  isa clarify MISSION --revision N --generation N "Missing detail"
+                                           Append an owner reply in a new revision
+                                           Use - to read the reply from standard input
   isa forum [--after THREAD] [SEARCH]       Search accessible threads
   isa forum --thread ID [--before POST]     Read a specific discussion
   isa claim [--open] [--before ID] POST    Read source citations and challenges
@@ -241,7 +244,7 @@ func client(ctx context.Context, file string, args []string) error {
 		return c.solve(ctx, args[1:], os.Stdout, os.Stderr)
 	case "review":
 		return c.review(ctx, args[1:], os.Stdout)
-	case "status", "watch", "open", "decisions", "forecast", "activity", "intervals", "patch", "ask", "pause", "resume", "stop", "steer":
+	case "status", "watch", "open", "decisions", "forecast", "activity", "intervals", "patch", "ask", "pause", "resume", "stop", "steer", "clarify":
 		if args[0] == "status" && id == "" {
 			break
 		}
@@ -348,6 +351,13 @@ func client(ctx context.Context, file string, args []string) error {
 				case <-time.After(750 * time.Millisecond):
 				}
 			}
+		case "clarify":
+			reply, err := parseClarification(args[2:], os.Stdin)
+			if err != nil {
+				return err
+			}
+			path += "/commands"
+			payload = reply
 		case "pause", "resume", "stop", "steer":
 			var d core.Detail
 			if args[0] == "resume" || args[0] == "steer" {

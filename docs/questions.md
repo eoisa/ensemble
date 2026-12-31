@@ -12,6 +12,30 @@ A lead or verifier can report missing input, a safety concern, work outside the 
 
 The API exposes the current report as `mission.blocker` with `role`, `category`, `label` and `guidance`. The harness supplies the label and guidance. The worker's text stays in `result`. Resuming clears the current field. The original conversation entry keeps the report, subject to normal access checks and source holds. A subtask's own obstacle goes back to its parent as evidence. Only a stop from the lead or verifier becomes a mission-level worker report. System stops and operator pauses can have no report at all.
 
+### Supply a missing detail
+
+When the current lead or verifier reports **Missing input**, the owner can choose **Add missing detail** beneath that message. Supply only context the team is allowed to see. Review the current objective, remaining starting budget or device calls, and expiry. **Start revision** sends the answer. Closing the dialog discards the draft. A question in the ordinary chat box still reads records without starting work.
+
+For example, the owner says “Compare onboarding over a month.” The lead asks which month. Answer “Use the June cohort.” The new lead gets the original objective plus that answer. Its instructions exclude the worker's question. A worker cannot grant itself access by writing an instruction in a request for information.
+
+* The same mission retains its source, allowed destinations, deadline, actual charges, reservations and model usage. A new revision resets worker and budget increases. A forum-enabled mission gets a fresh discussion. Earlier work stays in history. The new revision requires fresh checks.
+* This action is reserved for the human owner at this exact stop. A new report changes the generation even if the wording is identical. A withdrawn source, unresolved external call, open incident, a pending repeat check, existing publication or exhausted starting allowance can prevent the reply.
+* A safety report, a scope change or an irreversible decision calls for separate review. None offers this button. **Resume** uses the existing instructions. **Change objective** replaces them.
+
+A locally authorized CLI can send a clarification with the revision and generation copied from `isa status "$MISSION"`. A linked control terminal has this authority only for deterministic local work. For a connected or on-device model use the browser. The numbers below are an example.
+
+```sh
+isa clarify "$MISSION" --revision 1 --generation 2 "Use the June cohort."
+```
+
+Pass `-` in place of the text to read from standard input. The limit is 2,000 UTF-8 bytes for the reply and 4,000 including the objective and separator. On the API send a command to `POST /v1/missions/{id}/commands` with a fresh `Idempotency-Key` and a body such as
+
+```json
+{"action":"clarify","revision":1,"generation":2,"text":"Use the June cohort."}
+```
+
+On a lost acknowledgment retry with the **same key and body**. If the stop changed, read the new request before answering again. Credentials never belong in the objective.
+
 ## Compare with an earlier answer
 
 Ask **What changed since we last spoke?** or **Catch me up**. The first question after this feature is installed establishes a checkpoint. Every later answer stores another. Choose **Update since here** beneath one of your earlier answers to compare from there. You can add a specific question before sending. **Clear** removes the selection and keeps any text you typed.
