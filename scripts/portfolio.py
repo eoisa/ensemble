@@ -118,9 +118,11 @@ def reproduce(env, check_more, original, copy, out, case, winner, missed, before
             "unseen examples changed")
     tree = inspect_bundle(copy, case, patch, [f["path"] for f in chosen["files"]], receipt)
     print(f"{winner} · {before}/{total} → {total}/{total} · additional {extra_before}/48 → 48/48 · tree {tree}")
+    return receipt["commit"]
 
 
 def main():
+    require(sys.argv[1:] in ([], ["--walkthrough"]), "use portfolio.py [--walkthrough]")
     require(Path.cwd().resolve() == ROOT, "run from the project root")
     env = {"PATH": os.environ["PATH"], "LC_ALL": "C"}
     check_more = runpy.run_path(str(ROOT / "scripts/pilot"), run_name="suite")["offline"]
@@ -134,8 +136,9 @@ def main():
                                                      GIT_ALLOW_PROTOCOL="file"), timeout=15, stderr=sp.PIPE)
         except sp.CalledProcessError:
             sys.exit("This report needs a checkout containing the recorded base commit " + BASE)
+        commits = {}
         for case in CASES:
-            reproduce(env, check_more, raw, copy, tmp / case[0], *case)
+            commits[case[0]] = reproduce(env, check_more, raw, copy, tmp / case[0], *case)
         # Give both imported commits persistent roots in the disposable clone.
         # Check each object pack and its index before traversing all references.
         db = copy.resolve() / ".git"
@@ -147,6 +150,9 @@ def main():
         git(tmp, f"--git-dir={db}", "fsck", "--strict", "--no-dangling")
         print(f"Verified {len(packs)} packs and all reachable references in the disposable clone.")
         print("Both complete trees match. Model calls and task counts come from the original run.")
+        if sys.argv[1:]:
+            from first_day import render
+            render(copy, BASE, commits, ROOT / ".local/first-day/index.html")
 
 
 if __name__ == "__main__":

@@ -152,6 +152,7 @@ The [control drills](docs/control-drills.md) exercise 94 event orders, session r
 | Can I require an owner choice before the first assignment? | `make pilot-clarify` | [Hold the request, answer the lead and check the cited source](docs/questions.md#wait-before-assigning-a-lead) |
 | What did teams deliver with and without a forum? | `make mission-report` or `make pilot-missions` | [Compare full missions](docs/mission-trials.md) across two builds, including blocked attempts, fresh products and offline rechecks. |
 | Can a lead keep two partial repairs and discard a regression? | `make pilot-pair` or offline `make product-report` | [Recheck each proposal, the combined change and the complete Git tree](docs/function-checks.md#recorded-same-file-run) |
+| Where does a visitor land before and after the fixes? | `make first-day` | [Try 569 example visits in an offline browser](docs/portfolio.md#try-the-same-visit-on-both-versions) |
 | Does changing product data change a verified handoff? | `make portfolio-report` | [Compare two recorded fixes and both complete Git trees](docs/portfolio.md#both-recorded-runs) |
 | Can I recompute protected results? | `make corpus-report` or `make corpus-scale` | [Small exercise and 35,000 verified jobs](docs/evaluations.md#repeat-the-drills) |
 | Can one lead finish 35,000 journey comparisons? | `make cascade` | [Nested planning with 256 slots](docs/control-drills.md#one-lead-and-35000-journey-comparisons) |

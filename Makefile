@@ -308,6 +308,13 @@ fleet fleet-scale: .local/inference/invitecheck.wasm
 	go build -trimpath -o .local/bin/isa ./cmd/isa
 	scripts/scale corpus --fleet $(if $(filter fleet-scale,$@),--large,)
 
+.PHONY: first-day
+first-day: .local/inference/invitecheck.wasm
+	go build -trimpath -o .local/bin/isa ./cmd/isa
+	python3 -B scripts/test_first_day.py
+	python3 -B scripts/portfolio.py --walkthrough
+	node web/first-day.mjs
+
 .PHONY: portfolio-report
 portfolio-report: .local/inference/invitecheck.wasm
 	go build -trimpath -o .local/bin/isa ./cmd/isa

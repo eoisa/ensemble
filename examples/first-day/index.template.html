@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src '{{SCRIPT_HASH}}'; style-src '{{STYLE_HASH}}'; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+  <link rel="icon" href="data:,">
+  <title>First day · Onboarding review</title>
+  <style>{{STYLE}}</style>
+</head>
+<body>
+  <header>
+    <div class="brand"><svg viewBox="0 0 32 32" width="31" height="31" aria-hidden="true">
+      <rect x="1" y="1" width="30" height="30" rx="9" fill="#204839"/>
+      <path d="M8 23v-5l7-6v5l-7 6m8 0v-8l8-7v7l-8 8" fill="#d9f39d"/>
+    </svg>First day</div>
+    <span class="local">Offline example</span>
+  </header>
+  <main>
+    <div class="intro">
+      <p class="eyebrow">Onboarding review</p>
+      <h1>Where does a new member land?</h1>
+      <p>Try the same visit in the original product and a proposed fix. Both run here in your browser.</p>
+    </div>
+    <nav aria-label="Onboarding step">
+      <button id="invites" aria-pressed="true" aria-controls="invitation">Return from sign-in</button>
+      <button id="steps" aria-pressed="false" aria-controls="setup">Finish setup</button>
+    </nav>
+    <div class="layout">
+      <section id="visit" aria-labelledby="visitTitle">
+        <h2 id="visitTitle">Test a visit</h2>
+        <div id="invitation">
+          <label for="scenario">Starting point</label>
+          <select id="scenario">
+            <option value="expiry">Exactly 30 minutes old</option>
+            <option value="valid">Fresh invitation</option>
+            <option value="consent">Missing consent</option>
+            <option value="membership">Missing membership</option>
+            <option value="none">No invitation</option>
+            <option value="custom" disabled>Custom visit</option>
+          </select>
+          <div class="pair"><label for="age">Invitation age</label><output for="age" id="minutes"></output></div>
+          <input type="range" min="0" max="60" step="1" id="age" value="30">
+          <div class="checks">
+            <label><input id="invited" type="checkbox" checked>Has an invitation</label>
+            <label><input id="member" type="checkbox" checked>Is a member</label>
+            <label><input id="consent" type="checkbox" checked>Gave consent</label>
+          </div>
+        </div>
+        <div id="setup" hidden>
+          <label for="preset">Starting point</label>
+          <select id="preset">
+            <option value="done">All steps complete</option>
+            <option value="short">One step left</option>
+            <option value="over">Extra step recorded</option>
+            <option value="zero">No required steps</option>
+            <option value="custom" disabled>Custom visit</option>
+          </select>
+          <div class="pair"><label for="completed">Steps completed</label><output for="completed" id="completedCount"></output></div>
+          <input id="completed" type="range" min="0" max="8" value="3">
+          <div class="pair"><label for="required">Steps required</label><output for="required" id="requiredCount"></output></div>
+          <input id="required" type="range" min="0" max="8" value="3">
+        </div>
+        <button id="reset">Reset visit</button>
+      </section>
+      <section aria-label="Visit results" class="results">
+        <div class="panes">
+          <article id="original">
+            <h2>Original <code>{{ORIGINAL}}</code></h2>
+            <div class="screen">
+              <svg viewBox="0 0 80 72" aria-hidden="true"><use href="#room"></use></svg>
+              <h3></h3><p></p>
+            </div>
+            <div class="verdict"></div>
+          </article>
+          <article id="proposed">
+            <h2>Proposed <code id="commit"></code></h2>
+            <div class="screen">
+              <svg viewBox="0 0 80 72" aria-hidden="true"><use href="#room"></use></svg>
+              <h3></h3><p></p>
+            </div>
+            <div class="verdict"></div>
+          </article>
+        </div>
+        <div class="reason">
+          <h2 id="headline"></h2>
+          <p id="rule"></p>
+          <p class="sr" role="status" id="summary"></p>
+        </div>
+      </section>
+    </div>
+    <section class="proof" aria-label="Review evidence">
+      <h2>Evidence behind this change</h2>
+      <p id="evidence"></p>
+      <details>
+        <summary>Compare the running code</summary>
+        <div class="codePair">
+          <div><h3>Original</h3><pre id="beforeCode"></pre></div>
+          <div><h3>Proposed</h3><pre id="afterCode"></pre></div>
+        </div>
+      </details>
+    </section>
+    <footer>Two separate Git reviews · Synthetic visits · No live customer impact measured</footer>
+  </main>
+  <svg width="0" height="0" aria-hidden="true" class="symbols">
+    <symbol id="room" viewBox="0 0 80 72">
+      <rect x="10" y="11" width="60" height="50" rx="7" fill="#fffdf7" stroke="currentColor" stroke-width="2"/>
+      <path d="M10 24H70M30 24V61" fill="none" stroke="currentColor" stroke-width="2"/>
+      <path d="M38 33h22v11H38z" fill="#bfdd89"/><path d="M38 51h16" stroke="currentColor" stroke-width="2"/>
+      <circle cx="18" cy="18" r="2" fill="currentColor"/><circle cx="25" cy="18" r="2" fill="currentColor"/>
+    </symbol>
+    <symbol id="stop" viewBox="0 0 80 72">
+      <path d="M26 33v-9a14 14 0 0 1 28 0v9" fill="none" stroke="currentColor" stroke-width="3"/>
+      <rect x="17" y="30" width="46" height="33" rx="7" fill="#fffdf7" stroke="currentColor" stroke-width="2"/>
+      <circle cx="40" cy="44" r="4" fill="currentColor"/><path d="M40 43v11" stroke="currentColor" stroke-width="3"/>
+    </symbol>
+    <symbol id="home" viewBox="0 0 80 72">
+      <path d="M17 31 40 11l23 20v29H17Z" fill="#fffdf7" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+      <path d="M9 35 40 8l31 27" fill="none" stroke="currentColor" stroke-width="2"/>
+      <path d="M33 59V39h14v20" fill="#bfdd89"/>
+    </symbol>
+    <symbol id="stepsIcon" viewBox="0 0 80 72">
+      <rect x="17" y="8" width="46" height="56" rx="6" fill="#fffdf7" stroke="currentColor" stroke-width="2"/>
+      <path d="m25 23 3 3 6-7m-9 17 3 3 6-7m5-9h15m-15 13h15m-15 13h15" stroke="currentColor" stroke-width="2" fill="none"/>
+      <circle cx="29" cy="49" r="4" fill="#bfdd89"/>
+    </symbol>
+  </svg>
+  <div hidden id="heads" data-invites="{{RETURN}}" data-steps="{{SETUP}}"></div>
+  <script>{{SCRIPT}}</script>
+</body>
+</html>
