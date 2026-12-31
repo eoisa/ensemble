@@ -155,3 +155,18 @@ The last reviewer often accepted the right topic with a different requested outc
 Use [86a3248](https://github.com/eoisa/isa-harness/tree/86a3248) with only the [example prompt patch](results/reader-examples.patch) applied. Its SHA-256 is `78ae09b26b8d3ce4e07125ad85ab3b322e83015e9f522b3dd61b2ec02459c659`. Keep the four catalogs and scripts unchanged. Run `make pilot-selection-shop`, `make pilot-selection-library`, `make pilot-selection-studio` and `make pilot-selection-league` once each, in order. Report all 124 decisions, calls, tokens, assigned jobs and elapsed times. Compare decisions with the [single-question result](#single-question-result). There is no separate runtime threshold.
 
 Retain the previous threshold on **each** catalog. Require at least 18/20 valid launches, zero wrong choices on covered questions, zero launches on unsupported ones and no changes when the choices are reversed. Proceed to the [two reserved catalogs and token comparison](#classify-the-whole-request) only if all four qualify. These are repeated development trials. No customer account or spending authority changes.
+
+### Example prompt result
+
+**Keep the current reader.** The [predeclared comparison](https://github.com/eoisa/isa-harness/tree/f6c2d34) failed on every development catalog. We left both reserved catalogs unopened.
+
+| Catalog | Correct decisions | Valid checks launched | Unsupported launched | Wrong rule | Changed under reversal | Seconds |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Shop | 18/28 | 10/20 | 0/8 | 0 | 0 | 171.84 |
+| Library | 20/32 | 10/20 | 2/12 | 0 | 0 | 174.57 |
+| Studio | 20/32 | 14/20 | 6/12 | 0 | 0 | 211.71 |
+| League | 26/32 | 16/20 | 2/12 | 0 | 0 | 195.45 |
+
+The initial reader proposed the same choices as in the [single-question trial](#single-question-result). The second reading prevented two unsupported launches in Library. Across the four catalogs it also stopped 12 previously accepted valid launches and recovered six. The net result was 50 valid launches out of 80, down from 56. Both orders agreed on every question, including five distinct unsupported requests that still launched. Agreement alone did not establish that the chosen rule answered the question.
+
+Each request appeared in two orders. The four runs used the on-device Qwen3 4B model on 31 December 2026, with 224 model calls, 103,578 total tokens and 120 read-only jobs. Other local work, including a large independent policy replay, ran at the same time. Elapsed times describe these runs only. Check the [trial records](results/reader-examples/index.json) and paired changes with `python3 -B scripts/examples_reader.py`.
