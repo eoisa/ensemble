@@ -4,6 +4,10 @@
 
 The default example below uses two roles. For publication isolation follow the [three-role example](separate-publication.md#kubernetes). It adds a publisher Deployment, ServiceAccount and NetworkPolicy. In that plan, only the publisher has the GitHub App key. The task worker never mounts the extra owner examples.
 
+## Compare deployments before sharing a cluster
+
+Use [the offline review](stage-review.md) to compare the complete set of independently prepared workspace policies and plans. Two deployments can both validate individually and still compete for the same resources.
+
 ## Try the example
 
 After [setup](../README.md#run-locally), use the local executable or put `.local/bin` on `PATH`.

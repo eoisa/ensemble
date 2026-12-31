@@ -68,6 +68,9 @@ func runWithListener(ctx context.Context, args []string, listen func(string, str
 	if args[0] == "tools" && len(args) > 1 {
 		return toolExample(args[1:], os.Stdout)
 	}
+	if args[0] == "stage-review" {
+		return reviewStages(args[1:], os.Stdout)
+	}
 	if args[0] == "stage" {
 		return stage(path, args[1:], os.Stdout)
 	}

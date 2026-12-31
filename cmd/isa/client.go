@@ -31,6 +31,7 @@ const help = `isa · mission control
   isa open MISSION                         Open mission controls in your browser
   isa init | migrate | serve                Set up or start the control service
   isa key-digest                            Read a model key from a pipe and print its digest
+  isa stage-review CONFIG PLAN ...          Compare two or more workspace deployments offline
   isa stage PLAN.json                       Render Kubernetes resources for one workspace
   isa validate [--worker|--publisher]       Check configuration locally without network access
   isa db-access show LOGIN                  Inspect a dedicated database login

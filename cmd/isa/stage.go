@@ -1,7 +1,9 @@
 package main
 
 import (
+	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 
@@ -18,16 +20,53 @@ func stage(path string, args []string, out io.Writer) error {
 	if err != nil {
 		return errors.New("unable to read a valid workspace policy from ISA_CONFIG")
 	}
-	f, err := os.Open(args[0])
+	p, err := loadPlan(args[0])
 	if err != nil {
-		return errors.New("cannot open staging plan")
+		return err
+	}
+	return staging.Render(out, c, p)
+}
+
+func loadPlan(file string) (staging.Plan, error) {
+	f, err := os.Open(file)
+	if err != nil {
+		return staging.Plan{}, errors.New("cannot open staging plan")
 	}
 	defer f.Close()
 	var p staging.Plan
 	if strictjson.Decode(f, &p, 128<<10) != nil {
-		return errors.New("invalid or oversized staging plan")
+		return staging.Plan{}, errors.New("invalid or oversized staging plan")
 	}
-	return staging.Render(out, c, p)
+	return p, nil
+}
+
+func reviewStages(args []string, out io.Writer) error {
+	if len(args) < 4 || len(args)%2 != 0 || len(args) > 2*staging.MaxInputs {
+		return errors.New("use isa stage-review CONFIG PLAN CONFIG PLAN ... with 2 to 32 pairs")
+	}
+	inputs := make([]staging.StageInput, len(args)/2)
+	for i := range inputs {
+		c, err := config.Read(args[2*i])
+		if err != nil {
+			return fmt.Errorf("cannot read a valid policy for pair %d", i+1)
+		}
+		p, err := loadPlan(args[2*i+1])
+		if err != nil {
+			return fmt.Errorf("cannot read a valid staging plan for pair %d", i+1)
+		}
+		inputs[i] = staging.StageInput{Policy: c, Plan: p}
+	}
+	report, err := staging.ReviewSet(inputs)
+	if err != nil {
+		return err
+	}
+	if err = json.NewEncoder(out).Encode(report); err != nil {
+		return err
+	}
+	if len(report.Findings) > 0 {
+		return errors.New("review the reported workspace conflicts before staging")
+	}
+	return nil
 }
 
 func checkStage(c *config.Config, command string) error {
