@@ -76,10 +76,13 @@ pilot-process-binaries: .local/inference/invitecheck.wasm
 	go build -trimpath -o .local/bin/isa ./cmd/isa
 	# Use the same compiler mode as the service. Run race checks separately.
 	go test -c -trimpath -o .local/bin/pilot-worker.test ./cmd/isa
+.PHONY: hosted-model-crash
+hosted-model-crash: pilot-process-binaries
+	ISA_TEST_CHILD_BINARY="$(CURDIR)/.local/bin/pilot-worker.test" ISA_HOSTED_SPLIT=yes ISA_OWNER_CASE=passed ISA_TEST_CRASH_MODELS=yes scripts/scale hosted-holdout
 hosted-publisher-crash: pilot-process-binaries
 	ISA_TEST_CHILD_BINARY="$(CURDIR)/.local/bin/pilot-worker.test" ISA_HOSTED_SPLIT=yes ISA_OWNER_CASE=passed ISA_TEST_CRASH_ISSUE=yes scripts/scale hosted-holdout
 hosted-processes: pilot-process-binaries
-	for mode in rejected passed; do ISA_TEST_CRASH_ISSUE=no ISA_TEST_CHILD_BINARY="$(CURDIR)/.local/bin/pilot-worker.test" ISA_HOSTED_SPLIT=yes ISA_OWNER_CASE=$$mode scripts/scale hosted-holdout || exit 1; done
+	for mode in rejected changed passed; do ISA_TEST_CRASH_ISSUE=no ISA_TEST_CHILD_BINARY="$(CURDIR)/.local/bin/pilot-worker.test" ISA_HOSTED_SPLIT=yes ISA_OWNER_CASE=$$mode scripts/scale hosted-holdout || exit 1; done
 
 .PHONY: hosted-holdout hosted-holdout-model hosted-split hosted-split-model
 hosted-split:
@@ -100,6 +103,11 @@ hosted-holdout: .local/inference/invitecheck.wasm
 hosted-portfolio hosted-pair: .local/inference/invitecheck.wasm
 	go build -trimpath -o .local/bin/isa ./cmd/isa
 	scripts/scale $@
+
+.PHONY: hosted-processes-mixed
+hosted-processes-mixed: pilot-process-binaries
+	scripts/fetch-device --two-models
+	ISA_TEST_CRASH_ISSUE=no ISA_TEST_CHILD_BINARY="$(CURDIR)/.local/bin/pilot-worker.test" scripts/with-device --two-models scripts/scale hosted-split-mixed
 
 .PHONY: hosted-split-mixed
 hosted-split-mixed: .local/inference/invitecheck.wasm

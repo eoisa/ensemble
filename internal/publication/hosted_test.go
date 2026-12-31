@@ -391,7 +391,11 @@ func hostedLaunch(t *testing.T, setup *core.Store, cfg *config.Config, src proje
 	return viewStore, id, func(want core.Detail) {
 		if split != nil {
 			defer retireAPI()
-			split.verifyReleasePolicy(t, primary.Scope)
+			if !lostModelReplies() {
+				split.verifyReleasePolicy(t, primary.Scope)
+			} else if len(want.Effects) != 0 {
+				t.Fatal("model receipt loss reached publication")
+			}
 			if err := split.publisher.Ready(ctx); err != nil {
 				t.Fatal(err)
 			}
@@ -401,10 +405,43 @@ func hostedLaunch(t *testing.T, setup *core.Store, cfg *config.Config, src proje
 		if err := worker.Ready(ctx); err != nil {
 			t.Fatal(err)
 		}
+		if split != nil && os.Getenv("ISA_TEST_CHILD_BINARY") != "" && os.Getenv("ISA_OWNER_CASE") == "changed" {
+			// verifyReports registered a two-slot publisher at setup. A check-in
+			// remains visible even after retirement. Observe its natural expiry
+			// before expecting the workspace to flag the absent process.
+			for reading := 0; ; reading++ {
+				var f core.Fleet
+				data := user.send("/v1/fleet", nil, "", 200)
+				if json.Unmarshal(data, &f) != nil || !f.CheckinSummaryValid() || !f.SeparatePublisher ||
+					f.Demand.Running != 0 || f.Demand.Publishing != 1 || f.Demand.TaskGap {
+					t.Fatal("wrong process demand after startup failure", f.Demand)
+				}
+				if f.Demand.PublisherGap && f.PublisherSlots == 0 {
+					break
+				}
+				var remaining time.Duration
+				for _, item := range f.Items {
+					if item.ProcessRole == core.PublisherProcess && item.Recent {
+						remaining = max(remaining, item.Seen.Add(time.Duration(f.WindowSeconds)*time.Second).Sub(f.At))
+					}
+				}
+				if reading > 0 || remaining <= 0 || remaining > 30*time.Second || f.PublisherSlots != 2 {
+					t.Fatal("publisher start failure did not reach the workspace check-in report", f.Demand)
+				}
+				t.Logf("Allowing the earlier publisher report to expire in %s", remaining.Round(time.Millisecond))
+				time.Sleep(remaining + 250*time.Millisecond)
+			}
+			t.Log("The workspace showed one mission awaiting a publisher and no recent publisher check-in")
+		}
 		if investigate {
 			hostedInvestigation(t, cfg, worker, user, other, want)
 		}
 		retire()
+		if lostModelReplies() {
+			peerRequest(path+"/expense-review", nil, "", 404)
+			verifyLostModelReceipts(t, user, path, want, tag)
+			return
+		}
 		var got core.Detail
 		data := user.send(path, nil, "", 200)
 		if json.Unmarshal(data, &got) != nil || got.Mission.ID != id || got.Mission.State != want.Mission.State || got.Mission.Snapshot != source ||
@@ -462,7 +499,8 @@ func hostedLaunch(t *testing.T, setup *core.Store, cfg *config.Config, src proje
 			t.Fatal("wrong assignment attribution or unsettled charges", ledger.Issued, ledger.Settled, ledger.Charged)
 		}
 		if got.Mission.State != "delivered" {
-			if !ownerChecks || got.Mission.State != "partial" {
+			failedStartup := split != nil && os.Getenv("ISA_TEST_CHILD_BINARY") != "" && os.Getenv("ISA_OWNER_CASE") == "changed"
+			if !ownerChecks || (got.Mission.State != "partial" && !(failedStartup && got.Mission.State == "publishing")) {
 				t.Fatal("unexpected failed delivery")
 			}
 			user.send(path+"/patch", nil, "", 404)

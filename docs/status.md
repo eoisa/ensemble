@@ -27,6 +27,8 @@ The mission and capacity rows measure different abilities. The team that changed
 
 ### One mission
 
+[Separate processes with two on-device models](connected-portfolio.md#two-local-models-behind-separate-task-and-publisher-processes) passed a two-file repair and withheld two others. [Losing two model replies](connected-portfolio.md#losing-two-replies-before-publication) preserved both reservations. The [workspace check](worker-pools.md#find-missions-without-a-reporting-worker) distinguishes missing task workers from missing publishers.
+
 [Pre-launch checks](launch.md), [two account routes selecting a protected check](account-readings.md), [on-device inference](on-device.md), [five authenticated model rehearsals](model-rehearsal.md), [approved tool use and model receipts](analysis-tools.md), [Git commit intake](intake.md), [two measured choices with complete Git trees](portfolio.md#both-recorded-runs), [owner acceptance checks](owner-checks.md), [separate verification of a two-file delivery](check-delivery.md#check-a-change-across-two-files), [extra examples before GitHub contact](connected-portfolio.md#require-extra-owner-checks-before-github-contact), [model selection and separate checker processes](model-lead.md), [nested delegation](delegation.md), [two builders with separate file assignments](connected-portfolio.md#two-files-with-the-local-model), [browser voice](voice.md), CLI and API.
 
 [`make hosted`](connected.md#rehearse-without-credentials) exercises two customers over TLS, OIDC, a dedicated worker login and verified delivery. Provider and GitHub responses are simulated.

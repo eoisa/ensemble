@@ -267,3 +267,25 @@ This trial counts the observations at the network boundary. The [direct broker e
 On 31 December 2026 on a Mac, each of three missions issued 11 scripted model requests, with two coordinator requests held open together. The rejected candidate generated no publication traffic. Both approved runs verified 23/48 checks before the change and 48/48 afterwards, issued 49 simulated publication requests each and completed an independent statement and destination comparison. In the process-loss trial, the test observed the first read-back request 265 ms after expiry. This includes local scheduling and database reads. The entire test took 114 seconds.
 
 The [prepared verifier](function-checks.md#reuse-the-checker-without-reusing-a-test-instance) reached its first model request 7.2–7.8 seconds after task startup in these tests. Run the subprocesses with ordinary service compiler settings. Under Go's race detector a fresh interpreter reached its six-second page deadline during two simultaneous checks. Preparing the checker let those tasks complete, but instrumentation then exceeded the two-minute end-to-end test window. The separate concurrent `TestIsolatedPreparedChecker` passed with the race detector. No production deadline changed.
+
+## Two local models behind separate task and publisher processes
+
+`make hosted-processes-mixed` exercises the same three private check outcomes with a Qwen3 4B lead and Qwen3 8B builders. The two providers and GitHub are local TLS fixtures. Every model decision uses on-device inference. The child processes receive only their own test credentials. The model fixture holds one builder response until the second request arrives. The overlap is between in-flight requests. Inference in the fixture is serialized.
+
+Each run imported the same Git commit, used the supplied product counts to prioritize the lost invitation and recorded seven model responses, three for the lead and four for the builders. The two-file change passed 48 of 48 protected checks, up from 23. The independent private examples then determined whether the change could reach publication.
+
+| Private examples | Outcome |
+| --- | --- |
+| Valid, one expectation disagreed | The publisher stopped after the extra test failed. No GitHub request. |
+| Changed after approval | The publisher refused startup. All four effects stayed pending. No GitHub request. |
+| Approved bytes restored | A fresh publisher confirmed all four effects, including an issue comment whose reply had been lost. The account totals matched. |
+
+The initial test runner expected modified examples to reach an effect before being rejected. In a separate process, startup rejected them earlier. The revised test requires that specific validation error, unchanged pending effects and no remote contact. The approved case used 9,924 input and 247 output tokens. The test price was 22,318 microdollars. These prices, effects and account statements are simulated.
+
+## Losing two replies before publication
+
+`make hosted-model-crash` stops its own task process with two coordinator requests in flight. The fake model endpoint has generated two chargeable replies but neither reached the child. The replacement worker waits for the original 30-second lease. It must preserve the full exposure and pause before another request. There is no publisher handoff.
+
+In the local rehearsal the replacement observed expiry after 30.784 seconds. The owner saw two unresolved calls totaling 209,920 microdollars in **Review queue**. Early resume and a stale maximum failed. The administrator accepted both maximums. Sending the same decision again with its original request key returned the same receipt. A new key for the old decision failed.
+
+The ledger still showed the 3,000 microdollars from the original lead receipt separately from 209,920 unverified microdollars. The mission stayed paused, no GitHub request was made and the [pilot record](pilot-review.md) remained unavailable. An [expense decision](recall.md#review-unresolved-calls-together) settles the local exposure only. Never treat it as provider billing evidence.

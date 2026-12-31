@@ -369,8 +369,8 @@ func runConnectedMission(t *testing.T, scenario string) {
 	}
 	peers := &modelPeers{paired: paired, portfolio: portfolio, joint: joint, repair: repair, t: t, turns: map[string]int{}}
 	processes := os.Getenv("ISA_TEST_CHILD_BINARY") != ""
-	if processes && (split == nil || !ownerChecks || os.Getenv("ISA_HOSTED_INFERENCE") == "yes") {
-		t.Fatal("expected a scripted isolated owner test")
+	if processes && (split == nil || !ownerChecks) {
+		t.Fatal("expected an isolated owner test")
 	}
 	// At the transport boundary, independently read what was approved.
 	// Even a rate-limited request must already have an immutable manifest.
@@ -451,6 +451,13 @@ func runConnectedMission(t *testing.T, scenario string) {
 	var d core.Detail
 	if processes {
 		d = runPilotProcesses(t, broker.Config, s, p, peers, remote)
+		if lostModelReplies() {
+			if d.Mission.State != "paused" || len(d.Effects) != 0 || remote.calls != 0 || peers.requests != 3 {
+				t.Fatal("expected exactly two interrupted calls after a single paid lead")
+			}
+			verifyHTTP(d)
+			return
+		}
 	} else {
 		for time.Now().Before(deadline) {
 			err = engine.Step(t.Context(), p.Scope)
@@ -522,7 +529,13 @@ func runConnectedMission(t *testing.T, scenario string) {
 		checkOwnerCandidate(t, d)
 		h := d.Effects[0].Holdout
 		if scenario != "owner-passed" {
-			if d.Mission.State != "partial" || d.Effects[0].State != "failed" || remote.calls != 0 || remote.gates != 0 ||
+			wantState, wantEffect := "partial", "failed"
+			if processes && scenario == "owner-changed" {
+				// The separate publisher validates its mount before acquiring
+				// any lease. These effects have never been dispatched.
+				wantState, wantEffect = "publishing", "pending"
+			}
+			if d.Mission.State != wantState || d.Effects[0].State != wantEffect || remote.calls != 0 || remote.gates != 0 ||
 				len(remote.permissions) > 0 || remote.posts != 0 || remote.created != "" || remote.comment != "" ||
 				(scenario == "owner-rejected" && (h == nil || h.Passed)) || (scenario == "owner-changed" && h != nil) {
 				t.Fatal("negative owner gate reached GitHub or lacked a receipt", d.Mission.State, remote.calls)

@@ -157,6 +157,13 @@ func runPilotProcesses(t *testing.T, cfg *config.Config, store *core.Store, p co
 	n := pilotNetwork{t: t, calls: make(chan pilotCall), closed: make(chan struct{})}
 	crash := os.Getenv("ISA_TEST_CRASH_ISSUE") == "yes"
 	timeout := 2 * time.Minute
+	parallel := "coordinator"
+	if peers.local != nil {
+		// The lead chooses file assignment. Hold one builder reply until
+		// the second authorized builder has also requested the model.
+		parallel = "builder"
+		timeout = 210 * time.Second
+	}
 	if crash {
 		if os.Getenv("ISA_OWNER_CASE") != "passed" {
 			t.Fatal("crash trial requires owner acceptance")
@@ -204,21 +211,21 @@ func runPilotProcesses(t *testing.T, cfg *config.Config, store *core.Store, p co
 		case <-ctx.Done():
 			t.Fatal("deadline waiting for trial processes")
 		case <-limit:
-			t.Fatal("coordinators failed to overlap")
+			t.Fatalf("%s requests failed to overlap", parallel)
 		case c := <-n.calls:
 			if c.role == "tasks" {
 				if peers.requests == 0 {
 					t.Logf("Task service reached the first model request in %v", time.Since(start))
 				}
-				before := peers.turns["coordinator"]
+				before := peers.turns[parallel]
 				res, err := peers.RoundTrip(c.request)
 				if err != nil {
 					t.Fatal("unexpected test provider failure")
 				}
 				result := pilotReply{res, err}
-				// Withhold the first coordinator's reply until the second request
+				// Withhold the first worker's reply until the second request
 				// has arrived and both reservations have been verified independently.
-				if !overlap && peers.turns["coordinator"] > before {
+				if !overlap && peers.turns[parallel] > before {
 					if held == nil {
 						held = &c
 						first = result
@@ -227,6 +234,9 @@ func runPilotProcesses(t *testing.T, cfg *config.Config, store *core.Store, p co
 					}
 					if c.request.Context().Err() != nil || held.request.Context().Err() != nil {
 						t.Fatal("first request was canceled")
+					}
+					if lostModelReplies() {
+						return n.lossBeforeReply(ctx, cfg, path, read, peers, remote, first, result)
 					}
 					overlap = true
 					held.reply <- first
@@ -295,7 +305,12 @@ func runPilotProcesses(t *testing.T, cfg *config.Config, store *core.Store, p co
 					if !overlap || d.Mission.Candidate == "" || len(d.Effects) != 4 || remote.calls != 0 || d.Effects[0].Holdout != nil {
 						t.Fatal("unsafe publication handoff")
 					}
-					if os.Getenv("ISA_OWNER_CASE") == "passed" {
+					switch os.Getenv("ISA_OWNER_CASE") {
+					case "changed":
+						n.rejectPublisher(ctx, cfg, path, d, read)
+						t.Logf("Task and publisher subprocesses · 2 simultaneous %s requests · %d model requests · changed mount refused at startup, four effects left pending", parallel, peers.requests)
+						return read()
+					case "passed":
 						n.recoverPublisher(ctx, cfg, path, d, read)
 					}
 					t.Logf("Starting publisher after %v", time.Since(start))
@@ -311,7 +326,7 @@ func runPilotProcesses(t *testing.T, cfg *config.Config, store *core.Store, p co
 					t.Logf("Trial service received %d model calls across %v", peers.requests, peers.turns)
 					t.Fatalf("unexpected process state %s · handoff %t · overlap %t · publication requests %d · lost replies %d", d.Mission.State, second, overlap, published, dropped)
 				}
-				t.Logf("Task and publisher subprocesses · 2 simultaneous coordinator requests · %d model requests · %d publication requests · %d dropped replies", peers.requests, published, dropped)
+				t.Logf("Task and publisher subprocesses · 2 simultaneous %s requests · %d model requests · %d publication requests · %d dropped replies", parallel, peers.requests, published, dropped)
 				return d
 			}
 		}
@@ -346,6 +361,16 @@ func (n *pilotNetwork) recoverPublisher(ctx context.Context, cfg *config.Config,
 	if err := os.WriteFile(pin.File, []byte("{}"), 0600); err != nil {
 		t.Fatal(err)
 	}
+	n.rejectPublisher(ctx, cfg, file, before, read)
+	if err := os.WriteFile(pin.File, original, 0600); err != nil {
+		t.Fatal(err)
+	}
+	t.Log("A publisher refused changed owner checks before contacting GitHub. All four effects remained unchanged. Restored the approved bytes for a fresh publisher.")
+}
+
+func (n *pilotNetwork) rejectPublisher(ctx context.Context, cfg *config.Config, file string, before core.Detail, read func() core.Detail) {
+	t := n.t
+	t.Helper()
 	n.start(ctx, cfg, "publisher", file, true)
 	bad := n.processes[len(n.processes)-1]
 	select {
@@ -365,10 +390,11 @@ func (n *pilotNetwork) recoverPublisher(ctx context.Context, cfg *config.Config,
 	if !bytes.Equal(a, b) || after.Mission.State != "publishing" || after.Mission.Candidate != before.Mission.Candidate || after.Mission.Spent != before.Mission.Spent {
 		t.Fatal("queued work changed during rejected startup")
 	}
-	if err := os.WriteFile(pin.File, original, 0600); err != nil {
-		t.Fatal(err)
+	for _, e := range after.Effects {
+		if e.State != "pending" || e.Attempt != "" || e.Holdout != nil {
+			t.Fatal("effect left its queue during refused startup")
+		}
 	}
-	t.Log("A publisher refused changed owner checks before contacting GitHub. All four effects remained unchanged. Restored the approved bytes for a fresh publisher.")
 }
 
 // The simulated issue service has recorded the POST. Keep the connection
@@ -377,23 +403,7 @@ func (n *pilotNetwork) recoverPublisher(ctx context.Context, cfg *config.Config,
 func (n *pilotNetwork) replaceUnacknowledged(ctx context.Context, cfg *config.Config, file string, e core.Effect, read func() core.Detail) {
 	t := n.t
 	t.Helper()
-	p := n.processes[len(n.processes)-1]
-	if p.role != "publisher" || p.cmd.Process == nil {
-		t.Fatal("expected isolated trial publisher")
-	}
-	if err := p.cmd.Process.Kill(); err != nil {
-		t.Fatal("could not interrupt test publisher")
-	}
-	select {
-	case err := <-p.result:
-		exit, ok := err.(*exec.ExitError)
-		if !ok || exit.ExitCode() != -1 {
-			t.Fatal("test publisher did not exit on signal")
-		}
-	case <-time.After(5 * time.Second):
-		t.Fatal("test publisher still running after interrupt")
-	}
-	n.processes = n.processes[:len(n.processes)-1]
+	n.interruptLast("publisher")
 	d := read()
 	if d.Mission.State != "publishing" || len(d.Effects) != 4 || d.Effects[3].State != "dispatching" || d.Effects[3].ID != e.ID || d.Effects[3].Attempt != e.Attempt || !d.Effects[3].Until.Equal(e.Until) {
 		t.Fatal("could not recover the outstanding dispatch after process loss")

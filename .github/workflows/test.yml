@@ -95,6 +95,9 @@ jobs:
       - name: Rehearse a publisher restart and a lost issue response in separate processes
         if: matrix.suite == 'delivery'
         run: make hosted-processes
+      - name: Retain both reservations on task process loss
+        if: matrix.suite == 'delivery'
+        run: make hosted-model-crash
       - name: Recover an issue update after losing the publisher process
         if: matrix.suite == 'delivery'
         run: make hosted-publisher-crash
