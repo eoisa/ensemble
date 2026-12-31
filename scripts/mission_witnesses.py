@@ -12,6 +12,41 @@ import mission_bench as bench
 
 def reference(source):
     fixes = {
+        # Reserved comparison. The service never receives this dictionary.
+        "staffpass": [('code + " # " + team', 'team + " # " + code')],
+        "streak": [("finished === period", "finished > 0 && period > 0 && finished % period === 0")],
+        "binders": [("Math.round", "Math.floor")],
+        "outsider": [("staff && sponsor", "staff || sponsor")],
+        "locker": [("issued - length", "issued % length")],
+        "staffing": [("Math.max(5,", "Math.max(2,")],
+        "welcomecredit": [("units + held", "units - held")],
+        "supplydraw": [("starter + mailed", "starter - mailed")],
+        "elevator": [("Math.floor", "Math.ceil")],
+        "thumbnails": [("Math.min(20,", "Math.min(9,")],
+        "checkoutdesk": [('desk + ", " + room', 'room + ", " + desk')],
+        "waitroom": [("adult || waiver", "adult && waiver")],
+        "reset": [("week >= cadence", "week % cadence === 0")],
+        "clay": [("tables + packs", "tables * packs")],
+        "rescue": [("hours > 5", "hours >= 4")],
+        "pager": [("index - height", "index % height")],
+        "ledgerroom": [('if (hidden) return "Repair"', 'if (repair) return "Repair"'),
+                       ('locker + " & " + club', 'club + " & " + locker')],
+        "minibus": [("Math.floor", "Math.ceil"), ("Math.max(4,", "Math.max(1,")],
+        "scholarship": [("groups + rate", "groups * rate"), ("Math.max", "Math.min")],
+        "tryagain": [("banned &&", "banned ||"), ("first &&", "first ||")],
+        "portion": [("portions - capacity", "portions % capacity"), ("capacity + left", "capacity - left")],
+        "stamping": [("frozen &&", "frozen ||"), ("visits > span", "visits > 0 && span > 0 && visits % span === 0")],
+        "dues": [("earned + spent", "earned - spent"), ("left - forgiven", "left + forgiven")],
+        "prioritydesk": [("active || waived", "active && waived"), ("quota > 5", "quota >= 3")],
+        "petitions": [("Math.ceil", "Math.floor"), ("Math.min(7,", "Math.min(2,")],
+        "tagprint": [("closed &&", "closed ||"), ('member + " @ " + event', 'event + " @ " + member')],
+        "trophies": [("Math.round", "Math.ceil"), ("boxes - extra", "boxes + extra")],
+        "staffrole": [("resigned &&", "resigned ||"), ("invited ||", "invited &&")],
+        "weekpins": [("!email ||", "!email &&"),
+                     ("weeks >= spacing", "weeks > 0 && spacing > 0 && weeks % spacing === 0")],
+        "frame": [("images - width", "images % width"), ("used - 1", "used + 1")],
+        "sandwich": [("lunches - donated", "lunches + donated"), ("Math.max", "Math.min")],
+        "voicefee": [("Math.floor", "Math.ceil"), ("speaking + rate", "speaking * rate")],
         "lightbox": [("Math.floor", "Math.ceil")],
         "retries": [("failed + undone", "failed - undone")],
         "language": [('track + " : " + language', 'language + " : " + track')],
@@ -168,7 +203,11 @@ def controls(jobs=None):
 
 if __name__ == "__main__":
     import sys
-    if sys.argv[1:] == ["--comparisons"]:
+    if sys.argv[1:] == ["--fieldwork"]:
+        ordered, identity = bench.plan(fieldwork=True)
+        print("Frozen field schedule", identity, flush=True)
+        controls([case for case, _ in ordered])
+    elif sys.argv[1:] == ["--comparisons"]:
         ordered, identity = bench.plan(comparisons=True)
         print("Frozen comparison schedule", identity, flush=True)
         controls([case for case, _ in ordered])
@@ -186,4 +225,4 @@ if __name__ == "__main__":
     elif not sys.argv[1:]:
         controls()
     else:
-        raise SystemExit("use mission_witnesses.py [--new|--validation|--alternatives|--comparisons]")
+        raise SystemExit("use mission_witnesses.py [--new|--validation|--alternatives|--comparisons|--fieldwork]")

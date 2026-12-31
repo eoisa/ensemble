@@ -44,7 +44,7 @@ These tests use generated products, a single local model, synthetic data and sep
 
 ## Development result
 
-**Advance only to a new comparison.** The filter met the [predeclared rule](https://github.com/eoisa/isa-harness/tree/9a66e77) on 31 December 2026. A smaller selection cut the bytes supplied to models by 72.8% across 16 private teams. The filter returned no task's own post to it. Individual selections can still be clipped. The service must keep access and withdrawal checks even for short excerpts.
+**Advance only to a [new comparison](field-study.md).** The filter met the [predeclared rule](https://github.com/eoisa/isa-harness/tree/9a66e77) on 31 December 2026. A smaller selection cut the bytes supplied to models by 72.8% across 16 private teams. The filter returned no task's own post to it. Individual selections can still be clipped. The service must keep access and withdrawal checks even for short excerpts.
 
 | Exposure to private posts | [Default](results/forum-4b.ndjson) | [Filter](results/forum-filtered-posts.ndjson) |
 | --- | ---: | ---: |

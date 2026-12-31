@@ -338,9 +338,12 @@ def schedule(jobs):
                 yield case, forum
 
 
-def new_schedule(parts=(), *, validation=False, alternatives=False, comparisons=False):
+def new_schedule(parts=(), *, validation=False, alternatives=False, comparisons=False, fieldwork=False):
     require(not parts or list(parts) in (["first"], ["second"]), "invalid product split")
-    if comparisons:
+    if fieldwork:
+        from field_cases import sample
+        pinned = "9f9c593356806623270a149ee0a619490d48690706b73537117fd7383b578623"
+    elif comparisons:
         from comparison_cases import sample
         pinned = "2d399cc5b8d68fc8a49e51c1a5d04969c32f9b3a4b628c9b2bd35873a15b6e2b"
     elif alternatives:
@@ -367,18 +370,18 @@ def new_schedule(parts=(), *, validation=False, alternatives=False, comparisons=
     return settings, identity
 
 
-def plan(new=False, part=(), *, validation=False, alternatives=False, comparisons=False):
-    if validation or alternatives or comparisons:
-        require(sum((new, validation, alternatives, comparisons)) == 1, "choose one suite")
-        return new_schedule(part, validation=validation, alternatives=alternatives, comparisons=comparisons)
+def plan(new=False, part=(), *, validation=False, alternatives=False, comparisons=False, fieldwork=False):
+    if validation or alternatives or comparisons or fieldwork:
+        require(sum((new, validation, alternatives, comparisons, fieldwork)) == 1, "choose one suite")
+        return new_schedule(part, validation=validation, alternatives=alternatives, comparisons=comparisons, fieldwork=fieldwork)
     if new:
         return new_schedule(part)
     jobs = sources()
     return schedule(jobs), digest(canonical(jobs))
 
 
-def run(env, out, verify_requests, verify_sources, verify_discussion, new=False, part=(), *, validation=False, alternatives=False, comparisons=False):
-    settings, identity = plan(new, part, validation=validation, alternatives=alternatives, comparisons=comparisons)
+def run(env, out, verify_requests, verify_sources, verify_discussion, new=False, part=(), *, validation=False, alternatives=False, comparisons=False, fieldwork=False):
+    settings, identity = plan(new, part, validation=validation, alternatives=alternatives, comparisons=comparisons, fieldwork=fieldwork)
     root = out.resolve()
     print("Frozen questions and inputs", identity, flush=True)
     records = root / "missions.ndjson"
@@ -446,8 +449,8 @@ def validate(row, case, forum, identity):
                  == (row["result"] == "pass")), "incorrect change grade")
 
 
-def records(path, new=False, *, validation=False, alternatives=False, comparisons=False):
-    settings, identity = plan(new, validation=validation, alternatives=alternatives, comparisons=comparisons)
+def records(path, new=False, *, validation=False, alternatives=False, comparisons=False, fieldwork=False):
+    settings, identity = plan(new, validation=validation, alternatives=alternatives, comparisons=comparisons, fieldwork=fieldwork)
     data = path.read_bytes()
     require(len(data) <= 3000000, "study exceeds maximum size")
     rows = []
@@ -455,7 +458,7 @@ def records(path, new=False, *, validation=False, alternatives=False, comparison
         row = json.loads(line)
         require(canonical(row) + b"\n" == line, "noncanonical row")
         validate(row, case, forum, identity)
-        require(not comparisons or "comparisons" in row, "missing comparison counters")
+        require(not (comparisons or fieldwork) or "comparisons" in row, "missing comparison counters")
         rows.append((case, row))
     return rows
 

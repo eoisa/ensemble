@@ -13,6 +13,31 @@ class MissionReports(unittest.TestCase):
         cls.source = Path("docs/results/missions-first.ndjson")
         cls.rows = bench.records(cls.source)
 
+    def test_reserved_crossover(self):
+        from collections import Counter
+        from mission_witnesses import reference
+
+        schedule, frozen = bench.plan(fieldwork=True)
+        self.assertEqual(frozen, "9f9c593356806623270a149ee0a619490d48690706b73537117fd7383b578623")
+        self.assertEqual(len(schedule), 32)
+        old = {c["name"] for c, _ in bench.plan(comparisons=True)[0]}
+        new = {c["name"] for c, _ in schedule}
+        self.assertEqual(len(new), 32)
+        self.assertFalse(old & new)
+        self.assertEqual(sum(len(c["reserve"]) for c, _ in schedule), 1632)
+        self.assertEqual(sum(len(c["source"]["checks"]["cases"]) for c, _ in schedule), 1632)
+        for group, half in enumerate(("first", "second")):
+            part, pin = bench.plan(fieldwork=True, part=[half])
+            self.assertEqual(pin, frozen)
+            self.assertEqual(part, schedule[16 * group:16 * (group + 1)])
+            self.assertEqual(Counter((c["group"], board) for c, board in part),
+                             {(k, v): 4 for k in ("single", "paired") for v in (False, True)})
+        for case, _ in schedule:
+            change = reference(case["source"])
+            self.assertEqual(change.count("\n- "), 1 + (case["group"] == "paired"))
+        with self.assertRaises(RuntimeError):
+            bench.plan(fieldwork=True, comparisons=True)
+
     def test_questions_and_holdouts(self):
         self.assertEqual(bench.digest(self.source.read_bytes()),
                          "00a8e5bebce95c44b04dc0cad69257e6927f7cdc84f40f1ea17375f10ca8f824")

@@ -181,6 +181,12 @@ pilot-population: db build device
 
 .PHONY: pilot-missions pilot-new-products mission-report mission-replay mission-controls
 .PHONY: pilot-validation validation-controls
+.PHONY: pilot-fieldwork fieldwork-controls
+pilot-fieldwork: db build device
+	scripts/with-device scripts/pilot --fieldwork
+fieldwork-controls: .local/inference/invitecheck.wasm
+	go build -trimpath -o .local/bin/isa ./cmd/isa
+	python3 -B scripts/mission_witnesses.py --fieldwork
 .PHONY: pilot-comparisons comparison-controls
 pilot-comparisons: db build device
 	scripts/with-device scripts/pilot --comparisons
