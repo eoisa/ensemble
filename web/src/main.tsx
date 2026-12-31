@@ -650,6 +650,12 @@ function Composer({ o, refresh, close }: { o: Overview; refresh: () => void; clo
                 <b>Protected evaluation</b>
                 <span>
                   {corpus.jobs.toLocaleString()} jobs · {corpus.cases.toLocaleString()} examples
+                  {corpus.helperCount
+                    ? ' · ' +
+                      corpus.helperCount +
+                      ' helper ' +
+                      (corpus.helperCount === 1 ? 'file' : 'files')
+                    : null}
                 </span>
                 <small>
                   The title labels this run. Every job uses the registered function and fixed

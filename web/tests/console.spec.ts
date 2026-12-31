@@ -1129,6 +1129,70 @@ test('trace a shared claim into a delivered patch and end a separate restricted 
   await reviewer.close()
 })
 
+test('a protected evaluation uses only the declared helper files', async ({ page }) => {
+  await login(page)
+  await page.getByRole('link', { name: 'Workspace', exact: true }).click()
+  const upload = async (withHelpers: boolean) => {
+    const source = {
+      name: 'Two file seating rule',
+      brief: 'Apply reserve seats before booking',
+      path: 'src/places.js',
+      function: 'places',
+      jobs: 2,
+      cases: 4,
+      authorized: true,
+      provenance: 'Synthetic booking',
+      helpers: withHelpers ? [{ path: 'src/remaining.js', function: 'remaining' }] : [],
+      files: {
+        'src/places.js':
+          'function places(total, taken) {\n  return remaining(total, taken) > 0;\n}\n',
+        'src/remaining.js':
+          'function remaining(maximum, booked) {\n  return maximum - booked;\n}\n',
+      },
+    }
+    const groups = [1, 4].map((n) => ({
+      cases: [
+        { args: [n, n], expect: false },
+        { args: [n, n - 1], expect: true },
+      ],
+    }))
+    const body = [source, ...groups].map((v) => JSON.stringify(v)).join('\n')
+    await page
+      .getByLabel('Choose corpus')
+      .setInputFiles({
+        name: 'bookings.ndjson',
+        mimeType: 'application/x-ndjson',
+        buffer: Buffer.from(body),
+      })
+    const [response] = await Promise.all([
+      page.waitForResponse((r) => r.request().method() === 'POST' && r.url().endsWith('/corpora')),
+      page.getByRole('button', { name: 'Register corpus' }).click(),
+    ])
+    return response
+  }
+  expect((await upload(false)).status()).toBe(400)
+  const response = await upload(true)
+  expect(response.status()).toBe(200)
+  const { id, manifest } = await response.json()
+  expect(manifest.helperCount).toBe(1)
+  await page.goto('/#home')
+  await page.getByRole('button', { name: 'Local run', exact: true }).click()
+  await page.getByLabel('Product source').selectOption({ value: id })
+  await expect(page.getByText('2 jobs · 4 examples · 1 helper file')).toBeVisible()
+  await page.getByRole('button', { name: 'Start mission' }).click()
+  await expect(page.getByText('Evaluation complete', { exact: true })).toBeVisible({
+    timeout: 15000,
+  })
+  const mid = page.url().split('/').pop()
+  const raw = await (await page.request.get('/v1/missions/' + mid)).text()
+  for (const hidden of ['remaining.js', 'return maximum', '"args"'])
+    expect(raw).not.toContain(hidden)
+  await page.locator('.tabs button').filter({ hasText: 'Evidence' }).click()
+  const panel = page.getByRole('region', { name: 'Protected evaluation' })
+  await expect(panel).toContainText('1 helper file')
+  await expect(panel).toContainText('4 of 4 evaluated examples passed')
+})
+
 test('protected evaluation with paged mismatches, replayable job identities and fixed work', async ({
   page,
 }) => {

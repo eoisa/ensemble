@@ -45,7 +45,7 @@ The command repeats the local survey. If the approval still matches, the service
 
 ## Check additional examples privately
 
-Add [`--holdout examples/holdouts/return.json`](owner-checks.md) before the goal in both commands. The local export then requires every extra case to pass. The selected area and the service verdict stay the same.
+Add [`--holdout examples/holdouts/return.json`](owner-checks.md) before the goal in both commands. The local export then requires every extra case to pass. The selected area and the service verdict stay the same. To have a second team check both files together after that, see [the additional delivery checks](check-delivery.md#check-a-change-across-two-files).
 
 ## Compare without starting a mission
 

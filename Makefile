@@ -416,7 +416,9 @@ fleet fleet-scale: .local/inference/invitecheck.wasm
 	go build -trimpath -o .local/bin/isa ./cmd/isa
 	scripts/scale corpus --fleet $(if $(filter fleet-scale,$@),--large,)
 
-.PHONY: delivery-audit pilot-delivery-checks pilot-delivery-browser
+.PHONY: delivery-audit pilot-delivery-checks pilot-delivery-browser pilot-delivery-portfolio
+pilot-delivery-portfolio: db build device
+	scripts/with-device scripts/pilot --delivery-portfolio
 delivery-audit: .local/inference/invitecheck.wasm
 	ISA_TEST_INVITE_MODULE="$(CURDIR)/$<" go test ./cmd/isa -run '^TestDeliveryArchive$$' -count=1 -v
 pilot-delivery-browser: db build device

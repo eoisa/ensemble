@@ -41,7 +41,7 @@ export function CorpusImport({ o, refresh }: { o: Overview; refresh: () => void 
       <small>
         {policy
           ? 'Check a CEL expression against a table of expected decisions. Running a test cannot change access permissions.'
-          : 'Register a JavaScript function and distinct test groups.'}{' '}
+          : 'Register a JavaScript function and distinct test groups. Explicit cases can use up to three helper files.'}{' '}
         Use NDJSON up to 32 MiB and only material you have permission to test. Models cannot access
         the code or examples.
       </small>
@@ -244,6 +244,12 @@ export function CorpusEvidence({ m }: { m: Mission }) {
       <p>
         {c.engine === 'cel-v1' ? 'CEL policy · ' : ''}
         <code>{c.function}</code> in <code>{c.path}</code>
+        {c.helperCount ? (
+          <>
+            {' '}
+            · {c.helperCount} helper {c.helperCount === 1 ? 'file' : 'files'}
+          </>
+        ) : null}
       </p>
       <progress aria-label="Jobs graded" value={n?.jobs ?? 0} max={c.jobs} />
       <div className="row spread">

@@ -34,7 +34,7 @@ On Apple silicon macOS or x86-64 Ubuntu, stop the foreground demo and run `make 
 | --- | --- |
 | Give the lead three competing onboarding problems | [Choose an improvement using product counts and reproducible failures](docs/portfolio.md) |
 | Keep extra acceptance tests private | [Check a Git change before exporting a review bundle](docs/owner-checks.md) |
-| Assign a second team to test the delivered patch | [Review two decisions on the same change and replay them](docs/check-delivery.md) |
+| Assign a second team to test the delivered patch | [Replay the checklist and two-file invitation checks](docs/check-delivery.md) |
 | Inspect a mistaken assumption | [Compare the lead’s words with the verified change](docs/assumptions.md#compare-the-plan-with-the-result) |
 | Speak to the lead | [Review a transcript before sending](docs/voice.md) |
 

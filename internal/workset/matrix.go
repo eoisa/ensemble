@@ -67,6 +67,9 @@ func (l MatrixLimits) Permits(m Manifest) bool {
 	return l.Valid() && m.JobSeconds <= l.JobSeconds && m.Cases <= l.Cases && (m.Jobs+m.Retries)*m.JobSeconds <= l.WorkerSeconds
 }
 func (m Manifest) ValidSize() bool {
+	if m.HelperCount < 0 || m.HelperCount > 3 || m.Matrix != "" && m.HelperCount != 0 {
+		return false
+	}
 	if m.Engine != "" && (m.Engine != PolicyEngine || m.Matrix == "" || !strings.HasSuffix(m.Path, ".cel") || m.Function != "allow") {
 		return false
 	}

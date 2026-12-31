@@ -17,9 +17,10 @@ import (
 )
 
 type deliveryApproval struct {
-	Manifest workset.Manifest `json:"template"`
-	SHA256   string           `json:"fileSHA256"`
-	Rule     string           `json:"rule"`
+	Helpers  []project.FunctionTarget `json:"helpers,omitempty"`
+	Manifest workset.Manifest         `json:"template"`
+	SHA256   string                   `json:"fileSHA256"`
+	Rule     string                   `json:"rule"`
 }
 type deliveryRun struct {
 	raw         []byte
@@ -61,8 +62,12 @@ func prepareDelivery(path string, data []byte, h *ownerHoldout, diagnostics io.W
 	if err = template.CheckTemplate(sub.Snapshot, sub.Checks, private); err != nil {
 		return nil, err
 	}
-	return &deliveryRun{raw, template, deliveryApproval{template.Manifest(), core.Digest(raw),
-		"After local checks, upload these additional examples to the same demo workspace. Run a separate evaluation of the verified replacement file and replay every job locally. Export only if all pass. No scale increase or publication."}, diagnostics}, nil
+	rule := "After local checks, upload these additional examples to the same demo workspace. Run a separate evaluation of the verified replacement file and replay every job locally. Export only if all pass. No scale increase or publication."
+	if len(sub.Checks.Helpers) > 0 {
+		rule = strings.Replace(rule, "replacement file", "entry point and its listed helper files in order", 1)
+	}
+	approval := deliveryApproval{Helpers: sub.Checks.Helpers, Manifest: template.Manifest(), SHA256: core.Digest(raw), Rule: rule}
+	return &deliveryRun{raw, template, approval, diagnostics}, nil
 }
 
 func (c apiClient) startDelivery(ctx context.Context, scope solvePreview, patch core.PatchExport, run *deliveryRun, expected workset.Manifest) (string, error) {

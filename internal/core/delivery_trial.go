@@ -60,7 +60,7 @@ func (t *Tx) TrialSource(id, pin, checker string) (TrialSource, error) {
 		return TrialSource{}, err
 	}
 	base, err := t.sourceRecord(p.Snapshot)
-	if err != nil || base.Checks == nil || len(base.Checks.Helpers) > 0 {
+	if err != nil || base.Checks == nil {
 		return TrialSource{}, ErrDenied
 	}
 	var a Artifact

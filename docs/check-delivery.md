@@ -1,8 +1,8 @@
-# Verify the delivered file with a second team
+# Verify the delivered code with a second team
 
 An owner asks “Make onboarding better.” The local team changes a checklist so completing the last required step reaches Ready. The first 54 examples pass, along with 12 private examples on the reviewing machine. Should the owner accept the change?
 
-With `isa solve --fleet`, a separate evaluation runs against the **exact selected file**. The reviewer replays every job on the local checker. A single disagreement blocks that command from exporting a Git bundle.
+With `isa solve --fleet`, a separate evaluation runs against the **exact selected files**. The reviewer replays every job on the local checker. A single disagreement blocks that command from exporting a Git bundle.
 
 ![Two additional evaluations of one change](screenshots/delivery-checks.png)
 
@@ -10,7 +10,7 @@ With `isa solve --fleet`, a separate evaluation runs against the **exact selecte
 
 ## Replay the example without a model
 
-From a [prepared checkout](../README.md#run-locally), run `make delivery-audit`. No account, server or database is needed for this target. It builds the local WASI guest and [tests the recorded handoff](../cmd/isa/delivery_archive_test.go). It reconstructs the original selection, applies the one-line edit, checks the receipt and input digests, recounts each assignment, and executes all 96 jobs. If your local build has a different identity, the audit reports that difference and checks the synthetic data with your build. A live review still requires the approved checker byte for byte.
+From a [prepared checkout](../README.md#run-locally), run `make delivery-audit`. No account, server or database is needed for this target. It builds the local WASI guest and [tests the recorded handoff](../cmd/isa/delivery_archive_test.go). It reconstructs the original selection, applies the one-line edit, checks the receipt and input digests, recounts each assignment, and executes all 96 checklist jobs. It also checks the [invitation flow](#check-a-change-across-two-files) across two files and 72 jobs. If your local build has a different identity, the audit reports that difference and checks the synthetic data with your build. A live review still requires the approved checker byte for byte.
 
 | Run | Original checks | Private owner examples | Additional jobs | Additional examples | Local Git bundle |
 | --- | ---: | ---: | ---: | ---: | --- |
@@ -55,10 +55,41 @@ isa solve "${args[@]}" --approve "$approval" "Make onboarding better." > "$work/
 
 Use the [normal Git review steps](intake.md#review-a-delivered-git-commit) before applying changes. A failed command does not confer acceptance. On a mismatch, inspect the JSON action `withheld`, the evaluation mission ID and grades. With an interrupted response, repeat the same approved command with an unused output path. Do not copy a previous bundle to stand in for the missing result.
 
+## Check a change across two files
+
+For the [portfolio example](portfolio.md), the local model team chose the invitation flow and edited both `destination.js` and `invitation.js`. The entry function decides where a visitor goes after login. Its helper decides whether an invitation is still current. The selected check improved from 23/48 to 48/48. Another 18 checks passed on the reviewer's machine.
+
+The owner supplied 36 jobs, each covering all eight combinations of invitation, membership and consent at one additional invitation age. The first run deliberately expected a visitor without membership or consent to reach the workspace in one case. The checker disagreed. Changing the answer required fresh approval of the additional file. The programming mission and selected patch stayed the same.
+
+| Additional suite | Matched | Independently replayed | Git bundle |
+| --- | ---: | ---: | --- |
+| [One wrong answer](results/check-invitation/rejected.json) | 287/288 | 36/36 jobs | Withheld |
+| [Corrected](results/check-invitation/accepted.json) | 288/288 | 36/36 jobs | Exported |
+
+The retry returned the same evaluation and verdict. Git verified the bundle, its parent and both changed files. The original checkout stayed clean. The [mobile review](screenshots/two-file-checks.png) shows both results. A disagreement warrants inspection of the expectation as well as the program.
+
+**Replay** with `make delivery-audit`. This runs the original checklist and this two-file example. **Run again with a model** using `make pilot-delivery-portfolio`. This also needs Playwright Chromium and checks the links between the programming mission, plan and additional tests at 1,440 and 390 pixels.
+
+To try the two-file case from your own local service, use the same local setup and administrator profile as above. From the repository root, preview the corrected [extra checks](results/check-invitation/additional.ndjson).
+
+```sh
+umask 077
+work=$(mktemp -d)
+python3 -B scripts/delivery_trial.py --return-flow --jobs 36 > "$work/additional.ndjson"
+isa corpus check "$work/additional.ndjson"
+args=(--repo . --commit "$(git rev-parse HEAD)" --portfolio examples/intake/portfolio.json
+      --team-only --holdout examples/holdouts/return.json
+      --fleet "$work/additional.ndjson" --out "$work/invitation.bundle")
+isa solve "${args[@]}" "Make onboarding better." > "$work/preview.json"
+jq '{source,actor,workspace,goal,checker,fleet,holdout,approval}' "$work/preview.json"
+```
+
+Review the selected product area, exact sources, checks and recipients. Verify `fleet.helpers` names `examples/intake/invitation.js` and `currentInvitation`. Approve using the [same steps as the checklist](#try-it-on-a-fresh-delivery), substituting `invitation.bundle` for `setup.bundle`. Keep the approved source unchanged.
+
 ## Data and authority
 
-* The [original plan](intake.md) or [portfolio](portfolio.md) fixes the approved source and development tests. The fleet cannot change the priority selection. It supports a single JavaScript file with a named function, including two edits in that file. A plan with imported helper files needs a checker that preserves those files. That case is refused.
-* `--holdout` stays on the reviewing computer. `--fleet` **uploads its additional cases and expected answers to the local workspace** only after the selected change passes the original suite and any private holdout. Use [the regular corpus format](evaluations.md#how-to-supply-cases) with the original code, explicit use permission and provenance. Matrix, CEL and multi-file inputs are excluded. Both the reviewer and the API check the exact original path, file bytes and function. Inputs must be distinct across jobs, development examples and private checks. Only the reviewer knows the private checks.
+* The [original plan](intake.md) or [portfolio](portfolio.md) fixes the approved source and development tests. The fleet cannot change the priority selection. It supports one JavaScript entry file and up to three declared helpers. The change can affect just a helper, both the entry point and a helper, or two approved statements in one file.
+* `--holdout` stays on the reviewing computer. `--fleet` **uploads its additional cases and expected answers to the local workspace** only after the selected change passes the original suite and any private holdout. Use [the regular corpus format](evaluations.md#how-to-supply-cases) with the original code, explicit use permission and provenance. Use explicit groups. Matrices and CEL policies are excluded. Both the reviewer and the API check the original file bytes, entry point and ordered helper list. The service substitutes the matching files from the selected delivery. Extra files, missing helpers, changes to their order or names, and repeated example inputs are rejected. Inputs must be distinct across jobs, development examples and private checks. Only the reviewer knows the private checks.
 * The [server](../internal/httpapi/corpus.go) accepts this route only in a local demo with the same owner, workspace, device and evaluator. It derives the replacement from the recorded patch. Registration and dispatch happen in one transaction. The new source is reserved for that verification. It cannot be offered to another lead or launched independently.
 * No model chooses tests, answers, extra permissions or worker limits. Checkers receive the changed program and assigned cases. They cannot see the development conversation or other workers' inputs. Dispatch, lease renewal, result recording and command retries depend on the original release still being valid. A withdrawn release prevents acceptance. The local reviewer also rechecks the delivery after replay.
 * The original mission's **Evidence** tab shows up to six recent runs for that revision. Each evaluation links back to the original. Counts describe the service's grades. Only the local receipt confirms replay and export. The check controls this `solve` command. It does not remove existing workspace access to the original patch or impose a universal publication rule.

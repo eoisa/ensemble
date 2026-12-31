@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"strings"
 
 	"github.com/eoisa/isa-harness/internal/project"
@@ -28,13 +29,14 @@ const (
 // upload even when the last visible job ends at a valid line boundary.
 type Definition struct {
 	project.Snapshot
-	Matrix     *Matrix `json:"matrix,omitempty"`
-	Path       string  `json:"path"`
-	Function   string  `json:"function"`
-	Provenance string  `json:"provenance"`
-	Authorized bool    `json:"authorized"`
-	Jobs       int     `json:"jobs"`
-	Cases      int     `json:"cases"`
+	Helpers    []project.FunctionTarget `json:"helpers,omitempty"`
+	Matrix     *Matrix                  `json:"matrix,omitempty"`
+	Path       string                   `json:"path"`
+	Function   string                   `json:"function"`
+	Provenance string                   `json:"provenance"`
+	Authorized bool                     `json:"authorized"`
+	Jobs       int                      `json:"jobs"`
+	Cases      int                      `json:"cases"`
 }
 type Group struct {
 	Cases []project.FunctionCase `json:"cases"`
@@ -43,17 +45,18 @@ type Group struct {
 // Manifest is safe to show the workspace. Its digest commits the complete
 // definition (including the use grant) and every expected answer in order.
 type Manifest struct {
-	Engine     string `json:"engine,omitempty"`
-	Retries    int    `json:"retries,omitempty"`
-	Matrix     string `json:"matrix,omitempty"`
-	JobSeconds int    `json:"jobSeconds,omitempty"`
-	Digest     string `json:"digest"`
-	Program    string `json:"program"`
-	Path       string `json:"path"`
-	Function   string `json:"function"`
-	Provenance string `json:"provenance"`
-	Jobs       int    `json:"jobs"`
-	Cases      int    `json:"cases"`
+	HelperCount int    `json:"helperCount,omitempty"`
+	Engine      string `json:"engine,omitempty"`
+	Retries     int    `json:"retries,omitempty"`
+	Matrix      string `json:"matrix,omitempty"`
+	JobSeconds  int    `json:"jobSeconds,omitempty"`
+	Digest      string `json:"digest"`
+	Program     string `json:"program"`
+	Path        string `json:"path"`
+	Function    string `json:"function"`
+	Provenance  string `json:"provenance"`
+	Jobs        int    `json:"jobs"`
+	Cases       int    `json:"cases"`
 }
 type Entry struct {
 	Number int    `json:"number"`
@@ -78,7 +81,7 @@ type Prepared struct {
 func (p *Prepared) Manifest() Manifest { return p.manifest }
 func (p *Prepared) Source() project.Snapshot {
 	s := p.source
-	s.Files = map[string]string{p.manifest.Path: p.source.Files[p.manifest.Path]}
+	s.Files = maps.Clone(p.source.Files)
 	return s
 }
 func (p *Prepared) Entry(number int) (Entry, bool) {
@@ -137,8 +140,10 @@ func Parse(r io.Reader) (*Prepared, error) {
 	if !d.Authorized || !project.SafeText(d.Provenance, 512) || strings.TrimSpace(d.Provenance) == "" {
 		return nil, errors.New("state the source and confirm permission to run these examples")
 	}
-	if d.ID != "" || len(d.Files) != 1 || d.Validate() != nil || len(d.Brief) > 4096 {
-		return nil, errors.New("supply one JavaScript or policy file, a name and a brief of at most 4 KiB without a stored ID")
+	// Inspect validates distinct declared paths and names in every job. Require
+	// an exact file count here to reject unreferenced material before storage.
+	if d.ID != "" || len(d.Helpers) > 3 || len(d.Files) != 1+len(d.Helpers) || d.Matrix != nil && len(d.Helpers) != 0 || d.Validate() != nil || len(d.Brief) > 4096 {
+		return nil, errors.New("supply one entry file, only its declared JavaScript helpers (up to three for explicit cases), a name and a brief of at most 4 KiB without a stored ID")
 	}
 	if d.Matrix != nil {
 		if _, err := reader.ReadByte(); err != io.EOF || stream.N == 0 {
@@ -149,7 +154,7 @@ func Parse(r io.Reader) (*Prepared, error) {
 	if d.Jobs < 1 || d.Jobs > MaxJobs || d.Cases < 2*d.Jobs || d.Cases > 96*d.Jobs || d.Cases > MaxCases {
 		return nil, errors.New("declare 1 to 35,000 jobs, with 2 to 96 cases per job and at most 1,000,000 cases")
 	}
-	p := &Prepared{source: d.Snapshot, manifest: Manifest{Program: d.Hash(), Path: d.Path, Function: d.Function, Provenance: d.Provenance, Jobs: d.Jobs, Cases: d.Cases}}
+	p := &Prepared{source: d.Snapshot, manifest: Manifest{HelperCount: len(d.Helpers), Program: d.Hash(), Path: d.Path, Function: d.Function, Provenance: d.Provenance, Jobs: d.Jobs, Cases: d.Cases}}
 	h := sha256.New()
 	enc := json.NewEncoder(h)
 	if err := enc.Encode([]any{"isa.function-corpus.v1", d}); err != nil {
@@ -161,7 +166,7 @@ func Parse(r io.Reader) (*Prepared, error) {
 		if err := line(&group); err != nil {
 			return nil, fmt.Errorf("expected a complete check group for job %d", n)
 		}
-		checks := project.FunctionChecks{Path: d.Path, Function: d.Function, Cases: group.Cases}
+		checks := project.FunctionChecks{Helpers: d.Helpers, Path: d.Path, Function: d.Function, Cases: group.Cases}
 		info, err := checks.Inspect(d.Snapshot)
 		if err != nil {
 			return nil, fmt.Errorf("job %d: %w", n, err)

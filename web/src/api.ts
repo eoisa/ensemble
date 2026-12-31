@@ -36,6 +36,7 @@ export type ActivityPlan = ActivityRequest & {
   generation: number
 }
 export type Corpus = {
+  helperCount?: number
   engine?: 'cel-v1'
   matrix?: string
   retries?: number
