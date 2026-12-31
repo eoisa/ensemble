@@ -12,6 +12,38 @@ import mission_bench as bench
 
 def reference(source):
     fixes = {
+        "translations": [('course + " / " + locale','locale + " / " + course')],
+        "envelopes": [("people * extras", "people + extras")],
+        "coaching": [("Math.round", "Math.ceil")],
+        "directory": [("invited && member", "invited || member")],
+        "welcome": [("completed ===", "completed >=")],
+        "handouts": [("each + reserved", "each - reserved")],
+        "countdown": [("return duration - elapsed;", "return Math.max(0, duration - elapsed);")],
+        "release": [("blocked && credits", "blocked || credits")],
+        "install": [("Math.min", "Math.max")],
+        "rounds": [("Math.ceil", "Math.floor")],
+        "summary": [('topic + ": " + mentor', 'mentor + ": " + topic + "."')],
+        "allocations": [("saved - rejected", "saved + rejected")],
+        "refresh": [("elapsed >= every", "elapsed % every === 0")],
+        "sync": [("local || remote", "local && remote")],
+        "catalog": [("Math.floor", "Math.ceil")],
+        "materials": [("packages + count", "packages * count")],
+        "invitations": [(" - extras;", " + extras;"), ("Math.max", "Math.min")],
+        "guided": [("!requested && dismissed", "!requested || dismissed"), ("minutes >", "minutes >=")],
+        "pairing": [("if (pinned)", "if (absent)"), ('subject + " - " + person','person + " - " + subject')],
+        "loaners": [("reserved - damaged", "reserved + damaged"), ("Math.min", "Math.max")],
+        "rollout": [("frozen &&", "frozen ||"), ("staff && sponsor", "staff || sponsor")],
+        "surveys": [("answered === 1", "answered === 0"), ("answered >", "answered >=")],
+        "seminars": [("Math.ceil", "Math.floor"), ("Math.min", "Math.max")],
+        "rides": [("cancelled || full", "cancelled"), ('destination + " / " + origin','origin + " / " + destination')],
+        "accreditation": [("suspended &&", "suspended ||"), ("enrolled || qualified", "enrolled && qualified")],
+        "pacing": [("completed - chapter", "completed % chapter"), ("chapter + offset", "chapter - offset")],
+        "posters": [("printRuns + perRun", "printRuns * perRun"), ("Math.max", "Math.min")],
+        "welcomeweek": [("!optedIn && left", "!optedIn || left"), ("days > cycle", "days > 0 && days % cycle === 0")],
+        "arrival": [("if (online)", "if (removed)"), ('city + " | " + room','room + " | " + city')],
+        "oncall": [("Math.round", "Math.ceil"), ("Math.max(2", "Math.max(1")],
+        "transport": [("booked + guests", "booked + 2 * guests"), ("Math.min", "Math.max")],
+        "export": [("!finished &&", "!finished ||"), ("!revoked ||", "!revoked &&")],
         "backlog": [("+ waived", "- waived")],
         "grace": [("> delay", ">= delay")],
         "caption": [('if (starred) return team + " / " + room;', 'if (starred) return room + " / " + team;')],
@@ -102,7 +134,11 @@ def controls(jobs=None):
 
 if __name__ == "__main__":
     import sys
-    if sys.argv[1:] == ["--validation"]:
+    if sys.argv[1:] == ["--alternatives"]:
+        ordered, identity = bench.plan(alternatives=True)
+        print("Frozen alternatives schedule", identity, flush=True)
+        controls([case for case, _ in ordered])
+    elif sys.argv[1:] == ["--validation"]:
         ordered, identity = bench.plan(validation=True)
         print("Frozen validation schedule", identity, flush=True)
         controls([case for case, _ in ordered])
@@ -112,4 +148,4 @@ if __name__ == "__main__":
     elif not sys.argv[1:]:
         controls()
     else:
-        raise SystemExit("use mission_witnesses.py [--new|--validation]")
+        raise SystemExit("use mission_witnesses.py [--new|--validation|--alternatives]")

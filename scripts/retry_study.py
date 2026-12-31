@@ -7,6 +7,7 @@ from mission_bench import digest, records, replay, require
 
 ROOT = Path("docs/results")
 HASHES = {
+    "final-options.patch": "16ad6247f03885997bb29a3e7b054551832f8acf6abfa8a06c25b3fee135c9c5",
     "validation-base.ndjson": "6f11d07612cf3da06c830fc42c2d60f1f72a871ce766f33a91c1fde4b39b56b4",
     "validation-late.ndjson": "7382b8d97a238b15551f0a1610436266626ad06ecb01cab0a4fb14f3ca6136be",
     "missions-late.ndjson": "5627df0dd8a5560ce4a4f85a67b476fec88e90cd666d9aa58b967b9d26a63837",
@@ -38,13 +39,14 @@ def compare(base, candidate):
     return passes, len(rows), calls, tokens, won, lost
 
 
-def validation(base, candidate):
+def validation(base, candidate, *, alternatives=False):
     """Describe the frozen crossover without reclassifying blocked work."""
     before, total, _, b_tokens, _, _ = compare(base, base)
     after, _, _, c_tokens, gained, lost = compare(base, candidate)
     extra_failures = [b["name"] for (_, a), (_, b) in zip(base, candidate, strict=True)
                       if b["result"] == "reserve_failure" and a["result"] != b["result"]]
-    require(total == 24 and len(base) == len(candidate) == 24, "expected 24 changes")
+    expected = 32 if alternatives else 24
+    require(total == expected and len(base) == len(candidate) == expected, f"expected {expected} changes")
     by_group = {}
     for key, keep in [
         ("single", lambda c, r: c["group"] == "single"),
@@ -55,22 +57,25 @@ def validation(base, candidate):
         counts = []
         for rows in (base, candidate):
             subset = [r for c, r in rows if keep(c, r)]
-            require(len(subset) == 12, "unbalanced product slice")
+            require(len(subset) * 2 == expected, "unbalanced product slice")
             counts.append(sum(r["result"] == "pass" for r in subset))
         by_group[key] = tuple(counts)
     # Compare exact fractions, before any rounding for display.
     cheaper = after > 0 and (before == 0 or c_tokens * before < b_tokens * after)
     preferred = (after > before and cheaper and not extra_failures
                  and all(by_group[k][1] >= by_group[k][0] for k in ("single", "paired")))
-    return dict(prefer_late=preferred, lower_cost=cheaper, gained=gained, lost=lost,
-                new_reserve_failures=extra_failures, success=by_group)
+    decision = dict(lower_cost=cheaper, gained=gained, lost=lost,
+                    new_reserve_failures=extra_failures, success=by_group)
+    if alternatives:
+        return dict(prefer_alternatives=preferred and after - before >= 3 and len(lost) <= 2, **decision)
+    return dict(prefer_late=preferred, **decision)
 
 
-def validate_policy(original, late, *, recheck=False):
-    base = records(original, validation=True)
-    candidate = records(late, validation=True)
-    decision = validation(base, candidate)
-    for name, rows in [("base", base), ("late", candidate)]:
+def validate_policy(original, late, *, recheck=False, alternatives=False):
+    base = records(original, validation=not alternatives, alternatives=alternatives)
+    candidate = records(late, validation=not alternatives, alternatives=alternatives)
+    decision = validation(base, candidate, alternatives=alternatives)
+    for name, rows in [("base", base), ("options" if alternatives else "late", candidate)]:
         passed, total, calls, tokens, _, _ = compare(base, rows)
         reserve = [r["name"] for _, r in rows if r["result"] == "reserve_failure"]
         print(f"  {name:<7} {passed}/{total}  {calls} calls  {tokens} tokens  "
@@ -113,7 +118,8 @@ if __name__ == "__main__":
     args = sys.argv[1:]
     if args in ([], ["--replay"]):
         report(bool(args))
-    elif len(args) in (3, 4) and args[0] == "--validation" and args[3:] in ([], ["--replay"]):
-        validate_policy(Path(args[1]), Path(args[2]), recheck=len(args) == 4)
+    elif len(args) in (3, 4) and args[0] in ("--validation", "--alternatives") and args[3:] in ([], ["--replay"]):
+        validate_policy(Path(args[1]), Path(args[2]), recheck=len(args) == 4,
+                        alternatives=args[0] == "--alternatives")
     else:
-        raise SystemExit("use retry_study.py [--validation BASE LATE] [--replay]")
+        raise SystemExit("use retry_study.py [--validation BASE LATE|--alternatives BASE OPTIONS] [--replay]")

@@ -139,3 +139,23 @@ make mission-controls
 On a supported [on-device installation](on-device.md) run `make pilot-missions` for the first 46 jobs or `make pilot-new-products` for the new sample on your current build. Use `python3 -B scripts/mission_bench.py compare docs/results/products-before.ndjson PATH/TO/missions.ndjson` for a fresh comparison on the new sample. The driver prints the private output directory at startup. Inspect `missions.ndjson` there and keep the raw service and attempt files private. A fresh run can differ. The first instrumentation attempt stopped while reading an omitted token field on a verifier. That job made 11 model calls and delivered a patch. The comparison above restarted at the beginning after limiting token accounting to model attempts.
 
 The ordered input set, including expected choices and reserve cases, has SHA-256 `d57628e37dc5072fee6bb4fc32e144530f505e00e2f329939a83a914526ab994`. The first public record has SHA-256 `00a8e5bebce95c44b04dc0cad69257e6927f7cdc84f40f1ea17375f10ca8f824`. It contains aggregate counts, selected keys and synthetic patches. The pilot makes no remote model or GitHub calls.
+
+## Final retry options on 32 additional requests
+
+This protocol was written after examining results on the 24 requests above. Those requests are now **development data**. The two macOS binaries were built before preparing this [new synthetic set](../scripts/alternative_cases.py). Both use the same local Qwen3 4B model, server, private checker and retry limit. No examples from the checker are exposed to the builders.
+
+The comparison uses [65b9af5](https://github.com/eoisa/isa-harness/tree/65b9af5) and that revision with [one adapter patch](results/final-options.patch). Use `git apply --index --unidiff-zero docs/results/final-options.patch` with that patch copied into a disposable checkout of 65b9af5. The candidate proposes bounded, untried edits after two rejections when the builder has read the complete isolated function and no earlier repair tool has a suggestion. The model still selects an option and explains its choice. The service rederives that option, checks the file grant and sends the proposal to the usual independent checker. The experiment changes neither the task budget nor the conditions for reporting success.
+
+| Frozen input | SHA-256 |
+| --- | --- |
+| Ordinary executable | `da828880430ec98cd7cb34c8259948d87fe31afcad7aa9e42b51856a1e29a801` |
+| Options executable | `96c54691ae672c42fde47538478b676931c9ee9afb89c04f72ffe27c422a9abc` |
+| Adapter patch | `16ad6247f03885997bb29a3e7b054551832f8acf6abfa8a06c25b3fee135c9c5` |
+| WASI checker | `f63a2a13f41b2a4a4b25d0d8dcf3156c1c44cd4444676840e9433733e63e279d` |
+| Questions, splits and order | `170ec81cfdb5b0049e424cf76535c128db5215c64c0d5ddc9b5aaf7eb5f8962d` |
+
+Each build gets one attempt per request. Use the same board setting for both. Run the ordinary policy on the first half, the candidate on the whole set and the ordinary policy on the second half. Each half includes four tasks in every combination of discussion setting and one or two required statements. Keep each run's database separate. Count a product only if a verified delivery passes all independent reserve examples as well. A prematurely blocked mission and a failed reserve check both earn zero. Count every token, even on failures. Total tokens per accepted delivery are a local cost proxy. Also report total calls and tokens.
+
+**Decision before running either arm** — adopt the patch only with at least three net additional verified deliveries, at most two losses on previously solved jobs, fewer total tokens per accepted delivery, no new reserve failures, and no decline in either the single- or two-statement group. The [comparison script](../scripts/retry_study.py) implements this rule. This is a small, deliberately mixed engineering test. Repeated patterns, common authorship of the tasks and tools, and variation between model calls limit generalization to customer work. It cannot establish the effect of using a forum.
+
+Use `make alternatives-controls` to check the reference changes and `make pilot-alternatives` for one complete pass on prepared on-device hardware. For the split run, use `scripts/with-device scripts/pilot --alternatives first` or `second` with the respective frozen binary on PATH. Join the two ordinary files in that order. Run `python3 -B scripts/retry_study.py --alternatives BASE.ndjson OPTIONS.ndjson --replay` with the checker prepared. The reference changes passed 1,628 primary and 1,580 disjoint reserve examples before model inference.

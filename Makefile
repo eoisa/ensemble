@@ -148,6 +148,12 @@ pilot-population: db build device
 
 .PHONY: pilot-missions pilot-new-products mission-report mission-replay mission-controls
 .PHONY: pilot-validation validation-controls
+.PHONY: pilot-alternatives alternatives-controls
+pilot-alternatives: db build device
+	scripts/with-device scripts/pilot --alternatives
+alternatives-controls: .local/inference/invitecheck.wasm
+	go build -trimpath -o .local/bin/isa ./cmd/isa
+	python3 -B scripts/mission_witnesses.py --alternatives
 pilot-validation: db build device
 	scripts/with-device scripts/pilot --validation
 validation-controls: .local/inference/invitecheck.wasm

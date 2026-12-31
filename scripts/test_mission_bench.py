@@ -144,6 +144,59 @@ class MissionReports(unittest.TestCase):
             compare(base, mutated)
 
 
+    def test_alternative_inputs(self):
+        from mission_witnesses import reference
+
+        all_jobs, identity = bench.plan(alternatives=True)
+        a, one = bench.plan(part=["first"], alternatives=True)
+        b, two = bench.plan(part=["second"], alternatives=True)
+        self.assertEqual(a+b, all_jobs)
+        self.assertEqual(identity, one)
+        self.assertEqual(identity, two)
+        self.assertEqual(len({case["name"] for case,_ in all_jobs}), 32)
+        earlier = {c["name"] for c,_ in bench.plan(validation=True)[0]}
+        for half in (a,b):
+            for form in ("single","paired"):
+                for forum in (True,False):
+                    self.assertEqual(sum(c["group"]==form and f==forum for c,f in half),4)
+            for case,_ in half:
+                self.assertNotIn(case["name"], earlier)
+                changed = sum(row.startswith("-  ") for row in reference(case["source"]).splitlines())
+                self.assertEqual(changed, 1 if case["group"]=="single" else 2)
+        with self.assertRaises(RuntimeError):
+            bench.plan(validation=True, alternatives=True)
+
+    def test_alternative_decision(self):
+        from retry_study import validation
+
+        base = [(job, dict(name=job["name"], forum=forum, calls=1, inputs=60, outputs=40, result="pass"))
+                for job, forum in bench.plan(alternatives=True)[0]]
+        for _, row in base[:6]:
+            row["result"] = "blocked"
+        trial = deepcopy(base)
+
+        def selected():
+            return validation(base, trial, alternatives=True)["prefer_alternatives"]
+
+        for _, row in trial[:2]:
+            row["result"] = "pass"
+        self.assertFalse(selected())
+        trial[2][1]["result"] = "pass"
+        self.assertTrue(selected())
+        trial[3][1]["result"] = "reserve_failure"
+        self.assertFalse(selected())
+        for _, row in trial[:6]:
+            row["result"] = "pass"
+        trial[0][1]["inputs"] += 2000
+        self.assertFalse(selected())
+        trial[0][1]["inputs"] -= 2000
+        self.assertTrue(selected())
+        for _, row in trial[8:11]:
+            row["result"] = "blocked"
+        self.assertFalse(selected())
+        with self.assertRaises(RuntimeError):
+            validation(base, trial)
+
     def test_validation_decision(self):
         from retry_study import validation
 

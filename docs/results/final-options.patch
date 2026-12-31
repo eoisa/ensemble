@@ -1,0 +1,289 @@
+diff --git a/internal/providers/possibilities.go b/internal/providers/possibilities.go
+new file mode 100644
+index 0000000000000000000000000000000000000000..2ebe6afb1c4e14c78cb82f8c46b9ee7cdf7530ee
+--- /dev/null
++++ b/internal/providers/possibilities.go
+@@ -0,0 +1,117 @@
++package providers
++
++import (
++	"regexp"
++	"slices"
++	"strings"
++
++	"github.com/eoisa/isa-harness/internal/project"
++)
++
++// On the final retry, offer a different operator, rounding rule or
++// argument order for a tiny expression. These proposals never inspect a
++// checker, execute code, or establish that a replacement is correct.
++const plainOperand = `(?:` + ident + `|0|[1-9][0-9]{0,5})`
++
++var (
++	assignment   = regexp.MustCompile(`^((?:const|let|var)[ \t]+(` + ident + `)[ \t]*=[ \t]*|return[ \t]+)(.+);$`)
++	guardedValue = regexp.MustCompile(`^(if[ \t]*\([ \t]*)([^()]+)(\)[ \t]+return[ \t]+(?:true|false|"[A-Za-z0-9_-]{1,32}"|'[A-Za-z0-9_-]{1,32}');)$`)
++	logic        = regexp.MustCompile(`^(!?(` + ident + `)[ \t]*)(&&|\|\|)([ \t]*!?(` + ident + `)(?:[ \t]*(?:<=|>=|<|>|===|!==|==|!=)[ \t]*(` + plainOperand + `))?)$`)
++	mathOp       = regexp.MustCompile(`^(` + ident + `)[ \t]*([+*-])[ \t]*(` + ident + `)(?:[ \t]*([+*-])[ \t]*(` + ident + `))?$`)
++	roundRatio   = regexp.MustCompile(`^Math\.(ceil|round|floor)(\([ \t]*(` + ident + `)[ \t]*/[ \t]*(` + ident + `)[ \t]*(\)(?:[ \t]*\*[ \t]*(` + ident + `))?))$`)
++	extrema      = regexp.MustCompile(`^Math\.(min|max)(\([ \t]*(` + plainOperand + `)[ \t]*,[ \t]*(` + plainOperand + `)[ \t]*\))$`)
++	textPair     = regexp.MustCompile(`^(` + ident + `)([ \t]*\+[ \t]*(?:"[ ./_:-]{1,8}"|'[ ./_:-]{1,8}')[ \t]*\+[ \t]*)(` + ident + `)$`)
++	// Exclude comments, nested functions, templates, escapes and multiline
++	// literals anywhere in the function, even on a line we would not edit.
++	plainStatement = regexp.MustCompile(`^(?:[a-zA-Z0-9_$.+%*,() \t=<>!&|-]|/[ \tA-Za-z0-9_$]|"[a-zA-Z0-9 .?!_/:-]{0,32}"|'[a-zA-Z0-9 .?!_/:-]{0,32}')+;$`)
++)
++
++func retryProposals(lines []string, name string, brief string, add func(int, string)) {
++	if len(lines) > 0 && lines[len(lines)-1] == "" {
++		lines = lines[:len(lines)-1]
++	}
++	if len(lines) < 3 || strings.TrimSpace(lines[len(lines)-1]) != "}" {
++		return
++	}
++	header := params.FindStringSubmatch(strings.TrimSpace(lines[0]))
++	if len(header) == 0 || header[1] != name {
++		return
++	}
++	factors := briefQuantities(brief)
++	var bound []string
++	declare := func(v string) bool {
++		if v == "Math" || !parameter.MatchString(v) || slices.Contains(bound, v) || len(bound) >= 16 {
++			return false
++		}
++		bound = append(bound, v)
++		return true
++	}
++	for _, raw := range strings.Split(header[2], ",") {
++		if !declare(strings.TrimSpace(raw)) {
++			return
++		}
++	}
++	for _, line := range lines[1 : len(lines)-1] {
++		s := strings.TrimSpace(line)
++		if s != "" && (!project.LocalStatement(line) || !plainStatement.MatchString(s) || strings.Contains(s, "*/") || strings.Contains(s, "=>")) {
++			return
++		}
++	}
++	known := func(names ...string) bool {
++		for _, v := range names {
++			if v != "" && (v[0] < '0' || v[0] > '9') && !slices.Contains(bound, v) {
++				return false
++			}
++		}
++		return true
++	}
++	for i := 1; i < len(lines)-1; i++ {
++		line := strings.TrimSpace(lines[i])
++		var prefix, expr, suffix, binding string
++		if a := assignment.FindStringSubmatch(line); len(a) > 0 {
++			prefix, binding, expr, suffix = a[1], a[2], a[3], ";"
++		} else if g := guardedValue.FindStringSubmatch(line); len(g) > 0 {
++			prefix, expr, suffix = g[1], g[2], g[3]
++		} else {
++			continue
++		}
++		recognized := false
++		emit := func(s string) { recognized = true; add(i, prefix+s+suffix) }
++		if m := logic.FindStringSubmatch(expr); len(m) > 0 && known(m[2], m[5], m[6]) && m[2] != m[5] {
++			emit(m[1] + map[string]string{"&&": "||", "||": "&&"}[m[3]] + m[4])
++		}
++		if m := textPair.FindStringSubmatch(expr); len(m) > 0 && known(m[1], m[3]) && m[1] != m[3] {
++			emit(m[3] + m[2] + m[1])
++		}
++		if m := extrema.FindStringSubmatch(expr); len(m) > 0 && known(m[3], m[4]) && m[3] != m[4] {
++			emit("Math." + map[string]string{"min": "max", "max": "min"}[m[1]] + m[2])
++		}
++		if m := roundRatio.FindStringSubmatch(expr); len(m) > 0 && known(m[3], m[4], m[6]) {
++			for _, factor := range factors {
++				emit("Math." + m[1] + "(" + factor + " * " + m[3] + " / " + m[4] + m[5])
++			}
++			for _, fn := range []string{"ceil", "floor", "round"} {
++				if fn != m[1] {
++					emit("Math." + fn + m[2])
++				}
++			}
++		}
++		if m := mathOp.FindStringSubmatch(expr); len(m) > 0 && known(m[1], m[3], m[5]) {
++			for _, op := range []string{"+", "-", "*"} {
++				if op != m[2] {
++					next := m[1] + " " + op + " " + m[3]
++					if m[4] != "" {
++						next += " " + m[4] + " " + m[5]
++					}
++					emit(next)
++				}
++				if m[4] != "" && op != m[4] {
++					emit(m[1] + " " + m[2] + " " + m[3] + " " + op + " " + m[5])
++				}
++			}
++		}
++		if binding != "" && (!recognized || !declare(binding)) {
++			return
++		}
++	}
++}
+diff --git a/internal/providers/possibilities_test.go b/internal/providers/possibilities_test.go
+new file mode 100644
+index 0000000000000000000000000000000000000000..a7f16ca4a3c8b43da6e5643c6170a199ba9891b4
+--- /dev/null
++++ b/internal/providers/possibilities_test.go
+@@ -0,0 +1,112 @@
++package providers
++
++import (
++	"slices"
++	"strings"
++	"testing"
++
++	"github.com/eoisa/isa-harness/internal/core"
++	"github.com/eoisa/isa-harness/internal/project"
++)
++
++func proposedEdits(code string) []string {
++	var result []string
++	retryProposals(strings.SplitAfter(code, "\n"), "compute", "Use ten units per sheet.", func(_ int, text string) { result = append(result, text) })
++	return result
++}
++func TestProposeSmallEdits(t *testing.T) {
++	for _, tc := range []struct {
++		line, want string
++	}{
++		{"let total = a*b+c;", "let total = a * b - c;"},
++		{"const sum = a - b;", "const sum = a + b;"},
++		{"return a+b-c;", "return a * b - c;"},
++		{"return Math.max(10, a);", "return Math.min(10, a);"},
++		{"return Math.min(b,a);", "return Math.max(b,a);"},
++		{"if (!a || b >= c) return true;", "if (!a && b >= c) return true;"},
++		{"return b && !a;", "return b || !a;"},
++		{"return c + ' :: ' + a;", "return a + ' :: ' + c;"},
++		{"const n = Math.round(a / b);\nreturn Math.min(n, c);", "return Math.max(n, c);"},
++		{"const n = Math.ceil(a / b);", "const n = Math.ceil(10 * a / b);"},
++		{"return Math.round(b/a)*c;", "return Math.floor(b/a)*c;"},
++	} {
++		for _, end := range []string{"", "\n", "\r\n"} {
++			got := proposedEdits("function compute(a,b,c) {\n" + tc.line + "\n}" + end)
++			if !slices.Contains(got, tc.want) {
++				t.Fatalf("%s wanted %s, have %q", tc.line, tc.want, got)
++			}
++			for _, s := range got {
++				if !project.LocalStatement(s) {
++					t.Fatal("ineligible", s)
++				}
++			}
++		}
++	}
++	for _, line := range []string{
++		"return a*b.x;", "return a * z;", "return a + b();", "return Math.log(a / b);", "return Math.max(a,run());",
++		"return Math.ceil(z/b)*c;", "return Math.round(a/b)*z;", "return Math.floor(a/z);",
++		"if (b || a > global) return false;", "return a && b.c;", "return a && b && c;",
++		"return a + 'a' + b;", "return a+' // '+z;", "return a+b; next();", "return a+b; // note",
++		"const n = call();\nreturn n - b;", "const m = x().foo;\nreturn m + a;", "/*\nreturn a + b;\n*/",
++		"return a + b;\nreturn a + b;\n} \nfunction other(a,b) {",
++	} {
++		if got := proposedEdits("function compute(a,b,c) {\n" + line + "\n}\n"); len(got) != 0 {
++			t.Errorf("%s unexpected %q", line, got)
++		}
++	}
++	for _, header := range []string{"function compute(a,b,Math) {", "function wrong(a,b) {", "function compute(a,a,b) {"} {
++		if got := proposedEdits(header + "\nreturn a+b;\n}\n"); len(got) != 0 {
++			t.Fatal(header, got)
++		}
++	}
++}
++func blockedBuilder() core.Job {
++	j := deviceJob()
++	const path = "src/adjust.js"
++	const src = "function adjust(amt, used) {\n  const rem = amt + used;\n  return rem;\n}\n"
++	j.Snapshot.ID, j.Mission.Snapshot = "compute", "compute"
++	j.Snapshot.Files = map[string]string{path: src}
++	j.Mission.Checks = &project.CheckInfo{Count: 7, Path: path, Function: "adjust", Digest: "opaque"}
++	j.Snapshot.Brief = "Calculate remaining quantity."
++	supplyRead(&j, path, src)
++	j.Task.Failures = 2
++	return j
++}
++func TestProposalAuthority(t *testing.T) {
++	j := blockedBuilder()
++	const want = "const rem = amt - used;"
++	options := repairOptions(j)
++	if len(options) != 2 || options[0].Replacement != want || options[0].Line != 2 {
++		t.Fatal(options)
++	}
++	raw, _, err := devicePrompt(j)
++	if err != nil || !strings.Contains(string(raw), want) {
++		t.Fatal("missing bounded option", err)
++	}
++	j.Artifacts = []core.Artifact{{Kind: "patch", Edits: []project.Edit{{Path: j.Mission.Checks.Path, Before: "  const rem = amt + used;\n", After: "  const rem=amt-used;\n"}}}}
++	if other := repairOptions(j); len(other) != 1 || other[0].Replacement != options[1].Replacement || other[0].Option != 1 {
++		t.Fatal("same proposal", other)
++	}
++	for n, change := range []func(*core.Job){
++		func(j *core.Job) { j.Task.Failures = 1 },
++		func(j *core.Job) { j.Task.Role = "lead" },
++		func(j *core.Job) { j.Task.Grant.Read = false },
++		func(j *core.Job) { j.Task.Grant.Edit = false },
++		func(j *core.Job) { j.Task.Grant.Target = "src/other.js" },
++		func(j *core.Job) { j.Task.History = nil },
++		func(j *core.Job) { j.Task.Reads[0].Digest = "other" },
++		func(j *core.Job) { j.Mission.RequireCheck = true },
++		func(j *core.Job) { j.Mission.Mode = core.Connected },
++		func(j *core.Job) { j.Mission.Publish = true },
++		func(j *core.Job) { j.Mission.LocalModel = "another" },
++		func(j *core.Job) { j.Checks = &project.FunctionChecks{} },
++		func(j *core.Job) { j.Mission.Helpers = []project.FunctionTarget{{Path: "src/other.js"}} },
++		func(j *core.Job) { j.Snapshot.Files[j.Mission.Checks.Path] += "\n" },
++	} {
++		j := blockedBuilder()
++		change(&j)
++		if got := repairOptions(j); len(got) != 0 {
++			t.Fatal(n, got)
++		}
++	}
++}
+diff --git a/internal/providers/repair.go b/internal/providers/repair.go
+index 7113aa84c8895b58b2d0aeac178d80781ee99292..b7ea2a115de154537a5e714186024a8704f7cd1a 100644
+--- a/internal/providers/repair.go
++++ b/internal/providers/repair.go
+@@ -196,0 +197,13 @@ func repairOptions(j core.Job) []trial {
++	offer := func(i int, replacement string) {
++		line := lines[i]
++		if len(options) >= 8 || replacement == "" || size+len(replacement) > 720 {
++			return
++		}
++		e := project.Edit{Path: path, Before: line, After: styleFunctionLine(line, replacement)}
++		if used[e] || !m.Checks.Allows(j.Snapshot, []project.Edit{e}) {
++			return
++		}
++		used[e] = true
++		size += len(replacement)
++		options = append(options, trial{len(options) + 1, i + 1, replacement})
++	}
+@@ -201,12 +214 @@ func repairOptions(j core.Job) []trial {
+-		add := func(replacement string) {
+-			if len(options) >= 8 || replacement == "" || size+len(replacement) > 720 {
+-				return
+-			}
+-			e := project.Edit{Path: path, Before: line, After: styleFunctionLine(line, replacement)}
+-			if used[e] || !m.Checks.Allows(j.Snapshot, []project.Edit{e}) {
+-				return
+-			}
+-			used[e] = true
+-			size += len(replacement)
+-			options = append(options, trial{len(options) + 1, i + 1, replacement})
+-		}
++		add := func(replacement string) { offer(i, replacement) }
+@@ -271,0 +274,15 @@ func repairOptions(j core.Job) []trial {
++	if len(options) == 0 && x.Failures == 2 && checked != nil && !displaced &&
++		!m.RequireCheck && len(m.Helpers) == 0 && !x.FirstObservation(m) &&
++		complete >= len(strings.Split(strings.TrimSuffix(code, "\n"), "\n")) {
++		retryProposals(lines, m.Checks.Function, j.Snapshot.Brief, func(i int, replacement string) {
++			if strings.Count(code, lines[i]) != 1 {
++				return
++			}
++			for e := range used {
++				if e.Path == path && e.Before == lines[i] && compactArithmetic(e.After) == compactArithmetic(replacement) {
++					return
++				}
++			}
++			offer(i, replacement)
++		})
++	}

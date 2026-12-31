@@ -282,9 +282,12 @@ def schedule(jobs):
                 yield case, forum
 
 
-def new_schedule(parts=(), *, validation=False):
+def new_schedule(parts=(), *, validation=False, alternatives=False):
     require(not parts or list(parts) in (["first"], ["second"]), "invalid product split")
-    if validation:
+    if alternatives:
+        from alternative_cases import sample
+        pinned = "170ec81cfdb5b0049e424cf76535c128db5215c64c0d5ddc9b5aaf7eb5f8962d"
+    elif validation:
         from retry_cases import sample
         pinned = "59fd64dbd84637b72b2a1f929d21aba5136b51e1564969e384a7b503196c0391"
     else:
@@ -305,18 +308,18 @@ def new_schedule(parts=(), *, validation=False):
     return settings, identity
 
 
-def plan(new=False, part=(), *, validation=False):
-    if validation:
-        require(not new, "choose one suite")
-        return new_schedule(part, validation=True)
+def plan(new=False, part=(), *, validation=False, alternatives=False):
+    if validation or alternatives:
+        require(not new and not (validation and alternatives), "choose one suite")
+        return new_schedule(part, validation=validation, alternatives=alternatives)
     if new:
         return new_schedule(part)
     jobs = sources()
     return schedule(jobs), digest(canonical(jobs))
 
 
-def run(env, out, verify_requests, verify_sources, verify_discussion, new=False, part=(), *, validation=False):
-    settings, identity = plan(new, part, validation=validation)
+def run(env, out, verify_requests, verify_sources, verify_discussion, new=False, part=(), *, validation=False, alternatives=False):
+    settings, identity = plan(new, part, validation=validation, alternatives=alternatives)
     root = out.resolve()
     print("Frozen questions and inputs", identity, flush=True)
     records = root / "missions.ndjson"
@@ -372,8 +375,8 @@ def validate(row, case, forum, identity):
                  == (row["result"] == "pass")), "incorrect change grade")
 
 
-def records(path, new=False, *, validation=False):
-    settings, identity = plan(new, validation=validation)
+def records(path, new=False, *, validation=False, alternatives=False):
+    settings, identity = plan(new, validation=validation, alternatives=alternatives)
     data = path.read_bytes()
     require(len(data) <= 3000000, "study exceeds maximum size")
     rows = []
