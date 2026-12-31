@@ -1,3 +1,4 @@
+import { AccountUsage } from './account-usage'
 import { ChargeReview } from './charge-review'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import {
@@ -2162,6 +2163,19 @@ function Ledger({
         <span>Reserved</span>
         <strong>{money(d.mission.held)}</strong>
       </div>
+      {admin && (d.mission.mode === 'connected' || d.mission.evaluationChoice?.readers?.length) ? (
+        <AccountUsage
+          key={[
+            d.mission.id,
+            d.mission.revision,
+            d.mission.generation,
+            d.mission.state,
+            d.mission.held,
+            d.mission.spent,
+          ].join('/')}
+          m={d.mission}
+        />
+      ) : null}
       {admin && d.expenses.filter((e) => e.state === 'unknown').length > 1 && (
         <button disabled={busy} onClick={() => reviewGroup(true)}>
           Review unresolved calls together

@@ -44,7 +44,7 @@ case "${1:-}" in
     ;;
   expense-drill)
     go run ./cmd/isa migrate
-    ISA_SCALE_TEST=yes go test ./internal/core -run '^TestExpenseReviewBurst$' -count=1 -v -timeout 3m
+    ISA_SCALE_TEST=yes go test ./internal/core -run '^Test(ExpenseReview|AccountUsage)Burst$' -count=1 -v -timeout 3m
     exit
     ;;
   growth)

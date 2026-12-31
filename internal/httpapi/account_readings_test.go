@@ -335,6 +335,23 @@ func hostedReadings(t *testing.T, model *testkit.LocalModel, decline bool) {
 		}
 	}
 	m := detail.Mission
+	usagePath := "/v1/missions/" + m.ID + "/account-usage"
+	call(member, usagePath, nil, "", 403)
+	call(owner, usagePath+"?after=x", nil, "", 400)
+	var u core.UsageReport
+	if err := json.Unmarshal(call(owner, usagePath, nil, "", 200).Body.Bytes(), &u); err != nil || !u.Consistent() || !u.Eligible || !u.Comparable() || u.Spent != transport.billed.Load() || u.Scope != w.Scope || u.Mission != m.ID || len(u.Ledger) != 64 {
+		t.Fatal("usage ledger", u, err)
+	}
+	if !decline {
+		if len(u.Accounts) != 2 || u.Accounts[0].Account != review.QuotaID() || u.Accounts[1].Account != lead.QuotaID() || u.Unpriced == 0 {
+			t.Fatal(u)
+		}
+		for _, account := range u.Accounts {
+			if account.Receipts != 1 || account.Input == 0 || account.Output == 0 || model == nil && (account.Input != 800 || account.Output != 30) {
+				t.Fatal(account)
+			}
+		}
+	}
 	if decline {
 		c := m.EvaluationChoice
 		if m.State != "blocked" || m.Spent != transport.billed.Load() || m.Spent <= 0 || m.Held != 0 || c == nil || c.Selected != 0 || c.Attempt == "" || c.Disagreement != 0 || c.Reason == "" || m.Corpus != nil || m.Snapshot != "" || len(detail.Effects) != 0 || m.Tally != nil || len(detail.Tasks) != 1 {

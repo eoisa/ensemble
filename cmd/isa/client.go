@@ -80,6 +80,7 @@ const help = `isa · mission control
                                           Recheck a delivered function patch and build a private Git bundle
   isa evaluate [--holdout FILE.json] SOURCE.json CANDIDATE.patch  Recheck a local function patch offline
   isa watch MISSION                         Follow status through delivery
+  isa usage MISSION [--statement FILE]     Compare account usage and spend as an administrator
   isa outcomes                             Review your recent changes and cost per delivery
   isa delivery LINK|-                      Trace a recorded publication link inside this workspace
   isa attention [--paused] [AFTER]          Review your decisions, blockers and unsettled calls
@@ -150,6 +151,9 @@ type apiClient struct {
 }
 
 func (c apiClient) request(ctx context.Context, method, path string, payload any) (*http.Response, error) {
+	if method == http.MethodGet && payload == nil {
+		return c.send(ctx, method, path, "", nil)
+	}
 	b, err := json.Marshal(payload)
 	if err != nil {
 		return nil, err
@@ -268,6 +272,8 @@ func client(ctx context.Context, file string, args []string) error {
 	}
 	goal := strings.Join(args[1:], " ")
 	switch args[0] {
+	case "usage":
+		return c.accountUsage(ctx, args[1:], os.Stdout)
 	case "solve":
 		return c.solve(ctx, args[1:], os.Stdout, os.Stderr)
 	case "review":

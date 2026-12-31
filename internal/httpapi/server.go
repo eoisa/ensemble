@@ -216,6 +216,11 @@ func (s *Server) Handler(ctx context.Context) (http.Handler, error) {
 		switch r.PathValue("collection") {
 		case "forecast":
 			return t.Forecast(m)
+		case "account-usage":
+			if r.URL.RawQuery != "" {
+				return nil, core.ErrInvalid
+			}
+			return t.AccountUsage(m)
 		case "forum-traffic":
 			if len(q) != 0 {
 				return nil, core.ErrInvalid
