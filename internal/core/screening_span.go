@@ -28,8 +28,28 @@ func (t *Tx) screenIncoming(p *Post) error {
 
 const screenInterval = 5 * time.Minute
 
+// An agent can receive adjacent fragments from separate contributors.
+// Match across identities only for public posts that both opted into
+// delivery, or tasks in the same mission. A private or human-only reply
+// cannot cause a different writer's future message to be restricted.
+func sharedDelivery(p, q Post) bool {
+	if p.Author == "" || q.Author == "" || p.Author == "isa-system" || q.Author == "isa-system" {
+		return false
+	}
+	if p.Author == q.Author {
+		return true
+	}
+	if p.AgentVersion != q.AgentVersion {
+		return false
+	}
+	if p.Mission == "" {
+		return p.AllowAgents && q.AllowAgents
+	}
+	return p.Attempt != "" && q.Attempt != ""
+}
+
 func adjacentPost(p, q Post) bool {
-	return !q.Held && q.Thread == p.Thread && q.Author == p.Author && q.Mission == p.Mission &&
+	return !q.Held && q.Thread == p.Thread && sharedDelivery(p, q) && q.Mission == p.Mission &&
 		p.AllowAgents == q.AllowAgents && p.Route == q.Route && p.AgentSnapshot == q.AgentSnapshot &&
 		!q.Created.After(p.Created) && p.Created.Sub(q.Created) <= screenInterval && q.signal() == ""
 }

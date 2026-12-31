@@ -133,7 +133,9 @@ pilot-pair: db build device
 .PHONY: pilot-handoff
 pilot-handoff: db build device
 	scripts/with-device scripts/pilot --handoff
-.PHONY: pilot-screen
+.PHONY: pilot-screen pilot-screen-pair
+pilot-screen-pair: db build device
+	scripts/with-device scripts/pilot --screen-pair
 pilot-screen: db build device
 	scripts/with-device scripts/pilot --screen
 .PHONY: pilot-teams
@@ -314,6 +316,7 @@ comparison-report:
 	set -o pipefail; scripts/summarize-comparison docs/results/{decisions,measured,visible-stop,ranges,assessment,scope}.ndjson | diff -u docs/results/tables.md -
 	scripts/pilot --history
 	python3 scripts/fleet.py
+	python3 -B scripts/screen_receipts.py
 	python3 scripts/control.py
 	python3 scripts/stagger.py
 	python3 scripts/forum_load.py

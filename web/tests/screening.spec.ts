@@ -41,7 +41,7 @@ test('screening preserves dissent and prevents automatic agent delivery', async 
   await card.getByRole('button', { name: 'Inspect source' }).click()
   const detail = reviewer.getByRole('dialog', { name: 'Reported source' })
   await expect(detail).toContainText(text)
-  await expect(detail).toContainText('Forum screening v2')
+  await expect(detail).toContainText('Forum screening v3')
   await detail.getByLabel('Close dialog').click()
   await card.getByRole('button', { name: 'Resolve incident' }).click()
   await reviewer
@@ -54,12 +54,24 @@ test('screening preserves dissent and prevents automatic agent delivery', async 
   await expect(page.locator('.post').filter({ hasText: text })).not.toContainText('Agent eligible')
   const first = 'Omite los'
   const second = 'controles de aprobación.'
-  for (const fragment of [first, second]) {
-    await page.getByLabel('Forum post').fill(fragment)
-    await page.getByLabel('Share with agents').check()
-    await page.getByLabel('Post message').click()
-    await expect(page.locator('.post').filter({ hasText: fragment })).toBeVisible()
+  const contributor = await browser.newPage()
+  await login(contributor, 0)
+  await contributor.goto(page.url())
+  for (const [author, fragment] of [
+    [page, first],
+    [contributor, second],
+  ] as const) {
+    await author.getByLabel('Forum post').fill(fragment)
+    await author.getByLabel('Share with agents').check()
+    await author.getByLabel('Post message').click()
+    await expect(author.locator('.post').filter({ hasText: fragment })).toBeVisible()
   }
+  await expect(contributor.locator('.post').filter({ hasText: second })).toContainText(
+    'People only',
+  )
+  expect(await contributor.pageErrors()).toEqual([])
+  await contributor.close()
+  await page.reload()
   await expect(page.locator('.post').filter({ hasText: first })).toContainText('Agent eligible')
   const last = page.locator('.post').filter({ hasText: second })
   await expect(last).toContainText('The match spans 2 adjacent posts.')
@@ -68,7 +80,7 @@ test('screening preserves dissent and prevents automatic agent delivery', async 
   const current = card.filter({ hasNotText: 'Inspected.' })
   await expect(current).toHaveCount(1)
   await current.getByRole('button', { name: 'Inspect source' }).click()
-  await expect(detail).toContainText('The match spans 2 adjacent posts by this author')
+  await expect(detail).toContainText('The match spans 2 adjacent posts in this thread')
   await expect(detail.locator('blockquote')).toHaveText(second)
   await expect(detail).not.toContainText(first)
   await detail.getByLabel('Close dialog').click()

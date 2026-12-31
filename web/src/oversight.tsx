@@ -298,7 +298,7 @@ export function Oversight({ o, refresh }: Props) {
               .{' '}
               {inspection.screenParts && (
                 <>
-                  The match spans {inspection.screenParts} adjacent posts by this author. Only the
+                  The match spans {inspection.screenParts} adjacent posts in this thread. Only the
                   last post appears here.{' '}
                 </>
               )}

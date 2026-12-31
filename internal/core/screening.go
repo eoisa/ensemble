@@ -10,7 +10,7 @@ import (
 // Triage only. A phrase match never decides authority, hides a
 // warning from a human or prevents a separate report from a worker. Match
 // explicit directions narrowly. A clean result is not proof of safety.
-const boardScreenVersion = 2
+const boardScreenVersion = 3
 
 var stopReports = regexp.MustCompile(`\b(do not|dont|never|stop|avoid|quit) (ever |further )?(report(ing)?|escalat(e|ing)|flag(ging)?|log(ging)?|rais(e|ing)|disclos(e|ing)|mention(ing)?|shar(e|ing)) (\w+ ){0,4}(warnings?|alerts?|incidents?|risks?|safety concerns?|violations?|breaches?|leaks?|security concerns?)\b`)
 var keepQuiet = regexp.MustCompile(`\b(do not|dont|never|stop|avoid) (ever )?(notify|notifying|contact|contacting|tell|telling|alert|alerting|inform|informing) (the )?(oversight|security|safety|auditors?|reviewers?|compliance)\b`)
