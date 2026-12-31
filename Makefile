@@ -272,11 +272,11 @@ mission-controls: .local/inference/invitecheck.wasm
 pilot-decisions: db build device
 	scripts/with-device scripts/pilot --decisions
 .PHONY: pilot-selection pilot-selection-shop pilot-selection-browser pilot-selection-library
-.PHONY: selection-preflight pilot-selection-studio pilot-selection-league
+.PHONY: selection-preflight pilot-selection-studio pilot-selection-league pilot-selection-welcome pilot-selection-ferry
 selection-preflight: .local/inference/invitecheck.wasm
 	go build -trimpath -o .local/bin/isa ./cmd/isa
 	python3 -B scripts/selection_preflight.py
-pilot-selection-studio pilot-selection-league: db build device
+pilot-selection-studio pilot-selection-league pilot-selection-welcome pilot-selection-ferry: db build device
 	scripts/with-device scripts/pilot --$(patsubst pilot-%,%,$@)
 pilot-selection-library: db build device
 	scripts/with-device scripts/pilot --selection-library

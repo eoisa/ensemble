@@ -56,6 +56,9 @@ def run(env, root, out, catalog):
             import selection_library as dataset
         elif catalog == "shop":
             import selection_shop as dataset
+        elif catalog in ("welcome", "ferry"):
+            import intent_catalogs
+            dataset = getattr(intent_catalogs, catalog)
         elif catalog in ("studio", "league"):
             import selection_catalogs
             dataset = getattr(selection_catalogs, catalog)
