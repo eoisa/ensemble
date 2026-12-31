@@ -94,6 +94,7 @@ func (t *Tx) firstMissionPages(m Mission) (Detail, error) {
 			return Detail{}, t.failure
 		}
 	}
+	d.PlanOutcome = t.planOutcome(m, d.WorkingAssumption)
 	slices.Reverse(d.Messages)
 	slices.Reverse(d.Artifacts)
 	slices.Reverse(d.Events)

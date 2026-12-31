@@ -23,6 +23,8 @@ The screenshot also records an incorrect working assumption. The lead suggested 
 
 This exercise shows the effect of a bad expectation. A disagreement requires the owner to investigate the requirement, input and implementation. The harness must never automatically replace a failing answer key. Neither a passing grade nor the number of assigned jobs establishes business impact or concurrent capacity.
 
+The [new review view](assumptions.md#compare-the-plan-with-the-result) puts that statement next to the file, tested function and passing counts in a fresh run. The screenshot above preserves what the owner saw in the first run.
+
 ## Try it on a fresh delivery
 
 Use `make pilot-delivery-checks` on a [supported Mac](on-device.md). The optional `make pilot-delivery-browser` also needs Playwright Chromium and verifies both directions of the links at 1,440 and 390 pixels. Each uses a disposable demo database and Git repository. The model can also stop without producing a change.

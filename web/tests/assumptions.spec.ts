@@ -22,7 +22,14 @@ test('revisit the actual lead decisions, including original inputs only for revi
   const current = d.workingAssumption!
   expect(previous.task).toBe(current.task)
   expect(previous.attempt).not.toBe(current.attempt)
-  const view = page.getByRole('button', { name: 'Review working assumption' })
+  expect(d.planOutcome).toMatchObject({
+    mission: id,
+    revision: d.mission.revision,
+    assumption: current.id,
+    patch: d.mission.candidate,
+  })
+  const view = page.getByRole('button', { name: 'Review assumption and outcome' })
+  await expect(view).toContainText('Changed ' + d.planOutcome!.paths.join(', '))
   for (const [width, entry] of [
     [375, current],
     [1440, previous],
@@ -32,8 +39,9 @@ test('revisit the actual lead decisions, including original inputs only for revi
     const control = latest ? view : page.getByRole('button', { name: 'Review earlier assumption' })
     await control.click()
     const modal = page.getByRole('dialog', {
-      name: latest ? 'Working assumption' : 'Earlier assumption',
+      name: latest ? 'Plan and outcome' : 'Earlier assumption',
     })
+    await expect(modal.getByText('What the team delivered')).toHaveCount(latest ? 1 : 0)
     for (const field of Object.values(entry.assumption!)) await expect(modal).toContainText(field)
     expect(await modal.evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThan(2)
     const target = '/v1/attempts/' + entry.attempt + '/inputs'
@@ -50,11 +58,12 @@ test('revisit the actual lead decisions, including original inputs only for revi
   await q.press('Enter')
   await expect(page.locator('.chat')).toContainText(current.assumption!.alternative)
   await expect(page.locator('.chat')).not.toContainText(previous.assumption!.alternative)
+  await expect(page.locator('.chat')).toContainText('Changed ' + d.planOutcome!.paths.join(', '))
   const other = await browser.newPage()
   await login(other, 1)
   await other.goto('/#mission/' + id)
-  await other.getByRole('button', { name: 'Review working assumption' }).click()
-  const note = other.getByRole('dialog', { name: 'Working assumption' })
+  await other.getByRole('button', { name: 'Review assumption and outcome' }).click()
+  const note = other.getByRole('dialog', { name: 'Plan and outcome' })
   await expect(note).toContainText(current.assumption!.premise)
   await expect(note.getByRole('button', { name: 'Inspect inputs' })).toHaveCount(0)
   expect((await other.request.get('/v1/attempts/' + current.attempt + '/inputs')).status()).toBe(
@@ -84,6 +93,8 @@ test('review only matching observations and limit receipt inspection to a review
     title: 'Measured baseline · invitation journey',
     baseline: undefined,
   }
+  // A stale delivery in a mixed response must not be attributed to this plan.
+  d.planOutcome!.patch = 'unselected'
   let mode = 'ok'
   current.evidence = [basis.id]
   current.observationNote = 'The route checks do not measure changes in activation.'
@@ -117,6 +128,7 @@ test('review only matching observations and limit receipt inspection to a review
   await page.reload()
   await page.getByRole('button', { name: 'Review working assumption' }).click()
   const modal = page.getByRole('dialog', { name: 'Working assumption' })
+  await expect(modal.getByText('What the team delivered')).toHaveCount(0)
   await expect(modal).toContainText(current.observationNote)
   const open = modal.getByRole('button', { name: 'Compare 1 observation' })
   await expect(modal).not.toContainText(basis.body)

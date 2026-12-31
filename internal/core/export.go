@@ -27,28 +27,41 @@ func (t *Tx) SelectedPatch(id string) (PatchExport, error) {
 	if err != nil {
 		return PatchExport{}, err
 	}
-	if m.Verifies != nil || m.State != "delivered" || m.Candidate == "" || m.Withheld >= m.Revision || !t.sourcesClear(m) || t.openIncident(id) {
-		return PatchExport{}, ErrMissing
+	checked, err := t.checkedPatch(m)
+	return checked.export, err
+}
+
+type checkedSelection struct {
+	export         PatchExport
+	patch, verdict Artifact
+}
+
+// Call only after authorizing the mission in this transaction. The plan
+// view must match the export even when both artifacts have paged out.
+func (t *Tx) checkedPatch(m Mission) (checkedSelection, error) {
+	if m.Verifies != nil || m.State != "delivered" || m.Candidate == "" || m.Withheld >= m.Revision || !t.sourcesClear(m) || t.openIncident(m.ID) {
+		return checkedSelection{}, ErrMissing
 	}
 	a, v, err := t.candidate(m, m.Candidate)
-	if err != nil {
-		return PatchExport{}, ErrConflict
+	if err != nil || a.ID != m.Candidate || v.ID == "" {
+		return checkedSelection{}, ErrConflict
 	}
 	base, err := t.sourceRecord(m.Snapshot)
 	if err != nil || base.Hash() != a.Base {
-		return PatchExport{}, ErrConflict
+		return checkedSelection{}, ErrConflict
 	}
 	next, diff, err := base.Apply(a.Edits)
 	if err != nil || diff == "" || next.Hash() != a.Hash {
-		return PatchExport{}, ErrConflict
+		return checkedSelection{}, ErrConflict
 	}
 	var review string
 	if m.Checks != nil {
 		info, err := base.Checks.Inspect(base.Snapshot)
 		if err != nil || info != *m.Checks || !slices.Equal(base.Checks.Helpers, m.Helpers) {
-			return PatchExport{}, ErrConflict
+			return checkedSelection{}, ErrConflict
 		}
 		review = project.ReviewHash(base.Snapshot, info, base.Baselines)
 	}
-	return PatchExport{ReviewHash: review, Mission: id, Revision: m.Revision, Snapshot: m.Snapshot, Candidate: a.ID, Verdict: v.ID, BaseHash: a.Base, CandidateHash: a.Hash, Digest: Digest([]byte(diff)), Diff: diff}, nil
+	export := PatchExport{ReviewHash: review, Mission: m.ID, Revision: m.Revision, Snapshot: m.Snapshot, Candidate: a.ID, Verdict: v.ID, BaseHash: a.Base, CandidateHash: a.Hash, Digest: Digest([]byte(diff)), Diff: diff}
+	return checkedSelection{export, a, v}, nil
 }

@@ -1,6 +1,8 @@
 package core
 
 import (
+	"fmt"
+	"slices"
 	"strings"
 	"unicode"
 )
@@ -76,6 +78,56 @@ func (t *Tx) currentAssumption(m Mission) *Message {
 	return &msg
 }
 
-func (a Assumption) summary() string {
-	return "Working assumption from the lead\n" + a.Premise + "\nAlternative considered · " + a.Alternative + "\nProposed check · " + a.Check
+func (a Assumption) summary(delivered bool) string {
+	stage := "Working"
+	if delivered {
+		stage = "Planning"
+	}
+	return stage + " assumption from the lead\n" + a.Premise + "\nAlternative considered · " + a.Alternative + "\nProposed check · " + a.Check
+}
+
+// PlanOutcome pairs one lead statement with a separately verified delivery.
+// It makes no judgment about the truth of free-form planning text.
+type PlanOutcome struct {
+	TestedFunction string       `json:"testedFunction,omitempty"`
+	Mission        string       `json:"mission"`
+	Revision       int          `json:"revision"`
+	Assumption     string       `json:"assumption"`
+	Patch          string       `json:"patch"`
+	Verdict        string       `json:"verdict"`
+	Paths          []string     `json:"paths"`
+	Scores         *CheckScores `json:"scores,omitempty"`
+}
+
+func (t *Tx) planOutcome(m Mission, msg *Message) *PlanOutcome {
+	if msg == nil || msg.ID != m.AssumptionID || msg.Mission != m.ID || msg.Revision != m.Revision || m.Repairing || m.State != "delivered" || m.Candidate == "" {
+		return nil
+	}
+	selected, err := t.checkedPatch(m)
+	if err != nil {
+		return nil
+	}
+	o := &PlanOutcome{Mission: m.ID, Revision: m.Revision, Assumption: msg.ID, Patch: selected.patch.ID, Verdict: selected.verdict.ID}
+	for _, edit := range selected.patch.Edits {
+		o.Paths = append(o.Paths, edit.Path)
+	}
+	slices.Sort(o.Paths)
+	if c := m.Checks; c != nil {
+		o.TestedFunction = c.Function
+	}
+	if s := selected.verdict.Scores; s != nil && s.Valid(true) {
+		o.Scores = s
+	}
+	return o
+}
+
+func (o PlanOutcome) summary() string {
+	proof := "The independent checker accepted this patch."
+	if s := o.Scores; s != nil {
+		proof = fmt.Sprintf("Passing checks went from %d to %d out of %d.", s.Baseline, s.Candidate, s.Total)
+	}
+	if o.TestedFunction != "" {
+		proof = "Tested " + o.TestedFunction + ". " + proof
+	}
+	return "Delivered change\nChanged " + strings.Join(o.Paths, ", ") + ". " + proof + " Compare the change with the earlier assumption. The checks alone cannot establish its cause or impact on users."
 }

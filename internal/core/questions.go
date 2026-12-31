@@ -121,7 +121,12 @@ func (t *Tx) explain(m Mission, text string, snapshot *questionSnapshot) (string
 	}
 	if mentions("assume assuming assumed assumption assumptions premise alternative alternatives hypothesis plan planning why approach rationale strategy") {
 		if msg := t.currentAssumption(m); msg != nil {
-			sections = append(sections, msg.Assumption.summary())
+			outcome := t.planOutcome(m, msg)
+			sections = append(sections, msg.Assumption.summary(outcome != nil))
+			if outcome != nil {
+				sections = append(sections, outcome.summary())
+				refs = append(refs, outcome.Patch, outcome.Verdict)
+			}
 			if msg.ObservationNote != "" {
 				sections = append(sections, msg.ObservationNote)
 				refs = append(refs, msg.Evidence...)

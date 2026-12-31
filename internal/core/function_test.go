@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 
@@ -88,7 +89,8 @@ func protectedFunctionDelivery(t *testing.T) (*Store, Principal, Principal, proj
 		}
 		return j
 	}
-	complete(t, s, take(), Action{Kind: "fork", Team: []Assignment{{"repair", "builder", "Repair progress"}}}, 0)
+	planned := Assumption{Premise: "Setup is probably the wrong file.", Alternative: "The issue is a boundary in setup.", Check: "Compare progress at the boundary."}
+	complete(t, s, take(), Action{Kind: "fork", Text: "Trace the progress calculation.", Assumption: &planned, Team: []Assignment{{"repair", "builder", "Repair progress"}}}, 0)
 	edit := project.Edit{Path: info.Path, Before: "  if (completed <= required) return \"continue\";\n", After: "  if (completed < required) return \"continue\";\n"}
 	patch := Action{Kind: "patch", Edits: []project.Edit{edit}, Text: "Move the boundary"}
 	complete(t, s, take(), Action{Kind: "note", Text: "File " + info.Path + "\n" + in.Files[info.Path]}, 0)
@@ -107,7 +109,7 @@ func protectedFunctionDelivery(t *testing.T) (*Store, Principal, Principal, proj
 	if verifier.Task.Role != "verifier" || verifier.Checks == nil || verifier.Checks.Cases[0].Expect.Value != marker || len(verifier.Posts)+len(verifier.Messages) > 0 {
 		t.Fatal("invalid verifier inputs")
 	}
-	answer := Outcome{Action: Action{Kind: "verdict", Text: "Synthetic test result"}, Verified: true}
+	answer := Outcome{Action: Action{Kind: "verdict", Text: "Synthetic test result"}, Verified: true, Scores: &CheckScores{Baseline: info.Count - 1, Candidate: info.Count, Total: info.Count}}
 	different := verifier
 	different.Checks = nil
 	if err = s.Complete(t.Context(), different, answer); !errors.Is(err, ErrStale) {
@@ -128,6 +130,29 @@ func protectedFunctionDelivery(t *testing.T) (*Store, Principal, Principal, proj
 			return err
 		}
 		clean(export)
+		proof := detail.PlanOutcome
+		note := detail.WorkingAssumption
+		if note == nil || note.Assumption == nil || *note.Assumption != planned || proof == nil || proof.TestedFunction != info.Function || proof.Mission != id || proof.Patch != export.Candidate || proof.Verdict != export.Verdict || proof.Assumption != note.ID || proof.Revision != detail.Mission.Revision || !slices.Equal(proof.Paths, []string{info.Path}) || proof.Scores == nil || *proof.Scores != *answer.Scores {
+			t.Fatal("missing or inconsistent comparison", proof)
+		}
+		text, refs := tx.answer(detail.Mission, "Did the delivery follow the plan?")
+		if !strings.Contains(text, planned.Premise) || !strings.Contains(text, "Changed "+info.Path) || !strings.Contains(text, "Tested "+info.Function) || !strings.Contains(text, "Passing checks went") || !slices.Contains(refs, export.Candidate) || !slices.Contains(refs, export.Verdict) {
+			t.Fatal("plan answer", text, refs)
+		}
+		for _, change := range []func(*Mission){
+			func(m *Mission) { m.Revision++ },
+			func(m *Mission) { m.AssumptionID = "missing" },
+			func(m *Mission) { m.Withheld = m.Revision },
+			func(m *Mission) { m.Candidate = export.Verdict },
+			func(m *Mission) { m.State = "running" },
+			func(m *Mission) { m.Repairing = true },
+		} {
+			other := detail.Mission
+			change(&other)
+			if tx.planOutcome(other, note) != nil {
+				t.Fatal("exposed outcome after change", other.ID)
+			}
+		}
 		values, err := in.Prepare()
 		if err != nil || export.ReviewHash == "" || export.ReviewHash != project.ReviewHash(in.Snapshot, info, values) {
 			t.Fatal("patch is detached from the reviewed submission", err)

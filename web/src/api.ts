@@ -409,6 +409,16 @@ export type DeliveryCheck = {
 export type Detail = {
   deliveryChecks?: DeliveryCheck[]
   checkComparison?: CheckComparison
+  planOutcome?: {
+    testedFunction?: string
+    mission: string
+    revision: number
+    assumption: string
+    patch: string
+    verdict: string
+    paths: string[]
+    scores?: Artifact['scores']
+  }
   workingAssumption?: Detail['messages'][number]
   topicNames?: Record<string, string>
   counts: { total: number; leased: number; ready: number; accepted: number }

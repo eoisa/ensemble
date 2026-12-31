@@ -262,6 +262,7 @@ type Effect struct {
 type Detail struct {
 	DeliveryChecks    []DeliveryCheck   `json:"deliveryChecks,omitempty"`
 	CheckComparison   *CheckComparison  `json:"checkComparison,omitempty"`
+	PlanOutcome       *PlanOutcome      `json:"planOutcome,omitempty"`
 	WorkingAssumption *Message          `json:"workingAssumption,omitempty"`
 	TopicNames        map[string]string `json:"topicNames,omitempty"`
 	Counts            Counts            `json:"counts"`

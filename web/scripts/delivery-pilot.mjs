@@ -25,6 +25,19 @@ try {
   const children = state.missions.filter((m) => m.verifies?.mission === mission)
   expect(children).toHaveLength(2)
   expect(state.sources.some((s) => children.some((m) => m.snapshot === s.id))).toBeFalsy()
+  const detail = await (await page.request.get(origin + '/v1/missions/' + mission)).json()
+  const plan = detail.workingAssumption
+  expect(plan?.assumption?.premise).toBeTruthy()
+  expect(detail.planOutcome).toEqual({
+    testedFunction: 'setupStatus',
+    mission,
+    revision: fleet.delivery.revision,
+    assumption: plan.id,
+    patch: fleet.delivery.candidate,
+    verdict: fleet.delivery.verdict,
+    paths: ['examples/intake/setup.js'],
+    scores: { baseline: 46, candidate: 54, total: 54 },
+  })
   for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: width === 1440 ? 1000 : 844 })
     await page.goto(origin + '/#mission/' + mission)
@@ -35,7 +48,21 @@ try {
       return panel
     }
     const linkName = (run) => 'Open evaluation ' + run.profile.digest.slice(0, 10)
-    const panel = await evidence('Additional evaluations')
+    const review = page.getByRole('button', { name: 'Review assumption and outcome' })
+    await expect(review).toContainText('46 → 54 of 54 checks')
+    await review.click()
+    const comparison = page.getByRole('dialog', { name: 'Plan and outcome' })
+    await expect(comparison).toContainText(plan.assumption.premise)
+    await expect(comparison).toContainText('Changed examples/intake/setup.js')
+    await expect(comparison).toContainText('Tested setupStatus')
+    await expect(comparison).toContainText('Passing checks went from 46 to 54 out of 54.')
+    expect(await comparison.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThan(2)
+    await page.evaluate(() => document.fonts.ready)
+    await page.screenshot({ path: join(output, 'plan-' + width + '.png'), animations: 'disabled' })
+    await comparison.getByRole('button', { name: 'Review evidence' }).click()
+    await expect(comparison).toHaveCount(0)
+    const panel = page.getByRole('region', { name: 'Additional evaluations' })
+    await expect(panel).toBeVisible()
     const rows = panel.locator('.childCheck')
     await expect(rows).toHaveCount(2)
     await expect(panel).toContainText('same patch with different test packages')

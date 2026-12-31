@@ -1573,12 +1573,14 @@ function LeadAssumption({
   d,
   entry,
   canAudit,
+  reviewEvidence,
   current,
 }: {
   d: Detail
   entry: Detail['messages'][number]
   canAudit: boolean
   current?: boolean
+  reviewEvidence?: () => void
 }) {
   const [active, open] = useState(false)
   const m = d.mission
@@ -1592,6 +1594,26 @@ function LeadAssumption({
   )
     return null
   if (current && (entry.id !== m.assumptionId || entry.revision !== m.revision)) return null
+  const proof = d.planOutcome
+  const outcome =
+    current &&
+    m.state === 'delivered' &&
+    !m.repairing &&
+    m.candidate &&
+    proof?.mission === m.id &&
+    proof.revision === m.revision &&
+    proof.assumption === entry.id &&
+    proof.patch === m.candidate &&
+    proof.verdict &&
+    proof.paths?.length
+      ? proof
+      : undefined
+  const scores = outcome?.scores
+  const label = outcome ? 'Plan and outcome' : current ? 'Working assumption' : 'Earlier assumption'
+  const changed = outcome ? 'Changed ' + outcome.paths.join(', ') : ''
+  const evidence = scores
+    ? scores.baseline + ' → ' + scores.candidate + ' of ' + scores.total + ' checks'
+    : 'Passed independent review'
   return (
     <>
       {current ? (
@@ -1599,10 +1621,10 @@ function LeadAssumption({
           type="button"
           className="currentAssumption"
           onClick={() => open(true)}
-          aria-label="Review working assumption"
+          aria-label={outcome ? 'Review assumption and outcome' : 'Review working assumption'}
         >
-          <strong>Working assumption</strong>
-          <span>{note.premise}</span>
+          <strong>{label}</strong>
+          <span>{outcome ? evidence + ' · ' + changed : note.premise}</span>
           <ChevronRight size={14} />
         </button>
       ) : (
@@ -1611,10 +1633,7 @@ function LeadAssumption({
         </button>
       )}
       {active && (
-        <Dialog
-          close={() => open(false)}
-          title={current ? 'Working assumption' : 'Earlier assumption'}
-        >
+        <Dialog close={() => open(false)} title={label}>
           <div className="assumptionReview">
             <small>
               Lead · Revision {entry.revision} · {date(entry.at)}
@@ -1623,6 +1642,46 @@ function LeadAssumption({
               <h4>What the lead assumed</h4>
               <p>{note.premise}</p>
             </section>
+            {outcome && (
+              <section className="planResult">
+                <h4>What the team delivered</h4>
+                <p>
+                  {changed}
+                  {outcome.testedFunction && (
+                    <>
+                      <br />
+                      Tested <strong>{outcome.testedFunction}</strong>
+                    </>
+                  )}
+                </p>
+                <p>
+                  {scores ? (
+                    <>
+                      Passing checks went from <strong>{scores.baseline}</strong> to{' '}
+                      <strong>{scores.candidate}</strong> out of {scores.total}.
+                    </>
+                  ) : (
+                    'The independent checker accepted this patch.'
+                  )}
+                </p>
+                <p className="note">
+                  These checks cover the change. They cannot establish why users struggled or
+                  whether the change helped them.
+                </p>
+                {reviewEvidence && (
+                  <button
+                    className="plain link"
+                    type="button"
+                    onClick={() => {
+                      open(false)
+                      reviewEvidence()
+                    }}
+                  >
+                    Review evidence <ArrowUpRight size={14} />
+                  </button>
+                )}
+              </section>
+            )}
             <AssumptionSources d={d} entry={entry} />
             <section>
               <h4>Alternative considered</h4>
@@ -1636,9 +1695,11 @@ function LeadAssumption({
               <h4>Plan at that point</h4>
               <p>{entry.text}</p>
             </section>
-            <p className="note">
-              This records the lead’s proposal. See the evidence for completed checks.
-            </p>
+            {!outcome && (
+              <p className="note">
+                This records the lead’s proposal. See the evidence for completed checks.
+              </p>
+            )}
             <div className="row spread">
               <code title={entry.attempt}>{short(entry.attempt)}</code>
               {canAudit && (
@@ -1723,6 +1784,7 @@ function Conversation({
           key={d.workingAssumption.id}
           d={d}
           entry={d.workingAssumption}
+          reviewEvidence={() => select('evidence')}
           current
           canAudit={['admin', 'security'].includes(o.actor.role)}
         />

@@ -2194,6 +2194,16 @@ summary::-webkit-details-marker {
   color: var(--muted);
   font-size: 12px;
 }
+.assumptionReview .planResult {
+  background: #eff8f5;
+  color: #15574e;
+  padding: 14px 16px;
+  border-radius: 12px;
+  overflow-wrap: anywhere;
+}
+.assumptionReview .planResult .link {
+  margin-top: 8px;
+}
 .assumptionReview .row {
   flex-wrap: wrap;
 }

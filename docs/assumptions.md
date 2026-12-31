@@ -2,6 +2,22 @@
 
 On an ambiguous request, let the lead choose a reversible path and record why. Open **Working assumption** above the conversation. Read the tentative explanation, the alternative and the proposed check alongside the plan at that point. [Compare the patches](questions.md#compare-the-patches) to see how independent checks turned out. A proposal can be mistaken, change during the work or describe a test the team never ran.
 
+## Compare the plan with the result
+
+After a verified change, open **Plan and outcome** above the conversation. The lead's original statement stays visible under **What the lead assumed**. **What the team delivered** names the changed files, the tested function when the suite identifies one and the passing counts when the independent checker supplied them. Use **Review evidence** to inspect the patch. You can also ask the lead a question.
+
+```sh
+isa ask "$MISSION" "Did the delivery follow the plan?"
+```
+
+In a [second-team rehearsal](check-delivery.md), the lead said `setupStatus` already handled the requirement. The builder changed its boundary condition in `examples/intake/setup.js`. The checker ran `setupStatus` and the number of passing examples rose from 46 to 54 out of 54. The lead's guess was wrong. The answer records both the proposal and the result, with links to the selected patch and independent verdict. It leaves the interpretation to the reader. These examples cannot tell us whether more people finished onboarding.
+
+![A working theory contradicted by the checked setup change](screenshots/plan-outcome.png)
+
+[See the narrow layout](screenshots/plan-outcome-mobile.png). Run `make pilot-delivery-browser` with [local inference](on-device.md) to check both sizes against a fresh repair. The model's words can vary. The test compares them with the stored assumption.
+
+The pairing uses `planOutcome` in the mission detail. The service rechecks the same selection as patch export in the current transaction, including the base snapshot and file edits. A partial page of evidence cannot change which patch it selects. The comparison disappears if identity, revision, source eligibility, incident status or verification prevents a fresh export. Older assumptions retain their own attribution and never inherit the current result. The counts come from the original checker. Subsequent [owner checks](check-delivery.md) have separate records under **Evidence**.
+
 ## Ask without changing direction
 
 ```sh
@@ -15,7 +31,7 @@ The answer uses the current revision and adds a question and answer to the conve
 
 A pilot confused two outcomes. It treated zero correct returns after sign-in in six tests as evidence about activation. On this exercise, activation means opening a first project within 24 hours. The supplied records show 140 of 400 invited signups and 390 of 600 direct signups did so. The routing tests cover a different population and outcome. Even passing all six cannot establish an effect on activation.
 
-Open **Working assumption** and select **Compare 2 observations** when the lead has both records. The service supplies the links and the explanation under **What the records show**. The assumption, alternative and proposed check come from the lead. A link means the lead’s approved request included the complete record. It says nothing about whether the lead interpreted that record correctly.
+Open **Working assumption** or **Plan and outcome** and select **Compare 2 observations** when the lead has both records. The service supplies the links and the explanation under **What the records show**. The assumption, alternative and proposed check come from the lead. A link means the lead’s approved request included the complete record. It says nothing about whether the lead interpreted that record correctly.
 
 The system checks the exact request for the planning turn. A later report has to [establish its own sources](measurements.md#sources-behind-a-local-report). A later read, a copied note and an earlier report cannot supply a missing link. Plans without complete observations remain visible without those links. A hold or change of revision can remove access.
 
