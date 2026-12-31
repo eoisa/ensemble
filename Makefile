@@ -33,6 +33,7 @@ check:
 	python3 -B scripts/reader_size.py
 	python3 -B scripts/fact_reader.py
 	python3 -B scripts/ordered_reader.py
+	python3 -B scripts/intent_reader.py --inputs
 	go vet ./...
 	set -o pipefail; go list -deps ./cmd/isa | awk '/^github[.]com\/eoisa\/isa-harness\/internal\/testkit(\/|$$)/ { exit 1 }'
 	test -z "$$(gofmt -l cmd internal examples)"

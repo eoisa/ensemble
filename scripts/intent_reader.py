@@ -2,6 +2,7 @@
 import json
 from hashlib import sha256
 from pathlib import Path
+import sys
 
 from intent_catalogs import ferry, welcome
 from reading_audit import RESULTS, count, require, selection_library, selection_shop
@@ -11,7 +12,7 @@ HERE = RESULTS / "reader-intent"
 FAMILIAR = dict(shop=selection_shop, library=selection_library, studio=studio, league=league)
 FRESH = dict(welcome=welcome, ferry=ferry)
 PATCH = "ad69b40c448ebe78b5e935d504eed167ede29c269cf5559562e1eb3edb704ef8"
-INPUTS = "6a32e42dfdb18225b8b82e2a157ed0c1219518d13328c55a5d0b75f4c4afc62a"
+INPUTS = "39ca947b51ce230fbf73a20bf5758316637b36ec93ca2ebbe62cf6f8222da97b"
 
 
 def advances(scores):
@@ -38,6 +39,10 @@ def verify_inputs():
                 and data.ORDERS[0] == data.ORDERS[1][::-1]
                 and all(sum(k == expected for _, k in data.GOALS) == 2 for expected in range(5)),
                 "expected two orders of ten covered and six unsupported questions")
+        for _, _, _, _, truth in data.CATALOG:
+            require(len(truth) == 2 and all(len(row) == 10 for row in truth)
+                    and all(set(truth[0][j::2] + truth[1][j::2]) == {"0", "1"} for j in (0, 1)),
+                    "both jobs must include a true and a false result")
 
 
 def audit(pin=None):
@@ -73,4 +78,10 @@ def audit(pin=None):
 
 
 if __name__ == "__main__":
-    audit()
+    if sys.argv[1:] == ["--inputs"]:
+        verify_inputs()
+        print("Scope comparison · patch, catalog orders and all job grids verified")
+    elif len(sys.argv) == 1:
+        audit()
+    else:
+        raise SystemExit("use intent_reader.py [--inputs]")
