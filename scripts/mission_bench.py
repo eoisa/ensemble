@@ -212,6 +212,64 @@ def inspect_change(env, root, case, source, detail):
                 parts=components, result="pass" if extra["verified"] else "reserve_failure")
 
 
+def repair_activity(requests, detail):
+    """Match two proposals to one sealed menu, distinct checks and the selected change."""
+    tasks = {a["id"]: a for a in detail["tasks"]}
+    artifacts = {a["id"]: a for a in detail["artifacts"]}
+    assisted = {r["attempt"]: r for r in requests if r["request"].get("repairs")}
+    patches = [a for a in artifacts.values() if a["kind"] == "patch" and a["author"] in assisted]
+    events = Counter(e["actor"] for e in detail["events"] if e["kind"] == "repair.compared")
+    selected = detail["mission"].get("candidate") if detail["mission"]["state"] == "delivered" else None
+    included = {selected}
+    if selected:
+        included.update(p["patch"] for p in artifacts[selected].get("parts", []))
+    row = dict(menus=len(assisted), menuPatches=len(patches), comparisons=0, comparedGrades=0, secondUsed=0)
+    for author, receipt in assisted.items():
+        made = [p for p in patches if p["author"] == author]
+        if len(made) <= 1:
+            continue
+        require(len(made) == 2 and events.pop(author, 0) == 1, "unaccounted comparison")
+        builder = tasks[receipt["task"]]
+        require(builder["role"] == "builder" and builder["attempt"] == author
+                and all(p["task"] == builder["id"] and not p.get("parts") for p in made)
+                and made[0]["hash"] != made[1]["hash"] and made[0]["base"] == made[1]["base"]
+                and builder["artifact"] in {p["id"] for p in made}, "comparison changed author or source")
+        first, second = sorted(made, key=lambda a: a["id"] != builder["artifact"])
+        menu = receipt["request"]["repairs"]
+        choices, reviewers = [], {author}
+        for patch in (first, second):
+            label = re.search(r" · Option ([1-8])$", patch["title"])
+            require(label and int(label[1]) <= len(menu), "unknown option")
+            choices.append(int(label[1]))
+            option = menu[choices[-1] - 1]
+            require(patch["paths"] == [option["path"]], "proposal used a different file")
+            # Whole-file hunks in these controls use spaces, terminated
+            # statements and the original quote style. Remove indent only.
+            body = patch["body"].splitlines()[3:]
+            removed = [i for i, line in enumerate(body, 1) if line.startswith("-")]
+            added = [line[1:].lstrip(" \t").encode() for line in body if line.startswith("+")]
+            require(removed == [option["line"]] and len(added) == 1
+                    and len(added[0]) == option["bytes"] and digest(added[0]) == option["digest"],
+                    "comparison changed the offered statement")
+            checks = [t for t in tasks.values() if t["role"] == "verifier" and t["artifact"] == patch["id"]]
+            require(len(checks) == 1 and checks[0]["parent"] == builder["parent"], "missing verification assignment")
+            grades = [v for v in artifacts.values() if v["kind"] == "verdict" and v["verifies"] == patch["id"]]
+            require(len(grades) <= 1, "duplicate grade")
+            for proof in grades:
+                require(proof["task"] == checks[0]["id"] and proof["hash"] == patch["hash"]
+                        and proof["author"] == checks[0]["attempt"] and proof["author"] not in reviewers,
+                        "dependent or unrelated comparison grade")
+                reviewers.add(proof["author"])
+                row["comparedGrades"] += 1
+        require(choices[0] != choices[1] and menu[choices[0] - 1].get("also") == choices[1]
+                and (first["id"] not in included or second["id"] not in included), "unsealed or combined pair")
+        row["comparisons"] += 1
+        if second["id"] in included:
+            row["secondUsed"] += 1
+    require(not events, "missing compared patches")
+    return row
+
+
 def record(env, directory, case, forum, verify_requests, verify_sources, verify_discussion):
     def call(*args):
         return cli(env, *args)
@@ -251,9 +309,7 @@ def record(env, directory, case, forum, verify_requests, verify_sources, verify_
     receipts = verify_requests(call, mid, detail, root / "requests.json")
     verify_discussion(call, mid, detail, 1, root)
     requests = json.loads((root / "requests.json").read_text())
-    assisted = {r["attempt"] for r in requests if r["request"].get("repairs")}
-    row.update(menus=len(assisted), menuPatches=sum(a["kind"] == "patch" and a["author"] in assisted
-                                                    for a in detail["artifacts"]))
+    row.update(repair_activity(requests, detail))
     require(0 < mission["deviceTurns"] == receipts["approved"] <= 96, "missing model activity")
     turns = [c for c in ledger if c["provider"] == "local/isa-qwen3-4b"]
     require(len(turns) == receipts["approved"] and all(c.get("input") and c.get("output") for c in turns),
@@ -282,9 +338,12 @@ def schedule(jobs):
                 yield case, forum
 
 
-def new_schedule(parts=(), *, validation=False, alternatives=False):
+def new_schedule(parts=(), *, validation=False, alternatives=False, comparisons=False):
     require(not parts or list(parts) in (["first"], ["second"]), "invalid product split")
-    if alternatives:
+    if comparisons:
+        from comparison_cases import sample
+        pinned = "2d399cc5b8d68fc8a49e51c1a5d04969c32f9b3a4b628c9b2bd35873a15b6e2b"
+    elif alternatives:
         from alternative_cases import sample
         pinned = "170ec81cfdb5b0049e424cf76535c128db5215c64c0d5ddc9b5aaf7eb5f8962d"
     elif validation:
@@ -308,18 +367,18 @@ def new_schedule(parts=(), *, validation=False, alternatives=False):
     return settings, identity
 
 
-def plan(new=False, part=(), *, validation=False, alternatives=False):
-    if validation or alternatives:
-        require(not new and not (validation and alternatives), "choose one suite")
-        return new_schedule(part, validation=validation, alternatives=alternatives)
+def plan(new=False, part=(), *, validation=False, alternatives=False, comparisons=False):
+    if validation or alternatives or comparisons:
+        require(sum((new, validation, alternatives, comparisons)) == 1, "choose one suite")
+        return new_schedule(part, validation=validation, alternatives=alternatives, comparisons=comparisons)
     if new:
         return new_schedule(part)
     jobs = sources()
     return schedule(jobs), digest(canonical(jobs))
 
 
-def run(env, out, verify_requests, verify_sources, verify_discussion, new=False, part=(), *, validation=False, alternatives=False):
-    settings, identity = plan(new, part, validation=validation, alternatives=alternatives)
+def run(env, out, verify_requests, verify_sources, verify_discussion, new=False, part=(), *, validation=False, alternatives=False, comparisons=False):
+    settings, identity = plan(new, part, validation=validation, alternatives=alternatives, comparisons=comparisons)
     root = out.resolve()
     print("Frozen questions and inputs", identity, flush=True)
     records = root / "missions.ndjson"
@@ -347,8 +406,20 @@ def validate(row, case, forum, identity):
     keys |= counts
     if "menus" in row:
         keys.update(("menus", "menuPatches"))
+        pairs = 0
+        if "comparisons" in row:
+            metrics = {"comparisons", "comparedGrades", "secondUsed"}
+            keys |= metrics
+            require(all(type(row[k]) is int and row[k] >= 0 for k in metrics), "incorrect comparison counts")
+            pairs = row["comparisons"]
+            require(isinstance(row.get("parts", []), list)
+                    and row["secondUsed"] <= min(pairs, 2 if row.get("parts") else 1, row["comparedGrades"])
+                    and row["comparedGrades"] <= min(row["judgments"], 2 * pairs)
+                    and (not row["secondUsed"] or row["result"] in {"pass", "reserve_failure"}),
+                    "unverified second proposal")
         require(type(row["menus"]) is int and type(row["menuPatches"]) is int
-                and 0 <= row["menuPatches"] <= row["menus"] <= row["calls"], "impossible menu count")
+                and 0 <= pairs <= row["menus"] <= row["calls"]
+                and 2 * pairs <= row["menuPatches"] <= row["menus"] + pairs, "impossible menu count")
     if row["result"] in {"blocked", "failed", "stopped", "cancelled"}:
         require(set(row) == keys, "undelivered candidate counted")
         return
@@ -375,8 +446,8 @@ def validate(row, case, forum, identity):
                  == (row["result"] == "pass")), "incorrect change grade")
 
 
-def records(path, new=False, *, validation=False, alternatives=False):
-    settings, identity = plan(new, validation=validation, alternatives=alternatives)
+def records(path, new=False, *, validation=False, alternatives=False, comparisons=False):
+    settings, identity = plan(new, validation=validation, alternatives=alternatives, comparisons=comparisons)
     data = path.read_bytes()
     require(len(data) <= 3000000, "study exceeds maximum size")
     rows = []
@@ -384,6 +455,7 @@ def records(path, new=False, *, validation=False, alternatives=False):
         row = json.loads(line)
         require(canonical(row) + b"\n" == line, "noncanonical row")
         validate(row, case, forum, identity)
+        require(not comparisons or "comparisons" in row, "missing comparison counters")
         rows.append((case, row))
     return rows
 

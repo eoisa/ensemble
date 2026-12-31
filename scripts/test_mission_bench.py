@@ -144,6 +144,103 @@ class MissionReports(unittest.TestCase):
             compare(base, mutated)
 
 
+    def test_comparison_cases(self):
+        from mission_witnesses import reference
+
+        schedule, frozen = bench.plan(comparisons=True)
+        self.assertEqual(len({case["name"] for case, _ in schedule}), 32)
+        earlier = {c["name"] for c, _ in bench.plan(alternatives=True)[0]}
+        for half in ("first", "second"):
+            batch, identity = bench.plan(part=[half], comparisons=True)
+            self.assertEqual(identity, frozen)
+            for form in ("single", "paired"):
+                for forum in (True, False):
+                    self.assertEqual(sum(c["group"] == form and f == forum for c, f in batch), 4)
+            for case, _ in batch:
+                self.assertNotIn(case["name"], earlier)
+                changed = sum(row.startswith("-  ") for row in reference(case["source"]).splitlines())
+                self.assertEqual(changed, 1 if case["group"] == "single" else 2)
+        with self.assertRaises(RuntimeError):
+            bench.plan(alternatives=True, comparisons=True)
+
+    def test_comparison_counters(self):
+        settings, identity = bench.plan(comparisons=True)
+        case, forum = settings[0]
+        row = dict(name=case["name"], forum=forum, calls=4, inputs=60, outputs=40, result="blocked",
+                   assignments=6, judgments=2, posts=0, postReads=0, menus=1, menuPatches=2,
+                   comparisons=1, comparedGrades=2, secondUsed=0, ms=50, suite=identity)
+        bench.validate(row, case, forum, identity)
+        for change in (dict(comparisons=2), dict(comparisons=0), dict(menuPatches=3),
+                       dict(secondUsed=1), dict(comparedGrades=3), dict(comparedGrades=True),
+                       dict(menuPatches=1), dict(menus=0), dict(judgments=1)):
+            with self.assertRaises(RuntimeError):
+                bench.validate(dict(row, **change), case, forum, identity)
+
+    def test_comparison_receipt(self):
+        menus = [dict(path="app.js", line=2, bytes=len(s), digest=bench.digest(s.encode()), also=i)
+                 for s, i in [("return x;", 2), ("return y;", 1)]]
+        records = [dict(attempt="author", task="maker", request=dict(repairs=menus))]
+        detail = dict(mission=dict(candidate="p2", state="delivered"),
+                      events=[dict(kind="repair.compared", actor="author")], artifacts=[],
+                      tasks=[dict(id="maker", role="builder", attempt="author", parent="root", artifact="p1")])
+        for i, s in enumerate(("return x;", "return y;"), 1):
+            p, v, t, a = (k + str(i) for k in "pvta")
+            detail["tasks"].append(dict(id=t, role="verifier", artifact=p, parent="root", attempt=a))
+            detail["artifacts"].extend([
+                dict(id=p, kind="patch", author="author", hash=p, base="base", paths=["app.js"],
+                     title=f"Trial · Option {i}", task="maker", body="--- a/app.js\n+++ b/app.js\n@@\n before\n-  return z;\n+  " + s),
+                dict(id=v, kind="verdict", author=a, task=t, hash=p, verifies=p),
+            ])
+        result = bench.repair_activity(records, detail)
+        self.assertEqual(result, dict(menus=1, menuPatches=2, comparisons=1, comparedGrades=2, secondUsed=1))
+        for mutate in (lambda d: d["artifacts"][3].update(author="a1"),
+                       lambda d: d["artifacts"][3].update(hash="p1"),
+                       lambda d: d["artifacts"][2].update(body=d["artifacts"][0]["body"]),
+                       lambda d: d["events"].clear(),
+                       lambda d: d["tasks"].pop()):
+            changed = deepcopy(detail)
+            mutate(changed)
+            with self.assertRaises(RuntimeError):
+                bench.repair_activity(records, changed)
+        menus[0]["also"] = 1
+        with self.assertRaises(RuntimeError):
+            bench.repair_activity(records, detail)
+
+    def test_comparison_gate(self):
+        from comparison_study import decide
+
+        base = [(job, dict(name=job["name"], forum=forum, calls=1, inputs=60, outputs=40, result="pass",
+                           assignments=5, comparisons=0, comparedGrades=0, secondUsed=0))
+                for job, forum in bench.plan(comparisons=True)[0]]
+        for _, row in base[:6]:
+            row["result"] = "blocked"
+        trial = deepcopy(base)
+        for _, row in trial[:3]:
+            row["result"] = "pass"
+        change = trial[0][1]
+        change.update(comparisons=1, comparedGrades=2)
+        self.assertFalse(decide(base, trial)["prefer_comparisons"])
+        change.update(secondUsed=1)
+        self.assertTrue(decide(base, trial)["prefer_comparisons"])
+        change.update(comparedGrades=1)
+        self.assertFalse(decide(base, trial)["prefer_comparisons"])
+        change.update(comparedGrades=2, assignments=46)
+        self.assertFalse(decide(base, trial)["prefer_comparisons"])
+        change.update(assignments=45)
+        self.assertTrue(decide(base, trial)["prefer_comparisons"])
+
+        from comparison_study import choose
+
+        self.assertEqual(choose(base, base, trial)["choice"], "two")
+        solo = deepcopy(base)
+        for _, row in solo[:3]:
+            row["result"] = "pass"
+        self.assertEqual(choose(base, solo, trial)["choice"], "solo")
+        change.update(secondUsed=0)
+        self.assertEqual(choose(base, base, trial)["choice"], "current")
+        with self.assertRaises(RuntimeError):
+            choose(base, trial, trial)
+
     def test_alternative_inputs(self):
         from mission_witnesses import reference
 

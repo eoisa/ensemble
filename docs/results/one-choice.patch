@@ -1,0 +1,121 @@
+diff --git a/internal/providers/possibilities.go b/internal/providers/possibilities.go
+index 2ebe6afb1c4e14c78cb82f8c46b9ee7cdf7530ee..34ac32f20896c8d95e75220f5fff93e5cffd0bef 100644
+--- a/internal/providers/possibilities.go
++++ b/internal/providers/possibilities.go
+@@ -8,7 +8,7 @@ import (
+ 	"github.com/eoisa/isa-harness/internal/project"
+ )
+
+-// On the final retry, offer a different operator, rounding rule or
++// On a bounded retry, offer a different operator, rounding rule or
+ // argument order for a tiny expression. These proposals never inspect a
+ // checker, execute code, or establish that a replacement is correct.
+ const plainOperand = `(?:` + ident + `|0|[1-9][0-9]{0,5})`
+@@ -16,14 +16,19 @@ const plainOperand = `(?:` + ident + `|0|[1-9][0-9]{0,5})`
+ var (
+ 	assignment   = regexp.MustCompile(`^((?:const|let|var)[ \t]+(` + ident + `)[ \t]*=[ \t]*|return[ \t]+)(.+);$`)
+ 	guardedValue = regexp.MustCompile(`^(if[ \t]*\([ \t]*)([^()]+)(\)[ \t]+return[ \t]+(?:true|false|"[A-Za-z0-9_-]{1,32}"|'[A-Za-z0-9_-]{1,32}');)$`)
+-	logic        = regexp.MustCompile(`^(!?(` + ident + `)[ \t]*)(&&|\|\|)([ \t]*!?(` + ident + `)(?:[ \t]*(?:<=|>=|<|>|===|!==|==|!=)[ \t]*(` + plainOperand + `))?)$`)
+-	mathOp       = regexp.MustCompile(`^(` + ident + `)[ \t]*([+*-])[ \t]*(` + ident + `)(?:[ \t]*([+*-])[ \t]*(` + ident + `))?$`)
+-	roundRatio   = regexp.MustCompile(`^Math\.(ceil|round|floor)(\([ \t]*(` + ident + `)[ \t]*/[ \t]*(` + ident + `)[ \t]*(\)(?:[ \t]*\*[ \t]*(` + ident + `))?))$`)
+-	extrema      = regexp.MustCompile(`^Math\.(min|max)(\([ \t]*(` + plainOperand + `)[ \t]*,[ \t]*(` + plainOperand + `)[ \t]*\))$`)
+-	textPair     = regexp.MustCompile(`^(` + ident + `)([ \t]*\+[ \t]*(?:"[ ./_:-]{1,8}"|'[ ./_:-]{1,8}')[ \t]*\+[ \t]*)(` + ident + `)$`)
++	// A single word status can have the same name as a parameter.
++	// Use only existing positive flags and existing, quoted return labels.
++	plainFlags    = regexp.MustCompile(`^([a-zA-Z_$][a-zA-Z_$0-9]*)(?:[ \t]*(?:\|\||&&)[ \t]*([a-zA-Z_$][a-zA-Z_$0-9]*))?$`)
++	statusLiteral = regexp.MustCompile(`^\)[ \t]+return[ \t]+["']([a-zA-Z_$][a-zA-Z_$0-9]*)["'];$`)
++	logic         = regexp.MustCompile(`^(!?(` + ident + `)[ \t]*)(&&|\|\|)([ \t]*!?(` + ident + `)(?:[ \t]*(?:<=|>=|<|>|===|!==|==|!=)[ \t]*(` + plainOperand + `))?)$`)
++	mathOp        = regexp.MustCompile(`^(` + ident + `)[ \t]*([+*-])[ \t]*(` + ident + `)(?:[ \t]*([+*-])[ \t]*(` + ident + `))?$`)
++	roundRatio    = regexp.MustCompile(`^Math\.(ceil|round|floor)(\([ \t]*(` + ident + `)[ \t]*/[ \t]*(` + ident + `)[ \t]*(\)(?:[ \t]*\*[ \t]*(` + ident + `))?))$`)
++	clampedSum    = regexp.MustCompile(`^Math\.(min|max)(\([ \t]*(-?[0-9]{1,6})[ \t]*,[ \t]*([a-zA-Z_$][a-zA-Z_$0-9]*)[ \t]*[-+][ \t]*([a-zA-Z_$][a-zA-Z_$0-9]*)[ \t]*\))$`)
++	extrema       = regexp.MustCompile(`^Math\.(min|max)(\([ \t]*(` + plainOperand + `)[ \t]*,[ \t]*(` + plainOperand + `)[ \t]*\))$`)
++	textPair      = regexp.MustCompile(`^(` + ident + `)([ \t]*\+[ \t]*(?:"[ ./_:|-]{1,8}"|'[ ./_:|-]{1,8}')[ \t]*\+[ \t]*)(` + ident + `)$`)
+ 	// Exclude comments, nested functions, templates, escapes and multiline
+ 	// literals anywhere in the function, even on a line we would not edit.
+-	plainStatement = regexp.MustCompile(`^(?:[a-zA-Z0-9_$.+%*,() \t=<>!&|-]|/[ \tA-Za-z0-9_$]|"[a-zA-Z0-9 .?!_/:-]{0,32}"|'[a-zA-Z0-9 .?!_/:-]{0,32}')+;$`)
++	plainStatement = regexp.MustCompile(`^(?:[a-zA-Z0-9_$.+%*,() \t=<>!&|-]|/[ \tA-Za-z0-9_$]|"[a-zA-Z0-9 .?!_/:|-]{0,32}"|'[a-zA-Z0-9 .?!_/:|-]{0,32}')+;$`)
+ )
+
+ func retryProposals(lines []string, name string, brief string, add func(int, string)) {
+@@ -51,6 +56,7 @@ func retryProposals(lines []string, name string, brief string, add func(int, str
+ 			return
+ 		}
+ 	}
++	paramsCount := len(bound)
+ 	for _, line := range lines[1 : len(lines)-1] {
+ 		s := strings.TrimSpace(line)
+ 		if s != "" && (!project.LocalStatement(line) || !plainStatement.MatchString(s) || strings.Contains(s, "*/") || strings.Contains(s, "=>")) {
+@@ -77,12 +83,26 @@ func retryProposals(lines []string, name string, brief string, add func(int, str
+ 		}
+ 		recognized := false
+ 		emit := func(s string) { recognized = true; add(i, prefix+s+suffix) }
++		if label := statusLiteral.FindStringSubmatch(suffix); len(label) > 0 {
++			if flags := plainFlags.FindStringSubmatch(expr); len(flags) > 0 && known(flags[1], flags[2]) {
++				for _, param := range bound[:paramsCount] {
++					if strings.EqualFold(param, label[1]) && param != expr {
++						emit(param)
++					}
++				}
++			}
++		}
+ 		if m := logic.FindStringSubmatch(expr); len(m) > 0 && known(m[2], m[5], m[6]) && m[2] != m[5] {
+ 			emit(m[1] + map[string]string{"&&": "||", "||": "&&"}[m[3]] + m[4])
+ 		}
+ 		if m := textPair.FindStringSubmatch(expr); len(m) > 0 && known(m[1], m[3]) && m[1] != m[3] {
+ 			emit(m[3] + m[2] + m[1])
+ 		}
++		// Keep both operands and the declared bound. Only swap the
++		// direction of an existing clamp, never invent a numeric limit.
++		if m := clampedSum.FindStringSubmatch(expr); len(m) > 0 && known(m[4], m[5]) && m[4] != m[5] {
++			emit("Math." + map[string]string{"min": "max", "max": "min"}[m[1]] + m[2])
++		}
+ 		if m := extrema.FindStringSubmatch(expr); len(m) > 0 && known(m[3], m[4]) && m[3] != m[4] {
+ 			emit("Math." + map[string]string{"min": "max", "max": "min"}[m[1]] + m[2])
+ 		}
+diff --git a/internal/providers/possibilities_test.go b/internal/providers/possibilities_test.go
+index a7f16ca4a3c8b43da6e5643c6170a199ba9891b4..03084182064dc1c0c57b4b548e960a344eb295b3 100644
+--- a/internal/providers/possibilities_test.go
++++ b/internal/providers/possibilities_test.go
+@@ -18,6 +18,11 @@ func TestProposeSmallEdits(t *testing.T) {
+ 	for _, tc := range []struct {
+ 		line, want string
+ 	}{
++		{`if (b) return "C";`, `if (c) return "C";`},
++		{`if (a && b) return 'B';`, `if (b) return 'B';`},
++		{`if (a || b) return "A";`, `if (a) return "A";`},
++		{`return c + " | " + a;`, `return a + " | " + c;`},
++		{`return Math.min(0, c - a);`, `return Math.max(0, c - a);`},
+ 		{"let total = a*b+c;", "let total = a * b - c;"},
+ 		{"const sum = a - b;", "const sum = a + b;"},
+ 		{"return a+b-c;", "return a * b - c;"},
+@@ -43,6 +48,9 @@ func TestProposeSmallEdits(t *testing.T) {
+ 		}
+ 	}
+ 	for _, line := range []string{
++		`if (other) return "A";`, `if (b) return "unknown";`, `if (a) return 'A';`,
++		`if (!a) return 'B';`, `if (b()) return 'A';`, `if (c || global) return 'C';`,
++		`return Math.max(0, a - z);`, `return Math.min(0, a - call());`,
+ 		"return a*b.x;", "return a * z;", "return a + b();", "return Math.log(a / b);", "return Math.max(a,run());",
+ 		"return Math.ceil(z/b)*c;", "return Math.round(a/b)*z;", "return Math.floor(a/z);",
+ 		"if (b || a > global) return false;", "return a && b.c;", "return a && b && c;",
+diff --git a/internal/providers/repair.go b/internal/providers/repair.go
+index b7ea2a115de154537a5e714186024a8704f7cd1a..34b32314a598a55147bed01202433bb2cec6c22c 100644
+--- a/internal/providers/repair.go
++++ b/internal/providers/repair.go
+@@ -271,7 +271,15 @@ func repairOptions(j core.Job) []trial {
+ 			}
+ 		}
+ 	}
+-	if len(options) == 0 && x.Failures == 2 && checked != nil && !displaced &&
++	// Once a local builder has had a rejection and can already ask
++	// for a menu, fill unused slots with other bounded proposals.
++	// Keep the empty-menu fallback on the final retry.
++	info, authorized := m.BuilderCheck(x)
++	extend := len(options) > 0 && len(options) < 8 && authorized && m.Mode == core.Local && m.LocalModel == core.DeviceModel &&
++		m.Deliverable == "change" && !m.Publish && !m.AssignFiles && len(m.Helpers) == 0 &&
++		len(m.Editable) == 1 && m.Editable[0] == info.Path && x.Parent != "" && x.Grant.Read &&
++		x.Failures >= 1 && len(x.Needs) == 0 && len(x.Enables) == 0
++	if (len(options) == 0 && x.Failures == 2 || extend) && checked != nil && !displaced &&
+ 		!m.RequireCheck && len(m.Helpers) == 0 && !x.FirstObservation(m) &&
+ 		complete >= len(strings.Split(strings.TrimSuffix(code, "\n"), "\n")) {
+ 		retryProposals(lines, m.Checks.Function, j.Snapshot.Brief, func(i int, replacement string) {

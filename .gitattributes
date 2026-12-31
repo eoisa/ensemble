@@ -1,3 +1,6 @@
 * text=auto eol=lf
 *.pdf binary
 *.png binary
+
+# Unified diffs prefix unchanged tab-indented lines with a space.
+docs/results/*.patch whitespace=-space-before-tab

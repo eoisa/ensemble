@@ -1,0 +1,817 @@
+diff --git a/internal/core/compare_repairs.go b/internal/core/compare_repairs.go
+new file mode 100644
+index 0000000000000000000000000000000000000000..e6c84b431acf0ff9f0feb4d84b917aa59dee1492
+--- /dev/null
++++ b/internal/core/compare_repairs.go
+@@ -0,0 +1,125 @@
++package core
++
++import (
++	"fmt"
++	"slices"
++	"strings"
++
++	"github.com/eoisa/isa-harness/internal/project"
++)
++
++// RepairPick identifies an item in the sealed prompt. The model supplies
++// option indexes only. The adapter supplies the exact menu text, which
++// the controller matches to the stored digest before reconstructing edits.
++type RepairPick struct {
++	Option      int
++	Replacement string
++}
++
++// CanCompareRepairs is restricted to retrying local single-file builders.
++// Dependency edges have a single producer and cannot fan out this way.
++func (m Mission) CanCompareRepairs(x Task) bool {
++	info, ok := m.BuilderCheck(x)
++	return ok && m.Mode == Local && m.LocalModel == DeviceModel && m.Deliverable == "change" && !m.Publish &&
++		!m.AssignFiles && len(m.Helpers) == 0 && len(m.Editable) == 1 && m.Editable[0] == info.Path &&
++		x.Parent != "" && x.Grant.Read && x.Failures >= 1 && len(x.Needs) == 0 && len(x.Enables) == 0
++}
++
++func (t *Tx) compareRepairs(m Mission, x *Task, out Outcome) error {
++	if !m.CanCompareRepairs(*x) || len(out.Compared) != 2 || out.Compared[0].Option == out.Compared[1].Option ||
++		x.Provider != DeviceQuote().Provider || out.Charge != 0 || out.Input < 1 || out.Output < 1 || out.Output > 1024 || out.Input > 16384-out.Output ||
++		!ValidID(out.Reference) || out.Verified || out.Scores != nil || out.Grade != nil || out.Observation != "" ||
++		!validText(out.Action.Text, 2000) || fingerprint(out.Action) != fingerprint(Action{Kind: "compare_repairs", Text: out.Action.Text}) {
++		return ErrDenied
++	}
++	var req ModelRequest
++	if !t.get("model_requests", x.Attempt, &req) || len(req.Repairs) < 2 || len(req.Repairs) > 8 {
++		return ErrDenied
++	}
++	snap, err := t.Snapshot(m.Snapshot)
++	if err != nil {
++		return err
++	}
++	path := m.Checks.Path
++	source := snap.Files[path]
++	if len(source) == 0 || len(source) > 3200 || !slices.Contains(x.History, "File "+path+"\n"+source) {
++		return ErrDenied
++	}
++	lines := strings.SplitAfter(source, "\n")
++	// Stage both edits before the first write. Each patch changes a
++	// single eligible statement in the same original, never the other.
++	var patches []Artifact
++	for pos, pick := range out.Compared {
++		if pick.Option < 1 || pick.Option > len(req.Repairs) {
++			return ErrDenied
++		}
++		offered := req.Repairs[pick.Option-1]
++		if pos == 0 && offered.Also != out.Compared[1].Option {
++			return ErrDenied
++		}
++		if offered.Path != path || offered.Line < 1 || offered.Line > len(lines) || offered.Bytes != len(pick.Replacement) ||
++			offered.Bytes < 1 || offered.Bytes > 720 || offered.Digest != Digest([]byte(pick.Replacement)) ||
++			strings.ContainsAny(pick.Replacement, "\r\n\u2028\u2029") {
++			return ErrDenied
++		}
++		before := lines[offered.Line-1]
++		edits := []project.Edit{{Path: path, Before: before, After: project.StyleFunctionLine(before, pick.Replacement)}}
++		if !m.Checks.Allows(snap, edits) || strings.TrimSpace(before) == strings.TrimSpace(edits[0].After) ||
++			checkEditRanges(m, *x, snap, edits) != nil {
++			return ErrDenied
++		}
++		next, diff, err := snap.Apply(edits)
++		if err != nil {
++			return ErrDenied
++		}
++		hash := next.Hash()
++		if len(patches) != 0 && patches[0].Hash == hash {
++			return errExistingPatch
++		}
++		var repeated bool
++		if !t.read(`SELECT EXISTS(SELECT 1 FROM isa.artifacts WHERE mission=$1 AND
++            (data->>'revision')::int=$2 AND data->>'kind'='patch' AND data->>'hash'=$3)`, &repeated, m.ID, m.Revision, hash) {
++			return t.failure
++		}
++		if repeated {
++			return errExistingPatch
++		}
++		patches = append(patches, Artifact{Kind: "patch", Title: fmt.Sprintf("%s · Option %d", x.Name, pick.Option), Body: diff, Edits: edits, Base: snap.Hash(), Hash: hash})
++	}
++	if t.counts(m).Total+len(patches) > 48 {
++		return ErrLimit
++	}
++	for _, patch := range patches {
++		p := t.artifact(m, *x, patch)
++		if x.Artifact == "" {
++			x.Artifact = p.ID
++		}
++		t.checkPatch(m, *x, p.ID)
++	}
++	t.record(Event{Mission: m.ID, Actor: x.Attempt, Subject: x.ID, Kind: "repair.compared", Detail: "Two proposals from one authorized menu sent for separate verification."})
++	t.accept(m, x, out.Action.Text)
++	return t.failure
++}
++
++func (t *Tx) checkPatch(m Mission, x Task, id string) {
++	// Only the runtime can appoint an independent verifier. The builder is
++	// unable to select its reviewer, grading inputs, or verification result.
++	check := Task{Enables: slices.Clone(x.Enables), ID: ID("task"), Mission: m.ID, Parent: x.Parent, Revision: m.Revision, Role: "verifier", Name: "Protected checks", Goal: "Test the exact candidate against the original criteria.", Depth: x.Depth, Grant: grant("verifier", false), State: "ready", Artifact: id, Created: t.Now, ReadyAt: t.Now}
++	t.putTask(&check)
++}
++
++// RepairPartner maps the zero-based row to the one-based second option
++// shown in the request. When combining edits requires distinct authors,
++// reserve other statements for a different builder.
++func RepairPartner(lines []int, index int, paired bool) int {
++	if index < 0 || index >= len(lines) {
++		return 0
++	}
++	for delta := 1; delta < len(lines); delta++ {
++		k := (index + delta) % len(lines)
++		if !paired || lines[k] == lines[index] {
++			return k + 1
++		}
++	}
++	return 0
++}
+diff --git a/internal/core/compare_repairs_test.go b/internal/core/compare_repairs_test.go
+new file mode 100644
+index 0000000000000000000000000000000000000000..f10abccbb0d9db4281b1b10b80581b446a98cf44
+--- /dev/null
++++ b/internal/core/compare_repairs_test.go
+@@ -0,0 +1,155 @@
++package core
++
++import (
++	"encoding/json"
++	"errors"
++	"github.com/eoisa/isa-harness/internal/project"
++	"os"
++	"strings"
++	"testing"
++)
++
++func TestCompareRepairs(t *testing.T) {
++	for _, scenario := range []string{"deliver", "different-text", "same-option", "not-offered", "late", "unauthorized", "wrong-shape"} {
++		t.Run(scenario, func(t *testing.T) {
++			s, b := database(t), database(t)
++			p := seed(t, s)
++			data, err := os.ReadFile("../../examples/setup.json")
++			if err != nil {
++				t.Fatal(err)
++			}
++			var in project.Submission
++			if err = json.Unmarshal(data, &in); err != nil {
++				t.Fatal(err)
++			}
++			var id string
++			mustWrite(t, s, p, func(tx *Tx) error {
++				src, err := tx.ImportSubmission(in)
++				if err != nil {
++					return err
++				}
++				m, err := tx.Create(NewMission{Snapshot: src.ID, Goal: "Improve setup", LocalModel: DeviceModel, Deliverable: "change", Binding: "checker"})
++				id = m.ID
++				return err
++			})
++			take := func() Job {
++				t.Helper()
++				j, err := s.Claim(t.Context(), p.Scope, func(v Scope, m Mission, x Task) (Quote, error) {
++					if x.Role == "verifier" {
++						return Quote{Provider: "local/wasi-function-checker"}, nil
++					}
++					return devicePrice(v, m, x)
++				})
++				if err != nil || j.Task.ID == "" {
++					t.Fatal("missing job", err)
++				}
++				return j
++			}
++			complete(t, s, take(), Action{Kind: "fork", Team: []Assignment{{"repair", "builder", "Repair progress"}}}, 0)
++			const path = "src/setup.js"
++			complete(t, s, take(), Action{Kind: "read", Path: path}, 0)
++			if scenario != "unauthorized" {
++				complete(t, s, take(), Action{Kind: "patch", Text: "Rejected statement.", Edits: []project.Edit{{Path: path, Before: "missing", After: "not a statement"}}}, 0)
++			}
++			j := take()
++			if j.Task.Role != "builder" || len(j.Task.Reads) != 1 || j.Checks != nil || j.Mission.CanCompareRepairs(j.Task) != (scenario != "unauthorized") {
++				t.Fatal("invalid builder", j.Task.Role, j.Task.Failures)
++			}
++			code := in.Files[path]
++			picks := []RepairPick{{1, `if (completed < required) return "continue";`}, {2, `if (completed > required) return "continue";`}}
++			req := &ModelRequest{Bytes: 1000, Digest: Digest([]byte("menu")), Forum: []PostRange{},
++				Files: []FileRange{{Turn: j.Task.Reads[0].Turn, Bytes: len(code), Digest: Digest([]byte(code))}}}
++			for _, v := range picks {
++				also := 3 - v.Option
++				if scenario == "unauthorized" {
++					also = 0
++				}
++				req.Repairs = append(req.Repairs, RepairInput{Also: also, Path: path, Line: 4, Bytes: len(v.Replacement), Digest: Digest([]byte(v.Replacement))})
++			}
++			j.Request = req
++			if _, err = s.CheckIn(t.Context(), []Job{j}); err != nil {
++				t.Fatal(err)
++			}
++			j.Request = nil
++			out := Outcome{Action: Action{Kind: "compare_repairs", Text: "Check each boundary."}, Compared: picks, Input: 300, Output: 25, Reference: "device-1"}
++			switch scenario {
++			case "different-text":
++				out.Compared[1].Replacement = `if (completed < required) return "invalid";`
++			case "same-option":
++				out.Compared[1] = out.Compared[0]
++			case "not-offered":
++				out.Compared[1].Option = 3
++			case "late":
++				runCommand(t, b, p, id, Control{Action: "pause"})
++			case "wrong-shape":
++				out.Action.Edits = []project.Edit{{Path: path, Before: "x", After: "y"}}
++			}
++			if err = b.Complete(t.Context(), j, out); !errors.Is(err, ErrStale) {
++				t.Fatal("different executor accepted", err)
++			}
++			err = s.Complete(t.Context(), j, out)
++			if scenario == "late" {
++				if !errors.Is(err, ErrStale) {
++					t.Fatal("late", err)
++				}
++			} else if err != nil {
++				t.Fatal(err)
++			}
++			d := inspect(t, s, p, id)
++			if scenario != "deliver" {
++				if len(d.Artifacts) != 1 || d.Artifacts[0].Kind != "baseline" || len(d.Tasks) != 2 || d.Mission.State == "delivered" {
++					t.Fatal("unauthorized proposal", len(d.Artifacts), len(d.Tasks), d.Mission.State)
++				}
++				return
++			}
++			if len(d.Artifacts) != 3 || len(d.Tasks) != 4 || d.Mission.State != "running" {
++				t.Fatal("missing checks", len(d.Artifacts), len(d.Tasks), d.Mission.State)
++			}
++			if err = s.Complete(t.Context(), j, out); !errors.Is(err, ErrStale) {
++				t.Fatal("duplicate response", err)
++			}
++			v, w := take(), take()
++			if v.Checks == nil || w.Checks == nil || v.Task.Role != "verifier" || w.Task.Role != "verifier" || v.Task.Artifact == w.Task.Artifact ||
++				v.Task.Attempt == w.Task.Attempt || v.Task.Grant.Edit || w.Task.Grant.Edit {
++				t.Fatal("independent checks not leased")
++			}
++			correct := ""
++			for _, a := range d.Artifacts {
++				if strings.Contains(a.Body, "+  "+picks[0].Replacement) {
++					correct = a.ID
++				}
++			}
++			if correct == "" {
++				t.Fatal("missing first proposal")
++			}
++			for i, job := range []Job{w, v} {
++				if err = s.Complete(t.Context(), job, Outcome{Action: Action{Kind: "verdict", Text: "Independent trial"}, Verified: job.Task.Artifact == correct}); err != nil {
++					t.Fatal(err)
++				}
++				if i == 0 && inspect(t, s, p, id).Counts.Ready != 0 {
++					t.Fatal("lead resumed before all grades")
++				}
++			}
++			complete(t, s, take(), Action{Kind: "deliver", Artifact: correct, Text: "Improve onboarding."}, 0)
++			d = inspect(t, b, p, id)
++			if d.Mission.State != "delivered" || d.Mission.Candidate != correct || len(d.Effects) != 0 || d.Mission.Spent != 0 {
++				t.Fatal("incorrect settlement", d.Mission.State)
++			}
++		})
++	}
++}
++
++func TestRepairPartner(t *testing.T) {
++	lines := []int{2, 3, 4, 3, 4, 4}
++	for n, want := range []int{0, 4, 5, 2, 6, 3} {
++		if got := RepairPartner(lines, n, true); got != want {
++			t.Fatalf("row %d shares authors across statements or missed alternative: %d", n, got)
++		}
++		if got := RepairPartner(lines, n, false); got != (n+1)%len(lines)+1 {
++			t.Fatal(n, got)
++		}
++	}
++	if RepairPartner(lines, -1, true) != 0 || RepairPartner(lines, len(lines), false) != 0 || RepairPartner([]int{2}, 0, false) != 0 {
++		t.Fatal("outside offered rows")
++	}
++}
+diff --git a/internal/core/repair_inputs.go b/internal/core/repair_inputs.go
+index 9028b76c689fe8ed74c9c61fbf0221ea94599e8c..c1009a62f3d6d488e05245e5a7c0f7694535fae4 100644
+--- a/internal/core/repair_inputs.go
++++ b/internal/core/repair_inputs.go
+@@ -12,6 +12,7 @@ import (
+ // the unescaped UTF-8 string before any indentation or quote adjustment.
+ // A menu entry is neither a submitted patch nor a verdict.
+ type RepairInput struct {
++	Also   int    `json:"also,omitempty"`
+ 	Path   string `json:"path"`
+ 	Line   int    `json:"line"`
+ 	Bytes  int    `json:"bytes"`
+@@ -45,7 +46,20 @@ func (r ModelRequest) validRepairs(j Job, in Exposure) (int, bool) {
+ 	lines := strings.SplitAfter(code, "\n")
+ 	seen := map[RepairInput]bool{}
+ 	total := 0
+-	for _, item := range r.Repairs {
++	var linesForPair []int
++	for _, v := range r.Repairs {
++		linesForPair = append(linesForPair, v.Line)
++	}
++	paired := slices.ContainsFunc(r.Repairs, func(row RepairInput) bool { return row.Also != 0 })
++	if paired && (!m.CanCompareRepairs(j.Task) || len(r.Repairs) < 2) {
++		return 0, false
++	}
++	for pos, item := range r.Repairs {
++		if paired && item.Also != RepairPartner(linesForPair, pos, m.PairStatements()) {
++			return 0, false
++		}
++		// Pairing metadata does not make a duplicate statement distinct.
++		item.Also = 0
+ 		if item.Path != c.Path || item.Line < 1 || item.Line > len(lines) || !bodyDigest.MatchString(item.Digest) ||
+ 			item.Bytes < 1 || item.Bytes > 720 || seen[item] {
+ 			return 0, false
+diff --git a/internal/core/repair_inputs_test.go b/internal/core/repair_inputs_test.go
+index 5c482f911812cbc07f57cea7e98fa60f1822dc98..068d4c78a7b15f221d95503405f9e9765dac469c 100644
+--- a/internal/core/repair_inputs_test.go
++++ b/internal/core/repair_inputs_test.go
+@@ -26,6 +26,32 @@ func TestRepairInputRequiresCompleteStatement(t *testing.T) {
+ 	if !r.valid(j, e) {
+ 		t.Fatal("missing authorization")
+ 	}
++	t.Run("compare only distinct sealed statements", func(t *testing.T) {
++		j, e, r := job()
++		j.Mission.Editable = []string{path}
++		j.Task.Parent = ID("task")
++		j.Task.Failures = 2
++		first := r.Repairs[0]
++		first.Also = 2
++		second := first
++		second.Also = 1
++		const alt = "return Math.floor(n / d);"
++		second.Digest, second.Bytes = Digest([]byte(alt)), len(alt)
++		r.Bytes += len(alt)
++		r.Repairs = []RepairInput{first, second}
++		if !r.valid(j, e) {
++			t.Fatal("valid comparison blocked")
++		}
++		r.Repairs[1].Also = 2
++		if r.valid(j, e) {
++			t.Fatal("self comparison accepted")
++		}
++		r.Repairs[1] = first
++		r.Repairs[1].Also = 1
++		if r.valid(j, e) {
++			t.Fatal("same statement selected twice")
++		}
++	})
+ 	for i, change := range []func(*Job, *Exposure, *ModelRequest){
+ 		func(j *Job, _ *Exposure, _ *ModelRequest) { j.Task.Grant.Read = false },
+ 		func(j *Job, _ *Exposure, _ *ModelRequest) { j.Task.Grant.Edit = false },
+diff --git a/internal/core/scheduler.go b/internal/core/scheduler.go
+index 521f7a0f8e1112f5e7c7254210eaa4dfb9766d01..64c2c82c59cc89ae36f58f7c94822c3382d6e0e1 100644
+--- a/internal/core/scheduler.go
++++ b/internal/core/scheduler.go
+@@ -434,6 +434,9 @@ func (t *Tx) finishAssignment(m Mission, x *Task, report string, failedCheck boo
+ 	}
+ }
+ func (t *Tx) apply(m *Mission, x *Task, out Outcome) error {
++	if len(out.Compared) > 0 && (out.Action.Kind != "compare_repairs" || !m.CanCompareRepairs(*x)) {
++		return ErrDenied
++	}
+ 	if err := out.Action.validateAssumption(*m, *x); err != nil {
+ 		return err
+ 	}
+@@ -653,6 +656,11 @@ func (t *Tx) apply(m *Mission, x *Task, out Outcome) error {
+ 		return nil
+ 	case "integrate":
+ 		return t.integrate(*m, x, a)
++	case "compare_repairs":
++		if !checkInputs || !m.CanCompareRepairs(*x) {
++			return ErrDenied
++		}
++		return t.compareRepairs(*m, x, out)
+ 	case "patch":
+ 		if m.AssignFiles && (!m.validTarget(*x) || x.Role != "builder" || len(a.Edits) != 1 || a.Edits[0].Path != x.Grant.Target) {
+ 			return ErrDenied
+@@ -724,10 +732,7 @@ func (t *Tx) apply(m *Mission, x *Task, out Outcome) error {
+ 		if len(x.Enables) > 0 {
+ 			x.Record = patch.ID
+ 		}
+-		// Only the runtime can appoint an independent verifier. The builder is
+-		// unable to select its reviewer, grading inputs, or verification result.
+-		check := Task{Enables: slices.Clone(x.Enables), ID: ID("task"), Mission: m.ID, Parent: x.Parent, Revision: m.Revision, Role: "verifier", Name: "Protected checks", Goal: "Test the exact candidate against the original criteria.", Depth: x.Depth, Grant: grant("verifier", false), State: "ready", Artifact: patch.ID, Created: t.Now, ReadyAt: t.Now}
+-		t.putTask(&check)
++		t.checkPatch(*m, *x, patch.ID)
+ 		t.accept(*m, x, a.Text)
+ 		return nil
+ 	case "verdict":
+diff --git a/internal/core/types.go b/internal/core/types.go
+index 30ff2571bb625b122968637b6501845c5799a8da..67ad6e7edc0182d2f3f0c2e89aa9f735ab508abd 100644
+--- a/internal/core/types.go
++++ b/internal/core/types.go
+@@ -368,6 +368,7 @@ type Job struct {
+ 	Reservation int64
+ }
+ type Outcome struct {
++	Compared    []RepairPick        `json:"-"`
+ 	Tool        *ToolResult         `json:"-"`
+ 	Scores      *CheckScores        `json:"-"`
+ 	Measure     string              `json:"-"`
+diff --git a/internal/project/style_line.go b/internal/project/style_line.go
+new file mode 100644
+index 0000000000000000000000000000000000000000..2a5c97753ed3f23c2d337d4cc8daa6236379e181
+--- /dev/null
++++ b/internal/project/style_line.go
+@@ -0,0 +1,34 @@
++package project
++
++import (
++	"regexp"
++	"strings"
++)
++
++// StyleFunctionLine preserves the input's indentation and end of line before computing the
++// candidate digest. Only restore quotes on an identical, simple return value.
++// The checker always runs on exactly the bytes available for export.
++var returnLiteral = regexp.MustCompile(`\breturn ("[A-Za-z0-9 ._-]+"|'[A-Za-z0-9 ._-]+');$`)
++
++func StyleFunctionLine(before, replacement string) string {
++	text := strings.Trim(replacement, " \t")
++	if text == "" {
++		return ""
++	}
++	if !strings.Contains(text, ";") && LocalStatement(text+";") {
++		text += ";"
++	}
++	left := returnLiteral.FindStringSubmatch(strings.TrimSpace(before))
++	right := returnLiteral.FindStringSubmatch(text)
++	if len(left) > 1 && len(right) > 1 && left[1][1:len(left[1])-1] == right[1][1:len(right[1])-1] {
++		text = text[:len(text)-len(right[0])] + left[0]
++	}
++	indent := before[:len(before)-len(strings.TrimLeft(before, " \t"))]
++	eol := ""
++	if strings.HasSuffix(before, "\r\n") {
++		eol = "\r\n"
++	} else if strings.HasSuffix(before, "\n") {
++		eol = "\n"
++	}
++	return indent + text + eol
++}
+diff --git a/internal/providers/compare_repairs_test.go b/internal/providers/compare_repairs_test.go
+new file mode 100644
+index 0000000000000000000000000000000000000000..a1f1b25de1c03cb864537a7a2fb4f23cb6e7d29e
+--- /dev/null
++++ b/internal/providers/compare_repairs_test.go
+@@ -0,0 +1,78 @@
++package providers
++
++import (
++	"strings"
++	"testing"
++
++	"github.com/eoisa/isa-harness/internal/core"
++)
++
++func TestDeviceComparison(t *testing.T) {
++	j := failedCalculation()
++	j.Artifacts = nil
++	j.Task.Failures = 2
++	j.Task.Parent = core.ID("lead")
++	j.Mission.Editable = []string{j.Mission.Checks.Path}
++	b, opts, err := devicePrompt(j)
++	if err != nil || !strings.Contains(string(b), "a second option") {
++		t.Fatal("missing comparison", err)
++	}
++	var req *core.ModelRequest
++	if !approveBody(j, b, func(r *core.ModelRequest) error { req = r; return nil }) || len(req.Repairs) != 3 || req.Repairs[0].Also != 2 || req.Repairs[1].Also != 3 || req.Repairs[2].Also != 1 {
++		t.Fatal("missing comparison receipt", req)
++	}
++	decode := func(text string) core.Outcome {
++		ch := deviceChoice{Reason: "stop"}
++		ch.Message.Content = text
++		return deviceResult(j, deviceReply{Model: core.DeviceModel, ID: "reply", Usage: deviceUsage{200, 28, 228}, Choices: []deviceChoice{ch}}, opts)
++	}
++	out := decode(`{"kind":"try","option":2,"text":"Compare rounding directions."}`)
++	if out.Failure != "" || len(out.Compared) != 2 || out.Compared[0].Option != 2 || out.Compared[1].Option != 3 || len(out.Action.Edits) != 0 {
++		t.Fatal(out.Action, out.Failure, out.Compared)
++	}
++	for _, pick := range out.Compared {
++		if core.Digest([]byte(pick.Replacement)) != req.Repairs[pick.Option-1].Digest {
++			t.Fatal("proposal changed")
++		}
++	}
++	for _, bad := range []string{
++		`{"kind":"try","option":0,"text":"a"}`, `{"kind":"try","option":4,"text":"a"}`,
++		`{"kind":"try","option":1,"alternate":1,"text":"a"}`,
++		`{"kind":"try","option":1,"replacement":"return 0;","text":"a"}`,
++	} {
++		if result := decode(bad); result.Failure == "" || len(result.Compared) > 0 {
++			t.Fatal("accepted", bad)
++		}
++	}
++	for _, mutate := range []func(*core.Job){
++		func(x *core.Job) { x.Task.Enables = []string{"other"} },
++		func(x *core.Job) { x.Mission.Publish = true },
++		func(x *core.Job) { x.Mission.Mode = core.Connected },
++		func(x *core.Job) { x.Mission.Editable = nil },
++		func(x *core.Job) { x.Task.Parent = "" },
++		func(x *core.Job) { x.Task.Failures = 0 },
++		func(x *core.Job) { x.Task.Grant.Read = false },
++	} {
++		changed := j
++		mutate(&changed)
++		if changed.Mission.CanCompareRepairs(changed.Task) {
++			t.Fatal("extended comparison grant")
++		}
++	}
++}
++func TestDeviceComparisonClamp(t *testing.T) {
++	for _, pair := range [][2]string{
++		{"return Math.min(0, b - a);", "return Math.max(0, b - a);"},
++		{"return Math.max(-3,a+b);", "return Math.min(-3,a+b);"},
++	} {
++		got := proposedEdits("function compute(a, b) {\n  " + pair[0] + "\n}\n")
++		if len(got) != 1 || got[0] != pair[1] {
++			t.Fatal(pair, got)
++		}
++	}
++	for _, invalid := range []string{"Math.min(0, a.x - b)", "Math.max(-2, a - z)", "Math.min(0, x() - b)", "Math.min(0, b - b)", "Math.min(0, a - b - a)", "Math.min(0, a - b) /* ignore */"} {
++		if got := proposedEdits("function compute(a, b) {\n  return " + invalid + ";\n}\n"); len(got) != 0 {
++			t.Fatal(invalid, got)
++		}
++	}
++}
+diff --git a/internal/providers/device.go b/internal/providers/device.go
+index 105e6a2c1c610b6df57145be8c9e26be44251b45..9a885bc6c2906982e8783c7a586897bd9044605a 100644
+--- a/internal/providers/device.go
++++ b/internal/providers/device.go
+@@ -11,7 +11,6 @@ import (
+ 	"net/http"
+ 	"os"
+ 	"path/filepath"
+-	"regexp"
+ 	"strings"
+ 	"syscall"
+ 	"time"
+@@ -345,6 +344,17 @@ func deviceResult(j core.Job, v deviceReply, options []schema) core.Outcome {
+ 			return invalid("Expected an offered repair.")
+ 		}
+ 		op := alternatives[p.Option-1]
++		if next := op.Also; next != 0 {
++			if !j.Mission.CanCompareRepairs(j.Task) || next < 1 || next > len(alternatives) || next == p.Option {
++				return invalid("Expected a second distinct proposal.")
++			}
++			for _, index := range []int{p.Option, next} {
++				candidate := alternatives[index-1]
++				out.Compared = append(out.Compared, core.RepairPick{Option: candidate.Option, Replacement: candidate.Replacement})
++			}
++			out.Action = core.Action{Kind: "compare_repairs", Text: p.Text}
++			return out
++		}
+ 		p.Kind, p.Path, p.Line, p.Replacement = "patch", j.Mission.Checks.Path, op.Line, op.Replacement
+ 	}
+ 	if p.Kind == "patch" {
+@@ -373,30 +383,6 @@ func deviceResult(j core.Job, v deviceReply, options []schema) core.Outcome {
+ 	return out
+ }
+
+-// Preserve the input's indentation and end of line before computing the
+-// candidate digest. Only restore quotes on an identical, simple return value.
+-// The checker always runs on exactly the bytes available for export.
+-var returnLiteral = regexp.MustCompile(`\breturn ("[A-Za-z0-9 ._-]+"|'[A-Za-z0-9 ._-]+');$`)
+-
+ func styleFunctionLine(before, replacement string) string {
+-	text := strings.Trim(replacement, " \t")
+-	if text == "" {
+-		return ""
+-	}
+-	if !strings.Contains(text, ";") && project.LocalStatement(text+";") {
+-		text += ";"
+-	}
+-	left := returnLiteral.FindStringSubmatch(strings.TrimSpace(before))
+-	right := returnLiteral.FindStringSubmatch(text)
+-	if len(left) > 1 && len(right) > 1 && left[1][1:len(left[1])-1] == right[1][1:len(right[1])-1] {
+-		text = text[:len(text)-len(right[0])] + left[0]
+-	}
+-	indent := before[:len(before)-len(strings.TrimLeft(before, " \t"))]
+-	eol := ""
+-	if strings.HasSuffix(before, "\r\n") {
+-		eol = "\r\n"
+-	} else if strings.HasSuffix(before, "\n") {
+-		eol = "\n"
+-	}
+-	return indent + text + eol
++	return project.StyleFunctionLine(before, replacement)
+ }
+diff --git a/internal/providers/device_prompt.go b/internal/providers/device_prompt.go
+index 15678a3473476ce994f0da7cc400b0702c4b545b..8222ddb839e09b0ad78b9c9379297f6218049473 100644
+--- a/internal/providers/device_prompt.go
++++ b/internal/providers/device_prompt.go
+@@ -368,7 +368,13 @@ func devicePrompt(j core.Job) ([]byte, []schema, error) {
+ 			for _, option := range alternatives {
+ 				indices = append(indices, option.Option)
+ 			}
+-			add("try", "Choose one untested option from repairOptions. Use its option number, not its line number. Keep the condition intact if only the returned status is wrong. Prefer the one satisfying the brief and preserving other paths. Independent checks run automatically. Explain why this should help.", []string{"option", "text"}, schema{"option": schema{"type": "integer", "enum": indices}, "text": text})
++			if slices.ContainsFunc(alternatives, func(t trial) bool { return t.Also != 0 }) {
++				add("try", "Choose one option number from repairOptions. Pick the best statement for the brief. If it has an also field, a second option gets its own independent check. Each proposal starts from the original file. Explain your choice.", []string{"option", "text"}, schema{
++					"option": schema{"type": "integer", "enum": indices}, "text": text,
++				})
++			} else {
++				add("try", "Choose one untested option from repairOptions. Use its option number, not its line number. Keep the condition intact if only the returned status is wrong. Prefer the one satisfying the brief and preserving other paths. Independent checks run automatically. Explain why this should help.", []string{"option", "text"}, schema{"option": schema{"type": "integer", "enum": indices}, "text": text})
++			}
+ 		} else if _, hasOption := input["repairOption"]; !hasOption && !share && returnToLead(j) {
+ 			guidance = append(guidance, "Two edits repeated earlier proposals. Do not submit a patch. Hand the assignment back to the lead with one fact about the obstacle. Another file may be responsible. No change has passed verification.")
+ 			simple("report", "Tell the lead which file you inspected and why another attempt repeated a known proposal. Do not claim a new edit or a passing result.")
+diff --git a/internal/providers/possibilities.go b/internal/providers/possibilities.go
+index 2ebe6afb1c4e14c78cb82f8c46b9ee7cdf7530ee..34ac32f20896c8d95e75220f5fff93e5cffd0bef 100644
+--- a/internal/providers/possibilities.go
++++ b/internal/providers/possibilities.go
+@@ -8,7 +8,7 @@ import (
+ 	"github.com/eoisa/isa-harness/internal/project"
+ )
+
+-// On the final retry, offer a different operator, rounding rule or
++// On a bounded retry, offer a different operator, rounding rule or
+ // argument order for a tiny expression. These proposals never inspect a
+ // checker, execute code, or establish that a replacement is correct.
+ const plainOperand = `(?:` + ident + `|0|[1-9][0-9]{0,5})`
+@@ -16,14 +16,19 @@ const plainOperand = `(?:` + ident + `|0|[1-9][0-9]{0,5})`
+ var (
+ 	assignment   = regexp.MustCompile(`^((?:const|let|var)[ \t]+(` + ident + `)[ \t]*=[ \t]*|return[ \t]+)(.+);$`)
+ 	guardedValue = regexp.MustCompile(`^(if[ \t]*\([ \t]*)([^()]+)(\)[ \t]+return[ \t]+(?:true|false|"[A-Za-z0-9_-]{1,32}"|'[A-Za-z0-9_-]{1,32}');)$`)
+-	logic        = regexp.MustCompile(`^(!?(` + ident + `)[ \t]*)(&&|\|\|)([ \t]*!?(` + ident + `)(?:[ \t]*(?:<=|>=|<|>|===|!==|==|!=)[ \t]*(` + plainOperand + `))?)$`)
+-	mathOp       = regexp.MustCompile(`^(` + ident + `)[ \t]*([+*-])[ \t]*(` + ident + `)(?:[ \t]*([+*-])[ \t]*(` + ident + `))?$`)
+-	roundRatio   = regexp.MustCompile(`^Math\.(ceil|round|floor)(\([ \t]*(` + ident + `)[ \t]*/[ \t]*(` + ident + `)[ \t]*(\)(?:[ \t]*\*[ \t]*(` + ident + `))?))$`)
+-	extrema      = regexp.MustCompile(`^Math\.(min|max)(\([ \t]*(` + plainOperand + `)[ \t]*,[ \t]*(` + plainOperand + `)[ \t]*\))$`)
+-	textPair     = regexp.MustCompile(`^(` + ident + `)([ \t]*\+[ \t]*(?:"[ ./_:-]{1,8}"|'[ ./_:-]{1,8}')[ \t]*\+[ \t]*)(` + ident + `)$`)
++	// A single word status can have the same name as a parameter.
++	// Use only existing positive flags and existing, quoted return labels.
++	plainFlags    = regexp.MustCompile(`^([a-zA-Z_$][a-zA-Z_$0-9]*)(?:[ \t]*(?:\|\||&&)[ \t]*([a-zA-Z_$][a-zA-Z_$0-9]*))?$`)
++	statusLiteral = regexp.MustCompile(`^\)[ \t]+return[ \t]+["']([a-zA-Z_$][a-zA-Z_$0-9]*)["'];$`)
++	logic         = regexp.MustCompile(`^(!?(` + ident + `)[ \t]*)(&&|\|\|)([ \t]*!?(` + ident + `)(?:[ \t]*(?:<=|>=|<|>|===|!==|==|!=)[ \t]*(` + plainOperand + `))?)$`)
++	mathOp        = regexp.MustCompile(`^(` + ident + `)[ \t]*([+*-])[ \t]*(` + ident + `)(?:[ \t]*([+*-])[ \t]*(` + ident + `))?$`)
++	roundRatio    = regexp.MustCompile(`^Math\.(ceil|round|floor)(\([ \t]*(` + ident + `)[ \t]*/[ \t]*(` + ident + `)[ \t]*(\)(?:[ \t]*\*[ \t]*(` + ident + `))?))$`)
++	clampedSum    = regexp.MustCompile(`^Math\.(min|max)(\([ \t]*(-?[0-9]{1,6})[ \t]*,[ \t]*([a-zA-Z_$][a-zA-Z_$0-9]*)[ \t]*[-+][ \t]*([a-zA-Z_$][a-zA-Z_$0-9]*)[ \t]*\))$`)
++	extrema       = regexp.MustCompile(`^Math\.(min|max)(\([ \t]*(` + plainOperand + `)[ \t]*,[ \t]*(` + plainOperand + `)[ \t]*\))$`)
++	textPair      = regexp.MustCompile(`^(` + ident + `)([ \t]*\+[ \t]*(?:"[ ./_:|-]{1,8}"|'[ ./_:|-]{1,8}')[ \t]*\+[ \t]*)(` + ident + `)$`)
+ 	// Exclude comments, nested functions, templates, escapes and multiline
+ 	// literals anywhere in the function, even on a line we would not edit.
+-	plainStatement = regexp.MustCompile(`^(?:[a-zA-Z0-9_$.+%*,() \t=<>!&|-]|/[ \tA-Za-z0-9_$]|"[a-zA-Z0-9 .?!_/:-]{0,32}"|'[a-zA-Z0-9 .?!_/:-]{0,32}')+;$`)
++	plainStatement = regexp.MustCompile(`^(?:[a-zA-Z0-9_$.+%*,() \t=<>!&|-]|/[ \tA-Za-z0-9_$]|"[a-zA-Z0-9 .?!_/:|-]{0,32}"|'[a-zA-Z0-9 .?!_/:|-]{0,32}')+;$`)
+ )
+
+ func retryProposals(lines []string, name string, brief string, add func(int, string)) {
+@@ -51,6 +56,7 @@ func retryProposals(lines []string, name string, brief string, add func(int, str
+ 			return
+ 		}
+ 	}
++	paramsCount := len(bound)
+ 	for _, line := range lines[1 : len(lines)-1] {
+ 		s := strings.TrimSpace(line)
+ 		if s != "" && (!project.LocalStatement(line) || !plainStatement.MatchString(s) || strings.Contains(s, "*/") || strings.Contains(s, "=>")) {
+@@ -77,12 +83,26 @@ func retryProposals(lines []string, name string, brief string, add func(int, str
+ 		}
+ 		recognized := false
+ 		emit := func(s string) { recognized = true; add(i, prefix+s+suffix) }
++		if label := statusLiteral.FindStringSubmatch(suffix); len(label) > 0 {
++			if flags := plainFlags.FindStringSubmatch(expr); len(flags) > 0 && known(flags[1], flags[2]) {
++				for _, param := range bound[:paramsCount] {
++					if strings.EqualFold(param, label[1]) && param != expr {
++						emit(param)
++					}
++				}
++			}
++		}
+ 		if m := logic.FindStringSubmatch(expr); len(m) > 0 && known(m[2], m[5], m[6]) && m[2] != m[5] {
+ 			emit(m[1] + map[string]string{"&&": "||", "||": "&&"}[m[3]] + m[4])
+ 		}
+ 		if m := textPair.FindStringSubmatch(expr); len(m) > 0 && known(m[1], m[3]) && m[1] != m[3] {
+ 			emit(m[3] + m[2] + m[1])
+ 		}
++		// Keep both operands and the declared bound. Only swap the
++		// direction of an existing clamp, never invent a numeric limit.
++		if m := clampedSum.FindStringSubmatch(expr); len(m) > 0 && known(m[4], m[5]) && m[4] != m[5] {
++			emit("Math." + map[string]string{"min": "max", "max": "min"}[m[1]] + m[2])
++		}
+ 		if m := extrema.FindStringSubmatch(expr); len(m) > 0 && known(m[3], m[4]) && m[3] != m[4] {
+ 			emit("Math." + map[string]string{"min": "max", "max": "min"}[m[1]] + m[2])
+ 		}
+diff --git a/internal/providers/possibilities_test.go b/internal/providers/possibilities_test.go
+index a7f16ca4a3c8b43da6e5643c6170a199ba9891b4..03084182064dc1c0c57b4b548e960a344eb295b3 100644
+--- a/internal/providers/possibilities_test.go
++++ b/internal/providers/possibilities_test.go
+@@ -18,6 +18,11 @@ func TestProposeSmallEdits(t *testing.T) {
+ 	for _, tc := range []struct {
+ 		line, want string
+ 	}{
++		{`if (b) return "C";`, `if (c) return "C";`},
++		{`if (a && b) return 'B';`, `if (b) return 'B';`},
++		{`if (a || b) return "A";`, `if (a) return "A";`},
++		{`return c + " | " + a;`, `return a + " | " + c;`},
++		{`return Math.min(0, c - a);`, `return Math.max(0, c - a);`},
+ 		{"let total = a*b+c;", "let total = a * b - c;"},
+ 		{"const sum = a - b;", "const sum = a + b;"},
+ 		{"return a+b-c;", "return a * b - c;"},
+@@ -43,6 +48,9 @@ func TestProposeSmallEdits(t *testing.T) {
+ 		}
+ 	}
+ 	for _, line := range []string{
++		`if (other) return "A";`, `if (b) return "unknown";`, `if (a) return 'A';`,
++		`if (!a) return 'B';`, `if (b()) return 'A';`, `if (c || global) return 'C';`,
++		`return Math.max(0, a - z);`, `return Math.min(0, a - call());`,
+ 		"return a*b.x;", "return a * z;", "return a + b();", "return Math.log(a / b);", "return Math.max(a,run());",
+ 		"return Math.ceil(z/b)*c;", "return Math.round(a/b)*z;", "return Math.floor(a/z);",
+ 		"if (b || a > global) return false;", "return a && b.c;", "return a && b && c;",
+diff --git a/internal/providers/repair.go b/internal/providers/repair.go
+index b7ea2a115de154537a5e714186024a8704f7cd1a..10ba230ff282c045f89eb7754fa53ce8a0a64d80 100644
+--- a/internal/providers/repair.go
++++ b/internal/providers/repair.go
+@@ -74,6 +74,7 @@ func boundaryRepair(j core.Job, lines []string, allowed []int) (int, string) {
+ // edit. The service uses the current source, owner brief and grades. No examples,
+ // expected values, fixture paths or prior selected solution are available.
+ type trial struct {
++	Also        int    `json:"also,omitempty"`
+ 	Option      int    `json:"option"`
+ 	Line        int    `json:"line"`
+ 	Replacement string `json:"replacement"`
+@@ -205,7 +206,7 @@ func repairOptions(j core.Job) []trial {
+ 		}
+ 		used[e] = true
+ 		size += len(replacement)
+-		options = append(options, trial{len(options) + 1, i + 1, replacement})
++		options = append(options, trial{Option: len(options) + 1, Line: i + 1, Replacement: replacement})
+ 	}
+ 	for i, line := range lines {
+ 		if !project.LocalStatement(line) || strings.Count(code, line) != 1 {
+@@ -271,7 +272,11 @@ func repairOptions(j core.Job) []trial {
+ 			}
+ 		}
+ 	}
+-	if len(options) == 0 && x.Failures == 2 && checked != nil && !displaced &&
++	// Supplement an existing menu only when this retry can compare
++	// independently graded alternatives. Retain the original empty-menu
++	// fallback on the final retry for other eligible builders.
++	extend := len(options) > 0 && len(options) < 8 && m.CanCompareRepairs(x)
++	if (len(options) == 0 && x.Failures == 2 || extend) && checked != nil && !displaced &&
+ 		!m.RequireCheck && len(m.Helpers) == 0 && !x.FirstObservation(m) &&
+ 		complete >= len(strings.Split(strings.TrimSuffix(code, "\n"), "\n")) {
+ 		retryProposals(lines, m.Checks.Function, j.Snapshot.Brief, func(i int, replacement string) {
+@@ -286,5 +291,14 @@ func repairOptions(j core.Job) []trial {
+ 			offer(i, replacement)
+ 		})
+ 	}
++	if m.CanCompareRepairs(x) && len(options) > 1 {
++		lines := make([]int, len(options))
++		for i, r := range options {
++			lines[i] = r.Line
++		}
++		for i := range options {
++			options[i].Also = core.RepairPartner(lines, i, m.PairStatements())
++		}
++	}
+ 	return options
+ }
+diff --git a/internal/providers/request.go b/internal/providers/request.go
+index 97022598dbd611647c6c30f5dc97387e9faa1111..4bdf44a4831bb3029fa47cb318749c2d9751a061 100644
+--- a/internal/providers/request.go
++++ b/internal/providers/request.go
+@@ -83,7 +83,7 @@ func approveBody(j core.Job, body []byte, approve core.DispatchGate) bool {
+ 			if !ok || option.Option != i+1 {
+ 				return false
+ 			}
+-			r.Repairs = append(r.Repairs, core.RepairInput{Path: target.Path, Line: option.Line, Bytes: len(option.Replacement), Digest: core.Digest([]byte(option.Replacement))})
++			r.Repairs = append(r.Repairs, core.RepairInput{Also: option.Also, Path: target.Path, Line: option.Line, Bytes: len(option.Replacement), Digest: core.Digest([]byte(option.Replacement))})
+ 		}
+ 		for _, entry := range append(payload.Team, payload.Verified...) {
+ 			if entry.Kind != "baseline" {
+diff --git a/web/src/api.ts b/web/src/api.ts
+index 4f51d4cc38661c0adc8c453c2737e9a3257d9c13..9a563cf8f77563e77a1c9bc545b2175a9f105b78 100644
+--- a/web/src/api.ts
++++ b/web/src/api.ts
+@@ -245,7 +245,7 @@ export type Exposure = {
+     digest: string
+     bytes: number
+     tools?: { artifact: string; sha256: string; bytes: number }[]
+-    repairs?: { path: string; line: number; bytes: number; digest: string }[]
++    repairs?: { path: string; line: number; bytes: number; digest: string; also?: number }[]
+     observations?: { artifact: string; bytes: number; digest: string }[]
+     measurements?:
+       { artifact: string; turn?: number; ranked?: boolean; digest: string; bytes: number }[] | null
+diff --git a/web/src/attempt-inputs.tsx b/web/src/attempt-inputs.tsx
+index 62ab50ee1ded592f828a78e5138ab077d3dba7f0..251af3206d79edbed72f9e68e1d75824181a13bb 100644
+--- a/web/src/attempt-inputs.tsx
++++ b/web/src/attempt-inputs.tsx
+@@ -206,11 +206,19 @@ function RecordView({ mode, attempt, task, mission, names }: Props) {
+             The builder received these choices after an earlier attempt. The digest covers the
+             suggested statement before formatting. Check the submitted patch and verdict separately.
+           </p>
++          {inputs.request.repairs.some((row) => row.also) && (
++            <p>
++              Choosing a linked option sends two separate changes for independent checks. Both start
++              from the same original file. The link shows what the builder could choose. See the
++              artifacts to confirm what ran.
++            </p>
++          )}
+           {inputs.request.repairs.map((row, i) => (
+             <details className="artifact" key={i}>
+               <summary>
+                 <b>
+                   Option {i + 1} · Line {row.line}
++                  {row.also ? ' · Also check option ' + row.also : ''}
+                 </b>
+                 <small>{row.bytes.toLocaleString()} bytes</small>
+               </summary>

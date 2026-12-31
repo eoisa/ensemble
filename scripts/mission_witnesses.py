@@ -12,6 +12,38 @@ import mission_bench as bench
 
 def reference(source):
     fixes = {
+        "lightbox": [("Math.floor", "Math.ceil")],
+        "retries": [("failed + undone", "failed - undone")],
+        "language": [('track + " : " + language', 'language + " : " + track')],
+        "tryout": [("registered || ticket", "registered && ticket")],
+        "bannerfee": [("attendees + rate", "attendees * rate")],
+        "newflag": [("earned > target", "earned >= target")],
+        "entry": [("if (staffed)", "if (closed)")],
+        "imported": [("Math.min", "Math.max")],
+        "packs": [("Math.floor", "Math.ceil")],
+        "paidtrial": [("expired && visits", "expired || visits")],
+        "resend": [("Math.min", "Math.max")],
+        "unlock": [("Math.ceil", "Math.floor")],
+        "included": [("bonus && tokens", "bonus || tokens")],
+        "campus": [('campus + " | " + building', 'building + " | " + campus')],
+        "upperbound": [("Math.max", "Math.min")],
+        "carry": [("days > interval", "days > 0 && days % interval === 0")],
+        "suitcases": [("teams + seats", "teams * seats"), ("Math.max", "Math.min")],
+        "rooms": [('(closed) return "Flooded"', '(flooded) return "Flooded"'), ('room + " @ " + hall', 'hall + " @ " + room')],
+        "restock": [("given - broken", "given + broken"), ("Math.min", "Math.max")],
+        "approve": [("!reviewed && !paid", "!reviewed || !paid"), ("!banned || places", "!banned && places")],
+        "apply": [("cost + credit", "cost - credit"), ("Math.max", "Math.min")],
+        "creditsdue": [("!signed && withdrawn", "!signed || withdrawn"), ("credits > threshold", "credits >= threshold")],
+        "roster": [("archived || full", "archived"), ('team + " / " + club', 'club + " / " + team')],
+        "seatsleft": [("Math.floor", "Math.ceil"), ("groups + capacity", "groups * capacity")],
+        "blockers": [("cancelled && days", "cancelled || days"), ("!verified || !delegated", "!verified && !delegated")],
+        "kitrate": [("kids + each", "kids * each"), ("Math.max", "Math.min")],
+        "rotation": [("Math.round", "Math.ceil"), ("max(2,", "max(1,")],
+        "shortlist": [("!editor || !guest", "!editor && !guest"), ("points < cap", "points <= cap")],
+        "walkin": [("if (staffed)", "if (moved)"), ('desk + " - " + host', 'host + " - " + desk')],
+        "unbox": [("boxes + perBox", "boxes * perBox"), ("Math.min", "Math.max")],
+        "module": [("progress - size", "progress % size"), ("size + offset", "size - offset")],
+        "transfer": [("closed && remaining", "closed || remaining"), ("manager && member", "manager || member")],
         "translations": [('course + " / " + locale','locale + " / " + course')],
         "envelopes": [("people * extras", "people + extras")],
         "coaching": [("Math.round", "Math.ceil")],
@@ -125,6 +157,8 @@ def controls(jobs=None):
                     continue
             primary, extra = bench.recheck(os.environ, root, case, source, reference(source))
             bench.require(primary["verified"] and extra["verified"], "incorrect reference for " + root.name)
+            bench.require(all(g["scores"]["baseline"] < g["scores"]["total"] for g in (primary, extra)),
+                          "source already passes " + root.name)
             total += primary["scores"]["total"]
             reserve += extra["scores"]["total"]
             print(root.name, "baseline", primary["scores"]["baseline"], "protected", primary["scores"]["total"],
@@ -134,7 +168,11 @@ def controls(jobs=None):
 
 if __name__ == "__main__":
     import sys
-    if sys.argv[1:] == ["--alternatives"]:
+    if sys.argv[1:] == ["--comparisons"]:
+        ordered, identity = bench.plan(comparisons=True)
+        print("Frozen comparison schedule", identity, flush=True)
+        controls([case for case, _ in ordered])
+    elif sys.argv[1:] == ["--alternatives"]:
         ordered, identity = bench.plan(alternatives=True)
         print("Frozen alternatives schedule", identity, flush=True)
         controls([case for case, _ in ordered])
@@ -148,4 +186,4 @@ if __name__ == "__main__":
     elif not sys.argv[1:]:
         controls()
     else:
-        raise SystemExit("use mission_witnesses.py [--new|--validation|--alternatives]")
+        raise SystemExit("use mission_witnesses.py [--new|--validation|--alternatives|--comparisons]")

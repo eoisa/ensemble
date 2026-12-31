@@ -186,3 +186,7 @@ Independent replay of all ordinary deliveries checked 505 protected and 489 rese
 ### Development comparison
 
 The reused 24 goals informed this change. Their results are kept separate from the decision set. On the matched [ordinary build](results/alternatives-development-base.ndjson) and [options build](results/alternatives-development-options.ndjson), acceptance rose from 8 to 16. Nine goals improved and `incentive` regressed. Total tokens rose from 359,377 to 487,193. Tokens per success fell from 44,922 to 30,450. Both sets of deliveries passed replay, including 22 component patches. An earlier build gave 9 successes on these same goals. Treat small differences across runs cautiously.
+
+## Follow-up with two proposals
+
+Read the [frozen three-way comparison](repair-study.md) for the next trial. It separates extra suggestions from a second verified candidate.
