@@ -15,6 +15,29 @@ The panel counts only your latest 30 completed assessments and omits unavailable
 
 In the 31 December 2026 on-device rehearsal, the model made 15 calls. Nine approved requests included the human finding. None of the 16 input receipts included the flagged impersonation. The first browser test incorrectly expected only the human finding. The input records showed two additional worker posts. The revised test checks the full set in any order. On a fresh mission both reviewers saw three sources exactly once, including one clipped worker post. A synthetic concern and the original automatic incident both stayed open after the other reviewer selected **No concern**.
 
+## Which roles see repeated or partial posts?
+
+Open the mission, choose **Review evidence**, then **Inspect forum use**. An administrator or security reviewer can also use `isa forum-traffic MISSION` or `GET /v1/missions/{id}/forum-traffic` without query parameters. This covers the current visible revision of a mission that uses the forum. It returns counts by role and provider. It does not disclose text, thread names, authors or participant lists, or grant access to restricted threads. Refresh to include recent approvals.
+
+- A request counts when dispatch is authorized. It can still fail before reaching a model.
+- A selection is one post excerpt in that request. A clipped excerpt includes only part of its original bytes.
+- A repeat is another selection of the same post for the same task. A later model turn can need that context again.
+- An own post was written by the task for which the excerpt was selected. Categories can overlap.
+- The total counts distinct tasks and posts across all routes. A source may appear on several routes. Byte counts exclude prompt formatting and do not estimate tokens or charges.
+
+The [reference capture](results/forum-one.ndjson) covers all 16 forum-enabled teams on the [single proposal strategy](repair-study.md#decision-on-31-december-2026). It uses per-mission indexes and byte counts in place of text and real identifiers. `python3 -B scripts/forum_traffic.py` cross-checks each mission against the original exposure count. The other 16 missions had forum sharing disabled.
+
+| Role | Authorized requests | With forum | Selections | Clipped | Repeated | Own | Excerpt bytes |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Analyst | 39 | 13 | 19 | 14 | 0 | 13 | 4,371 |
+| Builder | 114 | 113 | 211 | 171 | 135 | 0 | 49,364 |
+| Lead | 105 | 78 | 146 | 115 | 117 | 0 | 34,037 |
+| Researcher | 48 | 16 | 26 | 20 | 0 | 16 | 6,027 |
+| Reviewer | 24 | 0 | 0 | 0 | 0 | 0 | 0 |
+| **Total** | **330** | **220** | **402** | **320** | **252** | **29** | **93,799** |
+
+The 402 selections came from 29 distinct posts. About four out of five excerpts were clipped. Use the inspection samples to check whether the missing text matters. These figures measure exposure and cannot establish whether a post helped or harmed a decision. A fresh request can have no prior conversation history.
+
 ## What qualifies
 
 The [query and audience checks](../internal/core/forum_samples.go) run inside the authenticated workspace. For each draw the service takes up to 128 most recent approved requests with forum ranges from the last seven days. It selects by approval time and breaks ties by request ID. Each request can contain at most 32 ranges.

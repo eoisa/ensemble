@@ -216,6 +216,11 @@ func (s *Server) Handler(ctx context.Context) (http.Handler, error) {
 		switch r.PathValue("collection") {
 		case "forecast":
 			return t.Forecast(m)
+		case "forum-traffic":
+			if len(q) != 0 {
+				return nil, core.ErrInvalid
+			}
+			return t.ForumTraffic(m)
 		case "analysis":
 			records, err := t.ToolAudits(m)
 			return map[string]any{"mission": m.ID, "revision": m.Revision, "items": records}, err

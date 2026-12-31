@@ -29,6 +29,8 @@ func (v viewer) terminalRoute(r *http.Request) bool {
 	switch r.Pattern {
 	case "GET /v1/missions/{id}/{collection}":
 		switch r.PathValue("collection") {
+		case "forum-traffic":
+			return v.role == "admin" || v.role == "security"
 		case "forecast", "activity", "executors", "recall", "intervals", "mismatches", "tasks", "expenses", "messages", "artifacts", "patch":
 			return true
 		}

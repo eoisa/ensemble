@@ -202,6 +202,7 @@ pilot-new-products: db build device
 pilot-missions: db build device
 	scripts/with-device scripts/pilot --missions
 mission-report:
+	python3 -B scripts/forum_traffic.py
 	python3 -B scripts/test_mission_bench.py
 	python3 -B scripts/population_bench.py
 	python3 -B scripts/mission_bench.py report docs/results/missions-first.ndjson

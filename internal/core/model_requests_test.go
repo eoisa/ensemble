@@ -106,6 +106,45 @@ func TestRequestAndInputDiffer(t *testing.T) {
 			}
 		}
 	}
+	// The four authorized requests include an empty list and a pending
+	// transfer. References to the same post on later turns count as repeats.
+	mustWrite(t, s, p, func(tx *Tx) error {
+		m, err := tx.Mission(mission)
+		if err != nil {
+			return err
+		}
+		got, err := tx.ForumTraffic(m)
+		want := ForumCounts{Requests: 4, WithForum: 3, Tasks: 1, Posts: 2, Selections: 4, Clipped: 1, Repeated: 2, Bytes: int64(4 + len(message) + 2*len(follow))}
+		if err != nil || got.Total != want || got.Mission != m.ID || got.Revision != 1 || len(got.Routes) != 1 {
+			t.Fatalf("forum receipt summary: %+v %v", got, err)
+		}
+		want.Provider = "openai"
+		want.Role = "lead"
+		if got.Routes[0] != want {
+			t.Fatalf("route: %+v", got.Routes[0])
+		}
+		data, _ := json.Marshal(got)
+		for _, marker := range []string{"invitation", source, reply, last.Task.ID, last.Task.Attempt, "pool-a-hidden", "approved"} {
+			if strings.Contains(string(data), marker) {
+				t.Fatal("forum source disclosed")
+			}
+		}
+		tx.Actor.Role = "member"
+		if _, err := tx.ForumTraffic(m); !errors.Is(err, ErrDenied) {
+			t.Fatal("member saw aggregate", err)
+		}
+		tx.Actor.Role = "security"
+		if audit, err := tx.ForumTraffic(m); err != nil || audit.Total != got.Total {
+			t.Fatal("security mismatch", err)
+		}
+		// A new revision cannot pick up the old approved requests.
+		m.Revision++
+		empty, err := tx.ForumTraffic(m)
+		if err != nil || empty.Total != (ForumCounts{}) || len(empty.Routes) != 0 {
+			t.Fatal("carried traffic to a new revision", empty, err)
+		}
+		return nil
+	})
 	mustWrite(t, db, other, func(tx *Tx) error {
 		var n int
 		tx.read("SELECT count(*) FROM isa.model_requests", &n)
@@ -145,6 +184,13 @@ func TestRequestAndInputDiffer(t *testing.T) {
 		}
 		if _, err := tx.Inputs(last.Task.Attempt); !errors.Is(err, ErrMissing) {
 			t.Fatal("held request details visible")
+		}
+		m, err := tx.Mission(mission)
+		if err != nil {
+			return err
+		}
+		if _, err := tx.ForumTraffic(m); !errors.Is(err, ErrMissing) {
+			t.Fatal("held forum counts visible", err)
 		}
 		return check(tx)
 	})

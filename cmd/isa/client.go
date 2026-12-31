@@ -82,6 +82,7 @@ const help = `isa · mission control
   isa tasks|expenses|messages|artifacts MISSION [AFTER]
                                            Read the next page of mission records
   isa fleet [AFTER]                         Read recent worker process check-ins
+  isa forum-traffic MISSION                 Count repeated and clipped forum excerpts by role
   isa analysis MISSION                      Trace approved requests with complete tool counts
   isa run --device --tool DIGEST --require-check GOAL
                                             Require a documented request with a team report
@@ -488,6 +489,11 @@ func client(ctx context.Context, file string, args []string) error {
 			}
 			path += "&after=" + url.QueryEscape(args[3])
 		}
+	case "forum-traffic":
+		if len(args) != 2 || !core.ValidID(id) {
+			return errors.New("use isa forum-traffic MISSION")
+		}
+		path = "/v1/missions/" + id + "/forum-traffic"
 	case "analysis":
 		if len(args) != 2 || !core.ValidID(id) {
 			return errors.New("use isa analysis MISSION")

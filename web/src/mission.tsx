@@ -55,6 +55,7 @@ import { Dictation, Speak } from './voice'
 
 import { CapacityCheck, CapacityPreview } from './forecast'
 import { ToolCounts, ToolUsage } from './analysis-tools'
+import { ForumUse } from './forum-traffic'
 import { ChoiceReceipt } from './evaluation-choice'
 import { CorpusEvidence, DeliveryChecks } from './corpus'
 import { Observations } from './observations'
@@ -557,6 +558,11 @@ function Evidence({ d, o }: { d: Detail; o: Overview }) {
       <CheckedSummary d={d} evidence={CheckedPair} />
       <DeliveryChecks m={d.mission} checks={d.deliveryChecks} />
       <CorpusEvidence m={d.mission} />
+      <ForumUse
+        key={d.mission.id + '-' + d.mission.revision}
+        mission={d.mission}
+        inspect={inspect}
+      />
       <ToolUsage mission={d.mission} inspect={inspect} />
       {d.mission.checks && (d.mission.withheldThrough ?? 0) < d.mission.revision && (
         <section className="publication functionChecks" aria-label="Protected function checks">

@@ -117,3 +117,81 @@ for (const width of [375, 1440]) {
     expect(new Set(keys.filter(Boolean)).size).toBe(4)
   })
 }
+
+test('forum traffic separates approved requests from delivery and excludes other readers', async ({
+  page,
+  browser,
+}) => {
+  await login(page, 0)
+  const response = await page.request.post('/v1/workspaces/product/missions', {
+    data: { goal: 'Make onboarding better.', forum: true, teamOnly: true },
+    headers: { 'Idempotency-Key': crypto.randomUUID(), Origin: new URL(page.url()).origin },
+  })
+  expect(response.status()).toBe(200)
+  const id = (await response.json()).id
+  const mission = '/v1/missions/' + id
+  const endpoint = mission + '/forum-traffic'
+  await expect
+    .poll(async () => (await (await page.request.get(mission)).json()).mission.state, {
+      timeout: 30000,
+    })
+    .toBe('delivered')
+  const baseline = await page.request.get(endpoint)
+  expect(baseline.status()).toBe(200)
+  expect(await baseline.json()).toMatchObject({
+    mission: id,
+    revision: 1,
+    total: { requests: 0, selections: 0 },
+    routes: [],
+  })
+  expect((await page.request.get(endpoint + '?revision=2')).status()).toBe(400)
+  const member = await browser.newPage()
+  await login(member, 1)
+  expect((await member.request.get(endpoint)).status()).toBe(403)
+  await member.goto('/#mission/' + id)
+  await member.getByRole('button', { name: 'Review evidence' }).click()
+  await expect(member.getByRole('heading', { name: 'Evidence', exact: true })).toBeVisible()
+  await expect(member.getByText('Inspect forum use')).toHaveCount(0)
+  await member.close()
+  const reviewer = await browser.newPage()
+  await login(reviewer, 2)
+  expect((await reviewer.request.get(endpoint)).status()).toBe(200)
+  await reviewer.close()
+  await page.setViewportSize({ width: 375, height: 760 })
+  await page.goto('/#mission/' + id)
+  await page.getByRole('button', { name: 'Review evidence' }).click()
+  await page.getByRole('button', { name: 'Inspect forum use' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Forum in model requests' })
+  await expect(dialog).toContainText('No model requests were approved')
+  const totals = {
+    requests: 7,
+    withForum: 5,
+    posts: 3,
+    tasks: 2,
+    selections: 8,
+    clipped: 3,
+    repeated: 4,
+    own: 1,
+    bytes: 1425,
+  }
+  let revision = 1
+  await page.route('**' + endpoint, (r) =>
+    r.fulfill({
+      json: {
+        mission: id,
+        revision,
+        total: totals,
+        routes: [{ ...totals, provider: 'anthropic', role: 'analyst' }],
+      },
+    }),
+  )
+  await dialog.getByRole('button', { name: 'Refresh' }).click()
+  await expect(dialog).toContainText('5 of 7 approved model requests')
+  await expect(dialog).toContainText('8 appearances · 3 clipped · 4 repeated · 1 own')
+  await expect(dialog).toContainText('Anthropic')
+  expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true)
+  revision = 2
+  await dialog.getByRole('button', { name: 'Refresh' }).click()
+  await expect(dialog.getByRole('alert')).toContainText('current mission and revision')
+  await expect(dialog.getByText('Anthropic')).toHaveCount(0)
+})
