@@ -2,6 +2,16 @@
 # Keep the synthetic capacity drill and its bulky rows out of developer data.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+# Reuse the two private model sockets but isolate the database for each
+# owner decision. Keep this command fixed in the two-model launcher.
+if [[ "${1:-}" == hosted-split-mixed ]]; then
+  [[ $# == 1 && "${ISA_TEST_MIXED:-}" == yes && -S "${ISA_SECOND_SOCKET:-}" && -S "${ISA_DEVICE_SOCKET:-}" ]] || exit 2
+  export ISA_HOSTED_INFERENCE=yes ISA_HOSTED_SPLIT=yes
+  for mode in rejected changed passed; do
+    ISA_OWNER_CASE="$mode" scripts/scale hosted-holdout
+  done
+  exit
+fi
 scripts/db start
 eval "$(scripts/db env)"
 name="isa_drill_$$_$RANDOM"

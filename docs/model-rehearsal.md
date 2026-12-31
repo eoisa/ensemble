@@ -66,3 +66,13 @@ On 31 December 2026 both builders read their own files. Neither individual chang
 The test ledger settled ten assignments at 22,002 simulated microdollars. The two accounts use test prices and no provider received a request. One successful handoff says little about which mix works best on unfamiliar tasks.
 
 To repeat with separate task and publisher identities, run `make hosted-split-mixed`. This variant also checks the [additional owner examples](connected-portfolio.md#require-extra-owner-checks-before-github-contact) in three isolated runs. It compares a deliberately wrong expectation, an unexpected change to the review file and an unchanged passing suite.
+
+On 31 December 2026 the split rehearsal completed all three runs. An earlier invocation had stopped at the local command guard before loading either model. The guard now recognizes the two literal rehearsal commands. It still rejects arbitrary two-model commands.
+
+| Extra owner checks | 4B lead calls | 8B builder calls | Simulated GitHub result |
+| --- | ---: | ---: | --- |
+| Wrong expectation | 3 | 4 | No requests, grants or writes |
+| Changed review file | 3 | 4 | No requests, grants or writes |
+| Unchanged passing suite | 3 | 4 | Five writes and four confirmed steps |
+
+The passing case used 9,887 input and 200 output tokens. The two-file change took the invitation flow from 23/48 to 48/48. Git applied the exported patch and the two service identities were retired separately. All three cases used local inference and isolated disposable databases. This does not measure customer charges.

@@ -14,9 +14,9 @@ model_name=isa-qwen3-4b
 # invocation gets a separate fresh directory and runs the normal 4B model.
 if [[ "${1-}" == --two-models ]]; then
   shift
-  if [[ $# != 2 || "$1" != scripts/scale || "$2" != hosted-joint-model ]]; then
+  if [[ $# != 2 || "$1" != scripts/scale || ( "$2" != hosted-joint-model && "$2" != hosted-split-mixed ) ]]; then
     rm -rf "$runtime"
-    echo "Use make hosted-joint-mixed to run both test models." >&2
+    echo "Use make hosted-joint-mixed or make hosted-split-mixed to run both test models." >&2
     exit 2
   fi
   model_file=qwen8.gguf
