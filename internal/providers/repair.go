@@ -194,22 +194,24 @@ func repairOptions(j core.Job) []trial {
 	if paired && len(checked) > 0 {
 		quantities = briefQuantities(j.Snapshot.Brief)
 	}
+	offer := func(i int, replacement string) {
+		line := lines[i]
+		if len(options) >= 8 || replacement == "" || size+len(replacement) > 720 {
+			return
+		}
+		e := project.Edit{Path: path, Before: line, After: styleFunctionLine(line, replacement)}
+		if used[e] || !m.Checks.Allows(j.Snapshot, []project.Edit{e}) {
+			return
+		}
+		used[e] = true
+		size += len(replacement)
+		options = append(options, trial{len(options) + 1, i + 1, replacement})
+	}
 	for i, line := range lines {
 		if !project.LocalStatement(line) || strings.Count(code, line) != 1 {
 			continue
 		}
-		add := func(replacement string) {
-			if len(options) >= 8 || replacement == "" || size+len(replacement) > 720 {
-				return
-			}
-			e := project.Edit{Path: path, Before: line, After: styleFunctionLine(line, replacement)}
-			if used[e] || !m.Checks.Allows(j.Snapshot, []project.Edit{e}) {
-				return
-			}
-			used[e] = true
-			size += len(replacement)
-			options = append(options, trial{len(options) + 1, i + 1, replacement})
-		}
+		add := func(replacement string) { offer(i, replacement) }
 		s := strings.TrimSpace(line)
 		// If two attempts were rejected before a verdict existed, use
 		// the final retry for alternatives on the already read lines.
@@ -268,6 +270,21 @@ func repairOptions(j core.Job) []trial {
 				emit(base + " + " + arg)
 			}
 		}
+	}
+	if len(options) == 0 && x.Failures == 2 && checked != nil && !displaced &&
+		!m.RequireCheck && len(m.Helpers) == 0 && !x.FirstObservation(m) &&
+		complete >= len(strings.Split(strings.TrimSuffix(code, "\n"), "\n")) {
+		retryProposals(lines, m.Checks.Function, j.Snapshot.Brief, func(i int, replacement string) {
+			if strings.Count(code, lines[i]) != 1 {
+				return
+			}
+			for e := range used {
+				if e.Path == path && e.Before == lines[i] && compactArithmetic(e.After) == compactArithmetic(replacement) {
+					return
+				}
+			}
+			offer(i, replacement)
+		})
 	}
 	return options
 }

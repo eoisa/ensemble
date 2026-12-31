@@ -7,6 +7,10 @@ from mission_bench import digest, records, replay, require
 
 ROOT = Path("docs/results")
 HASHES = {
+    "alternatives-base.ndjson": "bd4302687d1a4a570f694f47525df1961edc6dcca75035cbbd59e312dcfff0d7",
+    "alternatives-options.ndjson": "73c1ddaad0209913836d113db2c9c8eb13fbb074df859e48152c18090ebfde8a",
+    "alternatives-development-base.ndjson": "0c0373682f46628b53d412222f548b11caa7b0e10d8d2cf1fa8a12517a7d17f5",
+    "alternatives-development-options.ndjson": "c31d8c72c6763be24617c2ab0f46c15f00a777e1e1a562e28db50cd540667167",
     "final-options.patch": "16ad6247f03885997bb29a3e7b054551832f8acf6abfa8a06c25b3fee135c9c5",
     "validation-base.ndjson": "6f11d07612cf3da06c830fc42c2d60f1f72a871ce766f33a91c1fde4b39b56b4",
     "validation-late.ndjson": "7382b8d97a238b15551f0a1610436266626ad06ecb01cab0a4fb14f3ca6136be",
@@ -112,6 +116,31 @@ def report(recheck):
                             new_reserve_failures=[], success=dict(single=(5, 6), paired=(3, 3),
                                                                   board=(5, 6), quiet=(3, 3))),
             "changed policy decision")
+
+    print("24 reused development requests, matched baseline and final retry options")
+    development = validate_policy(ROOT / "alternatives-development-base.ndjson",
+                                  ROOT / "alternatives-development-options.ndjson", recheck=recheck)
+    require(development == dict(prefer_late=True, lower_cost=True,
+                                gained=["unpack-board", "readiness+board", "seating-board",
+                                        "helpdesk+board", "moderation+board", "drawer-board",
+                                        "orientation+board", "stickers-board", "permissions-board"],
+                                lost=["incentive-board"], new_reserve_failures=[],
+                                success=dict(single=(5, 8), paired=(3, 8),
+                                             board=(5, 9), quiet=(3, 7))),
+            "changed development results")
+
+    print("32 additional requests with final retry alternatives")
+    decision = validate_policy(ROOT / "alternatives-base.ndjson", ROOT / "alternatives-options.ndjson",
+                               recheck=recheck, alternatives=True)
+    require(decision == dict(prefer_alternatives=True, lower_cost=True,
+                             gained=["release+board", "allocations+board", "invitations-board",
+                                     "rollout-board", "accreditation-board", "export+board",
+                                     "envelopes+board", "coaching-board", "rounds+board", "pairing-board",
+                                     "seminars-board", "posters-board", "transport-board"],
+                             lost=["translations-board"], new_reserve_failures=[],
+                             success=dict(single=(8, 12), paired=(2, 10),
+                                          board=(5, 10), quiet=(5, 12))),
+            "changed final options decision")
 
 
 if __name__ == "__main__":

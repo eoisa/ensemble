@@ -159,3 +159,30 @@ Each build gets one attempt per request. Use the same board setting for both. Ru
 **Decision before running either arm** — adopt the patch only with at least three net additional verified deliveries, at most two losses on previously solved jobs, fewer total tokens per accepted delivery, no new reserve failures, and no decline in either the single- or two-statement group. The [comparison script](../scripts/retry_study.py) implements this rule. This is a small, deliberately mixed engineering test. Repeated patterns, common authorship of the tasks and tools, and variation between model calls limit generalization to customer work. It cannot establish the effect of using a forum.
 
 Use `make alternatives-controls` to check the reference changes and `make pilot-alternatives` for one complete pass on prepared on-device hardware. For the split run, use `scripts/with-device scripts/pilot --alternatives first` or `second` with the respective frozen binary on PATH. Join the two ordinary files in that order. Run `python3 -B scripts/retry_study.py --alternatives BASE.ndjson OPTIONS.ndjson --replay` with the checker prepared. The reference changes passed 1,628 primary and 1,580 disjoint reserve examples before model inference.
+
+### Decision on 31 December 2026
+
+**Adopted for the local builder’s last retry.** The [frozen protocol](https://github.com/eoisa/isa-harness/commit/23fdd65) was applied to the [ordinary run](results/alternatives-base.ndjson) and [candidate run](results/alternatives-options.ndjson). No second try replaced a blocked result. The ordinary executable solved four cases in the first half and six in the second. The candidate solved nine and thirteen respectively.
+
+| Same 32 goals | Ordinary | With options |
+| --- | ---: | ---: |
+| Accepted after both checks | 10 | 22 |
+| One statement, out of 16 | 8 | 12 |
+| Two statements, out of 16 | 2 | 10 |
+| Forum, out of 16 | 5 | 10 |
+| Team only, out of 16 | 5 | 12 |
+| Blocked | 22 | 10 |
+| Failed reserve examples after delivery | 0 | 0 |
+| Calls | 513 | 656 |
+| Input + output tokens | 400,918 | 723,024 |
+| Tokens per acceptance, including failed attempts | 40,092 | 32,865 |
+
+The candidate gained 13 requests and lost one, `translations`. The other nine misses were `install`, `materials`, `loaners`, `rides`, `welcomeweek`, `arrival`, `summary`, `pacing` and `oncall`. The win comes with **80.3% higher total token consumption** for this batch, alongside 18.0% lower tokens per delivery. These are local token counts. A customer’s charges depend on the input, output and price of each route.
+
+The proposal menu was used 50 times with the new policy and 14 times with the original. Some wins involved a different plan or more attempts. Each policy ran once per goal, so the comparison cannot attribute every flip to the menu. The board and team-only groups used different products and do not estimate the effect of turning on discussion. The numbers describe these small synthetic functions, with no evidence of improved activation among real users.
+
+Independent replay of all ordinary deliveries checked 505 protected and 489 reserve examples. Replay of candidate deliveries checked 1,143 protected and 1,095 reserve examples. Four and twenty component patches respectively were also reconstructed and tested in isolation. `make mission-report` verifies the inputs, result file hashes and decision. `make retry-replay` rechecks the successful changes with the local WASI module.
+
+### Development comparison
+
+The reused 24 goals informed this change. Their results are kept separate from the decision set. On the matched [ordinary build](results/alternatives-development-base.ndjson) and [options build](results/alternatives-development-options.ndjson), acceptance rose from 8 to 16. Nine goals improved and `incentive` regressed. Total tokens rose from 359,377 to 487,193. Tokens per success fell from 44,922 to 30,450. Both sets of deliveries passed replay, including 22 component patches. An earlier build gave 9 successes on these same goals. Treat small differences across runs cautiously.
