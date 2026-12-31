@@ -16,9 +16,10 @@ import (
 // Hosted workspaces pin an operator-approved path and digest in the
 // deployment. The local demo may instead use its own build output.
 type evaluators struct {
-	profiles map[core.Scope]string
-	modules  map[core.Scope]*sandbox.Evaluator
-	opened   map[string]*sandbox.Evaluator
+	profiles  map[core.Scope]string
+	modules   map[core.Scope]*sandbox.Evaluator
+	verifiers map[core.Scope]*sandbox.Evaluator
+	opened    map[string]*sandbox.Evaluator
 }
 
 func (e *evaluators) Close() {
@@ -85,6 +86,33 @@ func (e *evaluators) Open(ctx context.Context, cfg *config.Config, slots, thread
 			e.opened[binding] = runner
 		}
 		e.modules[w.Scope] = e.opened[binding]
+	}
+	return nil
+}
+
+// A connected task worker can need a source verifier without having
+// permission to run arbitrary evaluation jobs. Keep the two maps distinct.
+// A dedicated matrix process cannot serve this path. Only an in-process
+// WASI module for the same approved bytes can be shared.
+func (e *evaluators) prepareVerifiers(ctx context.Context, cfg *config.Config, threads int) error {
+	e.verifiers = make(map[core.Scope]*sandbox.Evaluator)
+	for _, w := range cfg.Workspaces {
+		pin := w.Sandbox
+		if pin == nil {
+			continue
+		}
+		key := ":" + pin.Digest
+		if threads != 0 {
+			key = "verifier:" + pin.Digest
+		}
+		if e.opened[key] == nil {
+			runner, err := sandbox.OpenEvaluator(ctx, config.Evaluator{Module: pin.Module, Digest: pin.Digest})
+			if err != nil {
+				return err
+			}
+			e.opened[key] = runner
+		}
+		e.verifiers[w.Scope] = e.opened[key]
 	}
 	return nil
 }

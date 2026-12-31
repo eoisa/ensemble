@@ -288,7 +288,10 @@ func serve(ctx context.Context, cfg *config.Config, store *core.Store, workerOnl
 			if err = providers.Validate(cfg); err != nil {
 				return err
 			}
-			gateway := &providers.Gateway{Config: cfg, Device: device, Evaluators: checks.modules}
+			if err := checks.prepareVerifiers(ctx, cfg, threads); err != nil {
+				return err
+			}
+			gateway := &providers.Gateway{Config: cfg, Device: device, Evaluators: checks.modules, Verifiers: checks.verifiers}
 			if pool == core.OnDeviceTasks {
 				gateway.ChoiceProfiles = checks.profiles
 			}

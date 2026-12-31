@@ -26,6 +26,7 @@ import (
 
 type Gateway struct {
 	Evaluators map[core.Scope]*sandbox.Evaluator
+	Verifiers  map[core.Scope]*sandbox.Evaluator
 	// A separated device lead validates the operator's policy digest.
 	// These identities alone can never price or execute checker work.
 	ChoiceProfiles map[core.Scope]string
@@ -242,7 +243,7 @@ func (g *Gateway) Dispatch(ctx context.Context, j core.Job, approve core.Dispatc
 		if j.Snapshot.ID == fixture.Source().ID {
 			return execution.VerifyFixture(j)
 		}
-		return g.Evaluators[j.Scope].Verify(ctx, *w.Sandbox, j)
+		return g.Verifiers[j.Scope].Verify(ctx, *w.Sandbox, j)
 	}
 	if j.Mission.LocalModel != "" {
 		return g.Device.perform(ctx, j, approve)

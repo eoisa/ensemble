@@ -75,7 +75,9 @@ During verification the guest reports aggregate counts and completion ordinals. 
 
 ### Reuse the checker without reusing a test instance
 
-When a worker already has a matching [compiled module](https://pkg.go.dev/github.com/tetratelabs/wazero#CompiledModule) open for this workspace, the verifier can use it for the original and the proposed change. Both runs still get separate, unnamed WASI instances, memory, read-only files, input, output and progress counters. The worker authenticates the current module file again and rechecks the contract and candidate. A replaced module fails even if the original compiled code remains available. A worker without a matching evaluator still opens a fresh interpreter. A dedicated matrix child is never borrowed for these checks.
+A connected task worker prepares each distinct approved source checker before accepting work. A separate [verification map](../cmd/isa/evaluator.go) binds the compiled module to the configured workspaces. This gives a task worker no authority to run an evaluation corpus. The publisher loads its own owner checks separately. Worker startup can take longer and retain more memory when the deployment pins multiple modules.
+
+When a worker already has a matching [compiled module](https://pkg.go.dev/github.com/tetratelabs/wazero#CompiledModule) open for this workspace, the verifier can use it for the original and the proposed change. Both runs still get separate, unnamed WASI instances, memory, read-only files, input, output and progress counters. The worker authenticates the current module file again and rechecks the contract and candidate. A replaced module fails even if the original compiled code remains available. Direct callers without a prepared module still open a fresh interpreter. A dedicated matrix child is never borrowed for these checks.
 
 To time the two paths after `make checker`, run this from the repository root with the local toolchain in `PATH`.
 

@@ -136,8 +136,8 @@ func checkIsolatedPair(t *testing.T, prepared bool) {
 }
 
 // BenchmarkPairVerification includes both baseline and candidate invocations,
-// the authorization checks and module digest on each iteration. Only workers
-// already running this evaluator can amortize compilation at startup.
+// the authorization checks and module digest on each iteration. The prepared
+// path accounts for compilation separately, as on a connected task worker.
 func BenchmarkPairVerification(b *testing.B) {
 	c, jobs, _ := pairJobs(b)
 	for _, mode := range []string{"fresh", "prepared"} {
