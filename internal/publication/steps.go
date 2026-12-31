@@ -134,22 +134,31 @@ type comment struct {
 	User actor  `json:"user"`
 }
 
-func (c *client) findComment(marker, body string) (int64, error) {
+func (c *client) comments() ([]comment, error) {
 	var rows []comment
 	if err := c.get(fmt.Sprintf("/issues/%d/comments?per_page=100", c.cfg.Issue), &rows); err != nil {
-		return 0, err
+		return nil, err
 	}
 	if rows == nil || len(rows) > 100 {
-		return 0, invalid
+		return nil, invalid
 	}
 	// An incomplete row may hide the marker for this mission.
 	seen := make(map[int64]bool, len(rows))
-	var id int64
 	for _, row := range rows {
 		if row.ID < 1 || seen[row.ID] || row.User.ID < 1 || strings.TrimSpace(row.Body) == "" {
-			return 0, invalid
+			return nil, invalid
 		}
 		seen[row.ID] = true
+	}
+	return rows, nil
+}
+func (c *client) findComment(marker, body string) (int64, error) {
+	rows, err := c.comments()
+	if err != nil {
+		return 0, err
+	}
+	var id int64
+	for _, row := range rows {
 		if row.User.ID != c.cfg.BotID || !strings.Contains(row.Body, marker) {
 			continue
 		}

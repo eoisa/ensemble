@@ -112,6 +112,9 @@ func runWithListener(ctx context.Context, args []string, listen func(string, str
 	if args[0] == "db-access" {
 		return databaseAccess(ctx, args[1:], os.Stdout)
 	}
+	if args[0] == "github-check" {
+		return githubCheck(ctx, path, args[1:], os.Stdout)
+	}
 	if args[0] == "validate" {
 		return validateDeployment(path, args[1:], os.Stdout)
 	}

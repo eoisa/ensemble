@@ -233,6 +233,8 @@ The [wazero runtime](https://pkg.go.dev/github.com/tetratelabs/wazero) instantia
 
 ## Optional GitHub App
 
+Before a funded trial, [check the destination and file digests](github-check.md) against the reviewed Git selection receipt. The preview stays offline. A separate operator command can verify the remote state with a read-only grant.
+
 Keep `github` absent until the selected repository has a safe CI path. An authorized publisher can trigger repository workflows by pushing a branch. Review workflow permissions, third-party actions, credentials, deploy hooks and branch rules before asserting `isolatedCI`. Do not grant the App an exemption from branch protection.
 
 ```json

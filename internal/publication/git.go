@@ -47,23 +47,31 @@ func (c *client) tree(id string) (map[string]file, error) {
 	}
 	return files, nil
 }
-func (c *client) matchFile(f file, want string) error {
+func (c *client) blob(f file) (string, error) {
 	if f.Mode != "100644" || f.Type != "blob" || !sha.MatchString(f.SHA) {
-		return invalid
+		return "", invalid
 	}
 	var b struct {
-		SHA      string `json:"sha"`
-		Encoding string `json:"encoding"`
-		Content  string `json:"content"`
+		SHA      string  `json:"sha"`
+		Encoding string  `json:"encoding"`
+		Content  *string `json:"content"`
 	}
 	if err := c.get("/git/blobs/"+f.SHA, &b); err != nil {
-		return err
+		return "", err
 	}
-	if b.SHA != f.SHA || b.Encoding != "base64" {
-		return invalid
+	if b.SHA != f.SHA || b.Encoding != "base64" || b.Content == nil {
+		return "", invalid
 	}
-	text, err := base64.StdEncoding.DecodeString(b.Content)
-	if err != nil || string(text) != want {
+	text, err := base64.StdEncoding.DecodeString(*b.Content)
+	if err != nil || len(text) > 128<<10 {
+		return "", invalid
+	}
+	return string(text), nil
+}
+
+func (c *client) matchFile(f file, want string) error {
+	text, err := c.blob(f)
+	if err != nil || text != want {
 		return invalid
 	}
 	return nil

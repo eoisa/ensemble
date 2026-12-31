@@ -22,6 +22,7 @@ const (
 	pullTarget
 	checkTarget
 	commentTarget
+	commentList
 	dispatchAuthority
 )
 
@@ -47,6 +48,8 @@ func (s checkpoint) detail() string {
 		return "Could not confirm the open pull request. Check the author and both branch commits."
 	case checkTarget:
 		return "Could not verify required checks. Check the commit, results and trusted GitHub App identities."
+	case commentList:
+		return "Could not read one complete page of comments for the approved issue."
 	case commentTarget:
 		return "Could not confirm one matching issue comment from the approved bot. Inspect the issue before taking further action."
 	case dispatchAuthority:
