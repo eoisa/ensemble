@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { ActivityTimeline, elapsed, groupSeconds } from './activity-timeline'
 import { Activity, RefreshCw } from 'lucide-react'
 import { api, errorText, finished } from './api'
 import type { Mission, ActivityRequest, ActivityPlan } from './api'
@@ -26,6 +27,9 @@ type Count = {
     meetsOverlap: boolean
     belowTargetNs: number
     firstDipNs?: number
+    perSecondMinima?: number[]
+    perSecondPeaks?: number[]
+    perSecondBelowTargetNs?: number[]
     peakActive: number
     averageActive: number
     meanWorkersOnModels: number
@@ -40,17 +44,24 @@ export function Observations({ m }: { m: Mission }) {
   const interrupted = !!plan && (plan.revision !== m.revision || plan.generation !== m.generation)
   const [showPlan, choose] = useState(!!plan)
   const planned = showPlan && !!plan && !interrupted
-  const [result, display] = useState<Count>()
+  const [result, display] = useState<Count & { timing?: ReturnType<typeof groupSeconds> }>()
   const [error, warn] = useState('')
   const [refresh, check] = useState(0)
   const [pending, busy] = useState(false)
+  const [inspect, inspectSeconds] = useState(false)
   useEffect(() => {
     const request = new AbortController()
     busy(true)
     display(undefined)
     warn('')
+    const query = new URLSearchParams()
+    if (planned) query.set('window', 'planned')
+    if (inspect) query.set('trace', 'seconds')
     api<Count>(
-      '/v1/missions/' + encodeURIComponent(m.id) + '/activity' + (planned ? '?window=planned' : ''),
+      '/v1/missions/' +
+        encodeURIComponent(m.id) +
+        '/activity' +
+        (query.size ? '?' + query.toString() : ''),
       { signal: request.signal },
     )
       .then((r) => {
@@ -58,10 +69,18 @@ export function Observations({ m }: { m: Mission }) {
         if (
           r.revision !== m.revision ||
           r.summary.window.mission !== m.id ||
-          r.summary.window.plan?.id !== (planned ? plan?.id : undefined)
+          r.summary.window.plan?.id !== (planned ? plan?.id : undefined) ||
+          (planned &&
+            (r.summary.window.target !== plan?.target ||
+              r.summary.window.durationNs !== 1e9 * (plan?.durationSeconds ?? 0)))
         )
           throw new Error('The mission changed. Refresh the activity tab.')
-        display(r)
+        const timing = inspect ? groupSeconds(r.summary) : undefined
+        if (inspect && !timing)
+          throw new Error(
+            'Timing details are missing or disagree with the summary. Refresh the activity tab.',
+          )
+        display({ ...r, timing })
       })
       .catch((e) => {
         if (!request.signal.aborted) {
@@ -73,7 +92,7 @@ export function Observations({ m }: { m: Mission }) {
         if (!request.signal.aborted) busy(false)
       })
     return () => request.abort()
-  }, [m.id, m.revision, m.state, refresh, planned, plan?.id])
+  }, [m.id, m.revision, m.state, refresh, planned, plan?.id, inspect])
   const stats =
     result?.summary.window.plan?.id === (planned ? plan?.id : undefined)
       ? result?.summary
@@ -165,6 +184,31 @@ export function Observations({ m }: { m: Mission }) {
               : 'Only settled turns with measured output or test progress count.'}
           </p>
         ))}
+      {result &&
+        stats &&
+        (planned
+          ? result.phase === 'complete' || result.phase === 'early_finish'
+          : stats.eligibleIntervals > 0) &&
+        (!inspect ? (
+          <button
+            className="inspectSeconds"
+            type="button"
+            onClick={() => {
+              display(undefined)
+              inspectSeconds(true)
+            }}
+          >
+            Inspect by second
+          </button>
+        ) : (
+          result.timing && (
+            <ActivityTimeline
+              key={stats.window.plan?.id ?? 'mission'}
+              data={stats}
+              series={result.timing}
+            />
+          )
+        ))}
       {result && stats && (
         <details>
           <summary>How the count works</summary>
@@ -250,14 +294,6 @@ export function MeasurementFields({
   )
 }
 
-// Preserve a one-nanosecond miss even if the rest of the window was full.
-function elapsed(ns: number) {
-  if (ns === 0) return '0 s'
-  if (ns < 1000) return ns.toLocaleString() + ' ns'
-  if (ns < 1e6) return (ns / 1000).toLocaleString() + ' μs'
-  if (ns < 1e9) return (ns / 1e6).toLocaleString() + ' ms'
-  return (ns / 1e9).toLocaleString(undefined, { maximumFractionDigits: 6 }) + ' s'
-}
 function WindowResult({ result, plan }: { result: Count; plan: ActivityPlan }) {
   const s = result.summary
   const origin = new Date(Date.parse(plan.created) + 1000 * plan.afterSeconds)

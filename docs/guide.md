@@ -67,7 +67,7 @@ After a pause or stop, open **Stop receipt** or run `isa recall MISSION_ID` to [
 
 Use **Activity** to inspect observed model output and protected test progress for the mission. `isa activity MISSION_ID` and the [offline recount](capacity.md#recount-one-real-local-mission) distinguish leased slots from simultaneous model or tool work.
 
-To [declare a fixed measurement window](capacity.md#declare-a-window-before-work-starts), use **Measure activity over a fixed window** in the mission options. The summary includes the minimum simultaneous count and exact time below the target.
+To [declare a fixed measurement window](capacity.md#declare-a-window-before-work-starts), use **Measure activity over a fixed window** in the mission options. The summary includes the minimum simultaneous count and exact time below the target. [Inspect individual seconds](capacity.md#find-a-shortfall) with **Inspect by second** or `isa activity --planned --timeline MISSION_ID`.
 
 ## Export a patch
 

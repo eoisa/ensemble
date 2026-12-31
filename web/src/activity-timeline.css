@@ -1,0 +1,98 @@
+.observations .inspectSeconds,
+.timingDetail .timeJump {
+  color: var(--purple);
+  font-size: 12px;
+  min-height: 34px;
+  margin: 10px 6px 0 0;
+  padding: 5px 9px;
+}
+
+.observations .timingDetail {
+  border-block: 1px solid var(--line);
+  padding-block: 11px;
+  margin-block: 12px;
+  color: #565c68;
+  font-variant-numeric: tabular-nums;
+}
+.timingDetail > svg {
+  background: #fff;
+  display: block;
+  width: 100%;
+  height: 85px;
+  border-radius: 6px;
+}
+.timingKey,
+.timingAxis {
+  display: flex;
+  gap: 5px 10px;
+  align-items: center;
+  font-size: 11px;
+  flex-wrap: wrap;
+}
+.timingKey {
+  margin: 12px 0 6px;
+}
+.timingKey span {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+}
+.timingKey span::before {
+  content: '';
+  border-radius: 2px;
+  height: 8px;
+  width: 8px;
+  background: #5943c3;
+}
+.timingKey span:nth-child(2)::before {
+  background: #c6bdf6;
+}
+.timingKey span:nth-child(3)::before {
+  background: #b85d19;
+  height: 3px;
+  width: 10px;
+}
+.timingAxis {
+  margin-top: 3px;
+  justify-content: space-between;
+}
+.timingControls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 9px 0;
+}
+.timingControls button {
+  flex: 0 0 34px;
+  height: 34px;
+  color: var(--purple);
+}
+.timingControls input[type='range'] {
+  accent-color: var(--purple);
+  cursor: pointer;
+  min-width: 0;
+  height: 30px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+.timingControls input:focus-visible {
+  outline: 2px solid #8779e2;
+}
+.timingReadout {
+  display: grid;
+  padding: 9px 11px;
+  margin-top: 8px;
+  color: var(--dark);
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  gap: 1px;
+}
+.timingReadout strong {
+  font-weight: 610;
+}
+.timingReadout .short {
+  color: #984810;
+}

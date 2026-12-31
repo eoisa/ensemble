@@ -115,6 +115,9 @@ test('mission from request to verified result, and a distinct tenant', async ({
   await expect(other.locator('.missionRow')).toHaveCount(0)
   expect((await other.request.get('/v1/missions/' + id)).status()).toBe(404)
   expect((await other.request.get('/v1/missions/' + id + '/patch')).status()).toBe(404)
+  expect((await other.request.get('/v1/missions/' + id + '/activity?trace=seconds')).status()).toBe(
+    404,
+  )
   for (const name of ['activity', 'intervals', 'forecast']) {
     expect((await other.request.get('/v1/missions/' + id + '/' + name)).status()).toBe(404)
   }
@@ -254,6 +257,11 @@ test('mobile mission and forum have no horizontal overflow', async ({ page }) =>
   const activity = page.getByRole('region', { name: 'Observed worker activity' })
   await expect(activity).toContainText('Mission ended before the window closed')
   await expect(activity).toContainText('Minimum 0')
+  await activity.getByRole('button', { name: 'Inspect by second' }).click()
+  await expect(activity.locator('.timingReadout')).toContainText('1 s below target')
+  await expect(activity.getByRole('slider')).toHaveAttribute('max', '1799')
+  await activity.getByRole('slider').press('End')
+  await expect(activity.locator('.timingReadout')).toContainText('1,799 s to 1,800 s')
   await activity.getByText('Measurement details').click()
   await expect(activity.locator('code')).toHaveText(/^[0-9a-f]{64}$/)
   await check()
@@ -266,6 +274,90 @@ test('mobile mission and forum have no horizontal overflow', async ({ page }) =>
   await page.getByRole('link', { name: 'Forum' }).click()
   await expect(page.getByText('New thread')).toBeVisible()
   await check()
+})
+
+test('one nanosecond below target survives grouping, navigation and refresh', async ({ page }) => {
+  await login(page)
+  await page.getByRole('button', { name: 'Local run', exact: true }).click()
+  await page.getByLabel('Measure activity over a fixed window').check()
+  await page.getByLabel('Active workers').fill('25000')
+  await page.getByLabel('Start after (s)').fill('0')
+  await page.getByLabel('Duration (s)').fill('120')
+  await page.getByRole('button', { name: 'Inventory files' }).click()
+  await page.getByLabel('Start mission').click()
+  await expect(page.getByText('Local run complete')).toBeVisible({ timeout: 15000 })
+  let traces = 0
+  let invalid = false
+  await page.route('**/activity*', async (route) => {
+    const response = await route.fetch()
+    const json = await response.json()
+    const detail = new URL(route.request().url()).searchParams.get('trace')
+    if (!json.summary.window.plan) return route.fulfill({ response })
+    json.phase = 'complete'
+    const s = json.summary
+    Object.assign(s, {
+      minimumActive: 24600,
+      peakActive: 26100,
+      distinctWorkersWithEvidence: 26400,
+      averageActive: 25041,
+      eligibleIntervals: 26400,
+      meetsOverlap: false,
+      belowTargetNs: 500000001,
+      firstDipNs: 37000000002,
+    })
+    if (detail) {
+      traces++
+      s.perSecondMinima = Array(120).fill(25000)
+      s.perSecondPeaks = Array.from({ length: 120 }, (_, i) =>
+        i === 58 ? 26100 : 25200 + ((i * 97) % 700),
+      )
+      s.perSecondBelowTargetNs = Array(120).fill(0)
+      s.perSecondMinima[37] = 24999
+      s.perSecondBelowTargetNs[37] = invalid ? 0 : 1
+      s.perSecondMinima[118] = 24600
+      s.perSecondBelowTargetNs[118] = 500000000
+    }
+    await route.fulfill({ response, json })
+  })
+  await page.getByRole('button', { name: 'Activity', exact: true }).click()
+  const activity = page.getByRole('region', { name: 'Observed worker activity' })
+  await expect(activity).toContainText('Overlap target missed')
+  expect(traces).toBe(0)
+  await activity.getByRole('button', { name: 'Inspect by second' }).click()
+  const timeline = activity.locator('.timingDetail')
+  const reading = timeline.locator('.timingReadout')
+  await expect(reading).toContainText('37 s to 38 s')
+  await expect(reading).toContainText('Minimum 24,999')
+  await expect(reading).toContainText('1 ns below target')
+  await expect(timeline.locator('svg > g')).toHaveCount(60)
+  await expect(timeline.locator('g rect[y="80"]')).toHaveCount(2)
+  await page.setViewportSize({ width: 360, height: 800 })
+  expect(await timeline.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(
+    true,
+  )
+  await timeline.getByRole('button', { name: 'Next second below target' }).click()
+  await expect(reading).toContainText('118 s to 119 s')
+  await expect(reading).toContainText('500 ms below target')
+  await timeline.getByLabel('Next second', { exact: true }).click()
+  await expect(reading).toContainText('Target met for the full second')
+  await expect(timeline.getByLabel('Next second', { exact: true })).toBeDisabled()
+  await timeline.getByRole('button', { name: 'First shortfall' }).click()
+  await timeline.getByRole('slider').press('Home')
+  await expect(reading).toContainText('0 s to 1 s')
+  await expect(timeline.getByLabel('Previous second')).toBeDisabled()
+  expect(traces).toBe(1)
+  await activity.getByRole('button', { name: 'Whole mission' }).click()
+  await expect(timeline).toHaveCount(0)
+  invalid = true
+  await activity.getByRole('button', { name: 'Planned window' }).click()
+  await expect(activity.getByRole('alert')).toContainText('disagree with the summary')
+  await expect(timeline).toHaveCount(0)
+  expect(traces).toBe(2)
+  await expect(activity).not.toContainText('Overlap target missed')
+  invalid = false
+  await activity.getByRole('button', { name: 'Update activity measurement' }).click()
+  await expect(activity.locator('.timingReadout')).toContainText('1 ns below target')
+  expect(traces).toBe(3)
 })
 
 test('workspace pause, suspension, explicit restoration and reopen', async ({ page, browser }) => {
@@ -414,6 +506,24 @@ test('a live 70-file mission shows whole-team counts and paginates its own recor
   const path = '/v1/missions/' + id + '/intervals'
   const first = await (await page.request.get(path + '?window=planned')).json()
   const next = await (await page.request.get(path + '?window=planned&after=' + first.next)).json()
+  const stats = '/v1/missions/' + id + '/activity'
+  const summary = await (await page.request.get(stats + '?window=planned')).json()
+  const traced = await (await page.request.get(stats + '?window=planned&trace=seconds')).json()
+  expect(summary.summary).not.toHaveProperty('perSecondMinima')
+  expect(traced.summary.window).toEqual(first.window)
+  expect(traced.summary.perSecondMinima).toEqual(Array(120).fill(0))
+  expect(traced.summary.perSecondPeaks).toEqual(Array(120).fill(0))
+  expect(traced.summary.perSecondBelowTargetNs).toEqual(Array(120).fill(1e9))
+  for (const query of [
+    'trace=',
+    'trace=minutes',
+    'trace=seconds&trace=seconds',
+    'trace=seconds&after=a',
+    'trace=seconds&window=best',
+  ]) {
+    expect((await page.request.get(stats + '?' + query)).status()).toBe(400)
+  }
+  expect((await page.request.get(path + '?trace=seconds')).status()).toBe(400)
   expect(first.window.plan.target).toBe(10)
   expect(first.window).toEqual(next.window)
   expect(first.items.length).toBe(64)

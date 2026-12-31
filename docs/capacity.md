@@ -91,6 +91,24 @@ In one local run with the exact settings above, the mission completed with 84/84
 
 The plan fixes the clock and original input. In ordinary missions, the lead can still discover tasks during work. The resulting list includes every assignment in the revision, including empty ones. For a fixed inventory, use [protected evaluations](evaluations.md). A plan in that mode binds the declared work, case count, original program and checker before the first assignment. `isa capacity recount --plan-id PLAN_ID --corpus SOURCE.ndjson TRACE.ndjson` checks job identity against that file. `isa corpus replay` also checks the returned grades with fresh execution. The [full acceptance report](design/capacity.md#what-a-capacity-test-report-must-include) still needs external evidence of appropriate work, complete collection and operating conditions.
 
+### Find a shortfall
+
+Open **Activity → Planned window → Inspect by second** after a complete or early finish. The view starts at the first second with a shortfall, or at the first second containing the peak. Step forward, use the slider or jump to the next affected second. The readout shows the minimum and peak count and how long the count was below the target, down to one nanosecond. On a long run each bar combines seconds and keeps both extremes. Even one shortfall in that group marks the whole bar. Each readout still covers just the selected second.
+
+Choose **Whole mission** to inspect observed work outside the planned window. This view needs at least one eligible interval and has no agreed target. A partial last second covers just the observed duration. While a mission is running, refresh for newly settled work.
+
+`isa activity --planned --timeline MISSION_ID` requests the same series. Drop `--planned` for whole-mission timing. Use `GET /v1/missions/MISSION_ID/activity?window=planned&trace=seconds` with the same authorization as the summary. Without `trace=seconds` the summary stays compact. No per-worker identifiers are added.
+
+Each array in `summary` starts at the beginning of that window. Index `i` covers times from `i` seconds inclusive to `i + 1` seconds exclusive, clipped at the window end.
+
+| Array | Value |
+| --- | --- |
+| `perSecondMinima` | Lowest observed number of active workers in that second |
+| `perSecondPeaks` | Highest simultaneous count, with each worker counted at most once |
+| `perSecondBelowTargetNs` | Nanoseconds below `window.target`, including unobserved time |
+
+For a whole mission the API still reports time below the standard reference of 25,000. Only the original planned window can certify a declared target. Preserve the plan, source records and an independent recount for a capacity claim. This view uses the same server evidence as the headline.
+
 ## Run the schedule experiment
 
 ```sh

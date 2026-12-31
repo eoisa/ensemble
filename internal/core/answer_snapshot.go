@@ -89,7 +89,7 @@ func (t *Tx) snapshotAnswer(m Mission, text string, s *questionSnapshot) string 
 
 func (t *Tx) explainActivity(m Mission, q questionWords) string {
 	planned := m.Measurement != nil && !q.mentions("elapsed entire whole lifetime")
-	a, err := t.measureActivity(m, planned)
+	a, err := t.measureActivity(m, planned, false)
 	if err != nil {
 		if planned {
 			return "The original measurement window is unavailable for this revision or generation. I can check the elapsed run separately."

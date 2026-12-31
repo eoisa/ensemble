@@ -256,6 +256,12 @@ func (s *Server) Handler(ctx context.Context) (http.Handler, error) {
 			if planned && (len(q["window"]) != 1 || q.Get("window") != "planned") {
 				return nil, core.ErrInvalid
 			}
+			if q.Has("trace") {
+				if r.PathValue("collection") != "activity" || len(q["trace"]) != 1 || q.Get("trace") != "seconds" || q.Has("after") {
+					return nil, core.ErrInvalid
+				}
+				return t.ActivityTimeline(m, planned)
+			}
 			if r.PathValue("collection") == "activity" {
 				if planned {
 					return t.PlannedActivity(m)

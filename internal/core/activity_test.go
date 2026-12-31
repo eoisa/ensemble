@@ -90,6 +90,27 @@ func TestObservedActivity(t *testing.T) {
 		if a.Recorded != 2 || a.Settled != 6 || a.Summary.Population != 2 || a.Summary.Peak != 2 || a.Summary.Minimum != 0 || a.Summary.MeetsOverlap || a.Summary.Window.Assignments != 5 {
 			t.Fatal("over/under count", a)
 		}
+		detail, err := tx.ActivityTimeline(m, false)
+		if err != nil {
+			return err
+		}
+		if len(detail.Summary.Trace) == 0 || len(detail.Summary.Trace) != len(detail.Summary.Peaks) ||
+			len(detail.Summary.Trace) != len(detail.Summary.Shortfall) {
+			t.Fatal("missing timing series")
+		}
+		var below int64
+		var peak int
+		for i, n := range detail.Summary.Shortfall {
+			below += n
+			peak = max(peak, detail.Summary.Peaks[i])
+		}
+		if below != a.Summary.BelowNS || peak != a.Summary.Peak {
+			t.Fatal("incorrect timeline")
+		}
+		detail.Summary.Trace, detail.Summary.Shortfall, detail.Summary.Peaks = nil, nil, nil
+		if !reflect.DeepEqual(a, detail) {
+			t.Fatal("changed summary")
+		}
 		page, err := tx.Intervals(m, "")
 		if err != nil {
 			return err

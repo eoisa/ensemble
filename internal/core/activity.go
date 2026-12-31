@@ -224,12 +224,18 @@ func (t *Tx) settledAttempts(m Mission) int {
 }
 
 func (t *Tx) Activity(m Mission) (Activity, error) {
-	return t.measureActivity(m, false)
+	return t.measureActivity(m, false, false)
 }
 func (t *Tx) PlannedActivity(m Mission) (Activity, error) {
-	return t.measureActivity(m, true)
+	return t.measureActivity(m, true, false)
 }
-func (t *Tx) measureActivity(m Mission, planned bool) (Activity, error) {
+
+// ActivityTimeline reports aggregate timing only. The series can contain up to
+// 86,400 entries, so ordinary summaries and answers never request it.
+func (t *Tx) ActivityTimeline(m Mission, planned bool) (Activity, error) {
+	return t.measureActivity(m, planned, true)
+}
+func (t *Tx) measureActivity(m Mission, planned, timeline bool) (Activity, error) {
 	var result Activity
 	w, err := t.activityWindow(m, planned)
 	if err != nil {
@@ -261,7 +267,11 @@ func (t *Tx) measureActivity(m Mission, planned bool) (Activity, error) {
 	if err != nil {
 		return result, err
 	}
-	result.Summary, err = ledger.Summarize(false)
+	if timeline {
+		result.Summary, err = ledger.Timeline()
+	} else {
+		result.Summary, err = ledger.Summarize(false)
+	}
 	return result, err
 }
 

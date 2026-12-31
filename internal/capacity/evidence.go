@@ -83,6 +83,8 @@ type Summary struct {
 	FirstDip     *int64    `json:"firstDipNs,omitempty"`
 	MeetsOverlap bool      `json:"meetsOverlap"`
 	Trace        []int     `json:"perSecondMinima,omitempty"`
+	Peaks        []int     `json:"perSecondPeaks,omitempty"`
+	Shortfall    []int64   `json:"perSecondBelowTargetNs,omitempty"`
 }
 
 // A worker can be observed through more than one tool and in overlapping
@@ -182,6 +184,17 @@ func classify(models, tools int32) (int32, int32) {
 	return 0, 0
 }
 func (l *Ledger) Summarize(trace bool) (Summary, error) {
+	return l.summarize(trace, false)
+}
+
+// Timeline adds one entry per elapsed second, including any final partial
+// second. It shares the authorization, clock margins and per-worker union
+// with the ordinary summary. A duration is an integral, never a sample.
+func (l *Ledger) Timeline() (Summary, error) {
+	return l.summarize(true, true)
+}
+
+func (l *Ledger) summarize(trace, timeline bool) (Summary, error) {
 	w := l.window
 	if len(l.assignments) != w.Assignments {
 		return Summary{}, errors.New("incomplete assignment manifest")
@@ -196,6 +209,10 @@ func (l *Ledger) Summarize(trace bool) (Summary, error) {
 	}
 	if trace {
 		result.Trace = make([]int, (w.DurationNS+second-1)/second)
+		if timeline {
+			result.Peaks = make([]int, len(result.Trace))
+			result.Shortfall = make([]int64, len(result.Trace))
+		}
 		for i := range result.Trace {
 			result.Trace[i] = math.MaxInt
 		}
@@ -257,6 +274,12 @@ func (l *Ledger) Summarize(trace bool) (Summary, error) {
 			if trace {
 				for i := last / second; i <= (at-1)/second; i++ {
 					result.Trace[i] = min(result.Trace[i], current)
+					if timeline {
+						result.Peaks[i] = max(result.Peaks[i], current)
+						if current < w.Target {
+							result.Shortfall[i] += min(at, (i+1)*second) - max(last, i*second)
+						}
+					}
 				}
 			}
 		}

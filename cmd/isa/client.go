@@ -93,7 +93,8 @@ const help = `isa · mission control
   isa recall MISSION GENERATION --all      Export one stop once every local worker has returned
   isa executors MISSION [AFTER]             Inspect process, pool, lease and settlement totals
   isa forecast MISSION                      Inspect slot, account and spending headroom
-  isa activity [--planned] MISSION          Count observed work in the chosen window
+  isa activity [--planned] [--timeline] MISSION
+                                            Count work and inspect each second
   isa intervals [--planned] MISSION > work.ndjson
                                            Export a terminal mission for recount
   isa incidents [--closed] [AFTER]          List visible alerts without post text
@@ -245,8 +246,16 @@ func client(ctx context.Context, file string, args []string) error {
 	path := "/v1/overview"
 	var payload any
 	ws := "/v1/workspaces/" + c.space
-	planned := (args[0] == "activity" || args[0] == "intervals") && len(args) > 1 && args[1] == "--planned"
-	if planned {
+	planned, timeline := false, false
+	for (args[0] == "activity" || args[0] == "intervals") && len(args) > 1 && strings.HasPrefix(args[1], "--") {
+		switch {
+		case args[1] == "--planned" && !planned:
+			planned = true
+		case args[1] == "--timeline" && args[0] == "activity" && !timeline:
+			timeline = true
+		default:
+			return errors.New("invalid or repeated measurement option")
+		}
 		args = append([]string{args[0]}, args[2:]...)
 	}
 	var id string
@@ -290,8 +299,15 @@ func client(ctx context.Context, file string, args []string) error {
 				return errors.New("provide a single mission ID")
 			}
 			path += "/" + args[0]
+			query := url.Values{}
 			if planned {
-				path += "?window=planned"
+				query.Set("window", "planned")
+			}
+			if timeline {
+				query.Set("trace", "seconds")
+			}
+			if len(query) > 0 {
+				path += "?" + query.Encode()
 			}
 		case "intervals":
 			if len(args) != 2 {
