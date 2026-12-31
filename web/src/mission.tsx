@@ -1194,7 +1194,9 @@ export function MissionPage({ id, o, refresh }: { id: string; o: Overview; refre
                     ? 'Revise the objective…'
                     : since
                       ? 'Send for an update, or ask a follow-up…'
-                      : 'Ask about progress, decisions, checks or cost…'
+                      : running(m)
+                        ? 'How much work is left?'
+                        : 'Ask about progress, decisions, checks or cost…'
                 }
                 aria-label={changing ? 'Revised objective' : 'Question for the lead'}
                 maxLength={changing ? 4000 : 2000}

@@ -81,12 +81,19 @@ func excerpt(s string, size int) string {
 // The local record reader uses a small set of explicit question types. Facts
 // are selected from the current revision, including original source IDs.
 func (t *Tx) answer(m Mission, text string) (string, []string) {
-	return t.explain(m, text, nil)
+	r, _ := t.takeReading(m, 0)
+	return t.explain(m, text, nil, recordedAnswer{}, r)
 }
-func (t *Tx) explain(m Mission, text string, snapshot *questionSnapshot) (string, []string) {
+func (t *Tx) explain(m Mission, text string, snapshot *questionSnapshot, before recordedAnswer, r reading) (string, []string) {
 	words := terms(text)
 	mentions := words.mentions
 	var sections, refs []string
+	remaining := words.remaining()
+	if remaining {
+		if summary := remainingWork(m, before, r, t.Now); summary != "" {
+			sections = append(sections, summary)
+		}
+	}
 	tools := mentions("tool tools wasi invocation invocations") || m.CrossCheck != nil && mentions("reproduced reproduction repeated repeat replicated replication agreed agree disagree disagreed") || len(m.Tools) > 0 && mentions("analysis counts inputs models recipients requests")
 	if tools {
 		info, links := t.toolAnswer(m)
@@ -96,13 +103,13 @@ func (t *Tx) explain(m Mission, text string, snapshot *questionSnapshot) (string
 	if words.activity() || words.capacity() {
 		sections = append(sections, t.snapshotAnswer(m, text, snapshot))
 	}
-	if mentions("cost costs costing spent spend spending price budget left reserved balance bill billed expensive money charge charges dollars") {
+	if mentions("cost costs costing spent spend spending price budget reserved balance bill billed expensive money charge charges dollars") || words["left"] && !remaining {
 		sections = append(sections, fmt.Sprintf("Spent %s. Reserved %s. The remaining mission budget is %s of %s.", moneyText(m.Spent), moneyText(m.Held), moneyText(max(0, m.Budget-m.Spent-m.Held)), moneyText(m.Budget)))
 	}
-	if mentions("agents agent workers assigned assignments task tasks roles delegated working slots roster") ||
-		mentions("team") && (!words.publicationTopic() || mentions("size members many")) ||
+	if mentions("agents agent workers roles delegated slots roster") || !remaining && mentions("assigned assignments task tasks working") ||
+		!remaining && mentions("team") && (!words.publicationTopic() || mentions("size members many")) ||
 		!tools && mentions("who") && !words.decisions() && !words.publicationTopic() {
-		n := t.counts(m)
+		n := r.Counts
 		waiting := n.Total - n.Accepted - n.Leased - n.Ready
 		if m.State == "cancelled" || m.State == "archived" {
 			waiting = 0
@@ -110,11 +117,11 @@ func (t *Tx) explain(m Mission, text string, snapshot *questionSnapshot) (string
 		sections = append(sections, fmt.Sprintf("Of %d assignments, %d are accepted, %d hold a lease, %d are ready and %d are waiting for prerequisites or children. The ceiling is %d slots. A lease alone cannot prove active execution.", n.Total, n.Accepted, n.Leased, n.Ready, waiting, m.Slots))
 	}
 	stopped := m.State == "blocked" || m.State == "paused"
-	decisions := words.decisionsFor(m)
+	decisions := words.decisionsFor(m) || remaining && (stopped || m.ScaleReview != nil && m.ScaleReview.Pending != "")
 	if decisions {
 		sections = append(sections, t.decisionAnswer(m))
 	}
-	if words.delivery(m) {
+	if words.delivery(m) || remaining && (r.Delivery != "" || m.State == "publishing" || m.Repairing || m.Publish && m.Terminal()) {
 		publication, evidence := t.publicationAnswer(m)
 		sections = append(sections, publication)
 		refs = append(refs, evidence...)
@@ -147,7 +154,7 @@ func (t *Tx) explain(m Mission, text string, snapshot *questionSnapshot) (string
 	extremes := mentions("highest lowest smallest largest maximum minimum best worst")
 	measure := extremes || !tools && mentions("activation") || mentions("impact better improved improvement improve data baseline rate rates percentage cohort cohorts metric metrics hypothesis measure measured onboarding why") ||
 		mentions("real live") && !words.publicationTopic()
-	if m.Mode == Evaluation && m.Corpus != nil && (checks || change || measure || mentions("jobs mismatch mismatches failure failures failed fail examples progress cases checked")) {
+	if m.Mode == Evaluation && m.Corpus != nil && (checks || change || measure || mentions("mismatch mismatches failure failures failed fail checked") || (!remaining || m.Terminal()) && mentions("jobs examples progress cases")) {
 		summary := fmt.Sprintf("%d distinct jobs cover %d protected examples.", m.Corpus.Jobs, m.Corpus.Cases)
 		if m.Tally != nil {
 			summary = fmt.Sprintf("%d of %d jobs finished. %d of %d evaluated examples passed.", m.Tally.Jobs, m.Corpus.Jobs, m.Tally.Passed, m.Tally.Cases)
@@ -242,7 +249,7 @@ func (t *Tx) explain(m Mission, text string, snapshot *questionSnapshot) (string
 	if mentions("pause stop approve yes approval increase steer cancel resume authorize") {
 		sections = append(sections, "This is a read-only question. Use the mission controls for changes. No action was taken.")
 	}
-	if len(sections) == 0 || !(decisions && stopped) && mentions("status progress next now blocked blockers pending finished done") {
+	if len(sections) == 0 || !remaining && !(decisions && stopped) && mentions("status progress next now blocked blockers pending finished done") {
 		status := fmt.Sprintf("Revision %d is %s.", m.Revision, m.State)
 		if m.Result != "" {
 			status += " " + excerpt(m.Result, 720)

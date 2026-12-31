@@ -42,6 +42,8 @@ You can also [check private thread permissions](policy-checks.md) against a sepa
 
 ## Talk to the lead
 
+Ask [**How much work is left?**](questions.md#how-much-work-is-left) for current assignments, checks, blockers and publication progress. For fixed matrices, compare two check-ins to estimate the remaining checking time.
+
 For optional [voice input](voice.md), run `make start-voice` after setup. Dictate a request, edit the transcript, then send it. On a running mission, say “Please pause this mission” and confirm in the recorder. Spoken input alone never changes a limit or starts work. Use `make start-full` for voice and the on-device model together.
 
 ## Try the CLI

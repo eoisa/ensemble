@@ -105,6 +105,26 @@ Pass `-` in place of the text to read from standard input. The limit is 2,000 UT
 
 On a lost acknowledgment retry with the **same key and body**. If the stop changed, read the new request before answering again. Credentials never belong in the objective.
 
+## How much work is left?
+
+Ask **What remains to be done?** in the mission conversation or run `isa ask MISSION_ID "How much longer?"`. A coding team can add assignments as it learns about a product. The answer gives the number currently open, highlights owner input, blocked work or publication steps where applicable and shows the mission time limit. A lease does not establish that work is happening. The expiry time limits further work and makes no prediction about delivery.
+
+For a fixed matrix, the lead separates finished grades from provisional reports. An unfinished job can report many cases. All its cases still need a grade. A pause, expiry or retry can invalidate a report. A delivered evaluation can contain failing examples.
+
+### Estimate the time for checks
+
+Ask once to save a reading, then again at least two minutes later. By default the estimate starts with your first consecutive comparable answer for this revision within the last hour. It resets after a drop or a stalled interval of two minutes or longer. Asking more often can keep the earlier point available. To choose a specific interval, use **Update since here** on an earlier answer. The two samples must be at most one hour apart, during the same running generation, with the same worker limit, no matrix retries and provisional reports at most 30 seconds old. An older installation may have saved the count without the report time. Ask twice on the updated version.
+
+The lead adds provisional reports to graded cases and measures the net increase between the two readings. It divides the cases still unreported by that rate and rounds up to whole minutes. For example, on a 1,536-case matrix, moving from 96 to 192 in two minutes leaves 1,344 unreported. The estimate is 28 minutes at the same rate. It does not predict the last worker, final review, publication or independent replay. The lead withholds an estimate if the count stalls, falls or lacks a comparable reading. If this pace would reach expiry it warns about the limit.
+
+The lead also checks the latest interval when that covers at least two minutes. If one projection exceeds the other by at least 20% and a minute, the answer shows both. The latest interval can also warn of expiry.
+
+When more jobs have finished and the remaining number falls below the worker limit, the last jobs can run much more slowly than a full team. If the projection is now shorter than the two-minute minimum observation period, the lead reports the falling job count and progress instead of giving a countdown. A warning about the mission limit still takes priority.
+
+These are conditional calculations, with no measured probability of finishing by either time. The saved starting point contains just a timestamp and total count. It follows your own answers, including questions about other topics.
+
+The calculation uses the saved counters. It grants no activity credit and never alters scheduling. A fresh aggregate can still include stale individual workers. Use [Check job pace](matrices.md#follow-unfinished-jobs) for per-job time pressure. To measure concurrent work use the activity report.
+
 ## Compare with an earlier answer
 
 Ask **What changed since we last spoke?** or **Catch me up**. The first question after this feature is installed establishes a checkpoint. Every later answer stores another. Choose **Update since here** beneath one of your earlier answers to compare from there. You can add a specific question before sending. **Clear** removes the selection and keeps any text you typed.
@@ -153,6 +173,7 @@ Migration 049 creates search columns from the original message records, replaces
 
 | Ask | Records the lead can inspect |
 | --- | --- |
+| How much work is left? | [Current assignments or fixed checks](#how-much-work-is-left), remaining delivery and a conditional pace estimate when available. |
 | What did you assume and why? | The most recent plan and progress notes, plus relevant measurements. Generated analysis can still be wrong. |
 | What changed and which checks passed? | Candidate files, current verifier result and links to the underlying records. |
 | Which CI checks failed? Has the issue been updated? | Local simulation or GitHub receipt states, required check names and run numbers, separate independent verdicts and any authorized correction rounds. |

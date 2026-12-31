@@ -3,6 +3,7 @@ package core
 import (
 	"fmt"
 	"strings"
+	"time"
 	"unicode"
 
 	"github.com/eoisa/isa-harness/internal/workset"
@@ -29,6 +30,8 @@ type reading struct {
 	Grades      workset.Tally `json:"grades,omitzero"`
 	Retries     int           `json:"retries,omitempty"`
 	Provisional int           `json:"provisional,omitempty"`
+	LastPage    time.Time     `json:"lastPage,omitzero"`
+	FirstReport *paceReading  `json:"firstReport,omitempty"`
 	Latest      string        `json:"latest,omitempty"`
 	Delivery    string        `json:"delivery,omitempty"`
 }
@@ -52,6 +55,7 @@ func (t *Tx) respond(m Mission, q Question) (recordedAnswer, error) {
 		}
 	}
 	current, kind := t.takeReading(m, last.Checkpoint.Position+1)
+	current.FirstReport = firstReport(m, last, current, t.Now)
 	answer := recordedAnswer{
 		Message:    Message{Revision: m.Revision, ID: ID("msg"), Mission: m.ID, Author: "lead", Kind: "answer", At: t.Now, AskedBy: t.Actor.ID},
 		Checkpoint: current,
@@ -59,7 +63,13 @@ func (t *Tx) respond(m Mission, q Question) (recordedAnswer, error) {
 	var lookup questionWords
 	if !compare || !only {
 		lookup = terms(q.Text)
-		answer.Text, answer.Evidence = t.explain(m, q.Text, q.snapshot)
+		// Preserve the specified comparison window. The next ordinary
+		// question can still use the full run of comparable readings.
+		display := current
+		if compare {
+			display.FirstReport = nil
+		}
+		answer.Text, answer.Evidence = t.explain(m, q.Text, q.snapshot, before, display)
 	}
 	if m.Corpus == nil && !lookup.repositoryChecks() && (lookup.verdicts() || compare && current.Latest != "" && current.Latest != before.Checkpoint.Latest) {
 		if history, refs := t.recentVerdicts(m); history != "" {
@@ -104,6 +114,7 @@ func (t *Tx) takeReading(m Mission, position int64) (reading, string) {
 	}
 	if m.Partial != nil {
 		r.Provisional = m.Partial.Cases
+		r.LastPage = m.Partial.At
 	}
 	var item struct{ ID, Kind string }
 	t.read(`SELECT jsonb_build_object('id',id,'kind',data->>'kind') FROM isa.artifacts
