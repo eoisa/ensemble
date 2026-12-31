@@ -5,7 +5,7 @@ Open the mission and select **Stop receipt**. The first number tells you when th
 * **Pause** closes admission and invalidates outstanding grants. A resume gives workers fresh attempts within the remaining time, cost and retry allowances. The old measurement window is invalid.
 * **Stop** also cancels queued work. The mission cannot resume. Outside services may still finish a request they already received.
 * A **return** means the local adapter exited or its dispatch gate rejected the attempt. A worker that died or lost its database access can stay unconfirmed indefinitely. A lease timeout, zero balance or second stop cannot clear that warning.
-* An **unknown charge** retains the reservation. A valid late bill can settle it once. An administrator can [accept the reserved maximum](connected.md) after review. Neither action authorizes a result. GitHub calls have a separate read-back process.
+* An **unknown charge** retains the reservation. A valid late bill can settle it once. An administrator can [accept the reserved maximum](#review-unresolved-calls-together) after review. Neither action authorizes a result. GitHub calls have a separate read-back process.
 
 The owner, workspace administrators and security reviewers can inspect the records. The same access rules apply to a linked terminal. A rejected or unavailable refresh removes the previous status from the receipt view. No new model call is made.
 
@@ -40,6 +40,35 @@ The export API uses `GET /v1/missions/{id}/recall?generation=2&export=returns` w
 | `unknownBills`, `atRisk` and `unknownEffects` | Currently unresolved charges, held microdollars and unknown GitHub actions across the mission, even when viewing an earlier stop. |
 
 The service uses a single database clock. Clock adjustments can invalidate elapsed times. If you need end-to-end control latency, also measure the client request through the successful response. A remote cancellation time requires separate evidence from that provider.
+
+## Review unresolved calls together
+
+An interrupted provider call can leave a reservation behind. A confirmed original response may still settle it for the actual cost. Wait for reasonable outstanding responses and check the provider's account records. If the cost remains unknown, an administrator can account for the full maximum. This decision is permanent, even if a lower bill arrives later.
+
+1. In the mission, open **Review holds**. With at least two unresolved calls, choose **Review unresolved calls together**. Use individual reconciliation when the calls require different decisions.
+2. Check the maximum, resulting mission spend and amounts grouped by route, account fingerprint and original revision. Expand the attempts to review IDs, times and individual amounts. A page contains up to 1,024 calls in descending reservation time, then descending ID. The next group always requires a fresh review.
+3. Enter a reason in the private audit log. Keep credentials, personal information and invoice content out of the note. Type the exact USD maximum without a dollar sign or grouping, using up to six decimal places. Confirm only if the whole group should consume its maximum.
+4. Check the mission and workspace totals and the stop receipt. Confirmation moves the exact amount from held to spent. It sends no money, increases neither budget, creates no new spending authority and does not resume a mission. A billing decision cannot be counted as a returned worker or a confirmed GitHub effect.
+
+The review and approval routes require a workspace administrator using a browser session. They use the existing authentication, freshness and retry protections. Service credentials and terminal grants cannot approve a group. Review a single remaining charge with the individual action.
+
+| Request | Contract |
+| --- | --- |
+| `GET /v1/missions/{id}/expense-review` | Returns revision, generation, group count, maximum in integer microdollars, digest, entries and whether more remain. A missing or mismatched assignment record prevents a group decision. |
+| `POST /v1/missions/{id}/expense-review` | Supply the exact `revision`, `generation`, `count`, `maximum` and `digest`, plus `acceptMaximum: true` and a `reason` up to 240 characters. Use a unique `Idempotency-Key`. A response lost in transit can be retried with the identical key and body. |
+
+The server recomputes the selected attempts, authority and amounts inside the workspace transaction. A preview is scoped to the logged-in administrator, workspace, mission, current state, revision, generation and spend. A changed record or a stale digest causes a conflict. Reload the ledger and inspect the new total. Two administrators cannot account for the same reservation twice. Individual receipts use `Maximum` followed by the digest as a reference. The `expense.group_reconciled` event records the same digest, count and maximum. The linked `expense.review_note` follows the private event projection.
+
+Run `make expense-drill` against the checkout's disposable database. It creates 35,000 synthetic unpaid reservations, pauses them, then simulates 35 separate group decisions. It checks both budgets and the remaining work after each decision, and distinguishes recorded maximums from actual worker returns. It makes no provider requests. It estimates neither the time a person needs for review nor the real invoice.
+
+Two fresh local runs on 31 December 2026 reconciled all 35,000 holds at seven microdollars each, with no change to the total of spent and reserved funds. Each run covered 34 groups of 1,024 and a final group of 184. Neither recorded a worker return. The largest serialized preview was 153,694 bytes. The timings include the Go transaction and local PostgreSQL calls, alongside a separate policy replay on the same laptop. They exclude the network path to the browser and the time a person needs to read and confirm a group.
+
+| Local run | Median preview | Slowest preview | Median confirmation | Slowest confirmation |
+| --- | ---: | ---: | ---: | ---: |
+| 1 | 19.34 ms | 25.75 ms | 86.14 ms | 112.86 ms |
+| 2 | 11.61 ms | 19.77 ms | 73.36 ms | 76.85 ms |
+
+An earlier version took up to 2.32 seconds to preview. The final query looks up each assignment by its unique workspace and attempt ID, then checks the mission, task and route. An intermediate version still took up to 2.43 seconds to update the group. The final update uses one membership check against the reviewed IDs and rolls back unless the exact number of outstanding rows changed. Fresh database statistics, concurrent work and record size can all change these observations.
 
 ## How the evidence survives a restart
 

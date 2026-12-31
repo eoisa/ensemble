@@ -23,6 +23,11 @@ case "${1:-}" in
     (cd web && npm test)
     exit
     ;;
+  expense-drill)
+    go run ./cmd/isa migrate
+    ISA_SCALE_TEST=yes go test ./internal/core -run '^TestExpenseReviewBurst$' -count=1 -v -timeout 3m
+    exit
+    ;;
   growth)
     ISA_COLD_RECEIPTS=yes go test ./internal/core -run '^TestReceiptGrowth$' -count=1 -v -timeout 90s
     exit

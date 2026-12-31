@@ -379,6 +379,10 @@ verify:
 	$(MAKE) e2e
 	$(MAKE) policy-browser
 
+.PHONY: expense-drill
+expense-drill:
+	scripts/scale expense-drill
+
 .PHONY: recall-cost
 recall-cost:
 	scripts/recall-cost

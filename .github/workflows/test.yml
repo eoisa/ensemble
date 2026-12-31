@@ -76,6 +76,9 @@ jobs:
       - name: Retire one workspace and verify two backup generations
         if: matrix.suite == 'application'
         run: make retirement
+      - name: Review a wave of unresolved reservations
+        if: matrix.suite == 'application'
+        run: make expense-drill
       - name: Exercise dedicated worker identities
         if: matrix.suite == 'application'
         run: make isolation

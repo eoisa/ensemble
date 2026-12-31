@@ -1,3 +1,4 @@
+import { ChargeReview } from './charge-review'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import {
   ArrowUp,
@@ -781,6 +782,12 @@ export function MissionPage({ id, o, refresh }: { id: string; o: Overview; refre
     setError('')
     try {
       const receipt = await post(path, payload)
+      if (
+        'acceptMaximum' in payload &&
+        (!('digest' in payload) || receipt.id !== payload.digest || receipt.state !== 'settled')
+      ) {
+        throw new Error('Missing ledger confirmation.')
+      }
       if ('currentOnly' in payload && (receipt.id !== m.id || receipt.state !== 'paused')) {
         throw new Error('Missing pause confirmation.')
       }
@@ -798,7 +805,12 @@ export function MissionPage({ id, o, refresh }: { id: string; o: Overview; refre
         )
         refresh()
       } else if (e instanceof NeedsRenewal) return
-      else setError(errorText(e))
+      else if ('acceptMaximum' in payload) {
+        setError(
+          'Couldn’t confirm the group. Reopen the ledger and check the recorded charges before trying again.',
+        )
+        refresh()
+      } else setError(errorText(e))
       open('')
     } finally {
       work(false)
@@ -1261,6 +1273,7 @@ export function MissionPage({ id, o, refresh }: { id: string; o: Overview; refre
             d={d}
             admin={o.actor.role === 'admin'}
             busy={busy}
+            approveGroup={(payload) => send('/v1/missions/' + m.id + '/expense-review', payload)}
             submit={(id) =>
               send('/v1/expenses/' + id + '/reconcile', {
                 reason: 'Administrator confirmed maximum charge',
@@ -1971,7 +1984,9 @@ function Ledger({
   admin,
   busy,
   submit,
+  approveGroup,
 }: {
+  approveGroup: (payload: object) => void
   canAudit: boolean
   d: Detail
   admin: boolean
@@ -1981,6 +1996,16 @@ function Ledger({
 }) {
   const page = useRecords(d, 'expenses', d.expenses)
   const [selected, open] = useState('')
+  const [group, reviewGroup] = useState(false)
+  if (admin && group)
+    return (
+      <ChargeReview
+        m={d.mission}
+        busy={busy}
+        submit={approveGroup}
+        cancel={() => reviewGroup(false)}
+      />
+    )
   const charge = page.items.find((e) => e.id === selected && e.state === 'unknown')
   if (charge && admin)
     return (
@@ -2011,6 +2036,11 @@ function Ledger({
         <span>Reserved</span>
         <strong>{money(d.mission.held)}</strong>
       </div>
+      {admin && d.expenses.filter((e) => e.state === 'unknown').length > 1 && (
+        <button disabled={busy} onClick={() => reviewGroup(true)}>
+          Review unresolved calls together
+        </button>
+      )}
       {inspect && <CapacityCheck m={d.mission} />}
       {page.controls}
       {!page.loading && !page.error && !page.items.length && (

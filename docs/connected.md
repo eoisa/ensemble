@@ -127,6 +127,8 @@ The same account must use consistent rate limits across roles. Admission uses an
 
 For optional protected test telemetry, see [the WASI progress contract](capacity.md#protected-test-progress). Previously configured modules do not opt in automatically.
 
+After an interruption, consult the [stop receipt](recall.md). For multiple unknown charges, a workspace administrator can [review up to 1,024 calls together](recall.md#review-unresolved-calls-together) and permanently account for their reserved maximum. The ledger decision does not initiate a payment or resume work.
+
 ## Provider waits and hard limits
 
 When a model account returns HTTP 429 the gateway checks documented error codes for billing and spend limits. OpenAI can return a billing error under HTTP 429, and Claude can identify the monthly cap under `error.details.error_code`. [OpenAI rate limit guidance](https://developers.openai.com/api/docs/guides/rate-limits) · [Claude error codes](https://platform.claude.com/docs/en/api/errors)

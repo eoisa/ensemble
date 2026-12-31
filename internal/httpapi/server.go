@@ -405,6 +405,10 @@ func (s *Server) Handler(ctx context.Context) (http.Handler, error) {
 		return t.ImpactDeliveries(r.PathValue("id"), r.PathValue("mission"), revision, r.URL.Query().Get("after"))
 	}))
 	mux.HandleFunc("POST /v1/incidents/{id}/resolve", command(s, true, func(t *core.Tx, id string, in note) (core.Receipt, error) { return t.Resolve(id, in.Reason) }))
+	mux.HandleFunc("GET /v1/missions/{id}/expense-review", s.query(false, func(t *core.Tx, r *http.Request) (any, error) { return t.ExpenseReview(r.PathValue("id")) }))
+	mux.HandleFunc("POST /v1/missions/{id}/expense-review", command(s, true, func(t *core.Tx, id string, in core.ExpenseAcceptance) (core.Receipt, error) {
+		return t.ReconcileExpenses(id, in)
+	}))
 	mux.HandleFunc("POST /v1/expenses/{id}/reconcile", command(s, true, func(t *core.Tx, id string, in note) (core.Receipt, error) { return t.ReconcileExpense(id, in.Reason) }))
 	mux.HandleFunc("POST /v1/effects/{id}/reconcile", command(s, true, func(t *core.Tx, id string, _ struct{}) (core.Receipt, error) { return t.RetryReadback(id) }))
 	if s.Console != nil {

@@ -391,6 +391,11 @@ func scaleMission(t *testing.T, s *Store, p Principal) string {
 // exercises, leafState=ready takes every assignment through ClaimBatch.
 func seedTree(t *testing.T, s *Store, p Principal, id, leafState string) {
 	t.Helper()
+	seedTreeWithReservation(t, s, p, id, leafState, 0)
+}
+
+func seedTreeWithReservation(t *testing.T, s *Store, p Principal, id, leafState string, unit int64) {
+	t.Helper()
 	mustWrite(t, s, p, func(tx *Tx) error {
 		m, err := tx.Mission(id)
 		if err != nil {
@@ -420,7 +425,7 @@ func seedTree(t *testing.T, s *Store, p Principal, id, leafState string) {
 		tx.exec(`INSERT INTO isa.expenses(tenant,space,id,mission,data)
        SELECT $1,$2,data->>'attempt',$3,$4::jsonb||jsonb_build_object(
         'id',data->>'attempt','attempt',data->>'attempt','task',id)
-       FROM isa.tasks WHERE mission=$3 AND data->>'state'='running'`, p.Tenant, p.Space, id, Expense{Mission: id, State: "held", Provider: "local/drill", At: tx.Now, Account: "one-provider", Tokens: 1000})
+       FROM isa.tasks WHERE mission=$3 AND data->>'state'='running'`, p.Tenant, p.Space, id, Expense{Mission: id, State: "held", Provider: "local/drill", At: tx.Now, Account: "one-provider", Tokens: 1000, Reserved: unit})
 		if tx.slots(m) {
 			return errors.New("additional slot available at ceiling")
 		}
