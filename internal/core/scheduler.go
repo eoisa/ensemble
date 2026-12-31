@@ -325,7 +325,7 @@ func (s *Store) Complete(ctx context.Context, j Job, out Outcome) error {
 				}
 				x.Failures++
 				x.State = "ready"
-				x.History = append(x.History, "Action rejected: "+err.Error())
+				x.History = append(x.History, rejectionNote(err))
 				x.ReadyAt = t.Now
 				t.putTask(&x)
 				t.record(Event{Mission: m.ID, Actor: j.Task.Attempt, Subject: x.ID, Kind: "attempt.denied", Detail: err.Error()})
@@ -368,6 +368,20 @@ func (t *Tx) artifact(m Mission, x Task, a Artifact) Artifact {
 	t.record(e)
 	return a
 }
+
+// RepeatedProposal reports two consecutive rejection records for a
+// duplicate candidate. This is a prompt hint only. It never authorizes
+// an action, changes a grade, or increases a retry allowance.
+func (x Task) RepeatedProposal() bool {
+	n := len(x.History)
+	return x.Role == "builder" && x.Failures >= 2 && n >= 2 &&
+		x.History[n-1] == rejectionNote(errExistingPatch) && x.History[n-2] == x.History[n-1]
+}
+
+var errExistingPatch = invalid("that candidate already exists. Review the earlier verdict and propose another change")
+
+func rejectionNote(err error) string { return "Action rejected: " + err.Error() }
+
 func (x *Task) accept(report string) Event {
 	x.State = "accepted"
 	x.Output = report
@@ -601,6 +615,10 @@ func (t *Tx) apply(m *Mission, x *Task, out Outcome) error {
 		if !canReport(*x, a.Text) {
 			return ErrInvalid
 		}
+		// Keep this service observation separate from the model's prose.
+		// Projected children omit histories, so the planner otherwise
+		// cannot distinguish an exhausted target from an ordinary report.
+		x.DuplicateExit = m.splitChecks() && x.Grant.Target != "" && len(x.Enables) == 0 && x.RepeatedProposal()
 		result := t.artifact(*m, *x, Artifact{Kind: "finding", Title: x.Name, Body: a.Text})
 		if len(x.Enables) > 0 {
 			x.Record = result.ID
@@ -670,7 +688,7 @@ func (t *Tx) apply(m *Mission, x *Task, out Outcome) error {
 		t.read(`SELECT EXISTS(SELECT 1 FROM isa.artifacts WHERE mission=$1 AND
         (data->>'revision')::int=$2 AND data->>'kind'='patch' AND data->>'hash'=$3)`, &repeated, m.ID, m.Revision, next.Hash())
 		if repeated {
-			return invalid("that candidate already exists. Review the earlier verdict and propose another change")
+			return errExistingPatch
 		}
 		patch := t.artifact(*m, *x, Artifact{Kind: "patch", Title: x.Name, Body: diff, Edits: a.Edits, Base: snap.Hash(), Hash: next.Hash()})
 		x.Artifact = patch.ID

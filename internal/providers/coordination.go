@@ -2,6 +2,7 @@ package providers
 
 import (
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -31,6 +32,34 @@ func builderView(j core.Job) (core.Job, bool) {
 		return !relevant[a.ID] && !relevant[a.Verifies]
 	})
 	return j, true
+}
+
+// A direct use is a routing hint only. The operator-approved checker
+// remains the sole judge of the resulting code.
+var directCall = regexp.MustCompile(`^(?:if[ \t]*\([ \t]*!?|return[ \t]+)(` + ident + `)[ \t]*\(`)
+
+func removedHelper(j core.Job, edit project.Edit) bool {
+	m := j.Mission
+	if m.Checks == nil || m.Checks.Path != edit.Path || len(m.Helpers) == 0 {
+		return false
+	}
+	call := directCall.FindStringSubmatch(strings.TrimSpace(edit.Before))
+	if len(call) != 2 {
+		return false
+	}
+	if !slices.ContainsFunc(m.Helpers, func(h project.FunctionTarget) bool {
+		return h.Function == call[1] && h.Path != edit.Path
+	}) {
+		return false
+	}
+	// Look for any remaining use of this identifier. Count a string or
+	// comment as a possible use rather than trying to parse untrusted JS.
+	code := j.Snapshot.Files[edit.Path]
+	if strings.Count(code, edit.Before) != 1 {
+		return false
+	}
+	other := strings.Replace(code, edit.Before, edit.After, 1)
+	return !strings.Contains(other, call[1])
 }
 
 type handoff struct {
@@ -112,6 +141,21 @@ func handoffs(j core.Job) []handoff {
 			}
 		}
 		if len(missing) == 0 {
+			// Changing a helper cannot fix a caller that stopped using
+			// it. Prefer a new caller proposal over another retry of the
+			// lowest-scoring component after a failed joint verdict.
+			caller := best[m.Checks.Path]
+			if err == nil && len(caller.Edits) == 1 && removedHelper(j, caller.Edits[0]) {
+				for _, a := range j.Artifacts {
+					v, ok := checked[a.ID]
+					if a.Kind == "patch" && a.Hash == next.Hash() && ok && v.Hash == a.Hash && !v.Passed && v.Scores != nil && v.Scores.Valid(false) && v.Scores.Total == m.Checks.Count {
+						missing = append(missing, functions[len(functions)-1])
+						break
+					}
+				}
+			}
+		}
+		if len(missing) == 0 {
 			// After an unsuccessful joint check, direct the next attempt to
 			// the least effective component. Retain all ties as choices.
 			least := m.Checks.Count + 1
@@ -124,6 +168,14 @@ func handoffs(j core.Job) []handoff {
 				}
 			}
 		}
+	}
+	// A report after repeated duplicates says this file's current search
+	// is exhausted. Preserve its earlier changes for integration but do
+	// not cycle new builders through the same options on this revision.
+	if exits := exhaustedTargets(j); len(exits) > 0 {
+		discard := func(f project.FunctionTarget) bool { return exits[f.Path] }
+		missing = slices.DeleteFunc(missing, discard)
+		functions = slices.DeleteFunc(functions, discard)
 	}
 	// The lead can ask for separate file owners or focus on a single target.
 	// When the combined proposal fails it can replace just one component.
@@ -234,4 +286,31 @@ func pairHandoffs(j core.Job) []handoff {
 	}
 	a := core.Assignment{Name: fmt.Sprintf("Review condition %d", len(j.Children)+1), Role: "builder", Goal: goal}
 	return []handoff{{Option: 1, Work: work, Files: []string{c.Path}, action: core.Action{Kind: "fork", Team: []core.Assignment{a}}}}
+}
+
+// A scoped builder can return evidence after running out of distinct
+// proposals. It cannot satisfy a prerequisite, speak for another file,
+// or turn a report into a patch or a passing verdict.
+func returnToLead(j core.Job) bool {
+	x, m := j.Task, j.Mission
+	if !x.RepeatedProposal() || x.Parent == "" || len(x.Enables) > 0 || x.FirstObservation(m) || m.RequireCheck ||
+		len(m.Helpers) == 0 || m.Checks == nil || x.Grant.Target != m.Checks.Path {
+		return false
+	}
+	lines, _ := checkedLines(j)
+	return len(lines) > 0
+}
+
+func exhaustedTargets(j core.Job) map[string]bool {
+	var exits map[string]bool
+	for _, c := range j.Children {
+		if c.DuplicateExit && c.State == "accepted" && c.Role == "builder" && c.Grant.Target != "" && c.Parent == j.Task.ID &&
+			c.Mission == j.Mission.ID && c.Revision == j.Mission.Revision {
+			if exits == nil {
+				exits = map[string]bool{}
+			}
+			exits[c.Grant.Target] = true
+		}
+	}
+	return exits
 }

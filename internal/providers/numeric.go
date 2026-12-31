@@ -11,12 +11,12 @@ import (
 // Allow a second builder to revisit a line with an independently checked
 // attempt, even before a duplicate submission uses up a retry. The scores
 // authorize a search for alternatives. They never supply new source text.
-func checkedLines(j core.Job) map[string]bool {
+func checkedLines(j core.Job) (map[string]bool, bool) {
 	m := j.Mission
 	if m.Mode != core.Local || m.LocalModel != core.DeviceModel || m.Deliverable != "change" ||
 		m.Publish || m.Checks == nil || j.Checks != nil || j.Task.Role != "builder" ||
 		!j.Task.Grant.Read || !j.Task.Grant.Edit || j.Task.Grant.Target != "" && j.Task.Grant.Target != m.Checks.Path {
-		return nil
+		return nil, false
 	}
 	path := m.Checks.Path
 	code := j.Snapshot.Files[path]
@@ -24,7 +24,7 @@ func checkedLines(j core.Job) map[string]bool {
 		file, body, ok := observedFile(j.Task, line)
 		return ok && file == path && body == code
 	}) {
-		return nil
+		return nil, false
 	}
 	var base string
 	patches := map[string]core.Artifact{}
@@ -41,6 +41,7 @@ func checkedLines(j core.Job) map[string]bool {
 		}
 	}
 	lines := map[string]bool{}
+	displaced := false
 	for _, v := range j.Artifacts {
 		p, ok := patches[v.Verifies]
 		if ok && v.Kind == "verdict" && !v.Passed && v.Mission == m.ID && v.Revision == m.Revision &&
@@ -48,11 +49,12 @@ func checkedLines(j core.Job) map[string]bool {
 			(v.Scores != nil && v.Scores.Valid(false) && v.Scores.Total == m.Checks.Count || v.Scores == nil && m.PairStatements()) {
 			// A paired syntax failure may prompt an alternative, but
 			// supplies no score for ordering or combining components.
+			displaced = displaced || removedHelper(j, p.Edits[0])
 			before := p.Edits[0].Before
 			lines[before] = lines[before] || v.Scores != nil
 		}
 	}
-	return lines
+	return lines, displaced
 }
 
 var (

@@ -130,6 +130,9 @@ pilot-rates: db build device
 	scripts/with-device scripts/pilot --rates
 pilot-products: db build device
 	scripts/with-device scripts/pilot --products
+.PHONY: pilot-redirect
+pilot-redirect: device
+	scripts/with-device env ISA_REDIRECT_LIVE=yes go test ./internal/providers -run '^TestRedirectAfterJointLossOfHelper$$' -count=1 -v
 .PHONY: pilot-pair
 pilot-pair: db build device
 	scripts/with-device scripts/pilot --pair

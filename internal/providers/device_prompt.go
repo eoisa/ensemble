@@ -278,6 +278,8 @@ func devicePrompt(j core.Job) ([]byte, []schema, error) {
 			purpose = "Choose one option from nextSteps for a local test. All assignments are finished. Each option combines two existing edits. Explain what you expect the test to check. The independent verifier will run it. The individual grades cannot tell you whether the combination passes."
 		}
 		add("coordinate", purpose, []string{"option", "text"}, schema{"option": schema{"type": "integer", "enum": indices}, "text": text})
+	} else if x.Role == "lead" && len(approved) == 0 && len(exhaustedTargets(j)) > 0 {
+		guidance = append(guidance, "Builders have exhausted their distinct authorized edits. No further handoff is available. Report this limit with block. Do not claim a passing change.")
 	} else if x.Grant.Plan && len(approved) == 0 && x.Depth < 4 && (len(j.Children) == 0 || m.Deliverable == "change" && x.Role == "lead" && len(j.Children) < 8) {
 		roles := slices.Clone(x.Grant.Delegate)
 		if x.Depth >= 3 || x.Role == "coordinator" {
@@ -361,6 +363,9 @@ func devicePrompt(j core.Job) ([]byte, []schema, error) {
 				indices = append(indices, option.Option)
 			}
 			add("try", "Choose one untested option from repairOptions. Use its option number, not its line number. Keep the condition intact if only the returned status is wrong. Prefer the one satisfying the brief and preserving other paths. Independent checks run automatically. Explain why this should help.", []string{"option", "text"}, schema{"option": schema{"type": "integer", "enum": indices}, "text": text})
+		} else if _, hasOption := input["repairOption"]; !hasOption && !share && returnToLead(j) {
+			guidance = append(guidance, "Two edits repeated earlier proposals. Do not submit a patch. Hand the assignment back to the lead with one fact about the obstacle. Another file may be responsible. No change has passed verification.")
+			simple("report", "Tell the lead which file you inspected and why another attempt repeated a known proposal. Do not claim a new edit or a passing result.")
 		} else {
 			add("patch", instructions, []string{"text", "path", "line", "replacement"}, schema{"text": text, "path": pick(editable), "line": schema{"type": "integer", "enum": candidates}, "replacement": replacement})
 		}

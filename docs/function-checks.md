@@ -134,6 +134,14 @@ The [first round](results/teams-first.ndjson) completed both invitation runs. Fo
 
 `make product-report` replays the archived patches for both rounds and the earlier four-product pilot without a model or database. It recomputes pass counts. It cannot reproduce the original model decisions or re-evaluate a blocked attempt with no patch.
 
+### When a caller stops using its helper
+
+The lowest-scoring component is not always where another edit will help. In the invitation example a caller replaced a helper call with a second eligibility test. Improving the helper could no longer affect the return path. On a failed combined grade, [the lead](../internal/providers/coordination.go) checks for a removed direct call to a declared helper. It looks for a unique original line and no surviving reference to the name. An ambiguous reference, even in a comment, disables the hint. The builder still reads the exact file and submits a replacement against the original. Every component and combination requires a fresh protected check.
+
+After two consecutive duplicate proposals, a local builder with one assigned file, a complete read, earlier checked work and no remaining suggested edits can report the obstacle to the lead. It cannot satisfy a prerequisite this way. The service records the repeated duplicates, separately from any claim the builder makes. The lead can keep prior changes, try another file or return a blocker when no distinct option remains. This handoff grants no extra attempts, authority or verification credit.
+
+Run `make pilot-redirect` with the [local model](on-device.md) to reproduce a controlled starting state. The test supplies previously proposed edits, checks their scores with the isolated evaluator, and asks the local model for a report, a new assignment, an edit and a combination. It exercises model choices under known conditions. It does not measure how frequently a team encounters the problem or recovers unaided.
+
 ## Combining two statements in one file
 
 A single JavaScript function can have two independent faults. In the [workspace entry example](../examples/intake/entry.js), a user who meets only one of two requirements can slip through. The code also lets a user claim a seat at capacity.

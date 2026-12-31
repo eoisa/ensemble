@@ -126,6 +126,7 @@ type Task struct {
 	PreviousTeam  string         `json:"previousTeam,omitempty"`
 	Tool          string         `json:"tool,omitempty"`
 	Partial       int            `json:"partial,omitempty"`
+	DuplicateExit bool           `json:"duplicateExit,omitempty"`
 	ObservedFirst bool           `json:"observedFirst,omitempty"`
 	FollowedUp    bool           `json:"followedUp,omitempty"`
 	Partition     *workset.Range `json:"partition,omitempty"`

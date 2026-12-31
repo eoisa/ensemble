@@ -279,3 +279,148 @@ func TestPairedHandoffs(t *testing.T) {
 	j.Artifacts[5].Passed = true
 	plan("")
 }
+
+func TestRedirectAfterJointLossOfHelper(t *testing.T) {
+	j := jointJob(t)
+	j.Mission.ID = "mission"
+	j.Mission.Revision = 2
+	path := j.Mission.Checks.Path
+	helper := j.Mission.Helpers[0].Path
+	base := j.Snapshot.Hash()
+	add := func(id string, score int, edits ...project.Edit) {
+		t.Helper()
+		next, body, err := j.Snapshot.Apply(edits)
+		if err != nil {
+			t.Fatal(err)
+		}
+		j.Artifacts = append(j.Artifacts,
+			core.Artifact{ID: id, Kind: "patch", Mission: "mission", Revision: 2, Author: "builder", Base: base, Hash: next.Hash(), Body: body, Edits: edits},
+			core.Artifact{ID: "verified-" + id, Kind: "verdict", Mission: "mission", Revision: 2, Author: "checker", Base: base, Hash: next.Hash(), Verifies: id, Scores: &core.CheckScores{Baseline: 23, Candidate: score, Total: 48}, Passed: score == 48})
+	}
+	helperEdit := project.Edit{Path: helper, Before: "  return ageMinutes <= 30;\n", After: "  return ageMinutes < 30;\n"}
+	wrong := project.Edit{Path: path, Before: "  if (currentInvitation(ageMinutes, invited)) return \"workspace\";\n", After: "  if (!member || !consent) return \"denied\";\n"}
+	correct := project.Edit{Path: path, Before: "  if (!member && !consent) return \"denied\";\n", After: wrong.After}
+	add("expiry", 24, helperEdit)
+	add("misplaced", 45, wrong)
+	if got := handoffs(j); len(got) != 1 || got[0].action.Kind != "integrate" {
+		t.Fatal("skipped original joint test", got)
+	}
+	add("combined", 45, helperEdit, wrong)
+	choices := handoffs(j)
+	if len(choices) != 1 || choices[0].action.Kind != "fork" || !slices.Equal(choices[0].Files, []string{path}) {
+		t.Fatal("retried the unused helper", choices)
+	}
+	// Route on a missing direct call only. A second possible reference,
+	// another target or an undeclared name is not enough.
+	other := j
+	other.Snapshot.Files = map[string]string{path: j.Snapshot.Files[path] + "// currentInvitation\n"}
+	if removedHelper(other, wrong) || removedHelper(j, correct) || removedHelper(j, helperEdit) {
+		t.Fatal("spurious dependency")
+	}
+	untouched := wrong
+	untouched.After = "  return currentInvitation(ageMinutes, invited);\n"
+	if removedHelper(j, untouched) {
+		t.Fatal("call is still present")
+	}
+	local := j
+	local.Task = core.Task{Role: "builder", Grant: core.Grant{Read: true, Edit: true, Target: path}}
+	local, ok := builderView(local)
+	if !ok || len(repairOptions(local)) != 0 {
+		t.Fatal("unread repair")
+	}
+	supplyRead(&local, path, j.Snapshot.Files[path])
+	options := repairOptions(local)
+	if len(options) != 1 || options[0].Line != 2 || options[0].Replacement != strings.TrimSpace(correct.After) {
+		t.Fatal("missing caller repair", options)
+	}
+	if body, _, err := devicePrompt(local); err != nil || !strings.Contains(string(body), "repairOptions") {
+		t.Fatal("no offered choice", err)
+	}
+	for _, change := range []func(*core.Job){
+		func(v *core.Job) { v.Task.Grant.Edit = false }, func(v *core.Job) { v.Task.Grant.Read = false },
+		func(v *core.Job) { v.Task.Grant.Target = helper }, func(v *core.Job) { v.Mission.Revision++ },
+		func(v *core.Job) { v.Artifacts[1].Author = "builder" }, func(v *core.Job) { v.Artifacts[1].Hash = "different" },
+		func(v *core.Job) { v.Task.History = nil }, func(v *core.Job) { v.Mission.Publish = true },
+	} {
+		v := local
+		v.Artifacts = slices.Clone(local.Artifacts)
+		change(&v)
+		if len(repairOptions(v)) > 0 {
+			t.Fatal("unverified alternative")
+		}
+	}
+
+	// Recreate a pre-fix lead also dispatching the helper again. Both
+	// simple alternate guards have been tried and independently rejected.
+	reversed := project.Edit{Path: helper, Before: "  if (!invited) return false;\n", After: "  if (invited) return false;\n"}
+	add("reversed", 17, reversed)
+	stopped := j
+	stopped.Task = core.Task{Role: "builder", Parent: "lead", Grant: core.Grant{Read: true, Edit: true, Target: helper}}
+	supplyRead(&stopped, helper, j.Snapshot.Files[helper])
+	const duplicate = "Action rejected: invalid request: that candidate already exists. Review the earlier verdict and propose another change"
+	stopped.Task.Failures = 2
+	stopped.Task.Turn = 3
+	stopped.Task.History = append(stopped.Task.History, duplicate, duplicate)
+	scoped, ok := builderView(stopped)
+	if !ok || !returnToLead(scoped) || len(repairOptions(scoped)) > 0 {
+		t.Fatal("expected an exhausted file owner")
+	}
+	_, menu, err := devicePrompt(stopped)
+	if err != nil || !allowedAction(menu, `{"kind":"report","text":"Earlier attempts at this file have already been checked."}`) || allowedAction(menu, `{"kind":"patch","text":"Again","path":"src/invitation.js","line":2,"replacement":"if (invited) return false;"}`) {
+		t.Fatal("no way to return evidence", err)
+	}
+	for _, change := range []func(*core.Job){
+		func(v *core.Job) { v.Task.Parent = "" }, func(v *core.Job) { v.Task.Grant.Read = false },
+		func(v *core.Job) { v.Task.Failures = 1 }, func(v *core.Job) { v.Task.History[2] = "Action rejected: unauthorized" },
+		func(v *core.Job) { v.Task.History[1] = "A duplicate was found." }, func(v *core.Job) { v.Artifacts = nil },
+		func(v *core.Job) { v.Task.Enables = []string{"other"} }, func(v *core.Job) { v.Mission.RequireCheck = true },
+		func(v *core.Job) { v.Mission.Revision++ }, func(v *core.Job) { v.Task.Grant.Target = "" }, func(v *core.Job) { v.Mission.Publish = true },
+	} {
+		v := scoped
+		v.Task.History = slices.Clone(scoped.Task.History)
+		change(&v)
+		if returnToLead(v) {
+			t.Fatal("permitted unsupported handoff")
+		}
+	}
+
+	// A service-observed exit releases a file assignment, but does not
+	// carry across revisions or prohibit testing existing components.
+	exhausted := j
+	exhausted.Task.ID = "lead"
+	child := stopped.Task
+	child.Mission, child.Revision, child.State, child.DuplicateExit = "mission", 2, "accepted", true
+	exhausted.Children = append(slices.Clone(exhausted.Children), child)
+	if got := handoffs(exhausted); len(got) != 1 || !slices.Equal(got[0].Files, []string{path}) {
+		t.Fatal(got)
+	}
+	child.Grant.Target = path
+	child.Revision = 1
+	exhausted.Children = append(exhausted.Children, child)
+	if len(handoffs(exhausted)) != 1 {
+		t.Fatal("old exit blocked a new revision")
+	}
+	exhausted.Children[len(exhausted.Children)-1].Revision = 2
+	if len(handoffs(exhausted)) != 0 {
+		t.Fatal("cycled through exhausted builders")
+	}
+	_, blocked, err := devicePrompt(exhausted)
+	if err != nil || !allowedAction(blocked, `{"kind":"block","category":"outside_scope","text":"Distinct proposals exhausted."}`) {
+		t.Fatal(err)
+	}
+	if os.Getenv("ISA_REDIRECT_LIVE") == "yes" {
+		checkRedirectModel(t, j, local, stopped, reversed, helperEdit, wrong, correct)
+	}
+	add("correct", 47, correct)
+	exhausted.Artifacts = j.Artifacts
+	if got := handoffs(exhausted); len(got) != 1 || got[0].action.Kind != "integrate" {
+		t.Fatal("blocked a new joint test", got)
+	}
+	if got := handoffs(j); len(got) != 1 || !slices.Equal(got[0].Patches, []string{"expiry", "correct"}) {
+		t.Fatal("lost the good helper", got)
+	}
+	add("shippable", 48, helperEdit, correct)
+	if len(handoffs(j)) != 0 {
+		t.Fatal("continued after passing")
+	}
+}
