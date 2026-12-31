@@ -40,9 +40,12 @@ The home page shows your workspace’s 12 most recently updated missions. Use **
 
 ```sh
 isa history --mine --running
+isa history --source SOURCE_ID --mine 'onboarding'
 isa history 'onboarding'
 isa history --after MISSION_ID 'onboarding'
 ```
+
+When the same goal appears several times, compare its product name and update time. Choose **Browse mission history** to restrict the list to a product source. The terminal and API use the exact source ID (`--source` or `source`). Include it again with the next marker. A withheld revision and a test copy created to check a delivery both omit this field and do not match any source filter.
 
 Use `-` as the search term to read a line from standard input. Search text goes in the body of `POST /v1/workspaces/{space}/history`. A read-only signed-in terminal can make this request. The browser and API return a maximum of 16 results plus a `next` marker for the next page. Repeat the same filters and put the marker in `after`. A marker outside the viewer’s workspace or current filter returns a missing-object response. If the mission has changed state or objective, start again.
 
@@ -53,3 +56,9 @@ Use `-` as the search term to read a line from standard input. Search text goes 
 Text matches are literal, case-insensitive substrings of an ID, objective, execution mode or state. The search string is limited to 240 UTF-8 bytes. Results show up to 240 characters of the objective. The service skips the objective of a withheld revision. It never searches reports, private threads, evidence or conversation content for this endpoint. A revision remains subject to ordinary access checks when opened. These pages are live views, so new results can appear before the marker.
 
 [Migration 038](../internal/core/migrations/038_mission_history.sql) backfills update times and adds indexes for the recent and historical views. Allow for the schema lock, backfill, temporary disk usage and index builds. On 35,000 synthetic missions with a generic query plan, one local test counted 200 row reads for the 200-record overview, 36 for a deep 16-item page including marker validation, and zero for an owner with no missions. `TestHistoryBurst` exercises these paths in `make scale`. Free-text searches may scan every matching workspace row to find a rare term.
+
+### Searching one product
+
+[Migration 062](../internal/core/migrations/062_history_source.sql) fills in visible source IDs and builds a [partial, ordered index](https://www.postgresql.org/docs/17/indexes-multicolumn.html) per workspace. Schedule a maintenance window for the backfill and [index build](https://www.postgresql.org/docs/17/sql-createindex.html). The migration temporarily lifts [forced row security](https://www.postgresql.org/docs/17/ddl-rowsecurity.html) on two locked tables inside the transaction and restores it before commit. An [update trigger](https://www.postgresql.org/docs/17/sql-createtrigger.html) tracks changes to the source, revision and withdrawal. Changing the source alone leaves any decision deadline in place. Each lookup, including a page marker, also checks the mission for its current visible source.
+
+With 35,000 synthetic missions and a forced generic plan, the first lookup of three old visible rows fell from 70,000 table row reads to six. An absent source took zero instead of 70,000. Continuing from an older marker took four. `TestHistoryBurst` counts table row reads. It does not measure latency. A broad source with a selective text search may still need to scan many rows. `TestAttentionUpgrade` checks the backfill for two workspaces with the same mission ID.

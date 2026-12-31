@@ -80,6 +80,10 @@ func TestAttentionUpgrade(t *testing.T) {
   'missions',CASE WHEN v.ticket='notice' THEN '[]'::jsonb ELSE jsonb_build_array('one',tenant) END)
  FROM isa.workspaces CROSS JOIN (VALUES('current','open'),('past','closed'),('notice','open')) v(ticket,state)`)
 		}
+		if strings.HasPrefix(f.Name(), "061_") {
+			exec(`UPDATE isa.missions SET data=data||jsonb_build_object('snapshot',tenant||'_source',
+     'withheldThrough',CASE WHEN tenant='beta' THEN 1 ELSE 0 END)`)
+		}
 		if strings.HasPrefix(f.Name(), "041_") {
 			exec(`INSERT INTO isa.tasks(tenant,space,id,mission,data)
     SELECT tenant,space,'worker',id,jsonb_build_object('id','worker','mission',id,'revision',1,
@@ -111,8 +115,8 @@ func TestAttentionUpgrade(t *testing.T) {
 		t.Fatal("mission date backfill", err)
 	}
 	err = tx.QueryRow(ctx, `SELECT count(*)=2 AND bool_and(owner_id=tenant AND state='paused' AND opened_at=now() AND (
-  (tenant='alpha' AND priority=3 AND due_at=now()+interval '10 minutes' AND bills=0 AND bill_limit=0 AND writes=0) OR
-  (tenant='beta' AND priority=1 AND due_at IS NULL AND bills=2 AND bill_limit=120 AND writes=1)))
+  (tenant='alpha' AND source_id='alpha_source' AND priority=3 AND due_at=now()+interval '10 minutes' AND bills=0 AND bill_limit=0 AND writes=0) OR
+  (tenant='beta' AND source_id='' AND priority=1 AND due_at IS NULL AND bills=2 AND bill_limit=120 AND writes=1)))
   FROM isa.owner_attention`).Scan(&ok)
 	if err != nil || !ok {
 		t.Fatal("backfill lost or crossed workspaces", err)
@@ -121,6 +125,13 @@ func TestAttentionUpgrade(t *testing.T) {
 	// user. The two workspaces intentionally share mission and task IDs.
 	exec("SET LOCAL SESSION AUTHORIZATION isa_runtime")
 	exec("SELECT set_config('isa.tenant','alpha',true),set_config('isa.space','studio',true)")
+	// Change the source without changing the open decision's deadline.
+	exec(`UPDATE isa.missions SET data=data||'{"snapshot":"revised_source"}'::jsonb WHERE id='one'`)
+	err = tx.QueryRow(ctx, `SELECT count(*)=1 AND bool_and(source_id='revised_source'
+      AND due_at=now()+interval '10 minutes') FROM isa.owner_attention`).Scan(&ok)
+	if err != nil || !ok {
+		t.Fatal("changing the source moved a pending deadline", err)
+	}
 	// Real customer keys on both sides of the migration, including an
 	// independently resolvable active hold with the same case ID.
 	err = tx.QueryRow(ctx, `SELECT count(*)=1 AND bool_and(ticket='current' AND affected='["one","alpha"]'::jsonb)

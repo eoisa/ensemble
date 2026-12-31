@@ -20,12 +20,13 @@ func TestHistoryScopeAndContinuation(t *testing.T) {
         'state',CASE WHEN id='job_100' THEN 'publishing' ELSE 'running' END,
         'mode','local','localModel',CASE WHEN id='job_2' THEN 'test' ELSE '' END,
         'goal',CASE WHEN id='job_1' THEN 'Title withdrawn' ELSE 'Équipe 20%_OFF' END,
-        'result','never index result text','updated',$1::timestamptz)
+        'snapshot','product_a','result','never index result text','updated',$1::timestamptz)
         WHERE id IN ('job_1','job_2','job_100')`, tx.Now)
 		for i := range 18 {
-			m := Mission{ID: fmt.Sprintf("tie_%02d", i), State: "delivered", Revision: 1, Owner: p.User, Goal: "Repeated start", Mode: Local, Created: tx.Now}
+			m := Mission{ID: fmt.Sprintf("tie_%02d", i), State: "delivered", Revision: 1, Owner: p.User, Snapshot: "product_b", Goal: "Repeated start", Mode: Local, Created: tx.Now}
 			tx.putMission(&m)
 		}
+		tx.exec(`UPDATE isa.missions SET data=data||'{"verifies":{"mission":"delivery_1"}}'::jsonb WHERE id='tie_00'`)
 		return tx.failure
 	})
 	read := func(as Principal, query HistoryQuery) HistoryPage {
@@ -82,6 +83,13 @@ func TestHistoryScopeAndContinuation(t *testing.T) {
 		{p, HistoryQuery{Search: "result text"}, 0},
 		{p, HistoryQuery{Search: "On-device"}, 1},
 		{p, HistoryQuery{Search: "publishing"}, 1},
+		{p, HistoryQuery{Source: "product_a"}, 2},
+		{p, HistoryQuery{Source: "PRODUCT_A"}, 0},
+		{p, HistoryQuery{Source: "product_a", Search: "job_1"}, 1},
+		{p, HistoryQuery{Source: "product_b", After: first.Next}, 1},
+		{p, HistoryQuery{Source: "product_b", Search: "tie_00"}, 0},
+		{member, HistoryQuery{Running: true, Mine: true, Source: "product_a", Search: "Équipe"}, 1},
+		{q, HistoryQuery{Source: "product_a"}, 0},
 		{p, HistoryQuery{Search: foreign}, 0},
 		{p, HistoryQuery{Running: true}, 3},
 		{member, HistoryQuery{Mine: true}, 2},
@@ -93,16 +101,16 @@ func TestHistoryScopeAndContinuation(t *testing.T) {
 		}
 	}
 	held := read(p, HistoryQuery{Search: "job_1", Running: true}).Items
-	if len(held) != 2 || held[1].Goal != "" || !held[1].Withheld {
+	if len(held) != 2 || held[1].Goal != "" || !held[1].Withheld || held[1].Snapshot != "" || held[0].Snapshot != "product_a" {
 		t.Fatal("unmasked held title", held)
 	}
 	if err := s.View(t.Context(), p, func(tx *Tx) error {
-		for _, query := range []HistoryQuery{{After: foreign}, {Mine: true, After: "job_100"}, {Search: "different", After: first.Next}, {Running: true, After: first.Next}} {
+		for _, query := range []HistoryQuery{{After: foreign}, {Source: "product_a", After: first.Next}, {Source: "product_a", After: "job_1"}, {Source: "product_b", After: "tie_00"}, {Mine: true, After: "job_100"}, {Search: "different", After: first.Next}, {Running: true, After: first.Next}} {
 			if _, err := tx.History(query); !errors.Is(err, ErrMissing) {
 				t.Fatal("inaccessible marker", query, err)
 			}
 		}
-		for _, query := range []HistoryQuery{{After: "?"}, {Search: strings.Repeat("x", 241)}, {Search: "bad\x00"}} {
+		for _, query := range []HistoryQuery{{After: "?"}, {Source: "?"}, {Search: strings.Repeat("x", 241)}, {Search: "bad\x00"}} {
 			if _, err := tx.History(query); !errors.Is(err, ErrInvalid) {
 				t.Fatal("invalid filter", query, err)
 			}
@@ -120,6 +128,40 @@ func TestHistoryScopeAndContinuation(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
+	// Exercise removal and restoration in place. Even a stale projection
+	// must not make a withheld mission discoverable by its prior source.
+	mustWrite(t, s, p, func(tx *Tx) error {
+		tx.exec(`UPDATE isa.missions SET data=data||jsonb_build_object(
+        'withheldThrough', (data->>'revision')::int) WHERE id='tie_17'`)
+		var hidden int
+		if !tx.read(`SELECT count(*) FROM isa.owner_attention WHERE mission IN ('job_1','tie_00','tie_17') AND source_id=''`, &hidden) || hidden != 3 {
+			t.Fatal("hidden source remained in index", hidden, tx.failure)
+		}
+		var masked int
+		for _, m := range tx.Missions() {
+			if m.ID == "tie_17" || m.ID == "tie_00" {
+				if m.Snapshot != "" {
+					t.Fatal("overview showed hidden source", m.ID)
+				}
+				masked++
+			}
+		}
+		if masked != 2 {
+			t.Fatal("incomplete recent coverage", masked)
+		}
+		tx.exec(`UPDATE isa.owner_attention SET source_id='product_b' WHERE mission='tie_17'`)
+		return tx.failure
+	})
+	if page := read(p, HistoryQuery{Source: "product_b"}); page.Items[0].ID != "tie_16" {
+		t.Fatal("stale index exposed a held mission")
+	}
+	mustWrite(t, s, p, func(tx *Tx) error {
+		tx.exec(`UPDATE isa.missions SET data=(data-'withheldThrough')||'{"snapshot":"product_c"}'::jsonb WHERE id='tie_17'`)
+		return tx.failure
+	})
+	if page := read(p, HistoryQuery{Source: "product_c"}); len(page.Items) != 1 || page.Items[0].ID != "tie_17" {
+		t.Fatal("revised source missing", page)
+	}
 }
 
 func TestHistoryBurst(t *testing.T) {
@@ -132,6 +174,7 @@ func TestHistoryBurst(t *testing.T) {
 	err := s.Write(t.Context(), p, func(tx *Tx) error {
 		tx.exec("SET LOCAL plan_cache_mode=force_generic_plan")
 		attentionHistory(tx, 35000)
+		tx.exec(`UPDATE isa.missions SET data=data||'{"snapshot":"older_product"}'::jsonb WHERE id IN ('job_1','job_2','job_40','job_100')`)
 		tx.exec(`UPDATE isa.missions SET data=data||'{"state":"running"}'::jsonb WHERE id IN ('job_2','job_100','job_34000')`)
 		if tx.failure != nil {
 			return tx.failure
@@ -158,6 +201,11 @@ func TestHistoryBurst(t *testing.T) {
 			{"sam", HistoryQuery{Mine: true, After: "job_200"}, 1},
 			{"sam", HistoryQuery{Mine: true, Running: true}, 2},
 			{"zoe", HistoryQuery{Mine: true}, 0},
+			{"alex", HistoryQuery{Source: "older_product"}, 3},
+			{"alex", HistoryQuery{Source: "older_product", After: "job_40"}, 1},
+			{"alex", HistoryQuery{Source: "missing_product"}, 0},
+			{"sam", HistoryQuery{Source: "older_product", Mine: true}, 1},
+			{"sam", HistoryQuery{Source: "older_product", Running: true}, 2},
 		} {
 			tx.Actor.ID = test.owner
 			before = read()

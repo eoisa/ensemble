@@ -11,12 +11,14 @@ import (
 const HistoryLimit = 16
 
 type HistoryQuery struct {
+	Source  string `json:"source,omitempty"`
 	Search  string `json:"search,omitempty"`
 	After   string `json:"after,omitempty"`
 	Mine    bool   `json:"mine,omitempty"`
 	Running bool   `json:"running,omitempty"`
 }
 type HistoryRow struct {
+	Snapshot   string    `json:"snapshot,omitempty"`
 	ID         string    `json:"id"`
 	Owner      string    `json:"owner"`
 	Revision   int       `json:"revision"`
@@ -37,6 +39,10 @@ type HistoryPage struct {
 const titleHeld = `coalesce((data->>'withheldThrough')::int >= (data->>'revision')::int,false)`
 const displayGoal = `CASE WHEN ` + titleHeld + ` THEN '' ELSE data->>'goal' END`
 
+// Use the same expression for projection, filtering and marker resolution.
+// Delivery-specific test copies are not ordinary workspace inputs.
+const displaySource = `CASE WHEN ` + titleHeld + ` OR data ? 'verifies' THEN '' ELSE coalesce(data->>'snapshot','') END`
+
 // History is a workspace-visible, read-only index. Never search inside
 // reports, conversations or private forum material. A held revision's
 // original title cannot leak through the result path or match counts.
@@ -44,7 +50,7 @@ const displayGoal = `CASE WHEN ` + titleHeld + ` THEN '' ELSE data->>'goal' END`
 // Each page rechecks the marker in the current filter and caller scope.
 func (t *Tx) History(q HistoryQuery) (HistoryPage, error) {
 	var page HistoryPage
-	if q.After != "" && !ValidID(q.After) || !project.SafeText(q.Search, 240) {
+	if q.After != "" && !ValidID(q.After) || q.Source != "" && !ValidID(q.Source) || !project.SafeText(q.Search, 240) {
 		return page, ErrInvalid
 	}
 	defer t.preferRange()()
@@ -60,6 +66,11 @@ func (t *Tx) History(q HistoryQuery) (HistoryPage, error) {
 	}
 	if q.Running {
 		scope += ` AND a.state IN ('running','publishing') `
+	}
+	if q.Source != "" {
+		marker := "$" + strconv.Itoa(len(args)+1)
+		scope += " AND a.source_id<>'' AND a.source_id=" + marker + " AND " + displaySource + "=" + marker + " "
+		args = append(args, q.Source)
 	}
 	if text := strings.TrimSpace(q.Search); text != "" {
 		// Add only fixed SQL fragments. Keep empty queries cheap even with
@@ -83,7 +94,7 @@ func (t *Tx) History(q HistoryQuery) (HistoryPage, error) {
 	}
 	page.Items = list[HistoryRow](t, `SELECT jsonb_build_object(
    'id',id,'owner',data->'owner','goal',left(`+displayGoal+`,240),
-   'withheld',`+titleHeld+`,'mode',data->'mode','localModel',data->'localModel',
+   'snapshot',`+displaySource+`,'withheld',`+titleHeld+`,'mode',data->'mode','localModel',data->'localModel',
    'revision',data->'revision','state',data->'state','spent',data->'spent',
    'created',a.opened_at,'updated',touched_at) `+scope+`
    AND (a.opened_at,a.mission)<($3,$4) ORDER BY a.opened_at DESC,a.mission DESC LIMIT `+strconv.Itoa(HistoryLimit+1), args...)

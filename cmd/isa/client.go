@@ -64,7 +64,7 @@ const help = `isa · mission control
                                            Ask for approval at each useful scale band
   isa run --measure N --after SEC --seconds SEC GOAL
                                            Declare a clock window before starting
-  isa history [--mine] [--running] [--after ID] [SEARCH]
+  isa history [--mine] [--running] [--source ID] [--after ID] [SEARCH]
                                            Find older missions by ID, goal, mode or state
   isa status [MISSION]                      Inspect workspace or a single mission
   isa patch MISSION > change.patch          Export the selected verified change
@@ -422,6 +422,7 @@ func client(ctx context.Context, file string, args []string) error {
 		path = ws + "/history"
 		f := flag.NewFlagSet("history", flag.ContinueOnError)
 		var q core.HistoryQuery
+		f.StringVar(&q.Source, "source", "", "exact product source ID")
 		f.StringVar(&q.After, "after", "", "mission marker from next")
 		f.BoolVar(&q.Mine, "mine", false, "only missions I own")
 		f.BoolVar(&q.Running, "running", false, "only running or publishing missions")
@@ -439,7 +440,7 @@ func client(ctx context.Context, file string, args []string) error {
 			}
 			q.Search = strings.TrimSuffix(string(b), "\n")
 		}
-		if q.After != "" && !core.ValidID(q.After) || len(q.Search) > 240 {
+		if q.After != "" && !core.ValidID(q.After) || q.Source != "" && !core.ValidID(q.Source) || len(q.Search) > 240 {
 			return core.ErrInvalid
 		}
 		payload = q

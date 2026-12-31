@@ -1911,6 +1911,28 @@ summary::-webkit-details-marker {
   flex-wrap: wrap;
   margin-bottom: 12px;
 }
+.historyFilters select {
+  max-width: min(100%, 240px);
+  min-width: 0;
+  width: auto;
+  padding: 6px 25px 6px 10px;
+  font-size: 12px;
+  text-overflow: ellipsis;
+}
+.missionRow .missionSource {
+  color: var(--dark);
+  overflow-wrap: anywhere;
+}
+.recentLinks a small.recentSource {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 5px;
+}
+.recentSource time {
+  flex: none;
+  white-space: nowrap;
+}
 .historyFilters .check {
   margin: 0;
   font-size: 12px;

@@ -84,7 +84,8 @@ func (t *Tx) ImportSubmission(in project.Submission) (Receipt, error) {
 }
 func (t *Tx) Missions() []Mission {
 	return list[Mission](t, `SELECT CASE WHEN `+titleHeld+`
-   THEN (data-'withheldSeq'-'repairs'-'crossCheck'-'repeatPost') || '{"goal":"Withheld mission"}'::jsonb
+   THEN (data-'withheldSeq'-'repairs'-'crossCheck'-'repeatPost'-'snapshot') || '{"goal":"Withheld mission"}'::jsonb
+   WHEN data ? 'verifies' THEN data-'withheldSeq'-'repairs'-'snapshot'
    ELSE data-'withheldSeq'-'repairs' END FROM isa.missions
    WHERE tenant=$1 AND space=$2 AND touched_at<='infinity' ORDER BY touched_at DESC,id DESC LIMIT 200`, t.Tenant, t.Space)
 }

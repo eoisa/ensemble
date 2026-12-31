@@ -50,7 +50,7 @@ import {
 } from './api'
 import type { Overview, Options, Mission } from './api'
 import { Dialog, Logo, Notice } from './shared'
-import { ProjectList, modeLabel } from './history'
+import { ProjectList, historySource, modeLabel } from './history'
 import { Forum, Workspace } from './workspace'
 import { Outcomes } from './outcomes'
 import { ReviewQueue } from './attention'
@@ -1005,7 +1005,18 @@ function Composer({ o, refresh, close }: { o: Overview; refresh: () => void; clo
     </>
   )
 }
-function RecentMission({ m, active, close }: { m: Mission; active: boolean; close: () => void }) {
+function RecentMission({
+  m,
+  active,
+  close,
+  source,
+}: {
+  m: Mission
+  active: boolean
+  close: () => void
+  source: string
+}) {
+  const goal = (m.withheldThrough ?? 0) >= m.revision ? 'Withheld mission' : m.goal
   const Icon = running(m)
     ? CircleDot
     : m.state === 'delivered'
@@ -1015,7 +1026,12 @@ function RecentMission({ m, active, close }: { m: Mission; active: boolean; clos
         : ['cancelled', 'archived', 'failed'].includes(m.state)
           ? CircleX
           : CircleAlert
-  const stamp = new Date(m.updated).toLocaleString([], {
+  const updated = new Date(m.updated)
+  const compact =
+    updated.toDateString() === new Date().toDateString()
+      ? updated.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+      : updated.toLocaleDateString([], { month: 'short', day: 'numeric' })
+  const stamp = updated.toLocaleString([], {
     month: 'short',
     day: 'numeric',
     hour: '2-digit',
@@ -1029,14 +1045,25 @@ function RecentMission({ m, active, close }: { m: Mission; active: boolean; clos
       onClick={close}
       className={active ? 'selected' : ''}
       aria-current={active ? 'page' : undefined}
-      aria-label={[m.goal, label, m.id.slice(-6)].join(' · ')}
-      title={m.goal + '\n' + label + '\n' + m.id}
+      aria-label={[goal, source, label, m.id.slice(-6)].filter(Boolean).join(' · ')}
+      title={[goal, source, label, m.id].filter(Boolean).join('\n')}
     >
       <Icon aria-hidden size={14} className={running(m) ? 'purple' : ''} />
       <span>
-        {m.goal}
-        <small>
-          {modeLabel(m)} · {stamp}
+        {goal}
+        <small className={source ? 'recentSource' : undefined}>
+          {source ? (
+            <>
+              <span>
+                {modeLabel(m)} · <bdi>{source}</bdi>
+              </span>
+              <time dateTime={m.updated}>{compact}</time>
+            </>
+          ) : (
+            <>
+              {modeLabel(m)} · {stamp}
+            </>
+          )}
         </small>
       </span>
     </a>
@@ -1123,7 +1150,13 @@ function Side({
       <div className="recentLinks">
         <div className="label">Recent</div>
         {o.missions.slice(0, 12).map((m) => (
-          <RecentMission key={m.id} m={m} active={m.id === selected} close={close} />
+          <RecentMission
+            key={m.id}
+            m={m}
+            active={m.id === selected}
+            close={close}
+            source={historySource(o, m)}
+          />
         ))}
       </div>
       <div className="userBlock">

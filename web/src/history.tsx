@@ -17,7 +17,12 @@ type Row = Pick<
   | 'updated'
   | 'spent'
   | 'revision'
-> & { withheld?: boolean }
+> & {
+  withheld?: boolean
+  snapshot?: string
+  verifies?: Mission['verifies']
+  withheldThrough?: number
+}
 type HistoryPage = { items: Row[]; next?: string }
 type Result = { key: string; page?: HistoryPage; error?: string }
 export function modeLabel(m: Pick<Mission, 'mode' | 'localModel'>) {
@@ -30,18 +35,25 @@ export function modeLabel(m: Pick<Mission, 'mode' | 'localModel'>) {
         : 'Local'
 }
 
+export function historySource(o: Overview, m: Row) {
+  if (m.withheld || (m.withheldThrough ?? 0) >= m.revision || m.verifies || !m.snapshot) return ''
+  return o.sources.find((source) => source.id === m.snapshot)?.name ?? ''
+}
+
 export function ProjectList({ o }: { o: Overview }) {
   const [query, search] = useState('')
   const [active, filter] = useState(false)
   const [mine, own] = useState(false)
+  const [source, pickSource] = useState('')
   const [browse, expand] = useState(false)
   const [markers, move] = useState<string[]>([])
   const [result, display] = useState<Result>()
   const [retry, again] = useState(0)
   const heading = useRef<HTMLElement>(null)
-  const full = browse || !!query.trim() || active || mine
+  const full = browse || !!query.trim() || active || mine || !!source
   const body = JSON.stringify({
     search: query.trim(),
+    source: source || undefined,
     running: active,
     mine,
     after: markers.at(-1),
@@ -88,6 +100,7 @@ export function ProjectList({ o }: { o: Overview }) {
     search('')
     filter(false)
     own(false)
+    pickSource('')
     expand(false)
     navigate([])
   }
@@ -137,6 +150,21 @@ export function ProjectList({ o }: { o: Overview }) {
             />
             My missions
           </label>
+          <select
+            aria-label="Filter by product source"
+            value={source}
+            onChange={(event) => {
+              move([])
+              pickSource(event.target.value)
+            }}
+          >
+            <option value="">All product sources</option>
+            {o.sources.map((s) => (
+              <option key={s.id} value={s.id} dir="auto">
+                {s.name} · {s.id.slice(-6)}
+              </option>
+            ))}
+          </select>
           <small>Newest starts first</small>
           <button className="plain" onClick={reset}>
             Back to recent
@@ -161,7 +189,9 @@ export function ProjectList({ o }: { o: Overview }) {
         </p>
       ) : visible.length ? (
         visible.map((m) => {
-          const goal = m.withheld ? 'Withheld mission' : m.goal
+          const goal =
+            m.withheld || (m.withheldThrough ?? 0) >= m.revision ? 'Withheld mission' : m.goal
+          const name = historySource(o, m)
           const changed = m.created !== m.updated
           const label = full ? date(m.created) : date(m.updated)
           return (
@@ -169,7 +199,9 @@ export function ProjectList({ o }: { o: Overview }) {
               className="missionRow"
               key={m.id}
               href={'#mission/' + m.id}
-              title={goal + '\n' + m.id + (full && changed ? '\nUpdated ' + date(m.updated) : '')}
+              title={[goal, name, m.id, full && changed ? 'Updated ' + date(m.updated) : '']
+                .filter(Boolean)
+                .join('\n')}
             >
               <div className={'missionGlyph ' + (running(m) ? 'on' : '')}>
                 <GitBranch size={17} />
@@ -177,6 +209,11 @@ export function ProjectList({ o }: { o: Overview }) {
               <div>
                 <b dir="auto">{goal}</b>
                 <small>
+                  {name && (
+                    <>
+                      <bdi className="missionSource">{name}</bdi> ·{' '}
+                    </>
+                  )}
                   {o.members.find((a) => a.id === m.owner)?.name ?? m.owner} · {modeLabel(m)} ·{' '}
                   <time dateTime={full ? m.created : m.updated}>{label}</time>
                   {full ? ' · ' + m.id.slice(-6) : ''}
