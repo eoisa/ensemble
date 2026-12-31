@@ -87,3 +87,23 @@ Run `make db build device` in each checkout. Export `PATH="$PWD/.local/bin:$PATH
 Keep each observed mission, including failures. Disclose infrastructure interruptions and preserve completed cases. Do not retry a completed decision. Concatenate the two default `missions.ndjson` exports in schedule order. Run `python3 -B scripts/repair_size.py BASELINE.ndjson CANDIDATE.ndjson --replay` from the checkout containing [the comparison script](../scripts/repair_size.py) with the same WASI guest. Check every delivered change and both constituent edits where present. Only a change that passes both held-back suites counts.
 
 Use the previous 32-case rule. Require at least three additional deliveries, at most two losses, no decrease on single or paired faults and fewer input plus output tokens per pass. Also require no candidate reserve failure, at most 125% of baseline tokens and assignments separately, and total mission time at most twice baseline. Report both forum slices, outcomes, calls, elapsed time, losses and gains. Time is a single-machine observation, and tokens are not a price. Even a pass only justifies trying fresh cases. This experiment does not authorize replacing the default model.
+
+### Model size result
+
+**Keep the 4B model for repairs.** On 31 December 2026 the 8B team delivered a subset of the smaller team's successful changes. It lost 17 requests and gained none. It fails the [rule set before running](https://github.com/eoisa/isa-harness/tree/9b245b3). The cases are familiar, so the repeat success of the smaller model tells us about this schedule only.
+
+| Team | Delivered | Single | Paired | With forum | Quiet | Stopped | Reserve failures |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| [4B](results/repair-4b.ndjson) | 27/32 | 15/16 | 12/16 | 13/16 | 14/16 | 5 | 0 |
+| [8B](results/repair-8b.ndjson) | 10/32 | 2/16 | 8/16 | 4/16 | 6/16 | 22 | 0 |
+
+| Team | Calls | Assignments | Input and output tokens | Tokens per delivery | Summed mission time |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 4B | 671 | 327 | 768,041 | 28,446 | 1,105.681 s |
+| 8B | 469 | 226 | 541,535 | 54,154 | 965.080 s |
+
+The smaller total for 8B includes many early exits. The [8B lead](results/repair-8b-stops.json) stopped 20 missions citing safety. Nine ended after just two model calls. The [4B lead](results/repair-4b-stops.json) stopped one on safety grounds and none that early. We classified a lead stop from the final recorded event and safety from its recorded category. A category does not establish whether the concern was justified. The change applied to all roles, so this cannot isolate the effect of replacing just the lead. Hardware was shared during the trial.
+
+Run `make mission-report` to check both ledgers, stop records, experimental patches and decision rule. `make repair-size-replay` reapplies the changes with no inference. All 27 deliveries in the first arm passed 1,366 protected and 1,318 reserve examples in independent replay. All ten in the second passed 522 protected and 506 reserve examples. The replay also checked 24 and 14 component patches separately.
+
+To record stop categories on a new run, use `python3 -B scripts/mission_stops.py LEDGER STOPS.json --size 4 --capture FIRST SECOND` with the folders containing each half. For the other arm use `--size 8 --capture FULL`. The export contains one row per stopped mission, in ledger order. Raw conversations and credentials stay outside the archive.

@@ -211,6 +211,11 @@ mission-report:
 	python3 -B scripts/mission_bench.py compare docs/results/products-before.ndjson docs/results/products-after.ndjson
 	python3 -B scripts/retry_study.py
 	python3 -B scripts/comparison_study.py archive
+	python3 -B scripts/repair_size.py --archive
+.PHONY: repair-size-replay
+repair-size-replay: .local/inference/invitecheck.wasm
+	go build -trimpath -o .local/bin/isa ./cmd/isa
+	python3 -B scripts/repair_size.py --archive --replay
 .PHONY: repair-replay
 repair-replay: .local/inference/invitecheck.wasm
 	go build -trimpath -o .local/bin/isa ./cmd/isa
