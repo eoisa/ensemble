@@ -8,7 +8,7 @@ test('separate a reported constraint from controls and clear advice on a new rev
   await page.getByLabel('Demo identity').selectOption('0')
   await page.getByRole('button', { name: 'Continue' }).click()
   await expect(page.getByText('Recent missions')).toBeVisible()
-  const origin = 'http://127.0.0.1:7312'
+  const origin = new URL(page.url()).origin
   const created = await page.request.post('/v1/workspaces/product/missions', {
     data: { goal: 'Review onboarding inputs ' + crypto.randomUUID().slice(-8) },
     headers: { 'Idempotency-Key': crypto.randomUUID(), Origin: origin },
@@ -76,7 +76,7 @@ for (const width of [375, 1440]) {
     await page.getByLabel('Demo identity').selectOption('0')
     await page.getByRole('button', { name: 'Continue' }).click()
     await expect(page.getByText('Recent missions')).toBeVisible()
-    const origin = 'http://127.0.0.1:7312'
+    const origin = new URL(page.url()).origin
     const response = await page.request.post('/v1/workspaces/product/missions', {
       data: { goal: 'Compare onboarding for the selected period ' + crypto.randomUUID().slice(-8) },
       headers: { 'Idempotency-Key': crypto.randomUUID(), Origin: origin },
@@ -220,3 +220,55 @@ for (const width of [375, 1440]) {
     expect(await page.pageErrors()).toEqual([])
   })
 }
+
+test('a scheduler rejection is distinct from a request for more authority', async ({ page }) => {
+  await page.goto('/')
+  await page.getByLabel('Demo identity').selectOption('0')
+  await page.getByRole('button', { name: 'Continue' }).click()
+  await expect(page.getByText('Recent missions')).toBeVisible()
+  const origin = new URL(page.url()).origin
+  const created = await page.request.post('/v1/workspaces/product/missions', {
+    data: { goal: 'Review repeated changes ' + crypto.randomUUID().slice(-8) },
+    headers: { 'Idempotency-Key': crypto.randomUUID(), Origin: origin },
+  })
+  expect(created.status()).toBe(200)
+  const { id } = await created.json(),
+    url = '/v1/missions/' + id
+  const d: Detail = await (await page.request.get(url)).json()
+  const reason =
+    'The last proposal duplicated an earlier candidate and the assignment reached its retry limit.'
+  d.mission = {
+    ...d.mission,
+    state: 'blocked',
+    result: reason,
+    blocker: {
+      role: 'runtime',
+      category: 'duplicate_patch',
+      label: 'Repeated change',
+      guidance: 'Review the earlier change and its verification result.',
+    },
+  }
+  const writes: string[] = []
+  await page.route('**' + url + '/commands', async (r) => {
+    writes.push(r.request().method())
+    await r.fulfill({ status: 403, json: { error: 'No controls in this view' } })
+  })
+  await page.route('**' + url, (r) => r.fulfill({ json: d }))
+  await page.goto('/#mission/' + id)
+  const stop = page.getByRole('complementary', { name: 'Harness stop' })
+  await expect(stop).toContainText('Harness stop · Repeated change')
+  await expect(stop).toContainText('Review the earlier change')
+  await expect(page.getByText(reason, { exact: true })).toHaveCount(1)
+  await expect(page.getByText('Add missing detail')).toHaveCount(0)
+  await expect(page.getByText(/Lead reported/)).toHaveCount(0)
+  await page.setViewportSize({ width: 360, height: 720 })
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360)
+  await stop.getByRole('button', { name: 'Review activity' }).click()
+  await expect(page.locator('.tabs button').filter({ hasText: 'Activity' })).toBeVisible()
+  expect(writes).toEqual([])
+  d.mission = { ...d.mission, state: 'running', blocker: undefined, result: undefined }
+  await page.reload()
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+  await expect(stop).toHaveCount(0)
+  expect(writes).toEqual([])
+})

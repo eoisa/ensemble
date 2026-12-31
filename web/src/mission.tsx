@@ -1919,6 +1919,15 @@ function Conversation({
         {!running(m) && m.state !== 'delivered' && !currentStop && m.result && (
           <>
             <Notice>{m.result}</Notice>
+            {!page.after && m.state === 'blocked' && m.blocker?.role === 'runtime' && (
+              <aside className="blockGuide" aria-label="Harness stop">
+                <strong>Harness stop · {m.blocker.label}</strong>
+                <p>{m.blocker.guidance}</p>
+                <button className="plain link" type="button" onClick={() => select('events')}>
+                  Review activity <ArrowUpRight size={14} />
+                </button>
+              </aside>
+            )}
             {!page.after && clarify && m.blocker && (
               <aside className="blockGuide" aria-label="Review this decision">
                 <strong>Before continuing</strong>

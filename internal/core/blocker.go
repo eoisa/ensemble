@@ -1,11 +1,12 @@
 package core
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 )
 
-// Blocker identifies a worker's report. Only code in this package supplies
+// Blocker identifies a reported constraint or a runtime stop. Only code here supplies
 // the label and guidance. The worker's own words stay in the message text.
 // This record cannot grant authority or initiate a retry.
 type Blocker struct {
@@ -72,11 +73,15 @@ func (t *Tx) pauseExplanation(m Mission) string {
 	if m.WaitForOwner && m.Blocker != nil {
 		rows = append(rows, m.Result, m.Blocker.Guidance)
 	} else if b := m.Blocker; b != nil && m.State == "blocked" {
-		author := "Lead"
-		if b.Role == "verifier" {
-			author = "Verifier"
+		if b.Role == "runtime" {
+			rows = append(rows, "Harness stop · "+b.Label+".", excerpt(m.Result, 720), b.Guidance)
+		} else {
+			author := "Lead"
+			if b.Role == "verifier" {
+				author = "Verifier"
+			}
+			rows = append(rows, fmt.Sprintf("%s reported %s. %q", author, strings.ToLower(b.Label), excerpt(m.Result, 720)), b.Guidance)
 		}
-		rows = append(rows, fmt.Sprintf("%s reported %s. %q", author, strings.ToLower(b.Label), excerpt(m.Result, 720)), b.Guidance)
 	} else if m.Result != "" {
 		rows = append(rows, excerpt(m.Result, 720))
 	}
@@ -95,4 +100,47 @@ func (t *Tx) pauseExplanation(m Mission) string {
 		rows = append(rows, "The mission budget is exhausted. Review the scope and costs. A retry still needs available budget.")
 	}
 	return strings.Join(rows, " ")
+}
+
+var (
+	errRepeatedUpdate     = invalid("this update repeats your history. Take a new action based on the evidence")
+	errConnectedStatement = invalid("replace or remove one complete executable line per file, including its indentation and final newline, in path order")
+	errLocalStatement     = invalid("replace exactly one eligible line with a different statement ending in a single semicolon, or remove that line")
+	errWhitespaceOnly     = invalid("only whitespace changed. Edit the faulty behavior")
+	errRepeatedLine       = invalid("replacement duplicates an adjacent statement. Use an empty replacement to delete a redundant line")
+)
+
+// Classify only errors from the scheduler. No model-supplied category,
+// uploaded text or provider diagnostic can create a permission decision.
+func actionStop(err error) (string, *Blocker) {
+	stop := &Blocker{Role: "runtime"}
+	var reason string
+	switch {
+	case errors.Is(err, ErrDenied):
+		stop.Category, stop.Label = "denied", "Action denied"
+		reason = "The harness refused an action and stopped the mission."
+		stop.Guidance = "Compare the assignment and its permissions with the goal. Resuming grants no additional access."
+	case errors.Is(err, errExistingPatch):
+		stop.Category, stop.Label = "duplicate_patch", "Repeated change"
+		reason = "The last proposal duplicated an earlier candidate and the assignment reached its retry limit."
+		stop.Guidance = "Review the earlier change and its verification result. A new attempt needs a different edit."
+	case errors.Is(err, errRepeatedUpdate):
+		stop.Category, stop.Label = "repeated_update", "Repeated update"
+		reason = "The last progress note repeated an earlier update and the assignment reached its retry limit."
+		stop.Guidance = "Check what the team has already tried before resuming or changing direction."
+	case errors.Is(err, errLocalStatement), errors.Is(err, errConnectedStatement), errors.Is(err, errWhitespaceOnly), errors.Is(err, errRepeatedLine):
+		stop.Category, stop.Label = "edit_format", "Invalid edit"
+		reason = "The last replacement failed the edit checks and the assignment reached its retry limit."
+		stop.Guidance = "Check the permitted files and the statement to replace. The team must propose a complete, distinct edit."
+	default:
+		stop.Category, stop.Label = "rejected_action", "Rejected action"
+		reason = "The harness rejected the last action and the assignment reached its retry limit."
+		stop.Guidance = "Review the denied attempts and current limits before resuming. No rejected action was approved."
+	}
+	return reason, stop
+}
+
+func retryLimit() *Blocker {
+	return &Blocker{Role: "runtime", Category: "retry_limit", Label: "Retry limit reached",
+		Guidance: "Review the last failed attempt and any outstanding charges. Resuming can incur additional cost."}
 }

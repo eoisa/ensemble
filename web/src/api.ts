@@ -102,8 +102,19 @@ export type CrossCheck = {
 }
 
 type Blocker = {
-  role: 'lead' | 'verifier' | 'owner'
-  category: 'missing_input' | 'irreversible' | 'outside_scope' | 'safety' | 'unspecified'
+  role: 'lead' | 'verifier' | 'owner' | 'runtime'
+  category:
+    | 'missing_input'
+    | 'irreversible'
+    | 'outside_scope'
+    | 'safety'
+    | 'unspecified'
+    | 'denied'
+    | 'edit_format'
+    | 'duplicate_patch'
+    | 'rejected_action'
+    | 'repeated_update'
+    | 'retry_limit'
   label: string
   guidance: string
 }

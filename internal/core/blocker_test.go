@@ -92,3 +92,84 @@ func TestBlockerAuthority(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func TestRuntimeBlockerReasons(t *testing.T) {
+	for _, test := range []struct {
+		err      error
+		category string
+	}{
+		{ErrDenied, "denied"},
+		{errExistingPatch, "duplicate_patch"},
+		{errLocalStatement, "edit_format"},
+		{errConnectedStatement, "edit_format"},
+		{errWhitespaceOnly, "edit_format"},
+		{errRepeatedLine, "edit_format"},
+		{errRepeatedUpdate, "repeated_update"},
+		{invalid("private content in error"), "rejected_action"},
+		{ErrLimit, "rejected_action"}, {ErrMissing, "rejected_action"}, {ErrConflict, "rejected_action"},
+	} {
+		reason, b := actionStop(test.err)
+		if b.Role != "runtime" || b.Category != test.category || b.Label == "" || b.Guidance == "" || reason == "" || strings.Contains(reason, "private content") {
+			t.Fatal(reason, b)
+		}
+		// A worker-supplied label must never become a runtime diagnosis.
+		if got := reportedBlocker("lead", test.category); got.Category != "unspecified" || got.Role != "lead" {
+			t.Fatal(got)
+		}
+	}
+}
+
+func TestRuntimePermissionStop(t *testing.T) {
+	s, p, id := loopTrial(t)
+	lead := take(t, s, p, 1)
+	complete(t, s, lead, Action{Kind: "verdict", Text: "I can approve it."}, 1)
+	d := inspect(t, s, p, id)
+	b := d.Mission.Blocker
+	if d.Mission.State != "blocked" || b == nil || b.Role != "runtime" || b.Category != "denied" || d.Mission.Spent != 1 || d.Mission.Held != 0 || len(d.Expenses) != 1 || len(d.Effects) != 0 {
+		t.Fatal("role denial should stop after a single call", d.Mission)
+	}
+	for _, entry := range d.Messages {
+		if entry.Kind == "blocked" {
+			t.Fatal("invented a worker report")
+		}
+	}
+	text := questionAnswer(t, s, p, id, Question{Revision: 1, Text: "Why are you stuck?"}).Text
+	if !strings.Contains(text, "Harness stop") || !strings.Contains(text, b.Guidance) || strings.Contains(text, "Lead reported") {
+		t.Fatal(text)
+	}
+	if after := inspect(t, s, p, id); after.Mission.State != "blocked" || d.Mission.Generation != after.Mission.Generation || len(after.Expenses) != 1 {
+		t.Fatal("answer changed the stop")
+	}
+	runCommand(t, s, p, id, Control{Action: "resume"})
+	if m := inspect(t, s, p, id).Mission; m.State != "running" || m.Blocker != nil || m.Result != "" {
+		t.Fatal(m)
+	}
+}
+
+func TestRetryLimitReportedWithoutEscalation(t *testing.T) {
+	s, p, id := loopTrial(t)
+	for i := 1; i <= 3; i++ {
+		job := take(t, s, p, 1)
+		if err := s.Complete(t.Context(), job, Outcome{Retryable: true, Failure: "An invalid replacement was returned.", Charge: 1}); err != nil {
+			t.Fatal(err)
+		}
+		d := inspect(t, s, p, id)
+		if d.Mission.Spent != int64(i) || d.Mission.Held != 0 || len(d.Expenses) != i {
+			t.Fatal("changed settlement", i)
+		}
+		if i < 3 {
+			if d.Mission.Blocker != nil || d.Mission.State != "running" {
+				t.Fatal("premature stop", i)
+			}
+			// Skip the retry delay. Preserve every other field.
+			mustWrite(t, s, p, func(tx *Tx) error {
+				x := d.Tasks[0]
+				x.ReadyAt = tx.Now
+				tx.putTask(&x)
+				return tx.failure
+			})
+		} else if d.Mission.State != "blocked" || d.Mission.Blocker == nil || d.Mission.Blocker.Category != "retry_limit" || d.Mission.Result != "An invalid replacement was returned." {
+			t.Fatal("lost the final reason", d.Mission)
+		}
+	}
+}

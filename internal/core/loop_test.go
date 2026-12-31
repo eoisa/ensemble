@@ -29,6 +29,9 @@ func TestRepeatUpdate(t *testing.T) {
 		complete(t, s, take(t, s, p, 1), Action{Kind: "note", Text: text}, 1)
 	}
 	d := inspect(t, s, p, id)
+	if b := d.Mission.Blocker; b == nil || b.Role != "runtime" || b.Category != "repeated_update" || strings.Contains(d.Mission.Result, "permission") {
+		t.Fatal("misdiagnosed repeated progress", b)
+	}
 	var messages, denials int
 	for _, m := range d.Messages {
 		if m.Kind == "progress" {

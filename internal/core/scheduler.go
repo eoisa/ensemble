@@ -317,8 +317,10 @@ func (s *Store) Complete(ctx context.Context, j Job, out Outcome) error {
 				x.ReadyAt = pause.Until
 			}
 			t.putTask(&x)
-			if !out.Retryable || x.Failures >= 3 {
+			if !out.Retryable {
 				t.invalidate(&m, "blocked", out.Failure)
+			} else if x.Failures >= 3 {
+				t.closeAdmission(&m, "blocked", out.Failure, retryLimit())
 			} else {
 				t.Event(m.ID, "attempt.retry", out.Failure)
 			}
@@ -338,7 +340,8 @@ func (s *Store) Complete(ctx context.Context, j Job, out Outcome) error {
 				t.putTask(&x)
 				t.record(Event{Mission: m.ID, Actor: j.Task.Attempt, Subject: x.ID, Kind: "attempt.denied", Detail: err.Error()})
 				if x.Failures >= 3 || errors.Is(err, ErrDenied) {
-					t.invalidate(&m, "blocked", "Worker requested an invalid or unauthorized action")
+					reason, stop := actionStop(err)
+					t.closeAdmission(&m, "blocked", reason, stop)
 				}
 			} else if m.Generation == j.Mission.Generation {
 				t.observe(m, x, out)
@@ -565,7 +568,7 @@ func (t *Tx) apply(m *Mission, x *Task, out Outcome) error {
 			same := func(s string) string { return strings.Join(strings.Fields(s), " ") }
 			normalized := same(a.Text)
 			if slices.ContainsFunc(x.History, func(h string) bool { return strings.EqualFold(same(h), normalized) }) {
-				return invalid("this update repeats your history. Take a new action based on the evidence")
+				return errRepeatedUpdate
 			}
 		}
 		x.History = append(x.History, a.Text)
@@ -690,7 +693,7 @@ func (t *Tx) apply(m *Mission, x *Task, out Outcome) error {
 			for i, edit := range a.Edits {
 				if m.Mode != Connected || i > 0 && a.Edits[i-1].Path >= edit.Path ||
 					!(project.CheckInfo{Path: edit.Path}).Allows(snap, []project.Edit{edit}) {
-					return invalid("replace or remove one complete executable line per file, including its indentation and final newline, in path order")
+					return errConnectedStatement
 				}
 			}
 		}
@@ -700,7 +703,7 @@ func (t *Tx) apply(m *Mission, x *Task, out Outcome) error {
 				return ErrDenied
 			}
 			if !info.Allows(snap, a.Edits) {
-				return invalid("replace exactly one eligible line with a different statement ending in a single semicolon, or remove that line")
+				return errLocalStatement
 			}
 		}
 		next, diff, err := snap.Apply(a.Edits)
@@ -708,10 +711,10 @@ func (t *Tx) apply(m *Mission, x *Task, out Outcome) error {
 			return invalid(err.Error())
 		}
 		if m.LocalModel != "" && strings.TrimSpace(a.Edits[0].Before) == strings.TrimSpace(a.Edits[0].After) {
-			return invalid("only whitespace changed. Edit the faulty behavior")
+			return errWhitespaceOnly
 		}
 		if m.LocalModel != "" && adjacentDuplicate(snap.Files[a.Edits[0].Path], a.Edits[0]) {
-			return invalid("replacement duplicates an adjacent statement. Use an empty replacement to delete a redundant line")
+			return errRepeatedLine
 		}
 		var repeated bool
 		t.read(`SELECT EXISTS(SELECT 1 FROM isa.artifacts WHERE mission=$1 AND

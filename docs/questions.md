@@ -50,6 +50,21 @@ A lead or verifier can report missing input, a safety concern, work outside the 
 
 The API exposes the current report as `mission.blocker` with `role`, `category`, `label` and `guidance`. The harness supplies the label and guidance. The worker's text stays in `result`. Resuming clears the current field. The original conversation entry keeps the report, subject to normal access checks and source holds. A subtask's own obstacle goes back to its parent as evidence. Only a stop from the lead or verifier becomes a mission-level worker report. System stops and operator pauses can have no report at all.
 
+### When the harness stops an attempt
+
+A **Harness stop** in the conversation identifies the scheduler as the source. Select **Review activity** to inspect attempts. You can also ask why work stopped. The current `mission.blocker.role` is `runtime` and the reason comes from the scheduler. No message is attributed to the lead and the system cannot use this stop to ask for a missing detail.
+
+| Category | What happened | What to check |
+| --- | --- | --- |
+| `denied` | The harness refused the action immediately. | Compare the attempted action with the approved scope. A resume grants no new permission. |
+| `duplicate_patch` | At the retry limit the latest candidate duplicated one in the same revision. | Inspect the prior change and any verifier result. |
+| `edit_format` | The last edit failed a statement, whitespace or adjacent-duplicate check. | Review the allowed statements in the selected file. |
+| `repeated_update` | The final progress message repeated an earlier update. | Review the existing evidence and decide whether the objective needs to change. |
+| `rejected_action` | Another scheduler rejection used the remaining retry allowance. | Check activity and current limits. |
+| `retry_limit` | A retryable execution failure used the remaining allowance. | Inspect the last failure and any unsettled costs. |
+
+An assignment can encounter more than one problem. The label describes its last failure. Existing limits, accounting and stop behavior still apply. The label clears on resume or a new direction. Earlier denials remain in activity subject to workspace and evidence controls. A different kind of stop or one recorded before this change may have no runtime label.
+
 ### Wait before assigning a lead
 
 When you know you need to supply a choice, open the settings under the message and select **Wait for my answer**. Send with **Save and wait for input**. The API accepts `"waitForOwner": true` in the mission request. The terminal equivalent for a local model is
