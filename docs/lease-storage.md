@@ -130,6 +130,16 @@ With this query a local PostgreSQL 16.16 run froze all 35,000 synthetic jobs in 
 
 A follow-up [HTTP workload](forum-load.md) tests admission and emergency pause while renewals and forum posts compete for resources. It measures the second customer in shared and separate database clusters. This workload has a different timing boundary from the direct transaction measurements here.
 
+### Stopping while a new workspace grows
+
+A 2,100-worker policy pause on PostgreSQL 17 spent 440 ms updating reservations. The plan materialized all 2,100 held rows and scanned that copy 2,100 times. Counting table visits alone missed this work. Discouraging every nested loop failed the small-mission regression with more than 37,000 row reads. An array of physical locators also allowed a workspace-wide scan.
+
+[Migration 056](../internal/core/migrations/056_stop_joins.sql) changes only the stop function's [materialization preference](https://www.postgresql.org/docs/17/runtime-config-query.html#GUC-ENABLE-MATERIAL). The [function setting](https://www.postgresql.org/docs/16/sql-createfunction.html) ends when control returns to the caller. PostgreSQL may still materialize rows for correctness. The caller must hold the workspace writer lock. The storage and authorization rules are unchanged.
+
+In the next profiled 2,100-worker trial using this setting, the reservations joined by hash. Updating them took 107 ms. Recording the whole pause took 465 ms, compared with 943 ms in the original profile. Both trials included other local workloads. These observations help reproduce the query change and do not estimate customer latency.
+
+[The cold-statistics test](../internal/core/fence_paths_test.go) now also pauses all 35,000 synthetic leases in the same transaction that inserted them. It checks the original small mission remains live. PostgreSQL 16.16 took 7.754 seconds and 17.12 took 7.314 seconds, each with 210,012 table reads under a generic plan. Both used the existing 15-second database statement limit. Run `make scale` to repeat it.
+
 ### Ordering a terminal stop
 
 An intermittent PostgreSQL 16.16 custom plan read 2,414 rows to stop a single live assignment with one queued sibling. A trace showed an incremental sort above `task_state_page`. It discarded 2,400 accepted siblings. In the 65-worker case it discarded the same 2,400 neighbors. The existing `enable_sort` preference left [incremental sorts](https://www.postgresql.org/docs/16/runtime-config-query.html#GUC-ENABLE-INCREMENTAL-SORT) available.

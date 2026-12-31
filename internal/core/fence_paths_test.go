@@ -42,7 +42,7 @@ func TestFencePaths(t *testing.T) {
 	err = s.Write(ctx, p, func(tx *Tx) error {
 		body := Task{Mission: other, Revision: 1, Role: "analyst", State: "running", Epoch: 1, Created: tx.Now, ReadyAt: tx.Now, Until: tx.Now.Add(Lease)}
 		tx.exec(`INSERT INTO isa.tasks(tenant,space,id,mission,data)
- SELECT $1,$2,'job_'||i,$3,$4::jsonb||jsonb_build_object('id','job_'||i,'attempt','attempt_'||i)
+ SELECT $1,$2,'job_'||i,$3,$4::jsonb||jsonb_build_object('id','job_'||i,'attempt','held'||i)
  FROM generate_series(1,35000) i`, p.Tenant, p.Space, other, body)
 		// Past workers on the target mission should not make one live
 		// worker expensive to recall, even with a generic statement.
@@ -78,10 +78,11 @@ func TestFencePaths(t *testing.T) {
 		// Exercise a caller that permits incremental sorting. A cached or
 		// custom plan inside fence_work must leave that preference intact.
 		tx.exec("SET LOCAL enable_incremental_sort=on")
+		tx.exec("SET LOCAL enable_material=on")
 		var bounded bool
-		if !tx.read(`SELECT proconfig @> ARRAY['enable_incremental_sort=off'] FROM pg_proc
+		if !tx.read(`SELECT proconfig @> ARRAY['enable_incremental_sort=off','enable_material=off'] FROM pg_proc
            WHERE oid='isa.fence_work(text,text,text,integer,boolean)'::regprocedure`, &bounded) || !bounded {
-			return errors.New("stop can scan the full task history")
+			return errors.New("stop must avoid incremental sort and repeated materialization")
 		}
 		for _, mode := range []string{"force_custom_plan", "force_generic_plan"} {
 			for _, action := range []string{"pause", "stop"} {
@@ -113,7 +114,8 @@ func TestFencePaths(t *testing.T) {
 					}
 					after := reads()
 					var setting string
-					if !tx.read("SHOW enable_incremental_sort", &setting) || setting != "on" {
+					if !tx.read("SHOW enable_incremental_sort", &setting) || setting != "on" ||
+						!tx.read("SHOW enable_material", &setting) || setting != "on" {
 						return errors.New("fence_work changed caller preferences")
 					}
 					var count int64
@@ -152,6 +154,34 @@ func TestFencePaths(t *testing.T) {
 					tx.exec("RELEASE SAVEPOINT measurement")
 				}
 			}
+		}
+		// Still in the same transaction. The database has statistics on
+		// two initial assignments and cannot have sampled the next 35,000.
+		// A repeated scan of the selected set can exceed the production
+		// statement deadline even if few heap rows are fetched.
+		tx.exec("SET LOCAL plan_cache_mode=force_generic_plan")
+		before := reads()
+		start := time.Now()
+		if _, err := tx.CommandMission(other, Control{Action: "pause"}); err != nil {
+			return err
+		}
+		after := reads()
+		var visits int64
+		for table, n := range after {
+			visits += n - before[table]
+		}
+		t.Logf("Pause 35,000 at once with cold statistics · %d row reads · %v", visits, time.Since(start))
+		if visits < 35000 || visits > 12*35000 {
+			t.Error("unbounded full pause")
+		}
+		var matched bool
+		if !tx.read(`SELECT
+        (SELECT count(*)=35000 FROM isa.expenses WHERE mission=$1 AND data->>'state'='settled')
+        AND (SELECT count(*)=35000 FROM isa.tasks WHERE mission=$1 AND worker_state='ready' AND starts_with(id,'job_'))
+        AND (SELECT count(*)=1 FROM isa.live_leases WHERE mission=$2)
+        AND NOT EXISTS(SELECT 1 FROM isa.live_leases WHERE mission=$1)
+        AND (SELECT assigned=35000 FROM isa.recalls WHERE mission=$1 AND generation=2)`, &matched, other, target) || !matched {
+			t.Fatal("incomplete or misdirected bulk pause", tx.failure)
 		}
 		return rollback
 	})
