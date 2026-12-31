@@ -141,6 +141,9 @@ func TestRecallPages(t *testing.T) {
 	if r.Assigned != 68 || r.Returned != 0 || r.UnknownBills != 0 || len(r.Work.Items) != 64 || r.Work.Next == "" {
 		t.Fatal("first page", r.Assigned, r.Returned, r.UnknownBills, len(r.Work.Items))
 	}
+	if err := s.View(t.Context(), p, func(tx *Tx) error { _, err := tx.ReturnPage(id, r.Generation, ""); return err }); err != ErrConflict {
+		t.Fatal("exported incomplete stop", err)
+	}
 	runCommand(t, s, p, id, Control{Action: "resume"})
 	replacement := take(t, s, p, 0)
 	runCommand(t, s, p, id, Control{Action: "pause"})
@@ -148,6 +151,15 @@ func TestRecallPages(t *testing.T) {
 		if err := s.ReturnRecalled(t.Context(), part); err != nil {
 			t.Fatal(err)
 		}
+	}
+	if err := s.View(t.Context(), p, func(tx *Tx) error {
+		all, err := tx.ReturnPage(id, r.Generation, "")
+		if err == nil && (all.Generation != r.Generation || len(all.Work.Items) != 68 || all.Work.Next != "" || all.Returned != 68) {
+			t.Fatal("wrong return batch", all.Generation, len(all.Work.Items))
+		}
+		return err
+	}); err != nil {
+		t.Fatal(err)
 	}
 	last := stopRecord(t, s, p, id, r.Generation, r.Work.Next)
 	if last.Returned != 68 || last.LastReturn == nil || last.Work.Next != "" || len(last.Work.Items) != 4 {

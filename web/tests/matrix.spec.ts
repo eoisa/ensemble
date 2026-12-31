@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test'
+import { inspectExport } from './return-download'
 import type { Overview } from '../src/api'
 
 test('matrix confirmation binds the source and grades each distinct invitation', async ({
@@ -138,6 +139,7 @@ test('provisional cases are visible before grading and vanish when paused', asyn
   await stopReceipt.click()
   const receipt = page.getByRole('dialog', { name: 'Stop receipt' })
   await expect(receipt).toContainText('No unresolved charges')
+  await inspectExport(page, receipt, before.mission.id)
   await receipt.getByText('Individual returns').click()
   await receipt.locator('.recallAttempts details summary').click()
   await expect(receipt).toContainText('Charge · Settled')

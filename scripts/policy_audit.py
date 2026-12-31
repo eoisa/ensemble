@@ -42,7 +42,7 @@ def read_session(directory):
                 terminal=json.loads((directory / "replay-progress.log").read_text().splitlines()[-1]))
 
 
-def check_admission(receipt, jobs, pools, mission, seats):
+def check_grants(receipt, mission, seats):
     current = 16
     expected = []
     for threshold in (100, 1000, 5000, 10000, 25000, 35000):
@@ -61,8 +61,12 @@ def check_admission(receipt, jobs, pools, mission, seats):
                 and re.fullmatch(r"[a-f0-9]{64}", d["digest"]), "missing decision or different terms")
         seen.add(d["id"])
         current = d["proposed"]
-    require(receipt["ramp"]["leased"] == seats and receipt["ramp"]["after"] > 0
-            and 0 < receipt["peers"]["otherMission"] < receipt["peers"]["firstMission"],
+    require(receipt["ramp"]["leased"] == seats and receipt["ramp"]["after"] > 0, "missing ramp")
+
+
+def check_admission(receipt, jobs, pools, mission, seats):
+    check_grants(receipt, mission, seats)
+    require(0 < receipt["peers"]["otherMission"] < receipt["peers"]["firstMission"],
             "missing ramp or peer mission")
     processes = receipt["processes"]
     require(len({p["poolTag"] for p in processes}) == len({p["executor"] for p in processes})

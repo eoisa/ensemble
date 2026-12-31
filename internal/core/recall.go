@@ -128,6 +128,23 @@ func (s *Store) ReturnRecalled(ctx context.Context, jobs []Job) error {
 
 // Recall pages one specific fence, even after the mission has resumed.
 func (t *Tx) Recall(id string, generation int, after string) (Recall, error) {
+	return t.recall(id, generation, after, false)
+}
+
+// ReturnPageSize is a multiple of the immutable 64-attempt receipt page.
+const ReturnPageSize = 16 * PageSize
+
+// ReturnPage batches 16 stored receipt pages for a completed local
+// return. Pin the generation and recheck authority on every request.
+// Remote liabilities and earlier missing returns remain explicit.
+func (t *Tx) ReturnPage(id string, generation int, after string) (Recall, error) {
+	if generation < 1 {
+		return Recall{}, ErrInvalid
+	}
+	return t.recall(id, generation, after, true)
+}
+
+func (t *Tx) recall(id string, generation int, after string, export bool) (Recall, error) {
 	var r Recall
 	m, err := t.Mission(id)
 	if err != nil {
@@ -176,9 +193,16 @@ func (t *Tx) Recall(id string, generation int, after string) (Recall, error) {
 			return Recall{}, ErrMissing
 		}
 	}
+	limit := PageSize
+	if export {
+		if r.Assigned != r.Returned {
+			return Recall{}, ErrConflict
+		}
+		limit = ReturnPageSize
+	}
 	items := list[RecalledWork](t, `WITH page AS MATERIALIZED (
    SELECT attempts FROM isa.recall_pages WHERE tenant=$1 AND space=$2 AND mission=$3 AND generation=$4
-    AND last_attempt>$5 ORDER BY last_attempt LIMIT 2
+    AND last_attempt>$5 ORDER BY last_attempt LIMIT $7
  ), selected AS MATERIALIZED (
    SELECT u.id,(SELECT data FROM isa.expenses WHERE tenant=$1 AND space=$2 AND mission=$3 AND id=u.id) AS bill,
     (SELECT jsonb_build_object('returnedAt',returned_at,'resolvedAt',resolved_at,'resolution',resolution)
@@ -186,7 +210,7 @@ func (t *Tx) Recall(id string, generation int, after string) (Recall, error) {
    FROM page CROSS JOIN LATERAL unnest(page.attempts) AS u(id) ORDER BY u.id LIMIT $6
  )
  SELECT jsonb_build_object('task',bill->>'task','attempt',id,'bill',coalesce(bill->>'state','missing'))
-  ||coalesce(stamp,'{}'::jsonb) FROM selected ORDER BY id`, append(args, after, PageSize+1)...)
-	r.Work = page(items, PageSize, r.Revision, func(x RecalledWork) string { return x.Attempt })
+  ||coalesce(stamp,'{}'::jsonb) FROM selected ORDER BY id`, append(args, after, limit+1, limit/PageSize+1)...)
+	r.Work = page(items, limit, r.Revision, func(x RecalledWork) string { return x.Attempt })
 	return r, t.failure
 }

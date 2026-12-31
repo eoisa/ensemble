@@ -82,6 +82,7 @@ const help = `isa · mission control
   isa run --device --tool DIGEST --repeat POST
                                             Authorize a separate comparison
   isa recall MISSION [GENERATION [AFTER]]  Inspect a stop, local returns and outstanding liabilities
+  isa recall MISSION GENERATION --all      Export one stop once every local worker has returned
   isa executors MISSION [AFTER]             Inspect process, pool, lease and settlement totals
   isa forecast MISSION                      Inspect slot, account and spending headroom
   isa activity [--planned] MISSION          Count observed work in the chosen window
@@ -422,13 +423,16 @@ func client(ctx context.Context, file string, args []string) error {
 		payload = map[string]string{"reason": strings.Join(args[3:], " ")}
 	case "recall":
 		if len(args) < 2 || len(args) > 4 || !core.ValidID(id) {
-			return errors.New("use isa recall MISSION [GENERATION [AFTER]]")
+			return errors.New("use isa recall MISSION [GENERATION [AFTER | --all]]")
 		}
 		path = "/v1/missions/" + id + "/recall"
 		if len(args) >= 3 {
 			g, err := strconv.ParseInt(args[2], 10, 32)
 			if err != nil || g < 1 || strconv.FormatInt(g, 10) != args[2] {
 				return errors.New("provide a positive generation from a stop receipt")
+			}
+			if len(args) == 4 && args[3] == "--all" {
+				return c.exportReturns(ctx, id, int(g), os.Stdout)
 			}
 			path += "?generation=" + args[2]
 		}

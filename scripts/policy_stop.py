@@ -1,0 +1,223 @@
+"""Interrupt a real CEL swarm. A returned job earns no grade or activity."""
+
+import gzip
+import hashlib
+import json
+import re
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+sys.dont_write_bytecode = True
+
+from fleet import require
+from policy_cases import PolicyCapacity, PolicyReserve, board, supervisors
+from recall import Recall, audit_stop, stamp
+
+
+def snapshot(detail):
+    fields = ("id", "state", "generation", "revision", "spent", "held", "lastRecall", "slots",
+              "matrixRetries", "tally", "partial", "measurement")
+    return dict(counts=detail["counts"], effects=detail["effects"], sampledNs=time.time_ns(),
+                mission={k: detail["mission"][k] for k in fields if k in detail["mission"]})
+
+
+class PolicyStop(PolicyCapacity):
+    interrupts_plan = True
+    workers, slots = 4, 525
+    limit = workers * slots
+    additional_jobs = 100
+    supervisors = supervisors(limit + additional_jobs)
+    ticks, seconds = 288, 1200
+    plan = 2100, 30, 45
+
+    def pause_primary(self, run, first, save):
+        mid = first["id"]
+        plan = first["measurement"]
+        require(re.fullmatch(r"mission_[a-z0-9]+", mid), "unexpected mission ID")
+        at = stamp(plan["created"]).timestamp() + plan["afterSeconds"] + plan["durationSeconds"]
+        time.sleep(max(0, at-2-time.time()))
+        before = save("before.json", snapshot(run("status", mid)))
+        save("live.json", run("executors", mid))
+        partial = before["mission"].get("partial", {})
+        print(f"Before pause · {partial.get('jobs', 0):,} partitions reporting "
+              f"{partial.get('cases', 0):,} provisional checks", flush=True)
+        time.sleep(max(0, at-time.time()))
+        stop = save("stop.json", Recall.stop(self, run, mid, self.limit, "northstar/alex"))
+        run("recall", mid, "2", "--all", profile="juniper/alex", failure="404")
+        run("activity", "--planned", mid, failure="409")
+        run("intervals", "--planned", mid, failure="409")
+        # Give work pickers a chance to violate the fence independently of
+        # how long the client took to assemble the return evidence.
+        time.sleep(2)
+        save("paused.json", snapshot(run("status", mid)))
+        save("processes.json", run("executors", mid))
+        save("activity.json", run("activity", mid)["summary"])
+        # Join the actual returned IDs, rather than relying solely on counters.
+        query = f"""
+        BEGIN READ ONLY;
+        SET LOCAL isa.tenant = 'evaluation-northstar';
+        SET LOCAL isa.space = 'product';
+        SELECT json_build_object(
+            'assignments', count(*), 'partitions', count(DISTINCT x.data->'pack'->>'number'),
+            'checks', sum((x.data->'pack'->>'count')::bigint),
+            'observed', count(o.attempt), 'graded', count(g.attempt))
+          FROM isa.recalled_work w JOIN isa.exposures x ON x.id=w.attempt AND x.for_mission=w.mission
+          LEFT JOIN isa.observations o ON o.attempt=x.id
+          LEFT JOIN isa.corpus_grades g ON g.mission=x.for_mission AND g.task=x.data->>'task'
+         WHERE w.mission='{mid}' AND w.generation=2 AND w.returned_at IS NOT NULL;
+        COMMIT;
+        """
+        save("joined.json", json.loads(self.sql(query)))
+        run("stop", mid)
+        save("cancel.json", run("recall", mid))
+        require(run("recall", mid, "2", "--all", seconds=180) == stop["receipt"],
+                "the first stop changed after cancellation")
+
+    @classmethod
+    def review(cls, directory, sustained):
+        audit(read_session(directory), cls)
+
+
+class LargeStop(PolicyStop):
+    workers, slots = PolicyReserve.workers, PolicyReserve.slots
+    limit = workers * slots
+    additional_jobs = PolicyReserve.additional_jobs
+    supervisors = supervisors(limit + additional_jobs)
+    ticks, seconds, plan = PolicyReserve.ticks, PolicyReserve.seconds, PolicyReserve.plan
+
+
+def read_session(directory):
+    def load(name):
+        return json.loads((directory / (name + ".json")).read_text())
+
+    issued = load("issued")
+    return dict(mission=issued["id"], plan=issued["measurement"], corpus=issued["corpus"],
+                grants=load("scale")["decision"], ramp=load("ramp")[-1], before=load("before"),
+                live=load("live")["items"], stop=load("stop"), paused=load("paused"),
+                processes=load("processes")["items"], activity=load("activity"),
+                joined=load("joined"), cancel=load("cancel"), probe=load("peer"), baseline=load("baseline"))
+
+
+def audit(data, scale):
+    from policy_audit import check_grants, check_peer, cmd
+
+    plan, mid, corpus = data["plan"], data["mission"], data["corpus"]
+    seats, jobs = scale.limit, scale.limit + scale.additional_jobs
+    total = jobs + supervisors(jobs)
+    workload = board(scale.ticks, jobs, scale.seconds)
+    with tempfile.TemporaryDirectory() as work:
+        source = Path(work) / "matrix.ndjson"
+        source.write_text(json.dumps(workload, separators=(",", ":")) + "\n")
+        manifest = cmd("corpus", "check", str(source))
+    require(re.fullmatch(r"mission_[a-z0-9]+", mid) and corpus == dict(manifest, checker=corpus["checker"])
+            and re.fullmatch(r"[a-f0-9]{64}", corpus["checker"])
+            and plan["revision"] == plan["generation"] == 1 and plan["maxGapNs"] == 10**9
+            and (plan["target"], plan["afterSeconds"], plan["durationSeconds"]) == scale.plan,
+            "different mission, workload or timing")
+    check_grants(data, mid, seats)
+    check_peer(data, plan)
+    stop, before, paused = data["stop"], data["before"], data["paused"]
+    receipt = stop["receipt"]
+    audit_stop(receipt, seats)
+    start = stamp(plan["created"]).timestamp() + plan["afterSeconds"]
+    requested = stamp(receipt["startedAt"]).timestamp()
+    require(receipt["mission"] == mid and receipt["work"]["revision"] == 1
+            and 0 <= stop["firstSeen"] <= seats and stop["requestNs"] > 0
+            and requested >= start + plan["durationSeconds"] and start < before["sampledNs"]/1e9 <= requested
+            and data["probe"]["active"]["endedNs"] <= before["sampledNs"]
+            and stamp(receipt["lastReturn"]).timestamp() + 2 <= paused["sampledNs"]/1e9,
+            "missing or misstimed observations")
+    for record in (before, paused):
+        state = record["mission"]
+        require(state["id"] == mid and state["slots"] == seats and state["measurement"] == plan
+                and state["revision"] == 1 and state["held"] == state["spent"] == 0
+                and not (state.get("matrixRetries") or state.get("tally") or record["effects"]),
+                "unexpected retries, result, effects or charges")
+    state, quiet = before["mission"], paused["mission"]
+    progress = state["partial"]
+    require(state["state"] == "running" and state["generation"] == 1 and progress["jobs"] == seats
+            and 0 < progress["cases"] < data["joined"]["checks"]
+            and start <= stamp(progress["at"]).timestamp() <= requested
+            and before["counts"] == dict(leased=seats, ready=jobs-seats, accepted=0, total=total)
+            and quiet["state"] == "paused" and quiet["generation"] == quiet["lastRecall"] == 2
+            and not quiet.get("partial")
+            and paused["counts"] == dict(ready=jobs, leased=0, accepted=0, total=total),
+            "missing work at pause or work credited afterward")
+    live, returned = data["live"], data["processes"]
+    previous = {p["executor"]: p for p in live}
+    require(len(live) == len(previous) == len(returned) == scale.workers
+            == len({p["poolTag"] for p in live}) == len({p["executor"] for p in returned})
+            and sum(p["issued"] for p in returned) == seats + supervisors(jobs), "missing executor")
+    for p in returned:
+        row = previous[p["executor"]]
+        require(row["poolTag"] == p["poolTag"] and row["outstanding"] == scale.slots
+                and row["issued"] == row["settled"] + scale.slots == p["settled"] == p["issued"]
+                and p["outstanding"] == 0
+                and all(r[k] == 0 for r in (row, p) for k in (
+                    "recorded", "graded", "charged", "reserved", "expired", "unknown")),
+                "unexpected issuance, activity or settlement")
+    joined = data["joined"]
+    require(joined["assignments"] == joined["partitions"] == seats
+            and joined["observed"] == joined["graded"] == 0
+            and seats * (corpus["cases"] // jobs) <= joined["checks"]
+            <= seats * ((corpus["cases"] + jobs - 1) // jobs), "wrong partitions or credited attempts")
+    activity = data["activity"]
+    header = activity["window"]
+    require(header["tenant"] == "evaluation-northstar" and header["workspace"] == "product"
+            and header["principal"] == "alex" and header["mission"] == mid
+            and header["corpus"] == corpus and header["assignments"] == total and not header.get("plan")
+            and activity["belowTargetNs"] == header["durationNs"] > 0 and not activity["meetsOverlap"]
+            and activity["coverage"] == dict(assigned=jobs, complete=False,
+                                              finished=dict(cases=0, jobs=0, passed=0, passing=0))
+            and all(activity[k] == 0 for k in ("minimumActive", "peakActive", "averageActive",
+                                               "eligibleIntervals", "excludedIntervals",
+                                               "distinctWorkersWithEvidence")), "false capacity credit")
+    end = data["cancel"]
+    require(end["mission"] == mid and end["actor"] == "alex" and end["state"] == "cancelled"
+            and end["revision"] == 1 and end["generation"] == 3 and end["previous"] == 2
+            and end["assigned"] == end["returned"] == end["earlierMissing"] == end["atRisk"]
+            == end["unknownBills"] == end["unknownEffects"] == 0 and not end["work"]["items"]
+            and stamp(end["startedAt"]).timestamp() >= paused["sampledNs"]/1e9, "bad final cancellation")
+    print(f"{progress['cases']:,} provisional checks · all {seats:,} returned · "
+          "no grades, charges or activity credit", flush=True)
+
+
+
+# Only these checked-in, synthetic receipts are accepted during verification.
+ARCHIVES = {
+    PolicyStop: "f5ff6c4618e9ca8733101e8776081d979aabdd08caf43eadfdd8873b6aa215c5",
+}
+
+
+def path_for(scale):
+    return Path(__file__).resolve().parents[1] / "docs" / "results" / f"policy-stop-{scale.limit}.json.gz"
+
+
+def record(directory, scale):
+    data = read_session(directory)
+    audit(data, scale)
+    body = (json.dumps(data, sort_keys=True, separators=(",", ":"))+"\n").encode()
+    file = path_for(scale)
+    with file.open("xb") as f:
+        f.write(gzip.compress(body, mtime=0))
+    print(file.name, hashlib.sha256(body).hexdigest())
+
+
+def check_archive(scale, digest):
+    with gzip.open(path_for(scale), "rb") as f:
+        payload = f.read(16 << 20)
+        require(not f.read(1) and hashlib.sha256(payload).hexdigest() == digest, "changed return evidence")
+    audit(json.loads(payload), scale)
+
+
+if __name__ == "__main__":
+    if len(sys.argv) == 1:
+        require(ARCHIVES, "no reference drill")
+        for profile, checksum in ARCHIVES.items():
+            check_archive(profile, checksum)
+    elif sys.argv[1] == "--record" and (len(sys.argv) == 3 or len(sys.argv) == 4 and sys.argv[3] == "--large"):
+        record(Path(sys.argv[2]), LargeStop if len(sys.argv) == 4 else PolicyStop)
+    else:
+        sys.exit("use python3 -B scripts/policy_stop.py [--record DIRECTORY [--large]]")

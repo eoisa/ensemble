@@ -154,6 +154,11 @@ corpus-report corpus-scale: .local/inference/invitecheck.wasm
 	go build -trimpath -o .local/bin/isa ./cmd/isa
 	scripts/scale corpus $(if $(filter corpus-scale,$@),--large,)
 
+.PHONY: policy-stop policy-stop-scale
+policy-stop policy-stop-scale:
+	go build -trimpath -o .local/bin/isa ./cmd/isa
+	scripts/scale corpus --policy-stop $(if $(filter policy-stop-scale,$@),--large,)
+
 .PHONY: policy-browser policy-audit policy-trial policy-scale policy-spread policy-capacity policy-reserve policy-window
 policy-browser: build
 	scripts/scale corpus --policy-browser
@@ -162,6 +167,7 @@ policy-audit:
 	python3 -B scripts/policy_cases.py
 	python3 -B scripts/placement_test.py
 	python3 -B scripts/policy_audit.py
+	python3 -B scripts/policy_stop.py
 policy-trial policy-scale policy-spread policy-capacity policy-reserve policy-window:
 	go build -trimpath -o .local/bin/isa ./cmd/isa
 	scripts/scale corpus $(if $(filter policy-spread policy-capacity policy-reserve policy-window,$@),--$@,--policy $(if $(filter policy-scale,$@),--large,))

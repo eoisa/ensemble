@@ -19,9 +19,14 @@ The screenshot comes from a separate demo run. Its eight jobs shared an eight-sl
 isa recall MISSION_ID
 isa recall MISSION_ID GENERATION
 isa recall MISSION_ID GENERATION NEXT
+isa recall MISSION_ID GENERATION --all
 ```
 
 Use the generation returned by this command, which identifies the closure. `previous` links to an earlier one. `work.items` contains at most 64 attempts. To read further, supply the marker in `work.next` with that same generation. The HTTP equivalent is `GET /v1/missions/{id}/recall?generation=2&after=ATTEMPT_ID`. Omit both parameters for the latest record.
+
+Once `returned` equals `assigned`, choose **Download receipt** in the browser or use `--all` in the terminal. It assembles the attempts and validates every page before emitting one JSON receipt. The service checks current authorization on every read. A missing return, expired login, changed summary, repeated assignment or incomplete page stops the export. Wait for returns or reconciliation and retry the same generation. A complete export can still show unresolved external charges and actions. Check `earlierMissing` too.
+
+The export API uses `GET /v1/missions/{id}/recall?generation=2&export=returns` with an optional `after` marker and up to 1,024 entries per page. A conflict response means the return list is still open. Keep the generation and export mode fixed across pages. Save a receipt in a private location. It contains worker attempt IDs and timing.
 
 | Field | What it measures |
 | --- | --- |
@@ -81,6 +86,16 @@ Run `make recall-cost` from a checkout with history and a local PostgreSQL insta
 The [raw results](results/recall/freeze.txt) show **1,028,272 additional log bytes** at the median. Timing varied across trials on the same laptop. These observations cannot establish a speedup or a dependable latency guarantee. The second customer missed the goal on two of four runs with receipts. The probes here are reads. The [staggered renewal study](staggered-renewals.md) separately measures control writes.
 
 Use `python3 scripts/recall_cost.py` for a fresh calculation. `make wave` separately assigns 35,000 synthetic leases through admission, renews each four times, freezes them and verifies the returned identities. The smaller `make scale` issues only part of the tree and checks that every other confirmation remains missing. The full wave captured 35,000 synthetic leases in a 5.501-second freeze. The first page took 5.35 ms. Eight callers submitted all 35,000 return confirmations in 2.304 seconds. Neither workload represents active tool or model work.
+
+## Stop real policy checks without credit
+
+Run `make policy-stop` for four worker processes with 525 slots each. Use `make policy-stop-scale` for twenty processes with 1,300 slots each on a dedicated host. Both trials use synthetic private-thread decisions in a temporary database. The test driver simulates the owner at every increase. It pauses a second customer's mission, verifies access controls, resumes that mission and times reads against a separate baseline. It then pauses the larger swarm while work is still in progress.
+
+The trial checks the live progress and executor counts, every returned task and attempt, the original scale decisions, and the absence of valid results after the pause. It waits two more seconds, checks the queue and executor accounts, and joins the returned assignments to the workload, activity and grade tables. It cancels the paused mission with the remaining jobs still queued. A second export of generation two must match the first. The interrupted run earns no capacity credit and produces no verified answers.
+
+The [2,100-worker receipt](results/policy-stop-2100.json.gz) has 2,100 distinct assignments and 100 other jobs waiting. All four pools reported provisional progress over 187,235,353 inputs. The service recorded the stop at 1,005.842 ms. The first read showed two returns. All 2,100 had returned by 2,732.003 ms. All 2,200 jobs were ready at pause, with no grades or accepted activity intervals. The other customer's read p95 rose from 4.104 to 17.368 ms, missing the 20% limit.
+
+Run `python3 -B scripts/policy_stop.py` with the built `isa` on `PATH` to check the archived workload, receipts and accounting. This rechecks the record. It cannot authenticate historical clocks or verify an outside provider stopped.
 
 ## Pause real tool work and resume it
 

@@ -75,6 +75,8 @@ class Recall(Expansion):
             time.sleep(.15)
         else:
             raise RuntimeError("some workers have not confirmed a return")
+        if receipt["work"].get("next"):
+            receipt = run("recall", mid, "2", "--all", profile=profile, seconds=180)
         audit_stop(receipt, expected)
         require(first["fencedAt"] == receipt["fencedAt"] and first["returned"] <= receipt["returned"],
                 "changed stop or non-monotone confirmations")

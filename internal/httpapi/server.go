@@ -224,9 +224,15 @@ func (s *Server) Handler(ctx context.Context) (http.Handler, error) {
 				return nil, core.ErrInvalid
 			}
 			for k := range q {
-				if k != "generation" && k != "after" {
+				if k != "generation" && k != "after" && k != "export" {
 					return nil, core.ErrInvalid
 				}
+			}
+			if q.Has("export") {
+				if len(q["export"]) != 1 || q.Get("export") != "returns" || generation < 1 {
+					return nil, core.ErrInvalid
+				}
+				return t.ReturnPage(m.ID, int(generation), after)
 			}
 			return t.Recall(m.ID, int(generation), after)
 		case "executors":

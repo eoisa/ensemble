@@ -97,7 +97,7 @@ def prepare(env, out, sustained, recovery=None):
     return path
 
 
-def exercise(path, sustained, run, save, require, fleet=None):
+def exercise(path, sustained, run, save, require, fleet=None, *, stop_only=False):
     if fleet:
         target, offset, duration = fleet.window(sustained)
         slots = fleet.limit
@@ -165,6 +165,10 @@ def exercise(path, sustained, run, save, require, fleet=None):
         print(f"Observed all {slots:,} reservations at +{observations[-1]['after']:.3f}s", flush=True)
     if fleet:
         peer_time = fleet.recover(run, initial, save, sustained, started)
+        if stop_only:
+            require(fleet.interrupts_plan and manifest.get("engine") == "cel-v1", "expected a policy drill")
+            fleet.pause_primary(run, initial, save)
+            return lambda: fleet.review(path.parent, sustained)
     else:
         start = time.monotonic()
         peer = run("run", "Make onboarding better.", profile=other)["id"]

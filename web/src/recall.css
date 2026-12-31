@@ -121,3 +121,12 @@
     font-size: 12px;
   }
 }
+
+.returnDownload {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.returnDownload span {
+  color: var(--muted);
+  font-size: 12px;
+}

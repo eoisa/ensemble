@@ -65,7 +65,7 @@ Choose **Update since here** on one of your answers or run `isa ask MISSION_ID -
 
 To check remaining spend, worker slots and shared provider limits, choose **Mission information → View ledger → Check capacity** or run `isa forecast MISSION_ID`. Each proposed increase includes its own [capacity estimate](docs/control-drills.md#preview-an-increase). Administrators can [ask for a suggestion](docs/scale-reviews.md) when every slot has a lease and the next group fits. The owner still approves each increase.
 
-After a pause or stop, open **Stop receipt** or run `isa recall MISSION_ID` to [check each worker return](docs/recall.md), outstanding charges and unresolved GitHub actions.
+After a pause or stop, open **Stop receipt** or run `isa recall MISSION_ID` to [check each worker return](docs/recall.md), outstanding charges and unresolved GitHub actions. Export all confirmed returns for one generation with `isa recall MISSION_ID GENERATION --all`.
 
 Use **Activity** to inspect observed model output and protected test progress for the mission. `isa activity MISSION_ID` and the [offline recount](docs/capacity.md#recount-one-real-local-mission) distinguish leased slots from simultaneous model or tool work.
 

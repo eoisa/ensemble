@@ -50,7 +50,7 @@ def exercise(env, out, large, fleet=None, table=None):
         return fleet.browser(table, run, save)
     if table is not None:
         import matrix
-        return matrix.exercise(table, large, run, save, require, fleet)
+        return matrix.exercise(table, large, run, save, require, fleet, stop_only="--policy-stop" in sys.argv)
 
     def execute(filename, goal, planned=False):
         path = str(out / filename)
@@ -149,14 +149,17 @@ def exercise(env, out, large, fleet=None, table=None):
 
 
 def main():
-    modes = [[], ["--fleet"], ["--matrix"], ["--resilience"], ["--expansion"], ["--paired"], ["--policy"], ["--policy-capacity"]]
+    modes = [[], ["--fleet"], ["--matrix"], ["--resilience"], ["--expansion"], ["--paired"], ["--policy"], ["--policy-capacity"], ["--policy-stop"]]
     commands = modes + [["--recall"], ["--policy-browser"], ["--policy-spread"], ["--policy-reserve"], ["--policy-window"]]
     commands += [mode + ["--large"] for mode in modes if mode != ["--policy-capacity"]]
     if sys.argv[1:] not in commands:
-        sys.exit("use make corpus-report, corpus-scale, fleet, fleet-scale, matrix, matrix-window, resilience, resilience-window, expansion, expansion-window, paired, paired-window, policy-browser, policy-trial, policy-scale, policy-spread, policy-capacity, policy-reserve, policy-window or recall")
+        sys.exit("use make corpus-report, corpus-scale, fleet, fleet-scale, matrix, matrix-window, resilience, resilience-window, expansion, expansion-window, paired, paired-window, policy-browser, policy-trial, policy-scale, policy-spread, policy-capacity, policy-reserve, policy-window, policy-stop, policy-stop-scale or recall")
     sys.dont_write_bytecode = True
     from resilience import Recovery, Expansion
     recovery = Recovery if "--resilience" in sys.argv else Expansion if "--expansion" in sys.argv else None
+    if "--policy-stop" in sys.argv:
+        from policy_stop import PolicyStop, LargeStop
+        recovery = LargeStop if "--large" in sys.argv else PolicyStop
     if "--policy-browser" in sys.argv:
         from policy_cases import PolicyDemo
         recovery = PolicyDemo
@@ -194,7 +197,7 @@ def main():
     env.update(ISA_CONFIG=str(out / "config.json"), ISA_ORIGIN=f"http://127.0.0.1:{port}",
                ISA_TEST_NAMESPACE="evaluation-", ISA_WORKERS="12", NO_PROXY="127.0.0.1",
                ISA_EVALUATOR=str(root / ".local/inference/invitecheck.wasm"))
-    if {"--policy", "--policy-browser", "--policy-spread", "--policy-capacity", "--policy-reserve", "--policy-window"}.intersection(sys.argv):
+    if {"--policy", "--policy-browser", "--policy-spread", "--policy-capacity", "--policy-reserve", "--policy-window", "--policy-stop"}.intersection(sys.argv):
         env["ISA_EVALUATOR"] = ""
     try:
         sp.run(["isa", "init"], env=env, check=True)

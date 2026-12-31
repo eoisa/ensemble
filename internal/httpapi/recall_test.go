@@ -23,7 +23,11 @@ func TestRecallAcrossReplicas(t *testing.T) {
 	if err := json.Unmarshal(res.Body.Bytes(), &got); err != nil || got.Generation != 2 || got.Assigned != 0 || got.State != "paused" || got.Mission != r.ID || got.Previous != 0 || got.Returned != 0 || got.Work.Items == nil || got.LastReturn != nil {
 		t.Fatal(got, err)
 	}
-	for _, q := range []string{"?generation=2&generation=2", "?generation=-1", "?generation=02", "?generation=0", "?after=abc", "?after=", "?generation=2&after=abc&after=abcd", "?generation=2147483648", "?when=2"} {
+	export := path + "?generation=2&export=returns"
+	expect(t, request(a.first, a.reviewer, "GET", export, ""), 200)
+	expect(t, request(a.second, a.user, "GET", export, ""), 403)
+	expect(t, request(a.second, a.admin, "GET", export, ""), 200)
+	for _, q := range []string{"?export=returns", "?generation=2&export=returns&export=returns", "?generation=2&export=all", "?generation=2&generation=2", "?generation=-1", "?generation=02", "?generation=0", "?after=abc", "?after=", "?generation=2&after=abc&after=abcd", "?generation=2147483648", "?when=2"} {
 		expect(t, request(a.second, a.admin, "GET", path+q, ""), 400)
 	}
 	expect(t, request(a.second, a.admin, "GET", path+"?generation=1", ""), 404)

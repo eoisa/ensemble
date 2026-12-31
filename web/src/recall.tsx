@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { ChevronRight, Clock3, RefreshCw, ShieldCheck } from 'lucide-react'
 import { api, date, human, money, short } from './api'
 import { Dialog } from './shared'
+import { receiptKey, ReturnDownload } from './return-download'
 import './recall.css'
 
 type Attempt = {
@@ -12,7 +13,7 @@ type Attempt = {
   resolvedAt?: string
   resolution?: 'maximum' | 'worker'
 }
-type Receipt = {
+export type Receipt = {
   mission: string
   revision: number
   generation: number
@@ -31,7 +32,7 @@ type Receipt = {
   unknownBills: number
   atRisk: number
   unknownEffects: number
-  work: { items: Attempt[]; next?: string }
+  work: { revision: number; items: Attempt[]; next?: string }
 }
 
 function elapsed(r: Receipt, when: string) {
@@ -58,6 +59,7 @@ function useReceipt(id: string, gen: number, after: string, enabled: boolean) {
     let timer: number | undefined
     let polls = 0
     setError(false)
+    show(undefined)
     const params = new URLSearchParams({ generation: String(gen) })
     if (after) params.set('after', after)
     async function load() {
@@ -164,7 +166,22 @@ function ReceiptPage({
   previous: () => void
   next: (token: string) => void
 }) {
-  const { data: r, error, again } = useReceipt(id, gen, after, true)
+  const [unavailable, block] = useState(false)
+  const { data: r, error, again } = useReceipt(id, gen, after, !unavailable)
+  if (unavailable)
+    return (
+      <p role="alert">
+        Could not verify the whole receipt. No file was saved.{' '}
+        <button
+          onClick={() => {
+            block(false)
+            again()
+          }}
+        >
+          Reload receipt
+        </button>
+      </p>
+    )
   if (!r)
     return error ? (
       <p role="alert">
@@ -236,6 +253,7 @@ function ReceiptPage({
           <p>A reviewer accepted the maximum charge for {r.maximum.toLocaleString()} attempts.</p>
         )}
       </section>
+      <ReturnDownload key={receiptKey(r)} receipt={r} failed={() => block(true)} />
       {(!!r.previous || gen !== last) && (
         <div className="row spread">
           {r.previous && <button onClick={() => go(r.previous!)}>Earlier stop</button>}
