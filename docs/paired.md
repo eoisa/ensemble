@@ -135,6 +135,25 @@ The original, ungraded attempts earned no activity credit. The system had record
 
 Every final job passed. A separate [grade replay](results/paired-extended/receipt.json) recomputed all 32,000,000 examples for the same 60 jobs. Every result agreed. The replay took roughly another 72 minutes by the progress log timestamps and receives no credit toward the overlap window. The separate JavaScript and rank checks agreed on 7,960,000 allowed and 24,040,000 denied invitations. Other tests shared the host, including local model inference at the beginning. Those observations cannot establish the cause of the shortfalls. The larger matrix cannot be used to replace the earlier results.
 
+## A full half hour through two interruptions
+
+**[Attempt 15](results/paired-repeat/receipt.json) held at least 40 active tool workers for the full 30 minutes.** The target was 32. The [planned trace](results/paired-repeat/planned.ndjson) averaged 58.921 and peaked at 60. The 60 accepted jobs passed 32,000,000 checks. Independent replay agreed on all 32,000,000. The [input](results/paired-repeat/matrix.ndjson) is byte-for-byte identical to attempt 14. The earlier failure remains in the audit.
+
+The plan was recorded on 31 December 2026 at 15:21:38.738816 UTC. The window ran from 15:22:03.738816 through 15:52:03.738816. This repeat used [the same workload driver](https://github.com/eoisa/isa-harness/tree/65b9af5) and a quieter machine during the window. We did not isolate a cause for the different outcomes.
+
+| Event | Seconds after recording |
+| --- | ---: |
+| 60 assignments leased | 2.176 |
+| Window opens | 25 |
+| Two pools interrupted with 20 unsettled attempts | 100.058 |
+| All 20 replacement assignments observed | 123.009 |
+| Window closes | 1,825 |
+| [Full execution trace](results/paired-repeat/elapsed.ndjson) ends | 2,573.630 |
+
+The original interrupted attempts earned no credit. Replacement took 22.950 seconds from the first signal. All 30 peer missions delivered with median 0.797 seconds, p95 0.811 seconds and maximum 1.552 seconds including polling. The peer submitted two initial probes and a further 28 while the main mission remained in progress.
+
+The first pass covered 2,573.183 seconds from the first measured attempt. Repeating the grades outside the service took about another 137 minutes while other work ran. Recounting the timestamps supplied by the operator verifies the arithmetic. It cannot independently establish timing. This is a local, time-shared test of 60 real tool assignments on synthetic inputs. It does not show simultaneous model inference, behavior under unrestricted competing load or 25,000-worker failure recovery.
+
 ## Recount
 
 Run `make paired-audit` from the repository root after setup. It requires no service, credentials or customer data. It checks the stored inputs, decision digest, tree, parent and child tallies, 20 distinct expired assignments, exact replacement digests, ledger totals and both interval exports. It also checks that changing the sublead, substituting a duplicate grade, changing the receiving pool or delaying the second kill signal fails review.

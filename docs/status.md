@@ -63,6 +63,8 @@ A [repeat on the same input](paired.md#a-shortfall-in-the-final-two-seconds) mis
 
 A [32-million-case follow-up](paired.md#a-larger-workload-lost-coverage-early) missed 32 workers for 32.5145 seconds, all in the opening eight minutes.
 
+A [second 32-million-case attempt](paired.md#a-full-half-hour-through-two-interruptions) kept 40–60 tool workers active through both pool interruptions during the half hour. All 20 jobs were reassigned about 22.95 seconds after the first signal. All grades survived independent replay. All 30 peer probes completed. The machine was quieter during the window and the earlier miss still counts.
+
 A [30-minute policy trial](policy-trials.md#a-half-hour-above-25000) measured at least 27,982 time-shared tool jobs with a one-second progress gap. Both passes matched on 22,330,474,496 inputs. With a 500 ms cutoff the conservative minimum falls to 2,654. The second customer's read p95 rose from 0.885 to 40.421 ms.
 
 A [new minute](policy-trials.md#a-minute-with-half-second-evidence) with the 500 ms limit sustained at least 25,910. All 4,607,442,944 cases matched twice.
@@ -76,6 +78,8 @@ The [two-host half hour](two-hosts.md#a-complete-half-hour-on-two-hosts) repeate
 ### Customer launch
 
 [Two Kubernetes runs](cluster.md#first-connection-result-with-calico) completed login, onboarding and replacement. On kindnet, five of six guarded pods initially reached a forbidden destination. On Calico with a policy wait, no first-attempt openings were observed. The [rendered startup check](cluster.md#result-with-the-service-image) passed for the API, worker and both replacements. A [third service role](cluster.md#result-with-a-delayed-publisher) kept all four pending effects from being published until the publisher started. All six initial and replacement service pods passed and all 42 subsequent connections matched the policy. These runs used synthetic endpoints. Test the actual environment, including enforcement outages, before releasing credentials.
+
+[Two customers shared a five-node cluster](cluster.md#two-customer-result). All 88 policy probes matched expectations. Neither authenticated administrator could read the other customer's mission. While each service pair was replaced, the other customer completed all 64 sampled reads in total. This does not guarantee uninterrupted availability.
 
 [Cross-workspace review](stage-review.md), [deployment checks](deployment.md), [Kubernetes staging and a TLS process drill](staging.md), [tested node placement by workspace and role](staging.md#reserve-a-workspace-and-role-on-separate-nodes), [dedicated logins](database-identity.md), [separate publication credentials](separate-publication.md), [recovery](restore.md), [one-workspace retirement and backup checks](retirement.md) and [security reporting](../SECURITY.md) are available.
 

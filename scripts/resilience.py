@@ -191,6 +191,9 @@ def audit_tree(tasks, window, rows):
 # manifest. Runtime replay is an operator receipt. The separate V8 oracle
 # tests the product against a different implementation of the policy.
 ARCHIVES = {
+    "paired-repeat": (Extended, True,
+                      "0d3c458eca48070d188720b2aa90dce5f73ad8fbcc811e09eb24243b9f090966",
+                      "6e8359277ddad765179bac550662b1d0d93331d88fe7f996f5e771129a6d2865"),
     "paired-extended": (Extended, True,
                         "5e30e72eab155890ce0692e1f4f54e142bd85a8f5d55dc079b1c39face55b4d9",
                         "6e8359277ddad765179bac550662b1d0d93331d88fe7f996f5e771129a6d2865"),

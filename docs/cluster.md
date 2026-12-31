@@ -131,6 +131,19 @@ Across the two customers the planned 88 probes include 44 expected successes and
 
 The control-plane host and disposable cluster are shared. Gateway client URLs are pod-local test listeners. Clients have separate cookie jars. The real deployment needs distinct browser hosts, admission control on gateway labels and [tenant network isolation](https://kubernetes.io/docs/concepts/security/multi-tenancy/#network-isolation). Sampled reads of the neighboring customer cannot establish continuous availability, latency under load or availability for the customer being restarted. The [strict deployment review](stage-review.md) and a production exercise remain separate requirements.
 
+### Two-customer result
+
+The [five-node Linux rerun](https://github.com/eoisa/isa-harness/actions/runs/53015172475/job/164154480300) passed on [a5a45f1](https://github.com/eoisa/isa-harness/tree/a5a45f1). A worker resolved the approved image digest on probe two. The procedure retained the original digest on all four workers. The control plane, network and host were shared. All eight real service starts passed both isolation checks, including the replacements. The four policy test pods reported zero early connections to forbidden destinations.
+
+The 88 subsequent probes matched all 44 required connections and 44 denials, including all 28 across customers. Both authenticated administrators received a generic 404 for the other mission before and after the restarts. The [restart observer](../cmd/isa/cluster_neighbors_test.go) checked the original mission, delivered candidate and four publication records with the same session each time.
+
+| Customer being replaced | Neighbor reading its own delivery | Successful samples | Observation span | p95 | Maximum |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Acme | North | 28/28 | 7.142 s | 37.89 ms | 71.68 ms |
+| North | Acme | 36/36 | 9.177 s | 22.93 ms | 34.16 ms |
+
+After each pair was replaced, both customers retained their own original records. Each replayed its submission and completed a separate evaluation. The exercise used synthetic provider and publication services. The timing samples cover only the neighbor during a short restart.
+
 ## Limits
 
 Network policy depends on the [enforcement plugin and service address translation](https://kubernetes.io/docs/concepts/services-networking/network-policies/). The default trial uses [kindnet's policy controller](https://github.com/kubernetes-sigs/kind/blob/v0.33.0/images/kindnetd/cmd/kindnetd/main.go) on an IPv4 cluster. Its failure behavior can allow traffic when the policy engine is unavailable. Successful denials only establish the named cases during this run. Check startup, policy outages, node-local traffic and all other policies in the target environment. Only fixture pods serving port 443 set the [namespaced low-port setting](https://kubernetes.io/docs/tasks/administer-cluster/sysctl-cluster/). The rendered applications receive no extra capabilities.

@@ -396,6 +396,8 @@ paired-audit:
 	python3 scripts/resilience.py paired-fair-window
 	cmp docs/results/paired-window/matrix.ndjson docs/results/paired-fair-window/matrix.ndjson
 	python3 scripts/resilience.py paired-extended
+	python3 scripts/resilience.py paired-repeat
+	cmp docs/results/paired-extended/matrix.ndjson docs/results/paired-repeat/matrix.ndjson
 	node scripts/verify-queue.mjs --paired-extended
 
 .PHONY: recall
