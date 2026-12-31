@@ -2,7 +2,7 @@
 
 Give a lead agent a goal like **“Make onboarding better.”** The lead can ask other agents to investigate, assign a team to each change and send the result to an independent checker. You can follow the conversation, inspect decisions and stop the work.
 
-**Experimental.** You can run a complete local mission today. A hosted customer rollout still needs live provider, GitHub, isolation and capacity trials. [See the evidence and open requirements](docs/status.md).
+**Experimental.** You can run a complete local mission today. A hosted customer rollout still needs live provider, GitHub, isolation and capacity trials. [See the evidence and open requirements](docs/status.md) or [plan a first customer pilot](docs/first-pilot.md).
 
 [Run locally](#run-locally) · [Use a local model](#use-a-local-model) · [Operator guide](docs/guide.md) · [Architecture](docs/design/architecture.md) · [Security](SECURITY.md)
 
