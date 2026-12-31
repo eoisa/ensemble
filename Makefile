@@ -30,6 +30,7 @@ test:
 check:
 	python3 -B scripts/selection_audit.py
 	python3 -B scripts/reading_audit.py
+	python3 -B scripts/reader_size.py
 	go vet ./...
 	set -o pipefail; go list -deps ./cmd/isa | awk '/^github[.]com\/eoisa\/isa-harness\/internal\/testkit(\/|$$)/ { exit 1 }'
 	test -z "$$(gofmt -l cmd internal examples)"

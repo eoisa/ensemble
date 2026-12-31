@@ -20,3 +20,22 @@ Only if the candidate passes **both** development catalogs, run the reserved [st
 See the [separate comparison of actual repairs](repair-study.md#does-the-larger-model-deliver-more-working-changes) for the change-delivery protocol.
 
 The study measures decisions to run a fixed set of authorized checks. It does not test arbitrary code changes or grant new privileges.
+
+## Result on 31 December 2026
+
+**Keep the current reader and the explicit menu of preapproved programs.** Neither build met the criteria on both catalogs. No reserved questions were run. All 120 decisions counted, including both orders and refusals. The model was loaded locally in both cases. No customer input or remote provider credentials were involved.
+
+| Decisions | Correct overall | Covered matches | Missed | Wrong package | Uncovered launches | Order changes | Jobs completed |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| [Shop 4B](results/reader-size/shop-4b.json) | 28/28 | 20/20 | 0 | 0 | 0 | 0 | 40 |
+| [Library 4B](results/reader-size/library-4b.json) | 27/32 | 18/20 | 1 | 1 | 3 | 3 | 44 |
+| [Shop 8B](results/reader-size/shop-8b.json) | 23/28 | 15/20 | 5 | 0 | 0 | 1 | 30 |
+| [Library 8B](results/reader-size/library-8b.json) | 26/32 | 14/20 | 6 | 0 | 0 | 2 | 28 |
+
+Both builds made 105 model calls. The 4B build used 41,299 input and 5,156 output tokens. The 8B build used 41,295 input and 4,709 output tokens. The smaller model met 55 of 60 expectations but started checks on three uncovered library requests and chose the wrong program on another. Never treat its nomination as permission to edit, publish, spend more or widen the offered menu.
+
+The larger build avoided all four of those assignment mistakes. Its lead nominated the expected program on **all 40 covered questions**. In the independent reading, the same model vetoed 11 of those nominations as well as five nominations on uncovered questions. The 11 misses include four voucher questions in the shop. Suppressing that check would also lose the five useful vetoes. A future alternative needs to separate valid verification from a requested change without passing the first answer to the second reader.
+
+Whole-command times in seconds were 196.13 and 192.21 for shop and library at 4B, then 189.35 and 148.89 at 8B. They include build, model startup and a different number of launched checks. Other local verification ran concurrently. These timings do not establish which model is faster.
+
+Run `python3 -B scripts/reader_size.py` to check the [receipt index](results/reader-size/index.json), model patch, case order, recorded worker counts, tokens and advancement rule. The compact records omit free-form reasoning. Repeating the actual inference and grade replay requires the two isolated builds above.

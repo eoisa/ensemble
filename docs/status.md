@@ -31,6 +31,8 @@ The mission and capacity rows measure different abilities. The team that changed
 
 [`make hosted`](connected.md#rehearse-without-credentials) exercises two customers over TLS, OIDC, a dedicated worker login and verified delivery. Provider and GitHub responses are simulated.
 
+In a [local model comparison](model-size.md#result-on-31-december-2026), 4B met 55 of 60 routing expectations but chose a wrong package once and launched three checks outside the requested scope. The 8B reader avoided those errors and missed 11 valid requests. Neither cleared both catalogs. Keep the approved menu narrow.
+
 The [plan review](assumptions.md#compare-the-plan-with-the-result) pairs the original hypothesis with the selected change and its independently checked score. It can expose a wrong explanation even when the code passes.
 
 > With authorized accounts, use a dedicated test repo and issue. Check the actual branch, PR, check identity and revision, single comment, provider bills and absence of merge or deployment. Test failure and recovery with the real services.

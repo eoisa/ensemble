@@ -1,0 +1,18 @@
+{
+  "library-4b.json": {
+    "digest": "68ffdd418cffd77064ca80e110d67b1684385db29200d144a3c2c8c0ed3a6e01",
+    "elapsedNs": 192209546959
+  },
+  "library-8b.json": {
+    "digest": "f10cb99b368b357516af332f07aeed73039be9ba6a162ab1a11a985796c7c344",
+    "elapsedNs": 148892768833
+  },
+  "shop-4b.json": {
+    "digest": "15e9951cf53d843d38ba836fad913bb426cdb07d72b2ab206bfad3fe322f95fd",
+    "elapsedNs": 196127171334
+  },
+  "shop-8b.json": {
+    "digest": "1e41b886e489172e7834889cbb6cbd214cc4228f05af9fb5848e9a49511aa0f7",
+    "elapsedNs": 189349516333
+  }
+}
