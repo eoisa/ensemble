@@ -567,8 +567,31 @@ test('search old posts and keep a draft bound to the exact discussion', async ({
   await page.getByRole('button', { name: 'Older posts' }).click()
   await expect(page.locator('.post')).toHaveCount(4)
   await expect(page.locator('.posts')).toContainText('archive-marker')
-  await page.getByRole('button', { name: 'Newer posts' }).click()
-  await expect(page.locator('.posts')).toContainText('Trace 35')
+  // A refresh of this same page can overlap the click. Keep it in flight
+  // until we've paged forward so the race is deterministic.
+  let unblock!: () => void
+  const gate = new Promise<void>((done) => {
+    unblock = done
+  })
+  let intercepted = 0
+  await page.route('**/v1/workspaces/product/forum', async (route) => {
+    if (route.request().postDataJSON().before) {
+      intercepted++
+      await gate
+    }
+    await route.continue()
+  })
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+  const newer = page.getByRole('button', { name: 'Newer posts' })
+  try {
+    await expect.poll(() => intercepted).toBeGreaterThan(0)
+    await expect(newer).toBeEnabled()
+    await newer.click()
+    await expect(page.locator('.posts')).toContainText('Trace 35')
+  } finally {
+    unblock()
+    await page.unrouteAll({ behavior: 'wait' })
+  }
   await page.getByLabel('Search threads').fill('archive-marker')
   await expect(page.locator('.post')).toHaveCount(1)
   await expect(page.locator('.posts')).toContainText('archive-marker')

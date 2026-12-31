@@ -92,13 +92,16 @@ function ThreadForm({ o, start }: { o: Overview; start: (payload: unknown) => vo
 }
 export function Forum({ o, refresh }: Props) {
   const [query, search] = useState('')
-  const [board, load] = useState<ForumPage>()
+  const [response, load] = useState<{ page: ForumPage; before?: string }>()
+  const board = response?.page
   const [topics, pageTopics] = useState<string[]>([])
   const [posts, pagePosts] = useState<string[]>([])
   const after = topics.at(-1)
   const before = posts.at(-1)
   const pinned = useRef('')
-  const [pending, waiting] = useState(false)
+  // A background refresh of the current cursor must not disable navigation
+  // between pointer-down and click. Only block paging an out-of-date result.
+  const pending = !board || response?.before !== before
   const [fetchError, failed] = useState('')
   const [error, setError] = useState('')
   const [selected, pick] = useState(location.hash.split('/')[1] || '')
@@ -157,7 +160,6 @@ export function Forum({ o, refresh }: Props) {
       const active = new AbortController()
       request = active
       const thread = selected || pinned.current
-      waiting(true)
       api<ForumPage>('/v1/workspaces/' + o.workspace.id + '/forum', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -169,7 +171,7 @@ export function Forum({ o, refresh }: Props) {
           if (thread && page.discussion && page.discussion.thread.id !== thread)
             throw new Error('The discussion changed. Reopen it to continue.')
           if (!thread && page.discussion) pinned.current = page.discussion.thread.id
-          load(page)
+          load({ page, before })
           failed('')
         })
         .catch((e) => {
@@ -177,9 +179,6 @@ export function Forum({ o, refresh }: Props) {
             load(undefined)
             failed(errorText(e))
           }
-        })
-        .finally(() => {
-          if (live && !active.signal.aborted) waiting(false)
         })
     }
     const timer = setTimeout(pull, query ? 220 : 0)
