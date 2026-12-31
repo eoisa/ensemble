@@ -199,6 +199,9 @@ func runClusterGateway(t *testing.T, address netip.Addr) {
 	p.Database.Addresses = []netip.Prefix{netip.PrefixFrom(address, 32)}
 	p.Identity = p.Database.Addresses
 	p.Providers = []netip.Prefix{netip.PrefixFrom(fixtureAddress(t, "ISA_TEST_PROVIDER"), 32)}
+	if os.Getenv("ISA_TEST_GUARD") == "rendered" {
+		p.Startup = &staging.StartupCheck{Identity: address, Providers: fixtureAddress(t, "ISA_TEST_PROVIDER")}
+	}
 	p.DNS = nil
 	for _, s := range strings.Split(os.Getenv("ISA_TEST_DNS"), ",") {
 		ip, err := netip.ParseAddr(s)

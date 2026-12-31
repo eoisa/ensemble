@@ -61,6 +61,33 @@ Have the infrastructure owner set the label and the matching `NoSchedule` taint 
 
 On Linux, `make stage-schedule` adds the [Kubernetes scheduler](https://kubernetes.io/docs/reference/command-line-tools-reference/kube-scheduler/) from the matching release, checked against a pinned SHA-256. It uses a temporary client configuration for the loopback test server. The test stores synthetic Nodes and Pods in disposable etcd. It marks each simulated node Ready and clears only its automatic startup taint because the node controller is absent. A simulated kubelet can change an ordinary label on itself and receives 403 for the reserved pool label. The API lands on its control pool. A shared worker lands on the open spare. The dedicated worker stays pending with an open spare and a different customer's pool, then lands once its own pool arrives. A worker missing the matching toleration stays pending. This tests scheduling without launching any containers.
 
+## Check network separation before service startup
+
+The optional `startupCheck` in a [deployment plan](../internal/staging/plan.go) starts a credential-free init container before the API, worker and any publisher. In [one cluster experiment](cluster.md#guard-the-trial-application), five of six newly created pods could initially reach a forbidden address. Use this extra check only with a reviewed network configuration and dedicated, continuously monitored test listeners.
+
+For example, the following fragment assumes three private role-specific gateways. The example addresses stand for approved TCP test listeners, one for each role. Translate them to the operator's own **test listeners** inside the existing policy ranges. Omit `publication` inside and outside `startupCheck` for a deployment without a separate publisher.
+
+```json
+{
+  "identity": ["10.47.21.15/32"],
+  "providers": ["10.47.22.15/32"],
+  "publication": ["10.47.23.15/32"],
+  "startupCheck": {
+    "identity": "10.47.21.15",
+    "providers": "10.47.22.15",
+    "publication": "10.47.23.15"
+  }
+}
+```
+
+Keep the actual service destinations in the corresponding lists. Each check address must be a distinct private IPv4 value, in exactly its own approved range, with a working listener on TCP 443. Do not direct it at an unrelated service. The command performs no DNS lookup and sends no application data. The renderer leaves the existing NetworkPolicy and service credentials unchanged. A useful deployment needs the positive controls to be healthy **throughout** the check. Test listener health independently. A dead host that drops packets could otherwise look isolated.
+
+[The check](../internal/staging/startup.go) uses the same pinned image, identity restrictions, resource limits and read-only filesystem as its role. It receives only the list of test listeners and its role from the manifest. It has no volume mounts, service account token, secret references or application configuration. Restrict permission to modify pod templates, [mount Secrets](https://kubernetes.io/docs/concepts/configuration/secret/#information-security-for-secrets) and create workloads in the namespace.
+
+The check requires **two consecutive rounds** separated by 250 ms. Each round tries the disallowed roles first. Each must time out on its specific target. Refusal or another transport error fails the attempt. The role's own connection must succeed. Each [connection](https://pkg.go.dev/net#Dialer.DialContext) has a 1.8-second timeout and the whole command has a 16-second deadline. Every failure exits unsuccessfully before the service starts. Kubernetes can [restart a failed init container](https://kubernetes.io/docs/concepts/workloads/pods/init-containers/). Inspect restart counts, events and `kubectl logs POD -c check-isolation --previous`, and treat any retry as a rollout failure pending investigation. A later successful attempt can start the service.
+
+A successful check covers those addresses at that time. The check cannot authenticate a listener, establish [continuous network isolation](https://kubernetes.io/docs/concepts/services-networking/network-policies/#pod-lifecycle), detect every possible destination or stop an active service when enforcement fails. Require independent monitoring and a stop procedure. Without `startupCheck`, deployment rendering retains the original behavior. The [Calico exercise](cluster.md#require-isolation-on-the-first-attempt) uses this option and rejects any retry.
+
 ## Prepare a reviewed plan
 
 1. Follow [connected setup](connected.md) and [image deployment](deployment.md). Choose a unique origin, issuer and subject mapping. Use the same reviewed configuration for installation, rendering and startup. Keep the file and generated list private. The list includes infrastructure names and a policy digest, and the mounted policy includes account metadata and key fingerprints.

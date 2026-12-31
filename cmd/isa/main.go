@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/signal"
 	"strconv"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -64,6 +65,27 @@ func runWithListener(ctx context.Context, args []string, listen func(string, str
 	}
 	if _, staged := os.LookupEnv(staging.Environment); staged && args[0] != "serve" && args[0] != "worker" && args[0] != "probe" {
 		return errors.New("a staged workload can only serve its assigned component or probe the API")
+	}
+	if raw, present := os.LookupEnv(staging.StartupEnvironment); present || args[0] == "check-isolation" {
+		if len(args) != 1 || args[0] != "check-isolation" || !present {
+			return errors.New("expected only the isolation init container")
+		}
+		for _, v := range os.Environ() {
+			// The image sets an inert default path. No resources are mounted
+			// in this container and this command never reads a policy.
+			if v == "ISA_CONFIG=/run/isa/config.json" {
+				continue
+			}
+			if strings.HasPrefix(v, "ISA_") && !strings.HasPrefix(v, staging.StartupEnvironment+"=") {
+				return errors.New("unexpected application settings in isolation init container")
+			}
+		}
+		started := time.Now()
+		if err := staging.CheckIsolation(ctx, raw); err != nil {
+			return err
+		}
+		fmt.Printf("Two isolation checks passed in %s\n", time.Since(started).Round(time.Millisecond))
+		return nil
 	}
 	if args[0] == "tools" && len(args) > 1 {
 		return toolExample(args[1:], os.Stdout)

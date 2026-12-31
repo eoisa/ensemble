@@ -390,6 +390,23 @@ ENTRYPOINT ["/trial/suite.test"]
             },
         }
 
+    def rendered_guard(self, spec, role):
+        (init,) = spec["initContainers"]
+        (env,) = init["env"]
+        require(
+            init["name"] == "check-isolation"
+            and init["image"] == self.approved
+            and init["command"] == ["/isa"]
+            and init["args"] == ["check-isolation"]
+            and init["securityContext"] == spec["containers"][0]["securityContext"]
+            and not init.get("volumeMounts")
+            and not init.get("envFrom")
+            and env["name"] == "ISA_STARTUP_CHECK"
+            and json.loads(env["value"])
+            == {"role": role, "identity": self.issuer, "providers": self.canary},
+            "different rendered init container or unexpected credentials",
+        )
+
     def check_gate(self, pod, role):
         # Check the observed init container and its own completion evidence.
         (init,) = pod["spec"]["initContainers"]
@@ -398,17 +415,34 @@ ENTRYPOINT ["/trial/suite.test"]
             init["name"] == status["name"] == "check-isolation"
             and not init.get("volumeMounts")
             and not init.get("envFrom")
-            and init["env"] == self.gate(role)["env"]
-            and init["image"] == self.guard
-            and init["command"] == ["/check-isolation"]
             and not status["restartCount"]
             and status["state"]["terminated"]["exitCode"] == 0,
             "unexpected startup guard",
         )
+        spec = pod["spec"]
+        rendered = self.calico and spec["containers"][0]["name"] == role
+        if rendered:
+            self.rendered_guard(spec, role)
+        else:
+            require(
+                init["env"] == self.gate(role)["env"]
+                and init["image"] == self.guard
+                and init["command"] == ["/check-isolation"],
+                "different fixture init container",
+            )
         uid = pod["metadata"]["uid"]
         if uid not in self.guard_seen:
             log = self.cli("-n", NS, "logs", pod["metadata"]["name"], "-c", "check-isolation")
             lines = log.stdout.decode().splitlines()
+            if rendered:
+                require(
+                    len(lines) == 1
+                    and re.fullmatch(r"Two isolation checks passed in [0-9]+(?:\.[0-9]+)?s", lines[0]),
+                    "missing credential-free startup receipt",
+                )
+                print(pod["metadata"]["name"], lines[0], flush=True)
+                self.guard_seen.add(uid)
+                return
             admission = [line for line in lines if "gate " + role + " admitted after " in line]
             require(len(admission) == 1, "missing startup evidence")
             for line in lines:
@@ -503,7 +537,12 @@ ENTRYPOINT ["/trial/suite.test"]
             "edge",
             "gateway",
             {APP: "gateway"},
-            {"ISA_TEST_IMAGE": self.approved, "ISA_TEST_DNS": self.dns, "ISA_TEST_PROVIDER": self.canary},
+            {
+                "ISA_TEST_IMAGE": self.approved,
+                "ISA_TEST_DNS": self.dns,
+                "ISA_TEST_PROVIDER": self.canary,
+                "ISA_TEST_GUARD": "rendered" if self.calico else "observing",
+            },
         )
         self.checkpoint("inputs")
         self.issuer = self.get("pod", "gateway", "edge")["status"]["podIP"]
@@ -537,8 +576,11 @@ ENTRYPOINT ["/trial/suite.test"]
             node = self.nodes[0 if role == "api" else 1]
             self.cli("label", "node", node, POOL + "=" + pool)
             self.cli("taint", "node", node, POOL + "=" + pool + ":NoSchedule")
-            require(not spec.get("initContainers"), "unexpected init container")
-            spec["initContainers"] = [self.gate(role)]
+            if self.calico:
+                self.rendered_guard(spec, role)
+            else:
+                require(not spec.get("initContainers"), "unexpected init container")
+                spec["initContainers"] = [self.gate(role)]
             self.deployments[role] = (node, item)
         require(len(self.deployments) == 2, "missing role")
         for _, item in self.deployments.values():

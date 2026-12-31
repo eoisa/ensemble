@@ -127,6 +127,9 @@ func (p Plan) deployment(kind string, c *config.Config, pool Pool) object {
 			"seccompProfile": object{"type": "RuntimeDefault"}},
 		"volumes": volumes, "containers": []object{proc},
 	}
+	if p.Startup != nil {
+		pod["initContainers"] = []object{p.initCheck(kind, proc["resources"].(object))}
+	}
 	if p.DedicatedNodes {
 		value := p.nodePool(kind)
 		pod["nodeSelector"].(object)[placementKey] = value

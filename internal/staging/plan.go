@@ -16,6 +16,7 @@ import (
 )
 
 type Plan struct {
+	Startup          *StartupCheck  `json:"startupCheck,omitempty"`
 	Tenant           string         `json:"tenant"`
 	Space            string         `json:"space"`
 	DedicatedNodes   bool           `json:"dedicatedNodes,omitempty"`
@@ -187,6 +188,9 @@ func (p Plan) validate(c *config.Config) error {
 	external := len(w.Routes) > 0 || w.GitHub != nil && p.Publisher == nil
 	if !addresses(p.DNS) || !addresses(p.Identity) || (external && !addresses(p.Providers)) || (!external && len(p.Providers) != 0) {
 		return errors.New("provide canonical destination CIDRs for DNS, identity and only the required worker services")
+	}
+	if !p.startupValid() {
+		return errors.New("startup listeners must be distinct private IPv4 addresses in just their own HTTPS ranges")
 	}
 	if w.Voice {
 		return errors.New("this HTTP deployment has no WebRTC media route")
