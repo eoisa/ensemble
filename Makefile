@@ -112,7 +112,7 @@ pilot-analysis: db build device .local/inference/activation.wasm
 pilot-repeat: db build device .local/inference/activation.wasm
 	scripts/with-device scripts/pilot --repeat
 checker: .local/inference/invitecheck.wasm
-	ISA_TEST_INVITE_MODULE="$(CURDIR)/$<" go test ./internal/sandbox -run '^TestIsolated(Invitation|Function|Joint|Pair|Corpus|Matrix|Process)Checker$$' -count=1 -v
+	ISA_TEST_INVITE_MODULE="$(CURDIR)/$<" go test ./internal/sandbox -run '^TestIsolated(Invitation|Function|Joint|Pair|Prepared|Corpus|Matrix|Process)Checker$$' -count=1 -v
 	ISA_TEST_INVITE_MODULE="$(CURDIR)/$<" go test ./cmd/isa -run '^Test(EvaluateFunction|ReviewFunction|SolvePortfolio|SplitSnapshot|SplitSnapshotPair)$$' -count=1 -v
 	ISA_TEST_INVITE_MODULE="$(CURDIR)/$<" scripts/scale matrix-recovery
 device: .local/inference/invitecheck.wasm

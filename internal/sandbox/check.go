@@ -113,6 +113,15 @@ func invoke(ctx context.Context, r wazero.Runtime, m wazero.CompiledModule, s pr
 	return grade, deadline.Err()
 }
 func Verify(ctx context.Context, c config.Sandbox, j core.Job) core.Outcome {
+	return (*Evaluator)(nil).Verify(ctx, c, j)
+}
+
+// Verify may reuse the compiled, operator-pinned checker already open in
+// this workspace. The module file and contract are still authenticated on
+// every call. Each invoke creates a new unnamed instance, filesystem,
+// stdin, output and progress record. Never borrow a matrix child or start
+// a different engine solely for this optimization.
+func (e *Evaluator) Verify(ctx context.Context, c config.Sandbox, j core.Job) core.Outcome {
 	if j.Task.Role != "verifier" || !j.Task.Grant.Verify || j.Snapshot.ID != c.Snapshot || len(j.Artifacts) != 1 {
 		return core.Outcome{Failure: "No independent verification profile for this source"}
 	}
@@ -141,11 +150,20 @@ func Verify(ctx context.Context, c config.Sandbox, j core.Job) core.Outcome {
 	}
 	deadline, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
-	r, module, err := openChecker(deadline, c)
-	if err != nil {
-		return core.Outcome{Failure: err.Error()}
+	var r wazero.Runtime
+	var module wazero.CompiledModule
+	if e != nil && e.digest == c.Digest && e.engine == "" && e.process == nil && e.lazy == nil && e.runtime != nil && e.module != nil {
+		if _, err := readModule(c); err != nil {
+			return core.Outcome{Failure: errCheckerIdentity.Error()}
+		}
+		r, module = e.runtime, e.module
+	} else {
+		r, module, err = openChecker(deadline, c)
+		if err != nil {
+			return core.Outcome{Failure: err.Error()}
+		}
+		defer r.Close(context.Background())
 	}
-	defer r.Close(context.Background())
 	baseRun, patchedRun := deadline, deadline
 	var baseSuite, patchedSuite suite
 	if c.TestProgress {
@@ -180,10 +198,12 @@ func Verify(ctx context.Context, c config.Sandbox, j core.Job) core.Outcome {
 	}
 }
 
+var errCheckerIdentity = errors.New("Checker identity could not be established")
+
 func openChecker(ctx context.Context, c config.Sandbox) (wazero.Runtime, wazero.CompiledModule, error) {
 	b, err := readModule(c)
 	if err != nil {
-		return nil, nil, errors.New("Checker identity could not be established")
+		return nil, nil, errCheckerIdentity
 	}
 	return compileChecker(ctx, b, wazero.NewRuntimeConfigInterpreter())
 }

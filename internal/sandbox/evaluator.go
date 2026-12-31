@@ -188,8 +188,8 @@ func (e *Evaluator) check(ctx context.Context, source project.Snapshot, checks *
 	return grade.Passed, progress, nil
 }
 
-// OpenBaseline uses the same interpreter as the final independent check.
-// These small surveys do not have a large corpus to amortize JIT setup.
+// OpenBaseline uses an interpreter, as does a verifier that has no
+// matching compiled evaluator. Small surveys seldom amortize JIT setup.
 func OpenBaseline(ctx context.Context, c config.Evaluator) (*Evaluator, error) {
 	r, module, err := openChecker(ctx, config.Sandbox{Module: c.Module, Digest: c.Digest})
 	if err != nil {

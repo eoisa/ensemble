@@ -171,12 +171,12 @@ func (g *Gateway) Dispatch(ctx context.Context, j core.Job, approve core.Dispatc
 			if j.Mission.Checks != nil {
 				profile.Snapshot = j.Mission.Snapshot
 			}
-			return sandbox.Verify(ctx, profile, j)
+			return g.Evaluators[j.Scope].Verify(ctx, profile, j)
 		}
 		if j.Snapshot.ID == fixture.Source().ID {
 			return execution.VerifyFixture(j)
 		}
-		return sandbox.Verify(ctx, *w.Sandbox, j)
+		return g.Evaluators[j.Scope].Verify(ctx, *w.Sandbox, j)
 	}
 	if j.Mission.LocalModel != "" {
 		return g.Device.perform(ctx, j, approve)

@@ -58,6 +58,22 @@ The [host](../internal/sandbox/check.go) passes the immutable suite through [WAS
 
 During verification the guest reports aggregate counts and completion ordinals. Individual grading outputs, expected values and JavaScript exceptions stay out of generated evidence. Counts are feedback and can reveal information across retries. A proposed function can depend on its inputs and an inadequate test suite can approve an incorrect solution. Keep a separate evaluation sample, inspect the patch, and avoid using secrets as tests. The interpreter boundary has not received an independent security review.
 
+### Reuse the checker without reusing a test instance
+
+When a worker already has a matching [compiled module](https://pkg.go.dev/github.com/tetratelabs/wazero#CompiledModule) open for this workspace, the verifier can use it for the original and the proposed change. Both runs still get separate, unnamed WASI instances, memory, read-only files, input, output and progress counters. The worker authenticates the current module file again and rechecks the contract and candidate. A replaced module fails even if the original compiled code remains available. A worker without a matching evaluator still opens a fresh interpreter. A dedicated matrix child is never borrowed for these checks.
+
+To time the two paths after `make checker`, run this from the repository root with the local toolchain in `PATH`.
+
+```sh
+ISA_TEST_INVITE_MODULE="$PWD/.local/inference/invitecheck.wasm" \
+  go test ./internal/sandbox -run '^TestIsolated(Pair|Prepared)Checker$' \
+  -bench '^BenchmarkPairVerification$' -benchtime=4x -count=1 -v
+```
+
+On one Apple M5 Max development machine, four repetitions of the two-statement example averaged 2.316 seconds per verification with a fresh interpreter and 0.212 seconds when reusing the compiled module. Preparing the evaluator cost 9.808 seconds once, outside that per-verification time. Each iteration checked both versions against all 48 synthetic examples. These times depend on the machine and other work running. They do not predict request latency.
+
+The [tests](../internal/sandbox/pair_test.go) cover the separate and combined grades, concurrent use of the prepared evaluator, a replaced module and attempts to exceed the approved edit scope. An additional run under Go's race detector exceeded the six-second execution limit in the interpreter. The concurrent prepared path passed under the race detector. Both paths passed without instrumentation. Neither execution deadline was raised.
+
 ## Reproduce the multi-product pilot
 
 Run `make pilot-products` to start a disposable local service. The [pilot](../scripts/pilot) gives the lead the same four requests twice, alternating which forum setting comes first. The model must work autonomously after launch. No manual resume or corrected hint is used in this run.
