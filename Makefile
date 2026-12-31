@@ -253,13 +253,14 @@ expansion expansion-window: .local/inference/invitecheck.wasm
 	go build -trimpath -o .local/bin/isa ./cmd/isa
 	scripts/scale corpus --expansion $(if $(filter expansion-window,$@),--large,)
 
-.PHONY: paired paired-window
-paired paired-window: .local/inference/invitecheck.wasm
+.PHONY: paired paired-window paired-extended
+paired paired-window paired-extended: .local/inference/invitecheck.wasm
 	go build -trimpath -o .local/bin/isa ./cmd/isa
-	scripts/scale corpus --paired $(if $(filter paired-window,$@),--large,)
+	scripts/scale corpus --paired $(if $(filter paired-extended,$@),--extended,) $(if $(filter paired-window paired-extended,$@),--large,)
 
 .PHONY: paired-audit
 paired-audit:
+	python3 -B scripts/test_resilience.py
 	go build -trimpath -o .local/bin/isa ./cmd/isa
 	python3 scripts/resilience.py paired-dip
 	node scripts/verify-queue.mjs --paired-dip

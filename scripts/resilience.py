@@ -99,18 +99,19 @@ class Recovery(Fleet):
                 and not any(r["graded"] for r in rows), "unexpected recovery counts")
         print(f"Replacements leased {interrupted} jobs after {resumed - after:.3f}s. "
               f"Second customer delivered in {self.peer_seconds:.3f}s including CLI polling.", flush=True)
+        followups = []
         if sustained:
             # One request per minute from the other customer. Include
             # polling and subprocess startup in end-to-end wall times.
             for deadline in range(160, duration, 60):
                 time.sleep(max(0, started + deadline - time.monotonic()))
-                peers.append(self.probe(run, first))
+                peers.append(self.probe(run, first, followups=followups))
                 if len(peers) % 5 == 0:
                     current = run("status", mid)["mission"]
                     print(f"+{time.monotonic() - started:.1f}s · {len(peers)} peer missions · "
-                          f"{current.get('partial', {}).get('cases', 0):,} provisional cases", flush=True)
+                          f"primary {current['state']} · {current.get('partial', {}).get('cases', 0):,} provisional cases", flush=True)
         save("recovery.json", dict(interruptedAfter=after, assignedAfter=resumed, provisional=partial,
-                                   peers=peers, peerMedian=statistics.median(peers)))
+                                   peers=peers, followups=followups, peerMedian=statistics.median(peers)))
         return self.peer_seconds
 
 
@@ -146,6 +147,12 @@ class Paired(Recovery):
         require(not page.get("next") and len(page["items"]) == self.supervisors + jobs, "partial task tree")
         keys = "id parent mission revision depth role turn state epoch divided tally partition pack".split()
         save("tasks.json", [{k: row[k] for k in keys if k in row} for row in page["items"]])
+
+
+class Extended(Paired):
+    # A separate, fixed workload for a faster host. Keep the 80-day
+    # manifest and all earlier windows available for exact comparison.
+    days = 100
 
 
 def audit_tree(tasks, window, rows):
@@ -211,6 +218,20 @@ ARCHIVES = {
 }
 
 
+def verify_followups(events, sustained):
+    followups = events["followups"]
+    require(isinstance(followups, list) and len(followups) == (28 if sustained else 0)
+            and all(isinstance(pair, list) and len(pair) == 2 for pair in followups),
+            "missing peer state observations")
+    states = [state for pair in followups for state in pair]
+    require(all(state in ("running", "delivered") for state in states)
+            and states == ["running"] * states.count("running") + ["delivered"] * states.count("delivered"), "primary restarted during peer probes")
+    print("Peer probes after recovery · primary running throughout",
+          followups.count(["running","running"]), "· delivered during",
+          followups.count(["running","delivered"]), "· delivered before",
+          followups.count(["delivered","delivered"]))
+
+
 def verify_epochs(record, sustained, profile):
     from fleet import check_processes
 
@@ -230,6 +251,10 @@ def verify_epochs(record, sustained, profile):
             and record["handoff"]["otherSeconds"] == peers[int(sustained)]
             and (100 if sustained else profile.quick_loss) <= events["interruptedAfter"] < events["assignedAfter"],
             "inconsistent crash or peer records")
+    if issubclass(profile, Extended) or record["planned"]["phase"] == "early_finish":
+        require("followups" in events, "peer states required for this run")
+    if "followups" in events:
+        verify_followups(events, sustained)
     print("Other customer ·", len(peers), "deliveries · median", events["peerMedian"], "s · p95",
           sorted(peers)[(len(peers) * 95 - 1) // 100], "s · max", max(peers), "s including polling")
     return {p["after"] for p in record["handoff"]["pairs"]}
@@ -342,6 +367,23 @@ def check_prior_starts(directory, window):
     print("Rechecked the blocked attempt and 17 + 3 replacement split. Neither meets the protocol.")
 
 
+def audit_phase(record, offset, duration):
+    # A faster run can finish the whole workload before the agreed end.
+    # Require the entire empty suffix in the miss. Never trim the plan.
+    activity = record["planned"]
+    elapsed = record["elapsed"]["summary"]["window"]["durationNs"]
+    missing = (duration + offset) * 10**9 - elapsed
+    if missing <= 0:
+        require(activity["phase"] == "complete", "window did not complete")
+        return
+    stats = activity["summary"]
+    require(elapsed > 0 and activity["phase"] == "early_finish"
+            and not stats["meetsOverlap"] and stats["minimumActive"] == 0
+            and stats["belowTargetNs"] >= min(missing, duration * 10**9),
+            "unaccounted early finish")
+    print("Workload finished before the end. The entire planned window is a miss.")
+
+
 def audit(directory, record, *, sustained=True, published=False, profile=Recovery):
     import copy
     import json
@@ -354,13 +396,13 @@ def audit(directory, record, *, sustained=True, published=False, profile=Recover
     jobs = expected["jobs"]
     cases = expected["cases"]
     batch, remainder = divmod(cases, jobs)
-    require(jobs == profile.limit and (not remainder or profile == Paired), "unexpected partition size")
+    require(jobs == profile.limit and (not remainder or issubclass(profile, Paired)), "unexpected partition size")
     recovered = verify_epochs(record, sustained, profile)
     lost = {p["before"] for p in record["handoff"]["pairs"]}
     require(len(recovered) == len(lost) == profile.slots * profile.failures, "incomplete recovery")
     plan = record["planned"]["summary"]["window"]["plan"]
     target, offset, duration = profile.window(sustained)
-    if profile == Paired:
+    if issubclass(profile, Paired):
         ramp = record["ramp"]
         require(ramp and 0 < record["scale"]["after"] <= ramp[0]["after"]
                 and ramp[-1]["after"] < offset and ramp[-1]["leased"] == jobs
@@ -369,7 +411,8 @@ def audit(directory, record, *, sustained=True, published=False, profile=Recover
     if jobs > 16:
         audit_approval(record["scale"], record["planned"]["summary"]["window"])
     require(plan["afterSeconds"] == offset and plan["durationSeconds"] == duration
-            and plan["target"] == target and record["planned"]["phase"] == "complete", "window changed")
+            and plan["target"] == target, "window changed")
+    audit_phase(record, offset, duration)
     if published:
         preset, long_run, identity, source = ARCHIVES[directory.name]
         require(preset == profile and long_run == sustained and plan["id"] == identity
@@ -420,7 +463,7 @@ def audit(directory, record, *, sustained=True, published=False, profile=Recover
                     "invalid planned window")
         else:
             require("plan" not in header and header["target"] == 25000 and not stats["meetsOverlap"]
-                    and header["durationNs"] >= (duration + offset) * 10**9, "invalid reference window")
+                    and header["durationNs"] > 0, "invalid reference window")
         result = json.loads(sp.check_output(args + [str(path)], timeout=45))["result"]
         require(result == stats, "Go recount changed")
         params = dict(jobs_expected=jobs, batch=None if remainder else batch, recovered=recovered, supervisors=profile.supervisors)
@@ -467,7 +510,7 @@ if __name__ == "__main__":
     preset, sustained, *_ = ARCHIVES[key]
     data = json.loads((folder / "receipt.json").read_text())
     audit(folder, data, profile=preset, sustained=sustained, published=True)
-    if preset in (Expansion, Paired):
+    if issubclass(preset, (Expansion, Paired)):
         window = data["planned"]["summary"]["window"]
         for changed in (dict(source="src_changed"), dict(after=window["plan"]["afterSeconds"]),
                         dict(decision=dict(data["scale"]["decision"], responder="isa-system"))):
@@ -477,9 +520,19 @@ if __name__ == "__main__":
                 continue
             raise RuntimeError("missed a changed approval")
         print("Rejected a different source, late decision and self-approval.")
-    if preset == Paired:
+    if issubclass(preset, Paired):
         import copy
         header, *rows = [json.loads(s) for s in (folder / "planned.ndjson").read_text().splitlines()]
+        _, offset, duration = preset.window(sustained)
+        changed = copy.deepcopy(data)
+        prior = changed["planned"]["phase"]
+        changed["planned"]["phase"] = "early_finish" if prior == "complete" else "complete"
+        try:
+            audit_phase(changed, offset, duration)
+        except RuntimeError:
+            pass
+        else:
+            raise RuntimeError("missed a forged completion phase")
         changed = copy.deepcopy(data["tasks"])
         first = next(t for t in changed if t["role"] == "analyst")
         second = next(t for t in changed if t["role"] == "analyst" and t["parent"] != first["parent"])
@@ -500,7 +553,7 @@ if __name__ == "__main__":
             else:
                 handoff["signalSpanNs"] = 10**9
             try:
-                verify_epochs(changed, sustained, Paired)
+                verify_epochs(changed, sustained, preset)
             except RuntimeError:
                 continue
             raise RuntimeError("missed " + what)

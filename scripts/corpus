@@ -155,9 +155,10 @@ def main():
     commands = modes + [["--policy-peer"], ["--recall"], ["--policy-browser"], ["--policy-spread"], ["--policy-reserve"], ["--policy-window"]]
     commands.append(["--policy-stop", "--signal"])
     commands.append(["--policy-window", "--large"])
+    commands.append(["--paired", "--extended", "--large"])
     commands += [mode + ["--large"] for mode in modes if mode != ["--policy-capacity"]]
     if sys.argv[1:] not in commands:
-        sys.exit("use make corpus-report, corpus-scale, fleet, fleet-scale, matrix, matrix-window, resilience, resilience-window, expansion, expansion-window, paired, paired-window, policy-browser, policy-trial, policy-scale, policy-spread, policy-capacity, policy-reserve, policy-window, policy-window-large, policy-stop, policy-stop-scale, policy-stop-signal or recall")
+        sys.exit("use make corpus-report, corpus-scale, fleet, fleet-scale, matrix, matrix-window, resilience, resilience-window, expansion, expansion-window, paired, paired-window, paired-extended, policy-browser, policy-trial, policy-scale, policy-spread, policy-capacity, policy-reserve, policy-window, policy-window-large, policy-stop, policy-stop-scale, policy-stop-signal or recall")
     sys.dont_write_bytecode = True
     from resilience import Recovery, Expansion
     recovery = Recovery if "--resilience" in sys.argv else Expansion if "--expansion" in sys.argv else None
@@ -186,8 +187,8 @@ def main():
         from policy_cases import PolicyCapacity
         recovery = PolicyCapacity
     if "--paired" in sys.argv:
-        from resilience import Paired
-        recovery = Paired
+        from resilience import Extended, Paired
+        recovery = Extended if "--extended" in sys.argv else Paired
     if "--recall" in sys.argv:
         from recall import Recall
         recovery = Recall

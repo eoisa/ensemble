@@ -84,6 +84,16 @@ The other customer completed 30 assignments with median 1.580 s, p95 3.141 s and
 
 At +1.964 s all 60 slots were leased. At +40.215 s two workers were interrupted with 168,960 provisional checks and no grades. Twenty new attempts had leases at +62.349 s. The [planned minute](results/paired-fair/planned.ndjson) held a minimum of **40**, mean 47.663 and peak 60. The [whole run](results/paired-fair/elapsed.ndjson) took 178.110 seconds and averaged 43.425. The other workspace delivered once in 0.839 seconds including polling. All 864,000 checks passed twice. Local test work shared the machine during this trial. It establishes one minute of coverage and does not settle the longer target.
 
+## A finish that interrupted the test runner
+
+Attempt 12 repeated the 80-day workload on the two-thread checker configuration. It began at 07:19:21.540609 UTC on 31 December. All 60 jobs were assigned by +2.159 s. Two processes stopped at +100.059 s with 1,259,317 provisional checks and zero grades. Replacement pools reclaimed their 20 jobs in 22.661 s. The second workspace completed its request during the handoff in 0.798 s.
+
+The primary service reported 16,384,000 passes on 60 jobs at +1,305.268331 s. The planned report showed minimum 0, peak 60, mean 39.079 and 623.910603 seconds below 32. A live interval count found the first dip 1,176.089397 seconds into the planned window. The count never rose back to 32. The plan was a **miss**. Short database comparisons and builds ran on the same machine during this trial.
+
+**Evidence lost.** The next probe after delivery expected the primary mission to be running. It aborted the script and cleanup dropped the database before the runner could save its interval exports or start the independent WebAssembly replay. These are operator observations only. The retained input matched the [original manifest](results/paired-window/matrix.ndjson) byte for byte. Running the JavaScript directly against the rank calculation confirmed 4,070,400 admissions and 12,313,600 denials. That checks the workload, and cannot restore the lost receipts.
+
+Subsequent runs still require overlap on the two early probes and a successful handoff. For the other 28 probes the driver records the primary state before and after the second customer's request. It checks the original plan at both points and rejects interruptions or a return to running after delivery. A short run must count every missing second through the agreed end. The runner also attempts to retain private diagnostics if a probe fails before cleanup.
+
 ## Recount
 
 Run `make paired-audit` from the repository root after setup. It requires no service, credentials or customer data. It checks the stored inputs, decision digest, tree, parent and child tallies, 20 distinct expired assignments, exact replacement digests, ledger totals and both interval exports. It also checks that changing the sublead, substituting a duplicate grade, changing the receiving pool or delaying the second kill signal fails review.
@@ -93,3 +103,5 @@ The audit uses two implementations for the interval sweep and two independent ru
 For a new trial choose `make paired`. Allow time for setup, execution, process replacement and independent replay. The driver uses its own database, API listener, synthetic credentials and database roles. The output shows the record directory under `.local`. Do not copy raw customer records into a public report.
 
 Use `make paired-window` for the separate half-hour experiment. It predeclares 16,384,000 cases across 60 jobs with a one-hour job limit. The measurement requires 32 workers at every instant from +25 to +1,825 seconds. The driver attempts the two interruptions after +100 seconds and exercises the second customer 30 times. A later replay checks the entire corpus. This is a substantial CPU workload.
+
+Use `make paired-extended` for a separate, predeclared 100-day workload. The 32,000,000 combinations, divided across the same 60 jobs, give fast checkers more work. This changes neither the original experiment nor the 32-worker, 30-minute requirement. Keep misses on both inputs in the results.

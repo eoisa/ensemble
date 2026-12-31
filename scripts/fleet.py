@@ -222,8 +222,20 @@ class Fleet:
         require(grant["poolTag"] == tag and grant["retirement"] == "POOL-LOSS", "retirement failed")
         print(f"Stopped one process with {lost['graded']} grades and {lost['outstanding']} open attempts", flush=True)
 
-    def probe(self, run, first):
+    def probe(self, run, first, *, followups=None):
         mid = first["id"]
+
+        def primary():
+            now = run("status", mid)["mission"]
+            require(now["id"] == mid and now["measurement"]["id"] == first["measurement"]["id"]
+                    and (now["state"] == "running" or followups is not None and now["state"] == "delivered"),
+                    "mission or window changed during interruption")
+            return now["state"]
+
+        # Pre-crash and interruption probes require overlap. After a successful
+        # handoff keep probing for the full plan, recording any early delivery.
+        if followups is not None:
+            before = primary()
         started = time.monotonic()
         profile = "juniper/alex"
         other = run("run", "Make onboarding better.", profile=profile)["id"]
@@ -236,9 +248,9 @@ class Fleet:
                 "other tenant lost its own worker")
         run("executors", mid, profile=profile, failure="404")
         run("status", other, failure="404")
-        now = run("status", mid)["mission"]
-        require(now["state"] == "running" and now["measurement"]["id"] == first["measurement"]["id"],
-                "mission or window changed during interruption")
+        after = primary()
+        if followups is not None:
+            followups.append([before, after])
         return round(elapsed, 3)
 
     def check(self, run, mid, save, jobs):

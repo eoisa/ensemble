@@ -98,6 +98,22 @@ def prepare(env, out, sustained, recovery=None):
     return path
 
 
+def save_failed_run(run, save, mid):
+    # Private diagnostics only. Never feed an incomplete run to the
+    # published archive reader or overwrite successful evidence.
+    for command in ("status", "executors", "activity", "intervals"):
+        args = [command]
+        if command in ("activity", "intervals"):
+            args.append("--planned")
+        try:
+            out = "failure-intervals.ndjson" if command == "intervals" else None
+            value = run(*args, mid, seconds=15, output=out)
+            if out is None:
+                save("failure-" + command + ".json", value)
+        except Exception:
+            print("No failure diagnostic for", command, flush=True)
+
+
 def exercise(path, sustained, run, save, require, fleet=None, *, stop_only=False):
     if fleet:
         target, offset, duration = fleet.window(sustained)
@@ -174,7 +190,14 @@ def exercise(path, sustained, run, save, require, fleet=None, *, stop_only=False
         save("ramp.json", observations)
         print(f"Observed all {slots:,} reservations at +{observations[-1]['after']:.3f}s", flush=True)
     if fleet:
-        peer_time = fleet.recover(run, initial, save, sustained, started)
+        try:
+            peer_time = fleet.recover(run, initial, save, sustained, started)
+        except Exception:
+            # The disposable database will be dropped on exit. A failing
+            # probe must not erase the primary outcome or mask its own error.
+            if manifest.get("engine") != "cel-v1":
+                save_failed_run(run, save, mid)
+            raise
         if stop_only:
             require(fleet.interrupts_plan and manifest.get("engine") == "cel-v1", "expected a policy drill")
             fleet.pause_primary(run, initial, save)
@@ -206,7 +229,7 @@ def exercise(path, sustained, run, save, require, fleet=None, *, stop_only=False
         require(m["slots"] == max(16, slots) and not m.get("partial"), "changed slots or leftover progress")
         fleet.check(run, mid, save, jobs)
     save("latencies.json", dict(firstMission=wall, otherMission=peer_time))
-    print(f"All combinations matched in {wall:.3f}s including CLI polling", flush=True)
+    print(f"All combinations matched. {wall:.3f}s including peer probes and CLI polling", flush=True)
     interrupted = fleet is not None and fleet.interrupts_plan
     if interrupted:
         run("activity", "--planned", mid, failure="409")
