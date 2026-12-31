@@ -12,3 +12,25 @@ The [candidate](results/brief-options.patch) changes how an on-device builder ca
 4. Promote only to a [fresh comparison](field-study.md) if the candidate gains at least three net deliveries, loses no more than two previously successful requests, does at least as well on single and paired faults separately, has no reserve failure, uses fewer tokens per delivery and consumes at most 125% of control tokens and assignments separately. Report both forum slices, elapsed time, calls, gains and losses. The machine is shared and the clock is descriptive only.
 
 This measures whether the model team can finish. A correct option in a fixed menu does not count as a delivery. Direct edits remain possible, and a model can overlook a good option, select the wrong one, or stop before reaching the menu.
+
+## Development result
+
+The [revised builder](results/brief-options.ndjson) delivered **31 of 32**, up from [27 of 32](results/repair-4b.ndjson). It qualified for the [second study](field-study.md). No previously successful request regressed. The one blocked case, `kitrate`, ended with a safety stop after 45 calls. Both runs count it as a failure.
+
+| Same local 4B model | Control | Brief-informed edits |
+| --- | ---: | ---: |
+| Single fault | 15/16 | 16/16 |
+| Two faults | 12/16 | 15/16 |
+| Private discussion | 13/16 | 15/16 |
+| Discussion disabled | 14/16 | 16/16 |
+| Model calls | 671 | 665 |
+| Assignments | 327 | 325 |
+| Input and output tokens including failures | 768,041 | 727,529 |
+| Tokens per delivery | 28,446 | 23,469 |
+| Summed mission seconds | 1,105.681 | 1,198.360 |
+
+The four new deliveries corrected the last day of a repeating interval (`carry`), a room label and flood condition (`rooms`), rounding and minimum staffing (`rotation`) and distance to the next module boundary (`module`). Each was a small JavaScript function. Total recorded tokens per delivery fell by 17.5%. The candidate took longer in this run. The two trials ran at different times under different host load. These measurements do not establish a speed or dollar cost improvement.
+
+The candidate ran once on 31 December 2026. There were no interrupted missions or retries of completed decisions. Replay independently checked all 58 deliveries across both runs on 2,912 protected and 2,816 reserve examples. No reserve check failed. It also checked that the 54 individual components of combined solutions were insufficient alone.
+
+The candidate export has SHA-256 `578a84e9b4979ee567655c3fc7564ad5dbbfac358abaf5cf9733d6f13abbe6fe`. Run `make mission-report` to verify the two pinned inputs and the decision. Run `make brief-replay` to repeat the checks without loading a model. These cases informed the proposed edits. Do not infer success rates for unfamiliar work from this comparison.
