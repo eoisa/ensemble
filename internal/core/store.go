@@ -301,10 +301,12 @@ func (t *Tx) Head() int64 {
 func (t *Tx) Members() []Member {
 	return list[Member](t, "SELECT data FROM isa.members WHERE (data->>'disabled')='false' AND ($1 OR coalesce(data->>'suspended','false')='false') ORDER BY id", t.Actor.Admin())
 }
+func (m Member) enabledFor(id string) bool { return m.ID == id && !m.Disabled && !m.Suspended }
+
 func (t *Tx) member(id string) (Member, bool) {
 	var m Member
 	ok := t.get("members", id, &m)
-	return m, ok && !m.Disabled && !m.Suspended
+	return m, ok && m.enabledFor(id)
 }
 
 func (s *Store) executorFor(scope Scope) string {
@@ -327,6 +329,42 @@ const (
 	txIntervention
 )
 
+const guardSchema = "SELECT pg_advisory_xact_lock_shared(5830101)"
+const setScope = "SELECT set_config('isa.tenant',$1,true),set_config('isa.space',$2,true)"
+const currentClock = "SELECT clock_timestamp()"
+
+// A view always uses one read-only repeatable-read transaction. Send
+// the same ordered statements together. The server establishes the
+// tenant context in a separate statement before either RLS lookup.
+// Only transaction setup is pipelined. No mission data is requested
+// before authorization.
+func (t *Tx) viewIdentity(user, query string, args []any) (workspace, member bool, err error) {
+	b := &pgx.Batch{}
+	b.Queue(guardSchema)
+	b.Queue(setScope, t.Tenant, t.Space)
+	scan := func(dst any, present *bool) func(pgx.Row) error {
+		return func(row pgx.Row) error {
+			if e := row.Scan(dst); e != nil {
+				if errors.Is(e, pgx.ErrNoRows) {
+					return nil
+				}
+				return e
+			}
+			*present = true
+			return nil
+		}
+	}
+	b.Queue(query, args...).QueryRow(scan(&t.Workspace, &workspace))
+	if user != "" {
+		b.Queue(lookup("members"), user, t.Tenant, t.Space).QueryRow(scan(&t.Actor, &member))
+	}
+	b.Queue(currentClock).QueryRow(func(row pgx.Row) error { return row.Scan(&t.Now) })
+	sent := time.Now()
+	err = t.db.SendBatch(t.ctx, b).Close()
+	t.clock = observed.Bracket(sent, time.Now(), t.Now)
+	return
+}
+
 func (s *Store) run(ctx context.Context, p Principal, mode txMode, fn func(*Tx) error) error {
 	write, setup := mode != txRead, mode == txSetup
 	if !p.Scope.Valid() {
@@ -341,31 +379,6 @@ func (s *Store) run(ctx context.Context, p Principal, mode txMode, fn func(*Tx) 
 	t.executor = s.executorFor(p.Scope)
 	txFunc := func(db pgx.Tx) error {
 		t.db = db
-		t.exec("SELECT pg_advisory_xact_lock_shared(5830101)")
-		if mode == txClaim {
-			var granted bool
-			t.read(claimRoom, &granted, p.Scope.claimLane())
-			if t.failure != nil {
-				return t.failure
-			}
-			if !granted {
-				return errAdmissionBusy
-			}
-		}
-		const setScope = "SELECT set_config('isa.tenant',$1,true),set_config('isa.space',$2,true)"
-		if write {
-			a, b := p.Scope.writerLane()
-			// Only check-ins on existing free matrix jobs may overlap.
-			// A grant, pause, recovery or any other writer still takes
-			// the same exclusive lock before reading workspace state.
-			lock := ",pg_advisory_xact_lock($3::int,$4::int)"
-			if mode == txMatrixRenew {
-				lock = ",pg_advisory_xact_lock_shared($3::int,$4::int)"
-			}
-			t.exec(setScope+lock, p.Tenant, p.Space, a, b)
-		} else {
-			t.exec(setScope, p.Tenant, p.Space)
-		}
 		q := "SELECT data FROM isa.workspaces"
 		var args []any
 		if s.pins != nil {
@@ -378,16 +391,44 @@ func (s *Store) run(ctx context.Context, p Principal, mode txMode, fn func(*Tx) 
 			t.binding = pin.Binding
 			t.prices = pin.Prices
 		}
-		if mode == txMatrixRenew {
-			// Protect the binding while allowing a progress event to
-			// increment the workspace cursor without a lock upgrade.
-			q += " FOR KEY SHARE"
-		} else if write {
-			q += " FOR UPDATE"
-		}
-		ok := t.read(q, &t.Workspace, args...)
-		if t.failure != nil {
-			return t.failure
+		var ok, active bool
+		if write {
+			t.exec(guardSchema)
+			if mode == txClaim {
+				var granted bool
+				t.read(claimRoom, &granted, p.Scope.claimLane())
+				if t.failure != nil {
+					return t.failure
+				}
+				if !granted {
+					return errAdmissionBusy
+				}
+			}
+			a, b := p.Scope.writerLane()
+			// Only check-ins on existing free matrix jobs may overlap.
+			// A grant, pause, recovery or any other writer still takes
+			// the same exclusive lock before reading workspace state.
+			lock := ",pg_advisory_xact_lock($3::int,$4::int)"
+			if mode == txMatrixRenew {
+				lock = ",pg_advisory_xact_lock_shared($3::int,$4::int)"
+				// Protect the binding while allowing a progress event to
+				// increment the workspace cursor without a lock upgrade.
+				q += " FOR KEY SHARE"
+			} else {
+				q += " FOR UPDATE"
+			}
+			t.exec(setScope+lock, p.Tenant, p.Space, a, b)
+			ok = t.read(q, &t.Workspace, args...)
+			if t.failure != nil {
+				return t.failure
+			}
+		} else {
+			var err error
+			ok, active, err = t.viewIdentity(p.User, q, args)
+			if err != nil {
+				return err
+			}
+			active = active && t.Actor.enabledFor(p.User)
 		}
 		if !setup && !ok {
 			if s.pins != nil {
@@ -398,8 +439,9 @@ func (s *Store) run(ctx context.Context, p Principal, mode txMode, fn func(*Tx) 
 		if p.User == "" {
 			t.Actor = Member{ID: "isa-system", Role: "system"}
 		} else {
-			var active bool
-			t.Actor, active = t.member(p.User)
+			if write {
+				t.Actor, active = t.member(p.User)
+			}
 			if t.failure != nil {
 				return t.failure
 			}
@@ -407,9 +449,11 @@ func (s *Store) run(ctx context.Context, p Principal, mode txMode, fn func(*Tx) 
 				return ErrDenied
 			}
 		}
-		sent := time.Now()
-		t.read("SELECT clock_timestamp()", &t.Now)
-		t.clock = observed.Bracket(sent, time.Now(), t.Now)
+		if write {
+			sent := time.Now()
+			t.read(currentClock, &t.Now)
+			t.clock = observed.Bracket(sent, time.Now(), t.Now)
+		}
 		before := t.Workspace
 		err := fn(t)
 		if t.failure != nil {

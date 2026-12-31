@@ -16,7 +16,7 @@ import tempfile
 import threading
 
 SCRIPTS = ("db", "scale", "corpus", "matrix.py", "resilience.py", "recall.py",
-           "policy_cases.py", "policy_audit.py", "fleet.py")
+           "policy_cases.py", "policy_audit.py", "policy_stop.py", "fleet.py")
 PROFILES = {
     "policy-trial": (["--policy"], 2),
     "policy-scale": (["--policy", "--large"], 10),
@@ -24,10 +24,13 @@ PROFILES = {
     "policy-capacity": (["--policy-capacity"], 50),
     "policy-reserve": (["--policy-reserve"], 20),
     "policy-window": (["--policy-window"], 20),
+    "policy-stop": (["--policy-stop"], 4),
+    "policy-stop-scale": (["--policy-stop", "--large"], 20),
 }
 EVIDENCE = set(("baseline.json peer.json elapsed.json elapsed.ndjson issued.json latencies.json matrix.ndjson "
                 "planned.json planned.ndjson processes.json ramp.json replayed.json scale.json source.json "
-                "replay-progress.log stopped.json ledger.json").split())
+                "replay-progress.log stopped.json ledger.json before.json live.json stop.json paused.json "
+                "activity.json joined.json cancel.json").split())
 
 
 def processors(value):
@@ -122,7 +125,9 @@ def retain(work, target, report, succeeded):
             raise RuntimeError("observed a different CPU allocation")
         counts[role] += 1
     report["observedLaunches"] = dict(counts)
-    complete = (counts["api"] == counts["peer"] == 1 and counts["replay"] >= 1
+    stop = report["profile"] in ("policy-stop", "policy-stop-scale")
+    replay_ok = counts["replay"] == 0 if stop else counts["replay"] >= 1
+    complete = (counts["api"] == counts["peer"] == 1 and replay_ok
                 and counts["worker"] == PROFILES[report["profile"]][1])
     report["succeeded"] = succeeded and complete
     (target / "placement.json").write_text(json.dumps(report, indent=2, sort_keys=True)+"\n")

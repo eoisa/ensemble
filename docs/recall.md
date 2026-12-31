@@ -95,6 +95,8 @@ The trial checks the live progress and executor counts, every returned task and 
 
 The [2,100-worker receipt](results/policy-stop-2100.json.gz) has 2,100 distinct assignments and 100 other jobs waiting. All four pools reported provisional progress over 187,235,353 inputs. The service recorded the stop at 1,005.842 ms. The first read showed two returns. All 2,100 had returned by 2,732.003 ms. All 2,200 jobs were ready at pause, with no grades or accepted activity intervals. The other customer's read p95 rose from 4.104 to 17.368 ms, missing the 20% limit.
 
+In [one later comparison](peer-latency.md) a job completed before the stop and another assignment took its place. The strict zero-grade trial failed. The worker ledger retained the completed job's 694,920 verified checks. The scheduler returned all 2,100 interrupted assignments and left 2,199 jobs ready. The separate regression check requires precisely one earlier result, unchanged after the pause. It fails on **any** grade or activity credit for a returned assignment. The new short profile uses 448 ticks and the larger profile uses 1,024 to leave more work in each partition at the scheduled stop. Historical receipts keep their original workload.
+
 Run `python3 -B scripts/policy_stop.py` with the built `isa` on `PATH` to check the archived workload, receipts and accounting. This rechecks the record. It cannot authenticate historical clocks or verify an outside provider stopped.
 
 ## Pause real tool work and resume it

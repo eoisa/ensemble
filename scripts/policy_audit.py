@@ -80,20 +80,25 @@ def check_admission(receipt, jobs, pools, mission, seats):
             "different number of settlements")
 
 
-def check_placement(record, seats, pools, duration, jobs):
+def check_placement(record, seats, pools, duration, jobs, *, stopped=False):
     profile = {(500, 60): "policy-trial", (5000, 120): "policy-spread" if jobs == 5400 else "policy-scale",
                (25000, 60): "policy-capacity", (26000, 60): "policy-reserve", (28000, 1800): "policy-window"}
-    require(record["succeeded"] is True and record["profile"] == profile[(seats, duration)]
+    if stopped:
+        profile = {(2100, 45): "policy-stop", (26000, 60): "policy-stop-scale"}
+    require(record["succeeded"] is True and record["profile"] == profile.get((seats, duration))
             and re.fullmatch(r"[a-f0-9]{64}", record["binarySha256"])
             and re.fullmatch(r"[A-Za-z0-9._+-]{1,80}", record["machine"])
             and re.fullmatch(r"[A-Za-z0-9._+-]{1,100}", record["kernel"])
             and record["postgres"].startswith("postgres (PostgreSQL) "), "changed placement profile")
     groups = record["requested"]
     launches = record["observedLaunches"]
+    expected = dict(api=1, peer=1, worker=pools)
+    if not stopped:
+        require(type(launches.get("replay")) is int and launches["replay"] >= 1, "no replay")
+        expected["replay"] = launches["replay"]
     require(set(groups) == {"database", "control", "workers"}
             and record["observedPostgres"] == groups["database"]
-            and launches == dict(api=1, peer=1, worker=pools, replay=launches["replay"])
-            and launches["replay"] >= 1, "wrong placement observations")
+            and launches == expected, "wrong placement observations")
     seen = set()
     for group in groups.values():
         require(group and sorted(set(group)) == group and all(type(n) is int and n >= 0 for n in group)
@@ -166,13 +171,17 @@ def analyze(header, rows, activity, directory, source, mode):
         require(abs(stats[k] - v) < 1e-8, f"different {k}")
     if mode == "planned":
         lower = []
-        for ms in (100, 200, 250, 350, 400, 420, 500):
+        thresholds = [100, 200, 250, 350, 400, 420, 500]
+        if header["durationNs"] >= 1800*10**9:
+            thresholds.extend([550, 600, 650, 700, 750, 800, 850, 900])
+        for ms in thresholds:
             strict = independently_count(header, rows, jobs_expected=jobs, batch=None, supervisors=supervisors(jobs),
                                          strict_gap_ns=ms*10**6)
             lower.append(strict["minimumActive"])
         require(lower == sorted(lower) and lower[-1] <= independent["minimumActive"],
                 "stricter gaps improved concurrent progress")
-        print("Conservative minima under 100/200/250/350/400/420/500 ms gap limits ·", *lower)
+        labels = "/".join(map(str, thresholds))
+        print(f"Conservative minima under {labels} ms gap limits ·", *lower)
     spans = [s for row in rows for a in row["attempts"] for s in a["spans"]]
     longest = max(s["maxGapNs"] for s in spans)
     require(len(spans) == stats["eligibleIntervals"] + stats["excludedIntervals"], "lost span")
@@ -280,6 +289,7 @@ def read_archive(path, digest):
 
 
 ARCHIVES = {
+    "private-read-half-hour": "851b70c8cada26eee24bab241942efeefc497ab00aa13207fc5c9ae6da387db6",
     "private-read-placed": "a1067fb0ecd251ba3131d657506cd380271539f976e62e5454ff32a39fdac4c7",
     "private-read-linux": "dea562a6500dd67384206344ff3f1d1956883cace5a97f16ec872d094c4503bd",
     "private-read-25000": "cb21c845c0f72c27c72b2478f01d3e1fb6a0dd4215225047832e7879c6544857",

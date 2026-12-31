@@ -46,6 +46,8 @@ def exercise(env, out, large, fleet=None, table=None):
         (out / name).write_text(json.dumps(value, indent=2) + "\n")
         return value
 
+    if "--policy-peer" in sys.argv:
+        return fleet.observe_peer(run, save)
     if table is not None and "--policy-browser" in sys.argv:
         return fleet.browser(table, run, save)
     if table is not None:
@@ -150,13 +152,16 @@ def exercise(env, out, large, fleet=None, table=None):
 
 def main():
     modes = [[], ["--fleet"], ["--matrix"], ["--resilience"], ["--expansion"], ["--paired"], ["--policy"], ["--policy-capacity"], ["--policy-stop"]]
-    commands = modes + [["--recall"], ["--policy-browser"], ["--policy-spread"], ["--policy-reserve"], ["--policy-window"]]
+    commands = modes + [["--policy-peer"], ["--recall"], ["--policy-browser"], ["--policy-spread"], ["--policy-reserve"], ["--policy-window"]]
     commands += [mode + ["--large"] for mode in modes if mode != ["--policy-capacity"]]
     if sys.argv[1:] not in commands:
         sys.exit("use make corpus-report, corpus-scale, fleet, fleet-scale, matrix, matrix-window, resilience, resilience-window, expansion, expansion-window, paired, paired-window, policy-browser, policy-trial, policy-scale, policy-spread, policy-capacity, policy-reserve, policy-window, policy-stop, policy-stop-scale or recall")
     sys.dont_write_bytecode = True
     from resilience import Recovery, Expansion
     recovery = Recovery if "--resilience" in sys.argv else Expansion if "--expansion" in sys.argv else None
+    if "--policy-peer" in sys.argv:
+        from peer_cell import Peer
+        recovery = Peer
     if "--policy-stop" in sys.argv:
         from policy_stop import PolicyStop, LargeStop
         recovery = LargeStop if "--large" in sys.argv else PolicyStop
@@ -197,12 +202,14 @@ def main():
     env.update(ISA_CONFIG=str(out / "config.json"), ISA_ORIGIN=f"http://127.0.0.1:{port}",
                ISA_TEST_NAMESPACE="evaluation-", ISA_WORKERS="12", NO_PROXY="127.0.0.1",
                ISA_EVALUATOR=str(root / ".local/inference/invitecheck.wasm"))
-    if {"--policy", "--policy-browser", "--policy-spread", "--policy-capacity", "--policy-reserve", "--policy-window", "--policy-stop"}.intersection(sys.argv):
+    if {"--policy", "--policy-browser", "--policy-spread", "--policy-capacity", "--policy-reserve", "--policy-window", "--policy-stop", "--policy-peer"}.intersection(sys.argv):
         env["ISA_EVALUATOR"] = ""
     try:
         sp.run(["isa", "init"], env=env, check=True)
         table = None
-        if recovery or "--matrix" in sys.argv:
+        if "--policy-peer" in sys.argv:
+            require(os.environ.get("ISA_PEER_SCHEDULE"), "use scripts/peer_cell.py")
+        elif recovery or "--matrix" in sys.argv:
             sys.dont_write_bytecode = True
             import matrix
             table = matrix.prepare(env, out, "--large" in sys.argv, recovery)

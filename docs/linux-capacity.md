@@ -37,6 +37,8 @@ scripts/linux-capacity policy-window \
 
 `placement.json` records CPU assignments, observed launches, the Linux kernel, PostgreSQL version and executable digest. Its success flag means the command and accounting checks finished. Read the actual minimum, uncovered duration, comparison gaps and peer latency separately. The [audit](../scripts/policy_audit.py) recomputes the window. An average above the target cannot offset time below it. The [release gates](design/capacity.md#what-a-capacity-test-report-must-include) include independent observation, customer isolation and a stop on the large mission.
 
+For a live interruption, `policy-stop` uses four worker processes and `policy-stop-scale` uses twenty. These profiles check every worker return. No stop run starts an independent replay or contributes a capacity result. An [observer on another service](peer-latency.md) can follow the synthetic `ISA_WINDOW` line in the primary log using the same clock.
+
 ## Two small runs
 
 Both 500-slot runs used 250 jobs in each of two processes. Both delivered 262,144,000 correct decisions with an identical count on replay. The guest and a host-side recount agreed on a minimum of 500 for the declared minute after 15 seconds. The 100 ms sensitivity count was also 500 in both.

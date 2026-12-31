@@ -29,7 +29,9 @@ class PolicyStop(PolicyCapacity):
     limit = workers * slots
     additional_jobs = 100
     supervisors = supervisors(limit + additional_jobs)
-    ticks, seconds = 288, 1200
+    # Let the earliest authorized jobs reach the same pause as the
+    # later pools. A grade before pause still fails this zero-grade drill.
+    ticks, seconds = 448, 1200
     plan = 2100, 30, 45
 
     def pause_primary(self, run, first, save):
@@ -80,12 +82,17 @@ class PolicyStop(PolicyCapacity):
         audit(read_session(directory), cls)
 
 
+class OriginalStop(PolicyStop):
+    # The first comparisons used smaller partitions.
+    ticks = 288
+
+
 class LargeStop(PolicyStop):
     workers, slots = PolicyReserve.workers, PolicyReserve.slots
     limit = workers * slots
     additional_jobs = PolicyReserve.additional_jobs
     supervisors = supervisors(limit + additional_jobs)
-    ticks, seconds, plan = PolicyReserve.ticks, PolicyReserve.seconds, PolicyReserve.plan
+    ticks, seconds, plan = 1024, PolicyReserve.seconds, PolicyReserve.plan
 
 
 def read_session(directory):
@@ -93,15 +100,27 @@ def read_session(directory):
         return json.loads((directory / (name + ".json")).read_text())
 
     issued = load("issued")
+    extra = {}
+    if (directory / "placement.json").exists():
+        extra["placement"] = load("placement")
     return dict(mission=issued["id"], plan=issued["measurement"], corpus=issued["corpus"],
                 grants=load("scale")["decision"], ramp=load("ramp")[-1], before=load("before"),
                 live=load("live")["items"], stop=load("stop"), paused=load("paused"),
                 processes=load("processes")["items"], activity=load("activity"),
-                joined=load("joined"), cancel=load("cancel"), probe=load("peer"), baseline=load("baseline"))
+                joined=load("joined"), cancel=load("cancel"), probe=load("peer"), baseline=load("baseline"), **extra)
 
 
 def audit(data, scale):
-    from policy_audit import check_grants, check_peer, cmd
+    _check_stop(data, scale, prior=0)
+
+
+def check_one_prior_grade(data):
+    # Kept separately as a counterexample to the zero-grade requirement.
+    _check_stop(data, OriginalStop, prior=1)
+
+
+def _check_stop(data, scale, *, prior):
+    from policy_audit import check_grants, check_peer, check_placement, cmd
 
     plan, mid, corpus = data["plan"], data["mission"], data["corpus"]
     seats, jobs = scale.limit, scale.limit + scale.additional_jobs
@@ -116,6 +135,8 @@ def audit(data, scale):
             and plan["revision"] == plan["generation"] == 1 and plan["maxGapNs"] == 10**9
             and (plan["target"], plan["afterSeconds"], plan["durationSeconds"]) == scale.plan,
             "different mission, workload or timing")
+    if "placement" in data:
+        check_placement(data["placement"], seats, scale.workers, plan["durationSeconds"], jobs, stopped=True)
     check_grants(data, mid, seats)
     check_peer(data, plan)
     stop, before, paused = data["stop"], data["before"], data["paused"]
@@ -129,34 +150,42 @@ def audit(data, scale):
             and data["probe"]["active"]["endedNs"] <= before["sampledNs"]
             and stamp(receipt["lastReturn"]).timestamp() + 2 <= paused["sampledNs"]/1e9,
             "missing or misstimed observations")
+    finished = dict(jobs=0, passing=0, cases=0, passed=0)
+    if prior:
+        finished = before["mission"]["tally"]
+        require(finished["jobs"] == finished["passing"] == prior == 1
+                and corpus["cases"]//jobs <= finished["cases"] == finished["passed"]
+                <= (corpus["cases"]+jobs-1)//jobs, "wrong earlier grade")
     for record in (before, paused):
         state = record["mission"]
         require(state["id"] == mid and state["slots"] == seats and state["measurement"] == plan
                 and state["revision"] == 1 and state["held"] == state["spent"] == 0
-                and not (state.get("matrixRetries") or state.get("tally") or record["effects"]),
+                and not (state.get("matrixRetries") or record["effects"])
+                and state.get("tally") == (finished if prior else None),
                 "unexpected retries, result, effects or charges")
     state, quiet = before["mission"], paused["mission"]
     progress = state["partial"]
     require(state["state"] == "running" and state["generation"] == 1 and progress["jobs"] == seats
             and 0 < progress["cases"] < data["joined"]["checks"]
             and start <= stamp(progress["at"]).timestamp() <= requested
-            and before["counts"] == dict(leased=seats, ready=jobs-seats, accepted=0, total=total)
+            and before["counts"] == dict(leased=seats, ready=jobs-seats-prior, accepted=prior, total=total)
             and quiet["state"] == "paused" and quiet["generation"] == quiet["lastRecall"] == 2
             and not quiet.get("partial")
-            and paused["counts"] == dict(ready=jobs, leased=0, accepted=0, total=total),
+            and paused["counts"] == dict(ready=jobs-prior, leased=0, accepted=prior, total=total),
             "missing work at pause or work credited afterward")
     live, returned = data["live"], data["processes"]
     previous = {p["executor"]: p for p in live}
     require(len(live) == len(previous) == len(returned) == scale.workers
             == len({p["poolTag"] for p in live}) == len({p["executor"] for p in returned})
-            and sum(p["issued"] for p in returned) == seats + supervisors(jobs), "missing executor")
+            and sum(p["issued"] for p in returned) == seats + supervisors(jobs) + prior
+            and sum(p["graded"] for p in returned) == prior, "missing executor")
     for p in returned:
         row = previous[p["executor"]]
         require(row["poolTag"] == p["poolTag"] and row["outstanding"] == scale.slots
                 and row["issued"] == row["settled"] + scale.slots == p["settled"] == p["issued"]
                 and p["outstanding"] == 0
-                and all(r[k] == 0 for r in (row, p) for k in (
-                    "recorded", "graded", "charged", "reserved", "expired", "unknown")),
+                and 0 <= row["graded"] == row["recorded"] == p["recorded"] == p["graded"] <= prior
+                and all(r[k] == 0 for r in (row, p) for k in ("charged", "reserved", "expired", "unknown")),
                 "unexpected issuance, activity or settlement")
     joined = data["joined"]
     require(joined["assignments"] == joined["partitions"] == seats
@@ -169,11 +198,11 @@ def audit(data, scale):
             and header["principal"] == "alex" and header["mission"] == mid
             and header["corpus"] == corpus and header["assignments"] == total and not header.get("plan")
             and activity["belowTargetNs"] == header["durationNs"] > 0 and not activity["meetsOverlap"]
-            and activity["coverage"] == dict(assigned=jobs, complete=False,
-                                              finished=dict(cases=0, jobs=0, passed=0, passing=0))
-            and all(activity[k] == 0 for k in ("minimumActive", "peakActive", "averageActive",
-                                               "eligibleIntervals", "excludedIntervals",
-                                               "distinctWorkersWithEvidence")), "false capacity credit")
+            and activity["coverage"] == dict(assigned=jobs, complete=False, finished=finished)
+            and activity["minimumActive"] == activity["excludedIntervals"] == activity["meanWorkersOnModels"] == 0
+            and 0 <= activity["averageActive"] == activity["meanWorkersOnTools"] <= prior
+            and activity["peakActive"] == activity["eligibleIntervals"] == activity["distinctWorkersWithEvidence"]
+            == prior, "false capacity credit")
     end = data["cancel"]
     require(end["mission"] == mid and end["actor"] == "alex" and end["state"] == "cancelled"
             and end["revision"] == 1 and end["generation"] == 3 and end["previous"] == 2
@@ -181,13 +210,15 @@ def audit(data, scale):
             == end["unknownBills"] == end["unknownEffects"] == 0 and not end["work"]["items"]
             and stamp(end["startedAt"]).timestamp() >= paused["sampledNs"]/1e9, "bad final cancellation")
     print(f"{progress['cases']:,} provisional checks · all {seats:,} returned · "
-          "no grades, charges or activity credit", flush=True)
+          "no credit for recalled jobs or new charges", flush=True)
+    if prior:
+        print("Zero-grade trial failed · one earlier grade and interval preserved")
 
 
 
 # Only these checked-in, synthetic receipts are accepted during verification.
 ARCHIVES = {
-    PolicyStop: "f5ff6c4618e9ca8733101e8776081d979aabdd08caf43eadfdd8873b6aa215c5",
+    OriginalStop: "f5ff6c4618e9ca8733101e8776081d979aabdd08caf43eadfdd8873b6aa215c5",
 }
 
 

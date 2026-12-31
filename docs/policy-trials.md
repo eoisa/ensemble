@@ -101,6 +101,27 @@ The window ended at +1,950 s. At roughly +2,914 s, during a burst of results, wo
 
 **No capacity credit.** Even though the error occurred after the planned window, there is no complete replay for these jobs. A partial count cannot establish simultaneous work. The next comparison needs to protect live check-ins while other jobs are returning results, then verify every grade and interval.
 
+### A half hour above 25,000
+
+The [third attempt](results/private-read-half-hour/receipt.json) completed both passes. Twenty pools served one owner's 30,000 disjoint jobs with 28,000 seats after five intermediate approvals. The test driver acted as the owner. All seats were leased at +44.563 seconds. The API had committed to count from `2026-12-30T23:25:22.229408Z` to `23:55:22.229408Z` before workers began. It left the ramp and tail in the [whole-mission figures](#recount-the-records).
+
+| Period | Minimum | Mean | Peak | Time below 25,000 |
+| --- | ---: | ---: | ---: | ---: |
+| 1,800 seconds starting at +150 s | **27,982** | 27,999.978 | 28,000 | 0 s |
+| Full 2,810.425 seconds | 0 | 25,236.843 | 28,000 | 323.100 s |
+
+All **22,330,474,496** decisions (1,335,520,032 allows and 20,994,954,464 denials) matched the independently specified answer on the live pass and again on offline replay. These are real executions over a synthetic authorization grid. The [trace](results/private-read-half-hour/planned.ndjson.gz) covers all 30,000 graded jobs and their checks. The counter included 28,045 progress intervals and excluded 6,441 for the declared window. Individual pools finished between 1,400 and 1,624 jobs. No reservations expired or ended with unknown charges. The 780 supervisors and reducers have no execution credit. [Backpressure on grade submission](lease-storage.md#keeping-grades-out-of-the-renewal-queue) and larger batches of zero-cost renewals were in place. The comparison with earlier trials changes both variables.
+
+**The counting rule matters.** These jobs shared a single machine. A worker can be waiting its turn between two observed outputs. The longest gap within an accepted interval was 995.977 ms. The predeclared rule splits a span at gaps above one second and trims uncertain endpoints. The sensitivity test discards the entire span if even one gap exceeds a stricter threshold. A lower number is conservative because the record cannot reconstruct every intermediate timestamp.
+
+| Maximum gap | 100 ms | 350 ms | 500 ms | 600 ms | 700 ms | 750 ms | 800 ms | 850 ms | 900 ms | 1 s |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Minimum concurrent jobs | 0 | 0 | 2,654 | 13,441 | 20,092 | 23,524 | 24,097 | 25,972 | 27,244 | 27,982 |
+
+**Customer isolation failed.** The second workspace's baseline p95 was 0.885 ms for 1,000 authenticated reads. Starting at the opening of the window and again at +600, +1,200 and +1,740 seconds, the same operator measured 40.421, 35.885, 32.866 and 38.157 ms. The worst was 45.67 times baseline. All were below the absolute limit of 100 ms. All exceeded the relative limit of 1.2 times baseline. The pause command took 68.615 ms. The service recorded the stop at 20.972 ms and the single worker's return at 967.235 ms.
+
+This meets the local tool-concurrency threshold with the stated progress rule. The hosted release gate remains open. This test involved zero provider calls, no deployment to separate physical hosts, and a synthetic workload. [Further comparisons](peer-latency.md) vary the other customer's storage, service and read path.
+
 ## Repeat on Linux
 
 A [Linux guest](linux-capacity.md) ran the same 500-slot experiment with the concurrent lease renewal implementation. Its [saved trace](results/private-read-linux/receipt.json) comes from an isolated three-vCPU system. It reached all 500 assignments after 4.693 seconds, completed 262,144,000 checks in 148.380 seconds including CLI polling, and sustained all 500 through the declared minute. The longest observed comparison gap was 47.547 ms. The peer finished in 1.555 seconds. The Linux guest replayed all decisions. A separate macOS process checked the receipts and independently reconstructed the interval counts from the transferred evidence.

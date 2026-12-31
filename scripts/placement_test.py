@@ -30,6 +30,14 @@ class PlacementTest(unittest.TestCase):
                     requested=dict(workers=[2, 3], control=[0], database=[1]),
                     observedLaunches=dict(worker=2, api=1, peer=1, replay=2))
         check_placement(data, 500, 2, 60, 500)
+        stopped = dict(data, profile="policy-stop-scale", observedLaunches=dict(api=1, peer=1, worker=20))
+        check_placement(stopped, 26000, 20, 60, 27000, stopped=True)
+        for wrong in (dict(stopped, profile="policy-reserve"), dict(stopped, observedLaunches=dict(
+                api=1, peer=1, worker=20, replay=1))):
+            with self.assertRaises(RuntimeError):
+                check_placement(wrong, 26000, 20, 60, 27000, stopped=True)
+        with self.assertRaises(RuntimeError):
+            check_placement(stopped, 26000, 20, 60, 27000)
         for field, value in (("succeeded", False), ("profile", "policy-reserve"), ("observedPostgres", [0]),
                              ("observedLaunches", dict(data["observedLaunches"], peer=0)),
                              ("requested", dict(data["requested"], workers=[1, 2])),

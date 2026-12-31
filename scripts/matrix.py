@@ -128,6 +128,12 @@ def exercise(path, sustained, run, save, require, fleet=None, *, stop_only=False
     mid = run(*params, "--matrix-id", digest, title)["id"]
     initial = save("issued.json", run("status", mid)["mission"])
     plan = initial["measurement"]["id"]
+    if manifest.get("engine") == "cel-v1" and target in (2100, 25000):
+        # Only the synthetic exercise's public timing crosses to an optional
+        # observer. Do not copy any endpoint, credential or configuration.
+        keys = ("id", "created", "generation", "revision", "target", "afterSeconds", "durationSeconds")
+        schedule = {k: initial["measurement"][k] for k in keys}
+        print("ISA_WINDOW " + json.dumps(dict(id=mid, measurement=schedule), separators=(",", ":")), flush=True)
     require(initial["corpus"]["digest"] == digest, "matrix changed")
     run("status", mid, failure="404", profile="juniper/alex")
     other = "juniper/alex"

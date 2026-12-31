@@ -170,6 +170,10 @@ A large checker pool groups initial permission checks for up to 20 ms, or until 
 
 The [tests](../internal/core/parallel_clocks_test.go) hold one transaction open while a second pool renews, check exclusion of a workspace writer, reject an impersonating process, issue a pause, race four independent reporters and replay the same four assignments in reverse order. A duplicate may be stale or may repeat a checkpoint without adding to the total. Run them with a private test database using `make test`.
 
+## Measuring another customer's read latency
+
+[The comparison](peer-latency.md) pairs two dedicated clusters with the same interruption on a third. It exercises API authentication, current permissions and a complete mission read, including the return of a worker in the other workspace. A large stop's own timing cannot establish whether a second customer stayed responsive.
+
 ## Keeping grades out of the renewal queue
 
 Finishing thousands of checks in a burst can delay lease renewals. Two separate controls address the problem.
