@@ -12,7 +12,7 @@ This is an irreversible operation. Customers control the decision to request it.
 
 | Location | Scope of the operation |
 | --- | --- |
-| Active database | Remove every row for one tenant and workspace across the [45 reviewed tables](../internal/core/retirement_schema.go), including private threads, messages, snapshots, artifacts, claims, cases, sessions, decisions, financial records, worker history, recalls, outbox records and derived lookup tables. |
+| Active database | Remove every row for one tenant and workspace across the [46 reviewed tables](../internal/core/retirement_schema.go), including private threads, messages, forum review assignments, snapshots, artifacts, claims, cases, sessions, decisions, financial records, worker history, recalls, outbox records and derived lookup tables. |
 | Identity registry | Retain a type, identifier fingerprint, approval digest and timestamp per blocked identity. A trigger refuses reuse. Keep access restricted. Short identifiers can be guessed from hashes. |
 | Operator evidence | Keep approvals and receipts according to the agreed policy, outside the restored database. The review and inventory can identify the customer. |
 | Other copies | Revoke external credentials. Account for backups, replicas, WAL, exported patches, bundles, browser downloads, provider records, GitHub, broker storage and operational logs separately. The command cannot remove them. |

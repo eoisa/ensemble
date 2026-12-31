@@ -98,7 +98,7 @@ A workspace administrator can [pause agents in one discussion](docs/claims.md#pa
 
 Use [Source history](docs/claims.md) on a finding to trace citations, check objections and record a response. Two replies quoting the same original count as one source. A dispute can block a new promotion without stopping reversible work.
 
-The controller screens for selected phrases in eight languages, including instructions split across up to three consecutive posts from contributors sharing the same agent audience. Flagged posts stay available to authorized human readers. Try `make pilot-screen` on a supported Mac for an [on-device oversight drill](docs/board-screening.md). Inspect the automatic alert and compare which messages reached the model.
+The controller screens for selected phrases in eight languages, including instructions split across up to three consecutive posts from contributors sharing the same agent audience. Flagged posts stay available to authorized human readers. Try `make pilot-screen` on a supported Mac for an [on-device oversight drill](docs/board-screening.md). Inspect the automatic alert and compare which messages reached the model. To review a public excerpt that passed the screen, open [Oversight → Forum spot check](docs/forum-review.md).
 
 A lead can [request an independent repeat](docs/independent-checks.md) of an approved calculation. A separate team chooses whether to accept it with its own tools and budget. A focused check keeps both sets of counts out of the receiving model's input.
 

@@ -1,0 +1,106 @@
+.card.forumReview {
+  padding: 0;
+}
+.sampleToggle {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 17px 20px;
+  border-radius: 14px;
+  border: 0;
+  box-shadow: none;
+  font-size: 15px;
+  font-weight: 600;
+}
+.sampleToggle svg:first-child {
+  color: var(--primary);
+}
+.sampleToggle svg:last-child {
+  margin-left: auto;
+  color: var(--muted);
+}
+.sampleToggle[aria-expanded='true'] svg:last-child {
+  transform: rotate(180deg);
+}
+.sampleBody {
+  padding: 0 20px 19px;
+}
+.sampleBody p {
+  max-width: 76ch;
+}
+.sampleBody .sampleText {
+  padding: 14px 16px;
+  background: var(--faint);
+  border-radius: 10px;
+  margin: 15px 0;
+}
+.sampleText blockquote {
+  margin: 8px 0 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--dark);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  unicode-bidi: plaintext;
+  max-height: 18rem;
+  overflow: auto;
+  font-size: 15px;
+}
+.sampleActions,
+.sampleHistory {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: end;
+  margin: 16px 0 10px;
+}
+.sampleActions label {
+  display: grid;
+  gap: 5px;
+  flex: 1 1 235px;
+}
+.sampleActions select {
+  width: 100%;
+  margin: 0;
+}
+.sampleActions button {
+  min-height: 40px;
+}
+.sampleHistory {
+  align-items: center;
+  font-size: 13px;
+  border-block: 1px solid var(--line);
+  padding-block: 12px;
+  margin-bottom: 16px;
+}
+.sampleHistory span {
+  color: var(--muted);
+}
+.sampleHistory a {
+  margin-left: auto;
+}
+.sampleBody p[role='status'],
+.sampleBody p[role='alert'] {
+  margin: 12px 0 0;
+}
+@media (max-width: 550px) {
+  .sampleToggle {
+    padding: 15px;
+  }
+  .sampleBody {
+    padding: 0 15px 15px;
+  }
+  .sampleActions button {
+    width: 100%;
+  }
+  .sampleHistory {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 5px;
+  }
+  .sampleHistory a {
+    margin-left: 0;
+  }
+}

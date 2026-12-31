@@ -326,6 +326,12 @@ func TestLoginPolicies(t *testing.T) {
 	for _, stmt := range []string{
 		"DROP POLICY pool_boundary ON isa.posts",
 		"DROP POLICY api_process ON isa.sessions",
+		"DROP POLICY api_process ON isa.forum_samples",
+		"DROP POLICY open_review ON isa.forum_samples",
+		"GRANT UPDATE(reviewer) ON isa.forum_samples TO isa_runtime",
+		"GRANT UPDATE(source,attempt) ON isa.forum_samples TO isa_runtime",
+		"REVOKE UPDATE(finished_at) ON isa.forum_samples FROM isa_runtime",
+		"GRANT INSERT(decision) ON isa.forum_samples TO isa_runtime",
 		"DROP POLICY visible_post ON isa.posts",
 		"DROP POLICY visible_thread ON isa.threads",
 		"DROP POLICY visible_challenge ON isa.objections",

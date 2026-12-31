@@ -105,6 +105,31 @@ func TestRetirementFixture(t *testing.T) {
 		j := take(t, s, p, 100)
 		complete(t, s, j, Action{Kind: "fork", Team: []Assignment{{"a", "analyst", "Inspect funnel"}, {"b", "analyst", "Inspect releases"}}}, 60)
 		next := take(t, s, p, 100)
+		if p == a {
+			// Give the deletion rehearsal both new foreign keys. These are
+			// synthetic rows on a local mission, with no external model.
+			mustWrite(t, s, Principal{p.Scope, "sam"}, func(tx *Tx) error {
+				th, err := tx.CreateThread(NewThread{Title: "Public evidence"})
+				if err != nil {
+					return err
+				}
+				const body = "Evidence for the retirement rehearsal"
+				post, err := tx.Post(th.ID, NewPost{Intent: "finding", Text: body, AllowAgents: true})
+				if err != nil {
+					return err
+				}
+				tx.exec(`INSERT INTO isa.model_requests(tenant,space,id,approved_at,data) VALUES($1,$2,$3,$4,$5)`,
+					p.Tenant, p.Space, j.Task.Attempt, tx.Now, ModelRequest{Bytes: 100, Digest: Digest([]byte(body)), Forum: []PostRange{{ID: post.ID, Total: len(body), Bytes: len(body)}}})
+				return tx.failure
+			})
+			mustWrite(t, s, p, func(tx *Tx) error {
+				got, err := tx.ReviewForumSample(ForumSampleAction{Action: "draw"})
+				if err == nil && got.State != "assigned" {
+					t.Fatal("missing forum sample", got)
+				}
+				return err
+			})
+		}
 		publicationFixture(t, s, p)
 		mustWrite(t, s, p, func(tx *Tx) error {
 			if err := tx.StartSession(Digest([]byte("sess")), Digest([]byte("binding")), "admin"); err != nil {

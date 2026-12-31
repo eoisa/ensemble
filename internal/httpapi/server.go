@@ -392,6 +392,10 @@ func (s *Server) Handler(ctx context.Context) (http.Handler, error) {
 		q := r.URL.Query()
 		return t.Cases(q.Get("state"), q.Get("after"))
 	}))
+	mux.HandleFunc("GET /v1/forum-review", s.query(false, func(t *core.Tx, _ *http.Request) (any, error) { return t.ForumReview() }))
+	mux.HandleFunc("POST /v1/forum-review", command(s, true, func(t *core.Tx, _ string, in core.ForumSampleAction) (core.Receipt, error) {
+		return t.ReviewForumSample(in)
+	}))
 	mux.HandleFunc("GET /v1/reviews", s.query(false, func(t *core.Tx, r *http.Request) (any, error) {
 		return t.ReviewAccess(r.URL.Query().Get("after"))
 	}))

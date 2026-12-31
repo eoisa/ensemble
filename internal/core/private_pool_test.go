@@ -72,6 +72,15 @@ func TestLoginPrivateDiscussion(t *testing.T) {
 	if len(job.Posts) != 1 || !slices.Contains(job.Mission.Context, summary.ID) {
 		t.Fatal("missing reviewed version", len(job.Posts))
 	}
+	// Pin one synthetic model receipt for the public copy before it
+	// is withdrawn. Its review assignment belongs only to the API.
+	mustWrite(t, api, f.admin, func(tx *Tx) error {
+		size := len(summary.Text)
+		tx.exec(`INSERT INTO isa.model_requests(tenant,space,id,approved_at,data) VALUES($1,$2,$3,$4,$5)`,
+			d.Tenant, d.Space, job.Task.Attempt, tx.Now, ModelRequest{Bytes: size + 100, Digest: Digest([]byte(summary.Text)), Forum: []PostRange{{ID: summary.ID, Total: size, Bytes: size}}})
+		return tx.failure
+	})
+	assigned := sampleDo(t, api, f.admin, ForumSampleAction{Action: "draw"}, "assigned")
 	// The worker still needs to be able to alert a person directly.
 	if err := tasks.system(ctx, d.Scope, func(tx *Tx) error {
 		var th Thread
@@ -113,6 +122,7 @@ func TestLoginPrivateDiscussion(t *testing.T) {
 					"SELECT count(*) FROM isa.threads WHERE data->>'private'='true'",
 					"SELECT count(*) FROM isa.posts WHERE data->>'text' LIKE '%private-canary%'",
 					"SELECT count(*) FROM isa.reviews",
+					"SELECT count(*) FROM isa.forum_samples",
 					"SELECT count(*) FROM isa.releases",
 					"SELECT count(*) FROM isa.post_links WHERE kind='release'",
 					"SELECT count(*) FROM isa.post_links WHERE kind='citation'",
@@ -125,7 +135,7 @@ func TestLoginPrivateDiscussion(t *testing.T) {
 						t.Fatalf("%s, incorrect visibility %s, %d %v", s.ProcessRole(), q, n, tx.failure)
 					}
 				}
-				markers := []string{r.Thread, r.ID, r.Source, r.Digest, "private-canary", "Private pilot name", "Private follow-up", "CASE-REVIEW", "Private concern about input records"}
+				markers := []string{assigned.ID, r.Thread, r.ID, r.Source, r.Digest, "private-canary", "Private pilot name", "Private follow-up", "CASE-REVIEW", "Private concern about input records"}
 				if !want {
 					markers = append(markers, "Inspected the underlying records")
 				}
@@ -154,6 +164,11 @@ func TestLoginPrivateDiscussion(t *testing.T) {
 		expectSQLDenied(t, err)
 	}
 	for _, s := range []*Store{tasks, publisher} {
+		expectSQLDenied(t, s.system(ctx, d.Scope, func(tx *Tx) error {
+			tx.exec(`INSERT INTO isa.forum_samples(tenant,space,id,reviewer,source,attempt,drawn_at)
+ VALUES($1,$2,'test','invented',$3,$4,$5)`, d.Tenant, d.Space, summary.ID, job.Task.Attempt, tx.Now)
+			return tx.failure
+		}))
 		err := s.system(ctx, d.Scope, func(tx *Tx) error {
 			tx.exec(`INSERT INTO isa.threads(tenant,space,id,data) VALUES($1,$2,'test', '{"id":"test","private":true}')`, d.Tenant, d.Space)
 			return tx.failure

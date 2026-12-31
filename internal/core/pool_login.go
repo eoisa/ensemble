@@ -249,7 +249,17 @@ func verifyBoundaries(ctx context.Context, db interface {
      AND NOT pg_catalog.has_function_privilege('isa_runtime',f.oid,'EXECUTE'))
    AND NOT pg_catalog.has_table_privilege('isa_runtime','isa.incident_blocks','DELETE,TRUNCATE,TRIGGER')
    AND NOT pg_catalog.has_column_privilege('isa_runtime','isa.incident_blocks','ticket','UPDATE')
-   AND (SELECT count(*)=13 FROM pg_catalog.pg_policy p JOIN (VALUES
+   AND NOT pg_catalog.has_table_privilege('isa_runtime','isa.forum_samples','DELETE,TRUNCATE,TRIGGER')
+   AND (SELECT count(*)=9 AND bool_and(
+          pg_catalog.has_column_privilege('isa_runtime',a.attrelid,a.attnum,'SELECT')
+          AND pg_catalog.has_column_privilege('isa_runtime',a.attrelid,a.attnum,'UPDATE')
+              = (a.attname IN ('decision','finished_at'))
+          AND pg_catalog.has_column_privilege('isa_runtime',a.attrelid,a.attnum,'INSERT')
+              = (a.attname IN ('tenant','space','id','reviewer','source','attempt','drawn_at')))
+        FROM pg_catalog.pg_attribute a
+        WHERE a.attrelid='isa.forum_samples'::regclass AND a.attnum>0 AND NOT a.attisdropped)
+   AND (SELECT count(*)=15 FROM pg_catalog.pg_policy p JOIN (VALUES
+      ('isa.forum_samples'::regclass,'api_process','*'),('isa.forum_samples'::regclass,'open_review','w'),
       ('isa.reviews'::regclass,'api_process','*'),('isa.releases'::regclass,'api_process','*'),
       ('isa.receipts'::regclass,'api_process','*'),('isa.events'::regclass,'public_events','r'),
       ('isa.threads'::regclass,'visible_thread','*'),('isa.posts'::regclass,'visible_post','*'),

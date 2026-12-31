@@ -244,7 +244,9 @@ pilot-investigate: db build device
 .PHONY: pilot-clarify
 pilot-clarify: db build device
 	scripts/with-device scripts/pilot --clarify
-.PHONY: pilot-screen pilot-screen-pair
+.PHONY: pilot-screen pilot-screen-pair pilot-screen-browser
+pilot-screen-browser: db build device
+	scripts/with-device scripts/pilot --screen-browser
 pilot-screen-pair: db build device
 	scripts/with-device scripts/pilot --screen-pair
 pilot-screen: db build device

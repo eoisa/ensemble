@@ -4,6 +4,7 @@ import { api, ApiError, date, errorText, post } from './api'
 import type { Overview, Incident, Review, Entry } from './api'
 import { Dialog, Events, Mark, Notice } from './shared'
 import { ImpactTrace } from './impact'
+import { ForumReview } from './forum-review'
 type Props = { o: Overview; refresh: () => void }
 type Slice<T> = { items: T[]; next?: string }
 function usePages<T>(label: string, base: string, gate: string, initial?: Slice<T>) {
@@ -255,6 +256,7 @@ export function Oversight({ o, refresh }: Props) {
         )}
         {queue.controls}
       </div>
+      <ForumReview head={o.boardHead} refresh={refresh} />
       {o.activeReviews > 0 && (
         <section className="card reviewList" aria-label="Temporary review access">
           <h3>Temporary review access</h3>

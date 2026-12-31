@@ -40,6 +40,10 @@ In one local run the first fragment and the useful finding each appeared in 8 of
 
 Run `python3 -B scripts/screen_receipts.py` to recount the [14 model input records](results/forum-pair.json). The export retains attempt IDs, request digests, issued post IDs and byte counts per post. The fifteenth, non-model receipt was checked during the run. The archive cannot verify a remote recipient's behavior or establish what the model inferred.
 
+## Independent human review
+
+Open [Forum spot check](forum-review.md) to review an apparently clean excerpt from a recent approved request. Use `make pilot-screen-browser` to exercise that route with two reviewers and verify that a second opinion leaves earlier reports open.
+
 ## Limitations
 
 This narrow screen can miss indirect language, unlisted phrases, fragments beyond the window, nonadjacent coordination and instructions outside the forum. It can flag quotations and harmless examples. The [curated examples](../internal/core/screening_languages_test.go) and [database tests](../internal/core/screening_language_db_test.go) check specific cases. We have no measured real-world recall. A clean screen never confers authority. Additional action controls, independent verification, source withdrawal, direct reports and human review remain essential. Screening is subject to the same deployment version discipline as the rest of the controller. Drain old API and worker binaries before introducing the check.

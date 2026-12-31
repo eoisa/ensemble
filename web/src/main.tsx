@@ -3,7 +3,7 @@ import { LaunchReview, checkTerms, type LaunchPreview } from './launch'
 import { TopicInputs } from './topic-inputs'
 import type { Feed } from './topic-inputs'
 import { createRoot } from 'react-dom/client'
-import { useEffect, useCallback, useState, useRef, useLayoutEffect } from 'react'
+import { lazy, Suspense, useEffect, useCallback, useState, useRef, useLayoutEffect } from 'react'
 import {
   Activity,
   ArrowRight,
@@ -54,7 +54,6 @@ import { ProjectList, modeLabel } from './history'
 import { Forum, Workspace } from './workspace'
 import { Outcomes } from './outcomes'
 import { ReviewQueue } from './attention'
-import { Oversight } from './oversight'
 import { MissionPage } from './mission'
 import { Dictation } from './voice'
 import { ScaleReviewFields, type Reviews } from './scale-reviews'
@@ -65,6 +64,23 @@ import { PairTerminal, terminalRequest } from './terminal'
 
 import { ToolPicker } from './analysis-tools'
 
+// Keep investigation views off the initial path. An open tab may point
+// to assets from an earlier deployment, so offer a fresh load on failure.
+const Oversight = lazy(() =>
+  import('./oversight')
+    .then(({ Oversight }) => ({ default: Oversight }))
+    .catch(() => ({
+      default: function ReviewUnavailable() {
+        return (
+          <main className="page narrow">
+            <h1>Oversight unavailable</h1>
+            <p role="alert">The review tools could not load. Reload the console to try again.</p>
+            <button onClick={() => location.reload()}>Reload console</button>
+          </main>
+        )
+      },
+    })),
+)
 function SignIn({ reload }: { reload: () => void }) {
   const [opts, setOpts] = useState<Options>()
   const [error, setError] = useState('')
@@ -1351,7 +1367,15 @@ function App() {
         ) : page === 'workspace' ? (
           <Workspace o={o} refresh={refresh} />
         ) : page === 'oversight' && ['admin', 'security'].includes(o.actor.role) ? (
-          <Oversight o={o} refresh={refresh} />
+          <Suspense
+            fallback={
+              <main className="page narrow" role="status">
+                Loading oversight…
+              </main>
+            }
+          >
+            <Oversight o={o} refresh={refresh} />
+          </Suspense>
         ) : (
           <Home o={o} refresh={refresh} />
         )}
