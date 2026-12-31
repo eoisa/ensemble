@@ -79,7 +79,7 @@ def exercise_examples():
                 print(name, file.stem, "· verified 20 examples", flush=True)
 
 
-def audit(pin=None):
+def audit(pin="082bf359543723cb7662fcecf28a5abdf79a67253335872e53b1eb38ac16eaac"):
     verify_inputs()
     raw = (HERE / "index.json").read_bytes()
     fingerprint = sha256(raw).hexdigest()
@@ -108,6 +108,8 @@ def audit(pin=None):
             inspect(arm, FRESH)
     require(set(index) == seen == {p.name for p in HERE.glob("*.json") if p.name != "index.json"},
             "unexpected or missing trials")
+    require(not qualified and sum(scores["candidate", name]["matched"] for name in FAMILIAR) == 14,
+            "changed decision on the retained familiar set")
     print("Met release criteria", qualified and advances(scores))
 
 

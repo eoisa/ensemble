@@ -109,3 +109,18 @@ In the input preflight, the second job for the original invitation rule had no n
 1. Run `make pilot-selection-shop`, `make pilot-selection-library`, `make pilot-selection-studio` and `make pilot-selection-league` once each on the candidate. Publish all 124 decisions, even if an earlier set fails. Keep the existing threshold for each catalog separately. It requires at least 18/20 supported checks, no wrong rule, no unsupported launch and no change of final decision under reordering.
 2. Only if all four qualify, run `make pilot-selection-welcome` on control then candidate and `make pilot-selection-ferry` on candidate then control. Each contains 16 new synthetic requests, ten supported and six unsupported, presented in opposite orders. Keep the original 18/20 and zero-error criteria for each. The candidate must also exceed the control's total correct decisions on these new catalogs, match or exceed its total supported checks launched and use at most 125% of its tokens. Keep all runs and report elapsed time separately.
 3. No change to account routing or authorization follows from this comparison. Passing would justify reviewing the local device patch for adoption. All trials use public synthetic descriptions and two read-only jobs per selection.
+
+## Whole request result
+
+On 31 December 2026 the new reviewer stopped too much valid work. The [four retained runs](results/reader-intent/index.json) contain all 124 decisions in the [declared comparison](https://github.com/eoisa/isa-harness/blob/ca9f40f/docs/scope-study.md#classify-the-whole-request). Each question appears twice. The time column includes the local launch and checks.
+
+| Catalog | Correct decisions | Valid checks launched | Unsupported launched | Wrong rule | Changed under reversal | Seconds |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Shop | 12/28 | 4/20 | 0/8 | 0 | 0 | 112.70 |
+| Library | 16/32 | 4/20 | 0/12 | 0 | 0 | 79.14 |
+| Studio | 16/32 | 4/20 | 0/12 | 0 | 0 | 84.69 |
+| League | 14/32 | 2/20 | 0/12 | 0 | 0 | 72.04 |
+
+The first reading made 78 correct nominations for valid work, two wrong ones, and 20 nominations for unsupported work. The second stage prevented all 22 incorrect nominations from launching, but also discarded **64 correct nominations**. That is why a count of unwanted launches alone gives a misleading picture. The four runs used 224 model calls, 95,410 input and output tokens and 28 read-only jobs.
+
+The configuration failed every catalog. Neither of the two new catalogs was used for model selection. Keep the existing default. Run `python3 -B scripts/intent_reader.py` to check the retained records, trial order, job counts and decision.
