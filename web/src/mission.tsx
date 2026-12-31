@@ -35,8 +35,18 @@ import {
   short,
   time,
 } from './api'
-import type { Artifact, Baseline, Detail, Mission, Overview, Task } from './api'
+import type {
+  Artifact,
+  Baseline,
+  CheckComparison,
+  CheckedPatch,
+  Detail,
+  Mission,
+  Overview,
+  Task,
+} from './api'
 import { Dialog, Events, Mark, Notice, SafeLink } from './shared'
+import { CheckedSummary } from './checks'
 import { StopReceipt } from './recall'
 import { Clarification } from './clarify'
 import { canInvestigate, Investigation } from './investigation'
@@ -503,6 +513,7 @@ function Evidence({ d, inspect }: { d: Detail; inspect: boolean }) {
           d.mission.state === 'delivered' &&
           (d.mission.withheldThrough ?? 0) < d.mission.revision && <DownloadPatch m={d.mission} />}
       </div>
+      <CheckedSummary d={d} evidence={CheckedPair} />
       <CorpusEvidence m={d.mission} />
       <ToolUsage mission={d.mission} inspect={inspect} />
       {d.mission.checks && (d.mission.withheldThrough ?? 0) < d.mission.revision && (
@@ -823,13 +834,10 @@ export function MissionPage({ id, o, refresh }: { id: string; o: Overview; refre
       </div>
       <div className="stats">
         <div>
-          <span>Leased slots</span>
-          <strong>
-            {active.toLocaleString()} <small>/ {m.slots.toLocaleString()} slots</small>
-          </strong>
+          <CheckedSummary d={d} active={active} evidence={CheckedPair} />
         </div>
         <div>
-          <span>Accepted</span>
+          <span>Tasks completed</span>
           <strong>
             {d.counts.accepted.toLocaleString()}{' '}
             <small>/ {d.counts.total.toLocaleString()} tasks</small>
@@ -855,7 +863,7 @@ export function MissionPage({ id, o, refresh }: { id: string; o: Overview; refre
           </strong>
         </div>
         <div>
-          <span>{m.corpus ? 'Mismatches' : m.localModel ? 'Deliverable' : 'Reserved'}</span>
+          <span>{m.corpus ? 'Mismatches' : m.localModel ? 'Requested' : 'Reserved'}</span>
           <strong>
             {m.corpus ? (
               <>
@@ -863,7 +871,7 @@ export function MissionPage({ id, o, refresh }: { id: string; o: Overview; refre
                 <small>examples</small>
               </>
             ) : m.localModel ? (
-              <small>{m.deliverable === 'change' ? 'Verified change' : 'Research report'}</small>
+              <small>{m.deliverable === 'change' ? 'Code change' : 'Research report'}</small>
             ) : (
               money(m.held)
             )}
@@ -1731,6 +1739,48 @@ function useArtifact(id: string, d: Detail) {
     return null
   return item
 }
+function CheckedPair({
+  d,
+  record,
+  comparison,
+}: {
+  d: Detail
+  record: CheckedPatch
+  comparison: CheckComparison
+}) {
+  const patch = useArtifact(record.patch, d)
+  const verdict = useArtifact(record.verdict, d)
+  if (patch === undefined || verdict === undefined) return <p>Loading patch and verdict…</p>
+  const scores = verdict?.scores
+  if (
+    !patch ||
+    !verdict ||
+    !scores ||
+    patch.kind !== 'patch' ||
+    verdict.kind !== 'verdict' ||
+    patch.revision !== d.mission.revision ||
+    verdict.revision !== patch.revision ||
+    patch.base !== comparison.base ||
+    verdict.base !== comparison.base ||
+    !patch.hash ||
+    verdict.hash !== patch.hash ||
+    patch.author === verdict.author ||
+    verdict.verifies !== patch.id ||
+    Boolean(verdict.passed) !== record.passed ||
+    scores.baseline !== comparison.baseline ||
+    scores.total !== comparison.total ||
+    scores.candidate !== record.candidate
+  ) {
+    return <Notice>The patch and verdict could not be matched to these results.</Notice>
+  }
+  return (
+    <>
+      <ArtifactView d={d} a={verdict} />
+      <ArtifactView d={d} a={patch} />
+    </>
+  )
+}
+
 function Citation({ id, d }: { id: string; d: Detail }) {
   const item = useArtifact(id, d)
   return item ? (

@@ -107,6 +107,21 @@ The CLI prints the answer ID with its text. On the [HTTP endpoint](#api-behavior
 * **Which changes failed** shows recent independent verdicts when evidence changes. Ask “Which attempts failed?” to see the sequence again. The reader selects up to four verdicts from the latest sixteen patch or verdict records on this revision and links them in chronological order. Each verdict concerns the candidate that was tested. A component can fail alone and pass in an integrated change. Repository CI remains separate.
 * **What stays internal** is a compact copy of the counters, a delivery fingerprint, the latest evidence ID and an operator-specific sequence. The API returns the answer and its citations. The sequence orders concurrent questions even with matching wall times. Identical retries using the original idempotency key return the same answer without moving the checkpoint again.
 
+### Compare the patches
+
+Choose **Selected patch** on a delivered change or **Compare patches** under **Evidence**. The first number shows how many examples passed on the unchanged source. Each patch was measured separately on the same base. The display lists up to four recent checks, oldest first. Letters identify the displayed rows. Use the patch and verdict IDs below when referring to a specific result across updates.
+
+The count under **Tasks completed** includes a verifier that rejected a change. A successful protected check can still be followed by failed repository CI. Inspect the corresponding delivery record before relying on a check outside this suite. For any row, **Inspect patch** opens the exact assessment and diff. The view fails closed if either record is unavailable or they no longer match.
+
+```sh
+isa ask "$MISSION" "Compare the patches."
+isa status "$MISSION" | jq '.checkComparison'
+```
+
+The read-only answer can include the sequence when the team has tried multiple patches. The mission detail includes `checkComparison` when recent checks have compatible numerical scores. This uses the latest sixteen patch or verdict records in the current revision, independent of how many unrelated reports arrived later. Missing scores, conflicting baselines, changed sources and mismatched totals suppress the numerical comparison. A withheld revision no longer supplies this comparison.
+
+In a local Qwen3 4B trial the unchanged code passed 78/84. One patch reduced this to 72/84 and was rejected. Its replacement passed 84/84, including all 60 denials. The team used 16 calls and completed eight assignments. Its GitHub actions were simulated. The built-in scripted example uses a smaller, distinct set of 28 checks.
+
 ### A failed fix and its replacement
 
 In one on-device Qwen3 trial, the owner asked “Make onboarding better.” The first change still sent returning invitees to their default workspace. An independent checker caught all six failures. The team removed that branch and submitted another change. The replacement passed all 84 checks. The mission used 16 local model turns and eight accepted assignments. No one had to redirect the team.

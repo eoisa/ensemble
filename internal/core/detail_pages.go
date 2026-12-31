@@ -88,6 +88,12 @@ func (t *Tx) firstMissionPages(m Mission) (Detail, error) {
 	finishDetail(&d.Artifacts, d.Next, "artifacts", EvidencePageSize, func(v Artifact) string { return v.ID })
 	finishDetail(&d.Messages, d.Next, "messages", PageSize, func(v Message) string { return v.ID })
 	finishDetail(&d.Expenses, d.Next, "expenses", PageSize, func(v Expense) string { return v.ID })
+	if canCompareChecks(m) {
+		d.CheckComparison = t.pageComparison(m, d.Artifacts, d.Next["artifacts"] != "")
+		if t.failure != nil {
+			return Detail{}, t.failure
+		}
+	}
 	slices.Reverse(d.Messages)
 	slices.Reverse(d.Artifacts)
 	slices.Reverse(d.Events)

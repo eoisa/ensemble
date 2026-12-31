@@ -1,6 +1,6 @@
 # Review a choice the lead made
 
-On an ambiguous request, let the lead choose a reversible path and record why. Open **Working assumption** above the conversation. Read the tentative explanation, the alternative and the proposed check alongside the plan at that point. Review the verifier’s evidence separately. A proposal can be mistaken, change during the work or describe a test the team never ran.
+On an ambiguous request, let the lead choose a reversible path and record why. Open **Working assumption** above the conversation. Read the tentative explanation, the alternative and the proposed check alongside the plan at that point. [Compare the patches](questions.md#compare-the-patches) to see how independent checks turned out. A proposal can be mistaken, change during the work or describe a test the team never ran.
 
 ## Ask without changing direction
 

@@ -2205,3 +2205,125 @@ summary::-webkit-details-marker {
     grid-column: 2;
   }
 }
+
+.stats button.scoreStat {
+  display: block;
+  line-height: inherit;
+  text-align: left;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+}
+.scoreStat:hover {
+  background: var(--lav);
+}
+.scoreStat strong {
+  white-space: nowrap;
+}
+.scoreStat svg {
+  margin-left: 2px;
+  color: var(--purple);
+  vertical-align: -2px;
+}
+button.compareChecks {
+  width: 100%;
+  margin-block: 12px 2px;
+  color: var(--purple);
+}
+button.compareChecks svg:last-child {
+  margin-left: auto;
+}
+.checkReview p {
+  color: var(--muted);
+  font-size: 13px;
+}
+.checkReview b {
+  font-weight: 620;
+  font-size: 14px;
+}
+.checkCount {
+  color: var(--dark);
+  font-size: 15px;
+  font-weight: 625;
+  font-variant-numeric: tabular-nums;
+}
+.checkCount span {
+  font-weight: 450;
+  color: var(--muted);
+  font-size: 13px;
+}
+.checkOriginal,
+button.checkRow {
+  padding: 10px 12px;
+  line-height: 1.55;
+}
+.checkOriginal {
+  margin-top: 7px;
+}
+button.checkRow {
+  display: block;
+  width: 100%;
+  margin: 7px 0;
+  padding-top: 9px;
+  color: var(--dark);
+  font-size: 12px;
+  text-align: left;
+}
+.checkRow > .row:last-child {
+  color: var(--muted);
+  font-weight: 460;
+}
+.checkRow[aria-pressed='true'] {
+  border-color: #b3a5fd;
+  background: #f8f6ff;
+}
+.checkRow .row {
+  flex-wrap: wrap;
+  gap: 4px 9px;
+}
+.patchReviewLink {
+  display: inline-flex;
+  align-items: center;
+  color: var(--purple);
+  font-weight: 540;
+}
+.checkMeter {
+  display: block;
+  width: 100%;
+  height: 6px;
+  border: 0;
+  border-radius: 4px;
+  margin: 6px 0;
+  overflow: hidden;
+  appearance: none;
+  background: #ebeaf0;
+  color: #9397ad;
+}
+.checkMeter.success {
+  color: var(--green);
+}
+.checkMeter.partial {
+  color: var(--purple);
+}
+.checkMeter.regressed {
+  color: #bd6a24;
+}
+.checkMeter::-webkit-progress-bar {
+  background: #ebeaf0;
+}
+.checkMeter::-webkit-progress-value {
+  background: currentColor;
+  border-radius: 4px;
+}
+.checkMeter::-moz-progress-bar {
+  background: currentColor;
+}
+.checkReview > p:nth-last-of-type(1) {
+  font-size: 12px;
+  margin: 13px 0;
+}
+.checkSource {
+  border-top: 1px solid var(--line);
+  margin-top: 16px;
+  padding-top: 18px;
+}

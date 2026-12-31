@@ -77,7 +77,7 @@ test('follow-up commits require explicit consent and retain earlier evidence', a
   ])
   const created = await page.request.post('/v1/workspaces/product/missions', {
     data: { goal: 'Make onboarding better.' },
-    headers: { 'Idempotency-Key': crypto.randomUUID(), Origin: 'http://127.0.0.1:7312' },
+    headers: { 'Idempotency-Key': crypto.randomUUID(), Origin: new URL(page.url()).origin },
   })
   expect(created.status()).toBe(200)
   const id = (await created.json()).id

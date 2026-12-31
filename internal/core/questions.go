@@ -265,7 +265,7 @@ func (q questionWords) repositoryChecks() bool {
 }
 
 func (q questionWords) verdicts() bool {
-	return q.mentions("retry retries retried attempts attempt verdicts rejected discarded failures") || q.mentions("failed earlier previous") && q.mentions("change changes checks check tests test fix fixes patches patch")
+	return q.mentions("retry retries retried attempts attempt verdicts rejected discarded failures") || q.mentions("failed earlier previous compare comparison scores improvement regressions regressed") && q.mentions("change changes checks check tests test fix fixes patches patch")
 }
 
 // Show the sequence of protected checks, including failed attempts. Read
@@ -273,16 +273,8 @@ func (q questionWords) verdicts() bool {
 // verdicts never turns this lookup into a scan of all evidence. Repository
 // CI, agent comments and reports cannot manufacture a checker result.
 func (t *Tx) recentVerdicts(m Mission) (string, []string) {
-	type record struct {
-		ID, Verifies string
-		Passed       bool
-	}
-	records := orderedPage[record](t, `SELECT jsonb_build_object('id',id,'passed',data->'passed','verifies',data->'verifies')
- FROM (
-   SELECT id,data,logged_at FROM isa.artifacts
-   WHERE tenant=$1 AND space=$2 AND mission=$3 AND evidence_revision=$4 AND is_proof
-   ORDER BY logged_at DESC,id LIMIT 16
- ) recent WHERE data->>'kind'='verdict' ORDER BY logged_at DESC,id LIMIT 4`, t.Tenant, t.Space, m.ID, m.Revision)
+	records := orderedPage[recentCheck](t, recentChecksQuery, t.Tenant, t.Space, m.ID, m.Revision)
+	scores := compareChecks(m, records).summary()
 	if len(records) < 2 {
 		return "", nil
 	}
@@ -299,5 +291,5 @@ func (t *Tx) recentVerdicts(m Mission) (string, []string) {
 		outcomes = append(outcomes, label)
 		refs = append(refs, r.ID)
 	}
-	return fmt.Sprintf("Recent independent checks on revision %d, oldest first\n%s", m.Revision, strings.Join(outcomes, " → ")), refs
+	return fmt.Sprintf("Recent independent checks on revision %d, oldest first\n%s", m.Revision, strings.Join(outcomes, " → ")) + scores, refs
 }

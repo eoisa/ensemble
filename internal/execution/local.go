@@ -145,6 +145,7 @@ func VerifyFixture(j core.Job) core.Outcome {
 	}
 	o := step("verdict", fmt.Sprintf("Valid invitations improved from %d to %d of 12 · %d/8 denied correctly · %d/8 unaffected journeys", before.Invitations, after.Invitations, after.Denials, after.Regression))
 	o.Verified = before.Invitations < after.Invitations && after.Pass()
+	o.Scores = &core.CheckScores{Baseline: before.Invitations + before.Denials + before.Regression, Candidate: after.Invitations + after.Denials + after.Regression, Total: 12 + 8 + 8}
 	return o
 }
 func LocalPublish(d core.Dispatch) core.Result {

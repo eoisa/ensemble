@@ -253,6 +253,7 @@ type Effect struct {
 	Detail         string         `json:"detail,omitempty"`
 }
 type Detail struct {
+	CheckComparison   *CheckComparison  `json:"checkComparison,omitempty"`
 	WorkingAssumption *Message          `json:"workingAssumption,omitempty"`
 	TopicNames        map[string]string `json:"topicNames,omitempty"`
 	Counts            Counts            `json:"counts"`

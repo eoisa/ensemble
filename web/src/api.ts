@@ -348,7 +348,20 @@ export type Decision = {
   expires: string
 }
 export type ResultPage<T> = { items: T[]; next?: string; revision: number }
+export type CheckedPatch = {
+  patch: string
+  verdict: string
+  passed: boolean
+  candidate: number
+}
+export type CheckComparison = {
+  base: string
+  baseline: number
+  total: number
+  rows: CheckedPatch[]
+}
 export type Detail = {
+  checkComparison?: CheckComparison
   workingAssumption?: Detail['messages'][number]
   topicNames?: Record<string, string>
   counts: { total: number; leased: number; ready: number; accepted: number }
