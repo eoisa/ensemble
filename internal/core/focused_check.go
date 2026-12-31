@@ -23,7 +23,7 @@ func (t *Tx) prepareRepeat(m *Mission, in NewMission) error {
 		return invalid("choose a single released request, a matching tool and a read-only report")
 	}
 	var p Post
-	if !t.get("posts", in.RepeatPost, &p) || !p.AllowAgents || p.CheckRequest == nil || p.Held || p.AgentSnapshot != m.Snapshot ||
+	if !t.get("posts", in.RepeatPost, &p) || !p.AllowAgents || p.CheckRequest == nil || p.Held || p.AgentSnapshot != m.Snapshot || !t.agentDiscussion(p.Thread) ||
 		!t.eligible([]string{p.ID}, delivery{Workspace: true, Snapshot: m.Snapshot, Provider: m.boardDestination()}) {
 		return ErrMissing
 	}

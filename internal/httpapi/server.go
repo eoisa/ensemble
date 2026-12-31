@@ -362,6 +362,9 @@ func (s *Server) Handler(ctx context.Context) (http.Handler, error) {
 		User     string `json:"user"`
 		Revision int    `json:"revision"`
 	}
+	mux.HandleFunc("POST /v1/threads/{id}/agents", command(s, true, func(t *core.Tx, id string, in core.AgentParticipation) (core.Receipt, error) {
+		return t.SetParticipation(id, in)
+	}))
 	mux.HandleFunc("POST /v1/threads/{id}/remove", command(s, false, func(t *core.Tx, id string, in remove) (core.Receipt, error) {
 		return t.Restrict(id, in.User, in.Revision)
 	}))

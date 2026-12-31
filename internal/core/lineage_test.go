@@ -219,7 +219,7 @@ func TestPostRoutesNarrowOnInheritance(t *testing.T) {
 			m.ID = "test"
 			m.Forum = true
 			m.Created = future
-			posts, _ := tx.expose(&m, Task{Grant: Grant{Forum: true}})
+			posts, _, _ := tx.expose(&m, Task{Grant: Grant{Forum: true}})
 			if len(posts) != test.n || !tx.sourcesClear(m) {
 				return errors.New("route eligibility did not match the target")
 			}

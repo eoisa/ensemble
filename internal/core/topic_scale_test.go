@@ -72,7 +72,7 @@ func TestTopicBurst(t *testing.T) {
 				}
 				before := reads()
 				start := time.Now()
-				got, _ := tx.expose(&m, Task{Grant: Grant{Forum: true}})
+				got, _, _ := tx.expose(&m, Task{Grant: Grant{Forum: true}})
 				elapsed := time.Since(start)
 				if flags := planner(); flags != initial {
 					t.Fatalf("feed changed planner from %s to %s", initial, flags)
@@ -97,7 +97,7 @@ func TestTopicBurst(t *testing.T) {
 					t.Errorf("unbounded %s with a cold plan, read %d rows", variant, cost)
 				}
 				before = reads()
-				again, _ := tx.expose(&m, Task{Grant: Grant{Forum: true}})
+				again, _, _ := tx.expose(&m, Task{Grant: Grant{Forum: true}})
 				if len(again) != n || !tx.sourcesClear(m) {
 					t.Fatal("repeat delivery lost source eligibility", variant, tx.failure)
 				}

@@ -77,7 +77,7 @@ func TestBoardSnapshotFeeds(t *testing.T) {
 					m.Topic = thread.ID
 					m.TeamOnly = true
 				}
-				got, _ := tx.expose(&m, Task{Grant: Grant{Forum: true}})
+				got, _, _ := tx.expose(&m, Task{Grant: Grant{Forum: true}})
 				want := []string{open.ID}
 				if v := posts[id]; v != "" {
 					want = append(want, v)

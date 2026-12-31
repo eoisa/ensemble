@@ -215,6 +215,7 @@ export type Exposure = {
   at: string
   firstObservation?: boolean
   forumOmitted?: number
+  forumPaused?: number
   forumInputs?: {
     agentSnapshot?: string
     agentVersion?: string
@@ -481,6 +482,7 @@ export type Overview = {
   voice?: boolean
 }
 export type Thread = {
+  agentsPaused?: boolean
   id: string
   owner: string
   title: string

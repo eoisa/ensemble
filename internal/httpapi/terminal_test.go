@@ -169,6 +169,7 @@ func TestTerminalRights(t *testing.T) {
 		}
 		call("POST", ws+"/forum", "{}", 200)
 		call("POST", "/v1/threads/id/posts", `{"text":"promote","allowAgents":true}`, 403)
+		call("POST", "/v1/threads/id/agents", `{"action":"pause","revision":1,"reason":"review"}`, 403)
 		call("POST", ws+"/threads", `{"title":"Public topic"}`, status)
 		r := call("POST", ws+"/missions", `{"goal":"Make onboarding better."}`, status)
 		if control {

@@ -94,7 +94,7 @@ func TestDisputedForumDecisions(t *testing.T) {
 				t.Helper()
 				mustWrite(t, s, p, func(tx *Tx) error {
 					m := Mission{Forum: true, Follow: []string{topic}}
-					posts, omitted := tx.expose(&m, Task{Grant: Grant{Forum: true}})
+					posts, omitted, _ := tx.expose(&m, Task{Grant: Grant{Forum: true}})
 					if want {
 						if len(posts) != 1 || posts[0].ID != source || omitted != 0 || !slices.Equal(m.Context, []string{source}) {
 							t.Fatal("missing eligible source", len(posts), omitted)
@@ -156,7 +156,7 @@ func TestDisputedForumPerRootBounds(t *testing.T) {
 			t.Fatal("empty level accepted", err)
 		}
 		m := Mission{Forum: true, TeamOnly: true, Context: []string{long.ID, leaf.ID, across.ID, safe.ID}}
-		selected, skipped := tx.expose(&m, Task{Grant: Grant{Forum: true}})
+		selected, skipped, _ := tx.expose(&m, Task{Grant: Grant{Forum: true}})
 		if skipped != 2 || len(selected) != 2 || len(m.Context) != 4 {
 			t.Fatal("review crossed bounds", skipped, len(selected), m.Context)
 		}

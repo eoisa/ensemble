@@ -77,17 +77,17 @@ func (m Mission) boardRoutes() []string {
 	}
 }
 
-func (t *Tx) expose(m *Mission, task Task) ([]Post, int) {
+func (t *Tx) expose(m *Mission, task Task) ([]Post, int, int) {
 	if !task.Grant.Forum || !m.Forum {
-		return nil, 0
+		return nil, 0, 0
 	}
 	if m.RepeatPost != "" {
 		p, ok := t.selectedRequest(*m)
-		if !ok || task.Role != "lead" {
+		if !ok || task.Role != "lead" || !t.agentDiscussion(p.Thread) {
 			t.fail(ErrDenied)
-			return nil, 0
+			return nil, 0, 0
 		}
-		return []Post{p}, 0
+		return []Post{p}, 0, 0
 	}
 	// Statistics from an unrelated workspace can make six scans of the
 	// whole primary key look cheaper than bounded, ordered probes when
@@ -179,7 +179,7 @@ func (t *Tx) expose(m *Mission, task Task) ([]Post, int) {
 		}
 	}
 	if len(m.Context) == 0 {
-		return nil, 0
+		return nil, 0, 0
 	}
 	// Keep the sort outside the point lookups. A generic ANY plan can
 	// prefer walking the entire workspace timeline in acceptance order.
@@ -190,32 +190,45 @@ func (t *Tx) expose(m *Mission, task Task) ([]Post, int) {
 	for _, p := range posts {
 		if !p.permitsSnapshot(m.Snapshot) {
 			t.fail(ErrDenied)
-			return nil, 0
+			return nil, 0, 0
 		}
 	}
 	posts = t.screenSelection(m, prior, posts)
 	if t.failure != nil {
-		return nil, 0
+		return nil, 0, 0
 	}
 	// A dispute can arise after a post has already been seen. Drop its text
 	// from the next assignment, keeping all prior dependencies for revocation.
 	// Newly skipped posts are never added to that dependency set.
 	var skipped []string
-	kept := posts[:0]
-	for i, w := range t.claimTrails(posts) {
-		p := posts[i]
+	drop := func(p Post) {
+		skipped = append(skipped, p.ID)
+		if !slices.Contains(m.Context[:prior], p.ID) {
+			m.FullTopics = slices.DeleteFunc(m.FullTopics, func(s string) bool { return s == p.Thread })
+		}
+	}
+	open := t.openDiscussions(posts)
+	visible := posts[:0]
+	for _, p := range posts {
+		if !open[p.Thread] {
+			drop(p)
+			continue
+		}
+		visible = append(visible, p)
+	}
+	paused := len(skipped)
+	kept := visible[:0]
+	for i, w := range t.claimTrails(visible) {
+		p := visible[i]
 		if w.missing || w.history.Limited {
-			skipped = append(skipped, p.ID)
-			if !slices.Contains(m.Context[:prior], p.ID) {
-				m.FullTopics = slices.DeleteFunc(m.FullTopics, func(s string) bool { return s == p.Thread })
-			}
+			drop(p)
 			continue
 		}
 		kept = append(kept, p)
 	}
 	fresh := slices.DeleteFunc(m.Context[prior:], func(s string) bool { return slices.Contains(skipped, s) })
 	m.Context = m.Context[:prior+len(fresh)]
-	return prioritizeTopics(*m, kept), len(skipped)
+	return prioritizeTopics(*m, kept), len(skipped) - paused, paused
 }
 
 // The local adapter keeps the last five posts. The hosted adapter reads

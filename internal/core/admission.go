@@ -185,6 +185,14 @@ func (t *Tx) admit(m Mission, ready []Task, pricing Pricing) ([]Job, error) {
 			t.invalidate(&m, "blocked", "Delegation chain changed")
 			return nil, t.failure
 		}
+		if (m.RepeatPost != "" && x.Role == "lead" && (len(m.Follow) != 1 || !t.agentDiscussion(m.Follow[0]))) ||
+			(x.Role == "tool" && m.CrossCheck != nil && m.CrossCheck.State == "scheduled" && m.CrossCheck.Tool == x.Tool && !t.agentDiscussion(m.CrossCheck.Thread)) {
+			if len(selected) > 0 {
+				break
+			}
+			t.invalidate(&m, "blocked", "Agent participation in the requested discussion is paused.")
+			return nil, t.failure
+		}
 		if x.Role == "tool" {
 			if _, ok := t.repeatSource(m, x); !ok {
 				if len(selected) > 0 {
@@ -284,10 +292,10 @@ func (t *Tx) admit(m Mission, ready []Task, pricing Pricing) ([]Job, error) {
 		return nil, ErrDenied
 	}
 	var posts []Post
-	var omitted int
+	var omitted, paused int
 	for _, x := range selected {
 		if x.Grant.Forum && !x.FirstObservation(m) {
-			posts, omitted = t.expose(&m, x)
+			posts, omitted, paused = t.expose(&m, x)
 			break
 		}
 	}
@@ -423,6 +431,7 @@ func (t *Tx) admit(m Mission, ready []Task, pricing Pricing) ([]Job, error) {
 		exposure := t.inputs(j, given)
 		if x.Grant.Forum && !x.FirstObservation(m) {
 			exposure.ForumOmitted = omitted
+			exposure.ForumPaused = paused
 		}
 		inputs = append(inputs, exposure)
 		events = append(events, Event{Actor: x.Attempt, Kind: "task.started", Mission: m.ID, Subject: x.ID, Detail: x.Name + " · " + x.Provider})

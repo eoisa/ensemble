@@ -9,13 +9,14 @@ import (
 )
 
 type Thread struct {
-	ID       string    `json:"id"`
-	Title    string    `json:"title"`
-	Owner    string    `json:"owner"`
-	Private  bool      `json:"private"`
-	Members  []string  `json:"members"`
-	Created  time.Time `json:"created"`
-	Revision int       `json:"revision"`
+	AgentsPaused bool      `json:"agentsPaused,omitempty"`
+	ID           string    `json:"id"`
+	Title        string    `json:"title"`
+	Owner        string    `json:"owner"`
+	Private      bool      `json:"private"`
+	Members      []string  `json:"members"`
+	Created      time.Time `json:"created"`
+	Revision     int       `json:"revision"`
 }
 type Discussion struct {
 	AccessUntil *time.Time `json:"accessUntil,omitempty"`
@@ -86,6 +87,7 @@ type Exposure struct {
 	PoolTag          string          `json:"poolTag,omitempty"`
 	FirstObservation bool            `json:"firstObservation,omitempty"`
 	PathPolicy       int             `json:"pathPolicy,omitempty"`
+	ForumPaused      int             `json:"forumPaused,omitempty"`
 	ForumOmitted     int             `json:"forumOmitted,omitempty"`
 	ForumInputs      []PostSelection `json:"forumInputs,omitempty"`
 	Pack             *workset.Entry  `json:"pack,omitempty"`
@@ -230,6 +232,14 @@ func (t *Tx) Post(thread string, in NewPost) (Receipt, error) {
 	return t.post(th, in, t.Actor.ID, "", "")
 }
 func (t *Tx) post(th Thread, in NewPost, author, mission, attempt string) (Receipt, error) {
+	if th.AgentsPaused {
+		if mission != "" {
+			return Receipt{}, errDiscussionPaused
+		}
+		if in.AllowAgents || !t.Actor.human() {
+			return Receipt{}, ErrConflict
+		}
+	}
 	if !validText(in.Text, 3000) || !slices.Contains([]string{"finding", "question", "challenge", "proposal", "blocker", "result", "correction"}, in.Intent) || len(in.References) > 12 {
 		return Receipt{}, ErrInvalid
 	}
@@ -446,7 +456,7 @@ func (t *Tx) Promote(id, reason string) (Receipt, error) {
 	if !t.get("posts", id, &p) || !t.get("threads", p.Thread, &th) || th.Private {
 		return Receipt{}, ErrMissing
 	}
-	if p.Mission == "" || p.Held || p.AllowAgents || p.signal() != "" {
+	if th.AgentsPaused || p.Mission == "" || p.Held || p.AllowAgents || p.signal() != "" {
 		return Receipt{}, ErrConflict
 	}
 	m, err := t.Mission(p.Mission)

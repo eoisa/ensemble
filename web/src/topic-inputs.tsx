@@ -128,6 +128,7 @@ export function TopicInputs({ space, value, update }: Props) {
                 {available?.map(({ thread: t }) => (
                   <option key={t.id} value={t.id}>
                     {t.title} · {short(t.id)}
+                    {t.agentsPaused ? ' · Agents paused' : ''}
                   </option>
                 ))}
               </select>

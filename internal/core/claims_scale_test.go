@@ -110,7 +110,7 @@ func TestChallengeBurst(t *testing.T) {
 				tx.exec("SET LOCAL plan_cache_mode=" + plan)
 				prev := reads()
 				start := time.Now()
-				posts, omitted := tx.expose(&m, Task{Grant: Grant{Forum: true}})
+				posts, omitted, _ := tx.expose(&m, Task{Grant: Grant{Forum: true}})
 				took := time.Since(start)
 				cost := reads() - prev
 				if tx.failure != nil {

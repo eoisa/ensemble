@@ -152,6 +152,9 @@ func (t *Tx) repeatCheck(m *Mission, x *Task, a Action) error {
 		!t.eligible([]string{p.ID}, delivery{Workspace: true, Provider: m.boardDestination(), Snapshot: m.Snapshot}) {
 		return ErrDenied
 	}
+	if !t.agentDiscussion(p.Thread) {
+		return errDiscussionPaused
+	}
 	original, ok := t.originalCounts(p)
 	if !ok {
 		return ErrDenied

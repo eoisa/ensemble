@@ -273,6 +273,13 @@ function RecordView({ mode, attempt, task, mission, names }: Props) {
         </>
       )}
 
+      {!!inputs.forumPaused && (
+        <p>
+          Withheld {inputs.forumPaused === 1 ? '1 post' : inputs.forumPaused + ' posts'} from this
+          assignment because agent participation was paused. Earlier deliveries remain in the
+          record.
+        </p>
+      )}
       {!!inputs.forumOmitted && (
         <p className="muted">
           Forum review omitted{' '}

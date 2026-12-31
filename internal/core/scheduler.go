@@ -469,12 +469,23 @@ func (t *Tx) apply(m *Mission, x *Task, out Outcome) error {
 	x.State = "ready"
 	checkInputs := t.recordFileRanges(*m, x)
 	switch a.Kind {
-	case "request_check":
-		if err := t.requestCheck(m, x, a); err != nil {
-			return err
+	case "request_check", "repeat_check":
+		var err error
+		if a.Kind == "request_check" {
+			err = t.requestCheck(m, x, a)
+		} else {
+			err = t.repeatCheck(m, x, a)
 		}
-	case "repeat_check":
-		if err := t.repeatCheck(m, x, a); err != nil {
+		if errors.Is(err, errDiscussionPaused) {
+			if m.RequireCheck || m.RepeatPost != "" {
+				t.putTask(x)
+				t.invalidate(m, "blocked", "Agent participation in the requested discussion is paused.")
+				return nil
+			}
+			t.forumPaused(*m, x)
+			break
+		}
+		if err != nil {
 			return err
 		}
 	case "invoke":
@@ -592,13 +603,17 @@ func (t *Tx) apply(m *Mission, x *Task, out Outcome) error {
 		if err == nil {
 			r, err = t.post(th, NewPost{Text: a.Text, Intent: a.Intent, References: refs}, x.ID, m.ID, x.Attempt)
 		}
-		if err != nil && !errors.Is(err, errRepeat) && !errors.Is(err, ErrLimit) {
+		if err != nil && !errors.Is(err, errRepeat) && !errors.Is(err, ErrLimit) && !errors.Is(err, errDiscussionPaused) {
 			return err
 		}
 		if initial {
 			x.ObservedFirst = true
 		} else if m.LocalModel == DeviceModel {
 			x.FollowedUp = true
+		}
+		if errors.Is(err, errDiscussionPaused) {
+			t.forumPaused(*m, x)
+			break
 		}
 		if errors.Is(err, errRepeat) {
 			x.History = append(x.History, "Observation recorded. Report your evidence and its limits to your parent.")

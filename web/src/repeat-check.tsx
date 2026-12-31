@@ -6,9 +6,9 @@ import { currentSnapshot, SnapshotLabel } from './agent-snapshot'
 import { Identity } from './analysis-tools'
 import { Dialog } from './shared'
 
-type Props = { o: Overview; p: Post; refresh: () => void }
+type Props = { o: Overview; p: Post; refresh: () => void; paused?: boolean }
 
-export function CountRequestCard({ o, p, refresh }: Props) {
+export function CountRequestCard({ o, p, refresh, paused }: Props) {
   const [review, open] = useState('')
   const r = p.checkRequest
   if (!r || !p.mission || p.held || p.screening) return null
@@ -24,7 +24,8 @@ export function CountRequestCard({ o, p, refresh }: Props) {
   const current = !!p.agentSnapshot && currentSnapshot(o.sources, p)
   const eligible = local || (!!lead && (p.route === 'models' || p.route === lead.split('/')[0]))
   const disputed = p.challenges === 'open' || p.challenges === 'limited'
-  const available = !!match && !!lead && current && eligible && !disputed && !o.workspace.frozen
+  const available =
+    !paused && !!match && !!lead && current && eligible && !disputed && !o.workspace.frozen
   const scope = [
     o.tenant,
     o.workspace.id,
@@ -80,11 +81,13 @@ export function CountRequestCard({ o, p, refresh }: Props) {
           </>
         ) : (
           <small>
-            {disputed
-              ? 'Resolve the challenge before starting a repeat.'
-              : o.workspace.frozen
-                ? 'Workspace paused.'
-                : 'This workspace needs the matching snapshot, program and an eligible lead.'}
+            {paused
+              ? 'Agent participation is paused.'
+              : disputed
+                ? 'Resolve the challenge before starting a repeat.'
+                : o.workspace.frozen
+                  ? 'Workspace paused.'
+                  : 'This workspace needs the matching snapshot, program and an eligible lead.'}
           </small>
         ))}
     </div>

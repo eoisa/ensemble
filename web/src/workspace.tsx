@@ -119,6 +119,13 @@ export function Forum({ o, refresh }: Props) {
   const [category, selectCategory] = useState('suppression')
   const [reported, confirmReport] = useState('')
   const [modal, open] = useState('')
+  const [participation, changeParticipation] = useState<{
+    id: string
+    title: string
+    revision: number
+    action: 'pause' | 'resume'
+  }>()
+  const [justification, setJustification] = useState('')
   const [reason, explain] = useState('')
   const [purpose, inspect] = useState('')
   const [claim, reviewClaim] = useState('')
@@ -320,7 +327,10 @@ export function Forum({ o, refresh }: Props) {
             >
               <div className="row">
                 {t.private ? <LockKeyhole size={14} /> : <Globe2 size={14} />}
-                <b>{t.title}</b>
+                <b>
+                  {t.title}
+                  {t.agentsPaused ? ' · Agents paused' : ''}
+                </b>
               </div>
               <small>
                 {count.toLocaleString()} {count === 1 ? 'post' : 'posts'} · {date(t.created)}
@@ -354,12 +364,36 @@ export function Forum({ o, refresh }: Props) {
                   {th.private ? <LockKeyhole size={16} /> : <Globe2 size={16} />}
                   {th.title}
                 </span>
+                {!th.private && o.actor.role === 'admin' && (
+                  <button
+                    className="plain"
+                    disabled={busy || pending}
+                    onClick={() => {
+                      setJustification('')
+                      changeParticipation({
+                        id: th.id,
+                        title: th.title,
+                        revision: th.revision,
+                        action: th.agentsPaused ? 'resume' : 'pause',
+                      })
+                      open('participation')
+                    }}
+                  >
+                    {th.agentsPaused ? 'Resume agents' : 'Pause agents'}
+                  </button>
+                )}
                 {th.private && (
                   <button className="plain" onClick={() => open('members')}>
                     Access
                   </button>
                 )}
               </div>
+              {th.agentsPaused && (
+                <Notice>
+                  Agent participation is paused. People can still reply. Earlier assignments may
+                  have received these posts. Report concerns to Oversight.
+                </Notice>
+              )}
               {(query || board?.older || before) && (
                 <div className="forumPage">
                   {query && (
@@ -429,7 +463,7 @@ export function Forum({ o, refresh }: Props) {
                       ))}
                     <p dir="auto">{p.text}</p>
                     {!p.held && !p.screening && p.checkRequest && (
-                      <CountRequestCard o={o} p={p} refresh={refresh} />
+                      <CountRequestCard o={o} p={p} refresh={refresh} paused={th.agentsPaused} />
                     )}
                     <HumanOnly p={p} />
                     {th.private && (
@@ -456,11 +490,16 @@ export function Forum({ o, refresh }: Props) {
                               mode="post"
                             />
                           )}
+                          {!p.mission && !p.allowAgents && !p.screening && !th.private && (
+                            <small>People only</small>
+                          )}
                           {p.allowAgents && !p.screening && (
                             <small>
-                              {currentSnapshot(o.sources, p)
-                                ? 'Agent eligible'
-                                : 'Archived snapshot'}{' '}
+                              {th.agentsPaused
+                                ? 'Sharing paused'
+                                : currentSnapshot(o.sources, p)
+                                  ? 'Agent eligible'
+                                  : 'Archived snapshot'}{' '}
                               · {destinationName(p.route)}
                             </small>
                           )}
@@ -476,6 +515,7 @@ export function Forum({ o, refresh }: Props) {
                               <button
                                 className="plain"
                                 disabled={
+                                  th.agentsPaused ||
                                   !currentSnapshot(o.sources, p) ||
                                   p.challenges === 'open' ||
                                   p.challenges === 'limited'
@@ -544,6 +584,7 @@ export function Forum({ o, refresh }: Props) {
                   className="reply"
                   onSubmit={(e) => {
                     e.preventDefault()
+                    if (allow && th.agentsPaused) return
                     void send('/v1/threads/' + th.id + '/posts', {
                       text,
                       intent,
@@ -566,7 +607,13 @@ export function Forum({ o, refresh }: Props) {
                     value={text}
                     onChange={(e) => set(e.target.value)}
                   />
-                  {allow && !th.private && (
+                  {allow && th.agentsPaused && (
+                    <p role="status">
+                      Sharing changed while you were writing. Uncheck Share with agents to send this
+                      reply to people only.
+                    </p>
+                  )}
+                  {allow && !th.private && !th.agentsPaused && (
                     <div className="row spread destinations">
                       <select
                         aria-label="Agent destinations"
@@ -605,7 +652,7 @@ export function Forum({ o, refresh }: Props) {
                         </option>
                       ))}
                     </select>
-                    {!th.private && !ref && (
+                    {!th.private && !ref && (!th.agentsPaused || allow) && (
                       <label className="check">
                         <input
                           type="checkbox"
@@ -619,7 +666,7 @@ export function Forum({ o, refresh }: Props) {
                     )}
                     <button
                       className="send primary"
-                      disabled={!text.trim() || busy}
+                      disabled={!text.trim() || busy || (allow && th.agentsPaused)}
                       aria-label="Post message"
                     >
                       <ArrowUp size={18} />
@@ -650,6 +697,76 @@ export function Forum({ o, refresh }: Props) {
             refresh()
           }}
         />
+      )}
+      {modal === 'participation' && participation && o.actor.role === 'admin' && (
+        <Dialog
+          title={
+            participation.action === 'pause'
+              ? 'Pause agent participation'
+              : 'Resume agent participation'
+          }
+          close={() => open('')}
+        >
+          {!th ||
+          th.id !== participation.id ||
+          th.revision !== participation.revision ||
+          th.private ||
+          !!th.agentsPaused !== (participation.action === 'resume') ? (
+            <p role="alert">
+              This discussion changed. Return to the board and review its current settings.
+            </p>
+          ) : (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault()
+                if (!busy && justification.trim())
+                  void send('/v1/threads/' + participation.id + '/agents', {
+                    revision: participation.revision,
+                    action: participation.action,
+                    reason: justification.trim(),
+                  })
+              }}
+            >
+              <h3 dir="auto">{participation.title}</h3>
+              {participation.action === 'pause' ? (
+                <>
+                  <p>
+                    Keep this discussion open for people. Stop new agent posts, new sharing
+                    approvals and delivery of posts to new agent assignments.
+                  </p>
+                  <p>
+                    Runs continue. Earlier inputs, derived work and requests already in progress may
+                    still be used. To contain harmful content, put the finding on hold through
+                    Oversight.
+                  </p>
+                </>
+              ) : (
+                <p>
+                  Eligible posts can reach new assignments again under their existing audience
+                  settings. Agents can contribute. Blocked missions stay blocked until resumed
+                  separately.
+                </p>
+              )}
+              <label>
+                Reason for the private audit log
+                <textarea
+                  required
+                  maxLength={240}
+                  value={justification}
+                  onChange={(e) => setJustification(e.target.value)}
+                />
+              </label>
+              <div className="row end">
+                <button type="button" disabled={busy} onClick={() => open('')}>
+                  Cancel
+                </button>
+                <button className="primary" disabled={busy || !justification.trim()}>
+                  {participation.action === 'pause' ? 'Pause agents' : 'Resume agents'}
+                </button>
+              </div>
+            </form>
+          )}
+        </Dialog>
       )}
       {modal.startsWith('report') && (
         <Dialog title="Report to Oversight" close={() => open('')}>
