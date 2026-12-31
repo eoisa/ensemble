@@ -7,6 +7,8 @@ from mission_bench import digest, records, replay, require
 
 ROOT = Path("docs/results")
 HASHES = {
+    "validation-base.ndjson": "6f11d07612cf3da06c830fc42c2d60f1f72a871ce766f33a91c1fde4b39b56b4",
+    "validation-late.ndjson": "7382b8d97a238b15551f0a1610436266626ad06ecb01cab0a4fb14f3ca6136be",
     "missions-late.ndjson": "5627df0dd8a5560ce4a4f85a67b476fec88e90cd666d9aa58b967b9d26a63837",
     "missions-retry.ndjson": "9db4c4ce29c6e7a94206a131e9b7d929b5535e7c42d01407fefe92072b382bbe",
     "products-after.ndjson": "c6357cff6c9d6032a22f30b534735072fb082d49f449f250d31e838c3b7fa711",
@@ -77,6 +79,7 @@ def validate_policy(original, late, *, recheck=False):
         if recheck:
             replay(rows)
     print("  paired results", decision)
+    return decision
 
 
 def report(recheck):
@@ -96,6 +99,14 @@ def report(recheck):
                 print("    gained", won, "lost", lost)
             if recheck and version != original:
                 replay(rows)
+
+
+    print("24 additional requests in the predeclared crossover")
+    current = validate_policy(ROOT / "validation-base.ndjson", ROOT / "validation-late.ndjson", recheck=recheck)
+    require(current == dict(prefer_late=True, lower_cost=True, gained=["pictures+board"], lost=[],
+                            new_reserve_failures=[], success=dict(single=(5, 6), paired=(3, 3),
+                                                                  board=(5, 6), quiet=(3, 3))),
+            "changed policy decision")
 
 
 if __name__ == "__main__":

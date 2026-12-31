@@ -111,6 +111,21 @@ Run the ordinary policy on the first half, the late policy on all 24 jobs in ord
 
 Each request earns one success only for a verified delivery that also passes every reserve example. The comparison includes every model input and output token on unsuccessful requests as well as successful ones. We prefer the late policy only if it delivers more successes overall, reduces total tokens per success, loses no ground in the single and paired totals separately, and introduces no new reserve failure on any request. Use `python3 -B scripts/retry_study.py --validation BASE.ndjson LATE.ndjson --replay` to compare and regrade the two files. Report the individual gains and losses even if their totals cancel. No time-based tie breaker or reruns to select a better sample. These paired results cannot isolate the effect of the board or estimate a live customer success rate.
 
+### What happened on the 24 requests
+
+The [ordinary policy](results/validation-base.ndjson) solved eight requests and the [late retry policy](results/validation-late.ndjson) solved nine. The late policy met the [predeclared rule](https://github.com/eoisa/isa-harness/blob/8509888/docs/mission-trials.md#testing-the-frozen-policies-on-24-further-requests). The only gain was `pictures` with the board on. There were no losses. Both policies blocked the other 15 requests. All delivered changes passed the separate reserve checks.
+
+| Policy | Single | Paired | With board | Quiet | Calls | Total tokens | Tokens per success |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Ordinary | 5/12 | 3/12 | 5/12 | 3/12 | 411 | 344,502 | 43,063 |
+| Late | 6/12 | 3/12 | 6/12 | 3/12 | 423 | 365,146 | 40,572 |
+
+Each request belongs to both a change type and a discussion setting. The two policies used the same setting per request. These counts do not measure a causal effect of the board. Late retries used **6.0% more tokens overall** and **5.8% fewer per success**. One changed outcome in one run per setting is weak evidence of a benefit on other products.
+
+Before inference, the controls ran 1,199 primary and 1,175 disjoint reserve examples. Replay after inference regraded all eight ordinary deliveries on 465 primary and 465 reserve cases. It regraded the nine late deliveries on 497 primary and 489 reserve cases. It checked the six incomplete component patches from each policy separately.
+
+The default local builder now gets the shorter prompt on its final retry when the complete file was read and no higher priority action applies. The current build keeps the newer [removed helper](../internal/providers/coordination.go) safeguard and the measurement population rule. The figures above describe the frozen programs. They do not measure every change since those builds. `make mission-report` verifies both files and recomputes the decision. `make retry-replay` repeats the checks.
+
 ## Reproduce the results
 
 ```sh

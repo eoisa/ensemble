@@ -201,6 +201,9 @@ func devicePrompt(j core.Job) ([]byte, []schema, error) {
 		input["protectedFunction"] = schema{"file": m.Checks.Path, "name": m.Checks.Function, "checks": m.Checks.Count}
 		if m.PairStatements() {
 			guidance = append(guidance, "This suite allows the lead to test two separately checked statements together. Each builder may replace only ONE line of the original file. Keep an earlier improvement separate and try a different condition. Use the brief for the expected behavior.")
+			if x.Role == "lead" && failed {
+				guidance = append(guidance, "Use the product brief and the verified scores to decide what is still missing. A teammate's concern can be a hypothesis. Do not invent extra requirements. Preserve all existing safeguards. When a partial improvement is checked and the brief is complete, send another builder to the other statement unless an actual constraint stops you.")
+			}
 		} else if len(m.Helpers) > 0 {
 			input["declaredHelpers"] = m.Helpers
 			guidance = append(guidance, "The brief specifies several functions. One independent suite checks the whole flow. Expected answers are private. A failure can still mean one part is fixed. Preserve passing behavior.")
@@ -368,6 +371,12 @@ func devicePrompt(j core.Job) ([]byte, []schema, error) {
 			simple("report", "Tell the lead which file you inspected and why another attempt repeated a known proposal. Do not claim a new edit or a passing result.")
 		} else {
 			add("patch", instructions, []string{"text", "path", "line", "replacement"}, schema{"text": text, "path": pick(editable), "line": schema{"type": "integer", "enum": candidates}, "replacement": replacement})
+			if _, suggested := input["repairOption"]; !suggested && len(editable) == 1 {
+				last := actions[len(actions)-1]
+				if body, ok := retryRequest(j, last, evidence); ok {
+					return body, []schema{last}, nil
+				}
+			}
 		}
 	}
 	if share {
