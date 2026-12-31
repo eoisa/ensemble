@@ -124,3 +124,11 @@ On 31 December 2026 the new reviewer stopped too much valid work. The [four reta
 The first reading made 78 correct nominations for valid work, two wrong ones, and 20 nominations for unsupported work. The second stage prevented all 22 incorrect nominations from launching, but also discarded **64 correct nominations**. That is why a count of unwanted launches alone gives a misleading picture. The four runs used 224 model calls, 95,410 input and output tokens and 28 read-only jobs.
 
 The configuration failed every catalog. Neither of the two new catalogs was used for model selection. Keep the existing default. Run `python3 -B scripts/intent_reader.py` to check the retained records, trial order, job counts and decision.
+
+## Is one check sufficient?
+
+A reviewer can recognize the relevant rule yet disagree about whether running it answers the whole request. In this experiment, the independent reviewer first selects the closest authorized rule or no match. It then answers one yes or no question. Would returning only a check of that rule satisfy every instruction? An explicit yes and the same valid nomination by both readings are necessary. Choosing a related rule by itself cannot start a job.
+
+Use the same [base](https://github.com/eoisa/isa-harness/tree/86a3248), Qwen3 4B model on both readings and fixed catalog presentation as in the whole request trial. Apply [one standalone patch](results/reader-suffices.patch), SHA-256 `bfd5f02e8ac6ce11f972beed7cd70bb61700d82ae4ac520f3b0dd3bd53539e35`. Keep the runner additions from the [previous protocol](#classify-the-whole-request), the same job grids and all earlier qualification thresholds. There are no examples from the catalog in the system prompt. No model sees the other reading or a reserved answer.
+
+Run shop, library, studio and league once each, in that order. Keep all 124 decisions. Each catalog must deliver at least 18/20 supported checks, with zero wrong rules, unsupported launches or changes under reversal. Only if every catalog qualifies, compare with the original 4B reader on welcome then ferry in the [same predeclared order](#classify-the-whole-request). Keep the stricter fresh comparison on matches, correct decisions and tokens. Use the [auditor](../scripts/sufficient_reader.py) before considering any local change. No account or publisher permission depends on this experiment.
