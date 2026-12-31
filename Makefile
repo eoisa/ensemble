@@ -42,7 +42,10 @@ retirement:
 recovery:
 	scripts/recovery
 
-.PHONY: stage-check stage-smoke stage-admission
+.PHONY: stage-check stage-smoke stage-admission stage-schedule
+stage-schedule:
+	go build -trimpath -o .local/bin/isa ./cmd/isa
+	python3 -I scripts/stage-admission --schedule
 stage-admission:
 	go build -trimpath -o .local/bin/isa ./cmd/isa
 	python3 -I scripts/stage-admission

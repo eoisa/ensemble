@@ -93,7 +93,7 @@ jobs:
         run: |
           make stage-check
           make stage-smoke
-          make stage-admission
+          make stage-schedule
       - name: Recover evaluation jobs across dedicated processes
         if: matrix.suite == 'capacity'
         run: make fleet

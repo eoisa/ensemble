@@ -473,3 +473,52 @@ func TestWidePolicyBinding(t *testing.T) {
 		t.Fatal("too many policy slots")
 	}
 }
+
+func TestDedicatedNodePlacement(t *testing.T) {
+	c, p := example(t)
+	if !p.DedicatedNodes {
+		t.Fatal("the admission exercise must cover reserved nodes")
+	}
+	strict := manifest(t, c, p)
+	mode := p
+	mode.DedicatedNodes = false
+	ordinary := manifest(t, c, mode)
+	seen := map[string]bool{}
+	for _, kind := range []string{api, worker} {
+		name := "Deployment/isa-" + kind
+		pool := p.nodePool(kind)
+		if !label.MatchString(pool) || seen[pool] {
+			t.Fatal("invalid or shared label", pool)
+		}
+		seen[pool] = true
+		pod := at(strict[name], "spec", "template", "spec")
+		expect(t, pod, "nodeSelector", object{"kubernetes.io/os": "linux", placementKey: pool},
+			"tolerations", []any{object{"key": placementKey, "operator": "Equal", "effect": "NoSchedule", "value": pool}})
+		without := at(ordinary[name], "spec", "template", "spec")
+		expect(t, without, "nodeSelector", object{"kubernetes.io/os": "linux"})
+		if _, ok := without["tolerations"]; ok {
+			t.Fatal("unreserved workload gained a toleration")
+		}
+		delete(pod, "tolerations")
+		delete(at(pod, "nodeSelector"), placementKey)
+		for _, change := range []func(*Plan){
+			func(x *Plan) { x.Namespace += "2" }, func(x *Plan) { x.Space += "2" }, func(x *Plan) { x.Tenant += "2" },
+		} {
+			next := p
+			change(&next)
+			if next.nodePool(kind) == pool {
+				t.Fatal("stale placement reused")
+			}
+		}
+		next := p
+		next.Image = "new"
+		next.API.Replicas++
+		next.ConfigSecret = "rotated"
+		if next.nodePool(kind) != pool {
+			t.Fatal("rollout changed node ownership")
+		}
+	}
+	if !reflect.DeepEqual(strict, ordinary) {
+		t.Fatal("unrelated change in placement templates")
+	}
+}

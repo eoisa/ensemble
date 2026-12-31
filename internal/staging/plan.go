@@ -16,19 +16,20 @@ import (
 )
 
 type Plan struct {
-	Tenant        string         `json:"tenant"`
-	Space         string         `json:"space"`
-	Namespace     string         `json:"namespace"`
-	Image         string         `json:"image"`
-	ConfigSecret  string         `json:"configSecret"`
-	CheckersClaim string         `json:"checkersClaim,omitempty"`
-	API           Pool           `json:"api"`
-	Workers       Pool           `json:"workers"`
-	Database      Database       `json:"database"`
-	Gateway       Gateway        `json:"gateway"`
-	DNS           []netip.Prefix `json:"dns"`
-	Identity      []netip.Prefix `json:"identity"`
-	Providers     []netip.Prefix `json:"providers,omitempty"`
+	Tenant         string         `json:"tenant"`
+	Space          string         `json:"space"`
+	DedicatedNodes bool           `json:"dedicatedNodes,omitempty"`
+	Namespace      string         `json:"namespace"`
+	Image          string         `json:"image"`
+	ConfigSecret   string         `json:"configSecret"`
+	CheckersClaim  string         `json:"checkersClaim,omitempty"`
+	API            Pool           `json:"api"`
+	Workers        Pool           `json:"workers"`
+	Database       Database       `json:"database"`
+	Gateway        Gateway        `json:"gateway"`
+	DNS            []netip.Prefix `json:"dns"`
+	Identity       []netip.Prefix `json:"identity"`
+	Providers      []netip.Prefix `json:"providers,omitempty"`
 }
 
 type Pool struct {

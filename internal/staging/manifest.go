@@ -1,6 +1,8 @@
 package staging
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"io"
 	"net/netip"
@@ -13,6 +15,17 @@ type object = map[string]any
 
 const appKey = "app.kubernetes.io/name"
 const partKey = "app.kubernetes.io/component"
+
+// Operators own these labels and matching NoSchedule taints. Only a
+// trusted provisioning path may label nodes or grant the toleration.
+const placementKey = "node-restriction.kubernetes.io/isa-pool"
+
+// Keep identity stable across image, secret, price and replica changes.
+// A single label on a node can satisfy only one of these selectors.
+func (p Plan) nodePool(kind string) string {
+	h := sha256.Sum256([]byte("isa-pool-v1\x00" + p.Namespace + "\x00" + p.Tenant + "\x00" + p.Space + "\x00" + kind))
+	return "isa-" + kind + "-" + hex.EncodeToString(h[:20])
+}
 
 func labels(kind string) object   { return object{appKey: "isa-harness", partKey: kind} }
 func selector(kind string) object { return object{"matchLabels": labels(kind)} }
@@ -94,6 +107,11 @@ func (p Plan) deployment(kind string, c *config.Config, pool Pool) object {
 		"securityContext": object{"runAsUser": 65532, "runAsGroup": 65532, "fsGroup": 65532, "runAsNonRoot": true,
 			"seccompProfile": object{"type": "RuntimeDefault"}},
 		"volumes": volumes, "containers": []object{proc},
+	}
+	if p.DedicatedNodes {
+		value := p.nodePool(kind)
+		pod["nodeSelector"].(object)[placementKey] = value
+		pod["tolerations"] = []object{{"key": placementKey, "operator": "Equal", "value": value, "effect": "NoSchedule"}}
 	}
 	d["spec"] = object{"replicas": pool.Replicas, "selector": selector(kind),
 		"strategy": object{"type": "Recreate"},

@@ -35,10 +35,38 @@ def require(condition, message):
         raise RuntimeError(message)
 
 
-def binaries(tmp):
+# Release checksums at https://dl.k8s.io/release/v1.37.0/bin/linux/ARCH/kube-scheduler.sha256
+SCHEDULERS = {
+    "linux-amd64": "b9c0b12b99d0eeddf85f0a2318868dca88b0de5fa50826a96b5a53e9e6a00132",
+    "linux-arm64": "f7fa56642b4897b202ab6257d8f593f7b745f07c32eaef730e4e213032ead604",
+}
+
+
+def scheduler_binary(tmp, arch):
+    require(arch in SCHEDULERS, "stage-schedule needs Linux amd64 or arm64")
+    name = "kube-scheduler"
+    file = CACHE / f"{name}-{VERSION}-{arch}"
+    if not file.exists():
+        url = f"https://dl.k8s.io/release/{VERSION}/bin/{arch.replace('-', '/')}/{name}"
+        download = tmp / (name + ".download")
+        sp.run(["curl", "--fail", "--silent", "--show-error", "--location", "--proto", "=https",
+                "--proto-redir", "=https", "--retry", "2", "--max-time", "180", url, "-o", download], check=True)
+        with download.open("rb") as src:
+            require(hashlib.file_digest(src, "sha256").hexdigest() == SCHEDULERS[arch], "bad scheduler download")
+        download.replace(file)
+    target = tmp / name
+    shutil.copyfile(file, target)
+    with target.open("rb") as src:
+        require(hashlib.file_digest(src, "sha256").hexdigest() == SCHEDULERS[arch], "bad scheduler digest")
+    target.chmod(0o700)
+
+
+def binaries(tmp, schedule):
     machine = platform.machine().lower().replace("x86_64", "amd64").replace("aarch64", "arm64")
     arch = platform.system().lower() + "-" + machine
     require(arch in ARCHIVES, "use a supported Linux or macOS platform")
+    if schedule:
+        scheduler_binary(tmp, arch)
     name = f"envtest-{VERSION}-{arch}.tar.gz"
     file = CACHE / name
     if not file.exists():
@@ -73,7 +101,8 @@ def trust(tmp, env):
              "-subj", "/CN=isa-rehearsal", "-days", "1", "-config", "root.cnf")
     generate("genrsa", "-out", "account.key", "2048")
     for name, subject, usage in (("server", "/CN=localhost", "serverAuth, clientAuth"),
-                                  ("client", "/CN=operator/O=system:masters", "clientAuth")):
+                                  ("client", "/CN=operator/O=system:masters", "clientAuth"),
+                                  ("node", "/CN=system:node:open/O=system:nodes", "clientAuth")):
         (tmp / "extensions").write_text("basicConstraints=critical,CA:FALSE\nsubjectAltName=IP:127.0.0.1\n"
                                          "authorityKeyIdentifier=keyid:always\nsubjectKeyIdentifier=hash\n"
                                          "keyUsage=critical,digitalSignature,keyEncipherment\n"
@@ -87,21 +116,21 @@ def trust(tmp, env):
     return ctx
 
 
-def ports():
+def ports(count=3):
     with contextlib.ExitStack() as stack:
-        sockets = [stack.enter_context(socket.socket()) for _ in range(3)]
+        sockets = [stack.enter_context(socket.socket()) for _ in range(count)]
         for sock in sockets:
             sock.bind((HOST, 0))
         return [s.getsockname()[1] for s in sockets]
 
 
-def request(ctx, port, path, body=None):
+def request(ctx, port, path, body=None, method="POST"):
     con = http.client.HTTPSConnection(HOST, port, context=ctx, timeout=5)
     try:
         if body is None:
             con.request("GET", path)
         else:
-            con.request("POST", path, json.dumps(body), {"Content-Type": "application/json"})
+            con.request(method, path, json.dumps(body), {"Content-Type": "application/json"})
         res = con.getresponse()
         return res.status, res.read(1 << 20)
     finally:
@@ -139,7 +168,7 @@ def process(tmp, env, ctx, program, args, port, route):
                     child.wait()
 
 
-def control_plane(tmp, env, ctx, objects):
+def control_plane(tmp, env, ctx, objects, schedule):
     data, peer, api = ports()
     node = f"https://{HOST}:{peer}"
     db = f"https://{HOST}:{data}"
@@ -158,13 +187,15 @@ def control_plane(tmp, env, ctx, objects):
         "--tls-cert-file=server.crt", "--tls-private-key-file=server.key", "--cert-dir=" + str(tmp),
         "--service-account-issuer=https://issuer.example.invalid", "--service-account-key-file=account.key",
         "--service-account-signing-key-file=account.key", "--service-cluster-ip-range=10.88.0.0/24",
-        "--enable-admission-plugins=PodSecurity", "--allow-privileged=false", "--endpoint-reconciler-type=none",
+        "--enable-admission-plugins=PodSecurity,NodeRestriction", "--allow-privileged=false", "--endpoint-reconciler-type=none",
     ]
     with process(tmp, env, ctx, "etcd", etcd, data, "/health"), \
             process(tmp, env, ctx, "kube-apiserver", k8s, api, "/readyz"):
         guest = ssl.create_default_context(cafile=str(tmp / "ca.crt"))
         require(request(guest, api, "/api/v1/namespaces")[0] == 401, "anonymous API access")
         exercise(ctx, api, objects)
+        if schedule:
+            placement(tmp, env, ctx, api, objects)
 
 def exercise(ctx, api, objects):
     version = json.loads(request(ctx, api, "/version")[1])["gitVersion"]
@@ -216,8 +247,153 @@ def exercise(ctx, api, objects):
     print("All seven resources accepted. All seven unknown-field controls rejected.")
 
 
+def placement(tmp, env, ctx, api, objects):
+    """Run the release scheduler against synthetic Nodes. No controllers, kubelets or container runtime."""
+    ns = "acme-staging"
+    key = "node-restriction.kubernetes.io/isa-pool"
+    namespaced = f"/api/v1/namespaces/{ns}/"
+    routes = {"Node": "/api/v1/nodes", "PersistentVolume": "/api/v1/persistentvolumes",
+              "PersistentVolumeClaim": namespaced + "persistentvolumeclaims", "Pod": namespaced + "pods"}
+
+    def create(kind, name, spec, **extra):
+        metadata = dict(name=name)
+        if kind in ("Pod", "PersistentVolumeClaim"):
+            metadata["namespace"] = ns
+        metadata.update(extra.pop("metadata", {}))
+        body = dict(apiVersion="v1", kind=kind, metadata=metadata, spec=spec, **extra)
+        status, raw = request(ctx, api, routes[kind] + "?fieldValidation=Strict", body)
+        reply = json.loads(raw)
+        require(status == 201 and reply["metadata"]["name"] == name,
+                f"could not admit {name}: {status} {reply.get('message', '')[:200]}")
+        return reply
+
+    def node(name, value=None):
+        labels = {"kubernetes.io/os": "linux", "kubernetes.io/hostname": name}
+        taints = []
+        if value:
+            labels[key] = value
+            taints.append(dict(key=key, value=value, effect="NoSchedule"))
+        sizes = dict(cpu="8", memory="8Gi", pods="64", **{"ephemeral-storage": "12Gi"})
+        created = create("Node", name, dict(taints=taints), metadata=dict(labels=labels),
+                         status=dict(capacity=sizes, allocatable=sizes, conditions=[dict(type="Ready", status="True")]))
+        require(created["metadata"]["labels"].get(key) == value, "wrong pool after admission")
+        # TaintNodesByCondition adds this temporary taint to every new
+        # Node. There is no node controller in envtest. Reconcile only
+        # that taint once the synthetic Node's Ready condition is visible.
+        require(any(c["type"] == "Ready" and c["status"] == "True"
+                    for c in created["status"]["conditions"]), "synthetic node was not ready")
+        reserved = [t for t in created["spec"]["taints"] if t != {
+            "key": "node.kubernetes.io/not-ready", "effect": "NoSchedule"}]
+        require(reserved == taints, "unexpected taint on disposable node")
+        created["spec"]["taints"] = reserved
+        path = routes["Node"] + "/" + name + "?fieldValidation=Strict"
+        status, data = request(ctx, api, path, created, method="PUT")
+        require(status == 200 and json.loads(data)["spec"].get("taints", []) == taints,
+                "unexpected node state after readiness reconciliation")
+
+    specs = {}
+    pools = {}
+    for item in objects["items"]:
+        if item["kind"] == "Deployment":
+            role = item["metadata"]["name"]
+            template = item["spec"]["template"]
+            spec = template["spec"]
+            pool = spec["nodeSelector"][key]
+            require(spec["tolerations"] == [dict(key=key, value=pool, operator="Equal", effect="NoSchedule")]
+                    and "nodeName" not in spec, "unbounded node selection")
+            pools[role] = pool
+            specs[role] = template
+    require(set(pools) == {"isa-api", "isa-worker"} and len(set(pools.values())) == 2, "pools overlap")
+
+    def launch(role, name, *, without_toleration=False, general=False):
+        template = copy.deepcopy(specs[role])
+        if without_toleration or general:
+            del template["spec"]["tolerations"]
+        if general:
+            del template["spec"]["nodeSelector"][key]
+        create("Pod", name, **template)
+
+    def verify(name, expected):
+        until = time.monotonic() + 40
+        while time.monotonic() < until:
+            status, data = request(ctx, api, routes["Pod"] + "/" + name)
+            require(status == 200, "missing scheduling result")
+            pod = json.loads(data)
+            placed = pod["spec"].get("nodeName")
+            if placed:
+                require(placed == expected, f"unexpected placement of {name} on {placed}")
+                print(f"{name} assigned to {placed}")
+                return
+            conditions = pod.get("status", {}).get("conditions", [])
+            rejected = next((c for c in conditions if c["type"] == "PodScheduled" and c["status"] == "False"
+                             and c.get("reason") == "Unschedulable"), None)
+            if rejected and expected is None:
+                print(f"{name} remained pending")
+                return
+            time.sleep(.2)
+        raise RuntimeError(f"No placement decision for {name}: {str(conditions)[:560]}")
+
+    # Pre-bind a virtual claim for the protected checkers. Nothing mounts it.
+    disk = "checks"
+    claim = "acme-checks-v1"
+    size = {"storage": "1Gi"}
+    mode = dict(accessModes=["ReadOnlyMany"], storageClassName="", volumeMode="Filesystem")
+    create("PersistentVolume", disk, dict(mode, claimRef=dict(name=claim, namespace=ns), capacity=size,
+           csi=dict(driver="mock.example.invalid", volumeHandle=disk, readOnly=True)))
+    create("PersistentVolumeClaim", claim, dict(mode, volumeName=disk, resources=dict(requests=size)),
+           metadata=dict(annotations={"pv.kubernetes.io/bind-completed": "yes"}))
+
+    node("open")
+    # Verify the Node authorizer is granting a node its own update, and
+    # NodeRestriction independently protects the placement label.
+    kubelet = ssl.create_default_context(cafile=str(tmp / "ca.crt"))
+    kubelet.load_cert_chain(tmp / "node.crt", tmp / "node.key")
+    path = routes["Node"] + "/open"
+    status, data = request(kubelet, api, path)
+    require(status == 200, "test node cannot read its own registration")
+    current = json.loads(data)
+    current["metadata"]["labels"]["test.example.invalid/sample"] = "ready"
+    status, data = request(kubelet, api, path, current, method="PUT")
+    require(status == 200, "test node cannot update an ordinary label")
+    denied = json.loads(data)
+    denied["metadata"]["labels"][key] = pools["isa-worker"]
+    status, data = request(kubelet, api, path, denied, method="PUT")
+    require(status == 403 and key in json.loads(data)["message"],
+            "node attempted to claim a protected reservation without an explicit denial")
+    status, data = request(ctx, api, path)
+    require(status == 200 and key not in json.loads(data)["metadata"]["labels"],
+            "node acquired the protected label")
+    print("Ordinary node label accepted. Protected reservation change denied.")
+    node("other-workspace", "reserved-for-another-tenant")
+    node("control", pools["isa-api"])
+
+    config = dict(apiVersion="v1", kind="Config", clusters=[dict(name="local", cluster={
+        "server": f"https://{HOST}:{api}", "certificate-authority": str(tmp / "ca.crt")})],
+        users=[dict(name="test", user={"client-certificate": str(tmp / "client.crt"),
+                                       "client-key": str(tmp / "client.key")})],
+        contexts=[dict(name="test", context=dict(cluster="local", user="test"))], **{"current-context": "test"})
+    (tmp / "scheduler.json").write_text(json.dumps(config))
+    port, = ports(1)
+    args = ["--bind-address=" + HOST, f"--secure-port={port}", "--leader-elect=false",
+            "--tls-cert-file=server.crt", "--tls-private-key-file=server.key", "--kubeconfig=scheduler.json",
+            "--authentication-kubeconfig=scheduler.json", "--authorization-kubeconfig=scheduler.json"]
+    with process(tmp, env, ctx, "kube-scheduler", args, port, "/readyz"):
+        launch("isa-api", "control-test")
+        verify("control-test", "control")
+        launch("isa-worker", "ordinary-test", general=True)
+        verify("ordinary-test", "open")
+        launch("isa-worker", "worker-test")
+        verify("worker-test", None)
+        node("compute", pools["isa-worker"])
+        verify("worker-test", "compute")
+        launch("isa-worker", "no-toleration", without_toleration=True)
+        verify("no-toleration", None)
+        print("Dedicated placement checked with the Kubernetes scheduler. No containers executed.")
+
+
 def main():
-    require(len(sys.argv) == 1, "use make stage-admission")
+    require(sys.argv[1:] in ([], ["--schedule"]), "use make stage-admission or make stage-schedule")
+    schedule = len(sys.argv) == 2
     os.umask(0o077)
     CACHE.mkdir(parents=True, exist_ok=True)
     env = {"ISA_CONFIG": str(ROOT / "examples/staging/workspace.json")}
@@ -225,9 +401,9 @@ def main():
                                          env=env, timeout=30))
     with tempfile.TemporaryDirectory(dir=CACHE) as folder:
         tmp = Path(folder)
-        binaries(tmp)
+        binaries(tmp, schedule)
         clean = {"HOME": str(tmp), "PATH": os.environ["PATH"], "GOMAXPROCS": "2"}
-        control_plane(tmp, clean, trust(tmp, clean), objects)
+        control_plane(tmp, clean, trust(tmp, clean), objects, schedule)
 
 
 if __name__ == "__main__":

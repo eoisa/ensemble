@@ -2,6 +2,7 @@
   "tenant": "acme",
   "space": "product",
   "namespace": "acme-staging",
+  "dedicatedNodes": true,
   "image": "registry.example.org/harness/isa@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
   "configSecret": "policy-v1",
   "checkersClaim": "acme-checks-v1",

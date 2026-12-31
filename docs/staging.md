@@ -20,6 +20,7 @@ The [policy](../examples/staging/workspace.json) and [plan](../examples/staging/
 | --- | --- |
 | `make stage-check` | Renders the example without inherited credentials. Checks all seven objects against the [published Kubernetes v1.35.0 schemas](https://github.com/kubernetes/kubernetes/tree/v1.35.0/api/openapi-spec/v3) and rejects an unknown field in each. The first run downloads three digest-checked files and installs `jsonschema` 4.25.1 into a private Python virtual environment. |
 | `make stage-admission` | Starts a disposable Kubernetes v1.37.0 API server and etcd on loopback. Admits the seven objects and both pod templates under strict validation. Rejects anonymous API access, unknown fields, mismatched selectors and privilege escalation. |
+| `make stage-schedule` | Linux on arm64 or amd64. Also checks [pool placement](#reserve-a-workspace-and-role-on-separate-nodes), including denied node relabeling, with the actual scheduler and simulated nodes. |
 | `make stage-smoke` | Builds the console and worker. Creates a disposable loopback PostgreSQL cluster with a fresh test certificate, SCRAM logins, separate socket-only administrator access and the actual migrations. Renders a derivative of the example with ephemeral credentials, no checker volume and one pod of each type exercised. Checks a changed and an omitted CA. Runs both a normal worker and a second [private policy exercise](policy-checks.md) with the API, worker and child built into the same race-instrumented test executable. The latter must identify all six incorrect permissions through the signed-in HTTPS API. |
 | `make hosted` | Exercises a connected change with protected checks and two customers. Model and GitHub transports are simulated. See the [handoff drill](connected.md#rehearse-without-credentials). |
 
@@ -29,11 +30,27 @@ The smoke test resolves the rendered Secret references from temporary test value
 
 The [admission test](../scripts/stage-admission) needs Python 3.12+, OpenSSL 3 and curl. Its first run downloads a [Kubernetes project envtest release](https://github.com/kubernetes-sigs/controller-tools/releases/tag/envtest-v1.37.0) for macOS or Linux on arm64 or amd64. It checks the archive against the SHA-512 pinned from the [release index](https://github.com/kubernetes-sigs/controller-tools/blob/HEAD/envtest-releases.yaml) before extracting either executable.
 
-The script accepts no context, credentials or manifest arguments. It sends the synthetic sample by HTTPS directly to its own loopback API server with a fresh test CA and client certificate. It never uses `kubectl`, a kubeconfig file or the operator's usual cluster. Only the test namespace and its two service accounts are created by the script in the temporary store. All other submissions use [server-side dry-run](https://kubernetes.io/docs/reference/using-api/api-concepts/#dry-run) and each successful dry-run is followed by a read that must return 404.
+`make stage-admission` accepts no context, credentials or manifest arguments. It sends the synthetic sample by HTTPS directly to its own loopback API server with a fresh test CA and client certificate. It never uses `kubectl`, a kubeconfig file or the operator's usual cluster. Only the test namespace and its two service accounts are created by the script in the temporary store. All other submissions use [server-side dry-run](https://kubernetes.io/docs/reference/using-api/api-concepts/#dry-run) and each successful dry-run is followed by a read that must return 404.
 
 Pod security enforcement applies to [pods at admission](https://kubernetes.io/docs/concepts/security/pod-security-admission/). Submit each template separately as a Pod to exercise that boundary. The original pods pass. A second submission that requests privilege escalation must return 403. The two mismatched Deployment selectors must return 422 and seven intentionally misspelled field names must return 400.
 
-This [test control plane](https://book.kubebuilder.io/reference/envtest) has no running nodes, scheduler, network plugin, storage driver or gateway. No workload is started and no customer service is contacted. Test actual routing, volume mounts, replica replacement and encrypted storage on the intended platform before release.
+The admission-only [test control plane](https://book.kubebuilder.io/reference/envtest) has no running nodes, scheduler, network plugin, storage driver or gateway. No workload is started and no customer service is contacted. Test actual routing, volume mounts, replica replacement and encrypted storage on the intended platform before release.
+
+### Reserve a workspace and role on separate nodes
+
+The example sets `dedicatedNodes` to `true`. Each Deployment needs a Linux node whose `node-restriction.kubernetes.io/isa-pool` label matches that workspace and role. Its single pool toleration uses the same key and value with `Equal` and `NoSchedule`. The value depends on the namespace, tenant, workspace and role, so rotations and replica changes preserve placement. Omit the option for the original shared Linux placement.
+
+Read the assignments from the rendered list before provisioning either pool.
+
+```sh
+jq -r '.items[] | select(.kind=="Deployment") |
+  [.metadata.name,.spec.template.spec.nodeSelector["node-restriction.kubernetes.io/isa-pool"]] |
+  @tsv' .local/staging.json
+```
+
+Have the infrastructure owner set the label and the matching `NoSchedule` taint on **each** node before admitting work. A [selector](https://kubernetes.io/docs/concepts/scheduling-eviction/assign-pod-node/) keeps these pods on the chosen pool. A [taint](https://kubernetes.io/docs/concepts/scheduling-eviction/taint-and-toleration/) keeps ordinary unscheduled pods out. Draining existing workloads remains an operator step. Enable the Node authorizer and [NodeRestriction](https://kubernetes.io/docs/reference/access-authn-authz/admission-controllers/#noderestriction). Restrict who can change nodes, grant tolerations, bind pods or set `spec.nodeName` directly. A shared administrator, gateway, database, storage system or model account can still affect both services. Validate host separation and peer latency on the intended hardware.
+
+On Linux, `make stage-schedule` adds the [Kubernetes scheduler](https://kubernetes.io/docs/reference/command-line-tools-reference/kube-scheduler/) from the matching release, checked against a pinned SHA-256. It uses a temporary client configuration for the loopback test server. The test stores synthetic Nodes and Pods in disposable etcd. It marks each simulated node Ready and clears only its automatic startup taint because the node controller is absent. A simulated kubelet can change an ordinary label on itself and receives 403 for the reserved pool label. The API lands on its control pool. A shared worker lands on the open spare. The dedicated worker stays pending with an open spare and a different customer's pool, then lands once its own pool arrives. A worker missing the matching toleration stays pending. This tests scheduling without launching any containers.
 
 ## Prepare a reviewed plan
 
