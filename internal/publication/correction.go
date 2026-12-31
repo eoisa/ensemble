@@ -82,7 +82,7 @@ type commitMutation struct {
 
 func (c *client) approvedWrite(path string, data any) bool {
 	if path == fmt.Sprintf("/app/installations/%d/access_tokens", c.cfg.Installation) {
-		return true
+		return c.approvedGrant(data)
 	}
 	d := c.dispatch
 	if d.Reconcile {

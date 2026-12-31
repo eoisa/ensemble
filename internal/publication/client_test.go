@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/eoisa/isa-harness/internal/config"
 	"github.com/eoisa/isa-harness/internal/core"
@@ -51,6 +52,7 @@ type fake struct {
 	posts                                 int
 	calls                                 int
 	gates                                 int
+	editGrant                             func(obj)
 }
 type obj = map[string]any
 
@@ -80,7 +82,15 @@ func (r *fake) RoundTrip(req *http.Request) (*http.Response, error) {
 			r.t.Fatal("token scope")
 		}
 		r.permissions = append(r.permissions, v.Permissions)
-		return respond(obj{"token": "issuer-test-token"}, 201)
+		grant := obj{
+			"token": "issuer-test-token", "expires_at": time.Now().UTC().Add(time.Hour),
+			"permissions": v.Permissions, "repository_selection": "selected",
+			"repositories": []obj{{"id": 5, "full_name": "fiction/sample", "private": true}},
+		}
+		if r.editGrant != nil {
+			r.editGrant(grant)
+		}
+		return respond(grant, 201)
 	}
 	if req.Header.Get("Authorization") != "Bearer issuer-test-token" {
 		r.t.Fatal("token crossed audiences")

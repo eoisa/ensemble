@@ -84,6 +84,7 @@ type client struct {
 	ctx                 context.Context
 	cfg                 config.GitHub
 	token               string
+	expires             time.Time
 	dispatch            core.Dispatch
 	prefix, branch, url string
 	authorize           func(context.Context, core.Dispatch) error
@@ -96,6 +97,11 @@ func (c *client) request(method, path string, data, dest any) error {
 		return core.ErrStale
 	}
 	if method != "GET" && (method != "POST" || !c.approvedWrite(path, data)) {
+		return invalid
+	}
+	issue := path == fmt.Sprintf("/app/installations/%d/access_tokens", c.cfg.Installation)
+	if c.token == "" || issue && (method != "POST" || !c.expires.IsZero()) ||
+		!issue && (!time.Now().Before(c.expires) || (path != "/graphql" && path != c.prefix && !strings.HasPrefix(path, c.prefix+"/"))) {
 		return invalid
 	}
 	var body io.Reader
@@ -126,7 +132,7 @@ func (c *client) request(method, path string, data, dest any) error {
 	if res.StatusCode == 404 && method == "GET" {
 		return missing
 	}
-	if res.StatusCode < 200 || res.StatusCode >= 300 {
+	if res.StatusCode < 200 || res.StatusCode >= 300 || issue && res.StatusCode != http.StatusCreated {
 		return ambiguous
 	}
 	if strings.Contains(res.Header.Get("Link"), "rel=\"next\"") {
@@ -148,37 +154,23 @@ func (c *client) login() error {
 	if err != nil {
 		return invalid
 	}
+	c.expires = time.Time{}
 	c.token, err = jwt.NewWithClaims(jwt.SigningMethodRS256, jwt.RegisteredClaims{
 		IssuedAt: jwt.NewNumericDate(now.Add(-time.Minute)), ExpiresAt: jwt.NewNumericDate(now.Add(4 * time.Minute)), Issuer: strconv.FormatInt(c.cfg.App, 10),
 	}).SignedString(key)
 	if err != nil {
 		return invalid
 	}
-	var res struct {
-		Token string `json:"token"`
-	}
-	permission := map[string]string{"contents": "read", "pull_requests": "read", "checks": "read", "issues": "read"}
-	if !c.dispatch.Reconcile {
-		switch c.dispatch.Effect.Target {
-		case "1-branch":
-			permission["contents"] = "write"
-		case "2-pull-request":
-			if c.dispatch.Effect.Round == 0 {
-				permission["pull_requests"] = "write"
-			}
-		case "4-issue":
-			permission["issues"] = "write"
-		}
-	}
-	if err = c.request("POST", fmt.Sprintf("/app/installations/%d/access_tokens", c.cfg.Installation), map[string]any{
-		"repository_ids": []int64{c.cfg.RepoID}, "permissions": permission,
-	}, &res); err != nil {
+	var res installationGrant
+	err = c.request("POST", fmt.Sprintf("/app/installations/%d/access_tokens", c.cfg.Installation), c.requestedGrant(), &res)
+	c.token = ""
+	if err != nil {
 		return err
 	}
-	if res.Token == "" {
+	if !c.acceptsGrant(res, now, time.Now()) {
 		return invalid
 	}
-	c.token = res.Token
+	c.token, c.expires = res.Token, res.Expires
 	return nil
 }
 
