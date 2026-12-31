@@ -20,6 +20,7 @@ import (
 // Share the compiled trusted checker, never an instance or guest memory.
 // Each invocation gets its own anonymous instance and host progress record.
 type Evaluator struct {
+	share    bool
 	stopped  sync.Once
 	engine   string
 	policies policyCache
@@ -173,7 +174,7 @@ func (e *Evaluator) check(ctx context.Context, source project.Snapshot, checks *
 	if e.lazy != nil && e.lazy() != nil {
 		return 0, observed.Capture{}, errEngine
 	}
-	var s suite
+	s := suite{share: e.share}
 	grade, err := invoke(context.WithValue(ctx, progressKey{}, &s), e.runtime, e.module, source, checks)
 	progress := s.finish(len(checks.Cases))
 	if errors.Is(err, errPageTimeout) {

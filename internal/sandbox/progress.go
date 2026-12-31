@@ -2,6 +2,7 @@ package sandbox
 
 import (
 	"context"
+	"runtime"
 	"time"
 
 	"github.com/eoisa/isa-harness/internal/observed"
@@ -12,6 +13,7 @@ import (
 // sequence of completed checks from the specifically trusted WASI harness.
 type progressKey struct{}
 type suite struct {
+	share   bool
 	count   uint32
 	invalid bool
 	events  observed.Capture
@@ -24,6 +26,11 @@ func (s *suite) mark(n uint32, at time.Time) {
 	}
 	s.count = n
 	s.events.Output(at)
+	// Give another runnable suite a turn only after a real comparison.
+	// Yielding carries no credit and never extends the progress clock.
+	if s.share && n%8 == 0 {
+		runtime.Gosched()
+	}
 }
 func (s *suite) finish(expected int) observed.Capture {
 	if s.invalid || int(s.count) != expected || s.count < 2 {

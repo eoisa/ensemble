@@ -131,7 +131,7 @@ class Paired(Recovery):
     # subleads each have a planning and a reconciliation turn. None count.
     workers, slots, failures, supervisors = 6, 10, 2, 3
     worker_threads = 2
-    child_threads = 12
+    child_threads = 2
     limit = workers * slots
     quick_days, days, quick_limit, quick_loss = 30, 80, 480, 40
 
@@ -190,6 +190,9 @@ ARCHIVES = {
     "paired-priority": (Paired, False,
                         "85c142ef4e2d7f7c64c4e82ed645dfef3a31cf50ee7c1fb7dfab893fd901fa86",
                         "df11c464f80b9476d7bf8e85cc1fbdb7a0896ffc2064f9734f9184bfa81a55c7"),
+    "paired-fair": (Paired, False,
+                    "f80fa94b70d5ca2f585c8ac84539b0db83766749c5c2723c324234b86f075d24",
+                    "df11c464f80b9476d7bf8e85cc1fbdb7a0896ffc2064f9734f9184bfa81a55c7"),
     "paired-window": (Paired, True,
                       "9ca12c3c896fa6cd571c89363646502ed466d7b1cf3f7c7965c387cd6bdb8e25",
                       "6caf735f0485868f60a48cf77ef510ec63cb3370cb5f2a8dc98868ccbf7633c1"),

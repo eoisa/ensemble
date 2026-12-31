@@ -24,3 +24,27 @@ func TestProgressMustExactlyCoverSuite(t *testing.T) {
 		}
 	}
 }
+
+func TestSharingDoesNotInventProgress(t *testing.T) {
+	s := suite{share: true}
+	start := time.Now()
+	for n := uint32(1); n <= 24; n++ {
+		at := start.Add(time.Duration(n) * time.Millisecond)
+		if n > 8 {
+			at = at.Add(time.Second)
+		}
+		s.mark(n, at)
+	}
+	if s.finish(24).Empty() || !s.finish(25).Empty() {
+		t.Fatal("sharing changed required completion count")
+	}
+	packet := s.finish(24).Export(start, start.Add(2*time.Second))
+	if len(packet.Parts) != 2 || packet.Parts[0].First != time.Millisecond || packet.Parts[0].Last != 8*time.Millisecond ||
+		packet.Parts[1].First != time.Second+9*time.Millisecond || packet.Parts[1].Last != time.Second+24*time.Millisecond {
+		t.Fatal("scheduler turn bridged a gap or moved a comparison", packet.Parts)
+	}
+	s.mark(24, start.Add(2*time.Second))
+	if !s.finish(24).Empty() {
+		t.Fatal("duplicate observation accepted")
+	}
+}

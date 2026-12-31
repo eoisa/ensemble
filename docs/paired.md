@@ -78,6 +78,12 @@ The minimum was **5**, the average 54.658 and the peak 60. The count was below 3
 
 The other customer completed 30 assignments with median 1.580 s, p95 3.141 s and maximum 4.406 s including polling. All combinations matched the independent rules in service and on a fresh WebAssembly replay after shutdown. The missing coverage remains a failure even with correct answers. The audit derives the workload again, checks each replacement, and compares both timing records with their original results.
 
+## Sharing checker turns
+
+[Attempt 11](results/paired-fair/receipt.json) returned to the original short input. The six separate checker processes used two Go scheduling threads each instead of twelve. In an isolated WASI checker with more slots than threads, the host now offers another runnable job a turn after eight completed comparisons. The clock still records only validated, sequential completions. A yield never creates a sample. The [progress test](../internal/sandbox/progress_test.go) checks the exact boundaries on both sides of a stall.
+
+At +1.964 s all 60 slots were leased. At +40.215 s two workers were interrupted with 168,960 provisional checks and no grades. Twenty new attempts had leases at +62.349 s. The [planned minute](results/paired-fair/planned.ndjson) held a minimum of **40**, mean 47.663 and peak 60. The [whole run](results/paired-fair/elapsed.ndjson) took 178.110 seconds and averaged 43.425. The other workspace delivered once in 0.839 seconds including polling. All 864,000 checks passed twice. Local test work shared the machine during this trial. It establishes one minute of coverage and does not settle the longer target.
+
 ## Recount
 
 Run `make paired-audit` from the repository root after setup. It requires no service, credentials or customer data. It checks the stored inputs, decision digest, tree, parent and child tallies, 20 distinct expired assignments, exact replacement digests, ledger totals and both interval exports. It also checks that changing the sublead, substituting a duplicate grade, changing the receiving pool or delaying the second kill signal fails review.
