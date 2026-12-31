@@ -1,0 +1,118 @@
+diff --git a/internal/providers/device_prompt.go b/internal/providers/device_prompt.go
+--- a/internal/providers/device_prompt.go
++++ b/internal/providers/device_prompt.go
+@@ -14,4 +14,38 @@
+
+ type schema = map[string]any
++
++// deviceFindingLimit changes only routine observations from this task's
++// private team during an on-device change. Source authorization precedes
++// this choice, and all supplied text remains in the exposure ledger.
++func deviceFindingLimit(j core.Job, p core.Post, count int) int {
++	m, x := j.Mission, j.Task
++	if m.Mode != core.Local || m.LocalModel != core.DeviceModel || m.Deliverable != "change" ||
++		m.Checks == nil || !m.Forum || !m.TeamOnly || m.ID == "" || m.Topic == "" ||
++		p.Mission != m.ID || p.Thread != m.Topic || p.Intent != "finding" || p.CheckRequest != nil ||
++		p.Challenges != "" || p.Held {
++		return 240
++	}
++	if x.ID != "" && p.Author == x.ID {
++		return 0
++	}
++	switch x.Role {
++	case "builder":
++		if len(x.Reads) == 0 {
++			return 0
++		}
++		fallthrough
++	case "lead":
++		if slices.ContainsFunc(j.Artifacts, func(a core.Artifact) bool {
++			return a.Kind == "patch" || a.Kind == "verdict"
++		}) {
++			return 0
++		}
++	}
++	// Keep the five-post aggregate ceiling of 1,200 source bytes.
++	if count <= 3 {
++		return 400
++	}
++	return 240
++}
+
+ func object(keys []string, properties schema) schema {
+@@ -140,6 +174,11 @@
+ 	if x.Role != "reviewer" {
+ 		if x.Grant.Forum {
+-			for _, p := range j.Posts[max(0, len(j.Posts)-5):] {
+-				row := schema{"id": p.ID, "intent": p.Intent, "text": excerpt(p.Text, 240)}
++			window := j.Posts[max(0, len(j.Posts)-5):]
++			for _, p := range window {
++				limit := deviceFindingLimit(j, p, len(window))
++				if limit == 0 {
++					continue
++				}
++				row := schema{"id": p.ID, "intent": p.Intent, "text": excerpt(p.Text, limit)}
+ 				if p.Thread != "" && p.Thread == m.Topic && p.Author != x.ID && !p.Held {
+ 					row["team"] = "yes"
+diff --git a/internal/providers/device_findings_test.go b/internal/providers/device_findings_test.go
+new file mode 100644
+--- /dev/null
++++ b/internal/providers/device_findings_test.go
+@@ -0,0 +1,57 @@
++package providers
++
++import (
++	"testing"
++
++	"github.com/eoisa/isa-harness/internal/core"
++	"github.com/eoisa/isa-harness/internal/project"
++)
++
++func TestDeviceFindingLimit(t *testing.T) {
++	j := deviceJob()
++	j.Mission.ID = "mission_one"
++	j.Mission.Topic = "thread_one"
++	j.Mission.Forum = true
++	j.Mission.TeamOnly = true
++	j.Mission.Checks = &project.CheckInfo{}
++	j.Task.ID = "reader"
++	j.Task.Grant.Forum = true
++	p := core.Post{ID: "first", Thread: j.Mission.Topic, Mission: j.Mission.ID, Intent: "finding", Author: "different"}
++	expect := func(k core.Job, p core.Post, n, want int) {
++		t.Helper()
++		if got := deviceFindingLimit(k, p, n); got != want {
++			t.Fatalf("expected limit %d for %s, got %d", want, k.Task.Role, got)
++		}
++	}
++	expect(j, p, 1, 0)
++	supplyRead(&j, "app.js", "return true")
++	expect(j, p, 3, 400)
++	expect(j, p, 4, 240)
++	j.Artifacts = []core.Artifact{{Kind: "patch"}}
++	expect(j, p, 2, 0)
++	j.Task.Role = "lead"
++	j.Artifacts[0].Kind = "verdict"
++	expect(j, p, 1, 0)
++	for _, alter := range []func(*core.Post){
++		func(v *core.Post) { v.Intent = "challenge" },
++		func(v *core.Post) { v.Challenges = "prior" },
++		func(v *core.Post) { v.CheckRequest = &core.CountRequest{} },
++		func(v *core.Post) { v.Mission = "upstream" },
++		func(v *core.Post) { v.Thread = "another" },
++	} {
++		test := p
++		alter(&test)
++		expect(j, test, 1, 240)
++	}
++	j.Artifacts = nil
++	expect(j, p, 1, 400)
++	j.Task.Role = "analyst"
++	expect(j, p, 1, 400)
++	p.Author = j.Task.ID
++	expect(j, p, 1, 0)
++	j.Mission.TeamOnly = false
++	expect(j, p, 1, 240)
++	j.Mission.TeamOnly = true
++	j.Mission.Mode = core.Connected
++	expect(j, p, 1, 240)
++}
