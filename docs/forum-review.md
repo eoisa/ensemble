@@ -25,6 +25,10 @@ Open the mission, choose **Review evidence**, then **Inspect forum use**. An adm
 - An own post was written by the task for which the excerpt was selected. Categories can overlap.
 - The total counts distinct tasks and posts across all routes. A source may appear on several routes. Byte counts exclude prompt formatting and do not estimate tokens or charges.
 
+The [onboarding example](outcomes.md) had 34 expense entries. Checking each corresponding `isa inputs ATTEMPT` receipt and the source discussion recovered all 28 authorized model requests. The same 234-byte finding reached the input of seven tasks, appearing 22 times and accounting for 5,148 bytes. Both reviewer requests omitted it.
+
+![Example of a repeated post, shown without its text](screenshots/forum-traffic.png)
+
 The [reference capture](results/forum-one.ndjson) covers all 16 forum-enabled teams on the [single proposal strategy](repair-study.md#decision-on-31-december-2026). It uses per-mission indexes and byte counts in place of text and real identifiers. `python3 -B scripts/forum_traffic.py` cross-checks each mission against the original exposure count. The other 16 missions had forum sharing disabled.
 
 | Role | Authorized requests | With forum | Selections | Clipped | Repeated | Own | Excerpt bytes |
@@ -36,7 +40,7 @@ The [reference capture](results/forum-one.ndjson) covers all 16 forum-enabled te
 | Reviewer | 24 | 0 | 0 | 0 | 0 | 0 | 0 |
 | **Total** | **330** | **220** | **402** | **320** | **252** | **29** | **93,799** |
 
-The 402 selections came from 29 distinct posts. About four out of five excerpts were clipped. Use the inspection samples to check whether the missing text matters. These figures measure exposure and cannot establish whether a post helped or harmed a decision. A fresh request can have no prior conversation history.
+The 402 selections came from 29 distinct posts. About four out of five excerpts were clipped. Use the inspection samples to check whether the missing text matters. These figures measure exposure and cannot establish whether a post helped or harmed a decision. A fresh request can have no prior conversation history. The [private team comparison](forum-study.md) measures whether filtering these findings affects completed work.
 
 ## What qualifies
 

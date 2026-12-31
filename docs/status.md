@@ -37,7 +37,7 @@ The [plan review](assumptions.md#compare-the-plan-with-the-result) pairs the ori
 
 ### Workspace discussion
 
-[Independent spot checks of approved excerpts](forum-review.md), [restricted threads and release decisions](control-drills.md#review-a-private-finding), [4,096 private-read decisions checked against the database](policy-checks.md), [independently authorized repeat requests](independent-checks.md), [snapshot limits](control-drills.md#limit-reuse-to-one-product-snapshot), [mixed-provider delivery checks](control-drills.md#exercise-the-boundary), [challenges and attribution](claims.md), [screening and direct escalation](board-screening.md) and [source holds](incident-trace.md). Run `make e2e` and, on supported hardware, `make pilot-screen`.
+[Repeat and clipping counts by role](forum-review.md#which-roles-see-repeated-or-partial-posts), [independent spot checks of approved excerpts](forum-review.md), [restricted threads and release decisions](control-drills.md#review-a-private-finding), [4,096 private-read decisions checked against the database](policy-checks.md), [independently authorized repeat requests](independent-checks.md), [snapshot limits](control-drills.md#limit-reuse-to-one-product-snapshot), [mixed-provider delivery checks](control-drills.md#exercise-the-boundary), [challenges and attribution](claims.md), [screening and direct escalation](board-screening.md) and [source holds](incident-trace.md). Run `make e2e` and, on supported hardware, `make pilot-screen`.
 
 > Perform independent tenant and privacy reviews across every deployed path, including logs, third-party retention and backups. Test local languages and human incident response. Reassess whenever adding a new delivery channel.
 
@@ -75,7 +75,7 @@ The [two-host half hour](two-hosts.md#a-complete-half-hour-on-two-hosts) repeate
 
 [Two Kubernetes runs](cluster.md#first-connection-result-with-calico) completed login, onboarding and replacement. On kindnet, five of six guarded pods initially reached a forbidden destination. On Calico with a policy wait, no first-attempt openings were observed. Both runs used synthetic endpoints. Test the actual environment, including enforcement outages, before releasing credentials.
 
-[Deployment checks](deployment.md), [Kubernetes staging and a TLS process drill](staging.md), [tested node placement by workspace and role](staging.md#reserve-a-workspace-and-role-on-separate-nodes), [dedicated logins](database-identity.md), [separate publication credentials](separate-publication.md), [recovery](restore.md), [one-workspace retirement and backup checks](retirement.md) and [security reporting](../SECURITY.md) are available.
+[Cross-workspace review](stage-review.md), [deployment checks](deployment.md), [Kubernetes staging and a TLS process drill](staging.md), [tested node placement by workspace and role](staging.md#reserve-a-workspace-and-role-on-separate-nodes), [dedicated logins](database-identity.md), [separate publication credentials](separate-publication.md), [recovery](restore.md), [one-workspace retirement and backup checks](retirement.md) and [security reporting](../SECURITY.md) are available.
 
 > Resolve earlier gates. Review isolation, secrets, egress, storage, class-specific retention, deletion of external copies, support access, alerts and incident drills. Establish customer-specific acceptance tests and explicit operating authority.
 

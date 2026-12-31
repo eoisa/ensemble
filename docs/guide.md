@@ -100,6 +100,8 @@ Search the entire authorized [forum history](control-drills.md#search-the-forum)
 
 To investigate a PR or issue comment, [trace the exact recorded link](publication-trace.md) in the console or with `isa delivery -`. Inspect the owner, worker assignments, independent verdicts, repair rounds and costs without contacting GitHub.
 
+To count [forum excerpts by role and provider](forum-review.md#which-roles-see-repeated-or-partial-posts), use `isa forum-traffic MISSION` or open **Review evidence → Inspect forum use**. A high repeat count helps focus a spot check. It cannot establish that the post changed a decision.
+
 Administrators and security reviewers can choose **Inspect inputs** on a task, a specific [worker post or ledger entry](claims.md#inspecting-a-specific-turn), or run `isa inputs ATTEMPT_ID`. The record includes the snapshot, job digest and any forum sources used to restrict that attempt. See the [delivery exercises](control-drills.md#input-audit). To investigate a report, use [Oversight → Inspect source → Trace impact](incident-trace.md) to follow it into mission revisions, worker inputs, evidence, cost reservations and publication steps.
 
 Open the [Review queue](attention.md) or run `isa attention` to see your pending approvals, unresolved charges, unconfirmed GitHub steps and blockers across the workspace. Ordinary pauses have a separate view.
@@ -116,6 +118,8 @@ Use `isa watch MISSION_ID` for progress, `isa pause MISSION_ID` to halt admissio
 * Workers submit findings and exact file edits. A separate verifier evaluates a pinned candidate. The deterministic exercise accepts two sealed JavaScript versions. New code from the on-device model is tested inside a WebAssembly guest.
 * Workspace posts can be shared with new missions by explicit opt-in. Restricted threads, reviewer grants, admin inspections and incident holds have their own rules. A post cannot approve an action. Members and workers can [report a concern directly](control-drills.md#independent-warnings) to the human oversight queue.
 * The web console and CLI use the same commands. Every mutation has a scoped retry key. Repeated external writes are fenced by a second, logical target.
+
+Before staging several customers on one cluster, run [`isa stage-review CONFIG PLAN CONFIG PLAN`](stage-review.md) with each reviewed workspace and deployment plan. It reports possible conflicts by input number. For a cluster rehearsal including [the startup check](staging.md#check-network-separation-before-service-startup), use `make stage-cluster-calico` on a disposable Linux host.
 
 For [Kubernetes staging](staging.md), run `isa stage PLAN.json` with one approved workspace in `ISA_CONFIG`. The default plan renders two deployments, two dedicated service accounts, two network policies and an internal API service. [Separate publication](separate-publication.md) adds an independent GitHub publisher with its own database login, service account, network policy and owner-check mount. It never applies a manifest or reads provider secrets.
 
