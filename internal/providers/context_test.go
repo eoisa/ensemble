@@ -16,6 +16,11 @@ import (
 )
 
 type framedTurn struct {
+	AssignmentAction                   *core.Action
+	Statements                         []statement
+	ReportAction                       *core.Action
+	ReadAction                         *core.Action
+	DeliveryAction                     *core.Action
 	IntegrationChoices                 []core.Action
 	Prerequisites                      []core.Prerequisite
 	PrerequisiteCount                  int
@@ -353,6 +358,57 @@ func TestDetachedPairChoices(t *testing.T) {
 			bad(&other)
 			if len(get(other)) > 0 {
 				t.Fatal("unwarranted combination", i)
+			}
+		}
+
+		// Finishing an assignment is different from selecting a patch for
+		// publication. Only the coordinator that tested this pair can
+		// report it as its own work.
+		done := j
+		done.Task.ID, done.Task.Role = "planner", "coordinator"
+		done.Artifacts = append(slices.Clone(j.Artifacts),
+			core.Artifact{ID: "both", Mission: j.Mission.ID, Revision: 1, Task: "planner", Kind: "patch", Parts: []core.Component{{Patch: "one"}, {Patch: "two"}}},
+			core.Artifact{ID: "joint_verdict", Mission: j.Mission.ID, Revision: 1, Kind: "verdict", Verifies: "both", Passed: true})
+		finish := func(v core.Job) framedTurn {
+			t.Helper()
+			payload, err := connectedWithMenu(v, w, route, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			return unpack(t, payload, route)
+		}
+		firstTurn := j
+		firstTurn.Artifacts = nil
+		if first := finish(firstTurn); first.AssignmentAction == nil || first.AssignmentAction.Kind != "fork" || len(first.AssignmentAction.Team) != 1 || first.AssignmentAction.Team[0].Role != "builder" || first.ReadAction != nil {
+			t.Fatal("unfocused initial assignment", first)
+		}
+		firstTurn.Artifacts = j.Artifacts[:2]
+		if step := finish(firstTurn); step.AssignmentAction == nil || !strings.Contains(step.AssignmentAction.Team[0].Goal, "different") {
+			t.Fatal("failed to distinguish prior edit", step)
+		}
+		firstTurn.Task.Grant.Plan = false
+		if step := finish(firstTurn); step.AssignmentAction != nil {
+			t.Fatal("unavailable assignment", step)
+		}
+		f := finish(done)
+		if a := f.ReportAction; a == nil || a.Kind != "report" || !strings.Contains(a.Text, "both") || a.Artifact != "" || f.ReadAction != nil || f.DeliveryAction != nil || len(f.IntegrationChoices) != 0 {
+			t.Fatalf("coordinator report %s: %+v", route.Provider, f)
+		}
+		for i, change := range []func(*core.Job){
+			func(v *core.Job) { v.Task.ID = "other" },
+			func(v *core.Job) { v.Task.Role = "lead" },
+			func(v *core.Job) { v.Artifacts[4].Revision++ },
+			func(v *core.Job) { v.Artifacts[4].Mission = "different" },
+			func(v *core.Job) { v.Artifacts[4].Parts = nil },
+			func(v *core.Job) { v.Artifacts[5].Verifies = "one" },
+			func(v *core.Job) { v.Artifacts[5].Passed = false },
+		} {
+			v := done
+			v.Artifacts = slices.Clone(done.Artifacts)
+			change(&v)
+			r := finish(v)
+			if r.ReportAction != nil || (v.Task.Role == "lead" && r.DeliveryAction == nil) {
+				t.Fatal("wrong return path", i)
 			}
 		}
 		w.Sandbox.Function.PairStatements = false

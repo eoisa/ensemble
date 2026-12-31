@@ -98,6 +98,18 @@ var pairGuard = regexp.MustCompile(`^(if[ \t]*\([ \t]*!?([a-zA-Z_$][a-zA-Z0-9_$]
 var resultComparison = regexp.MustCompile(`^(return[ \t]+(` + ident + `)[ \t]*)(<=|>=|<|>)([ \t]*(?:` + ident + `|-?[0-9]+);)$`)
 var helperComparison = regexp.MustCompile(`^(if[ \t]*\([ \t]*(` + ident + `)\([ \t]*(` + ident + `(?:[ \t]*,[ \t]*` + ident + `)*)[ \t]*\)[ \t]*)(<=|>=|<|>)([ \t]*(?:` + ident + `|-?[0-9]+)[ \t]*\)[ \t]+return[ \t]+[^;]+;)$`)
 
+func togglePair(line string, args []string) string {
+	p := pairGuard.FindStringSubmatch(line)
+	if len(p) == 0 || p[2] == p[5] || !slices.Contains(args, p[2]) || !slices.Contains(args, p[5]) {
+		return ""
+	}
+	op := "||"
+	if p[3] == "||" {
+		op = "&&"
+	}
+	return p[1] + op + p[4]
+}
+
 func compareOption(line string, args []string, helpers []project.FunctionTarget) string {
 	toggle := func(op string) string {
 		if len(op) == 1 {
@@ -205,12 +217,8 @@ func repairOptions(j core.Job) []trial {
 		}
 		add(alternateGuard(s))
 		add(compareOption(s, args, m.Helpers))
-		if p := pairGuard.FindStringSubmatch(s); len(p) > 0 && p[2] != p[5] && slices.Contains(args, p[2]) && slices.Contains(args, p[5]) {
-			op := "||"
-			if p[3] == "||" {
-				op = "&&"
-			}
-			add(p[1] + op + p[4])
+		if swap := togglePair(s, args); swap != "" {
+			add(swap)
 		}
 		// Match a simple expression, optionally inside an existing rounding
 		// function or clamp. Preserve that wrapper and all existing operands.

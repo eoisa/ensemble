@@ -10,6 +10,7 @@ Use the [local setup](../README.md) first. These rehearsals use temporary databa
 | --- | --- |
 | `make hosted-portfolio` | Scripted models handle the invitation failure. Two builders propose disjoint edits. Both partial changes fail independently. The lead combines them and a fresh verification passes 48/48 from a 23/48 baseline. |
 | `make hosted-pair` | Two coordinators delegate independent changes within one file. [See the operator approval and the recorded scores.](#two-statements-in-one-file) |
+| `make hosted-pair-model` | Let the local model plan and test the same two-statement repair. [Compare the handoffs and actual failures.](#what-the-local-model-did) |
 | `make hosted-portfolio-model` | Run the [local model](../README.md) through the same provider request and receipt paths. One input count changes from 187 to 87. Workspace setup becomes the largest eligible gap. The suite requires a change from 46/54 to 54/54. |
 
 The tests create a new worker login and revoke it before the final customer read. The simulated repository loses one acknowledgment after an effect. The broker reads back the result, reconciles the four publication records and returns the selected patch over HTTPS. The model rehearsal requires the optional local model download and enough memory for it. It routes the two provider formats to a local inference process. This tests adapter behavior without testing either external service.
@@ -58,6 +59,27 @@ jq -e --slurpfile review "$work/review.json" \
 Follow [Bind the workspace](#bind-the-workspace) for the reviewed source and worker mount. Add `"pairStatements": true` inside `sandbox.function` in the pinned workspace configuration. The CLI switch, the private suite’s `checks.pairStatements` flag in the original plan, and the worker configuration must agree. Changing the setting alters the deployment binding. Only the detached source goes to the service. In the console select **Verified change** for that source and check the statement permission shown before dispatch. If publication is enabled, the repository allowlist must contain exactly this file. The approval grants no additional repository permissions.
 
 The [integration transaction](../internal/core/integration.go) checks scope, authorization, revision, component attempts, source hashes and both incomplete grades. It compares test counts and baselines before it accepts the request. The [pairing rule](function-checks.md#combining-two-statements-in-one-file) disallows reuse of the same original statement, duplicate output lines, deletions, helper files and recursive combinations. The [verifier](../internal/sandbox/contract.go) validates the operator setting, file and component references and reconstructs the candidate against the original before running any checks. Each partial result remains in the audit history. Only a new full pass can authorize delivery.
+
+### What the local model did
+
+The same goal does not require the same team. In the scripted exercise two coordinators divide the work. In the model exercise a lead can ask one builder at a time to work on a small function. The [planning hints](../internal/providers/paired.go) come from the available instructions, grants and checked candidates. If a coordinator obtains a passing grade it can report back to its parent. Only the lead can select a result for delivery.
+
+The [statement menu](../internal/providers/statements.go) can propose a boundary or boolean change from a builder's own source read. With a full read the model can also compare two alternatives such as requiring either or both existing parameters. The suggestion never changes a file by itself. A request to try it selects one option in the current request. The broker still validates the read range and edit. After a measured improvement the next builder can focus on untried conditions. The private checks stay on the verifier.
+
+In four successive entry missions, the local Qwen3 4B model sent eight requests each, four through each provider envelope. The first proposed change improved the score from 20/48 to 44/48. The other reached 24/48 on its own. The lead selected both edits and waited for the new verifier result of 48/48. Each run finished six assignments, produced a patch Git could apply, and confirmed four simulated publication receipts despite a lost acknowledgment.
+
+| Entry run | Model input tokens | Output tokens | Accepted assignments |
+| --- | ---: | ---: | ---: |
+| 1 | 11,311 | 415 | 6 |
+| 2 | 11,389 | 422 | 6 |
+| 3 | 11,354 | 421 | 6 |
+| 4 | 11,327 | 414 | 6 |
+
+Four earlier attempts stalled. One coordinator delegated again after its combination passed. Two teams repeated an existing edit, including a third builder that had no work left. Another builder returned an unchanged statement three times. Three intermediate versions completed in 10, 9 and 9 requests as the retry and combination prompts changed.
+
+Displaying literal source operators in model text also exposed a regression in the separate setup exercise. A builder tried to change two statements in a single action. The service rejected the edit three times and blocked. With a retry prompt and an option for a one-statement change, two fresh setup runs recovered after the first rejection, reached 54/54 from 46/54 and confirmed their simulated receipts in five model calls each. A recovery still consumes model budget.
+
+These are selected development exercises on synthetic inputs. They use local inference, signed test logins and simulated repository and provider endpoints. The recorded token counts describe this model only. These exercises cannot establish hosted-provider reliability, pricing or live onboarding impact.
 
 ## Prepare a real handoff
 

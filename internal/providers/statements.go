@@ -52,6 +52,42 @@ func (s statement) alternative(artifacts []core.Artifact) string {
 	return ""
 }
 
+// Offer a concrete change to a condition as a proposal. Derive
+// the operands only from the complete source in the very same request.
+func (s statement) conditionOption(source string, artifacts []core.Artifact) string {
+	var args []string
+	if head, _, ok := strings.Cut(source, "\n"); ok {
+		if sig := params.FindStringSubmatch(strings.TrimSpace(head)); len(sig) > 0 {
+			for _, token := range strings.Split(sig[2], ",") {
+				args = append(args, strings.TrimSpace(token))
+			}
+		}
+	}
+	line := strings.TrimSpace(s.Before)
+	option := togglePair(line, args)
+	if option == "" {
+		option = alternateGuard(line)
+	}
+	if option == "" || !project.LocalStatement(option) {
+		return ""
+	}
+	after := styleFunctionLine(s.Before, option)
+	if len(after) > 512 {
+		return ""
+	}
+	for _, a := range artifacts {
+		if a.Kind != "patch" {
+			continue
+		}
+		for _, e := range a.Edits {
+			if e.Path == s.Path && e.Before == s.Before && e.After == after {
+				return ""
+			}
+		}
+	}
+	return option
+}
+
 func (f *frame) statements(j core.Job) []statement {
 	if j.Mission.Mode != core.Connected || j.Mission.SourceReview == "" || j.Task.Role != "builder" || !j.Task.Grant.Read || !j.Task.Grant.Edit {
 		return nil
@@ -93,6 +129,9 @@ func (f *frame) statements(j core.Job) []statement {
 			}
 			option := statement{Option: len(choices) + 1, Path: r.Path, Line: line + 1, Before: value}
 			option.Untested = option.alternative(j.Artifacts)
+			if (j.Mission.DetachedPair || j.Task.Failures > 0) && r.Offset == 0 && n == len(source) {
+				option.Untested = option.conditionOption(source, j.Artifacts)
+			}
 			old := f.left
 			if !f.add("statements", option, budget) {
 				return choices
@@ -168,4 +207,62 @@ func replaceStatement(text string, choices []statement) (core.Action, bool) {
 		return core.Action{}, false
 	}
 	return core.Action{Kind: "patch", Text: r.Text, Edits: []project.Edit{edit}}, true
+}
+
+// Avoid spending every retry on the same improvement as a sibling builder.
+// Only focus the menu when there is a measured improvement, an untried
+// condition in this request, and the two-edit policy permits combination.
+// These are proposals only. The scheduler still checks reads and patch scope.
+func (f *frame) untriedConditions(j core.Job, choices []statement) []statement {
+	pair, ok := j.Mission.PairProfile()
+	if !ok || !j.Mission.DetachedPair || len(choices) < 2 || j.Task.Role != "builder" || !j.Task.Grant.Edit {
+		return choices
+	}
+	graded := map[string]core.Artifact{}
+	for _, a := range j.Artifacts {
+		if a.Mission != j.Mission.ID || a.Revision != j.Mission.Revision || a.Kind != "verdict" {
+			continue
+		}
+		if a.Passed {
+			return choices
+		}
+		if s := a.Scores; s != nil && s.Total >= 2 && s.Total <= 96 && s.Valid(false) && s.Candidate > s.Baseline {
+			graded[a.Verifies] = a
+		}
+	}
+	if len(graded) == 0 {
+		return choices
+	}
+	seen := map[string]bool{}
+	improved := false
+	for _, a := range j.Artifacts {
+		if a.Mission != j.Mission.ID || a.Revision != j.Mission.Revision || a.Kind != "patch" || len(a.Edits) != 1 || a.Edits[0].Path != pair.Path || len(a.Parts) != 0 {
+			continue
+		}
+		seen[a.Edits[0].Before] = true
+		if v, ok := graded[a.ID]; ok && a.Base == j.Snapshot.Hash() && v.Base == a.Base && a.Hash != "" && v.Hash == a.Hash {
+			improved = true
+		}
+	}
+	if !improved {
+		return choices
+	}
+	var fresh []statement
+	for _, s := range choices {
+		line := strings.TrimSpace(s.Before)
+		if seen[s.Before] || s.Path != pair.Path || !(strings.HasPrefix(line, "if (") || strings.HasPrefix(line, "if(")) {
+			continue
+		}
+		s.Option = len(fresh) + 1
+		fresh = append(fresh, s)
+	}
+	if len(fresh) == 0 || len(fresh) == len(choices) {
+		return choices
+	}
+	var menu []any
+	for _, s := range fresh {
+		menu = append(menu, s)
+	}
+	f.data["statements"] = menu
+	return fresh
 }

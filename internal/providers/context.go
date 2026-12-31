@@ -1,6 +1,7 @@
 package providers
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -68,6 +69,7 @@ func instructionsFor(role string, g core.Grant) string {
 		lines = append(lines, `Read the original file first. Then return "kind":"patch" with "text" summarizing your change and "edits" as an array of objects. Each edit needs "path", "before" (an exact, unique excerpt from your file read) and "after" (replacement). Retrieve missing bytes before editing. One edit per allowed file, at most 12. Do not edit tests, scripts, deployment configuration or protected paths. This ends your assignment. The checker runs independently.`)
 	}
 	if role == "lead" {
+		lines = append(lines, `For a block, use "category" to identify missing_input, irreversible, outside_scope or safety. Explain the specific decision or input needed.`)
 		lines = append(lines, `Finish with "kind":"deliver" and "text" stating measured results, limits and remaining work. For a change include "artifact" with the exact ID of a verified passing patch. A report omits artifact. Its final input needs a complete workspace measurement or a source excerpt. Read a relevant file before delivering if neither is visible. A passing test cannot establish live impact. Publication is handled separately.`)
 	} else {
 		lines = append(lines, `For a finding, complete the assignment with "kind":"report" and "text" explaining your evidence and limitations.`)
@@ -86,10 +88,17 @@ type frame struct {
 }
 
 func (f *frame) encode() ([]byte, error) {
-	raw, err := json.Marshal(f.data)
-	if err != nil {
+	// The inner JSON is the model's actual text input. Escape only for
+	// JSON here. HTML escapes would display JavaScript operators such as
+	// && and >= as literal Unicode escape sequences. The outer HTTP
+	// envelope is still marshalled normally.
+	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
+	enc.SetEscapeHTML(false)
+	if err := enc.Encode(f.data); err != nil {
 		return nil, err
 	}
+	raw := bytes.TrimSuffix(buf.Bytes(), []byte{'\n'})
 	r := f.route
 	body := map[string]any{"model": r.Model, "max_output_tokens": r.MaxOutput, "store": false, "instructions": f.system, "input": string(raw)}
 	if r.Provider == "anthropic" {
@@ -260,9 +269,17 @@ func connectedWithMenu(j core.Job, w *config.Workspace, r config.Route, menu *[]
 		data["statements"] = []any{}
 	}
 	f := frame{data: data, route: r, system: instructionsFor(x.Role, explain)}
-	if pinned {
+	var steps []handoff
+	if m.DetachedPair {
+		steps = pairHandoffs(j)
+	}
+	covered := m.DetachedPair && x.Role == "builder" && g.Edit && !inspectFirst && len(x.Enables) == 0 && (len(passingIDs(j)) > 0 || len(steps) > 0 && steps[0].action.Kind == "integrate")
+	if pinned && !covered {
 		f.system += "\n" + `Complete the assignment with ONE JavaScript statement. Use {"kind":"replace","option":NUMBER,"replacement":"new executable statement;","text":"brief reason"}. Copy the integer option from statements. Write one new statement only. Every other line stays in place. If you include context it must be exactly the following unchanged line, including its line terminator. Preserve the existing style. Indentation and line breaks are applied automatically. Use an empty replacement only to remove a statement. If the required line is missing, read its path first. Never return the whole function. The checker runs independently. If a previous change failed, prefer {"kind":"try","option":NUMBER,"text":"why this could help"} to test an untestedAlternative exactly as shown in statements. It changes only one boundary or boolean guard, preserving the original return value. Use try only if the option has an untestedAlternative. Never repeat the rejected edit.`
-	} else if g.Edit && m.SourceReview != "" {
+		if !m.DetachedPair && x.Failures > 0 && !inspectFirst {
+			f.system += "\nAn earlier action failed. A replacement must change exactly one statement. Never include a second changed line. Look for an untestedAlternative in statements that matches the brief. If one fits, choose kind=try, its option number, and a reason in text. The checker will test it."
+		}
+	} else if g.Edit && !covered && m.SourceReview != "" {
 		f.system += "\nThis JavaScript source requires a whole-line edit. For each file in ascending path order, copy one complete executable statement into before, including indentation and its final newline. In after preserve indentation and newline and change only that statement. Use an if, return, const, let or var statement ending in a single semicolon. Use an empty after to remove a line."
 	}
 	if !review && len(analysis(j, data)) > 0 {
@@ -311,25 +328,7 @@ func connectedWithMenu(j core.Job, w *config.Workspace, r config.Route, menu *[]
 			len(paths) != 1 || paths[0] != pair.Path {
 			return nil, errContext
 		}
-		if g.Plan && slices.Contains(g.Delegate, "builder") {
-			var choices []core.Action
-			for _, step := range pairHandoffs(j) {
-				if step.action.Kind == "integrate" {
-					a := step.action
-					a.Text = step.Work
-					choices = append(choices, a)
-				}
-			}
-			if len(choices) > 0 {
-				data["integrationChoices"] = choices
-				f.system += "\nEach entry in integrationChoices is a legal action to test two independently checked changes together. Select one now by copying the action exactly. The new candidate requires a fresh verdict. Only use block for a concrete hard limit."
-			} else if len(passingIDs(j)) == 0 {
-				f.system += "\nEach builder may change a single statement. Independent builders can repair different conditions in this file. The checker will test each edit. When there are two compatible changes, you may test them together."
-			}
-		}
-		if g.Edit {
-			f.system += "\nChange just one statement in the original file. Prefer a different condition from any earlier improvement. A planner can test the two edits together."
-		}
+		f.pairedStep(j, g, steps, covered, inspectFirst)
 	} else if m.Deliverable == "change" && g.Plan && slices.Contains(g.Delegate, "builder") && canCombine(j.Artifacts) {
 		f.system += "\n" + `{"kind":"integrate","parts":["PATCH_ID","PATCH_ID"],"text":"why these work together"} combines 2-12 checked patches on different files, even if incomplete alone. Inspect patches and verdicts via evidence. Assign overlaps to one builder. Wait for a new passing verdict on the combined patch before delivery.`
 	}
@@ -349,14 +348,14 @@ func connectedWithMenu(j core.Job, w *config.Workspace, r config.Route, menu *[]
 {"kind":"deliver","artifact":"` + ids[0] + `","text":"SUMMARY"}`
 			}
 		} else if m.DetachedPair {
-			if data["integrationChoices"] == nil && len(j.Children) > 0 && g.Plan && slices.Contains(g.Delegate, "builder") {
+			if data["integrationChoices"] == nil && data["assignmentAction"] == nil && len(j.Children) > 0 && g.Plan && slices.Contains(g.Delegate, "builder") {
 				f.system += "\nNo verified patch yet. Assign another builder to repair a different condition against the original. Wait for a checked candidate before delivery."
 			}
 		} else if m.SourceReview != "" && slices.ContainsFunc(j.Artifacts, func(a core.Artifact) bool { return a.Kind == "verdict" && !a.Passed }) {
 			f.system += "\nNo verified patch is available. The checker rejected the previous attempts. You cannot deliver. Assign a builder to try a different edit from the original source or integrate complementary checked changes on separate files. Use the actual verdict over a teammate's description."
 		}
 	}
-	if g.Read && len(paths) == 1 && len(x.Reads) == 0 && data["deliveryAction"] == nil && data["integrationChoices"] == nil {
+	if g.Read && len(paths) == 1 && len(x.Reads) == 0 && data["deliveryAction"] == nil && data["integrationChoices"] == nil && data["reportAction"] == nil && data["assignmentAction"] == nil {
 		data["readAction"] = core.Action{Kind: "read", Path: paths[0]}
 		f.system += "\nFor the single file, copy readAction exactly to inspect it."
 	}
@@ -566,6 +565,7 @@ func connectedWithMenu(j core.Job, w *config.Workspace, r config.Route, menu *[]
 	slices.Reverse(data["history"].([]any))
 	if pinned {
 		choices := f.statements(j)
+		choices = f.untriedConditions(j, choices)
 		if menu != nil {
 			*menu = choices
 		}
