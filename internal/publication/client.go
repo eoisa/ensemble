@@ -20,16 +20,18 @@ import (
 	"github.com/eoisa/isa-harness/internal/core"
 	"github.com/eoisa/isa-harness/internal/project"
 	"github.com/eoisa/isa-harness/internal/sandbox"
+	"github.com/eoisa/isa-harness/internal/strictjson"
 	"github.com/golang-jwt/jwt/v5"
 )
 
 var (
-	repoName   = regexp.MustCompile("^[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9][A-Za-z0-9._-]*$")
-	branchName = regexp.MustCompile("^[A-Za-z0-9][A-Za-z0-9._-]{0,80}$")
-	sha        = regexp.MustCompile("^[a-f0-9]{40}$")
-	missing    = errors.New("resource missing")
-	invalid    = errors.New("GitHub state differs from the authorized target")
-	ambiguous  = errors.New("unconfirmed GitHub response")
+	repoName     = regexp.MustCompile("^[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9][A-Za-z0-9._-]*$")
+	branchName   = regexp.MustCompile("^[A-Za-z0-9][A-Za-z0-9._-]{0,80}$")
+	sha          = regexp.MustCompile("^[a-f0-9]{40}$")
+	missing      = errors.New("no match in complete listing")
+	absentBranch = errors.New("mission ref not found")
+	invalid      = errors.New("GitHub state differs from the authorized target")
+	ambiguous    = errors.New("unconfirmed GitHub response")
 )
 
 type Publisher struct {
@@ -137,17 +139,22 @@ func (c *client) request(method, path string, data, dest any) error {
 		return ambiguous
 	}
 	defer res.Body.Close()
-	if res.StatusCode == 404 && method == "GET" {
-		return missing
-	}
-	if res.StatusCode < 200 || res.StatusCode >= 300 || issue && res.StatusCode != http.StatusCreated {
-		return ambiguous
-	}
-	if strings.Contains(res.Header.Get("Link"), "rel=\"next\"") {
+	// Require a complete response. Never follow URLs supplied by a remote
+	// service or infer absence from a partial view of a collection.
+	if len(res.Header.Values("Content-Range")) != 0 || len(res.Header.Values("Link")) != 0 {
 		return invalid
 	}
+	// A 404 can also mean access was denied. Only allow the create-only
+	// mission ref operation to consider it, never a PR or comment search.
+	if method == http.MethodGet && res.StatusCode == http.StatusNotFound && path == c.prefix+"/git/ref/heads/"+c.branch {
+		return absentBranch
+	}
+	if res.StatusCode < 200 || res.StatusCode >= 300 || issue && res.StatusCode != http.StatusCreated ||
+		method == http.MethodGet && res.StatusCode != http.StatusOK {
+		return ambiguous
+	}
 	b, err := io.ReadAll(io.LimitReader(res.Body, 16<<20))
-	if err != nil || len(b) >= 16<<20 || json.Unmarshal(b, dest) != nil {
+	if err != nil || len(b) >= 16<<20 || strictjson.Document(b) != nil || json.Unmarshal(b, dest) != nil {
 		return ambiguous
 	}
 	return nil

@@ -17,3 +17,19 @@ func TestObject(t *testing.T) {
 		}
 	}
 }
+
+func TestDocument(t *testing.T) {
+	for _, data := range []string{`{}`, `[]`, `[{"x":1},{"x":2},1,[false]]`} {
+		if Document([]byte(data)) != nil {
+			t.Fatal(data)
+		}
+		if data[0] == '[' && Object([]byte(data)) == nil {
+			t.Fatal("array accepted as object", data)
+		}
+	}
+	for _, data := range []string{`null`, `"x"`, `false`, `[{"a":{"ID":3,"id":2}}]`, `[{"a":1,"\u0061":1}]`, `[]{}`, `[1,`, `[{]`} {
+		if Document([]byte(data)) == nil {
+			t.Fatal(data)
+		}
+	}
+}

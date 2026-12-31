@@ -3,8 +3,6 @@ package publication
 import (
 	"encoding/json"
 	"fmt"
-
-	"github.com/eoisa/isa-harness/internal/strictjson"
 )
 
 // A client handles exactly one publication attempt. Only the current fixed
@@ -58,19 +56,6 @@ func (s checkpoint) detail() string {
 	}
 }
 
-// Accept additional descriptive fields but never let repeated fields change
-// the identity of the target as encoding/json decodes it.
-func (c *client) readTarget(path string, dest any) error {
-	var raw json.RawMessage
-	if err := c.get(path, &raw); err != nil {
-		return err
-	}
-	if strictjson.Object(raw) != nil || json.Unmarshal(raw, dest) != nil {
-		return invalid
-	}
-	return nil
-}
-
 type ref struct {
 	Ref    string `json:"ref"`
 	Node   string `json:"node_id"`
@@ -82,7 +67,7 @@ type ref struct {
 
 func (c *client) readBranch(name string) (ref, error) {
 	var r ref
-	if err := c.readTarget("/git/ref/heads/"+name, &r); err != nil {
+	if err := c.get("/git/ref/heads/"+name, &r); err != nil {
 		return ref{}, err
 	}
 	if r.Ref != "refs/heads/"+name || r.Object.Type != "commit" || !sha.MatchString(r.Object.SHA) {
@@ -101,7 +86,7 @@ func (c *client) preflight() error {
 		Archived *bool  `json:"archived"`
 		Disabled *bool  `json:"disabled"`
 	}
-	if err := c.readTarget("", &repository); err != nil {
+	if err := c.get("", &repository); err != nil {
 		return err
 	}
 	if repository.ID != g.RepoID || repository.Name != g.Repository || repository.Private == nil || *repository.Private != g.Private ||
@@ -118,7 +103,7 @@ func (c *client) preflight() error {
 		PR         json.RawMessage `json:"pull_request"`
 		Locked     *bool           `json:"locked"`
 	}
-	if err := c.readTarget(fmt.Sprintf("/issues/%d", g.Issue), &issue); err != nil {
+	if err := c.get(fmt.Sprintf("/issues/%d", g.Issue), &issue); err != nil {
 		return err
 	}
 	if issue.ID != g.IssueID || issue.Number != g.Issue || issue.Repository != "https://api.github.com"+c.prefix ||

@@ -167,7 +167,7 @@ func (c *remoteCI) respond(f *fake, req *http.Request, path string) (any, error,
 			if mode == "extra" {
 				entries = append(entries, file{"extra.js", "blob", blob, "100644"})
 			}
-			return obj{"sha": tree, "tree": entries}, nil, true
+			return obj{"sha": tree, "tree": entries, "truncated": false}, nil, true
 		case "/git/blobs/" + blob:
 			body := c.expected[i-1]
 			if mode == "content" {

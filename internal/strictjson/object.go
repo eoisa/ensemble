@@ -16,13 +16,24 @@ var ErrInvalid = errors.New("expected a single unambiguous JSON object")
 // Object rejects conflicting keys before encoding/json can silently replace
 // earlier fields. Case folding matches the decoder's struct field binding.
 func Object(data []byte) error {
+	return validate(data, false)
+}
+
+// Document accepts an object or array of JSON values. Like Object it
+// rejects duplicate keys in nested objects. In particular JSON null cannot
+// silently become an empty list when decoding a remote collection.
+func Document(data []byte) error {
+	return validate(data, true)
+}
+
+func validate(data []byte, array bool) error {
 	if !utf8.Valid(data) {
 		return ErrInvalid
 	}
 	dec := json.NewDecoder(bytes.NewReader(data))
 	dec.UseNumber()
 	tok, err := dec.Token()
-	if err != nil || tok != json.Delim('{') {
+	if err != nil || tok != json.Delim('{') && !(array && tok == json.Delim('[')) {
 		return ErrInvalid
 	}
 	if err = walk(dec, tok, 0); err != nil {

@@ -24,7 +24,7 @@ type file struct {
 func (c *client) tree(id string) (map[string]file, error) {
 	var r struct {
 		Entries   []file `json:"tree"`
-		Truncated bool   `json:"truncated"`
+		Truncated *bool  `json:"truncated"`
 		SHA       string `json:"sha"`
 	}
 	if !sha.MatchString(id) {
@@ -33,7 +33,7 @@ func (c *client) tree(id string) (map[string]file, error) {
 	if err := c.get("/git/trees/"+id+"?recursive=1", &r); err != nil {
 		return nil, err
 	}
-	if r.Truncated || r.SHA != id || len(r.Entries) == 0 {
+	if r.Truncated == nil || *r.Truncated || r.SHA != id || len(r.Entries) == 0 {
 		return nil, invalid
 	}
 	files := map[string]file{}
@@ -122,7 +122,7 @@ func (c *client) prepare() (string, error) {
 	c.checkpoint = missionBranch
 	message := headline(d.Mission.ID, 0, d.Candidate.Hash)
 	head, err := c.branchHead()
-	if err == missing && !d.Reconcile {
+	if err == absentBranch && !d.Reconcile {
 		var tree, created object
 		if err = c.post("/git/trees", map[string]any{"base_tree": base.Tree.SHA, "tree": changes}, &tree); err != nil || !sha.MatchString(tree.SHA) {
 			return "", ambiguous

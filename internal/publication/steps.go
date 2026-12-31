@@ -34,6 +34,9 @@ func (c *client) findPR(head, body string) (int, error) {
 	if err := c.get("/pulls?state=all&per_page=100&head="+url.QueryEscape(owner+":"+c.branch)+"&base="+url.QueryEscape(c.cfg.Base), &pulls); err != nil {
 		return 0, err
 	}
+	if pulls == nil {
+		return 0, invalid
+	}
 	if len(pulls) == 0 {
 		return 0, missing
 	}
@@ -64,7 +67,7 @@ func (c *client) ensurePR(head string, create bool) (int, error) {
 }
 func (c *client) checks(head string) (bool, []core.CheckFailure, error) {
 	var res struct {
-		Total int `json:"total_count"`
+		Total *int `json:"total_count"`
 		Runs  []struct {
 			ID         int64  `json:"id"`
 			Name       string `json:"name"`
@@ -77,7 +80,7 @@ func (c *client) checks(head string) (bool, []core.CheckFailure, error) {
 	if err := c.get("/commits/"+head+"/check-runs?per_page=100&filter=latest", &res); err != nil {
 		return false, nil, err
 	}
-	if res.Total != len(res.Runs) || len(res.Runs) > 100 || len(c.cfg.Checks) == 0 {
+	if res.Total == nil || res.Runs == nil || *res.Total != len(res.Runs) || len(res.Runs) > 100 || len(c.cfg.Checks) == 0 {
 		return false, nil, invalid
 	}
 	var failed []core.CheckFailure
@@ -85,15 +88,18 @@ func (c *client) checks(head string) (bool, []core.CheckFailure, error) {
 	names := map[string]bool{}
 	ids := map[int64]bool{}
 	for _, v := range res.Runs {
+		if v.ID <= 0 || ids[v.ID] || strings.TrimSpace(v.Name) == "" || v.Head != head {
+			return false, nil, invalid
+		}
+		ids[v.ID] = true
 		id, required := c.cfg.Checks[v.Name]
 		if !required {
 			continue
 		}
-		if v.Head != head || v.App.ID != id || names[v.Name] || v.ID < 0 || (c.dispatch.Mission.RepairLimit > 0 && v.ID == 0) || (v.ID > 0 && ids[v.ID]) {
+		if v.App.ID != id || names[v.Name] {
 			return false, nil, invalid
 		}
 		names[v.Name] = true
-		ids[v.ID] = true
 		switch v.Status {
 		case "completed":
 			switch v.Conclusion {
@@ -133,12 +139,21 @@ func (c *client) findComment(marker, body string) (int64, error) {
 	if err := c.get(fmt.Sprintf("/issues/%d/comments?per_page=100", c.cfg.Issue), &rows); err != nil {
 		return 0, err
 	}
+	if rows == nil || len(rows) > 100 {
+		return 0, invalid
+	}
+	// An incomplete row may hide the marker for this mission.
+	seen := make(map[int64]bool, len(rows))
 	var id int64
 	for _, row := range rows {
+		if row.ID < 1 || seen[row.ID] || row.User.ID < 1 || strings.TrimSpace(row.Body) == "" {
+			return 0, invalid
+		}
+		seen[row.ID] = true
 		if row.User.ID != c.cfg.BotID || !strings.Contains(row.Body, marker) {
 			continue
 		}
-		if row.Body != body || id > 0 || row.ID < 1 {
+		if row.Body != body || id > 0 {
 			return 0, invalid
 		}
 		id = row.ID

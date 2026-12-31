@@ -194,7 +194,7 @@ func (r *fake) RoundTrip(req *http.Request) (*http.Response, error) {
 			}
 			tree = append(tree, file{Path: r.secondFile, Mode: "100644", Type: "blob", SHA: other})
 		}
-		return respond(obj{"sha": id, "tree": tree}, 200)
+		return respond(obj{"sha": id, "tree": tree, "truncated": false}, 200)
 	case "/git/blobs/" + secondOriginal, "/git/blobs/" + secondUpdated:
 		if r.secondFile == "" {
 			r.t.Fatal("unexpected second blob")
@@ -230,7 +230,7 @@ func (r *fake) RoundTrip(req *http.Request) (*http.Response, error) {
 		if r.failed {
 			conclusion = "failure"
 		}
-		return respond(obj{"total_count": 1, "check_runs": []obj{{"name": "test", "head_sha": afterID, "status": "completed", "conclusion": conclusion, "app": actor{int64(app)}}}}, 200)
+		return respond(obj{"total_count": 1, "check_runs": []obj{{"id": 91, "name": "test", "head_sha": afterID, "status": "completed", "conclusion": conclusion, "app": actor{int64(app)}}}}, 200)
 	case "/issues/7/comments":
 		if r.comment == "" {
 			return respond([]comment{}, 200)
