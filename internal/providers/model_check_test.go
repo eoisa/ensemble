@@ -88,6 +88,43 @@ func TestModelReview(t *testing.T) {
 		live.Checks[0].Metadata.ID != "demo-open" || live.Checks[1].Metadata.MaxInput != 32000 {
 		t.Fatal("missing or repeated provider read")
 	}
+	at := live.CheckedAt.Add(time.Minute)
+	for _, route := range w.Routes {
+		t.Setenv(route.Secret, "")
+	}
+	if err := CheckModelEvidence(ctx, cfg, w.Scope, live, at); err != nil || len(calls) != 2 {
+		t.Fatal("offline evidence review required a credential or changed the record", err)
+	}
+	for name, edit := range map[string]func(*ModelReview){
+		"missing metadata":   func(r *ModelReview) { r.Checks[1].Metadata = nil },
+		"expired model":      func(r *ModelReview) { r.Checks[0].Metadata.Shutdown = "2000-01-01" },
+		"retired model":      func(r *ModelReview) { r.Checks[1].Metadata.Lifecycle = "retired" },
+		"identity mismatch":  func(r *ModelReview) { r.Checks[0].Metadata.ID = "other-model" },
+		"insufficient limit": func(r *ModelReview) { r.Checks[1].Metadata.MaxOutput = 1 },
+		"unexpected alias":   func(r *ModelReview) { r.Checks[0].Metadata.ReceiptUnresolved = true },
+		"missed role":        func(r *ModelReview) { r.Checks[0].Uses = r.Checks[0].Uses[:0] },
+		"late":               func(r *ModelReview) { later := at.Add(time.Second); r.CheckedAt = &later },
+		"offline":            func(r *ModelReview) { r.Mode = "offline" },
+	} {
+		t.Run(name, func(t *testing.T) {
+			b, err := json.Marshal(live)
+			var r ModelReview
+			if err != nil || json.Unmarshal(b, &r) != nil {
+				t.Fatal("clone", err)
+			}
+			edit(&r)
+			if CheckModelEvidence(ctx, cfg, w.Scope, r, at) == nil {
+				t.Fatal("accepted changed evidence")
+			}
+		})
+	}
+	for role, route := range w.Routes {
+		route.AccountID = "new-pool"
+		w.Routes[role] = route
+	}
+	if CheckModelEvidence(ctx, cfg, w.Scope, live, at) == nil || len(calls) != 2 {
+		t.Fatal("accepted another routing plan")
+	}
 }
 
 func TestModelReviewBindsAllRolesBeforeContact(t *testing.T) {

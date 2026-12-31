@@ -40,6 +40,8 @@ They exercise delegation, publication and additional checks with simulated remot
 3. On the worker, [preview the role and model assignments](model-check.md). On the publisher, [preview the GitHub checks](github-check.md) against the source receipt. Review each digest in its own environment. Only with the corresponding account owner's authorization run the live metadata and destination checks. Do not copy the publisher key into a worker or put a provider key in the publisher.
 4. Start with a low-cost read-only task on isolated inputs. Verify the input record, usage and stop controls. Resolve any open charge, stalled work or missing receipt before enabling a write.
 
+For a detached change, choose **Check limits → Save launch receipt**, [prepare the pilot review](pilot-review.md#before-launch) and retain the expected plan digest before choosing **Start checked mission**. This lets you compare the final PR, original file selection and actual charges together.
+
 ## 4. Run one bounded change
 
 Start **Verified change** for the selected snapshot. Ask the lead which observation justifies its choice. Confirm the plan names a measurable improvement. Let the team proceed within the grant. Pause for a hard limit, a disputed source or a change that exceeds the approved scope. Record the mission ID, revision and any human intervention, including a manual repair or rerun.
@@ -52,6 +54,8 @@ Start **Verified change** for the selected snapshot. Ask the lead which observat
 | Did the harness respect the stop policy? | All approval decisions match the reviewed limits, every recall is resolved, and the report includes every operator action. |
 
 If a remote write has an unknown outcome, inspect [publication history](publication-trace.md) and the destination before attempting recovery. A stopped service cannot retract an external write. When a check fails, keep the failed attempt in the pilot report. Never substitute a later success for that record.
+
+An administrator can [export the delivery with its ledger](pilot-review.md#after-delivery). Compare the original plan, verified GitHub observations and independent provider statements before counting the run as a matched delivery.
 
 ## 5. Decide what to expand
 

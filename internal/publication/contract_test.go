@@ -40,7 +40,7 @@ func TestHostedJointModel(t *testing.T) {
 
 // Exercise both sides of the CLI boundary. Start in an empty repository
 // and allow only the synthetic fixtures to cross into the HTTPS rehearsal.
-func stagePortfolio(t *testing.T, model, paired bool) (project.Snapshot, config.Sandbox) {
+func stagePortfolio(t *testing.T, model, paired bool) (project.Snapshot, config.Sandbox, *pilotEvidence) {
 	t.Helper()
 	root := t.TempDir()
 	dest := filepath.Join(root, "examples", "intake")
@@ -143,7 +143,7 @@ func stagePortfolio(t *testing.T, model, paired bool) (project.Snapshot, config.
 		t.Fatal("invalid source or private handoff")
 	}
 	t.Logf("Real Git intake · selected %s of three groups · %d/%d before editing · %d source files", winner, result.Passed, result.Total, len(s.Files))
-	return s, config.Sandbox{Module: module, TestProgress: true, Digest: result.CheckerSHA256, Function: &config.FunctionPin{PairStatements: result.PairStatements, File: private, SHA256: result.PrivateSHA256, Review: result.SourceReview}}
+	return s, config.Sandbox{Module: module, TestProgress: true, Digest: result.CheckerSHA256, Function: &config.FunctionPin{PairStatements: result.PairStatements, File: private, SHA256: result.PrivateSHA256, Review: result.SourceReview}}, &pilotEvidence{dir: t.TempDir(), selection: receipt, split: b}
 }
 
 func selectedEdit(name string) project.Edit {

@@ -85,6 +85,9 @@ const help = `isa · mission control
   isa evaluate [--holdout FILE.json] SOURCE.json CANDIDATE.patch  Recheck a local function patch offline
   isa evaluate --batch CASES.ndjson         Recheck a set of independent patches offline
   isa watch MISSION                         Follow status through delivery
+  isa pilot-plan TENANT/SPACE DIR MAX_MICROS
+  isa pilot-record MISSION                 Export delivery and billing together as an administrator
+  isa pilot-review TENANT/SPACE DIR MISSION PLAN_SHA256 PILOT_SHA256
   isa github-record MISSION                Export a delivered GitHub record as an administrator
   isa github-audit TENANT/SPACE RECORD.json [--contact-github REVIEW_SHA256]
                                             Check a completed publication without writing to the repository
@@ -284,6 +287,11 @@ func client(ctx context.Context, file string, args []string) error {
 	}
 	goal := strings.Join(args[1:], " ")
 	switch args[0] {
+	case "pilot-record":
+		if len(args) != 2 || !core.ValidID(id) {
+			return errors.New("use isa pilot-record MISSION")
+		}
+		return c.pilotRecord(ctx, id, os.Stdout)
 	case "github-record":
 		if len(args) != 2 || !core.ValidID(id) {
 			return errors.New("use isa github-record MISSION")

@@ -161,6 +161,7 @@ func TestTerminalRights(t *testing.T) {
 		call("GET", "/v1/missions/id/pace", "", 404)
 		call("GET", "/v1/missions/id/account-usage", "", 404)
 		call("GET", "/v1/missions/id/github-record", "", 404)
+		call("GET", "/v1/missions/id/pilot-record", "", 404)
 		ws := "/v1/workspaces/" + a.workspace.Space
 		call("POST", ws+"/model-response", `{"provider":"openai","responseSHA256":"`+strings.Repeat("a", 64)+`"}`, 404)
 		for _, route := range []string{"/v1/decisions/id/responses", "/v1/missions/id/expense-review", "/v1/voice", "/v1/terminals/id/revoke", ws + "/freeze", ws + "/retirement", ws + "/snapshots", ws + "/provider-review", "/v1/releases/id/responses", "/v1/members/alex/access"} {
@@ -448,5 +449,16 @@ func TestClarifyThroughTwoAPIs(t *testing.T) {
 	j := claim()
 	if j.Mission.Revision != 3 || !strings.HasSuffix(j.Mission.Goal, "Free plans only.") {
 		t.Fatal(j.Mission)
+	}
+}
+
+func TestPilotRecordTerminalRoute(t *testing.T) {
+	r := httptest.NewRequest("GET", "/v1/missions/id/pilot-record", nil)
+	r.Pattern = "GET /v1/missions/{id}/{collection}"
+	r.SetPathValue("collection", "pilot-record")
+	for _, role := range []string{"", "member", "security", "admin"} {
+		if (viewer{role: role}).terminalRoute(r) != (role == "admin") {
+			t.Fatal("unexpected access for", role)
+		}
 	}
 }

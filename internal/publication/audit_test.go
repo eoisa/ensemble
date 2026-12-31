@@ -238,7 +238,7 @@ func TestAuditCorrection(t *testing.T) {
 	}
 }
 
-func verifyLiveRecord(t *testing.T, cfg *config.Config, remote *fake, r core.GitHubRecord) {
+func verifyLiveRecord(t *testing.T, cfg *config.Config, remote *fake, r core.GitHubRecord) PublicationAudit {
 	t.Helper()
 	calls, writes := remote.calls, remote.posts
 	transport := &checkTransport{fake: remote}
@@ -251,4 +251,5 @@ func verifyLiveRecord(t *testing.T, cfg *config.Config, remote *fake, r core.Git
 		t.Fatal("live GitHub comparison", out.Mode, err)
 	}
 	t.Logf("Compared %d commits and %d selected files against simulated GitHub, rechecked pull, checks and comment, revoked read-only token", out.Commits, out.Files)
+	return out
 }

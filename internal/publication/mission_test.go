@@ -257,9 +257,10 @@ func runConnectedMission(t *testing.T, scenario string) {
 	}
 	var src project.Snapshot
 	var approved config.Sandbox
+	var evidence *pilotEvidence
 	var files []string
 	if portfolio {
-		src, approved = stagePortfolio(t, scenario == "portfolio-model", paired)
+		src, approved, evidence = stagePortfolio(t, scenario == "portfolio-model", paired)
 		if ownerChecks {
 			approved.Function.Holdout = stageOwnerChecks(t, scenario)
 		}
@@ -304,7 +305,7 @@ func runConnectedMission(t *testing.T, scenario string) {
 		split = &splitStores{}
 	}
 	if scenario == "hosted" || scenario == "inference" || portfolio {
-		s, remote.mission, verifyHTTP = hostedLaunch(t, s, broker.Config, src, approved, files, scenario == "hosted", split, remote)
+		s, remote.mission, verifyHTTP = hostedLaunch(t, s, broker.Config, src, approved, files, scenario == "hosted", split, remote, evidence)
 		if ownerChecks {
 			// Inspect ordinary JSON plus decoded Git blob content.
 			markers := testkit.Audience{Aggregate: ownerMarker, Output: approved.Function.Holdout.SHA256}

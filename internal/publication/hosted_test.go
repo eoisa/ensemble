@@ -161,7 +161,7 @@ func hostedWorker(t *testing.T, d core.Deployment, login string) (*core.Store, s
 	}
 }
 
-func hostedLaunch(t *testing.T, setup *core.Store, cfg *config.Config, src project.Snapshot, checker config.Sandbox, files []string, investigate bool, split *splitStores, remote *fake) (*core.Store, string, func(core.Detail)) {
+func hostedLaunch(t *testing.T, setup *core.Store, cfg *config.Config, src project.Snapshot, checker config.Sandbox, files []string, investigate bool, split *splitStores, remote *fake, evidence *pilotEvidence) (*core.Store, string, func(core.Detail)) {
 	t.Helper()
 	ctx := t.Context()
 	var live atomic.Pointer[apiPair]
@@ -351,6 +351,14 @@ func hostedLaunch(t *testing.T, setup *core.Store, cfg *config.Config, src proje
 	if ownerChecks {
 		checkOwnerBoundary(t, data, checker)
 	}
+	if evidence != nil {
+		var checked core.LaunchPreview
+		if json.Unmarshal(data, &checked) != nil || checked.Pilot == nil || checked.Pilot.Preview != terms.ID {
+			t.Fatal("missing pilot launch receipt")
+		}
+		evidence.save(t, "launch", checked.Pilot)
+		evidence.prepare(t, cfg, src, launch.Budget)
+	}
 	launch.PreviewID = terms.ID
 	disabled := launch
 	disabled.Publish = false
@@ -467,7 +475,7 @@ func hostedLaunch(t *testing.T, setup *core.Store, cfg *config.Config, src proje
 		if json.Unmarshal(data, &patch) != nil || patch.Candidate != got.Mission.Candidate || patch.Diff == "" || patch.Digest != core.Digest([]byte(patch.Diff)) || patch.Snapshot != source || patch.BaseHash != src.Hash() {
 			t.Fatal("patch is not the selected change")
 		}
-		for _, sub := range []string{"executors", "patch", "github-record", "expenses", "tasks", "messages"} {
+		for _, sub := range []string{"executors", "patch", "github-record", "pilot-record", "expenses", "tasks", "messages"} {
 			peerRequest(path+"/"+sub, nil, "", 404)
 		}
 		var record core.GitHubRecord
@@ -476,7 +484,18 @@ func hostedLaunch(t *testing.T, setup *core.Store, cfg *config.Config, src proje
 			t.Fatal("wrong GitHub record")
 		}
 		user.send(path+"/github-record?after=cursor", nil, "", 400)
-		verifyLiveRecord(t, cfg, remote, record)
+		audit := verifyLiveRecord(t, cfg, remote, record)
+		var proof core.PilotRecord
+		raw = user.send(path+"/pilot-record", nil, "", 200)
+		if json.Unmarshal(raw, &proof) != nil || !proof.Consistent() || proof.GitHub.Record != record.Record ||
+			proof.Usage.Spent != got.Mission.Spent || proof.OwnerChecked != ownerChecks ||
+			proof.Budget != got.Mission.Budget || proof.SourceReview != got.Mission.SourceReview {
+			t.Fatal("inconsistent pilot record")
+		}
+		user.send(path+"/pilot-record?after=cursor", nil, "", 400)
+		if evidence != nil {
+			evidence.compare(t, proof, audit)
+		}
 		seen := map[string]bool{}
 		for _, effect := range got.Effects {
 			if effect.State != "confirmed" || effect.Head != afterID || effect.Artifact != got.Mission.Candidate || effect.Verdict != patch.Verdict || seen[effect.Target] {

@@ -216,6 +216,11 @@ func (s *Server) Handler(ctx context.Context) (http.Handler, error) {
 		switch r.PathValue("collection") {
 		case "forecast":
 			return t.Forecast(m)
+		case "pilot-record":
+			if r.URL.RawQuery != "" {
+				return nil, core.ErrInvalid
+			}
+			return t.PilotRecord(m)
 		case "github-record":
 			if r.URL.RawQuery != "" {
 				return nil, core.ErrInvalid

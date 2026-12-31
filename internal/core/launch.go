@@ -5,7 +5,22 @@ import "time"
 // LaunchPreview describes a proposed mission at one authorized database
 // snapshot. Only the static terms go into ID. The remaining counts are
 // observations, never a promise of availability or an admission ticket.
+// PilotLaunch is a small, exportable record of a checked draft. The
+// preview identifier binds the normalized goal, actor, limits and exact
+// deployment. It carries no authorization to submit the mission.
+type PilotLaunch struct {
+	Preview      string    `json:"previewId"`
+	At           time.Time `json:"at"`
+	Scope        Scope     `json:"scope"`
+	Snapshot     string    `json:"snapshot"`
+	Binding      string    `json:"binding"`
+	SourceReview string    `json:"sourceReview"`
+	Budget       int64     `json:"budget"`
+	OwnerChecks  bool      `json:"ownerChecksRequired"`
+}
+
 type LaunchPreview struct {
+	Pilot          *PilotLaunch    `json:"pilot,omitempty"`
 	Readings       []ReadingLabel  `json:"readings,omitempty"`
 	ReadingReserve int64           `json:"readingReserve,omitempty"`
 	RequireHoldout bool            `json:"requireHoldout,omitempty"`
@@ -99,6 +114,10 @@ func (t *Tx) checkLaunch(in NewMission, m *Mission, source storedSource, preview
 		Deliverable: m.Deliverable, Budget: m.Budget, Remaining: f.WorkspaceRemaining, Slots: m.Slots, Available: f.Free,
 		RecentWorkers: workers.Recent, ReadySeconds: workers.WindowSeconds, Routes: f.Routes,
 		RequireHoldout: m.RequireHoldout, AssignFiles: m.AssignFiles, Publish: m.Publish, Forum: m.Forum, WaitForOwner: m.WaitForOwner,
+	}
+	if m.Mode == Connected && m.Publish && m.Deliverable == "change" && !m.WaitForOwner && m.SourceReview != "" {
+		preview.Pilot = &PilotLaunch{Preview: id, At: t.Now.UTC(), Scope: t.Scope, Snapshot: m.Snapshot, Binding: m.Binding,
+			SourceReview: m.SourceReview, Budget: m.Budget, OwnerChecks: m.RequireHoldout}
 	}
 	if m.ChoosingOnAccount() {
 		c := m.EvaluationChoice

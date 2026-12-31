@@ -406,13 +406,13 @@ function Composer({ o, refresh, close }: { o: Overview; refresh: () => void; clo
       if (intent === 'check' || (intent === 'direct' && hostedChoice)) {
         if (!canCheck || retry) return
         const value = await post<LaunchPreview>(root + 'mission-preview', draft)
-        checkTerms(value, draft, target, expectedReadings)
+        checkTerms(value, draft, target, o, expectedReadings)
         saveCheck({ signature, value })
         showReview(true)
         return
       }
       if (intent === 'apply' && (!reviewed || !canCheck)) return
-      if (intent === 'apply' && reviewed) checkTerms(reviewed, draft, target, expectedReadings)
+      if (intent === 'apply' && reviewed) checkTerms(reviewed, draft, target, o, expectedReadings)
       const attempt = retry ?? {
         signature,
         key: request.current,

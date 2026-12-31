@@ -112,6 +112,9 @@ func runWithListener(ctx context.Context, args []string, listen func(string, str
 	if args[0] == "db-access" {
 		return databaseAccess(ctx, args[1:], os.Stdout)
 	}
+	if args[0] == "pilot-plan" || args[0] == "pilot-review" {
+		return pilotCommand(ctx, path, args, os.Stdout)
+	}
 	if args[0] == "model-check" {
 		return modelCheck(ctx, path, args[1:], os.Stdout)
 	}

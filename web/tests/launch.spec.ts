@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
+import { readFile } from 'node:fs/promises'
 import type { Overview } from '../src/api'
 
 // Exercise the browser without giving the demo server credentials. The same
@@ -28,12 +29,14 @@ async function draft(page: Page, local: boolean) {
   const previews: unknown[] = []
   const sends: { body: string; key: string }[] = []
   let stale = false
+  let differentWorkspace = false
   await page.route('**/v1/workspaces/product/mission-preview', (r) => {
     const q = r.request().postDataJSON()
     expect(r.request().headers()['x-isa-view']).toBe(
       [o.tenant, o.workspace.id, o.actor.id, o.actor.role].join('/'),
     )
     previews.push(q)
+    const at = new Date().toISOString()
     const shared = {
       pool: 1,
       requestsLeft: 42,
@@ -44,7 +47,25 @@ async function draft(page: Page, local: boolean) {
     return r.fulfill({
       json: {
         id: 'a'.repeat(64),
-        at: new Date().toISOString(),
+        at,
+        pilot: q.publish
+          ? {
+              previewId: 'a'.repeat(64),
+              at,
+              scope: {
+                tenant: o.tenant,
+                space: differentWorkspace ? 'elsewhere' : o.workspace.id,
+                ignore: 'private-actor',
+              },
+              snapshot,
+              budget: q.budget,
+              ownerChecksRequired: true,
+              binding: 'b'.repeat(64),
+              sourceReview: 'd'.repeat(64),
+              goal: 'Make onboarding better.',
+              actor: 'private-actor',
+            }
+          : undefined,
         mode: q.mode,
         snapshot,
         base: '3a'.repeat(20),
@@ -98,6 +119,9 @@ async function draft(page: Page, local: boolean) {
   return {
     previews,
     sends,
+    wrongScope: () => {
+      differentWorkspace = true
+    },
     stale: (v: boolean) => {
       stale = v
     },
@@ -135,6 +159,31 @@ for (const [width, local] of [
     )
     await expect(modal).toContainText('1 of 2')
     await expect(modal).toContainText(local ? 'No GitHub writes' : 'CI corrections allowed · 1')
+    const save = modal.getByRole('button', { name: 'Save launch receipt' })
+    if (local) await expect(save).toHaveCount(0)
+    else {
+      const [download] = await Promise.all([page.waitForEvent('download'), save.click()])
+      expect(download.suggestedFilename()).toBe('launch.json')
+      const data = await readFile(await download.path(), 'utf8')
+      const saved = JSON.parse(data)
+      expect(Object.keys(saved).sort()).toEqual([
+        'at',
+        'binding',
+        'budget',
+        'ownerChecksRequired',
+        'previewId',
+        'scope',
+        'snapshot',
+        'sourceReview',
+      ])
+      expect(Object.keys(saved.scope).sort()).toEqual(['space', 'tenant'])
+      expect(saved.scope.space).toBe('product')
+      expect(saved.previewId).toBe('a'.repeat(64))
+      expect(saved.ownerChecksRequired).toBe(true)
+      expect(data).not.toContain('private-actor')
+      expect(data).not.toContain('Make onboarding better.')
+      expect(goal.sends).toHaveLength(0)
+    }
     await modal.getByText('Models and account limits').click()
     await expect(
       modal.getByText(local ? 'local/isa-qwen3-4b' : 'anthropic/reader', { exact: false }),
@@ -154,6 +203,7 @@ for (const [width, local] of [
     await check.click()
     await modal.getByRole('button', { name: 'Start checked mission' }).click()
     await expect(modal.getByRole('alert')).toContainText('could not be confirmed')
+    await expect(save).toHaveCount(0)
     await modal.getByRole('button', { name: 'Back to draft' }).click()
     await page.getByRole('button', { name: 'Start mission', exact: true }).click()
     await modal.getByRole('button', { name: 'Retry submission' }).click()
@@ -179,4 +229,13 @@ test('direct model launch still replays a lost request without a check', async (
   expect(goal.sends[0]).toEqual(goal.sends[1])
   expect(JSON.parse(goal.sends[0].body)).not.toHaveProperty('previewId')
   expect(goal.previews).toHaveLength(0)
+})
+
+test('a different workspace cannot supply the checked publication receipt', async ({ page }) => {
+  const goal = await draft(page, false)
+  goal.wrongScope()
+  await page.getByRole('button', { name: 'Check limits' }).click()
+  await expect(page.getByRole('alert')).toContainText('launch receipt differs')
+  await expect(page.getByRole('dialog', { name: 'Mission check' })).toHaveCount(0)
+  expect(goal.sends).toHaveLength(0)
 })

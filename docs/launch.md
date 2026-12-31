@@ -15,6 +15,8 @@ The check shows the first applicable constraint on starting the lead. It disting
 
 For a connected GitHub request with multiple editable paths and detached function checks, `assignFiles: true` means each builder must receive one approved source file. Review [the file assignments and shared context](connected-portfolio.md#what-the-lead-can-authorize) before proceeding. The check ID changes when this policy changes.
 
+For a connected GitHub publication with detached checks, choose **Save launch receipt** before submitting. Use this file in [the pilot review](pilot-review.md#before-launch). Saving the file leaves the draft unchanged and makes no external call. The API includes the same document under `pilot` when eligible.
+
 ## Local terminal
 
 Use a demo administrator with [the device service](on-device.md) running. This example checks the built-in project without creating anything.

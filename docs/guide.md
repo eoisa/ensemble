@@ -176,6 +176,7 @@ The [control drills](control-drills.md) exercise 94 event orders, session revoca
 | Can model workers operate without the GitHub App key? | `make hosted-split stage-publisher` | [Separate publication credentials and database policy](separate-publication.md) |
 | Do staged API and worker credentials stay separate over TLS? | `make stage-smoke` | [Isolated database and OIDC rehearsal](staging.md#try-the-example) |
 | Can a local model make the decisions through both provider formats? | `make hosted-model` (optional model download) | [Five fresh customer rehearsals](model-rehearsal.md) |
+| Can an operator tie the approved source, PR and two provider charges to one mission? | `make hosted-portfolio` | [Review one connected pilot](pilot-review.md) |
 | Can two coordinators independently improve different rules in one file? | `make hosted-pair` | [Detached checks, explicit approval and simulated publication](connected-portfolio.md#two-statements-in-one-file) |
 | Can a model plan and deliver two separate file fixes? | `make hosted-joint-model` | [Five on-device runs, builder permissions and simulated GitHub receipts](connected-portfolio.md#two-files-with-the-local-model) |
 | Can a verification team test the exact patch from a repair? | `make delivery-audit`, `make pilot-delivery-browser` or [`make pilot-delivery-portfolio`](check-delivery.md#check-a-change-across-two-files) | [Two runs, one changed expectation, one export](check-delivery.md) |

@@ -25,7 +25,42 @@ type ReadingLabel = {
   examples: number
 }
 type ExpectedReadings = { lead: string; reviewer: string; entries: ReadingLabel[] }
+type PilotLaunch = {
+  previewId: string
+  at: string
+  scope: { tenant: string; space: string }
+  snapshot: string
+  binding: string
+  sourceReview: string
+  budget: number
+  ownerChecksRequired: boolean
+}
+
+// Export only these receipt fields. Draft contents, actor information,
+// routes and live capacity do not belong in the review bundle.
+function savePilot(p: PilotLaunch) {
+  const copy: PilotLaunch = {
+    previewId: p.previewId,
+    at: p.at,
+    scope: { tenant: p.scope.tenant, space: p.scope.space },
+    snapshot: p.snapshot,
+    binding: p.binding,
+    sourceReview: p.sourceReview,
+    budget: p.budget,
+    ownerChecksRequired: p.ownerChecksRequired,
+  }
+  const link = document.createElement('a')
+  const url = URL.createObjectURL(
+    new Blob([JSON.stringify(copy, null, 2) + '\n'], { type: 'application/json' }),
+  )
+  link.download = 'launch.json'
+  link.href = url
+  link.click()
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
+
 export type LaunchPreview = {
+  pilot?: PilotLaunch
   readings?: ReadingLabel[]
   readingReserve?: number
   id: string
@@ -74,6 +109,7 @@ export function checkTerms(
     repairLimit?: number
   },
   target: Overview['destination'],
+  workspace: Pick<Overview, 'tenant' | 'workspace'>,
   menu?: ExpectedReadings,
 ) {
   if (
@@ -96,6 +132,31 @@ export function checkTerms(
     (v.mode !== 'local' ? v.budget !== draft.budget : v.localCalls !== 96)
   ) {
     throw new Error('The service returned different mission terms. Refresh and check again.')
+  }
+  if (v.pilot !== undefined) {
+    const p = v.pilot
+    const digest = (x: unknown) => typeof x === 'string' && /^[a-f0-9]{64}$/.test(x)
+    if (
+      !p ||
+      v.mode !== 'connected' ||
+      !v.publish ||
+      v.waitForOwner ||
+      v.deliverable !== 'change' ||
+      p.scope?.tenant !== workspace.tenant ||
+      p.scope?.space !== workspace.workspace.id ||
+      p.previewId !== v.id ||
+      p.snapshot !== v.snapshot ||
+      !digest(p.binding) ||
+      !digest(p.sourceReview) ||
+      !Number.isSafeInteger(p.budget) ||
+      p.budget < 1 ||
+      p.budget !== v.budget ||
+      typeof p.at !== 'string' ||
+      Date.parse(p.at) !== Date.parse(v.at) ||
+      p.ownerChecksRequired !== !!v.requireHoldout
+    ) {
+      throw new Error('The launch receipt differs from this draft. Refresh and check again.')
+    }
   }
   if (menu) {
     const routes = v.routes
@@ -328,6 +389,16 @@ export function LaunchReview({
                 </p>
               )}
               <p>CI corrections allowed · {d.repairLimit}. No merge or deployment.</p>
+              {v.pilot && !retry && (
+                <div>
+                  <button type="button" disabled={busy} onClick={() => savePilot(v.pilot!)}>
+                    Save launch receipt
+                  </button>
+                  <p>
+                    Keep this file private for pilot review. Saving leaves the mission in draft.
+                  </p>
+                </div>
+              )}
             </div>
           ) : (
             <p>No GitHub writes.</p>

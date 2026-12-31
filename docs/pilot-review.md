@@ -1,0 +1,63 @@
+# Review one connected pilot from selection to statement
+
+Use these commands for a [first pilot](first-pilot.md) with detached JavaScript checks. The review joins the chosen Git revision, allowed files, baseline, model routes, GitHub destination, delivered change and settled model charges. Both comparison commands work offline. A workspace administrator exports the delivery from the service.
+
+**Keep the evidence private.** Use a trusted directory outside the source checkout. Give the reviewer the reviewed deployment configuration via `ISA_CONFIG` and access to the named reports. Keep credentials, private examples, raw invoices and the publisher's key on their respective systems. A digest helps detect a mix-up. It cannot prove who created a report. Retain the original reports and the two expected digests through an independent, trusted channel.
+
+## Before launch
+
+Use `umask 077`. The following files have fixed names. Each must be a regular file of at most 4 MiB. Keep an unmodified copy of the exact JSON used for each inspection.
+
+| File under `$work` | How to obtain it |
+| --- | --- |
+| `selection.json` | The successful `snapshot prepare --out` receipt used by the GitHub inspection, including the selected area for a portfolio. A matching `snapshot check` receipt also works if used for that inspection. |
+| `receipt.json` | The [snapshot split receipt](connected-portfolio.md#prepare-a-real-handoff) for those exact bytes. Keep the work area's source and verifier files outside the evidence directory. |
+| `models.json` | The authorized [model metadata inspection](model-check.md) from the worker. |
+| `destination.json` | The authorized [GitHub destination inspection](github-check.md) from the publisher. |
+| `launch.json` | On the connected administrator's **Check limits** screen for this change, choose **Save launch receipt**. Keep the dialog open until review is complete. |
+
+The receipt appears for connected publication drafts with detached checks and no owner hold. It contains the preview ID and time, workspace and snapshot IDs, deployment and source digests, mission budget and owner-check requirement. The preview ID binds the original goal, human account, routes and publication terms without exporting the goal text or person's identity. Review the goal on the screen. A receipt cannot prove a person read it or authorize a write.
+
+An offline preview cannot substitute for either external observation. The reviewer regenerates the expected model roles and GitHub plan without their credentials. Use the same reviewed configuration throughout. The following example sets a ceiling of one US dollar, in microdollars. Replace it with the agreed maximum.
+
+```sh
+umask 077
+scope=acme/product
+isa pilot-plan "$scope" "$work" 1000000 >"$work/plan.json"
+jq . "$work/plan.json"
+```
+
+Read the result, including `ownerChecksRequired` and `unresolvedModelAliases`. The latter counts lookups where metadata only resolved a requested alias. Check the actual receipt IDs in that case. Record `planSHA256` before launch. The plan does not run a mission, make a budget reservation, change any enforcement or contact a provider. The budget shown in **Check limits** must be within this ceiling. Confirm which repository, issue, product measure, account limits and stop conditions are authorized separately.
+
+Start with **Start checked mission** in that same dialog. Keep the returned mission ID separately. The service recomputes the preview ID before accepting a checked submission. The review requires that same ID, the first goal revision and the same exact mission budget on delivery. A different draft, direct submission, revised goal or later budget increase cannot earn a match. If the run changes, preserve it for investigation. The check does not stop another authorized administrator from starting work independently. Identical previews can share an ID, so check the intended mission ID and account history for additional launches.
+
+## After delivery
+
+Use the approved [terminal login](connected.md#terminal-sign-in) for the pilot workspace. Capture one delivery and its ledger in the same service transaction. Keep the `pilotSHA256` from this administrator export independently.
+
+```sh
+isa pilot-record "$mission" >"$work/pilot.json"
+jq '{pilotSHA256, github, checks, ownerChecksPassed, usage}' "$work/pilot.json"
+jq '.github' "$work/pilot.json" >"$work/published.json"
+```
+
+The export requires a delivered connected change, a visible verified patch and four confirmed publication effects. The GitHub lineage includes earlier correction rounds. A held or uncertain bill can appear in the export and still prevent the final comparison. Use the recorded `usage.ledgerSHA256` and `usage.accounts` to select the reporting scope for the [independent statement](statements.md). Preserve charges for failed attempts and superseded revisions.
+
+On the authorized publisher, use `published.json` for a [post-delivery GitHub check](github-audit.md#compare-current-state). Save the live result as `audit.json`. Supply a separate `statement.json` with gross USD microdollars and token totals from each provider. Do not copy charges from the harness into this file.
+
+## Compare
+
+On the review machine, supply the independently stored identifiers. The expected mission comes from the original run. The two SHA-256 values come from the trusted plan and administrator export. Do not derive all three from the directory being checked.
+
+```sh
+isa pilot-review "$scope" "$work" "$mission" "$plan_sha" "$pilot_sha" \
+  >"$work/comparison.json"
+```
+
+A successful report has `comparison` set to `matched`. It includes the preview ID, selected commit, final head, pull request, issue comment, protected scores, owner-check status, approved ceiling, mission budget, recorded spend and statement digest. The two earlier inspections must precede the mission. The GitHub audit must follow the delivery. Keep the service, worker, publisher and reviewer clocks synchronized. If an updated deployment, corrected ledger or new publication invalidates the original evidence, investigate and keep both versions.
+
+A mismatch returns a nonzero exit status without a positive report. Inspect the [statement difference](statements.md#independent-comparison), the [publication trace](publication-trace.md) or the original approval before continuing. The command cannot repair a record, repeat publication, prove a report's origin or guarantee the current external state. A passing result says nothing about a live change in customer behavior. Measure that separately after normal review and release.
+
+## Local rehearsal
+
+`make hosted-portfolio` builds the source, splits out the private checks and runs a two-customer rehearsal through the CLI and the local HTTPS service. It compares the final record with simulated model metadata, an instrumented GitHub substitute and a statement derived from the fixture's charges. It then changes a charge by one microdollar and requires rejection. `make hosted-split` covers a separate publisher and private owner checks. Neither test sends source to a hosted model, pays a provider or writes to GitHub.
