@@ -77,6 +77,12 @@ Both negative ingress probes were denied while their positive controls succeeded
 
 Use this configuration as a candidate for further testing. The runs used different disposable hosts. They show what was observed on these two deployments and do not establish which setting caused the difference. Repeat with the target cluster's exact plugin, policy, addressing, live rollouts and recovery behavior before customer use.
 
+## Result with the service image
+
+The [next Calico run](https://github.com/eoisa/isa-harness/actions/runs/52995806297/job/164089478320) used [the service binary and renderer](https://github.com/eoisa/isa-harness/tree/3c6cb50) in all four application init containers. Both initial guards passed their two checks in 3.852 seconds. Both replacement guards took 3.853 seconds. No init or application container restarted. Each independent role probe passed its first two rounds with zero early connections. Authentication, onboarding, role restrictions, state retention and the second evaluation all passed.
+
+This tests the opt-in deployment path, including real container startup, on two application roles. The publisher's third path has [rendering and failure tests](../internal/staging/startup_test.go). A three-role cluster, lost policy enforcement after admission and unavailable test listeners remain separate operational tests.
+
 ## Limits
 
 Network policy depends on the [enforcement plugin and service address translation](https://kubernetes.io/docs/concepts/services-networking/network-policies/). The default trial uses [kindnet's policy controller](https://github.com/kubernetes-sigs/kind/blob/v0.33.0/images/kindnetd/cmd/kindnetd/main.go) on an IPv4 cluster. Its failure behavior can allow traffic when the policy engine is unavailable. Successful denials only establish the named cases during this run. Check startup, policy outages, node-local traffic and all other policies in the target environment. Only fixture pods serving port 443 set the [namespaced low-port setting](https://kubernetes.io/docs/tasks/administer-cluster/sysctl-cluster/). The rendered applications receive no extra capabilities.

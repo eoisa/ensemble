@@ -75,7 +75,7 @@ The [two-host half hour](two-hosts.md#a-complete-half-hour-on-two-hosts) repeate
 
 ### Customer launch
 
-[Two Kubernetes runs](cluster.md#first-connection-result-with-calico) completed login, onboarding and replacement. On kindnet, five of six guarded pods initially reached a forbidden destination. On Calico with a policy wait, no first-attempt openings were observed. Both runs used synthetic endpoints. Test the actual environment, including enforcement outages, before releasing credentials.
+[Two Kubernetes runs](cluster.md#first-connection-result-with-calico) completed login, onboarding and replacement. On kindnet, five of six guarded pods initially reached a forbidden destination. On Calico with a policy wait, no first-attempt openings were observed. The [rendered startup check](cluster.md#result-with-the-service-image) passed for the API, worker and both replacements. These runs used synthetic endpoints. Test the actual environment, including enforcement outages, before releasing credentials.
 
 [Cross-workspace review](stage-review.md), [deployment checks](deployment.md), [Kubernetes staging and a TLS process drill](staging.md), [tested node placement by workspace and role](staging.md#reserve-a-workspace-and-role-on-separate-nodes), [dedicated logins](database-identity.md), [separate publication credentials](separate-publication.md), [recovery](restore.md), [one-workspace retirement and backup checks](retirement.md) and [security reporting](../SECURITY.md) are available.
 
