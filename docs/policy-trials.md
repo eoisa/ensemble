@@ -151,6 +151,23 @@ An initial attempt on the smaller 262,144,000-case input ended too early for a c
 
 The minimum was **495**, the mean 499.960 and the peak 500. It missed the 500-worker requirement for 1.171115 seconds in total, beginning 5.153 s into the window. Even with the longest admitted gap at 37.064 ms, simultaneous coverage fell short. The second mission completed in 1.540 s including polling. The [archived trace](results/private-read-half-second-small/planned.ndjson.gz) is recounted by `make policy-audit`.
 
+### A minute with half-second evidence
+
+A [fresh run](results/private-read-half-second-reserve/receipt.json) of `make policy-reserve` predeclared a 500 ms maximum gap. It used the same authorization grid, 20 pools of 1,300 slots and 27,000 jobs as the [earlier minute](#a-minute-above-25000). The six simulated owner approvals and all 26,000 reservations were observed within 19.818 s. The observations below come from the [completed work](results/private-read-half-second-reserve/planned.ndjson.gz).
+
+| Clock | Minimum | Mean | Peak | Time below 25,000 |
+| --- | ---: | ---: | ---: | ---: |
+| 02:56:38.191194 to 02:57:38.191194 UTC on 31 December 2026 | **25,910** | 25,995.729 | 26,000 | 0 s |
+| Full 241.470 s | 0 | 23,039.380 | 26,000 | 56.130823 s |
+
+The first pass and a fresh replay matched all **4,607,442,944** cases, including 275,274,480 allows and 4,332,168,464 denials. In the declared minute 26,667 jobs contributed time and 333 did not. The largest observed gap within an admitted span was **163.402 ms**. The sensitivity test discards whole spans above each cutoff, including gaps outside the selected minute.
+
+| Maximum gap | 50 ms | 100 ms | 125 ms | 150 ms | 175 ms | 200 ms | 500 ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Minimum concurrent jobs | 0 | 7,353 | 17,301 | 22,298 | 25,910 | 25,910 | 25,910 |
+
+The second workspace's 1,000 reads had p95 **0.724 → 4.890 ms** (6.753 times baseline). The pause command took 30.071 ms, the assignment was fenced in 7.171 ms and returned in 934.945 ms. **Isolation missed** the 1.2 ratio. Service speed varied across runs on this shared 18-core Apple silicon host. This trial establishes one minute of time-shared tool execution on synthetic data. It measures neither paid model concurrency nor customer latency in production.
+
 ## Run a new trial
 
 Use a private development machine with the [local toolchain](../README.md#run-locally). These commands create disposable databases, generate temporary logins and can occupy many CPU cores for an extended time. They never run as part of routine CI. Expect different timings on another host. Inspect the printed directory under `.local`. A completed run can miss its predeclared activity goal.
@@ -163,6 +180,7 @@ Use a private development machine with the [local toolchain](../README.md#run-lo
 | `make policy-capacity` | 25,000 / 27,000 | 4,607,442,944 | 25,000 for 60 s after 120 s |
 | `make policy-reserve` | 26,000 / 27,000 | 4,607,442,944 | 25,000 for 60 s after 120 s |
 | `make policy-window` | 28,000 / 30,000 | 22,330,474,496 | 25,000 for 1,800 s after 150 s |
+| `make policy-window-large` | 28,000 / 30,000 | 48,547,233,792 | 25,000 for 1,800 s after 150 s |
 
 The three largest profiles exercise 50 pools of 500 slots or 20 pools of 1,300 or 1,400. Each has a separate one-thread checker and at most two database connections. The service must propose 100, 1,000, 5,000, 10,000 and 25,000 in order. The larger allocations require one more decision for 26,000 or 28,000. A waiting worker or a slot reservation earns no credit.
 

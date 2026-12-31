@@ -167,6 +167,11 @@ policy-stop policy-stop-scale policy-stop-signal:
 	go build -trimpath -o .local/bin/isa ./cmd/isa
 	scripts/scale corpus --policy-stop $(if $(filter policy-stop-scale,$@),--large,) $(if $(filter policy-stop-signal,$@),--signal,)
 
+.PHONY: policy-window-large
+policy-window-large:
+	go build -trimpath -o .local/bin/isa ./cmd/isa
+	scripts/scale corpus --policy-window --large
+
 .PHONY: policy-browser policy-audit policy-trial policy-scale policy-spread policy-capacity policy-reserve policy-window
 policy-browser: build
 	scripts/scale corpus --policy-browser

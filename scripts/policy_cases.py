@@ -342,3 +342,8 @@ class PolicyWindow(PolicyCapacity):
             peer["later"].append(self.read_probes(self.before["mission"]))
             save("peer.json", peer)
         return elapsed
+
+class PolicyWindowLarge(PolicyWindow):
+    # Keep the original deadline, admission, measurement and replay. On a
+    # faster host the smaller board may finish before the observation ends.
+    ticks = 912

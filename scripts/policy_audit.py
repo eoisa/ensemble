@@ -172,6 +172,8 @@ def analyze(header, rows, activity, directory, source, mode):
     if mode == "planned":
         lower = []
         thresholds = [100, 200, 250, 350, 400, 420, 500]
+        if header["maxGapNs"] == 500_000_000:
+            thresholds = [50, 100, 125, 150, 175, 200, 250, 300, 350, 400, 450]
         if header["durationNs"] >= 1800*10**9:
             thresholds.extend([550, 600, 650, 700, 750, 800, 850, 900])
         thresholds = [ms for ms in thresholds if ms * 10**6 < header["maxGapNs"]]
@@ -290,6 +292,7 @@ def read_archive(path, digest):
 
 
 ARCHIVES = {
+    "private-read-half-second-reserve": "6038f5be5168ce96a14066a543c700c4ef4d283ec82c3c25173c6bedccf0bb9a",
     "private-read-half-second-small": "d28e9cbcfb1391d46f75dce4a03e32174e87002471eebad7944ab80ab8e4e9a0",
     "private-read-half-hour": "851b70c8cada26eee24bab241942efeefc497ab00aa13207fc5c9ae6da387db6",
     "private-read-placed": "a1067fb0ecd251ba3131d657506cd380271539f976e62e5454ff32a39fdac4c7",
