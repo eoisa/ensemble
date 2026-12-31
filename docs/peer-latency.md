@@ -1,5 +1,7 @@
 # Can another customer read a mission during a swarm?
 
+The [complete two-host half hour](two-hosts.md#a-complete-half-hour-on-two-hosts) measured at least 27,998 concurrent tool jobs on the primary Mac. A separate Ubuntu host passed all four observations, with a worst p95 ratio of 0.976×. The shared workspace reached 7.020×. At each separate observation all 28,000 primary jobs were active under the 500 ms rule, including the clock margins.
+
 The [two-host comparison](two-hosts.md#first-two-host-minute) measured 1.076× baseline on a separate Ubuntu host and 8.035× baseline on the shared Mac. Only the separate service met the latency check. The primary also missed its one-minute target.
 
 A Juniper operator reads the same delivered mission 1,000 times before Northstar starts and another 1,000 times while the swarm runs. Each request goes through the ordinary HTTP API and authentication, parses the response and checks the four confirmed effects. The observer keeps one request in flight. Its 950th fastest read is the p95. It also starts a second Juniper mission, pauses it during a local call, checks the worker return and resumes it to delivery.

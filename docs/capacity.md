@@ -6,6 +6,8 @@ The [measured local half hour](policy-trials.md#a-half-hour-with-half-second-evi
 
 [Input matrices](matrices.md#measure-sustained-work) let a protected evaluation do more than 96 checks per assigned worker. The original upper bound of 35,000 single-page jobs at six seconds each permits at most 210,000 worker-seconds. The 25,000-worker demonstration requires at least 45 million. Longer jobs remove that particular constraint. They still require enough independent work, real execution capacity and evidence coverage across the window. The [four-process interruption drill](processes.md#full-interruption-drill) reached a measured peak of 20. A [separate sustained run](matrices.md#a-measured-half-hour) kept four distinct tool workers active throughout a predeclared 30-minute window. Both remain far below the engineering target.
 
+A [paired observation on separate hosts](two-hosts.md#a-complete-half-hour-on-two-hosts) held a minimum of 27,998 for the full 30 minutes under the same 500 ms rule. The independent replay matched all 30,000 jobs. A separate Linux observer stayed within its service limits in all four samples. The workspace sharing the primary Mac exceeded the relative latency limit throughout those samples. This is evidence for one synthetic workload.
+
 ## Size a proposed workload
 
 The sizing command reads a deployment file and a workload on the local machine. This example uses a fictional issuer, placeholder model names and synthetic account limits. Every rate is an assumption. No credential lookup, network connection or PostgreSQL service is needed.

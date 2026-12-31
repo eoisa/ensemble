@@ -11,6 +11,11 @@ from recall import stamp
 # Both files must match the initial capture. The trial receipt also
 # authenticates the compressed worker trace by content.
 RUNS = {
+    "private-read-two-host-window": (
+        "75f9f8a282257e0123e603f841354acd3a003884f6f622fc34259d3dee1a646e",
+        "31cef5e8184d508ef9cbac946039db3d47908488cef90fb5759fb9c42b6392cf",
+        dict(active=True, shared=False, separate=True),
+    ),
     "private-read-two-host-minute": (
         "f3b52e3a21956a6c39d04c0991c1c164814441726ff978f32abfaf267b91b8b0",
         "46fdf29fc42b3f8df09a67389d6d1e6947b6300ac52bf4f6a21e95eb2594eb55",

@@ -192,6 +192,10 @@ The longest gap recorded within a span was 499.821 ms. Discarding an entire span
 This was a synthetic, time-shared tool workload on Apple Silicon. It tested no paid model calls. The trial used source `de2792e`, Go 1.27.5, a placeholder UI and PostgreSQL 17 in a private checkout. The macOS executable SHA-256 was `3498ff4150f768260b55c4aa0128faae18031a253d7694ba3e4738dac04ff441`. During the planned interval, 60 host samples taken approximately 30 seconds apart showed no increase in swap-outs. Host observations are operator notes. The public recount uses the exported intervals and grades.
 
 
+### Two-host follow-up
+
+After [a settlement failure](two-hosts.md#first-two-host-half-hour), the [repeat with batched settlement](two-hosts.md#a-complete-half-hour-on-two-hosts) sustained 27,998 to 28,000 workers. Both passes matched all 48,547,233,792 comparisons. All four samples on the separate Linux host passed while all four on the shared Mac exceeded the relative latency limit. The compiled checkers time-shared the primary computer.
+
 ## Run a new trial
 
 Use a private development machine with the [local toolchain](../README.md#run-locally). These commands create disposable databases, generate temporary logins and can occupy many CPU cores for an extended time. They never run as part of routine CI. Expect different timings on another host. Inspect the printed directory under `.local`. A completed run can miss its predeclared activity goal.

@@ -55,6 +55,42 @@ At 06:59:00 UTC, worker turns began timing out. Each of the 20 pools reported a 
 
 `make policy-audit` checks the failure, latency series and Linux clock readings. The separate host stayed inside its latency thresholds and the shared host missed the relative limit at every reading. The primary lacks a closing clock observation and a complete replay. **No simultaneous worker count or cross-host pass is established for this attempt.**
 
+## A complete half hour on two hosts
+
+**One owner sustained 27,998 to 28,000 concurrent tool jobs throughout the scheduled half hour.** The separate customer's read and stop checks passed. The other workspace sharing the main computer exceeded its relative latency limit in all four samples.
+
+[Mission receipt](results/private-read-two-host-window/receipt.json) · [Worker intervals](results/private-read-two-host-window/planned.ndjson.gz) · [Policy and independent table](results/private-read-two-host-window/matrix.ndjson) · [Paired records](results/private-read-two-host-window/pair.json.gz) · [Separate Linux job](https://github.com/eoisa/isa-harness/actions/runs/52935952203/job/163890045302)
+
+This repeat used [bdfb41d](https://github.com/eoisa/isa-harness/tree/bdfb41d), including [batched settlement](lease-storage.md#settling-a-full-wave-of-grades), on 31 December 2026. The primary mission began at 09:08:01.038606 UTC. The owner simulation accepted six successive increases to 28,000 slots. The driver observed 25,000 leases at +14.362 s and 28,000 at +16.020 s. Neither observation contributes to the active count.
+
+The original window ran from 09:10:31.038606 through 09:40:31.038606 UTC. Twenty dedicated checker pools processed disjoint inputs to the private discussion policy. They shared one Mac. The other host ran only the independent observer with its own API, service, worker and database. This experiment used no models, production data or external model quotas.
+
+| Primary measurement | Fixed 1,800 s | Entire 2,674.911 s |
+| --- | ---: | ---: |
+| Minimum | 27,998 | 0 |
+| Time-weighted mean | 27,999.994 | 25,395.690 |
+| Peak | 28,000 | 28,000 |
+| Time below 25,000 | 0 s | 281.539 s |
+
+The recorded gaps are between completed tool comparisons. Only a distinct authorized worker with a qualifying interval can count. A worker cannot extend its interval by retaining a lease. The intervals show sustained progress with bounded gaps. Hardware threads are time-shared. A [stricter recount](capacity.md) discards a whole span if its largest gap exceeds the new limit. The largest admitted gap was 494.265 ms.
+
+| Maximum progress gap | 300 ms | 350 ms | 400 ms | 450 ms | 500 ms as declared |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Minimum active | 20,927 | 23,085 | 24,520 | 26,319 | 27,998 |
+
+All 30,000 jobs, with 1,432 to 1,654 grades per pool, settled without a reported expiry. The 780 supervisors and their 1,560 planning and reconciliation calls earned no activity credit. All **48,547,233,792** results matched the table, including 2,904,450,200 allows and 45,642,783,592 denials. A separate run replayed every assignment from the original input after the service and checker pools stopped. All results matched again.
+
+| Host | Baseline p95 | Opening | +10 min | +20 min | +29 min | Pause via CLI | Last worker returned |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Shared Mac | 0.790 ms | 5.154 ms | 5.546 ms | 5.061 ms | 5.237 ms | 30.031 ms | 956.549 ms |
+| Separate Linux | 2.017 ms | 1.937 ms | 1.967 ms | 1.874 ms | 1.790 ms | 23.541 ms | 980.312 ms |
+
+Each p95 is the 950th of 1,000 reads. The worst ratio was 7.020× on the shared machine and 0.976× on the separate one against a ceiling of 1.2×. Both remained under 100 ms and acknowledged the stop in under two seconds. Each stop covered a single active assignment in the other workspace. The test did not interrupt the primary. See [the full-worker recall](recall.md) for a separate stop exercise.
+
+After rounding outward and adding the six-second clock allowances, the separate host samples cover seconds [9, 24), [608, 623), [1208, 1223) and [1748, 1763) of the primary's observation window. Every one of those seconds had a minimum of 28,000. These four samples do not establish an uninterrupted latency guarantee for the other 29 minutes.
+
+`make policy-audit` rechecks both clock pairs and all probes against the trace, rebuilds the elapsed view, repeats the overlap calculation in Go and Python and checks the published account of the independent replay. The audit does not rerun 48.5 billion examples. The records come from the operator. They support this workload at this evidence resolution. Customer workloads, production isolation and a 25,000-worker model workload remain unproven.
+
 ## Run the comparison
 
 For `choice`, prepare the [local model and rehearsal](model-lead.md#check-the-full-menu-before-starting-the-fleet) on the primary Mac before scheduling a slot. The two imports finish before the baseline. Both readings must finish on the original mission clock. The observer receives only a schedule and runs no model. A `window` record and a `choice` record cannot be substituted for each other.
