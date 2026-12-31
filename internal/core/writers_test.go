@@ -213,7 +213,7 @@ func TestClaimPressure(t *testing.T) {
 		calls.Add(1)
 		return quote(10)(a, b, c)
 	}
-	if jobs, err := s.tryClaim(ctx, p.Scope, price, MaxBatch); !errors.Is(err, errAdmissionBusy) || len(jobs) != 0 || calls.Load() != 0 {
+	if jobs, err := s.tryClaim(ctx, p.Scope, price, MaxBatch, AllTasks); !errors.Is(err, errAdmissionBusy) || len(jobs) != 0 || calls.Load() != 0 {
 		t.Fatal("failed admission reached pricing or reserved work", err)
 	}
 	// A different customer can still admit work. A renewal, pause and

@@ -32,7 +32,12 @@ func (e *evaluators) Open(ctx context.Context, cfg *config.Config, slots, thread
 	e.modules = map[core.Scope]*sandbox.Evaluator{}
 	e.opened = map[string]*sandbox.Evaluator{}
 	var demo *config.Evaluator
-	if module := env("ISA_EVALUATOR", os.Getenv("ISA_DEVICE_CHECKER")); module != "" {
+	fallback := os.Getenv("ISA_DEVICE_CHECKER")
+	if os.Getenv("ISA_DEMO_SPLIT_DEVICE") == "true" {
+		// A chooser cannot promise that checker workers have its device's WASI file.
+		fallback = ""
+	}
+	if module := env("ISA_EVALUATOR", fallback); module != "" {
 		if !cfg.Demo || !filepath.IsAbs(module) {
 			return errors.New("ISA_EVALUATOR requires an absolute module path in a loopback demo")
 		}
@@ -107,4 +112,30 @@ func (e *evaluators) ready() bool {
 		}
 	}
 	return true
+}
+
+// A split device demo keeps the local model in the combined loopback
+// process. Dedicated single-workspace logins handle every other task.
+// These filters narrow claims, never replace workspace membership.
+func demoAssignmentPool(c *config.Config, apiOnly, workerOnly bool) (core.AssignmentPool, error) {
+	raw := os.Getenv("ISA_DEMO_SPLIT_DEVICE")
+	if raw == "" || raw == "false" {
+		return core.AllTasks, nil
+	}
+	denied := errors.New("ISA_DEMO_SPLIT_DEVICE=true needs the combined loopback device and dedicated demo workers")
+	if raw != "true" || c == nil || !c.Demo || apiOnly || os.Getenv("ISA_NATS_URL") != "" || os.Getenv("ISA_EVALUATOR") != "" {
+		return 0, denied
+	}
+	socket := os.Getenv("ISA_DEVICE_SOCKET")
+	checker := os.Getenv("ISA_DEVICE_CHECKER")
+	if workerOnly {
+		if len(c.Workspaces) != 1 || os.Getenv("ISA_POOL_LOGIN") == "" || socket != "" || checker != "" {
+			return 0, denied
+		}
+		return core.NonDeviceTasks, nil
+	}
+	if socket == "" || checker == "" || os.Getenv("ISA_POOL_LOGIN") != "" {
+		return 0, denied
+	}
+	return core.OnDeviceTasks, nil
 }

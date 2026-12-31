@@ -154,6 +154,7 @@ def main():
     modes = [[], ["--fleet"], ["--matrix"], ["--resilience"], ["--expansion"], ["--paired"], ["--policy"], ["--policy-capacity"], ["--policy-stop"]]
     commands = modes + [["--policy-peer"], ["--recall"], ["--policy-browser"], ["--policy-spread"], ["--policy-reserve"], ["--policy-window"]]
     commands.append(["--policy-stop", "--signal"])
+    commands.append(["--policy-led"])
     commands.append(["--policy-window", "--large"])
     commands.append(["--paired", "--extended", "--large"])
     commands += [mode + ["--large"] for mode in modes if mode != ["--policy-capacity"]]
@@ -162,6 +163,10 @@ def main():
     sys.dont_write_bytecode = True
     from resilience import Recovery, Expansion
     recovery = Recovery if "--resilience" in sys.argv else Expansion if "--expansion" in sys.argv else None
+    led = "--policy-led" in sys.argv
+    if led:
+        from led_policy import LeadTrial
+        recovery = LeadTrial
     if "--policy-peer" in sys.argv:
         from peer_cell import Peer
         recovery = Peer
@@ -205,7 +210,11 @@ def main():
     env.update(ISA_CONFIG=str(out / "config.json"), ISA_ORIGIN=f"http://127.0.0.1:{port}",
                ISA_TEST_NAMESPACE="evaluation-", ISA_WORKERS="12", NO_PROXY="127.0.0.1",
                ISA_EVALUATOR=str(root / ".local/inference/invitecheck.wasm"))
-    if {"--policy", "--policy-browser", "--policy-spread", "--policy-capacity", "--policy-reserve", "--policy-window", "--policy-stop", "--policy-peer"}.intersection(sys.argv):
+    if led:
+        # Only the combined lead gets the device. This environment is
+        # shared with the stand-alone workers and CLI.
+        env["ISA_DEMO_SPLIT_DEVICE"] = "true"
+    if {"--policy", "--policy-led", "--policy-browser", "--policy-spread", "--policy-capacity", "--policy-reserve", "--policy-window", "--policy-stop", "--policy-peer"}.intersection(sys.argv):
         env["ISA_EVALUATOR"] = ""
     try:
         sp.run(["isa", "init"], env=env, check=True)
@@ -229,6 +238,9 @@ def main():
                 fleet = Fleet(env, out)
         with (out / "service.log").open("w") as log:
             api = dict(env, ISA_API_ONLY="true" if isolated else "false")
+            if led:
+                api.update(ISA_API_ONLY="false", ISA_DEVICE_SOCKET=os.environ["ISA_DEVICE_SOCKET"],
+                           ISA_DEVICE_CHECKER=os.environ["ISA_DEVICE_CHECKER"], ISA_WORKERS="1")
             server = sp.Popen(["isa", "serve"], env=api, stdout=log, stderr=log)
             try:
                 for _ in range(600):

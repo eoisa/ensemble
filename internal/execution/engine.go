@@ -20,6 +20,7 @@ type Engine struct {
 	Slots         int
 	ReportWorkers bool
 	Pricing       core.Pricing
+	Pool          core.AssignmentPool
 	// Dispatch prepares the exact request, then calls the one-use gate
 	// immediately before the model or isolated checker. Perform is for
 	// fixed local policies and test workloads with no model transport.
@@ -109,7 +110,7 @@ func (e *Engine) pick(ctx context.Context, scope core.Scope, limit int) ([]func(
 	if !e.Store.HandlesTasks() {
 		return nil, core.ErrIdle
 	}
-	jobs, err := e.Store.ClaimBatch(ctx, scope, e.price, limit)
+	jobs, err := e.Store.ClaimBatchFor(ctx, scope, e.price, limit, e.Pool)
 	if err != nil {
 		return nil, err
 	}

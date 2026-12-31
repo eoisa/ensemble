@@ -1,6 +1,8 @@
 package core
 
 import (
+	"time"
+
 	"github.com/eoisa/isa-harness/internal/capacity"
 )
 
@@ -71,4 +73,35 @@ func (t *Tx) matchActivity(m Mission, p capacity.Plan) bool {
 	var e Event
 	return t.read(`SELECT data FROM isa.events WHERE tenant=$1 AND space=$2 AND mission=$3 AND data->>'kind'='activity.chosen' ORDER BY seq LIMIT 1`, &e, t.Tenant, t.Space, m.ID) &&
 		e.Actor == c.Attempt && e.Subject == option.Source && e.Detail == p.ID && e.At.Equal(*c.Decided)
+}
+
+// MatchesChoice checks a recorded selection against a separately retained
+// offer digest and an already verified plan header. It authenticates
+// neither the clock nor who wrote the supplied files.
+func (m Mission) MatchesChoice(digest string, w capacity.Window) bool {
+	c := m.EvaluationChoice
+	if m.Mode != Evaluation || m.Corpus == nil || m.Measurement == nil || m.ID != w.Mission || m.Owner != w.Principal ||
+		m.Revision != w.Plan.Revision || m.Generation != w.Plan.Generation ||
+		m.Created.UTC().Format(time.RFC3339Nano) != w.Plan.Created || m.Snapshot == "" || *m.Corpus != w.Corpus ||
+		*m.Measurement != w.Plan || c == nil || c.Digest != digest || c.Digest != m.choiceDigest() ||
+		len(c.Options) < 2 || len(c.Options) > 6 || len(c.Options) != len(c.Plans) ||
+		c.Model != DeviceModel || c.Disagreement != 0 || c.Selected < 1 || c.Selected > len(c.Plans) ||
+		c.Plans[c.Selected-1] != w.Plan || c.Options[c.Selected-1].Source != m.Snapshot ||
+		c.Options[c.Selected-1].Profile != w.Corpus || c.First == nil || c.Decided == nil ||
+		c.First.Option != c.Selected || !ValidID(c.First.Attempt) || !ValidID(c.Attempt) || c.First.Attempt == c.Attempt ||
+		c.First.At.Before(m.Created) || c.Decided.Before(c.First.At) {
+		return false
+	}
+	// Reconstruct every option under one principal and clock. Substitution
+	// in an unselected slot must fail too.
+	for i, p := range c.Plans {
+		profile := c.Options[i].Profile
+		candidate := capacity.Window{Corpus: profile}
+		declared, err := capacity.DeclareWork(w.Owner, w.Plan.Request, m.Created, m.Revision, m.Generation, p.Context,
+			time.Duration(p.MaxGapNS), candidate.Commitment())
+		if err != nil || declared != p {
+			return false
+		}
+	}
+	return true
 }

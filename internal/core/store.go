@@ -549,6 +549,9 @@ func (s *Store) Provision(ctx context.Context, scope Scope, w Workspace, members
 type Receipt struct {
 	ID    string `json:"id"`
 	State string `json:"state,omitempty"`
+	// Opaque launch commitment only. Never cache the owner's text,
+	// choice list, model replies or approved programs in a command receipt.
+	OfferDigest string `json:"offerDigest,omitempty"`
 }
 
 func (t *Tx) Command(key, operation string, payload any, fn func() (Receipt, error)) (Receipt, error) {

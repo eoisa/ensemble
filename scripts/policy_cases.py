@@ -136,18 +136,22 @@ class PolicyTrial(Fleet):
         print(f"Other workspace delivered in {elapsed:.3f}s including CLI polling", flush=True)
         return elapsed
 
-    def executors(self, run, mid):
+    def executors(self, run, mid, *, include_lead=False):
+        expected = set(self.tags) - {self.other}
+        if include_lead:
+            expected.add("shared")
+        count = self.workers + int(include_lead)
         rows, after = [], []
         while True:
             page = run("executors", mid, *after)
             rows.extend(page["items"])
-            require(page["revision"] == 1 and len(rows) <= self.workers and page["items"],
+            require(page["revision"] == 1 and len(rows) <= count and page["items"],
                     "invalid page of executors")
             if not page.get("next"):
                 break
             after = [page["next"]]
-        require(len(rows) == len({r["executor"] for r in rows}) == self.workers
-                and {r["poolTag"] for r in rows} == set(self.tags) - {self.other},
+        require(len(rows) == len({r["executor"] for r in rows}) == count
+                and {r["poolTag"] for r in rows} == expected,
                 "incomplete or duplicated executor receipts")
         return dict(items=rows)
 

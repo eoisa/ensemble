@@ -33,6 +33,9 @@ def read_session(directory):
         extra = dict(probe=load(directory / "peer.json"), baseline=load(directory / "baseline.json"))
     if (directory / "placement.json").exists():
         extra["placement"] = load(directory / "placement.json")
+    if (directory / "consent.json").exists():
+        from selection_receipt import capture
+        extra["selection"] = capture(directory)
     return dict(processes=load(directory / "processes.json")["items"], **extra,
                 grants=scale if isinstance(scale, list) else [scale],
                 peers=load(directory / "latencies.json"),
@@ -69,6 +72,11 @@ def check_admission(receipt, jobs, pools, mission, seats):
     require(0 < receipt["peers"]["otherMission"] < receipt["peers"]["firstMission"],
             "missing ramp or peer mission")
     processes = receipt["processes"]
+    lead = "selection" in receipt
+    if lead:
+        require(len(processes) == pools + 1 and len({p["executor"] for p in processes}) == len(processes),
+                "lead shared a checker identity")
+        processes = [p for p in processes if p["poolTag"] != "shared"]
     require(len({p["poolTag"] for p in processes}) == len({p["executor"] for p in processes})
             == len(processes) == pools, "missing process")
     for p in processes:
@@ -76,7 +84,7 @@ def check_admission(receipt, jobs, pools, mission, seats):
                 and p["issued"] == p["settled"] and p["charged"] == p["unknown"] == p["reserved"]
                 == p["outstanding"] == p["expired"] == 0, "missing, uncertain or charged work")
     require(sum(p["graded"] for p in processes) == jobs, "unverified assignments")
-    require(sum(p["settled"] for p in processes) == jobs + 2 * supervisors(jobs),
+    require(sum(p["settled"] for p in processes) == jobs + 2 * supervisors(jobs) - int(lead),
             "different number of settlements")
 
 
@@ -144,14 +152,14 @@ def check_peer(receipt, plan):
     return passed
 
 
-def analyze(header, rows, activity, directory, source, mode):
+def analyze(header, rows, activity, directory, source, mode, *, led=False):
     jobs = header["corpus"]["jobs"]
     stats = activity["summary"]
     plan = header.get("plan", {})
     require(header == stats["window"] and activity.get("phase") == ("complete" if plan else None)
             and activity["revision"] == 1
             and activity["recordedAttempts"] == activity["testAttempts"] == jobs
-            and activity["settledAttempts"] == jobs + 2 * supervisors(jobs)
+            and activity["settledAttempts"] == jobs + 2 * supervisors(jobs) + int(led)
             and header["assignments"] == jobs + supervisors(jobs)
             and header["maxGapNs"] in (500_000_000, 10**9) and stats["meanWorkersOnModels"] == 0
             and stats["coverage"] == dict(complete=True, assigned=jobs, finished=header["final"]),
@@ -206,7 +214,8 @@ def shift_to_elapsed(row, plan):
     return row
 
 
-def verify(directory, receipt, *, ticks, jobs, pools, limit, target, offset, duration, seats=None):
+def verify(directory, receipt, *, ticks, jobs, pools, limit, target, offset, duration, seats=None, led=False):
+    require(type(led) is bool and led == ("selection" in receipt), "missing or unexpected selection")
     source = directory / "matrix.ndjson"
     approved = board(ticks, jobs, limit)
     require(source.read_bytes() == (json.dumps(approved, separators=(",", ":"))+"\n").encode(),
@@ -225,6 +234,9 @@ def verify(directory, receipt, *, ticks, jobs, pools, limit, target, offset, dur
             and plan["durationSeconds"] == duration and header["durationNs"] == duration*10**9
             and header["final"] == dict(jobs=jobs, passing=jobs, cases=cases, passed=cases),
             "wrong mission, owner, target or totals")
+    if led:
+        from selection_receipt import validate
+        validate(receipt, header, directory, source, cmd, ticks, jobs, limit)
     check_admission(receipt, jobs, pools, header["mission"], seats or jobs)
     if "placement" in receipt:
         check_placement(receipt["placement"], seats or jobs, pools, duration, jobs)
@@ -235,7 +247,7 @@ def verify(directory, receipt, *, ticks, jobs, pools, limit, target, offset, dur
             and receipt["terminal"] == dict(phase="compared", jobs=jobs, cases=cases,
                                           comparedJobs=jobs, comparedCases=cases, unfinished={}),
             "missing replay")
-    seconds = analyze(header, rows, receipt["planned"], directory, source, "planned")
+    seconds = analyze(header, rows, receipt["planned"], directory, source, "planned", led=led)
     for r in rows:
         shift_to_elapsed(r, plan)
     elapsed = receipt["elapsed"]["summary"]["window"]
@@ -245,7 +257,7 @@ def verify(directory, receipt, *, ticks, jobs, pools, limit, target, offset, dur
     with (directory / "elapsed.ndjson").open() as f:
         require(json.loads(next(f)) == elapsed and all(json.loads(line) == row
                 for line, row in zip(f, rows, strict=True)), "traces disagree after shifting clock")
-    analyze(elapsed, rows, receipt["elapsed"], directory, source, "elapsed")
+    analyze(elapsed, rows, receipt["elapsed"], directory, source, "elapsed", led=led)
     print(f"{jobs:,} jobs · {cases:,} combinations · expected {allowed(ticks):,} allows and "
           f"{cases-allowed(ticks):,} denials · {pools} pools · {len(receipt['grants'])} decisions")
     return seconds
@@ -292,6 +304,7 @@ def read_archive(path, digest):
 
 
 ARCHIVES = {
+    "private-read-model-lead": "a148f1afc5f53601bb6ac2f0c0707af3bc4f841522048568d06bcadceaba7471",
     "private-read-half-second-window": "d1b3922a45c34a658342054bb5b108c6b20b0c259efcab6f8fc43737cfc92f70",
     "private-read-half-second-reserve": "6038f5be5168ce96a14066a543c700c4ef4d283ec82c3c25173c6bedccf0bb9a",
     "private-read-half-second-small": "d28e9cbcfb1391d46f75dce4a03e32174e87002471eebad7944ab80ab8e4e9a0",

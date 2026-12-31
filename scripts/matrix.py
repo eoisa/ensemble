@@ -145,8 +145,14 @@ def exercise(path, sustained, run, save, require, fleet=None, *, stop_only=False
         from peer_cell import align_primary
         align_primary(os.environ["ISA_TRIAL_EPOCH"], manifest, target, offset, duration)
     started = time.monotonic()
-    mid = run(*params, "--matrix-id", digest, title)["id"]
-    initial = save("issued.json", run("status", mid)["mission"])
+    led = fleet is not None and getattr(fleet, "selection", False)
+    if led:
+        initial = fleet.select(path, run, save, src, params)
+        mid = initial["id"]
+        save("issued.json", initial)
+    else:
+        mid = run(*params, "--matrix-id", digest, title)["id"]
+        initial = save("issued.json", run("status", mid)["mission"])
     plan = initial["measurement"]["id"]
     if manifest.get("engine") == "cel-v1" and target in (2100, 25000):
         # Only the synthetic exercise's public timing crosses to an optional

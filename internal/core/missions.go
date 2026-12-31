@@ -487,7 +487,11 @@ func (t *Tx) Create(in NewMission) (Receipt, error) {
 	if err := t.dispatchOrWait(m); err != nil {
 		return Receipt{}, err
 	}
-	return Receipt{ID: m.ID, State: m.State}, nil
+	receipt := Receipt{ID: m.ID, State: m.State}
+	if c := m.EvaluationChoice; c != nil && len(c.Plans) > 0 {
+		receipt.OfferDigest = c.Digest
+	}
+	return receipt, nil
 }
 func (t *Tx) ownerAuthorized(m Mission) bool {
 	member, ok := t.member(m.Owner)

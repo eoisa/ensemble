@@ -74,6 +74,29 @@ func (s *Store) Claim(ctx context.Context, scope Scope, pricing Pricing) (Job, e
 }
 
 func (s *Store) ClaimBatch(ctx context.Context, scope Scope, pricing Pricing, limit int) ([]Job, error) {
+	return s.ClaimBatchFor(ctx, scope, pricing, limit, AllTasks)
+}
+
+// AssignmentPool narrows which missions this executor tries to price.
+// It is routing only. It never grants access or substitutes for the
+// principal, deployment, source, role or runtime quote checks.
+type AssignmentPool uint8
+
+const (
+	AllTasks AssignmentPool = iota
+	OnDeviceTasks
+	NonDeviceTasks
+)
+
+func (pool AssignmentPool) accepts(m Mission) bool {
+	device := m.ChoosingEvaluation() || m.Mode == Local && m.LocalModel != ""
+	return pool == AllTasks || pool == OnDeviceTasks && device || pool == NonDeviceTasks && !device
+}
+
+func (s *Store) ClaimBatchFor(ctx context.Context, scope Scope, pricing Pricing, limit int, pool AssignmentPool) ([]Job, error) {
+	if pool > NonDeviceTasks {
+		return nil, ErrInvalid
+	}
 	if !s.HandlesTasks() {
 		return nil, ErrDenied
 	}
@@ -86,7 +109,7 @@ func (s *Store) ClaimBatch(ctx context.Context, scope Scope, pricing Pricing, li
 	// poll after prolonged pressure so it can redistribute reserved slots.
 	started := time.Now()
 	for attempt := 0; ; attempt++ {
-		jobs, err := s.tryClaim(ctx, scope, pricing, limit)
+		jobs, err := s.tryClaim(ctx, scope, pricing, limit, pool)
 		if err != errAdmissionBusy {
 			return jobs, err
 		}
@@ -104,7 +127,7 @@ func (s *Store) ClaimBatch(ctx context.Context, scope Scope, pricing Pricing, li
 	}
 }
 
-func (s *Store) tryClaim(ctx context.Context, scope Scope, pricing Pricing, limit int) ([]Job, error) {
+func (s *Store) tryClaim(ctx context.Context, scope Scope, pricing Pricing, limit int, pool AssignmentPool) ([]Job, error) {
 	var jobs []Job
 	err := s.run(ctx, Principal{Scope: scope}, txClaim, func(t *Tx) error {
 		if t.Workspace.Frozen {
@@ -112,6 +135,9 @@ func (s *Store) tryClaim(ctx context.Context, scope Scope, pricing Pricing, limi
 		}
 		for _, m := range list[Mission](t, `SELECT data FROM isa.missions WHERE data->>'state'='running'
       ORDER BY (data->>'updated')::timestamptz,id`) {
+			if !pool.accepts(m) {
+				continue
+			}
 			if !t.ownerAuthorized(m) || !t.Now.Before(m.Expires) || !t.sourcesClear(m) {
 				t.invalidate(&m, "paused", "Authority, time or source eligibility changed")
 				continue
@@ -340,6 +366,7 @@ func (t *Tx) admit(m Mission, ready []Task, pricing Pricing) ([]Job, error) {
 			if m.ChoosingEvaluation() {
 				copy := *c
 				copy.Options = slices.Clone(c.Options)
+				copy.Plans = slices.Clone(c.Plans)
 				j.Mission.EvaluationChoice = &copy
 			}
 		}

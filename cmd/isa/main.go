@@ -208,8 +208,16 @@ func serve(ctx context.Context, cfg *config.Config, store *core.Store, workerOnl
 	if slots > core.MaxPoolSlots && (!workerOnly || len(cfg.Workspaces) != 1 || !cfg.Workspaces[0].AllowsSlots(slots, threads)) {
 		return errors.New("more than 512 slots requires a dedicated policy worker with one checker thread and sufficient workspace capacity")
 	}
+	pool, err := demoAssignmentPool(cfg, apiOnly, workerOnly)
+	if err != nil {
+		return err
+	}
+	evaluatorSlots := slots
+	if pool == core.OnDeviceTasks {
+		evaluatorSlots = 0
+	}
 	if store.ProcessRole() != core.PublisherProcess {
-		if err := checks.Open(ctx, cfg, slots, threads); err != nil {
+		if err := checks.Open(ctx, cfg, evaluatorSlots, threads); err != nil {
 			return err
 		}
 	} else if threads != 0 {
@@ -229,7 +237,7 @@ func serve(ctx context.Context, cfg *config.Config, store *core.Store, workerOnl
 	var engine *execution.Engine
 	var wake func()
 	if !apiOnly {
-		engine = &execution.Engine{Store: store, Scopes: cfg.Scopes(), Slots: slots, ReportWorkers: true, Signal: make(chan struct{}, 1), Hints: make(chan core.Scope, 128)}
+		engine = &execution.Engine{Store: store, Pool: pool, Scopes: cfg.Scopes(), Slots: slots, ReportWorkers: true, Signal: make(chan struct{}, 1), Hints: make(chan core.Scope, 128)}
 		if cfg.Demo {
 			engine.Delay, err = time.ParseDuration(env("ISA_DEMO_DELAY", "1050ms"))
 			if err != nil || engine.Delay < 0 || engine.Delay > 5*time.Second {
@@ -241,6 +249,9 @@ func serve(ctx context.Context, cfg *config.Config, store *core.Store, workerOnl
 				return err
 			}
 			gateway := &providers.Gateway{Config: cfg, Device: device, Evaluators: checks.modules}
+			if pool == core.OnDeviceTasks {
+				gateway.ChoiceProfiles = checks.profiles
+			}
 			engine.Pricing = gateway.Price
 			engine.Dispatch = gateway.Dispatch
 		}

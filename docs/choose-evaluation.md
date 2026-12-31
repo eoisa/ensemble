@@ -48,6 +48,22 @@ Use `isa activity --planned MISSION` and `isa intervals --planned MISSION` after
 
 The [browser exercise](../scripts/selection_browser.py) fixes the window before two real device decisions, checks every displayed plan ID, verifies that a refusal activated nothing and replays all 384 cases from the waitlist run. In the 31 December trial the 48 jobs passed, but the quick run missed continuous activity over the full minute. Measurement grants no additional slots or funds and every existing scale decision still applies.
 
+## Retain the launch receipt
+
+For a measured choice, redirect the original `isa run` response to `launch.json` and keep that file independently. It includes `offerDigest`. The digest covers all ordered options and their plans, the goal, owner and deployment bindings. Save the input packages too. Once grading is complete, fetch the selected mission and compare your source and the whole trace against that original commitment.
+
+```sh
+mid="$(jq -er .id launch.json)"
+offer="$(jq -er .offerDigest launch.json)"
+isa status "$mid" | jq -e .mission > mission.json
+plan="$(jq -er .measurement.id mission.json)"
+isa intervals --planned "$mid" > planned.ndjson
+isa capacity recount --plan-id "$plan" --offer-id "$offer" \
+  --choice mission.json --corpus selected.ndjson planned.ndjson
+```
+
+Use your original file for `selected.ndjson`. The verifier reconstructs each alternative's plan, including options that never ran. It compares the ordered approval, two distinct agreeing attempts, selected source and activity records. Changing any alternative breaks the check. The result label `offer_and_corpus_matched_timing_and_grades_unverified` means the launch record and input match. This does not authenticate the clock, prove a model generated the decision or verify every grade. Keep all files private. The [split process exercise](model-lead.md) shows what can be published from a synthetic run.
+
 ## What the boundary covers
 
 * Only the loopback demo can authorize this path. One authenticated administrator pins two through six distinct packages, each with a unique name. The server validates every choice against the evaluator and workspace limits. Any invalid alternative prevents the first call. The goal, owner, deployment, model binding, ordered approved descriptions and full profiles participate in the menu digest.

@@ -11,6 +11,7 @@ import (
 
 	"github.com/eoisa/isa-harness/internal/capacity"
 	"github.com/eoisa/isa-harness/internal/config"
+	"github.com/eoisa/isa-harness/internal/core"
 	"github.com/eoisa/isa-harness/internal/planning"
 	"github.com/eoisa/isa-harness/internal/strictjson"
 	"github.com/eoisa/isa-harness/internal/workset"
@@ -23,7 +24,7 @@ type measurement struct {
 }
 
 func measure(args []string, out io.Writer) error {
-	usage := "usage: isa capacity plan [--config FILE] LOAD.json | simulate [--scenario all] [--residents 35000] [--target 25000] [--seconds 1800] [--trace] | recount [--trace] [--corpus INPUT.ndjson] [--plan-id DIGEST] FILE.ndjson"
+	usage := "usage: isa capacity plan [--config FILE] LOAD.json | simulate [--scenario all] [--residents 35000] [--target 25000] [--seconds 1800] [--trace] | recount [--trace] [--corpus INPUT.ndjson] [--plan-id DIGEST] [--offer-id DIGEST --choice MISSION.json] FILE.ndjson"
 	if len(args) == 0 || args[0] == "--help" {
 		fmt.Fprintln(out, usage)
 		fmt.Fprintln(out, "Scenarios: "+strings.Join(capacity.Faults, ", "))
@@ -100,6 +101,8 @@ func measure(args []string, out io.Writer) error {
 	case "recount":
 		source := f.String("corpus", "", "compare job numbers and check digests against this original corpus")
 		planID := f.String("plan-id", "", "require this original measurement plan")
+		offerID := f.String("offer-id", "", "original offer digest from the launch receipt")
+		choicePath := f.String("choice", "", "selected mission object from the approved run")
 		if err := f.Parse(args[1:]); err != nil {
 			if err == flag.ErrHelp {
 				return nil
@@ -108,6 +111,10 @@ func measure(args []string, out io.Writer) error {
 		}
 		if f.NArg() != 1 {
 			return errors.New(usage)
+		}
+		checkChoice := *offerID != "" || *choicePath != ""
+		if checkChoice && (!workset.Fingerprint(*offerID) || !workset.Fingerprint(*planID) || *choicePath == "" || *source == "") {
+			return errors.New("verifying the selection requires --offer-id, --choice, --plan-id and --corpus")
 		}
 		input := os.Stdin
 		if f.Arg(0) != "-" {
@@ -137,6 +144,18 @@ func measure(args []string, out io.Writer) error {
 		label := "supplied_records_unverified"
 		if set != nil {
 			label = "corpus_matched_timing_and_grades_unverified"
+		}
+		if checkChoice {
+			file, err := os.Open(*choicePath)
+			if err != nil {
+				return err
+			}
+			defer file.Close()
+			var m core.Mission
+			if strictjson.Decode(file, &m, 1<<20) != nil || !m.MatchesChoice(*offerID, result.Window) {
+				return errors.New("mission or selected program does not match the saved offer and plan")
+			}
+			label = "offer_and_corpus_matched_timing_and_grades_unverified"
 		}
 		return enc.Encode(measurement{Source: label, Result: result})
 	}

@@ -21,13 +21,17 @@ import (
 	"github.com/eoisa/isa-harness/internal/project"
 	"github.com/eoisa/isa-harness/internal/sandbox"
 	"github.com/eoisa/isa-harness/internal/strictjson"
+	"github.com/eoisa/isa-harness/internal/workset"
 )
 
 type Gateway struct {
 	Evaluators map[core.Scope]*sandbox.Evaluator
-	Device     *Device
-	Config     *config.Config
-	Transport  http.RoundTripper
+	// A separated device lead validates the operator's policy digest.
+	// These identities alone can never price or execute checker work.
+	ChoiceProfiles map[core.Scope]string
+	Device         *Device
+	Config         *config.Config
+	Transport      http.RoundTripper
 }
 
 func Validate(c *config.Config) error {
@@ -76,7 +80,12 @@ func (g *Gateway) Price(scope core.Scope, m core.Mission, x core.Task) (core.Quo
 				return core.Quote{}, core.ErrDenied
 			}
 			for _, p := range c.Options {
-				if w.EvaluationEngine() != p.Profile.Engine || !e.Matches(p.Profile) || !g.Config.MatrixLimits(scope).Permits(p.Profile.Manifest) {
+				match := e.Matches(p.Profile)
+				if g.ChoiceProfiles != nil {
+					id := g.ChoiceProfiles[scope]
+					match = e == nil && id != "" && w.Evaluator != nil && w.Evaluator.Engine == workset.PolicyEngine && w.Evaluator.Digest == id && p.Profile.Checker == id
+				}
+				if w.EvaluationEngine() != p.Profile.Engine || !match || !g.Config.MatrixLimits(scope).Permits(p.Profile.Manifest) {
 					return core.Quote{}, core.ErrDenied
 				}
 			}

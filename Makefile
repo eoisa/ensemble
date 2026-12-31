@@ -261,6 +261,10 @@ policy-stop policy-stop-scale policy-stop-signal:
 	go build -trimpath -o .local/bin/isa ./cmd/isa
 	scripts/scale corpus --policy-stop $(if $(filter policy-stop-scale,$@),--large,) $(if $(filter policy-stop-signal,$@),--signal,)
 
+.PHONY: policy-led
+policy-led: db build device
+	scripts/with-device scripts/scale corpus --policy-led
+
 .PHONY: policy-window-large
 policy-window-large:
 	go build -trimpath -o .local/bin/isa ./cmd/isa
@@ -277,6 +281,7 @@ policy-audit:
 	python3 -B scripts/paired_hosts_test.py
 	python3 -B scripts/pair_report.py
 	python3 -B scripts/peer_cell.py reference
+	python3 -B scripts/selection_receipt_test.py
 	python3 -B scripts/policy_audit.py
 	python3 -B scripts/policy_stop_test.py
 	python3 -B scripts/policy_stop.py

@@ -81,6 +81,14 @@ func TestChoicePlanCommitment(t *testing.T) {
 		if w.Plan != c.Plans[1] || active.Phase != "scheduled" || w.Owner != tx.measurementOwner(initial) {
 			t.Fatal("different measurement")
 		}
+		if !running.MatchesChoice(c.Digest, w) || running.MatchesChoice(Digest([]byte("other")), w) {
+			t.Fatal("wrong offline commitment")
+		}
+		wrong := w
+		wrong.Workspace = "other"
+		if running.MatchesChoice(c.Digest, wrong) {
+			t.Fatal("different workspace accepted")
+		}
 		// Substitute another authorized plan and its corresponding package
 		// and readings. The separate decision event must prevent this.
 		altered := running
@@ -93,6 +101,9 @@ func TestChoicePlanCommitment(t *testing.T) {
 		altered.Corpus = &copy.Options[0].Profile
 		altered.Snapshot = copy.Options[0].Source
 		altered.Measurement = &copy.Plans[0]
+		if altered.MatchesChoice(c.Digest, w) {
+			t.Fatal("other package accepted")
+		}
 		if _, err := tx.PlannedActivity(altered); !errors.Is(err, ErrConflict) {
 			t.Fatal("swapped plans", err)
 		}

@@ -1,0 +1,516 @@
+{
+  "measurements": {
+    "elapsed": {
+      "recordedAttempts": 80,
+      "revision": 1,
+      "settledAttempts": 87,
+      "status": "observed_streams_and_tests",
+      "summary": {
+        "averageActive": 48.314392401750894,
+        "belowTargetNs": 139166535000,
+        "coverage": {
+          "assigned": 80,
+          "complete": true,
+          "finished": {
+            "cases": 134217728,
+            "jobs": 80,
+            "passed": 134217728,
+            "passing": 80
+          }
+        },
+        "distinctWorkersWithEvidence": 80,
+        "eligibleIntervals": 80,
+        "excludedIntervals": 0,
+        "firstDipNs": 0,
+        "meanWorkersOnModels": 0,
+        "meanWorkersOnTools": 48.314392401750894,
+        "meetsOverlap": false,
+        "minimumActive": 0,
+        "peakActive": 64,
+        "window": {
+          "assignments": 83,
+          "corpus": {
+            "cases": 134217728,
+            "checker": "debccae872c989012691945a1ec2ce71cd79f59ce800fdc2e679a240eee271fc",
+            "digest": "ef52072476d99b58348f23972aa93ee25ba35ddc5dc3ee53bdca78f7b25fbeaa",
+            "engine": "cel-v1",
+            "function": "allow",
+            "jobSeconds": 360,
+            "jobs": 80,
+            "matrix": "e6bc02351cb7cc505ca2f0b4f56c5f5c13f45d941498e9284b9e2733211da294",
+            "path": "private.cel",
+            "program": "881abbe930d76d2380135205b507792ee17da8add8f5aee57bd0166b38722528",
+            "provenance": "Synthetic membership, purpose, workspace and two expiry boundaries"
+          },
+          "durationNs": 139166535000,
+          "final": {
+            "cases": 134217728,
+            "jobs": 80,
+            "passed": 134217728,
+            "passing": 80
+          },
+          "maxGapNs": 500000000,
+          "mission": "mission_t5f7xsnsacw2zc75ebh2og6yqe",
+          "principal": "alex",
+          "target": 25000,
+          "tenant": "evaluation-northstar",
+          "workspace": "product"
+        }
+      },
+      "testAttempts": 80
+    },
+    "grants": [
+      {
+        "digest": "bfc214ab084e0a01337691e9f193fb25a51664fc75864d274c53e905f9145106",
+        "expires": "2026-12-31T13:00:17.789209+01:00",
+        "forecast": {
+          "at": "2026-12-31T12:45:17.789209+01:00",
+          "available": 5000000,
+          "budget": 5000000,
+          "budgetLimited": 0,
+          "considered": 48,
+          "fits": 48,
+          "free": 48,
+          "generation": 1,
+          "leased": 16,
+          "maxTurn": 0,
+          "mission": "mission_t5f7xsnsacw2zc75ebh2og6yqe",
+          "rateLimited": 0,
+          "ready": 64,
+          "remaining": 5000000,
+          "reserve": 0,
+          "revision": 1,
+          "slots": 64,
+          "state": "running",
+          "unpriced": 0,
+          "workspaceRemaining": 100000000
+        },
+        "generation": 1,
+        "id": "decision_bf5ow2mld3wwo6cmgr2fkf3j4r",
+        "kind": "scale",
+        "mission": "mission_t5f7xsnsacw2zc75ebh2og6yqe",
+        "proposed": 64,
+        "rationale": "All 16 slots are leased. The forecast fits 48 additional assignments under current limits. Processes reported 65 slots in the last 30 seconds. Some may be shared or no longer available.",
+        "requester": "isa-system",
+        "responder": "alex",
+        "reviewThrough": 64,
+        "revision": 1,
+        "state": "approved"
+      }
+    ],
+    "peers": {
+      "firstMission": 140.00858591706492,
+      "otherMission": 2.753
+    },
+    "planned": {
+      "phase": "complete",
+      "recordedAttempts": 80,
+      "revision": 1,
+      "settledAttempts": 87,
+      "status": "observed_streams_and_tests",
+      "summary": {
+        "averageActive": 64,
+        "belowTargetNs": 0,
+        "coverage": {
+          "assigned": 80,
+          "complete": true,
+          "finished": {
+            "cases": 134217728,
+            "jobs": 80,
+            "passed": 134217728,
+            "passing": 80
+          }
+        },
+        "distinctWorkersWithEvidence": 64,
+        "eligibleIntervals": 64,
+        "excludedIntervals": 16,
+        "meanWorkersOnModels": 0,
+        "meanWorkersOnTools": 64,
+        "meetsOverlap": true,
+        "minimumActive": 64,
+        "peakActive": 64,
+        "window": {
+          "assignments": 83,
+          "corpus": {
+            "cases": 134217728,
+            "checker": "debccae872c989012691945a1ec2ce71cd79f59ce800fdc2e679a240eee271fc",
+            "digest": "ef52072476d99b58348f23972aa93ee25ba35ddc5dc3ee53bdca78f7b25fbeaa",
+            "engine": "cel-v1",
+            "function": "allow",
+            "jobSeconds": 360,
+            "jobs": 80,
+            "matrix": "e6bc02351cb7cc505ca2f0b4f56c5f5c13f45d941498e9284b9e2733211da294",
+            "path": "private.cel",
+            "program": "881abbe930d76d2380135205b507792ee17da8add8f5aee57bd0166b38722528",
+            "provenance": "Synthetic membership, purpose, workspace and two expiry boundaries"
+          },
+          "durationNs": 10000000000,
+          "final": {
+            "cases": 134217728,
+            "jobs": 80,
+            "passed": 134217728,
+            "passing": 80
+          },
+          "maxGapNs": 500000000,
+          "mission": "mission_t5f7xsnsacw2zc75ebh2og6yqe",
+          "plan": {
+            "afterSeconds": 30,
+            "context": "d5f6abd67f11c359057d09c1ea9d82df392afa1b538473a225bca4621d5f089e",
+            "created": "2026-12-31T11:45:10.461285Z",
+            "durationSeconds": 10,
+            "generation": 1,
+            "id": "9052fa4b37d8e266d875821bb12a85ede23a1f60b92ac8731ae340baf2246272",
+            "maxGapNs": 500000000,
+            "revision": 1,
+            "target": 32,
+            "work": "f9e544dda6dfbb582cbb7ae007a0f702b286315904b5a309c8709b910ac105e4"
+          },
+          "principal": "alex",
+          "target": 32,
+          "tenant": "evaluation-northstar",
+          "workspace": "product"
+        }
+      },
+      "testAttempts": 80
+    },
+    "processes": [
+      {
+        "charged": 0,
+        "executor": "executor_9c95d67178331a9c996e169fd11a857f",
+        "expired": 0,
+        "first": "2026-12-31T12:45:16.184133+01:00",
+        "graded": 48,
+        "issued": 52,
+        "last": "2026-12-31T12:47:29.608343+01:00",
+        "outstanding": 0,
+        "poolTag": "c47978a3-c140-49ce-bf02-5ad6ccdf5747",
+        "recorded": 48,
+        "reserved": 0,
+        "settled": 52,
+        "unknown": 0
+      },
+      {
+        "charged": 0,
+        "executor": "executor_b8305c0c83b122c60efce071ce11c63a",
+        "expired": 0,
+        "first": "2026-12-31T12:45:10.493248+01:00",
+        "graded": 0,
+        "issued": 2,
+        "last": "2026-12-31T12:45:13.321+01:00",
+        "outstanding": 0,
+        "poolTag": "shared",
+        "recorded": 0,
+        "reserved": 0,
+        "settled": 2,
+        "unknown": 0
+      },
+      {
+        "charged": 0,
+        "executor": "executor_e81ae873d84354a78d501480eaa8ff7c",
+        "expired": 0,
+        "first": "2026-12-31T12:45:18.682404+01:00",
+        "graded": 32,
+        "issued": 33,
+        "last": "2026-12-31T12:46:56.01435+01:00",
+        "outstanding": 0,
+        "poolTag": "cf4438d7-9b56-4fd3-aa96-3abfa68f64f3",
+        "recorded": 32,
+        "reserved": 0,
+        "settled": 33,
+        "unknown": 0
+      }
+    ],
+    "ramp": {
+      "after": 9.091654459014535,
+      "leased": 64
+    },
+    "replay": {
+      "result": {
+        "averageActive": 64,
+        "belowTargetNs": 0,
+        "coverage": {
+          "assigned": 80,
+          "complete": true,
+          "finished": {
+            "cases": 134217728,
+            "jobs": 80,
+            "passed": 134217728,
+            "passing": 80
+          }
+        },
+        "distinctWorkersWithEvidence": 64,
+        "eligibleIntervals": 64,
+        "excludedIntervals": 16,
+        "meanWorkersOnModels": 0,
+        "meanWorkersOnTools": 64,
+        "meetsOverlap": true,
+        "minimumActive": 64,
+        "peakActive": 64,
+        "window": {
+          "assignments": 83,
+          "corpus": {
+            "cases": 134217728,
+            "checker": "debccae872c989012691945a1ec2ce71cd79f59ce800fdc2e679a240eee271fc",
+            "digest": "ef52072476d99b58348f23972aa93ee25ba35ddc5dc3ee53bdca78f7b25fbeaa",
+            "engine": "cel-v1",
+            "function": "allow",
+            "jobSeconds": 360,
+            "jobs": 80,
+            "matrix": "e6bc02351cb7cc505ca2f0b4f56c5f5c13f45d941498e9284b9e2733211da294",
+            "path": "private.cel",
+            "program": "881abbe930d76d2380135205b507792ee17da8add8f5aee57bd0166b38722528",
+            "provenance": "Synthetic membership, purpose, workspace and two expiry boundaries"
+          },
+          "durationNs": 10000000000,
+          "final": {
+            "cases": 134217728,
+            "jobs": 80,
+            "passed": 134217728,
+            "passing": 80
+          },
+          "maxGapNs": 500000000,
+          "mission": "mission_t5f7xsnsacw2zc75ebh2og6yqe",
+          "plan": {
+            "afterSeconds": 30,
+            "context": "d5f6abd67f11c359057d09c1ea9d82df392afa1b538473a225bca4621d5f089e",
+            "created": "2026-12-31T11:45:10.461285Z",
+            "durationSeconds": 10,
+            "generation": 1,
+            "id": "9052fa4b37d8e266d875821bb12a85ede23a1f60b92ac8731ae340baf2246272",
+            "maxGapNs": 500000000,
+            "revision": 1,
+            "target": 32,
+            "work": "f9e544dda6dfbb582cbb7ae007a0f702b286315904b5a309c8709b910ac105e4"
+          },
+          "principal": "alex",
+          "target": 32,
+          "tenant": "evaluation-northstar",
+          "workspace": "product"
+        }
+      },
+      "source": "replayed_grades_unverified_timing"
+    },
+    "selection": {
+      "launch": {
+        "id": "mission_t5f7xsnsacw2zc75ebh2og6yqe",
+        "offerDigest": "eca976d407efce431dc75f104ec4dc6e25706dd026b758e66414430ce9949b0e",
+        "state": "running"
+      },
+      "ledger": [
+        {
+          "at": "2026-12-31T12:45:13.321+01:00",
+          "attempt": "attempt_yvki7lfvnmluybrbwdsusvxtok",
+          "charged": 0,
+          "input": 274,
+          "mission": "mission_t5f7xsnsacw2zc75ebh2og6yqe",
+          "output": 69,
+          "provider": "local/isa-qwen3-4b",
+          "reserved": 0,
+          "state": "settled",
+          "task": "task_xhdchn5jissv2hpoxi4hp6qlja"
+        },
+        {
+          "at": "2026-12-31T12:45:10.493248+01:00",
+          "attempt": "attempt_avohgwf4nuoks6y6kncct6ss23",
+          "charged": 0,
+          "input": 243,
+          "mission": "mission_t5f7xsnsacw2zc75ebh2og6yqe",
+          "output": 52,
+          "provider": "local/isa-qwen3-4b",
+          "reserved": 0,
+          "state": "settled",
+          "task": "task_xhdchn5jissv2hpoxi4hp6qlja"
+        }
+      ],
+      "requests": [
+        {
+          "at": "2026-12-31T12:45:10.493248+01:00",
+          "attempt": "attempt_avohgwf4nuoks6y6kncct6ss23",
+          "executor": "executor_b8305c0c83b122c60efce071ce11c63a",
+          "mission": "mission_t5f7xsnsacw2zc75ebh2og6yqe",
+          "poolTag": "shared",
+          "provider": "local/isa-qwen3-4b",
+          "request": {
+            "bytes": 1798,
+            "digest": "d454ac818d55ba9e16a294f274c1327a0f6dc46b70dfb18a0c7d1ebc71e37142",
+            "files": [],
+            "forum": [],
+            "measurements": null
+          },
+          "revision": 1,
+          "sources": null,
+          "task": "task_xhdchn5jissv2hpoxi4hp6qlja"
+        },
+        {
+          "at": "2026-12-31T12:45:13.321+01:00",
+          "attempt": "attempt_yvki7lfvnmluybrbwdsusvxtok",
+          "executor": "executor_b8305c0c83b122c60efce071ce11c63a",
+          "mission": "mission_t5f7xsnsacw2zc75ebh2og6yqe",
+          "poolTag": "shared",
+          "provider": "local/isa-qwen3-4b",
+          "request": {
+            "bytes": 2122,
+            "digest": "7a5ca2a4e7f48b8c808554d1990e3ae907961b697f237aeafe9f5f7b38598192",
+            "files": [],
+            "forum": [],
+            "measurements": null
+          },
+          "revision": 1,
+          "sources": null,
+          "task": "task_xhdchn5jissv2hpoxi4hp6qlja"
+        }
+      ],
+      "selected": {
+        "binding": "9a8a07a6af061d8ddb5f78b8e4e86dc19795d98c3f93318996f78330e5a18b5c",
+        "corpus": {
+          "cases": 134217728,
+          "checker": "debccae872c989012691945a1ec2ce71cd79f59ce800fdc2e679a240eee271fc",
+          "digest": "ef52072476d99b58348f23972aa93ee25ba35ddc5dc3ee53bdca78f7b25fbeaa",
+          "engine": "cel-v1",
+          "function": "allow",
+          "jobSeconds": 360,
+          "jobs": 80,
+          "matrix": "e6bc02351cb7cc505ca2f0b4f56c5f5c13f45d941498e9284b9e2733211da294",
+          "path": "private.cel",
+          "program": "881abbe930d76d2380135205b507792ee17da8add8f5aee57bd0166b38722528",
+          "provenance": "Synthetic membership, purpose, workspace and two expiry boundaries"
+        },
+        "created": "2026-12-31T12:45:10.461285+01:00",
+        "deviceTurns": 2,
+        "evaluationChoice": {
+          "attempt": "attempt_yvki7lfvnmluybrbwdsusvxtok",
+          "binding": "de1179331c6ce48b0ca23a0f5f494ce3fdf254e6a6a84e7bd96c9a5e80ce46bd",
+          "decided": "2026-12-31T12:45:15.500302+01:00",
+          "digest": "eca976d407efce431dc75f104ec4dc6e25706dd026b758e66414430ce9949b0e",
+          "first": {
+            "at": "2026-12-31T12:45:13.14673+01:00",
+            "attempt": "attempt_avohgwf4nuoks6y6kncct6ss23",
+            "option": 2
+          },
+          "model": "isa-qwen3-4b",
+          "options": [
+            {
+              "description": "Class registration, student invitations, open seats and course cancellations.",
+              "name": "Class signup availability",
+              "profile": {
+                "cases": 134217728,
+                "checker": "debccae872c989012691945a1ec2ce71cd79f59ce800fdc2e679a240eee271fc",
+                "digest": "5c44558355e5be1bde2048c3858416760b0d92ce7f38265a77766e4f9623caf0",
+                "engine": "cel-v1",
+                "function": "allow",
+                "jobSeconds": 360,
+                "jobs": 80,
+                "matrix": "daf09991cff12804f0f6f5ec61a97033be68b40b5af9bc91d157dd3fb3897ca5",
+                "path": "signup.cel",
+                "program": "cd578ae60d3cb1928801ab20618feff47d3adac5d24348b547940a608b3b23ee",
+                "provenance": "Synthetic classroom sizes, registration and seat counts"
+              },
+              "source": "src_yofkymjnqditk5l4xechndozzw"
+            },
+            {
+              "description": "Private thread access by participants, admins and time-limited security reviewers.",
+              "name": "Private thread access at expiry",
+              "profile": {
+                "cases": 134217728,
+                "checker": "debccae872c989012691945a1ec2ce71cd79f59ce800fdc2e679a240eee271fc",
+                "digest": "ef52072476d99b58348f23972aa93ee25ba35ddc5dc3ee53bdca78f7b25fbeaa",
+                "engine": "cel-v1",
+                "function": "allow",
+                "jobSeconds": 360,
+                "jobs": 80,
+                "matrix": "e6bc02351cb7cc505ca2f0b4f56c5f5c13f45d941498e9284b9e2733211da294",
+                "path": "private.cel",
+                "program": "881abbe930d76d2380135205b507792ee17da8add8f5aee57bd0166b38722528",
+                "provenance": "Synthetic membership, purpose, workspace and two expiry boundaries"
+              },
+              "source": "src_tgjwh6euwdjkov5zys4fyrph56"
+            }
+          ],
+          "plans": [
+            {
+              "afterSeconds": 30,
+              "context": "ec884763eb34c2efaa57cf6af598868f20ee09f9f76ba84ac8e26a89ab258300",
+              "created": "2026-12-31T11:45:10.461285Z",
+              "durationSeconds": 10,
+              "generation": 1,
+              "id": "ce646c0da806842b56b0f1ae112da1beeb0ad626198529714605460149a7b812",
+              "maxGapNs": 500000000,
+              "revision": 1,
+              "target": 32,
+              "work": "0ccd35ab077d406d47f75c676172ab22769bd62a908fad074e9d73fac0afdbae"
+            },
+            {
+              "afterSeconds": 30,
+              "context": "d5f6abd67f11c359057d09c1ea9d82df392afa1b538473a225bca4621d5f089e",
+              "created": "2026-12-31T11:45:10.461285Z",
+              "durationSeconds": 10,
+              "generation": 1,
+              "id": "9052fa4b37d8e266d875821bb12a85ede23a1f60b92ac8731ae340baf2246272",
+              "maxGapNs": 500000000,
+              "revision": 1,
+              "target": 32,
+              "work": "f9e544dda6dfbb582cbb7ae007a0f702b286315904b5a309c8709b910ac105e4"
+            }
+          ],
+          "selected": 2
+        },
+        "forum": false,
+        "generation": 1,
+        "goal": "Check who can still read a private discussion when a security review grant expires.",
+        "held": 0,
+        "id": "mission_t5f7xsnsacw2zc75ebh2og6yqe",
+        "measurement": {
+          "afterSeconds": 30,
+          "context": "d5f6abd67f11c359057d09c1ea9d82df392afa1b538473a225bca4621d5f089e",
+          "created": "2026-12-31T11:45:10.461285Z",
+          "durationSeconds": 10,
+          "generation": 1,
+          "id": "9052fa4b37d8e266d875821bb12a85ede23a1f60b92ac8731ae340baf2246272",
+          "maxGapNs": 500000000,
+          "revision": 1,
+          "target": 32,
+          "work": "f9e544dda6dfbb582cbb7ae007a0f702b286315904b5a309c8709b910ac105e4"
+        },
+        "mode": "evaluation",
+        "owner": "alex",
+        "publish": false,
+        "revision": 1,
+        "snapshot": "src_tgjwh6euwdjkov5zys4fyrph56",
+        "spent": 0,
+        "state": "running"
+      }
+    },
+    "terminal": {
+      "cases": 134217728,
+      "comparedCases": 134217728,
+      "comparedJobs": 80,
+      "jobs": 80,
+      "phase": "compared",
+      "unfinished": {}
+    }
+  },
+  "parameters": {
+    "duration": 10,
+    "jobs": 80,
+    "led": true,
+    "limit": 360,
+    "offset": 30,
+    "pools": 2,
+    "seats": 64,
+    "target": 32,
+    "ticks": 128
+  },
+  "perSecondMinima": [
+    64,
+    64,
+    64,
+    64,
+    64,
+    64,
+    64,
+    64,
+    64,
+    64
+  ],
+  "traceSHA256": "10e71ced3ef310bbb7e45423e3b7bb90fe3463d8e20441bbd9ca8dfdc1e4f809"
+}
