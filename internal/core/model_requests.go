@@ -38,7 +38,7 @@ var bodyDigest = regexp.MustCompile("^[0-9a-f]{64}$")
 func (r ModelRequest) valid(j Job, in Exposure) bool {
 	provider, _, _ := strings.Cut(j.Task.Provider, "/")
 	live := j.Mission.Mode == Connected && (provider == "openai" || provider == "anthropic")
-	device := j.Mission.Mode == Local && j.Mission.LocalModel == DeviceModel && j.Task.Provider == "local/"+DeviceModel
+	device := (j.Mission.Mode == Local && j.Mission.LocalModel == DeviceModel || j.Mission.ChoosingEvaluation()) && j.Task.Provider == "local/"+DeviceModel
 	if (!live && !device) || j.Task.Role == "tool" || j.Task.Role == "verifier" || j.Checks != nil ||
 		!bodyDigest.MatchString(r.Digest) || r.Bytes < 1 || r.Bytes > 2000000 || r.Forum == nil ||
 		len(r.Forum) > 32 || len(r.Forum) > len(in.Direct) {
@@ -96,7 +96,7 @@ func (t *Tx) sealRequests(jobs []Job, selected []leaseRow) error {
 		if j.Request == nil {
 			// A registered deployment always uses a sealing adapter. Unbound stores
 			// also support the isolated queue, billing and fault-injection drills.
-			if t.binding != "" && j.Task.Role != "tool" && j.Task.Role != "verifier" && (j.Mission.Mode == Connected || j.Mission.LocalModel != "") {
+			if j.Mission.ChoosingEvaluation() || t.binding != "" && j.Task.Role != "tool" && j.Task.Role != "verifier" && (j.Mission.Mode == Connected || j.Mission.LocalModel != "") {
 				return ErrInvalid
 			}
 			continue

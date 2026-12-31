@@ -211,6 +211,11 @@ mission-controls: .local/inference/invitecheck.wasm
 .PHONY: pilot-decisions
 pilot-decisions: db build device
 	scripts/with-device scripts/pilot --decisions
+.PHONY: pilot-selection pilot-selection-shop
+pilot-selection-shop: db build device
+	scripts/with-device scripts/pilot --selection-shop
+pilot-selection: db build device
+	scripts/with-device scripts/pilot --selection
 .PHONY: pilot-investigate
 pilot-investigate: db build device
 	scripts/with-device scripts/pilot --investigate

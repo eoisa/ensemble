@@ -591,8 +591,8 @@ def main():
         return replay(TEAMS)
     if sys.argv[1:] == ["--history"]:
         return history()
-    if sys.argv[1:] not in ([], ["--products"], ["--teams"], ["--missions"], ["--population"], ["--new-products"], ["--new-products", "first"], ["--new-products", "second"], ["--validation"], ["--validation", "first"], ["--validation", "second"], ["--alternatives"], ["--alternatives", "first"], ["--alternatives", "second"], ["--reports"], ["--rates"], ["--screen"], ["--clarify"], ["--investigate"], ["--decisions"], ["--voice"], ["--screen-pair"], ["--handoff"], ["--pair"], ["--analysis"], ["--repeat"]):
-        sys.exit("usage: scripts/with-device scripts/pilot [--products|--teams|--missions|--population|--new-products|--validation|--alternatives|--reports|--rates|--screen|--screen-pair|--clarify|--investigate|--decisions|--voice|--analysis|--repeat|--handoff|--pair|--history|--replay|--replay-teams|--replay-handoff|--replay-pair]")
+    if sys.argv[1:] not in ([], ["--products"], ["--teams"], ["--missions"], ["--population"], ["--new-products"], ["--new-products", "first"], ["--new-products", "second"], ["--validation"], ["--validation", "first"], ["--validation", "second"], ["--alternatives"], ["--alternatives", "first"], ["--alternatives", "second"], ["--reports"], ["--rates"], ["--screen"], ["--clarify"], ["--investigate"], ["--decisions"], ["--voice"], ["--screen-pair"], ["--handoff"], ["--pair"], ["--analysis"], ["--repeat"], ["--selection"], ["--selection-shop"]):
+        sys.exit("usage: scripts/with-device scripts/pilot [--products|--teams|--missions|--population|--new-products|--validation|--alternatives|--reports|--rates|--screen|--screen-pair|--clarify|--investigate|--decisions|--voice|--selection|--selection-shop|--analysis|--repeat|--handoff|--pair|--history|--replay|--replay-teams|--replay-handoff|--replay-pair]")
     products = sys.argv[1:] in (["--products"], ["--teams"])
     catalog = TEAMS if sys.argv[1:] == ["--teams"] else PRODUCTS
     reports = sys.argv[1:] == ["--reports"]
@@ -647,6 +647,10 @@ def main():
                     time.sleep(0.25)
                 else:
                     raise RuntimeError("Local API was not ready in 120 seconds. See service.log")
+                if sys.argv[1:] in (["--selection"], ["--selection-shop"]):
+                    sys.dont_write_bytecode = True
+                    import selection_trial
+                    return selection_trial.run(env, root, out, shop=sys.argv[1:] == ["--selection-shop"])
                 if sys.argv[1:] == ["--voice"]:
                     return voice_trial.run(env, root, out, assess, verify_requests)
                 if sys.argv[1:] == ["--population"]:

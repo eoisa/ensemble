@@ -1,0 +1,236 @@
+import { useState } from 'react'
+import type { Corpus, Mission, Overview } from './api'
+import type { Reviews } from './scale-reviews'
+import './evaluation-choice.css'
+
+export const chooseSource = '/lead-selection'
+type Offer = { source: string; digest: string; description: string }
+type Available = Overview['sources'][number] & { corpus: Corpus }
+type Selected = Available & { offer: Offer }
+
+function fits(c: Corpus) {
+  return !c.matrix || !!c.jobSeconds
+}
+function key(c: Available) {
+  return c.id + '/' + c.corpus.digest
+}
+export function useEvaluationMenu(o: Overview, goal: string, reviews: Reviews | undefined) {
+  const available = o.sources.filter(
+    (s): s is Available =>
+      !!s.corpus && fits(s.corpus) && (s.corpus.engine || '') === (o.evaluationEngine || ''),
+  )
+  const enabled = !!(
+    o.demo &&
+    o.device &&
+    o.evaluator &&
+    o.actor.role === 'admin' &&
+    available.length >= 2
+  )
+  const [values, set] = useState<Offer[]>([])
+  const [approval, approve] = useState('')
+  const entries: Selected[] = values.flatMap((offer) => {
+    const found = available.find((s) => s.id === offer.source && s.corpus.digest === offer.digest)
+    return found ? [{ ...found, offer }] : []
+  })
+  const signature = JSON.stringify([
+    o.tenant,
+    o.workspace.id,
+    o.actor.id,
+    o.deviceBinding,
+    goal,
+    reviews,
+    values,
+  ])
+  const stale = !enabled || entries.length !== values.length
+  const names = new Set(entries.map((s) => s.name.trim().toLowerCase()))
+  const invalid = stale
+    ? 'The available checks changed. Clear the list and review it again.'
+    : values.length < 2
+      ? 'Select at least two checks.'
+      : names.size !== values.length
+        ? 'Each check needs a different name.'
+        : values.some((s) => new TextEncoder().encode(s.description.trim()).length > 384)
+          ? 'Shorten the descriptions to 384 bytes each.'
+          : !goal.trim()
+            ? 'Enter a goal before approving the checks.'
+            : ''
+  function change(v: Offer[]) {
+    set(v)
+    approve('')
+  }
+  return {
+    enabled,
+    available,
+    entries,
+    invalid,
+    stale,
+    authorized: !invalid && approval === signature,
+    max: entries.reduce((n, x) => Math.min(n, x.corpus.jobs), 35000),
+    offers: values.map((v) => ({ ...v, description: v.description.trim() || undefined })),
+    toggle: (c: Available, on: boolean) =>
+      change(
+        on
+          ? [...values, { source: c.id, digest: c.corpus.digest, description: '' }]
+          : values.filter((v) => v.source !== c.id),
+      ),
+    describe: (s: Available, label: string) =>
+      change(values.map((v) => (v.source === s.id ? { ...v, description: label } : v))),
+    accept: (on: boolean) => approve(on && !invalid ? signature : ''),
+    reset: () => change([]),
+  }
+}
+
+function Details({ c }: { c: Corpus }) {
+  return (
+    <>
+      <span>
+        {c.jobs.toLocaleString()} jobs · {c.cases.toLocaleString()} cases ·{' '}
+        <code>{c.function}</code>
+      </span>
+      {c.matrix && c.jobSeconds && (
+        <strong>
+          Up to {((c.jobs + (c.retries ?? 0)) * c.jobSeconds).toLocaleString()} worker seconds,
+          including {c.retries ?? 0} retries
+        </strong>
+      )}
+      <details>
+        <summary>Check identity</summary>
+        <p>{c.provenance}</p>
+        <p>
+          Source <code>{c.path}</code>
+        </p>
+        <p>
+          Program <code>{c.program}</code>
+        </p>
+        <p>
+          Manifest <code>{c.digest}</code>
+        </p>
+        {c.matrix && (
+          <p>
+            Matrix <code>{c.matrix}</code> · {c.jobSeconds} seconds per job
+          </p>
+        )}
+      </details>
+    </>
+  )
+}
+export function EvaluationMenu({ menu }: { menu: ReturnType<typeof useEvaluationMenu> }) {
+  const { available, entries } = menu
+  return (
+    <section className="evaluationMenu corpusChoice" aria-label="Offer checks to the lead">
+      <b>Let the lead choose one check</b>
+      <div>
+        Qwen3 4B runs on this device. It sees your goal, each name, function, count and description.
+        Keep protected examples and answers out of these fields.
+      </div>
+      <div className="row spread">
+        <strong>{entries.length} of 6 selected</strong>
+        {(!!entries.length || menu.stale) && (
+          <button type="button" className="plain link" onClick={menu.reset}>
+            Clear checks
+          </button>
+        )}
+      </div>
+      <div className="evaluationCatalog">
+        {available.map((s) => {
+          const chosen = entries.find((x) => x.id === s.id)
+          return (
+            <article key={key(s)}>
+              <label className="check">
+                <input
+                  type="checkbox"
+                  checked={!!chosen}
+                  disabled={menu.stale || (!chosen && entries.length >= 6)}
+                  onChange={(e) => menu.toggle(s, e.target.checked)}
+                />
+                <span>
+                  {s.name} <small>{s.id.slice(-6)}</small>
+                </span>
+              </label>
+              <Details c={s.corpus} />
+              {chosen && (
+                <label>
+                  Describe {s.name}
+                  <input
+                    maxLength={384}
+                    value={chosen.offer.description}
+                    onChange={(e) => menu.describe(s, e.target.value)}
+                    placeholder="Which rule does it check? (optional)"
+                  />
+                </label>
+              )}
+            </article>
+          )
+        })}
+      </div>
+      {menu.invalid ? (
+        <div role="status">{menu.invalid}</div>
+      ) : (
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={menu.authorized}
+            onChange={(e) => menu.accept(e.target.checked)}
+          />
+          <span>
+            I authorize any one of these {entries.length} checks to run in full.
+            <small>
+              The lead can choose incorrectly or decline. No file edits, external actions or forum
+              access.
+            </small>
+          </span>
+        </label>
+      )}
+    </section>
+  )
+}
+
+export function ChoiceReceipt({ m }: { m: Mission }) {
+  const choice = m.evaluationChoice
+  if (!choice) return null
+  const selected = choice.selected ? choice.options[choice.selected - 1] : undefined
+  const title = selected
+    ? 'Selected ' + selected.name
+    : choice.attempt
+      ? 'No check selected'
+      : m.state === 'running'
+        ? 'Choosing a check'
+        : 'No decision recorded'
+  return (
+    <section className="choiceReceipt corpusChoice" aria-label="Lead selection">
+      <span>On-device lead · Qwen3 4B</span>
+      <b>{title}</b>
+      {choice.reason && <div>{choice.reason}</div>}
+      {!selected && choice.attempt && (
+        <div>
+          No jobs were launched. Stop this mission and start a new one with a different goal or
+          list.
+        </div>
+      )}
+      <details>
+        <summary>Review {choice.options.length} approved checks</summary>
+        <p>
+          Approval <code>{choice.digest}</code>
+        </p>
+        {choice.attempt && (
+          <p>
+            Decision <code>{choice.attempt}</code>
+          </p>
+        )}
+        {choice.options.map((v, i) => (
+          <article key={v.source}>
+            <strong>
+              {i + 1}. {v.name}
+              {i + 1 === choice.selected ? ' · selected' : ''}
+            </strong>
+            {v.description && <div>{v.description}</div>}
+            <Details c={v.profile} />
+            <small>
+              Checker <code>{v.profile.checker}</code>
+            </small>
+          </article>
+        ))}
+      </details>
+    </section>
+  )
+}

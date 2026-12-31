@@ -263,6 +263,9 @@ func (t *Tx) insertTeam(m Mission, tasks []Task, events []Event) error {
 }
 
 func (t *Tx) prepareMission(in NewMission, preview *LaunchPreview) (Mission, error) {
+	if in.EvaluationOffers != nil || in.ChoiceBinding != "" {
+		return t.prepareChoice(in, preview)
+	}
 	if t.Workspace.Frozen {
 		return Mission{}, ErrDenied
 	}
@@ -475,6 +478,10 @@ func (t *Tx) Create(in NewMission) (Receipt, error) {
 	}
 	t.linkInvestigation(m)
 	t.say(m, t.Actor.ID, "goal", m.Goal)
+	if c := m.EvaluationChoice; c != nil {
+		t.Event(m.ID, "evaluation.offered", c.Digest)
+		t.say(m, "lead", "plan", fmt.Sprintf("I’ll compare the %d approved evaluations with your goal. I can start one of them or decline.", len(c.Options)))
+	}
 	if err := t.dispatchOrWait(m); err != nil {
 		return Receipt{}, err
 	}
@@ -547,6 +554,9 @@ func (t *Tx) CommandMission(id string, c Control) (Receipt, error) {
 	}
 	if (!stop || c.CurrentOnly) && (m.Revision != c.Revision || m.Generation != c.Generation) {
 		return Receipt{}, ErrConflict
+	}
+	if c.Action == "resume" && m.EvaluationChoice != nil && !m.ChoosingEvaluation() && m.Corpus == nil {
+		return Receipt{}, ErrDenied
 	}
 	if m.Mode == Evaluation && (c.Action == "steer" || c.Action == "clarify" || c.Action == "budget") {
 		return Receipt{}, ErrDenied

@@ -226,7 +226,10 @@ func deviceStream(r io.Reader, result *deviceReply) error {
 }
 
 func (d *Device) perform(ctx context.Context, j core.Job, approve core.DispatchGate) core.Outcome {
-	if j.Mission.Mode != core.Local || j.Mission.Publish || j.Mission.LocalModel != core.DeviceModel ||
+	if j.Mission.ChoosingEvaluation() && j.Mission.EvaluationChoice.Binding != d.Binding() {
+		return core.Outcome{Failure: "Local evaluation lead changed"}
+	}
+	if !j.Mission.ChoosingEvaluation() && (j.Mission.Mode != core.Local || j.Mission.LocalModel != core.DeviceModel) || j.Mission.Publish ||
 		j.Task.Provider != "local/"+core.DeviceModel || j.Reservation != 0 {
 		return core.Outcome{Failure: "Local route was not authorized"}
 	}
@@ -288,6 +291,14 @@ func deviceResult(j core.Job, v deviceReply, options []schema) core.Outcome {
 	}
 	if !allowedAction(options, text) {
 		return invalid("The selected fields or values were outside the offered choices.")
+	}
+	if j.Mission.ChoosingEvaluation() {
+		action, err := evaluationDecision(j, p)
+		if err != nil {
+			return invalid("Select one evaluation or decline.")
+		}
+		out.Action = action
+		return out
 	}
 	if p.Measure != "" && p.Kind == "" && j.Task.Role == "lead" && j.Mission.Deliverable == "report" && j.Snapshot.ID == fixture.Source().ID {
 		if p.Measure == "stop" {

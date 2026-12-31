@@ -25,8 +25,9 @@ const (
 func DeviceBinding(checker string) string { return Digest([]byte(DeviceModel + "\n" + checker)) }
 
 type Mission struct {
-	AssumptionID string `json:"assumptionId,omitempty"`
-	PreviewID    string `json:"previewId,omitempty"`
+	EvaluationChoice *EvaluationChoice `json:"evaluationChoice,omitempty"`
+	AssumptionID     string            `json:"assumptionId,omitempty"`
+	PreviewID        string            `json:"previewId,omitempty"`
 
 	// A separate delivery on the same approved source. No model context crosses this link.
 	InvestigationOf *MissionRef `json:"investigationOf,omitempty"`
@@ -273,6 +274,8 @@ type Detail struct {
 	Events            []Event           `json:"events"`
 }
 type NewMission struct {
+	EvaluationOffers []EvaluationOffer    `json:"evaluationOffers,omitempty"`
+	ChoiceBinding    string               `json:"-"`
 	PreviewID        string               `json:"previewId,omitempty"`
 	InvestigationOf  *MissionRef          `json:"investigationOf,omitempty"`
 	WaitForOwner     bool                 `json:"waitForOwner,omitempty"`
@@ -327,6 +330,7 @@ type Assignment struct {
 	Goal string `json:"goal"`
 }
 type Action struct {
+	Selection  string              `json:"selection,omitempty"`
 	Assumption *Assumption         `json:"assumption,omitempty"`
 	Tool       string              `json:"tool,omitempty"`
 	Targets    map[string]string   `json:"targets,omitempty"`

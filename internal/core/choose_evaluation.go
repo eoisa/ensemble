@@ -1,0 +1,189 @@
+package core
+
+import (
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/eoisa/isa-harness/internal/workset"
+)
+
+// Each option is individually authorized. The owner pins the entire
+// manifest, including the program and expected answers, before inference.
+type EvaluationOffer struct {
+	Source      string `json:"source"`
+	Digest      string `json:"digest"`
+	Description string `json:"description,omitempty"`
+}
+
+type EvaluationOption struct {
+	Source      string          `json:"source"`
+	Name        string          `json:"name"`
+	Description string          `json:"description,omitempty"`
+	Profile     workset.Profile `json:"profile"`
+}
+
+// The only text an administrator adds to the catalog is an optional,
+// single-line description approved for the device model.
+func (o EvaluationOffer) Valid() bool {
+	return ValidID(o.Source) && workset.Fingerprint(o.Digest) && (o.Description == "" ||
+		validText(o.Description, 384) && strings.TrimSpace(o.Description) == o.Description && !strings.ContainsAny(o.Description, "\r\n\t"))
+}
+
+const NoEvaluation = "No matching evaluation"
+
+type EvaluationChoice struct {
+	Model    string             `json:"model"`
+	Binding  string             `json:"binding"`
+	Options  []EvaluationOption `json:"options"`
+	Digest   string             `json:"digest"`
+	Attempt  string             `json:"attempt,omitempty"`
+	Decided  *time.Time         `json:"decided,omitempty"`
+	Selected int                `json:"selected,omitempty"`
+	Reason   string             `json:"reason,omitempty"`
+}
+
+// Choosing never consumes the normal checker identity or discloses a
+// program, example, private thread or protected outcome to the model.
+func (m Mission) ChoosingEvaluation() bool {
+	return m.Mode == Evaluation && m.EvaluationChoice != nil && m.EvaluationChoice.Attempt == ""
+}
+func (m Mission) choiceDigest() string {
+	c := m.EvaluationChoice
+	return fingerprint([]any{"evaluation-choice-v1", m.Owner, m.Goal, m.Binding, c.Model, c.Binding, c.Options})
+}
+
+func (t *Tx) prepareChoice(in NewMission, preview *LaunchPreview) (Mission, error) {
+	if in.Mode != Evaluation || !t.Actor.Admin() || !t.Actor.human() || !workset.Fingerprint(in.ChoiceBinding) ||
+		in.Snapshot != "" || in.MatrixID != "" || in.Measurement != nil || in.PreviewID != "" || preview != nil ||
+		in.WaitForOwner || in.InvestigationOf != nil || in.LocalModel != "" || in.Forum || in.Publish || in.TeamOnly || in.Deliverable != "" ||
+		len(in.ToolIDs)+len(in.Tools)+len(in.Follow) != 0 || in.RequireCheck || in.RepeatPost != "" {
+		return Mission{}, ErrDenied
+	}
+	if len(in.EvaluationOffers) < 2 || len(in.EvaluationOffers) > 6 {
+		return Mission{}, invalid("authorize two to six protected evaluations")
+	}
+	c := &EvaluationChoice{Model: DeviceModel, Binding: in.ChoiceBinding}
+	var first Mission
+	for i, o := range in.EvaluationOffers {
+		if !o.Valid() {
+			return Mission{}, ErrInvalid
+		}
+		source, err := t.sourceRecord(o.Source)
+		if err != nil {
+			return Mission{}, err
+		}
+		if source.Corpus == nil || source.Corpus.Digest != o.Digest || source.ID != o.Source || !validText(source.Name, 160) ||
+			strings.TrimSpace(source.Name) != source.Name || strings.ContainsAny(source.Name, "\r\n\t") || strings.EqualFold(source.Name, NoEvaluation) {
+			return Mission{}, ErrDenied
+		}
+		if slices.ContainsFunc(c.Options, func(p EvaluationOption) bool {
+			return p.Source == o.Source || p.Profile.Digest == o.Digest || strings.EqualFold(strings.TrimSpace(p.Name), strings.TrimSpace(source.Name))
+		}) {
+			return Mission{}, invalid("choose distinct evaluations with different names")
+		}
+		// Apply the same checker, binding, matrix and human scale limits to
+		// every possible selection. No task exists until all of them pass.
+		candidate := in
+		candidate.EvaluationOffers = nil
+		candidate.ChoiceBinding = ""
+		candidate.Snapshot = o.Source
+		if source.Corpus.Matrix != "" {
+			candidate.MatrixID = o.Digest
+		}
+		approved, err := t.prepareMission(candidate, nil)
+		if err != nil {
+			return Mission{}, err
+		}
+		if approved.Corpus == nil || approved.Corpus.Manifest != *source.Corpus {
+			return Mission{}, ErrDenied
+		}
+		if i == 0 {
+			first = approved
+		}
+		c.Options = append(c.Options, EvaluationOption{Source: o.Source, Name: source.Name, Description: o.Description, Profile: *approved.Corpus})
+	}
+	first.Snapshot = ""
+	first.Corpus = nil
+	first.EvaluationChoice = c
+	c.Digest = first.choiceDigest()
+	return first, nil
+}
+
+func (m Mission) validSelector(x Task) bool {
+	if !m.ChoosingEvaluation() {
+		return false
+	}
+	c := m.EvaluationChoice
+	return m.Snapshot == "" && m.Corpus == nil && m.Measurement == nil && m.LocalModel == "" && !m.Forum && !m.Publish &&
+		x.Parent == "" && x.Role == "lead" && x.Depth == 1 && x.Partition == nil && x.Pack == nil && !x.Divided && x.Tally == nil &&
+		x.Grant.Plan && !x.Grant.Read && !x.Grant.Verify && !x.Grant.Edit && !x.Grant.Forum &&
+		c.Model == DeviceModel && c.Decided == nil && c.Selected == 0 && c.Reason == "" && workset.Fingerprint(c.Binding) &&
+		len(c.Options) >= 2 && len(c.Options) <= 6 && c.Digest == m.choiceDigest()
+}
+
+// Apply only the sealed lead attempt. The model supplies one name and
+// a brief public explanation. All executable inputs come from the menu.
+func (t *Tx) chooseEvaluation(m *Mission, x *Task, out Outcome) error {
+	a := out.Action
+	if !m.validSelector(*x) || x.Provider != DeviceQuote().Provider || !ValidID(out.Reference) ||
+		out.Charge != 0 || out.Failure != "" || out.Uncertain || out.Throttle != nil || out.Input <= 0 || out.Output <= 0 || out.Output > 1024 || out.Input > 16384-out.Output ||
+		out.Tool != nil || out.Observation != "" || out.Scores != nil || out.Grade != nil || out.Verified || out.Measure != "" ||
+		!out.Tests[0].Empty() || !out.Tests[1].Empty() ||
+		!validText(a.Text, 640) || fingerprint(a) != fingerprint(Action{Kind: "select_evaluation", Selection: a.Selection, Text: a.Text}) {
+		return ErrDenied
+	}
+	var recorded bool
+	if !t.read("SELECT EXISTS(SELECT 1 FROM isa.model_requests WHERE tenant=$1 AND space=$2 AND id=$3)", &recorded, t.Tenant, t.Space, x.Attempt) || !recorded {
+		return ErrDenied
+	}
+	c := m.EvaluationChoice
+	if a.Selection == "none" {
+		c.Attempt = x.Attempt
+		c.Decided = &t.Now
+		c.Reason = a.Text
+		t.putTask(x)
+		t.Event(m.ID, "evaluation.declined", "The lead declined the offered evaluations.")
+		t.invalidate(m, "blocked", "None of the offered evaluations was selected. Start a new mission with different evidence.")
+		t.say(*m, "lead", "blocked", "I did not start an evaluation. "+c.Reason)
+		return t.failure
+	}
+	idx := slices.IndexFunc(c.Options, func(p EvaluationOption) bool { return p.Source == a.Selection })
+	if idx < 0 {
+		return ErrDenied
+	}
+	p := c.Options[idx]
+	source, err := t.sourceRecord(p.Source)
+	if err != nil || source.ID != p.Source || source.Name != p.Name || source.Corpus == nil || *source.Corpus != p.Profile.Manifest || source.Hash() != p.Profile.Program {
+		return ErrDenied
+	}
+	if p.Profile.Matrix != "" {
+		if source.Matrix == nil {
+			return ErrDenied
+		}
+		if _, err := source.Matrix.Compile(p.Profile.Manifest); err != nil {
+			return ErrDenied
+		}
+	} else if source.Matrix != nil {
+		return ErrDenied
+	}
+	// A denied application can still persist its attempt failure. Do not
+	// mutate the real menu or lead until the first ranges are valid.
+	next, lead, decision := *m, *x, *c
+	decision.Attempt = x.Attempt
+	decision.Decided = &t.Now
+	decision.Reason = a.Text
+	decision.Selected = idx + 1
+	next.EvaluationChoice = &decision
+	next.Snapshot = p.Source
+	next.Corpus = &p.Profile
+	lead.Partition = &workset.Range{First: 1, Last: p.Profile.Jobs}
+	if err := t.partition(next, &lead); err != nil {
+		if t.failure != nil {
+			return t.failure
+		}
+		return ErrDenied
+	}
+	*m, *x = next, lead
+	return nil
+}

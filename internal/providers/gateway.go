@@ -70,6 +70,18 @@ func (g *Gateway) Price(scope core.Scope, m core.Mission, x core.Task) (core.Quo
 	w := g.Config.Workspace(scope)
 	if m.Mode == core.Evaluation {
 		e := g.Evaluators[scope]
+		if m.ChoosingEvaluation() {
+			c := m.EvaluationChoice
+			if w == nil || !g.Config.Demo || g.Device == nil || m.Binding != w.Binding() || c.Binding != g.Device.Binding() {
+				return core.Quote{}, core.ErrDenied
+			}
+			for _, p := range c.Options {
+				if w.EvaluationEngine() != p.Profile.Engine || !e.Matches(p.Profile) || !g.Config.MatrixLimits(scope).Permits(p.Profile.Manifest) {
+					return core.Quote{}, core.ErrDenied
+				}
+			}
+			return m.CorpusQuote(x)
+		}
 		if w == nil || m.Binding != w.Binding() || m.Corpus == nil || w.EvaluationEngine() != m.Corpus.Engine || !e.Matches(*m.Corpus) || !g.Config.MatrixLimits(scope).Permits(m.Corpus.Manifest) {
 			return core.Quote{}, core.ErrDenied
 		}
@@ -155,6 +167,9 @@ func (g *Gateway) Dispatch(ctx context.Context, j core.Job, approve core.Dispatc
 	quote, err := g.Price(j.Scope, j.Mission, j.Task)
 	if err != nil || (j.Mission.Mode != core.Connected && j.Mission.Mode != core.Evaluation && j.Mission.LocalModel == "") || quote.Provider != j.Task.Provider || quote.MaxCost != j.Reservation {
 		return core.Outcome{Failure: "Route or price changed"}
+	}
+	if j.Mission.ChoosingEvaluation() {
+		return g.Device.perform(ctx, j, approve)
 	}
 	if j.Mission.Mode == core.Evaluation {
 		return g.Evaluators[j.Scope].Run(ctx, j, approve)

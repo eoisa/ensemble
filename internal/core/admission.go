@@ -174,7 +174,7 @@ func (t *Tx) admit(m Mission, ready []Task, pricing Pricing) ([]Job, error) {
 			}
 			partitions++
 		}
-		if m.LocalModel != "" && x.Role != "tool" && x.Role != "verifier" && m.DeviceTurns+turns >= DeviceCalls {
+		if m.ChoosingEvaluation() && m.DeviceTurns+turns >= 3 || m.LocalModel != "" && x.Role != "tool" && x.Role != "verifier" && m.DeviceTurns+turns >= DeviceCalls {
 			if len(selected) > 0 {
 				break
 			}
@@ -248,7 +248,7 @@ func (t *Tx) admit(m Mission, ready []Task, pricing Pricing) ([]Job, error) {
 			use.Tokens += int64(q.Tokens)
 			balances[q.Account] = use
 		}
-		if m.LocalModel != "" && x.Role != "tool" && x.Role != "verifier" {
+		if m.ChoosingEvaluation() || m.LocalModel != "" && x.Role != "tool" && x.Role != "verifier" {
 			turns++
 		}
 		if m.Corpus != nil && m.Corpus.Matrix != "" && x.Pack != nil && x.Attempt != "" {
@@ -276,7 +276,11 @@ func (t *Tx) admit(m Mission, ready []Task, pricing Pricing) ([]Job, error) {
 	if t.failure != nil || len(selected) == 0 {
 		return nil, t.failure
 	}
-	record, err := t.sourceRecord(m.Snapshot)
+	var record storedSource
+	var err error
+	if !m.ChoosingEvaluation() {
+		record, err = t.sourceRecord(m.Snapshot)
+	}
 	if err == ErrDenied {
 		t.invalidate(&m, "blocked", "Source paths no longer meet policy. Import a new selection and start a clean mission.")
 		return nil, t.failure
@@ -286,7 +290,11 @@ func (t *Tx) admit(m Mission, ready []Task, pricing Pricing) ([]Job, error) {
 		return nil, err
 	}
 	var packs map[int]*project.FunctionChecks
-	if m.Mode == Evaluation {
+	if m.ChoosingEvaluation() {
+		if len(selected) != 1 || !m.validSelector(selected[0]) {
+			return nil, ErrDenied
+		}
+	} else if m.Mode == Evaluation {
 		packs, err = t.corpusPacks(m, record, selected)
 		if err != nil {
 			return nil, err
@@ -325,6 +333,16 @@ func (t *Tx) admit(m Mission, ready []Task, pricing Pricing) ([]Job, error) {
 	loaded := false
 	for i, x := range selected {
 		j := Job{Scope: t.Scope, Mission: m, Task: x, Reservation: charges[i].Reserved, Snapshot: snapshot}
+		if c := m.EvaluationChoice; c != nil {
+			// Only the choosing lead receives the options. Partition workers
+			// receive the selected manifest and their own assigned input.
+			j.Mission.EvaluationChoice = nil
+			if m.ChoosingEvaluation() {
+				copy := *c
+				copy.Options = slices.Clone(c.Options)
+				j.Mission.EvaluationChoice = &copy
+			}
+		}
 		if c := m.CrossCheck; c != nil {
 			independent := *c
 			j.Mission.CrossCheck = &independent

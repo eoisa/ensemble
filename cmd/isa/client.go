@@ -54,6 +54,7 @@ const help = `isa · mission control
   isa run --device --preview-id DIGEST GOAL  Require a matching check on submission
   isa run --device --tool DIGEST GOAL       Allow one reviewed analysis tool
   isa run --device [--change] [--forum] GOAL  Use the optional on-device model
+  isa run --offer-check ID@DIGEST[=SUMMARY] ... GOAL  Let a local lead choose one of 2–6 authorized checks
   isa run --corpus SOURCE [GOAL]            Evaluate every registered job without model calls
   isa run --corpus SOURCE --matrix-id ID    Run a reviewed decision matrix by manifest digest
   isa run --review-slots N [--review-large] GOAL
@@ -685,6 +686,16 @@ func missionRequest(args []string) (core.NewMission, error) {
 	})
 	f.StringVar(&in.MatrixID, "matrix-id", "", "approve the exact decision matrix manifest digest")
 	corpus := f.String("corpus", "", "ID of a registered evaluation corpus")
+	f.Func("offer-check", "authorize a source and exact manifest digest for a local lead", func(v string) error {
+		id, spec, ok := strings.Cut(v, "@")
+		digest, description, described := strings.Cut(spec, "=")
+		offer := core.EvaluationOffer{Source: id, Digest: digest, Description: description}
+		if !ok || !offer.Valid() || described && description == "" || len(in.EvaluationOffers) >= 6 || slices.ContainsFunc(in.EvaluationOffers, func(o core.EvaluationOffer) bool { return o.Source == id || o.Digest == digest }) {
+			return errors.New("use --offer-check SOURCE@DIGEST[=SUMMARY] with distinct approved evaluation packages")
+		}
+		in.EvaluationOffers = append(in.EvaluationOffers, offer)
+		return nil
+	})
 	f.Func("tool", "allow an analysis tool by full digest, up to four", func(id string) error {
 		if !workset.Fingerprint(id) || slices.Contains(in.ToolIDs, id) || len(in.ToolIDs) >= core.MaxTools {
 			return errors.New("choose up to four distinct tool digests from isa tools")
@@ -773,6 +784,12 @@ func missionRequest(args []string) (core.NewMission, error) {
 	}
 	if in.MatrixID != "" && (!evaluating || !workset.Fingerprint(in.MatrixID)) {
 		return in, errors.New("use --matrix-id with a reviewed corpus manifest digest and --corpus")
+	}
+	if len(in.EvaluationOffers) > 0 {
+		if len(in.EvaluationOffers) < 2 || evaluating || in.Snapshot != "" || *device || *change || *report || in.Forum || in.WaitForOwner || in.MatrixID != "" || in.Measurement != nil {
+			return in, errors.New("use two to six --offer-check SOURCE@DIGEST arguments and a goal without any fixed source, measurement window or other mode")
+		}
+		in.Mode = core.Evaluation
 	}
 	if evaluating {
 		if !core.ValidID(*corpus) || *device || *report || *change || in.Forum {

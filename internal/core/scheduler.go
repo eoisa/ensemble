@@ -38,6 +38,11 @@ func (t *Tx) live(m Mission, x Task) bool {
 }
 
 func (j Job) matches(m Mission, x Task) bool {
+	if m.ChoosingEvaluation() || j.Mission.EvaluationChoice != nil {
+		if !m.ChoosingEvaluation() || !j.Mission.ChoosingEvaluation() || fingerprint(j.Mission.EvaluationChoice) != fingerprint(m.EvaluationChoice) {
+			return false
+		}
+	}
 	return j.Mission.AssignFiles == m.AssignFiles && j.Mission.Forum == m.Forum && j.Mission.TeamOnly == m.TeamOnly && slices.Equal(j.Mission.Follow, m.Follow) && j.Mission.Topic == m.Topic && j.Mission.ID == m.ID && j.Mission.Generation == m.Generation && j.Mission.Revision == m.Revision &&
 		x.ObservedFirst == j.Task.ObservedFirst && x.FollowedUp == j.Task.FollowedUp &&
 		x.ID == j.Task.ID && x.Attempt == j.Task.Attempt && x.Epoch == j.Task.Epoch && x.Turn == j.Task.Turn &&
@@ -453,6 +458,9 @@ func (t *Tx) apply(m *Mission, x *Task, out Outcome) error {
 		return ErrDenied
 	}
 	if score := out.Scores; score != nil && (m.Mode == Evaluation || x.Role != "verifier" || out.Action.Kind != "verdict" || !score.Valid(out.Verified) || m.Checks != nil && score.Total != m.Checks.Count) {
+		return ErrDenied
+	}
+	if out.Action.Selection != "" && !m.ChoosingEvaluation() {
 		return ErrDenied
 	}
 	if m.Mode == Evaluation {

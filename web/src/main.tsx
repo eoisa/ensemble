@@ -1,3 +1,4 @@
+import { chooseSource, EvaluationMenu, useEvaluationMenu } from './evaluation-choice'
 import { LaunchReview, checkTerms, type LaunchPreview } from './launch'
 import { TopicInputs } from './topic-inputs'
 import type { Feed } from './topic-inputs'
@@ -172,6 +173,8 @@ function Composer({ o, refresh, close }: { o: Overview; refresh: () => void; clo
   const [release, setRelease] = useState<{ destination: string; limit: number }>()
   const selectedSource = o.sources.find((s) => s.id === source)
   const corpus = selectedSource?.corpus
+  const choosing = source === chooseSource
+  const evaluating = choosing || !!corpus
   const [approval, approve] = useState('')
   const matrix = corpus?.matrix && !!corpus.jobSeconds ? source + '/' + corpus.digest : ''
   const needsMatrix = !!corpus?.matrix && (!matrix || approval !== matrix)
@@ -201,7 +204,7 @@ function Composer({ o, refresh, close }: { o: Overview; refresh: () => void; clo
   const [budget, amount] = useState(Math.min(5, o.workspace.budget / 1e6))
   const micros = Math.round(budget * 1e6)
   const invalidBudget =
-    !corpus &&
+    !evaluating &&
     !onDevice &&
     (!Number.isSafeInteger(micros) ||
       micros < 1 ||
@@ -209,12 +212,14 @@ function Composer({ o, refresh, close }: { o: Overview; refresh: () => void; clo
       micros / 1e6 !== budget)
   const [waitForOwner, waitForAnswer] = useState(false)
   const [reviews, setReviews] = useState<Reviews>()
+  const menu = useEvaluationMenu(o, text, reviews)
+  const needsConsent = choosing && !menu.authorized
   const maxReview =
     o.actor.role === 'admin' && !onDevice
       ? Math.min(
           o.workspace.allowLarge ? 35000 : 1000,
           o.workspace.maxWorkers,
-          corpus?.jobs ?? 35000,
+          choosing ? menu.max : (corpus?.jobs ?? 35000),
         )
       : 0
   const reviewProblem =
@@ -274,8 +279,9 @@ function Composer({ o, refresh, close }: { o: Overview; refresh: () => void; clo
   const draft = {
     goal: text.trim(),
     waitForOwner: waitForOwner || undefined,
-    budget: corpus || onDevice ? undefined : micros,
-    snapshot: source,
+    budget: evaluating || onDevice ? undefined : micros,
+    snapshot: choosing ? '' : source,
+    evaluationOffers: choosing ? menu.offers : undefined,
     tools: pickedTools.length ? pickedTools : undefined,
     requireCheck: (canRequire && requireCheck) || undefined,
     matrixId: matrix && approval === matrix ? corpus?.digest : undefined,
@@ -285,7 +291,7 @@ function Composer({ o, refresh, close }: { o: Overview; refresh: () => void; clo
     measurement,
     reviewSlots: reviews?.slots,
     reviewLarge: reviews?.large || undefined,
-    forum: corpus ? false : forum,
+    forum: evaluating ? false : forum,
     teamOnly: (!corpus && forum && feed.kind === 'team') || undefined,
     follow: !corpus && forum && feed.kind === 'follow' ? feed.selected.map((t) => t.id) : undefined,
     publish,
@@ -298,6 +304,7 @@ function Composer({ o, refresh, close }: { o: Overview; refresh: () => void; clo
     o.workspace.frozen ||
     needsTopic ||
     needsMatrix ||
+    needsConsent ||
     invalidBudget ||
     !!reviewProblem
 
@@ -319,7 +326,12 @@ function Composer({ o, refresh, close }: { o: Overview; refresh: () => void; clo
         : 'Team thread and recent workspace posts'
   async function start(intent: 'direct' | 'check' | 'apply' = 'direct') {
     if (!text.trim() || busy || o.workspace.frozen) return
-    if (waitForOwner && (corpus || reviews || measurement)) {
+    if (needsConsent) {
+      toggle(true)
+      setError(menu.invalid || 'Confirm that the lead may run one of these checks.')
+      return
+    }
+    if (waitForOwner && (evaluating || reviews || measurement)) {
       toggle(true)
       setError(
         'Resolve your choice before requesting measurements, evaluation or automatic scale proposals.',
@@ -396,6 +408,7 @@ function Composer({ o, refresh, close }: { o: Overview; refresh: () => void; clo
       saveCheck(undefined)
       showReview(false)
       setPending(undefined)
+      menu.reset()
       setTools([])
       requireDraft(false)
       waitForAnswer(false)
@@ -432,7 +445,11 @@ function Composer({ o, refresh, close }: { o: Overview; refresh: () => void; clo
             waitForOwner ||
             (!corpus && (onDevice || connected || forum || source !== o.sources[0].id))) && (
             <section className="launchSummary" aria-label="Mission settings">
-              <strong>{selectedSource?.name}</strong>
+              <strong>
+                {choosing
+                  ? 'Lead selection · ' + menu.entries.length + ' checks'
+                  : selectedSource?.name}
+              </strong>
               {waitForOwner && <span>Waiting for your answer before assigning a lead</span>}
               {outcome && (
                 <span>
@@ -485,13 +502,15 @@ function Composer({ o, refresh, close }: { o: Overview; refresh: () => void; clo
         <div className="row spread tools">
           <button className="plain" aria-expanded={opts} onClick={() => toggle(!opts)}>
             <Settings2 size={16} />
-            {corpus
-              ? 'Protected evaluation'
-              : onDevice
-                ? 'On-device model'
-                : mode === 'local'
-                  ? 'Local run'
-                  : 'Connected run'}
+            {choosing
+              ? 'Lead selection'
+              : corpus
+                ? 'Protected evaluation'
+                : onDevice
+                  ? 'On-device model'
+                  : mode === 'local'
+                    ? 'Local run'
+                    : 'Connected run'}
             <ChevronDown size={13} />
           </button>
           <div className="row">
@@ -519,25 +538,38 @@ function Composer({ o, refresh, close }: { o: Overview; refresh: () => void; clo
                 value={source}
                 onChange={(e) => {
                   const chosen = o.sources.find((s) => s.id === e.target.value)
-                  if (!chosen) return
+                  const isMenu = e.target.value === chooseSource && menu.enabled
+                  if (!chosen && !isMenu) return
+                  menu.reset()
+                  setError('')
                   const autoTitle = corpus && text === 'Evaluate ' + selectedSource?.name
-                  if (chosen.corpus) {
+                  if (isMenu) {
+                    select('evaluation')
+                    opt(false)
+                    changeFeed({ kind: 'recent', selected: [] })
+                    waitForAnswer(false)
+                    measure(undefined)
+                    if (autoTitle) update('')
+                  } else if (chosen?.corpus) {
                     select('evaluation')
                     opt(false)
                     changeFeed({ kind: 'recent', selected: [] })
                     if (!text.trim() || autoTitle) update('Evaluate ' + chosen.name)
-                  } else if (corpus) {
+                  } else if (evaluating) {
                     select('local')
                     if (autoTitle) update('')
                   }
                   approve('')
-                  pick(chosen.id)
+                  pick(e.target.value)
                   setTools([])
                   requireDraft(false)
                   setReviews(undefined)
                   releases(false)
                 }}
               >
+                {(menu.enabled || choosing) && (
+                  <option value={chooseSource}>Let the lead choose a check</option>
+                )}
                 {o.sources
                   .filter(
                     (s) =>
@@ -555,7 +587,9 @@ function Composer({ o, refresh, close }: { o: Overview; refresh: () => void; clo
                   ))}
               </select>
             </label>
-            {corpus ? (
+            {choosing ? (
+              <EvaluationMenu menu={menu} />
+            ) : corpus ? (
               <div className="corpusChoice">
                 <b>Protected evaluation</b>
                 <span>
@@ -711,7 +745,7 @@ function Composer({ o, refresh, close }: { o: Overview; refresh: () => void; clo
                 }}
               />
             )}
-            {!corpus && (
+            {!evaluating && (
               <label className="check">
                 <input
                   type="checkbox"
@@ -724,7 +758,7 @@ function Composer({ o, refresh, close }: { o: Overview; refresh: () => void; clo
                 Open a team thread and include posts cleared for agents
               </label>
             )}
-            {!corpus && forum && (
+            {!evaluating && forum && (
               <TopicInputs space={o.workspace.id} value={feed} update={changeFeed} />
             )}
             {canRequire && (
@@ -746,7 +780,7 @@ function Composer({ o, refresh, close }: { o: Overview; refresh: () => void; clo
                 </span>
               </label>
             )}
-            {o.actor.role !== 'service' && (!corpus || waitForOwner) && (
+            {o.actor.role !== 'service' && (!evaluating || waitForOwner) && (
               <label className="check">
                 <input
                   type="checkbox"
@@ -773,7 +807,7 @@ function Composer({ o, refresh, close }: { o: Overview; refresh: () => void; clo
                 releases(false)
               }}
             />
-            {o.actor.role !== 'service' && (
+            {o.actor.role !== 'service' && !choosing && (
               <MeasurementFields
                 value={measurement}
                 update={(next) => {
@@ -852,7 +886,7 @@ function Composer({ o, refresh, close }: { o: Overview; refresh: () => void; clo
       ) : (
         error && <p role="alert">{error}</p>
       )}
-      {!corpus && (
+      {!evaluating && (
         <div className="row examples">
           {teamPreset && (
             <button

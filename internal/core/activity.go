@@ -148,7 +148,7 @@ func (t *Tx) activityWindow(m Mission, planned bool) (capacity.Window, error) {
 		Owner:  t.measurementOwner(m),
 		Target: 25000, DurationNS: duration.Nanoseconds(), MaxGapNS: observed.MaxGap.Nanoseconds(), Assignments: t.counts(m).Total,
 	}
-	if m.Mode == Evaluation {
+	if m.Mode == Evaluation && !(m.EvaluationChoice != nil && m.Corpus == nil) {
 		if m.Corpus == nil || m.State == "delivered" && m.Tally == nil {
 			return capacity.Window{}, ErrConflict
 		}

@@ -1,0 +1,56 @@
+.evaluationMenu,
+.choiceReceipt {
+  min-width: 0;
+  grid-column: 1/-1;
+  color: var(--ink, #302f42);
+}
+.evaluationCatalog {
+  display: grid;
+  min-width: 0;
+  gap: 8px;
+  max-height: clamp(290px, 48vh, 520px);
+  padding: 2px 6px 4px 2px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.evaluationMenu article,
+.choiceReceipt article {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 5px;
+  padding: 12px;
+  border: 1px solid #e6e3f7;
+  border-radius: 10px;
+  background: #fff;
+  overflow-wrap: anywhere;
+}
+.evaluationMenu article:has(input:checked) {
+  border-color: #978ade;
+}
+.evaluationMenu article input:not([type='checkbox']) {
+  width: 100%;
+  min-width: 0;
+  background: #fff;
+}
+.evaluationMenu summary,
+.choiceReceipt summary {
+  color: var(--purple);
+}
+.evaluationMenu code,
+.choiceReceipt code {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.choiceReceipt {
+  margin: 14px 0;
+}
+.choiceReceipt article {
+  margin-top: 8px;
+}
+.choiceReceipt > b {
+  font-size: 16px;
+}
+.choiceReceipt > span {
+  font-size: 12px;
+}

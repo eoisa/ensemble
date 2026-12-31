@@ -123,6 +123,21 @@ export type Mission = {
   teamOnly?: boolean
   follow?: string[]
   fullTopics?: string[]
+  evaluationChoice?: {
+    options: {
+      source: string
+      name: string
+      description?: string
+      profile: Corpus & { checker: string }
+    }[]
+    digest: string
+    model: string
+    binding: string
+    reason?: string
+    selected?: number
+    attempt?: string
+    decided?: string
+  }
   corpus?: Corpus & { checker: string }
   matrixRetries?: number
   partial?: { jobs: number; cases: number; at: string }

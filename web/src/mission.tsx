@@ -55,6 +55,7 @@ import { Dictation, Speak } from './voice'
 
 import { CapacityCheck, CapacityPreview } from './forecast'
 import { ToolCounts, ToolUsage } from './analysis-tools'
+import { ChoiceReceipt } from './evaluation-choice'
 import { CorpusEvidence } from './corpus'
 import { Observations } from './observations'
 import { Executors } from './executors'
@@ -730,6 +731,7 @@ export function MissionPage({ id, o, refresh }: { id: string; o: Overview; refre
     !m.repeatPost &&
     !(m.requireCheck && m.crossCheck) &&
     !m.corpus &&
+    !m.evaluationChoice &&
     !finished(m) &&
     !o.workspace.frozen &&
     d.effects.length === 0
@@ -833,13 +835,15 @@ export function MissionPage({ id, o, refresh }: { id: string; o: Overview; refre
             <Mark state={m.state} />
             <span>Rev {m.revision}</span>
             <span>
-              {m.corpus
-                ? 'Protected evaluation'
-                : m.localModel
-                  ? 'On-device · Qwen3 4B'
-                  : m.mode === 'local'
-                    ? 'Local run'
-                    : 'Connected run'}
+              {m.evaluationChoice
+                ? 'On-device evaluation'
+                : m.corpus
+                  ? 'Protected evaluation'
+                  : m.localModel
+                    ? 'On-device · Qwen3 4B'
+                    : m.mode === 'local'
+                      ? 'Local run'
+                      : 'Connected run'}
             </span>
           </div>
           <h1>{m.goal}</h1>
@@ -849,6 +853,7 @@ export function MissionPage({ id, o, refresh }: { id: string; o: Overview; refre
             !finished(m) &&
             !m.waitForOwner &&
             !m.localModel &&
+            (!m.evaluationChoice || !!m.corpus) &&
             !o.workspace.frozen &&
             (nextBand(m, o) > m.slots || (!m.corpus && m.budget < o.workspace.budget)) && (
               <button
@@ -869,6 +874,7 @@ export function MissionPage({ id, o, refresh }: { id: string; o: Overview; refre
                 </button>
               ) : canEdit &&
                 !ownerRejected &&
+                !(m.evaluationChoice?.attempt && !m.evaluationChoice.selected) &&
                 !m.waitForOwner &&
                 m.crossCheck?.state !== 'different' ? (
                 <button onClick={() => command({ action: 'resume' })} disabled={busy}>
@@ -904,13 +910,23 @@ export function MissionPage({ id, o, refresh }: { id: string; o: Overview; refre
           </strong>
         </div>
         <div>
-          <span>{m.corpus ? 'Jobs graded' : m.localModel ? 'Model calls' : 'Spent'}</span>
+          <span>
+            {m.corpus
+              ? 'Jobs graded'
+              : m.evaluationChoice
+                ? 'Lead calls'
+                : m.localModel
+                  ? 'Model calls'
+                  : 'Spent'}
+          </span>
           <strong>
             {m.corpus ? (
               <>
                 {(m.tally?.jobs ?? 0).toLocaleString()}{' '}
                 <small>/ {m.corpus.jobs.toLocaleString()}</small>
               </>
+            ) : m.evaluationChoice ? (
+              (m.deviceTurns ?? 0)
             ) : m.localModel ? (
               <>
                 {m.deviceTurns ?? 0} <small>/ 96 calls</small>
@@ -923,13 +939,23 @@ export function MissionPage({ id, o, refresh }: { id: string; o: Overview; refre
           </strong>
         </div>
         <div>
-          <span>{m.corpus ? 'Mismatches' : m.localModel ? 'Requested' : 'Reserved'}</span>
+          <span>
+            {m.corpus
+              ? 'Mismatches'
+              : m.evaluationChoice
+                ? 'Checks offered'
+                : m.localModel
+                  ? 'Requested'
+                  : 'Reserved'}
+          </span>
           <strong>
             {m.corpus ? (
               <>
                 {((m.tally?.cases ?? 0) - (m.tally?.passed ?? 0)).toLocaleString()}{' '}
                 <small>examples</small>
               </>
+            ) : m.evaluationChoice ? (
+              m.evaluationChoice.options.length
             ) : m.localModel ? (
               <small>{m.deliverable === 'change' ? 'Code change' : 'Research report'}</small>
             ) : (
@@ -938,6 +964,7 @@ export function MissionPage({ id, o, refresh }: { id: string; o: Overview; refre
           </strong>
         </div>
       </div>
+      <ChoiceReceipt m={m} />
       {!!m.lastRecall && (canEdit || o.actor.role === 'security') && (
         <StopReceipt key={scope + '/recall/' + m.lastRecall} id={m.id} last={m.lastRecall} />
       )}

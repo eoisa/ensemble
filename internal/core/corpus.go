@@ -50,6 +50,12 @@ func (m Mission) CheckProvider() string {
 }
 
 func (m Mission) CorpusQuote(x Task) (Quote, error) {
+	if m.ChoosingEvaluation() {
+		if !m.validSelector(x) {
+			return Quote{}, ErrDenied
+		}
+		return DeviceQuote(), nil
+	}
 	if m.Mode != Evaluation || m.Corpus == nil || x.Partition == nil || !x.Partition.Within(m.Corpus.Jobs) || x.Tally != nil ||
 		m.Revision != 1 || m.LocalModel != "" || m.Forum || m.Publish || len(m.Context) != 0 || x.Grant.Forum || x.Grant.Read || x.Grant.Edit {
 		return Quote{}, ErrDenied
@@ -99,6 +105,14 @@ func (t *Tx) partition(m Mission, x *Task) error {
 		}
 		tasks[i] = task
 		events[i] = Event{Mission: m.ID, Kind: "task.created", Detail: task.Name, Subject: task.ID, Actor: x.ID}
+	}
+	if c := m.EvaluationChoice; c != nil && x.Role == "lead" && c.Attempt == x.Attempt {
+		if c.Selected <= 0 || c.Selected > len(c.Options) {
+			return ErrDenied
+		}
+		p := c.Options[c.Selected-1]
+		t.Event(m.ID, "evaluation.selected", fmt.Sprintf("Option %d · %s · %s", c.Selected, p.Source, p.Profile.Digest))
+		t.say(m, "lead", "plan", fmt.Sprintf("I selected %s. %s", p.Name, c.Reason))
 	}
 	if err := t.insertTeam(m, tasks, events); err != nil {
 		return err
@@ -181,6 +195,9 @@ func gradeSummary(sum workset.Tally) string {
 	return fmt.Sprintf("%d of %d examples passed.", sum.Passed, sum.Cases)
 }
 func (t *Tx) applyCorpus(m *Mission, x *Task, out Outcome) error {
+	if m.ChoosingEvaluation() {
+		return t.chooseEvaluation(m, x, out)
+	}
 	if !m.acceptsEvaluation(*x, out) {
 		return ErrDenied
 	}

@@ -39,6 +39,9 @@ func devicePrompt(j core.Job) ([]byte, []schema, error) {
 	if j.Checks != nil {
 		return nil, nil, errors.New("protected test cases cannot enter a model request")
 	}
+	if j.Mission.ChoosingEvaluation() {
+		return evaluationPrompt(j)
+	}
 	if j.Mission.RepeatPost != "" {
 		data, system, menu, err := repeatPrompt(j)
 		if err != nil {
