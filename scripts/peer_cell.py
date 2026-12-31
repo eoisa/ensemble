@@ -70,8 +70,9 @@ PAIR_SPECS = {
     "window": (150, 1800, 25000, 30000, 912),
     "choice": (150, 1800, 25000, 30000, 912),
     "choice1024": (150, 1800, 25000, 30000, 1024),
+    "choice33600": (150, 1800, 25000, 33600, 912),
 }
-LED_PROFILES = ("choice", "choice1024")
+LED_PROFILES = ("choice", "choice1024", "choice33600")
 
 
 def pair_slot(raw):

@@ -71,7 +71,7 @@ A [new minute](policy-trials.md#a-minute-with-half-second-evidence) with the 500
 
 A [full half hour](policy-trials.md#a-half-hour-with-half-second-evidence) at 500 ms sustained at least 27,995 and matched twice on 48,547,233,792 inputs. The second customer's p95 rose from 0.731 to 5.455 ms, missing the isolation target.
 
-The [two-host half hour](two-hosts.md#a-complete-half-hour-on-two-hosts) repeated both passes, minimum 27,998 at 500 ms and 24,520 at 400 ms. The separate Linux observer passed all four latency samples. The shared observer missed all four. [Isolation tests](peer-latency.md) continue. The [first half hour with model selection](two-hosts.md#when-the-model-chose-the-full-workload) stopped with only 80 of 30,000 assignments graded. It earned no concurrency credit.
+The [two-host half hour](two-hosts.md#a-complete-half-hour-on-two-hosts) repeated both passes, minimum 27,998 at 500 ms and 24,520 at 400 ms. The separate Linux observer passed all four latency samples. The shared observer missed all four. [Isolation tests](peer-latency.md) continue. The [first half hour with model selection](two-hosts.md#when-the-model-chose-the-full-workload) stopped with only 80 of 30,000 assignments graded. The [larger grid with model selection](two-hosts.md#what-happened-on-the-larger-grid) stopped after 44 of 30,000 grades. Neither run earned concurrency credit. A [planned comparison](model-lead.md#shorter-assignments) uses shorter assignments with a higher aggregate time allowance.
 
 > At least 25,000 distinct authorized workers must be doing model or tool work at every instant of the target window for one owner. Preserve the second customer's service, reconcile bills, exercise stop and publish independently checkable coverage.
 

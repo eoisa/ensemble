@@ -160,20 +160,24 @@ def main():
     commands.append(["--policy-led", "--large", "--selection-only"])
     commands.append(["--policy-led", "--large", "--ticks-1024"])
     commands.append(["--policy-led", "--large", "--ticks-1024", "--selection-only"])
+    commands.append(["--policy-led", "--large", "--jobs-33600"])
+    commands.append(["--policy-led", "--large", "--jobs-33600", "--selection-only"])
     commands.append(["--policy-window", "--large"])
     commands.append(["--paired", "--extended", "--large"])
     commands += [mode + ["--large"] for mode in modes if mode != ["--policy-capacity"]]
     if sys.argv[1:] not in commands:
-        sys.exit("use make corpus-report, corpus-scale, fleet, fleet-scale, matrix, matrix-window, resilience, resilience-window, expansion, expansion-window, paired, paired-window, paired-extended, policy-browser, policy-led, policy-led-rehearsal, policy-led-window, policy-led-1024, policy-led-1024-rehearsal, policy-trial, policy-scale, policy-spread, policy-capacity, policy-reserve, policy-window, policy-window-large, policy-stop, policy-stop-scale, policy-stop-signal or recall")
+        sys.exit("use make corpus-report, corpus-scale, fleet, fleet-scale, matrix, matrix-window, resilience, resilience-window, expansion, expansion-window, paired, paired-window, paired-extended, policy-browser, policy-led, policy-led-rehearsal, policy-led-window, policy-led-1024, policy-led-1024-rehearsal, policy-led-ranges, policy-led-ranges-rehearsal, policy-trial, policy-scale, policy-spread, policy-capacity, policy-reserve, policy-window, policy-window-large, policy-stop, policy-stop-scale, policy-stop-signal or recall")
     sys.dont_write_bytecode = True
     from resilience import Recovery, Expansion
     recovery = Recovery if "--resilience" in sys.argv else Expansion if "--expansion" in sys.argv else None
     led = "--policy-led" in sys.argv
     if led:
-        from led_policy import LeadTrial, LeadWindow, LeadWindow1024
+        from led_policy import LeadTrial, LeadWindow, LeadWindow1024, LeadWindowRanges
         recovery = LeadWindow if "--large" in sys.argv else LeadTrial
         if "--ticks-1024" in sys.argv:
             recovery = LeadWindow1024
+        if "--jobs-33600" in sys.argv:
+            recovery = LeadWindowRanges
     if "--policy-peer" in sys.argv:
         from peer_cell import Peer
         recovery = Peer

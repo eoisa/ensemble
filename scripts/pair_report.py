@@ -64,21 +64,30 @@ def report(folder, pair_sha, trial_sha, expected):
               f"at least {low:,} active primary workers · p95 {row['p95Ns']/1e6:.3f} ms")
 
 
-def failed_returns(*, led=False):
+def failed_returns(profile):
     # A missing second clock reading on the primary and incomplete grades
     # rule out comparing hosts. Keep both latency series for diagnosis.
     base = Path(__file__).resolve().parents[1] / "docs" / "results"
-    if led:
+    led = profile in records.peer_cell.LED_PROFILES
+    if profile == "choice1024":
+        path = base / "private-read-choice1024-stop.json"
+        expected = "30bd07de0e00ade894b9ed191af59eb069426384263f89b05fa40ceb79c75de7"
+        accepted, ready, cases = 44, 29956, 100788564
+        reasons = {"the caller's deadline elapsed": 20}
+        timeouts, canceled, missed = 27693, 0, 85
+        usage = [537, 104]
+    elif profile == "choice":
         path = base / "private-read-choice-stop.json"
         expected = "1ec194cfdb1c6c03e15a3cf70119e378729e9414110f70c52949df688ad5c40d"
         accepted, ready, cases = 80, 29922, 129459290
-        reason = "the caller's deadline elapsed"
+        reasons = {"the caller's deadline elapsed": 20}
+        usage = [537, 119]
         timeouts, canceled, missed = 9794, 0, 66
     else:
         path = base / "private-read-remote-stop.json"
         expected = "af44b3c8f20289b724d2088646d6a44c7a3a2cdbae048984a3c053fbaad95c24"
         accepted, ready, cases = 1239, 28769, 2005000759
-        reason = "the lease renewal timed out"
+        reasons = {"the lease renewal timed out": 20}
         timeouts, canceled, missed = 26050, 18, 144
     raw = path.read_bytes()
     require(records.digest(raw) == expected, "changed diagnostic")
@@ -88,7 +97,7 @@ def failed_returns(*, led=False):
     spec = records.start_slot(peer["slot"])
     created = stamp(plan["created"]).timestamp()
     require(spec.epoch <= created <= spec.epoch+4
-            and spec.profile == ("choice" if led else "window")
+            and spec.profile == profile
             and spec.duration == plan["durationSeconds"] == 1800
             and r["pools"] == 20 and plan["maxGapNs"] == 500_000_000 and plan["target"] == 25000
             and r["ramp"]["leased"] == final["slots"] == 28000 and r["ramp"]["after"] < plan["afterSeconds"]
@@ -96,8 +105,9 @@ def failed_returns(*, led=False):
             and final["state"] == "blocked" and final["spent"] == final["held"] == 0
             and final["counts"] == dict(accepted=accepted, ready=ready, leased=0, total=30780)
             and final["tally"] == dict(cases=cases, passed=cases, jobs=accepted, passing=accepted)
-            and r["corpus"]["cases"] == 48547233792 and r["corpus"]["jobs"] == 30000
-            and r["firstStops"] == {reason: 20}
+            and r["corpus"]["cases"] == 64*spec.ticks**3 and r["corpus"]["jobs"] == spec.jobs == 30000
+            and r["corpus"]["jobSeconds"] == 3600 and plan["afterSeconds"] == spec.offset
+            and r["firstStops"] == reasons
             and sum(r["turnTimeouts"].values()) == timeouts and sum(r["canceled"].values()) == canceled
             and sum(r["missedReports"].values()) == missed
             and not records.check_peer(r, plan) and records.check_peer(peer, plan),
@@ -108,13 +118,14 @@ def failed_returns(*, led=False):
         require(start.timestamp() == created and (agreement-start).total_seconds() < r["ramp"]["after"],
                 "different decision time")
         amounts = [sum(e[k] for e in r["selection"]["ledger"]) for k in ("input", "output")]
-        require(amounts == [537, 119], "wrong model usage")
+        require(amounts == usage, "wrong model usage")
     print(spec.profile, "· two-host half hour stopped during returns. No overlap credited.")
 
 
 if __name__ == "__main__":
-    failed_returns()
-    failed_returns(led=True)
+    failed_returns("window")
+    failed_returns("choice")
+    failed_returns("choice1024")
     require(RUNS, "no reference pairs")
     for folder, args in RUNS.items():
         report(folder, *args)

@@ -142,3 +142,9 @@ class LeadWindow(Selection, PolicyWindowLarge):
 class LeadWindow1024(LeadWindow):
     """Expand all three time domains while holding the observation rules fixed."""
     ticks = 1024
+
+
+class LeadWindowRanges(LeadWindow):
+    """Split the original grid more finely, retaining its one-hour limit per job."""
+    additional_jobs = 5600
+    supervisors = supervisors(LeadWindow.limit + additional_jobs)

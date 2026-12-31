@@ -28,7 +28,7 @@ NS = 10**9
 # synchronized by this script. Reserve three seconds of margin per host.
 MARGIN = 3*NS
 ACTIONS = {"reserve": "policy-reserve", "window": "policy-window-large", "choice": "policy-led-window",
-           "choice1024": "policy-led-1024"}
+           "choice1024": "policy-led-1024", "choice33600": "policy-led-ranges"}
 HEX = r"[0-9a-f]{64}"
 LOG_PREFIX = "ISA_PEER_SAMPLE "
 LIMIT = 128 << 10
@@ -294,7 +294,7 @@ def main():
     modes = parser.add_subparsers(dest="action", required=True)
     for action in ("primary", "observe"):
         mode = modes.add_parser(action)
-        mode.add_argument("slot", help="PROFILE/UTC_SECONDS with profile reserve, window, choice or choice1024")
+        mode.add_argument("slot", help="PROFILE/UTC_SECONDS with profile reserve, window, choice, choice1024 or choice33600")
         mode.add_argument("out", type=Path)
         mode.add_argument("--github-clock", required=True, action="store_true",
                           help="compare host time against two public api.github.com HTTP Date headers")

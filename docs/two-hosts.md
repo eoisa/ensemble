@@ -13,6 +13,8 @@ Both operators receive the same profile and UTC second before either test. A mis
 | `reserve` | 27,000 jobs, 26,000 slots, 4,607,442,944 cases | 120 s | 60 s |
 | `window` | 30,000 jobs, 28,000 slots, 48,547,233,792 cases | 150 s | 1,800 s |
 | `choice` | Same workload, two approved options and a real on-device selection | 150 s | 1,800 s |
+| `choice1024` | On-device selection, 30,000 jobs, 28,000 slots, 68,719,476,736 cases | 150 s | 1,800 s |
+| `choice33600` | On-device selection, 33,600 jobs, 28,000 slots, 48,547,233,792 cases | 150 s | 1,800 s |
 
 - The observer finishes its baseline at least ten seconds before the planned launch. The primary finishes its own baseline before starting a mission. It must issue within four seconds of the specified second. No running tool is made to wait for an observer.
 - The separate peer starts its pause exercise 15 seconds into the scheduled window. It records all 1,000 latencies, including authentication and HTTP, for each sample group. Each p95 must be at most 100 ms and at most 1.2 times that peer's baseline. The pause command must succeed within two seconds. A missing return, new bill or unconfirmed effect fails the stop check.
@@ -106,7 +108,24 @@ The [separate observer](https://github.com/eoisa/isa-harness/actions/runs/529793
 
 The [diagnostic record](results/private-read-choice-stop.json) includes the approved menu, reading receipts, grant decisions, counters and both observers. Run `python3 -B scripts/pair_report.py` after a build to check it alongside the completed runs. The shared observer missed the latency goal at every sample. These records alone cannot identify the cause of the slowdown or attribute it to selection.
 
+## What happened on the larger grid
+
+**No capacity credit.** On 31 December 2026 the [1,024-step run](https://github.com/eoisa/isa-harness/tree/84749f9) tested whether a longer grid would leave enough work throughout the observation. The on-device lead chose the restricted thread policy twice in 1.351 s. Its two calls used 537 input and 104 output tokens. The manifest covered 68,719,476,736 cases across 30,000 disjoint jobs, each limited to 3,600 seconds without retries. The primary reached 25,000 reservations at +17.008 s and 28,000 at +18.644 s.
+
+At 19:54:11 UTC a read-only sample found 27,473 of 27,998 assessed jobs behind the pace needed to finish. The median of all 28,000 live assignments was 64.53%. At 20:11:01 the median was 85.07% with 27,948 behind pace. These provisional counts excluded finished jobs. No activity interval or grade can be reconstructed from them alone.
+
+At 20:15:15 UTC the mission blocked with no remaining leases, zero spend and zero funds held. The retry allowance was zero. Work stopped after 44 grades covering 100,788,564 cases. Each accepted result passed. All 20 pools reported “the caller's deadline elapsed”. The workers logged 27,693 turn timeouts, 0 canceled turns and 85 missed check-ins. Those counters record log events, so adding them does not give a count of lost assignments.
+
+| Service | Idle p95 | Start | +10 min | +20 min | +29 min | Pause CLI | Fence | Return |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Shared | 0.910 | 5.870 | 15.146 | 14.212 | 25.817 | 28.598 | 6.686 | 978.793 |
+| Separate | 2.369 | 2.351 | 2.215 | 2.286 | 2.308 | 23.322 | 9.708 | 966.428 |
+
+All times in milliseconds. The [Linux observer](https://github.com/eoisa/isa-harness/actions/runs/53022313422/job/164178262575) stayed within its relative limit in all four samples. The shared service missed all four. Keep these as diagnostic readings. The primary lacked a completed replay and final clock check. Run `make policy-audit` to check the [stopped run](results/private-read-choice1024-stop.json) against its recorded identity and counts.
+
 ## Run the comparison
+
+For [shorter assignments](model-lead.md#shorter-assignments), use `choice33600` on both hosts and `make policy-led-ranges-rehearsal` for preflight. This profile requires a fresh authorization with a larger total work allowance. It keeps both the 912-step grid and the fixed 500 ms progress rule.
 
 For the larger [1,024-step domains](model-lead.md#larger-clock-ranges), use `choice1024` on both hosts and `make policy-led-1024-rehearsal` before choosing a start time. The checker verifies the grid and the model selection route against the named schedule.
 

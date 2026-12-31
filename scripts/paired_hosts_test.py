@@ -144,7 +144,7 @@ class Comparison(unittest.TestCase):
             check(slot, False)
         with self.assertRaises(RuntimeError):
             check("window/"+str(EPOCH), True)
-        for profile in ("choice", "choice1024", "window"):
+        for profile in ("choice", "choice1024", "choice33600", "window"):
             main, peer, trial = setup(profile)
             trial["parameters"] = dict(led=profile not in h.peer_cell.LED_PROFILES)
             with self.assertRaises(RuntimeError):
@@ -175,6 +175,30 @@ class Comparison(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 align("choice/" + str(EPOCH), profile, *LeadWindow1024.plan, led=True)
         h.compare(*setup("choice1024"))
+
+    def test_shorter_ranges_are_bound_to_the_same_grid_and_window(self):
+        from led_policy import LeadWindow, LeadWindowRanges, signup
+        slot = "choice33600/" + str(EPOCH)
+        spec = h.start_slot(slot)
+        cls = LeadWindowRanges
+        self.assertEqual(h.ACTIONS[spec.profile], "policy-led-ranges")
+        self.assertEqual((spec.ticks, spec.jobs), (912, 33600))
+        self.assertEqual((cls.limit, cls.workers, cls.slots, cls.seconds, cls.supervisors),
+                         (28000, 20, 1400, 3600, 862))
+        self.assertEqual(cls.plan, (spec.target, spec.offset, spec.duration))
+        self.assertEqual(cls.plan, (25000, 150, 1800))
+        for before, after in ((LeadWindow.queue(True), cls.queue(True)),
+                              (signup(912, 30000, 3600), signup(cls.ticks, spec.jobs, cls.seconds))):
+            self.assertEqual(dict(before, jobs=33600), after)
+            self.assertEqual(divmod(after["cases"], after["jobs"]), (1444858, 4992))
+            profile = dict(engine="cel-v1", cases=after["cases"], jobs=after["jobs"])
+            align = h.peer_cell.align_primary
+            with patch("time.time", side_effect=[EPOCH-30, EPOCH+1]), patch("time.sleep"):
+                align(slot, profile, *cls.plan, led=True)
+            for other in ("window", "choice", "choice1024"):
+                with self.assertRaises(RuntimeError):
+                    align(other + "/" + str(EPOCH), profile, *cls.plan, led=True)
+        h.compare(*setup("choice33600"))
 
     def test_schedule(self):
         for raw in ("reserve", "bogus/1800000000", "reserve/1800000000.1", "window/-1", "reserve/1;false"):
