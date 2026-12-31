@@ -4,6 +4,8 @@ An operator can compare a reviewed Git selection with a configured GitHub App de
 
 This command is separate from `isa validate`. Ordinary validation and the first pass below stay offline. It cannot run inside a role-restricted staging container.
 
+Once a mission delivers, [compare the PR and issue with the recorded change](github-audit.md). That uses a separate export and approval.
+
 ## Review offline
 
 Use a connected policy with a GitHub block. Supply the actual tenant and workspace IDs. Keep both receipts private. If the selection is already prepared, use its existing receipt or get a new one with `isa snapshot check` against the same commit.

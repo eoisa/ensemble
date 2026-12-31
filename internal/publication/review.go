@@ -101,27 +101,41 @@ func reviewDestination(ctx context.Context, cfg *config.Config, scope core.Scope
 	if confirmation != plan.Confirmation {
 		return zero, errors.New("GitHub review did not match. Review the current workspace and selection receipt offline first")
 	}
+	err = inspectGitHub(ctx, scope, g, r.Base, transport, func(c *client) error { return c.compareSelection(r) })
+	if err != nil {
+		return zero, err
+	}
+	now := time.Now().UTC()
+	plan.Mode = "verified"
+	plan.TokenRevoked = true
+	plan.CheckedAt = &now
+	return plan, nil
+}
+
+// The two operator inspections share exactly the same authentication,
+// prohibition on writes, fixed diagnostics and cancellation cleanup.
+func inspectGitHub(ctx context.Context, scope core.Scope, g config.GitHub, base string, transport http.RoundTripper, inspect func(*client) error) error {
 	if ctx.Err() != nil {
-		return zero, errors.New("GitHub check cancelled before access")
+		return errors.New("GitHub check cancelled before access")
 	}
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
 	// No mission, candidate or effect can be supplied here. Reconciliation
 	// permits the installation exchange at read scope and denies all writes.
 	c := client{ctx: ctx, cfg: g, prefix: "/repos/" + g.Repository,
-		dispatch: core.Dispatch{Scope: scope, Reconcile: true, Snapshot: project.Snapshot{Base: r.Base}},
+		dispatch: core.Dispatch{Scope: scope, Reconcile: true, Snapshot: project.Snapshot{Base: base}},
 		http:     http.Client{Timeout: 12 * time.Second, Transport: transport, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }},
 		authorize: func(ctx context.Context, d core.Dispatch) error {
-			if !d.Reconcile || d.Effect.Target != "" || d.Mission.ID != "" || d.Scope != scope || d.Snapshot.Base != plan.Commit {
+			if !d.Reconcile || d.Effect.Target != "" || d.Mission.ID != "" || d.Scope != scope || d.Snapshot.Base != base {
 				return invalid
 			}
 			return ctx.Err()
 		},
 	}
-	if err = c.login(); err != nil {
-		return zero, errors.New(c.checkpoint.detail() + " No repository request was made. An unconfirmed token may remain active until expiry.")
+	if err := c.login(); err != nil {
+		return errors.New(c.checkpoint.detail() + " No repository request was made. An unconfirmed token may remain active until expiry.")
 	}
-	err = c.compareSelection(r)
+	err := inspect(&c)
 	// Revoke only the validated, freshly issued token. Cancellation during
 	// the inspection still permits this one bounded cleanup request.
 	revoked := c.revokeReviewGrant()
@@ -136,13 +150,9 @@ func reviewDestination(ctx context.Context, cfg *config.Config, scope core.Scope
 			}
 			reason += "Could not confirm revocation of the read token. It may remain active until expiry."
 		}
-		return zero, errors.New(reason)
+		return errors.New(reason)
 	}
-	now := time.Now().UTC()
-	plan.Mode = "verified"
-	plan.TokenRevoked = true
-	plan.CheckedAt = &now
-	return plan, nil
+	return nil
 }
 
 func (c *client) compareSelection(r intake.Receipt) error {

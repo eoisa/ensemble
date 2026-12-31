@@ -304,7 +304,7 @@ func runConnectedMission(t *testing.T, scenario string) {
 		split = &splitStores{}
 	}
 	if scenario == "hosted" || scenario == "inference" || portfolio {
-		s, remote.mission, verifyHTTP = hostedLaunch(t, s, broker.Config, src, approved, files, scenario == "hosted", split)
+		s, remote.mission, verifyHTTP = hostedLaunch(t, s, broker.Config, src, approved, files, scenario == "hosted", split, remote)
 		if ownerChecks {
 			// Inspect ordinary JSON plus decoded Git blob content.
 			markers := testkit.Audience{Aggregate: ownerMarker, Output: approved.Function.Holdout.SHA256}
@@ -614,6 +614,24 @@ func runConnectedMission(t *testing.T, scenario string) {
 			t.Fatal("missing corrective turns", retry, unknown, peers)
 		}
 		verifyCorrected(t, s, p, remote, peers, d)
+		var record core.GitHubRecord
+		if err := s.View(t.Context(), p, func(tx *core.Tx) error {
+			m, err := tx.Mission(d.Mission.ID)
+			if err != nil {
+				return err
+			}
+			record, err = tx.GitHubRecord(m)
+			return err
+		}); err != nil || len(record.Commits) != 3 {
+			t.Fatal("correction record", err)
+		}
+		verifyLiveRecord(t, broker.Config, remote, record)
+		if err := s.View(t.Context(), core.Principal{Scope: p.Scope, User: "observer"}, func(tx *core.Tx) error {
+			_, err := tx.GitHubRecord(d.Mission)
+			return err
+		}); err != core.ErrDenied {
+			t.Fatal("non-admin export", err)
+		}
 		return
 	}
 	if joint {

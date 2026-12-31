@@ -46,11 +46,16 @@ func (c *client) findPR(head, body string) (int, error) {
 	}
 	return p.Number, nil
 }
-func (c *client) ensurePR(head string, create bool) (int, error) {
-	body := fmt.Sprintf("Verified change for issue #%d.\n\nCandidate digest: %s\n\nProtected checks passed. Please review before merging. No deployment requested.\n\n<!-- isa:%s -->", c.cfg.Issue, c.dispatch.Candidate.Hash, c.dispatch.Mission.ID)
-	if c.dispatch.Mission.RepairLimit > 0 {
-		body = fmt.Sprintf("Verified change for issue #%d. This branch may receive up to %d independently verified follow-up commits after required CI failures. Review checks on the latest head before merging. No deployment requested.\n\n<!-- isa:%s -->", c.cfg.Issue, c.dispatch.Mission.RepairLimit, c.dispatch.Mission.ID)
+func pullBody(issue int, mission, digest string, repairLimit int) string {
+	body := fmt.Sprintf("Verified change for issue #%d.\n\nCandidate digest: %s\n\nProtected checks passed. Please review before merging. No deployment requested.\n\n<!-- isa:%s -->", issue, digest, mission)
+	if repairLimit > 0 {
+		body = fmt.Sprintf("Verified change for issue #%d. This branch may receive up to %d independently verified follow-up commits after required CI failures. Review checks on the latest head before merging. No deployment requested.\n\n<!-- isa:%s -->", issue, repairLimit, mission)
 	}
+	return body
+}
+
+func (c *client) ensurePR(head string, create bool) (int, error) {
+	body := pullBody(c.cfg.Issue, c.dispatch.Mission.ID, c.dispatch.Candidate.Hash, c.dispatch.Mission.RepairLimit)
 	n, err := c.findPR(head, body)
 	if err != missing || !create || c.dispatch.Reconcile || c.dispatch.Effect.Round > 0 {
 		return n, err
@@ -172,9 +177,14 @@ func (c *client) findComment(marker, body string) (int64, error) {
 	}
 	return id, nil
 }
-func (c *client) updateIssue(pr int, head string) (int64, error) {
-	marker := "<!-- isa:" + c.dispatch.Mission.ID + " -->"
+func commentBody(mission string, pr int, head string) (string, string) {
+	marker := "<!-- isa:" + mission + " -->"
 	body := fmt.Sprintf("Pull request #%d is ready for human review. Required checks passed on %s. No merge or deployment was performed. Live impact remains unmeasured.\n\n%s", pr, head, marker)
+	return marker, body
+}
+
+func (c *client) updateIssue(pr int, head string) (int64, error) {
+	marker, body := commentBody(c.dispatch.Mission.ID, pr, head)
 	id, err := c.findComment(marker, body)
 	if err != missing || c.dispatch.Reconcile {
 		return id, err

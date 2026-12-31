@@ -159,6 +159,7 @@ func TestTerminalRights(t *testing.T) {
 		call("POST", "/v1/forum-review", `{"action":"draw"}`, 403)
 		call("GET", "/v1/missions/id/expense-review", "", 403)
 		call("GET", "/v1/missions/id/account-usage", "", 404)
+		call("GET", "/v1/missions/id/github-record", "", 404)
 		ws := "/v1/workspaces/" + a.workspace.Space
 		for _, route := range []string{"/v1/decisions/id/responses", "/v1/missions/id/expense-review", "/v1/voice", "/v1/terminals/id/revoke", ws + "/freeze", ws + "/retirement", ws + "/snapshots", ws + "/provider-review", "/v1/releases/id/responses", "/v1/members/alex/access"} {
 			call("POST", route, "{}", 403)

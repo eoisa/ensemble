@@ -28,6 +28,8 @@ isa inputs "$(jq -er '.rounds[-1].change.patch.attempt' .local/delivery.json)"
 
 API clients can POST a JSON object with the single field `reference` to `/v1/workspaces/{space}/delivery`. The body keeps copied URLs out of route names and search parameters. This read-only operation creates no work, external requests or idempotency receipts. Disable body logging on the ingress.
 
+To check whether the delivered change still matches its live PR, CI and issue comment, an administrator can [export the record for a read-only comparison](github-audit.md).
+
 ## Meaning and limits
 
 - Each round links an accepted publication candidate to its exact verdict. Source and candidate digests describe the reviewed trees. GitHub's head is the commit from publication readback. The two kinds of digest serve different purposes. An issue update belongs only to a round that reached that step.

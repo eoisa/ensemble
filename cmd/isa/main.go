@@ -115,6 +115,9 @@ func runWithListener(ctx context.Context, args []string, listen func(string, str
 	if args[0] == "model-check" {
 		return modelCheck(ctx, path, args[1:], os.Stdout)
 	}
+	if args[0] == "github-audit" {
+		return githubReview(ctx, path, args[1:], os.Stdout, true)
+	}
 	if args[0] == "github-check" {
 		return githubCheck(ctx, path, args[1:], os.Stdout)
 	}

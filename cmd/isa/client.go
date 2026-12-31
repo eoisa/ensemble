@@ -84,6 +84,9 @@ const help = `isa · mission control
                                           Recheck a delivered function patch and build a private Git bundle
   isa evaluate [--holdout FILE.json] SOURCE.json CANDIDATE.patch  Recheck a local function patch offline
   isa watch MISSION                         Follow status through delivery
+  isa github-record MISSION                Export a delivered GitHub record as an administrator
+  isa github-audit TENANT/SPACE RECORD.json [--contact-github REVIEW_SHA256]
+                                            Check a completed publication without writing to the repository
   isa usage MISSION [--statement FILE]     Compare account usage and spend as an administrator
   isa outcomes                             Review your recent changes and cost per delivery
   isa delivery LINK|-                      Trace a recorded publication link inside this workspace
@@ -277,6 +280,11 @@ func client(ctx context.Context, file string, args []string) error {
 	}
 	goal := strings.Join(args[1:], " ")
 	switch args[0] {
+	case "github-record":
+		if len(args) != 2 || !core.ValidID(id) {
+			return errors.New("use isa github-record MISSION")
+		}
+		return c.gitHubRecord(ctx, id, os.Stdout)
 	case "usage":
 		return c.accountUsage(ctx, args[1:], os.Stdout)
 	case "trial":

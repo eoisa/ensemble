@@ -31,7 +31,7 @@ func (v viewer) terminalRoute(r *http.Request) bool {
 		return v.role == "admin"
 	case "GET /v1/missions/{id}/{collection}":
 		switch r.PathValue("collection") {
-		case "account-usage":
+		case "account-usage", "github-record":
 			return v.role == "admin"
 		case "forum-traffic":
 			return v.role == "admin" || v.role == "security"

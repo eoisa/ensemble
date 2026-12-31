@@ -272,6 +272,8 @@ The broker verifies an exact tree, creates a new mission branch, verifies the op
 
 By default, a failed check stops publication. The [CI correction guide](ci-repair.md) explains how an operator and a mission owner can opt into one or two independently verified follow-up commits to the original pull request, within the same budget.
 
+After confirmed delivery, an administrator can [compare the record with GitHub](github-audit.md) before human review. This repeats the reads under a separate read-only grant and cannot change the recorded delivery.
+
 ### When GitHub publication stops
 
 Open the mission's publication steps and read the first unresolved result. The broker identifies the step without copying any remote error body, source text, account token or API response into its failure message.

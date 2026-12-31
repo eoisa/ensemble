@@ -161,7 +161,7 @@ func hostedWorker(t *testing.T, d core.Deployment, login string) (*core.Store, s
 	}
 }
 
-func hostedLaunch(t *testing.T, setup *core.Store, cfg *config.Config, src project.Snapshot, checker config.Sandbox, files []string, investigate bool, split *splitStores) (*core.Store, string, func(core.Detail)) {
+func hostedLaunch(t *testing.T, setup *core.Store, cfg *config.Config, src project.Snapshot, checker config.Sandbox, files []string, investigate bool, split *splitStores, remote *fake) (*core.Store, string, func(core.Detail)) {
 	t.Helper()
 	ctx := t.Context()
 	var live atomic.Pointer[apiPair]
@@ -427,6 +427,7 @@ func hostedLaunch(t *testing.T, setup *core.Store, cfg *config.Config, src proje
 				t.Fatal("unexpected failed delivery")
 			}
 			user.send(path+"/patch", nil, "", 404)
+			user.send(path+"/github-record", nil, "", 404)
 			peerRequest(path+"/patch", nil, "", 404)
 			return
 		}
@@ -435,9 +436,16 @@ func hostedLaunch(t *testing.T, setup *core.Store, cfg *config.Config, src proje
 		if json.Unmarshal(data, &patch) != nil || patch.Candidate != got.Mission.Candidate || patch.Diff == "" || patch.Digest != core.Digest([]byte(patch.Diff)) || patch.Snapshot != source || patch.BaseHash != src.Hash() {
 			t.Fatal("patch is not the selected change")
 		}
-		for _, sub := range []string{"executors", "patch", "expenses", "tasks", "messages"} {
+		for _, sub := range []string{"executors", "patch", "github-record", "expenses", "tasks", "messages"} {
 			peerRequest(path+"/"+sub, nil, "", 404)
 		}
+		var record core.GitHubRecord
+		raw := user.send(path+"/github-record", nil, "", 200)
+		if json.Unmarshal(raw, &record) != nil || record.Scope != primary.Scope || record.Mission != got.Mission.ID || record.Snapshot != source || record.Base.Commit != src.Base || record.Base.Files != src.Hash() || len(record.Commits) != 1 || record.Commits[0].Files != patch.CandidateHash || record.Record != record.Digest() || !slices.Equal(record.Paths, src.Paths()) {
+			t.Fatal("wrong GitHub record")
+		}
+		user.send(path+"/github-record?after=cursor", nil, "", 400)
+		verifyLiveRecord(t, cfg, remote, record)
 		seen := map[string]bool{}
 		for _, effect := range got.Effects {
 			if effect.State != "confirmed" || effect.Head != afterID || effect.Artifact != got.Mission.Candidate || effect.Verdict != patch.Verdict || seen[effect.Target] {
