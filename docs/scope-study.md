@@ -66,3 +66,13 @@ On shop decision 21, the reviewer declined a supported coupon reuse question. On
 The first readers matched every covered request and nominated an unsuitable check for five unsupported requests. The second readers declined four of those five wrong nominations and one correct one. The shop trial used 19,554 input and 1,965 output tokens in 238.76 seconds. The library used 21,561 and 2,226 in 290.64 seconds. Both ran on a shared machine.
 
 Run `python3 -B scripts/fact_reader.py` to verify the file digests, original nominations, order effects and decision rule. The retained records omit transcripts and account details.
+
+## Present the same authorized choices in a fixed order
+
+An operator can submit the same offered tests in different orders. An order change influenced both outcomes in the previous study. For this trial, keep the full approved menu and its digest as submitted. In the local prompt only, project the already authorized names and descriptions in ascending name order for the lead and descending name order for the independent reader. The mapping to actual sources still uses exact names on the original list. Neither reader can add an option. No change applies to the hosted path.
+
+This can remove presentation differences for the same question. It can also make a wrong match consistent, so stability alone earns no credit. The opposite order is fixed for all catalogs before any scoring. No seed search or preferred catalog permutation is allowed. The first reading can now change. Do not combine these results with the earlier experiment that held that reading fixed.
+
+Use [86a3248](https://github.com/eoisa/isa-harness/tree/86a3248), then apply [8B](results/reader-8b.patch), [behavior](results/reader-fact.patch) and [ordering](results/reader-order.patch) in that order. The last patch has SHA-256 `21d804f0d77e641df52bcbd85b2a3753ced8b902b9f111ea4f8c0aea79184b0c`. Check `go test ./internal/providers -run '^TestDeviceOrderStudy$'`. The test verifies both prompt and output grammar under reversal, immutable approval state and selection mapping.
+
+Run `make pilot-selection-shop` and `make pilot-selection-library` once on this build. Retain all outcomes. Score with `python3 -B scripts/ordered_reader.py` using the earlier file format. For **each** catalog require at least 18 of 20 covered requests matched, zero wrong choices on covered requests, zero uncovered launches and zero final choices changed by operator ordering. Stop and report both if either fails. Only after both pass, run unmodified 4B then this 8B build on studio, then this 8B build and unmodified 4B on league. Keep the [original reserved comparison](model-size.md) including the token ceiling. Do not deploy the experimental build on development results.

@@ -1,0 +1,112 @@
+diff --git a/internal/providers/evaluation_choice.go b/internal/providers/evaluation_choice.go
+--- a/internal/providers/evaluation_choice.go
++++ b/internal/providers/evaluation_choice.go
+@@ -21,5 +21,5 @@
+ 	// The second model call uses an intent-first grammar. Do not feed it
+ 	// the first name, answer, timing, expenses or reasoning.
+-	menu, allowed := readingMenu(j)
++	menu, allowed := orderedReadingMenu(j)
+ 	raw, err := json.Marshal(menu)
+ 	if err != nil {
+diff --git a/internal/providers/ordered_reading.go b/internal/providers/ordered_reading.go
+new file mode 100644
+--- /dev/null
++++ b/internal/providers/ordered_reading.go
+@@ -0,0 +1,26 @@
++package providers
++
++import (
++	"github.com/eoisa/isa-harness/internal/core"
++	"slices"
++	"strings"
++)
++
++// Keep the operator's menu, digest and decision mapping untouched. Build a
++// new projection for each device reader after the original quote check.
++// Ties and ambiguous names are rejected at admission.
++func orderedReadingMenu(j core.Job) (map[string]any, []string) {
++	c := j.Mission.EvaluationChoice
++	labels := c.Labels()
++	slices.SortFunc(labels, func(a, b core.ReadingLabel) int { return strings.Compare(a.Name, b.Name) })
++	choices := make([]string, 0, len(labels)+1)
++	if c.First == nil {
++		choices = append(choices, core.NoEvaluation)
++	} else {
++		slices.Reverse(labels)
++	}
++	for _, p := range labels {
++		choices = append(choices, p.Name)
++	}
++	return map[string]any{"request": j.Mission.Goal, "catalog": labels, "choices": choices}, choices
++}
+diff --git a/internal/providers/ordered_reading_test.go b/internal/providers/ordered_reading_test.go
+new file mode 100644
+--- /dev/null
++++ b/internal/providers/ordered_reading_test.go
+@@ -0,0 +1,66 @@
++package providers
++
++import (
++	"bytes"
++	"encoding/json"
++	"slices"
++	"testing"
++	"time"
++
++	"github.com/eoisa/isa-harness/internal/core"
++)
++
++func TestDeviceOrderStudy(t *testing.T) {
++	j := evaluationInput(t)
++	m := &j.Mission
++	c := m.EvaluationChoice
++	original := slices.Clone(c.Options)
++	for _, review := range []bool{false, true} {
++		var previous []byte
++		for _, reverse := range []bool{false, true} {
++			c.Options = slices.Clone(original)
++			if reverse {
++				slices.Reverse(c.Options)
++			}
++			raw, err := json.Marshal([]any{"evaluation-choice-v2", m.Owner, m.Goal, m.Binding, c.Model, c.Binding, c.Options})
++			if err != nil {
++				t.Fatal(err)
++			}
++			c.Digest = core.Digest(raw)
++			if review {
++				c.First = &core.EvaluationReading{Attempt: core.ID("secret"), Option: 2, Reason: "private-claim", At: time.Now()}
++			}
++			state, _ := json.Marshal(c)
++			user, grammar, err := devicePrompt(j)
++			if err != nil || len(grammar) == 0 {
++				t.Fatal("request denied", err)
++			}
++			changed, _ := json.Marshal(c)
++			if !bytes.Equal(state, changed) {
++				t.Fatal("approval was edited")
++			}
++			wire, err := json.Marshal([]any{string(user), grammar})
++			if err != nil || bytes.Contains(wire, []byte("private-claim")) || bytes.Contains(wire, []byte("never-include")) || bytes.Contains(wire, []byte("source-do-not-send")) {
++				t.Fatal("private evidence in request")
++			}
++			if previous != nil && !bytes.Equal(previous, wire) {
++				t.Fatal("presentation still depends on operator order")
++			}
++			previous = wire
++			expected := []string{core.NoEvaluation, original[0].Name, original[1].Name}
++			if review {
++				expected = []string{original[1].Name, original[0].Name}
++			}
++			_, got := orderedReadingMenu(j)
++			if !slices.Equal(got, expected) {
++				t.Fatal("unexpected reader order", got)
++			}
++			for _, o := range original {
++				a, err := evaluationDecision(j, proposal{Action: core.Action{Kind: "select_evaluation", Selection: o.Name, Text: "Check it."}})
++				if err != nil || a.Selection != o.Source {
++					t.Fatal("remapped source", err)
++				}
++			}
++		}
++	}
++}
