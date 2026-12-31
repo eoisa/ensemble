@@ -108,6 +108,12 @@ func (s *modelPeers) RoundTrip(req *http.Request) (*http.Response, error) {
 	if s.local == nil {
 		b, _ = json.Marshal(s.decide(inTurn))
 	} else {
+		if s.local.secondary != nil {
+			other := inTurn.Role == "builder" || inTurn.Role == "reviewer"
+			if other != (req.URL.Host == "api.anthropic.com") {
+				s.t.Fatal("wrong role on mixed model envelope")
+			}
+		}
 		b, inTokens, outTokens = s.local.infer(req.Context(), s.t, in.System+in.Instructions, prompt, inTurn.Role)
 		var proposal core.Action
 		if json.Unmarshal(b, &proposal) == nil && proposal.Kind == "deliver" {
@@ -467,6 +473,16 @@ func runConnectedMission(t *testing.T, scenario string) {
 	expectedCharge := int64(3000 * (peers.requests - retryCount))
 	if peers.local != nil {
 		assignments = d.Counts.Total
+		if local := peers.local; local.secondary != nil {
+			if !joint || local.secondSteps == 0 || local.secondSteps != peers.claude ||
+				local.steps-local.secondSteps != peers.open || local.input <= local.secondInput ||
+				local.output <= local.secondOutput || local.secondInput <= 0 || local.secondOutput <= 0 {
+				t.Fatal("expected both local models on their assigned envelopes")
+			}
+			t.Logf("4B Responses calls=%d input=%d output=%d · 8B Messages calls=%d input=%d output=%d",
+				peers.open, local.input-local.secondInput, local.output-local.secondOutput,
+				peers.claude, local.secondInput, local.secondOutput)
+		}
 		peers.local.checkResult(t, &peers.selected, d)
 		expectedCharge = int64(peers.local.input*2 + peers.local.output*10)
 		if d.Mission.State != "delivered" {

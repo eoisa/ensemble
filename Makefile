@@ -87,6 +87,18 @@ hosted-portfolio hosted-pair: .local/inference/invitecheck.wasm
 	go build -trimpath -o .local/bin/isa ./cmd/isa
 	scripts/scale $@
 
+.PHONY: hosted-split-mixed
+hosted-split-mixed: .local/inference/invitecheck.wasm
+	scripts/fetch-device --two-models
+	go build -trimpath -o .local/bin/isa ./cmd/isa
+	ISA_HOSTED_INFERENCE=yes ISA_HOSTED_SPLIT=yes scripts/with-device --two-models bash -ceu 'for mode in rejected changed passed; do ISA_OWNER_CASE=$$mode scripts/scale hosted-holdout; done'
+
+.PHONY: hosted-joint-mixed
+hosted-joint-mixed: .local/inference/invitecheck.wasm
+	scripts/fetch-device --two-models
+	go build -trimpath -o .local/bin/isa ./cmd/isa
+	scripts/with-device --two-models scripts/scale hosted-joint-model
+
 hosted-portfolio-model hosted-pair-model hosted-joint-model: device
 	go build -trimpath -o .local/bin/isa ./cmd/isa
 	scripts/with-device scripts/scale $@

@@ -43,3 +43,26 @@ Every run took the same five model actions. The lead read the file and delegated
 The Go test durations exclude model startup, dependency installation and database creation. Each test used a new database and identities. The five tests shared a local model process. Each settled six attempts across three assignments, performed 47 repository authorization checks and recorded five simulated mutations. The synthetic bill is two microdollars per input token plus ten per output token. All holds cleared.
 
 A [separate database test](../internal/core/loop_test.go) supplies **two passing patches**. An omitted ID leaves the mission running with no effects. Either explicit choice returns its own evidence. The test also submits a false deployment claim. The resulting answer uses the selected verdict and states that live impact is unmeasured. This last test controls the actions directly. The five model runs do not establish that Qwen can reliably select between alternatives.
+
+## Put two different models on the same mission
+
+Run `make hosted-joint-mixed` after the [local setup](../README.md#run-locally). This opt-in test downloads the usual pinned runner and 4B model plus the [5.03 GB 8B weights](https://huggingface.co/Qwen/Qwen3-8B-GGUF/blob/7c41481f57cb95916b40956ab2f0b139b296d974/Qwen3-8B-Q4_K_M.gguf). Allow memory for both servers and the checker. The second model has SHA-256 `d98cdcbd03e17ce47681435b5150e34c1417f50b5c0019dd560e4882c5745785`.
+
+The fixture uses the [two-file invitation return](connected-portfolio.md#two-files-with-the-local-model). It sends the lead, coordinator and analyst roles through the Responses test transport to Qwen3 4B. Builders and reviewers use the Messages test transport with Qwen3 8B. Only roles that receive work consume tokens. The independent automated checker is separate from both model servers.
+
+The test checks provider headers and request shapes before copying the instruction and prompt to the matching local model. It requires two distinct private Unix sockets. Each server runs offline, receives no provider header and must return the expected model name and a complete usage receipt. The two sets of request counts must reconcile to their respective transports. A local negative test returns a normal-looking response from the wrong model and requires rejection.
+
+This exercises model routing and independent accounting with synthetic accounts and a simulated GitHub installation. The reported token counts are local measurements. The two models are from the same family. This cannot establish real provider prices, agreement between independent vendors or reliability on unseen products. The normal device workflow still uses its single pinned 4B model.
+
+### The mixed run
+
+On 31 December 2026 both builders read their own files. Neither individual change fixed the whole flow. The lead asked the checker to test both together. The original 23 of 48 passing invitation cases rose to 48 of 48. The exercise applied the selected patch from its verified download to a clean Git tree. It confirmed four simulated publication receipts across five repository writes. The two accounts made seven measured inference requests.
+
+| Route in the test | Model serving the request | Role exercised | Requests | Input tokens | Output tokens |
+| --- | --- | --- | ---: | ---: | ---: |
+| Responses | Qwen3 4B | Lead | 3 | 5,962 | 125 |
+| Messages | Qwen3 8B | Builder | 4 | 3,974 | 88 |
+
+The test ledger settled ten assignments at 22,002 simulated microdollars. The two accounts use test prices and no provider received a request. One successful handoff says little about which mix works best on unfamiliar tasks.
+
+To repeat with separate task and publisher identities, run `make hosted-split-mixed`. This variant also checks the [additional owner examples](connected-portfolio.md#require-extra-owner-checks-before-github-contact) in three isolated runs. It compares a deliberately wrong expectation, an unexpected change to the review file and an unchanged passing suite.

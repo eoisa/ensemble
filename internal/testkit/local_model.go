@@ -19,12 +19,32 @@ import (
 )
 
 // LocalModel accepts plain text in a test process, never an HTTP request.
-type LocalModel struct{ client *http.Client }
+type LocalModel struct {
+	client *http.Client
+	name   string
+}
 
 // NewLocalModel only connects to the private Unix socket prepared by scripts/with-device.
 func NewLocalModel(t *testing.T) *LocalModel {
 	t.Helper()
-	address := os.Getenv("ISA_DEVICE_SOCKET")
+	return privateModel(t, os.Getenv("ISA_DEVICE_SOCKET"), "isa-qwen3-4b")
+}
+
+// NewSecondLocalModel uses a second private socket and a distinct model identity.
+// This test helper never accepts a remote endpoint or provider credentials.
+func NewSecondLocalModel(t *testing.T) *LocalModel {
+	t.Helper()
+	address := os.Getenv("ISA_SECOND_SOCKET")
+	first, err := os.Lstat(os.Getenv("ISA_DEVICE_SOCKET"))
+	second, other := os.Lstat(address)
+	if err != nil || other != nil || os.SameFile(first, second) {
+		t.Fatal("expected two distinct inference sockets")
+	}
+	return privateModel(t, address, "isa-qwen3-8b")
+}
+
+func privateModel(t *testing.T, address, name string) *LocalModel {
+	t.Helper()
 	dir := filepath.Dir(address)
 	if !filepath.IsAbs(address) || filepath.Clean(address) != address || filepath.Base(address) != "inference.sock" || !strings.HasPrefix(filepath.Base(dir), "isa-model.") {
 		t.Fatal("run with scripts/with-device")
@@ -43,7 +63,7 @@ func NewLocalModel(t *testing.T) *LocalModel {
 		return (&net.Dialer{}).DialContext(ctx, "unix", address)
 	}}
 	t.Cleanup(tr.CloseIdleConnections)
-	return &LocalModel{client: &http.Client{Transport: tr, Timeout: 45 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
+	return &LocalModel{name: name, client: &http.Client{Transport: tr, Timeout: 45 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
 }
 
 // Infer uses measured token counts. Refuse incomplete or truncated responses.
@@ -52,7 +72,7 @@ func (l *LocalModel) Infer(ctx context.Context, system, prompt string, limit int
 		return "", 0, 0, fmt.Errorf("invalid local model input")
 	}
 	input := map[string]any{
-		"model": "isa-qwen3-4b", "temperature": 0, "seed": 23, "max_tokens": limit, "stream": false,
+		"model": l.name, "temperature": 0, "seed": 23, "max_tokens": limit, "stream": false,
 		"response_format": map[string]any{"type": "json_object"}, "chat_template_kwargs": map[string]any{"enable_thinking": false},
 		"messages": []map[string]any{{"role": "system", "content": system}, {"role": "user", "content": prompt}},
 	}
@@ -85,7 +105,7 @@ func (l *LocalModel) Infer(ctx context.Context, system, prompt string, limit int
 		}
 	}
 	err = json.NewDecoder(io.LimitReader(r.Body, 1<<18)).Decode(&out)
-	if err != nil || r.StatusCode != 200 || out.Model != "isa-qwen3-4b" || len(out.Choices) != 1 || out.Choices[0].Reason != "stop" || out.Usage.Input <= 0 || out.Usage.Output <= 0 || out.Usage.Output > limit {
+	if err != nil || r.StatusCode != 200 || out.Model != l.name || len(out.Choices) != 1 || out.Choices[0].Reason != "stop" || out.Usage.Input <= 0 || out.Usage.Output <= 0 || out.Usage.Output > limit {
 
 		return "", 0, 0, fmt.Errorf("incomplete reply (%d), model %q, usage %+v · %v", r.StatusCode, out.Model, out.Usage, err)
 	}

@@ -8,6 +8,22 @@ runtime="$(mktemp -d /tmp/isa-model.XXXXXXXX)"
 export ISA_DEVICE_SOCKET="$runtime/inference.sock"
 export ISA_DEVICE_CHECKER="$runtime/invitecheck.wasm"
 runner="" child=""
+model_file=qwen.gguf
+model_name=isa-qwen3-4b
+# For the opt-in connected test, keep this server for Messages. The nested
+# invocation gets a separate fresh directory and runs the normal 4B model.
+if [[ "${1-}" == --two-models ]]; then
+  shift
+  if [[ $# != 2 || "$1" != scripts/scale || "$2" != hosted-joint-model ]]; then
+    rm -rf "$runtime"
+    echo "Use make hosted-joint-mixed to run both test models." >&2
+    exit 2
+  fi
+  model_file=qwen8.gguf
+  model_name=isa-qwen3-8b
+  export ISA_TEST_MIXED=yes ISA_SECOND_SOCKET="$ISA_DEVICE_SOCKET"
+  set -- scripts/with-device "$@"
+fi
 cleanup() {
   trap - EXIT INT TERM
   if [[ -n "$child" ]]; then kill -TERM "$child" 2>/dev/null || true; wait "$child" || true; fi
@@ -22,8 +38,8 @@ trap 'exit 143' TERM
 cp "$root/invitecheck.wasm" "$ISA_DEVICE_CHECKER"
 chmod 400 "$ISA_DEVICE_CHECKER"
 env -i HOME="$runtime" PATH="/usr/bin:/bin" TMPDIR="$runtime" \
-  "$root/verified-b13806/llama-server" --model "$root/qwen.gguf" --offline \
-  --host "$ISA_DEVICE_SOCKET" --alias isa-qwen3-4b --no-agent --no-ui --no-slots \
+  "$root/verified-b13806/llama-server" --model "$root/$model_file" --offline \
+  --host "$ISA_DEVICE_SOCKET" --alias "$model_name" --no-agent --no-ui --no-slots \
   --no-chat-input-special --no-context-shift --cache-ram 0 --no-cache-idle-slots \
   --parallel 2 --ctx-size 32768 --reasoning off --prompt-hints off \
   --sleep-idle-seconds 180 --log-verbosity 1 >"$runtime/runner.log" 2>&1 &
@@ -42,7 +58,7 @@ if [[ -z "$ready" ]]; then
   echo "The local model did not start." >&2
   exit 1
 fi
-echo "The local model is ready on a private Unix socket."
+echo "$model_name is ready on a private Unix socket."
 "$@" &
 child=$!
 code=0

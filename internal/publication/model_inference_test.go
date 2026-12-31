@@ -2,6 +2,7 @@ package publication
 
 import (
 	"context"
+	"os"
 	"strings"
 	"testing"
 
@@ -14,13 +15,18 @@ import (
 // There is no network transport, inference branch or executable in the
 // application for this fixture.
 type localPeer struct {
-	joint, portfolio     bool
-	model                *testkit.LocalModel
-	input, output, steps int
+	joint, portfolio                       bool
+	model, secondary                       *testkit.LocalModel
+	secondInput, secondOutput, secondSteps int
+	input, output, steps                   int
 }
 
 func newLocalPeer(t *testing.T) *localPeer {
-	return &localPeer{model: testkit.NewLocalModel(t)}
+	peer := &localPeer{model: testkit.NewLocalModel(t)}
+	if os.Getenv("ISA_TEST_MIXED") == "yes" {
+		peer.secondary = testkit.NewSecondLocalModel(t)
+	}
+	return peer
 }
 
 func (l *localPeer) infer(ctx context.Context, t *testing.T, system, prompt, role string) ([]byte, int, int) {
@@ -29,11 +35,26 @@ func (l *localPeer) infer(ctx context.Context, t *testing.T, system, prompt, rol
 	if system == "" || prompt == "" || l.steps > 40 {
 		t.Fatal("unexpected model input or trial limit")
 	}
-	content, input, output, err := l.model.Infer(ctx, system, prompt, 1024, l.portfolio)
+	model := l.model
+	if l.secondary != nil {
+		switch role {
+		case "builder", "reviewer":
+			model = l.secondary
+		case "lead", "analyst", "coordinator":
+		default:
+			t.Fatal("unexpected role for mixed inference")
+		}
+	}
+	content, input, output, err := model.Infer(ctx, system, prompt, 1024, l.portfolio)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Logf("Local %02d · %s · %d + %d tokens · %s", l.steps, role, input, output, content)
+	if model == l.secondary {
+		l.secondInput += input
+		l.secondOutput += output
+		l.secondSteps++
+	}
 	l.input += input
 	l.output += output
 	return []byte(content), input, output
