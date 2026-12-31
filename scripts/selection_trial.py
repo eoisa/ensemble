@@ -56,6 +56,9 @@ def run(env, root, out, catalog):
             import selection_library as dataset
         elif catalog == "shop":
             import selection_shop as dataset
+        elif catalog in ("studio", "league"):
+            import selection_catalogs
+            dataset = getattr(selection_catalogs, catalog)
         else:
             raise ValueError("Unknown catalog")
         paths = dataset.packages(out)

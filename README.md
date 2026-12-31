@@ -46,7 +46,7 @@ For [protected evaluations](docs/evaluations.md), use `make start-checks`. Regis
 
 In hosted workspaces an administrator can opt into [selection by two model routes](docs/account-readings.md). Review both spending limits and the exact descriptions sent to the lead and reviewer. Only agreement starts the approved checker. Try `make hosted-selection` without provider traffic.
 
-On a supported Mac, [let the on-device lead choose a check](docs/choose-evaluation.md) from two to six approved packages. The [unseen library exercise](docs/selection-trial.md#library-outcome) matched 27 of 32 requests. Three out-of-scope requests launched a check. Review the cost of every alternative. [Follow one approved choice across two checker processes](docs/model-lead.md) with `make policy-led`.
+On a supported Mac, [let the on-device lead choose a check](docs/choose-evaluation.md) from two to six approved packages. The [unseen library exercise](docs/selection-trial.md#library-outcome) matched 27 of 32 requests. Three out-of-scope requests launched a check. [Eight subsequent changes](docs/scope-study.md) failed to qualify. Review the cost of every alternative. [Follow one approved choice across two checker processes](docs/model-lead.md) with `make policy-led`.
 
 You can also [check private thread permissions](docs/policy-checks.md) against a separate decision table. `make policy-browser` reproduces a grant expiring one instant too late and lets you inspect the incorrect input locally. The [measured tool trials](docs/policy-trials.md) include 5,000 concurrent workers for two minutes and over 25,000 for half an hour. Run `make policy-audit` to recount the windows and check failed attempts.
 

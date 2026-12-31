@@ -75,3 +75,7 @@ This study covers only the on-device model and explicitly approved local package
 ### Audit the records
 
 Run `python3 -B scripts/selection_audit.py` to recompute the four scorecards. The default `make check` runs it too. The script checks record fingerprints, every expected answer and option order, count bounds, refusal behavior, matched decisions for launched work, and the gate. Counts in the archived JSON use zero-based indexes, with `null` meaning no package. The live API uses one-based indexes. The sanitized results cannot prove the original model behavior, the content of private prompts or the timing of the jobs. The real pilots require the pinned local model and independently recompute the original tool grades.
+
+## Later calibration
+
+[Eight further variants](scope-study.md) tested the cost of stricter refusals. None met the criteria on both familiar catalogs.
