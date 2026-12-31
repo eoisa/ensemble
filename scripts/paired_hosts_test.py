@@ -140,5 +140,19 @@ class Comparison(unittest.TestCase):
             check()
 
 
+class CoverageBounds(unittest.TestCase):
+    def test_round_out_and_exclude_unmeasured_seconds(self):
+        from pair_report import lower_bound
+        start = EPOCH * NS
+        seconds = [0] * 5 + [26000] * 15 + [24999, 0]
+        self.assertEqual(lower_bound(seconds, start, start + 11*NS + 1, start + 14*NS),
+                         (5, 21, 24999))
+        self.assertEqual(lower_bound(seconds, start, start + 11*NS, start + 14*NS - 1),
+                         (5, 20, 26000))
+        for first, last in ((5, 14), (11, 16), (11, 11)):
+            with self.assertRaises(RuntimeError):
+                lower_bound(seconds, start, start + first*NS, start + last*NS)
+
+
 if __name__=="__main__":
     unittest.main()

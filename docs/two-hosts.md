@@ -19,6 +19,26 @@ Both operators receive the same profile and UTC second before either test. A mis
 - The timestamp and original measurement are matched against the completed primary mission after independent replay. The target is 25,000 qualified workers throughout the window under a 500 ms maximum progress gap. Recount the full trace with `make policy-audit` for retained runs. The observer can finish even if the primary fails. Its output alone establishes no overlap.
 - Record every attempt. Keep the primary result, its shared customer and the separate customer as three separate conclusions. The clock check affects only the second host comparison. It never grants activity credit.
 
+## First two-host minute
+
+**Only the separate workspace met its target.** The primary dropped below the required activity and the shared service exceeded the latency limit.
+
+[Primary receipt](results/private-read-two-host-minute/receipt.json) · [Worker intervals](results/private-read-two-host-minute/planned.ndjson.gz) · [Paired records](results/private-read-two-host-minute/pair.json.gz) · [Ubuntu job](https://github.com/eoisa/isa-harness/actions/runs/52909961990)
+
+The run used [the same source](https://github.com/eoisa/isa-harness/tree/3998875) on an Apple Silicon Mac and an Ubuntu x86-64 runner with its own API and database. These are isolated test installations. They do not share an ingress, control service, storage or provider account.
+
+| Check on 31 December 2026 | Observed | Result |
+| --- | --- | --- |
+| 25,000 actual time-shared tool jobs for the planned minute | Minimum 23,528 · mean 25,132.651 · peak 26,000 | Missed for 23.638112 s |
+| Another workspace on the Mac | p95 1.601 → 12.867 ms · 8.035× · pause command 33.732 ms | Missed |
+| Workspace on Ubuntu | p95 1.774 → 1.908 ms · 1.076× · pause command 22.818 ms | Passed |
+
+The minute started at 05:46:32.020169 UTC after two minutes of ramp. The Mac had 26,000 slots and 27,000 jobs, with one observed span per job. At the first dip, 36.361888148 s into the minute, 2,001 spans had ended after timing adjustments. All other spans had already started. This put the count at 24,999. At the end 3,472 spans had finished. Every job passed the original check and an independent replay of all 4,607,442,944 cases matched. The longest observed progress gap was 173.569 ms against a 500 ms limit. The dip reflected work finishing.
+
+The separate customer's pause and all 1,000 loaded reads fit in seconds 9 through 23 inclusive, after allowing six seconds of relative clock error on both sides and rounding out to whole seconds. The conservative minimum during **those seconds** was 25,473. The separate assignment returned in 979.083 ms. The shared one returned in 942.794 ms. The all-minute criterion still fails. This one observation cannot establish an isolation guarantee for a shared commercial service.
+
+Run `make policy-audit` to validate the input matrix, assignments, grades and per-second coverage, then reconstruct the two latency tests including the clock bounds. The measurement requires an independent operator to trust or reproduce the recorded clocks and inputs.
+
 ## Run the comparison
 
 Use two disposable workspaces on separate machines with the same clean source revision. Follow the [local toolchain instructions](../README.md#run-locally). The full primary run and replay are CPU intensive. This is an opt-in test that uses synthetic product data. Use the same literal value of `slot` on both hosts. The start must be less than 15 minutes away and allow time for both baselines.

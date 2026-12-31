@@ -215,6 +215,7 @@ policy-audit:
 	python3 -B scripts/placement_test.py
 	python3 -B scripts/peer_cell_test.py
 	python3 -B scripts/paired_hosts_test.py
+	python3 -B scripts/pair_report.py
 	python3 -B scripts/peer_cell.py reference
 	python3 -B scripts/policy_audit.py
 	python3 -B scripts/policy_stop_test.py

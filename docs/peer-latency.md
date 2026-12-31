@@ -1,5 +1,7 @@
 # Can another customer read a mission during a swarm?
 
+The [two-host comparison](two-hosts.md#first-two-host-minute) measured 1.076× baseline on a separate Ubuntu host and 8.035× baseline on the shared Mac. Only the separate service met the latency check. The primary also missed its one-minute target.
+
 A Juniper operator reads the same delivered mission 1,000 times before Northstar starts and another 1,000 times while the swarm runs. Each request goes through the ordinary HTTP API and authentication, parses the response and checks the four confirmed effects. The observer keeps one request in flight. Its 950th fastest read is the p95. It also starts a second Juniper mission, pauses it during a local call, checks the worker return and resumes it to delivery.
 
 The proposed limit requires p95 at most 100 ms and at most 1.2 times that observer's baseline, a pause request at most two seconds, and all samples in their declared windows. A responsive pause alone is insufficient. Workload tests on this page interrupt real policy checks and award no capacity credit.
