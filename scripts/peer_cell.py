@@ -68,6 +68,7 @@ PAIR_SPECS = {
     # seconds from issue, window, slots busy, total assignments, input grid
     "reserve": (120, 60, 25000, 27000, 416),
     "window": (150, 1800, 25000, 30000, 912),
+    "choice": (150, 1800, 25000, 30000, 912),
 }
 
 
@@ -77,8 +78,9 @@ def pair_slot(raw):
     return profile, int(when)
 
 
-def align_primary(raw, manifest, target, offset, duration):
+def align_primary(raw, manifest, target, offset, duration, *, led=False):
     profile, when = pair_slot(raw)
+    require(led == (profile == "choice"), "different route to the evaluation")
     after, seconds, count, jobs, ticks = PAIR_SPECS[profile]
     require((offset, duration, target) == (after, seconds, count) and
             manifest["engine"] == "cel-v1" and manifest["cases"] == 64*ticks**3 and

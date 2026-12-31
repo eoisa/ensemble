@@ -52,7 +52,8 @@ def exercise(env, out, large, fleet=None, table=None, server_pid=None):
         return fleet.browser(table, run, save)
     if table is not None:
         import matrix
-        return matrix.exercise(table, large, run, save, require, fleet, stop_only="--policy-stop" in sys.argv)
+        return matrix.exercise(table, large, run, save, require, fleet, stop_only="--policy-stop" in sys.argv,
+                               selection_only="--selection-only" in sys.argv)
 
     def execute(filename, goal, planned=False):
         path = str(out / filename)
@@ -155,18 +156,20 @@ def main():
     commands = modes + [["--policy-peer"], ["--recall"], ["--policy-browser"], ["--policy-spread"], ["--policy-reserve"], ["--policy-window"]]
     commands.append(["--policy-stop", "--signal"])
     commands.append(["--policy-led"])
+    commands.append(["--policy-led", "--large"])
+    commands.append(["--policy-led", "--large", "--selection-only"])
     commands.append(["--policy-window", "--large"])
     commands.append(["--paired", "--extended", "--large"])
     commands += [mode + ["--large"] for mode in modes if mode != ["--policy-capacity"]]
     if sys.argv[1:] not in commands:
-        sys.exit("use make corpus-report, corpus-scale, fleet, fleet-scale, matrix, matrix-window, resilience, resilience-window, expansion, expansion-window, paired, paired-window, paired-extended, policy-browser, policy-trial, policy-scale, policy-spread, policy-capacity, policy-reserve, policy-window, policy-window-large, policy-stop, policy-stop-scale, policy-stop-signal or recall")
+        sys.exit("use make corpus-report, corpus-scale, fleet, fleet-scale, matrix, matrix-window, resilience, resilience-window, expansion, expansion-window, paired, paired-window, paired-extended, policy-browser, policy-led, policy-led-rehearsal, policy-led-window, policy-trial, policy-scale, policy-spread, policy-capacity, policy-reserve, policy-window, policy-window-large, policy-stop, policy-stop-scale, policy-stop-signal or recall")
     sys.dont_write_bytecode = True
     from resilience import Recovery, Expansion
     recovery = Recovery if "--resilience" in sys.argv else Expansion if "--expansion" in sys.argv else None
     led = "--policy-led" in sys.argv
     if led:
-        from led_policy import LeadTrial
-        recovery = LeadTrial
+        from led_policy import LeadTrial, LeadWindow
+        recovery = LeadWindow if "--large" in sys.argv else LeadTrial
     if "--policy-peer" in sys.argv:
         from peer_cell import Peer
         recovery = Peer
@@ -233,6 +236,9 @@ def main():
             sys.dont_write_bytecode = True
             if recovery:
                 fleet = recovery(env, out)
+                if "--selection-only" in sys.argv:
+                    require(led and "ISA_TRIAL_EPOCH" not in os.environ, "no observers during selection rehearsal")
+                    fleet = nullcontext(fleet)  # No checker login or subprocess.
             else:
                 from fleet import Fleet
                 fleet = Fleet(env, out)

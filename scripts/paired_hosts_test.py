@@ -56,7 +56,11 @@ def setup(profile="reserve"):
     summary = dict(window=window,minimumActive=25900,belowTargetNs=0)
     shared = json.loads(json.dumps(dict(baseline=peer["baseline"],probe=probe)))
     shared["probe"]["active"].update(p95Ns=150000,samplesNs=[150000]*1000)
-    return main, peer, dict(measurements=dict(shared,terminal=terminal,planned=dict(summary=summary)))
+    trial = dict(measurements=dict(shared,terminal=terminal,planned=dict(summary=summary)))
+    if profile == "choice":
+        trial["parameters"] = dict(led=True)
+        trial["measurements"]["selection"] = {}
+    return main, peer, trial
 
 
 class Comparison(unittest.TestCase):
@@ -121,6 +125,37 @@ class Comparison(unittest.TestCase):
             edit(*values)
             with self.assertRaises(RuntimeError):
                 h.compare(*values)
+
+    def test_choice_is_fixed_before_the_primary_starts(self):
+        from led_policy import LeadWindow, signup
+        slot = "choice/"+str(EPOCH)
+        spec = h.start_slot(slot)
+        self.assertEqual(h.ACTIONS[spec.profile], "policy-led-window")
+        self.assertEqual(LeadWindow.window(True), (spec.target, spec.offset, spec.duration))
+        self.assertEqual(LeadWindow.limit + LeadWindow.additional_jobs, spec.jobs)
+        manifest = dict(engine="cel-v1", cases=64*spec.ticks**3, jobs=spec.jobs)
+        for option in (LeadWindow.queue(True), signup(spec.ticks, spec.jobs, LeadWindow.seconds)):
+            self.assertEqual((option["cases"], option["jobs"]), (manifest["cases"], spec.jobs))
+        def check(name, led):
+            h.peer_cell.align_primary(name, manifest, *LeadWindow.plan, led=led)
+        with patch("time.time", side_effect=[EPOCH-30, EPOCH+1]), patch("time.sleep"):
+            check(slot, True)
+        with self.assertRaises(RuntimeError):
+            check(slot, False)
+        with self.assertRaises(RuntimeError):
+            check("window/"+str(EPOCH), True)
+        for profile in ("choice", "window"):
+            main, peer, trial = setup(profile)
+            trial["parameters"] = dict(led=profile != "choice")
+            with self.assertRaises(RuntimeError):
+                h.compare(main, peer, trial)
+            trial["parameters"]["led"] = profile == "choice"
+            if profile == "choice":
+                trial["measurements"].pop("selection")
+            else:
+                trial["measurements"]["selection"] = {}
+            with self.assertRaises(RuntimeError):
+                h.compare(main, peer, trial)
 
     def test_schedule(self):
         for raw in ("reserve", "bogus/1800000000", "reserve/1800000000.1", "window/-1", "reserve/1;false"):

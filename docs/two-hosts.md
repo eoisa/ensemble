@@ -12,6 +12,7 @@ Both operators receive the same profile and UTC second before either test. A mis
 | --- | --- | ---: | ---: |
 | `reserve` | 27,000 jobs, 26,000 slots, 4,607,442,944 cases | 120 s | 60 s |
 | `window` | 30,000 jobs, 28,000 slots, 48,547,233,792 cases | 150 s | 1,800 s |
+| `choice` | Same workload, two approved options and a real on-device selection | 150 s | 1,800 s |
 
 - The observer finishes its baseline at least ten seconds before the planned launch. The primary finishes its own baseline before starting a mission. It must issue within four seconds of the specified second. No running tool is made to wait for an observer.
 - The separate peer starts its pause exercise 15 seconds into the scheduled window. It records all 1,000 latencies, including authentication and HTTP, for each sample group. Each p95 must be at most 100 ms and at most 1.2 times that peer's baseline. The pause command must succeed within two seconds. A missing return, new bill or unconfirmed effect fails the stop check.
@@ -55,6 +56,8 @@ At 06:59:00 UTC, worker turns began timing out. Each of the 20 pools reported a 
 `make policy-audit` checks the failure, latency series and Linux clock readings. The separate host stayed inside its latency thresholds and the shared host missed the relative limit at every reading. The primary lacks a closing clock observation and a complete replay. **No simultaneous worker count or cross-host pass is established for this attempt.**
 
 ## Run the comparison
+
+For `choice`, prepare the [local model and rehearsal](model-lead.md#check-the-full-menu-before-starting-the-fleet) on the primary Mac before scheduling a slot. The two imports finish before the baseline. Both readings must finish on the original mission clock. The observer receives only a schedule and runs no model. A `window` record and a `choice` record cannot be substituted for each other.
 
 Use two disposable workspaces on separate machines with the same clean source revision. Follow the [local toolchain instructions](../README.md#run-locally). The full primary run and replay are CPU intensive. This is an opt-in test that uses synthetic product data. Use the same literal value of `slot` on both hosts. The start must be less than 15 minutes away and allow time for both baselines.
 

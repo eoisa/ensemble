@@ -27,7 +27,7 @@ NS = 10**9
 # The two clocks are screened independently against HTTP dates, not
 # synchronized by this script. Reserve three seconds of margin per host.
 MARGIN = 3*NS
-ACTIONS = {"reserve": "policy-reserve", "window": "policy-window-large"}
+ACTIONS = {"reserve": "policy-reserve", "window": "policy-window-large", "choice": "policy-led-window"}
 HEX = r"[0-9a-f]{64}"
 LOG_PREFIX = "ISA_PEER_SAMPLE "
 LIMIT = 128 << 10
@@ -39,7 +39,8 @@ def digest(b):
 
 def sources():
     files = [Path(p) for p in ("go.mod", "go.sum", "Makefile")]
-    files += [Path("scripts") / p for p in (*peer_cell.SCRIPTS, "paired_hosts.py")]
+    files += [Path("scripts") / p for p in (*peer_cell.SCRIPTS, "paired_hosts.py", "led_policy.py",
+                                               "selection_trial.py", "selection_receipt.py", "with-device")]
     for root in ("cmd/isa", "internal"):
         files.extend(p for p in Path(root).rglob("*") if p.suffix in (".go", ".sql"))
     h = hashlib.sha256()
@@ -123,7 +124,7 @@ def primary(slot, dest):
     os.environ["PATH"] = str(Path(".local/bin").resolve()) + ":" + os.environ["PATH"]
     archive(corpus, dest / "trial", dict(ticks=spec.ticks, jobs=spec.jobs, pools=20, limit=3600,
                                          target=spec.target, offset=spec.offset, duration=spec.duration,
-                                         seats=26000 if spec.profile=="reserve" else 28000))
+                                         seats=26000 if spec.profile=="reserve" else 28000, led=spec.profile=="choice"))
     return dict(slot=slot, issued=raw, system=platform.system(), machine=platform.machine(),
                 binarySHA256=digest(Path(".local/bin/isa").read_bytes()), clocks=[clock, utc_check()])
 
@@ -209,6 +210,9 @@ def compare(main, peer, archive):
     require(peer["baseline"]["endedNs"] + 2*MARGIN < created*NS and
             pause - 2*MARGIN > opening*NS and last + 2*MARGIN < (opening+spec.duration)*NS,
             "clock margins leave an unproven overlap")
+    led = spec.profile == "choice"
+    require(led == ("selection" in archive["measurements"]) == archive.get("parameters", {}).get("led", False),
+            "different primary selection profile")
     summary = archive["measurements"]["planned"]["summary"]
     window = summary["window"]
     actual = peer_cell.select(dict(id=window["mission"], measurement=window["plan"]))
@@ -289,7 +293,7 @@ def main():
     modes = parser.add_subparsers(dest="action", required=True)
     for action in ("primary", "observe"):
         mode = modes.add_parser(action)
-        mode.add_argument("slot", help="reserve/UTC_SECONDS or window/UTC_SECONDS")
+        mode.add_argument("slot", help="reserve/UTC_SECONDS, window/UTC_SECONDS or choice/UTC_SECONDS")
         mode.add_argument("out", type=Path)
         mode.add_argument("--github-clock", required=True, action="store_true",
                           help="compare host time against two public api.github.com HTTP Date headers")

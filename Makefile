@@ -261,9 +261,15 @@ policy-stop policy-stop-scale policy-stop-signal:
 	go build -trimpath -o .local/bin/isa ./cmd/isa
 	scripts/scale corpus --policy-stop $(if $(filter policy-stop-scale,$@),--large,) $(if $(filter policy-stop-signal,$@),--signal,)
 
-.PHONY: policy-led
+.PHONY: policy-led policy-led-window policy-led-rehearsal
 policy-led: db build device
 	scripts/with-device scripts/scale corpus --policy-led
+
+policy-led-rehearsal: db build device
+	scripts/with-device scripts/scale corpus --policy-led --large --selection-only
+
+policy-led-window: db build device
+	scripts/with-device scripts/scale corpus --policy-led --large
 
 .PHONY: policy-window-large
 policy-window-large:

@@ -114,7 +114,7 @@ def save_failed_run(run, save, mid):
             print("No failure diagnostic for", command, flush=True)
 
 
-def exercise(path, sustained, run, save, require, fleet=None, *, stop_only=False):
+def exercise(path, sustained, run, save, require, fleet=None, *, stop_only=False, selection_only=False):
     if fleet:
         target, offset, duration = fleet.window(sustained)
         slots = fleet.limit
@@ -129,8 +129,12 @@ def exercise(path, sustained, run, save, require, fleet=None, *, stop_only=False
     cases = manifest["cases"]
     jobs = manifest["jobs"]
     require(jobs == slots + getattr(fleet, "additional_jobs", 0), "unexpected number of partitions")
-    print(f"Starting {cases:,} real input combinations in {jobs:,} jobs on {slots:,} workers. "
-          f"Predeclared {target} active for {duration} s starting at +{offset} s.", flush=True)
+    if selection_only:
+        print(f"Rehearsing a choice of two programs with {cases:,} combinations each. "
+              "No checkers will start.", flush=True)
+    else:
+        print(f"Starting {cases:,} real input combinations in {jobs:,} jobs on {slots:,} workers. "
+              f"Predeclared {target} active for {duration} s starting at +{offset} s.", flush=True)
     params = ["run", "--corpus", src["id"], "--measure", str(target),
               "--seconds", str(duration), "--after", str(offset)]
     if fleet and slots > 16:
@@ -139,17 +143,23 @@ def exercise(path, sustained, run, save, require, fleet=None, *, stop_only=False
             params += ["--review-large"]
     title = "Check private thread reads at expiry" if manifest.get("engine") == "cel-v1" else "Check eligibility for an invitation"
     run(*params, title, failure="400")
-    if fleet and hasattr(fleet, "baseline"):
+    led = fleet is not None and getattr(fleet, "selection", False)
+    if led:
+        alternate = fleet.prepare_offer(path, run, save)
+    if selection_only:
+        require(led and not stop_only, "choose a selection rehearsal")
+    if fleet and hasattr(fleet, "baseline") and not selection_only:
         fleet.baseline(run, save)
     if "ISA_TRIAL_EPOCH" in os.environ:
         from peer_cell import align_primary
-        align_primary(os.environ["ISA_TRIAL_EPOCH"], manifest, target, offset, duration)
+        align_primary(os.environ["ISA_TRIAL_EPOCH"], manifest, target, offset, duration, led=led)
     started = time.monotonic()
-    led = fleet is not None and getattr(fleet, "selection", False)
     if led:
-        initial = fleet.select(path, run, save, src, params)
+        initial = fleet.select(run, save, src, params, alternate)
         mid = initial["id"]
         save("issued.json", initial)
+        if selection_only:
+            return fleet.stop_after_choice(run, save, initial)
     else:
         mid = run(*params, "--matrix-id", digest, title)["id"]
         initial = save("issued.json", run("status", mid)["mission"])

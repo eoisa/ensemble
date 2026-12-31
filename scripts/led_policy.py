@@ -7,7 +7,7 @@ import json
 import time
 
 from fleet import require
-from policy_cases import PolicyTrial, supervisors
+from policy_cases import PolicyTrial, PolicyWindowLarge, supervisors
 from selection_trial import verify_choice
 
 
@@ -34,20 +34,16 @@ def signup(ticks, jobs, seconds):
                 authorized=True, provenance="Synthetic classroom sizes, registration and seat counts", matrix=table)
 
 
-class LeadTrial(PolicyTrial):
+class Selection:
     selection = True
-    workers, slots = 2, 32
-    limit = workers * slots
-    additional_jobs = 16
-    supervisors = supervisors(limit + additional_jobs)
-    ticks, seconds = 128, 360
-    plan = 32, 30, 10
 
-    def select(self, path, run, save, src, params):
+    def prepare_offer(self, path, run, save):
         other = path.parent / "signup.ndjson"
         data = signup(self.ticks, self.limit + self.additional_jobs, self.seconds)
         other.write_text(json.dumps(data, separators=(",", ":"))+"\n")
-        alt = save("alternative.json", run("corpus", "import", str(other)))
+        return save("alternative.json", run("corpus", "import", str(other)))
+
+    def select(self, run, save, src, params, alt):
         goal = "Check who can still read a private discussion when a security review grant expires."
         offers = [(alt, "Class registration, student invitations, open seats and course cancellations."),
                   (src, "Private thread access by participants, admins and time-limited security reviewers.")]
@@ -82,8 +78,28 @@ class LeadTrial(PolicyTrial):
         calls = verify_choice(detail, lambda *args: run(*args), lambda k, v: save(k+".json", v), "lead")
         require(len(calls) == 2, "expected two distinct model calls")
         save("lead-spend.json", calls)
-        print("Both readings selected the private discussion policy. Grading starts in separate processes.", flush=True)
+        print("Both readings selected the private discussion policy.", flush=True)
         return m
+
+    def stop_after_choice(self, run, save, mission):
+        mid = mission["id"]
+        require(not self.tags and not self.processes and mission["slots"] == 16
+                and mission["scaleReview"]["through"] == self.limit
+                and mission["measurement"]["maxGapNs"] == 500_000_000, "incorrect rehearsal")
+        stop = save("stop.json", run("stop", mid))
+        end = save("end.json", run("status", mid))
+        usage = save("processes.json", run("executors", mid))
+        lead, = usage["items"]
+        require(stop["state"] == end["mission"]["state"] == "cancelled" and not end.get("effects")
+                and not usage.get("next") and lead["poolTag"] == "shared" and lead["issued"] == lead["settled"] == 2
+                and all(lead[k] == 0 for k in ("graded", "recorded", "expired", "outstanding", "reserved",
+                                               "charged", "unknown")), "unexpected work or incomplete stop")
+
+        def confirm():
+            print(f"Stopped after selection · {self.limit+self.additional_jobs:,} jobs offered per program · "
+                  "0 checker leases · no overlap or coverage claimed")
+
+        return confirm
 
     def check(self, run, mid, save, jobs):
         ledger = self.executors(run, mid, include_lead=True)
@@ -108,3 +124,16 @@ class LeadTrial(PolicyTrial):
         target, offset, duration = cls.window(sustained)
         verify(directory, read_session(directory), ticks=cls.ticks, jobs=cls.limit+cls.additional_jobs, seats=cls.limit,
                pools=cls.workers, limit=cls.seconds, target=target, offset=offset, duration=duration, led=True)
+
+
+class LeadTrial(Selection, PolicyTrial):
+    workers, slots = 2, 32
+    limit = workers * slots
+    additional_jobs = 16
+    supervisors = supervisors(limit + additional_jobs)
+    ticks, seconds = 128, 360
+    plan = 32, 30, 10
+
+
+class LeadWindow(Selection, PolicyWindowLarge):
+    """Same policy, assignment, clock and probes as the direct large run."""
