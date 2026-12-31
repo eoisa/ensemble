@@ -1,0 +1,30 @@
+diff --git a/scripts/mission_bench.py b/scripts/mission_bench.py
+--- a/scripts/mission_bench.py
++++ b/scripts/mission_bench.py
+@@ -121,7 +121,7 @@
+                 "unexpected attempt to change the product")
+         return None
+     require(dict(preview["source"], action="created") == rec and preview["goal"] == case["goal"] and preview["teamOnly"] == forum
+-            and preview["origin"] == env["ISA_ORIGIN"] and preview["profile"] == "isa-qwen3-4b",
++            and preview["origin"] == env["ISA_ORIGIN"] and preview["profile"] == "isa-qwen3-8b",
+             "local launch terms changed")
+     # Only for a locally generated exercise in the pilot's socket-only database.
+     result = sp.run(["isa", *options, "--approve", preview["approval"], case["goal"]],
+@@ -299,7 +299,7 @@
+     write(root / "detail.json", detail)
+     ledger = detail["expenses"]
+     require(mission["goal"] == case["goal"] and mission["mode"] == "local"
+-            and mission["localModel"] == "isa-qwen3-4b" and mission["slots"] == 2
++            and mission["localModel"] == "isa-qwen3-8b" and mission["slots"] == 2
+             and not mission["publish"] and not mission["spent"] and not mission["held"]
+             and not detail.get("effects") and mission["revision"] == 1
+             and bool(mission.get("teamOnly")) == bool(mission.get("forum")) == forum
+@@ -311,7 +311,7 @@
+     requests = json.loads((root / "requests.json").read_text())
+     row.update(repair_activity(requests, detail))
+     require(0 < mission["deviceTurns"] == receipts["approved"] <= 96, "missing model activity")
+-    turns = [c for c in ledger if c["provider"] == "local/isa-qwen3-4b"]
++    turns = [c for c in ledger if c["provider"] == "local/isa-qwen3-8b"]
+     require(len(turns) == receipts["approved"] and all(c.get("input") and c.get("output") for c in turns),
+             "model usage missing from ledger")
+     row.update(calls=mission["deviceTurns"], inputs=sum(c["input"] for c in turns),

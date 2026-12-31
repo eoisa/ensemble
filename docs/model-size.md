@@ -17,4 +17,6 @@ Use [the existing rule](../scripts/reading_audit.py) separately on each catalog.
 
 Only if the candidate passes **both** development catalogs, run the reserved [studio and league comparison](scope-study.md#two-reserved-catalogs) unchanged. Use `make pilot-selection-studio` and `make pilot-selection-league` in both checkouts. Preserve and report all decisions. Keep the earlier thresholds including the 125% token ceiling, require both fresh catalogs to pass separately and compare totals against this run's default. Treat elapsed time separately because two different models can take different amounts of time to produce the same number of tokens.
 
+See the [separate comparison of actual repairs](repair-study.md#does-the-larger-model-deliver-more-working-changes) for the change-delivery protocol.
+
 The study measures decisions to run a fixed set of authorized checks. It does not test arbitrary code changes or grant new privileges.

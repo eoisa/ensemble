@@ -71,3 +71,19 @@ Run `make mission-report` to check all three ledgers, both frozen patches and th
 | Two | 27 | 1,366 | 1,318 | 24 |
 
 The archived edits are limited to the small synthetic products. The crossover ran on one machine with other activity. Each mission ran once per arm. These totals describe that run. They cannot isolate the effect of scheduling, conversation order or model variation. The forum split does not establish a causal effect of enabling discussion.
+
+## Does the larger model deliver more working changes?
+
+This is a second experiment using the [two model builds](model-size.md). Score this experiment independently of dispatch quality. A model can be effective at editing inside an approved scope and still assign the wrong work. These are development cases seen during earlier experiments.
+
+Use the same [base revision](https://github.com/eoisa/isa-harness/tree/86a3248) and the existing 32-case schedule. For the 8B build only, apply the [8B patch](results/reader-8b.patch) and the [mission receipt patch](results/repair-size.patch) (SHA-256 `7608bdd1211ada5e1624413dbc19d7bdf16079531e9de6672339c84643e9e124`). The second patch changes the expected model name in three checks. There are no changes to the task prompts, offered edits, protected cases, reserve answers, budget, forum settings or retry rules. The default 4B build is unmodified. Keep both checkouts outside the running service.
+
+Run `make db build device` in each checkout. Export `PATH="$PWD/.local/bin:$PATH"` in each shell. Run `make comparison-controls` on the default build. Alternate the order between halves, using one model server at a time and the following commands in sequence.
+
+1. Default runs `scripts/with-device scripts/pilot --comparisons first`.
+2. Candidate runs `scripts/with-device scripts/pilot --comparisons`.
+3. Default runs `scripts/with-device scripts/pilot --comparisons second`.
+
+Keep each observed mission, including failures. Disclose infrastructure interruptions and preserve completed cases. Do not retry a completed decision. Concatenate the two default `missions.ndjson` exports in schedule order. Run `python3 -B scripts/repair_size.py BASELINE.ndjson CANDIDATE.ndjson --replay` from the checkout containing [the comparison script](../scripts/repair_size.py) with the same WASI guest. Check every delivered change and both constituent edits where present. Only a change that passes both held-back suites counts.
+
+Use the previous 32-case rule. Require at least three additional deliveries, at most two losses, no decrease on single or paired faults and fewer input plus output tokens per pass. Also require no candidate reserve failure, at most 125% of baseline tokens and assignments separately, and total mission time at most twice baseline. Report both forum slices, outcomes, calls, elapsed time, losses and gains. Time is a single-machine observation, and tokens are not a price. Even a pass only justifies trying fresh cases. This experiment does not authorize replacing the default model.
