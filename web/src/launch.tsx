@@ -1,0 +1,243 @@
+import { CheckCircle2, ChevronRight, Clock3 } from 'lucide-react'
+import { money, time } from './api'
+import type { ActivityRequest, Forecast, Overview } from './api'
+import { AccountLimits } from './forecast'
+import { Dialog } from './shared'
+
+const leadState = {
+  fits: 'The first lead call fits the current limits.',
+  mission_budget: 'The mission limit cannot cover the first lead call.',
+  workspace_budget: 'The workspace has too little budget left for the first lead call.',
+  account_review: 'An administrator needs to review the lead account in Workspace.',
+  account_wait: 'The lead account is waiting for its provider.',
+  account_limit: 'The lead account is at a request, token or concurrency limit.',
+  no_slot: 'There is no free assignment slot right now.',
+  no_checkin: 'No worker process has checked in recently.',
+  owner_input: 'The lead will wait for your answer before taking an assignment.',
+  unpriced: 'The lead has no available price for its first call.',
+}
+
+export type LaunchPreview = {
+  id: string
+  at: string
+  mode: 'connected' | 'local'
+  snapshot: string
+  source: string
+  base: string
+  files: number
+  deliverable: 'change' | 'report'
+  budget: number
+  workspaceRemaining: number
+  slots: number
+  availableSlots: number
+  recentProcesses: number
+  checkinSeconds: number
+  leadStatus: keyof typeof leadState
+  leadReserve: number
+  localCalls?: number
+  routes: Forecast['routes'] | null
+  publish: boolean
+  forum: boolean
+  waitForOwner: boolean
+  destination?: {
+    repository: string
+    base: string
+    issue: number
+    repairLimit: number
+    files: string[]
+  }
+}
+
+// Refuse incomplete responses and changes to a publication target that
+// the owner already selected in the console. The service rechecks the ID.
+export function checkTerms(
+  v: LaunchPreview,
+  draft: {
+    mode: string
+    deliverable: string
+    snapshot: string
+    forum: boolean
+    publish: boolean
+    budget?: number
+    repairLimit?: number
+  },
+  target: Overview['destination'],
+) {
+  if (
+    !v ||
+    typeof v.id !== 'string' ||
+    !/^[a-f0-9]{64}$/.test(v.id) ||
+    !Object.hasOwn(leadState, v.leadStatus) ||
+    !v.source ||
+    !v.base ||
+    v.files < 1 ||
+    !Number.isInteger(v.files) ||
+    !Number.isFinite(Date.parse(v.at)) ||
+    v.mode !== draft.mode ||
+    v.snapshot !== draft.snapshot ||
+    v.deliverable !== draft.deliverable ||
+    v.publish !== draft.publish ||
+    v.forum !== draft.forum ||
+    (!v.publish && v.destination) ||
+    (v.mode === 'connected' ? v.budget !== draft.budget : v.localCalls !== 96)
+  ) {
+    throw new Error('The service returned different mission terms. Refresh and check again.')
+  }
+  const d = v.destination
+  if (
+    v.publish &&
+    (!target ||
+      !d ||
+      d.repository !== target.repository ||
+      d.base !== target.base ||
+      d.issue !== target.issue ||
+      d.repairLimit !== (draft.repairLimit ?? 0) ||
+      !Array.isArray(d.files) ||
+      !d.files.length)
+  ) {
+    throw new Error('The GitHub destination changed. Refresh and review it again.')
+  }
+}
+
+export function LaunchReview({
+  value: v,
+  goal,
+  feed,
+  tools,
+  reviewSlots,
+  measurement,
+  requireCheck,
+  busy,
+  error,
+  retry,
+  close,
+  submit,
+}: {
+  value: LaunchPreview
+  goal: string
+  feed: string
+  tools: string[]
+  reviewSlots?: number
+  measurement?: ActivityRequest
+  requireCheck?: boolean
+  busy: boolean
+  error: string
+  retry: boolean
+  close: () => void
+  submit: () => void
+}) {
+  const local = v.mode === 'local'
+  const d = v.destination
+  const fits = v.leadStatus === 'fits'
+  const Icon = fits ? CheckCircle2 : Clock3
+  return (
+    <Dialog title="Mission check" close={close}>
+      <div className="launchReview">
+        <div className={fits ? 'leadFit' : 'leadWait'}>
+          <Icon size={18} />
+          <div>
+            <strong>{leadState[v.leadStatus]}</strong>
+            <p>
+              Checked at {time(v.at)}. No budget or slots reserved. Limits are checked again at
+              dispatch.
+            </p>
+          </div>
+        </div>
+        <div className="launchMetrics">
+          <div>
+            <small>{local ? 'Local model' : 'Mission limit'}</small>
+            <strong>{local ? v.localCalls + ' calls' : money(v.budget)}</strong>
+          </div>
+          <div>
+            <small>First call, up to</small>
+            <strong>{v.leadStatus === 'unpriced' ? 'Unavailable' : money(v.leadReserve)}</strong>
+          </div>
+          <div>
+            <small>Free slots</small>
+            <strong>
+              {v.availableSlots} of {v.slots}
+            </strong>
+          </div>
+        </div>
+        <div>
+          <p>
+            {local
+              ? 'Qwen3 4B runs on this computer.'
+              : money(v.workspaceRemaining) + ' left in the workspace after charges and holds.'}
+          </p>
+          <p>
+            {v.recentProcesses.toLocaleString()} worker{' '}
+            {v.recentProcesses === 1 ? 'process' : 'processes'} checked in within {v.checkinSeconds}{' '}
+            seconds. Activity can change.
+          </p>
+        </div>
+        <div className="capacity">
+          <details>
+            <summary className="row">
+              <ChevronRight size={14} />
+              Models and account limits
+            </summary>
+            <AccountLimits routes={v.routes ?? undefined} />
+            {!v.routes?.length && <p>No routes available.</p>}
+          </details>
+        </div>
+        <div className="launchScope">
+          <strong>
+            {v.deliverable === 'change' ? 'Verified change' : 'Research report'} · {v.source}
+          </strong>
+          <p>
+            {v.files.toLocaleString()} {v.files === 1 ? 'file' : 'files'} · Base{' '}
+            <code>{v.base}</code>
+          </p>
+          {reviewSlots && (
+            <p>
+              Request up to {reviewSlots.toLocaleString()} slots. Each increase requires approval.
+            </p>
+          )}
+          {measurement && (
+            <p>
+              Measure {measurement.target.toLocaleString()} active workers for{' '}
+              {measurement.durationSeconds.toLocaleString()} seconds starting{' '}
+              {measurement.afterSeconds.toLocaleString()} seconds after submission.
+            </p>
+          )}
+          {requireCheck && <p>Request an independent check before reporting.</p>}
+          {tools.length > 0 && <p>Tools allowed · {tools.join(', ')}</p>}
+          <p>
+            {v.forum ? feed + ' · Workspace members can read the thread.' : 'Forum access off.'}
+          </p>
+          {d ? (
+            <div className="launchWrite">
+              <strong>
+                Open one pull request in {d.repository} against {d.base} and comment on issue #
+                {d.issue}.
+              </strong>
+              <p>Allowed paths · {d.files.join(', ')}</p>
+              <p>CI corrections allowed · {d.repairLimit}. No merge or deployment.</p>
+            </div>
+          ) : (
+            <p>No GitHub writes.</p>
+          )}
+          {!local && <p>Selected material can go to your model providers and incur charges.</p>}
+          <details>
+            <summary>Mission goal</summary>
+            <p>{goal}</p>
+          </details>
+        </div>
+        {error && <p role="alert">{error}</p>}
+        <div className="row spread">
+          <button disabled={busy} onClick={close}>
+            Back to draft
+          </button>
+          <button className="primary" disabled={busy} onClick={submit}>
+            {retry
+              ? 'Retry submission'
+              : v.waitForOwner
+                ? 'Save and wait for input'
+                : 'Start checked mission'}
+          </button>
+        </div>
+      </div>
+    </Dialog>
+  )
+}

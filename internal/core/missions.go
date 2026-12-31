@@ -259,27 +259,27 @@ func (t *Tx) insertTeam(m Mission, tasks []Task, events []Event) error {
 	return t.failure
 }
 
-func (t *Tx) Create(in NewMission) (Receipt, error) {
+func (t *Tx) prepareMission(in NewMission, preview *LaunchPreview) (Mission, error) {
 	if t.Workspace.Frozen {
-		return Receipt{}, ErrDenied
+		return Mission{}, ErrDenied
 	}
 	if err := t.checkInvestigation(in); err != nil {
-		return Receipt{}, err
+		return Mission{}, err
 	}
 	in.Goal = strings.TrimSpace(in.Goal)
 	if in.RepeatPost != "" && in.Goal == "" {
 		in.Goal = RepeatGoal
 	}
 	if !validText(in.Goal, 4000) {
-		return Receipt{}, invalid("enter a goal without credentials")
+		return Mission{}, invalid("enter a goal without credentials")
 	}
 	if err := in.ValidateForum(); err != nil {
-		return Receipt{}, err
+		return Mission{}, err
 	}
 	for _, id := range in.Follow {
 		var th Thread
 		if !t.get("threads", id, &th) || th.Private {
-			return Receipt{}, ErrMissing
+			return Mission{}, ErrMissing
 		}
 	}
 	if in.Mode == "" {
@@ -292,50 +292,50 @@ func (t *Tx) Create(in NewMission) (Receipt, error) {
 		in.Budget = min(t.Workspace.Budget, 5*Micro)
 	}
 	if in.Budget < 1 || in.Budget > t.Workspace.Budget || in.Mode != Local && in.Mode != Connected && in.Mode != Evaluation {
-		return Receipt{}, ErrInvalid
+		return Mission{}, ErrInvalid
 	}
 	source, err := t.sourceRecord(in.Snapshot)
 	if err != nil {
-		return Receipt{}, err
+		return Mission{}, err
 	}
 	if in.SourceReview != "" && (in.Mode != Connected || source.Corpus != nil || source.Checks != nil ||
 		in.SourceReview != project.ReviewHash(source.Snapshot, project.CheckInfo{}, source.Baselines)) {
-		return Receipt{}, ErrDenied
+		return Mission{}, ErrDenied
 	}
 	var corpus *workset.Profile
 	if in.Mode == Evaluation {
 		if !t.Actor.Admin() || source.Corpus == nil || in.EvaluationEngine != source.Corpus.Engine || !workset.Fingerprint(in.Evaluator) || in.Binding == "" || (t.binding != "" && t.binding != in.Binding) ||
 			in.Forum || in.Publish || in.Deliverable != "" || in.LocalModel != "" || len(in.Roles)+len(in.Editable)+len(in.Providers) > 0 || source.Hash() != source.Corpus.Program {
-			return Receipt{}, ErrDenied
+			return Mission{}, ErrDenied
 		}
 		if !in.MatrixLimits.Permits(*source.Corpus) {
-			return Receipt{}, ErrDenied
+			return Mission{}, ErrDenied
 		}
 		if source.Corpus.Matrix != "" {
 			if source.Matrix == nil || in.MatrixID != source.Corpus.Digest {
-				return Receipt{}, invalid("review and confirm the exact matrix digest before starting")
+				return Mission{}, invalid("review and confirm the exact matrix digest before starting")
 			}
 			if _, err := source.Matrix.Compile(*source.Corpus); err != nil {
-				return Receipt{}, ErrDenied
+				return Mission{}, ErrDenied
 			}
 		} else if in.MatrixID != "" || source.Matrix != nil {
-			return Receipt{}, ErrDenied
+			return Mission{}, ErrDenied
 		}
 		corpus = &workset.Profile{Manifest: *source.Corpus, Checker: in.Evaluator}
 	} else if source.Corpus != nil || in.Evaluator != "" || in.EvaluationEngine != "" || in.MatrixID != "" {
-		return Receipt{}, ErrDenied
+		return Mission{}, ErrDenied
 	}
 	if in.Deliverable != "" && in.Deliverable != "change" && in.Deliverable != "report" {
-		return Receipt{}, ErrInvalid
+		return Mission{}, ErrInvalid
 	}
 	if in.Publish {
 		if in.Deliverable == "report" {
-			return Receipt{}, ErrInvalid
+			return Mission{}, ErrInvalid
 		}
 		in.Deliverable = "change"
 	}
 	if in.Mode == Local && in.LocalModel == "" && in.Deliverable != "" {
-		return Receipt{}, invalid("choose the on-device model for a custom deliverable")
+		return Mission{}, invalid("choose the on-device model for a custom deliverable")
 	}
 	// In connected mode the operator pin is the only source of this
 	// authority. The service never receives the test suite. A report
@@ -343,7 +343,7 @@ func (t *Tx) Create(in NewMission) (Receipt, error) {
 	if in.DetachedPair {
 		if in.Mode != Connected || in.SourceReview == "" || in.Binding == "" || in.LocalModel != "" ||
 			len(source.Snapshot.Files) != 1 || in.Deliverable == "" {
-			return Receipt{}, ErrDenied
+			return Mission{}, ErrDenied
 		}
 		if in.Deliverable == "report" {
 			in.DetachedPair = false
@@ -351,7 +351,7 @@ func (t *Tx) Create(in NewMission) (Receipt, error) {
 			file := source.Snapshot.Paths()[0]
 			if !project.Modifiable(file) || !strings.HasSuffix(file, ".js") || len(source.Snapshot.Files[file]) > 3200 ||
 				(in.Publish || len(in.Editable) != 0) && !slices.Equal(in.Editable, []string{file}) {
-				return Receipt{}, ErrDenied
+				return Mission{}, ErrDenied
 			}
 			in.Editable = []string{file}
 		}
@@ -360,7 +360,7 @@ func (t *Tx) Create(in NewMission) (Receipt, error) {
 	var helpers []project.FunctionTarget
 	if in.LocalModel != "" {
 		if in.Mode != Local || in.LocalModel != DeviceModel || in.Binding == "" || !t.Actor.Admin() {
-			return Receipt{}, ErrDenied
+			return Mission{}, ErrDenied
 		}
 		if in.Deliverable == "" {
 			in.Deliverable = "report"
@@ -368,7 +368,7 @@ func (t *Tx) Create(in NewMission) (Receipt, error) {
 		if in.Deliverable == "change" && in.Snapshot != fixture.Source().ID {
 			info, err := source.Checks.Inspect(source.Snapshot)
 			if err != nil {
-				return Receipt{}, invalid("a local model change requires the example project or a protected function suite")
+				return Mission{}, invalid("a local model change requires the example project or a protected function suite")
 			}
 			checks = &info
 			in.Editable = []string{info.Path}
@@ -380,13 +380,13 @@ func (t *Tx) Create(in NewMission) (Receipt, error) {
 	}
 	if in.RepairLimit < 0 || in.RepairLimit > MaxCorrections || in.RepairLimit > 0 &&
 		(!in.Publish || in.Mode != Connected || len(in.Editable) == 0 || !slices.Contains(in.Roles, "lead") || !slices.Contains(in.Roles, "builder") || in.RepairLimit > 1 && !slices.Contains(in.Roles, "reviewer")) {
-		return Receipt{}, ErrDenied
+		return Mission{}, ErrDenied
 	}
 	if in.Publish && in.Mode != Connected {
-		return Receipt{}, invalid("external writes are disabled in local mode")
+		return Mission{}, invalid("external writes are disabled in local mode")
 	}
 	if in.Mode == Connected && (!t.Actor.Admin() || t.binding != "" && t.binding != in.Binding) {
-		return Receipt{}, ErrDenied
+		return Mission{}, ErrDenied
 	}
 	slots := min(t.Workspace.MaxWorkers, 16)
 	if in.LocalModel != "" {
@@ -394,7 +394,7 @@ func (t *Tx) Create(in NewMission) (Receipt, error) {
 	}
 	if in.Mode == Connected && len(in.Roles) > 0 && (!slices.Contains(in.Roles, "lead") ||
 		(in.Deliverable == "change" && !slices.Contains(in.Roles, "builder"))) {
-		return Receipt{}, invalid("a verified change requires a builder route and an approved checker for this snapshot")
+		return Mission{}, invalid("a verified change requires a builder route and an approved checker for this snapshot")
 	}
 	m := Mission{DetachedPair: in.DetachedPair, SourceReview: in.SourceReview, RepairLimit: in.RepairLimit, TeamOnly: in.TeamOnly, Follow: slices.Clone(in.Follow), Corpus: corpus, Checks: checks, Helpers: helpers, Roles: slices.Clone(in.Roles), Editable: slices.Clone(in.Editable), LocalModel: in.LocalModel, Deliverable: in.Deliverable, Providers: in.Providers, Binding: in.Binding, ID: ID("mission"), Owner: t.Actor.ID, Goal: in.Goal, Revision: 1, Generation: 1, Slots: slots, Mode: in.Mode, Snapshot: in.Snapshot, State: "running", Created: t.Now, Expires: t.Now.Add(24 * time.Hour), BaseBudget: in.Budget, Budget: in.Budget, Forum: in.Forum, Publish: in.Publish}
 	if ref := in.InvestigationOf; ref != nil {
@@ -403,20 +403,31 @@ func (t *Tx) Create(in NewMission) (Receipt, error) {
 	}
 	m.Tools, err = in.authorizeTools(t, source.Snapshot)
 	if err != nil {
-		return Receipt{}, err
+		return Mission{}, err
 	}
 	if err := t.prepareRepeat(&m, in); err != nil {
-		return Receipt{}, err
+		return Mission{}, err
 	}
 	if err := t.requestScaleReviews(&m, in); err != nil {
-		return Receipt{}, err
+		return Mission{}, err
 	}
 	if in.Measurement != nil {
 		if err := t.declareActivity(&m, *in.Measurement, source); err != nil {
-			return Receipt{}, err
+			return Mission{}, err
 		}
 	}
 	if err := t.holdForOwner(&m, in.WaitForOwner, m.Goal); err != nil {
+		return Mission{}, err
+	}
+	if err := t.checkLaunch(in, &m, source, preview); err != nil {
+		return Mission{}, err
+	}
+	return m, t.failure
+}
+
+func (t *Tx) Create(in NewMission) (Receipt, error) {
+	m, err := t.prepareMission(in, nil)
+	if err != nil {
 		return Receipt{}, err
 	}
 	if m.Forum && !m.WaitForOwner {
@@ -437,6 +448,9 @@ func (t *Tx) Create(in NewMission) (Receipt, error) {
 	}
 	if m.Publish {
 		t.Event(m.ID, "publication.authorized", fmt.Sprintf("One pull request and issue comment · up to %d CI corrections · deployment %s", m.RepairLimit, m.Binding))
+	}
+	if m.PreviewID != "" {
+		t.Event(m.ID, "mission.preview_matched", m.PreviewID)
 	}
 	t.linkInvestigation(m)
 	t.say(m, t.Actor.ID, "goal", m.Goal)
@@ -582,6 +596,7 @@ func (t *Tx) CommandMission(id string, c Control) (Receipt, error) {
 		}
 		m.Budget = max(m.BaseBudget, m.Spent+m.Held)
 		m.LimitReset = true
+		m.PreviewID = ""
 		m.Slots = min(16, t.Workspace.MaxWorkers)
 		if m.LocalModel != "" {
 			m.Slots = min(2, m.Slots)

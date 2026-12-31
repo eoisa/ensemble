@@ -1,3 +1,4 @@
+import { LaunchReview, checkTerms, type LaunchPreview } from './launch'
 import { TopicInputs } from './topic-inputs'
 import type { Feed } from './topic-inputs'
 import { createRoot } from 'react-dom/client'
@@ -268,7 +269,53 @@ function Composer({ o, refresh, close }: { o: Overview; refresh: () => void; clo
     update(s)
     field.current?.focus()
   }
-  async function start() {
+  const draft = {
+    goal: text.trim(),
+    waitForOwner: waitForOwner || undefined,
+    budget: corpus || onDevice ? undefined : micros,
+    snapshot: source,
+    tools: pickedTools.length ? pickedTools : undefined,
+    requireCheck: (canRequire && requireCheck) || undefined,
+    matrixId: matrix && approval === matrix ? corpus?.digest : undefined,
+    mode: onDevice ? 'local' : mode,
+    localModel: onDevice ? 'isa-qwen3-4b' : undefined,
+    deliverable: outcome,
+    measurement,
+    reviewSlots: reviews?.slots,
+    reviewLarge: reviews?.large || undefined,
+    forum: corpus ? false : forum,
+    teamOnly: (!corpus && forum && feed.kind === 'team') || undefined,
+    follow: !corpus && forum && feed.kind === 'follow' ? feed.selected.map((t) => t.id) : undefined,
+    publish,
+    repairLimit: publish && release?.limit ? release.limit : undefined,
+  }
+  const signature = JSON.stringify([viewFor(o), draft])
+  const disabled =
+    !text.trim() ||
+    busy ||
+    o.workspace.frozen ||
+    needsTopic ||
+    needsMatrix ||
+    invalidBudget ||
+    !!reviewProblem
+
+  const [checked, saveCheck] = useState<{ signature: string; value: LaunchPreview }>()
+  const [checking, showReview] = useState(false)
+  const [pending, setPending] = useState<{
+    signature: string
+    key: ReturnType<typeof crypto.randomUUID>
+    previewId?: string
+  }>()
+  const retry = pending?.signature === signature ? pending : undefined
+  const reviewed = checked?.signature === signature ? checked.value : undefined
+  const canCheck = (connected || onDevice) && !corpus && o.actor.role === 'admin'
+  const feedDescription =
+    feed.kind === 'team'
+      ? 'Team thread only'
+      : feed.kind === 'follow'
+        ? 'Team thread and ' + feed.selected.length + ' selected topics'
+        : 'Team thread and recent workspace posts'
+  async function start(intent: 'direct' | 'check' | 'apply' = 'direct') {
     if (!text.trim() || busy || o.workspace.frozen) return
     if (waitForOwner && (corpus || reviews || measurement)) {
       toggle(true)
@@ -304,31 +351,49 @@ function Composer({ o, refresh, close }: { o: Overview; refresh: () => void; clo
     setBusy(true)
     setError('')
     try {
-      const result = await post(
-        '/v1/workspaces/' + o.workspace.id + '/missions',
-        {
-          goal: text.trim(),
-          waitForOwner: waitForOwner || undefined,
-          budget: corpus || onDevice ? undefined : micros,
-          snapshot: source,
-          tools: pickedTools.length ? pickedTools : undefined,
-          requireCheck: (canRequire && requireCheck) || undefined,
-          matrixId: matrix && approval === matrix ? corpus?.digest : undefined,
-          mode: onDevice ? 'local' : mode,
-          localModel: onDevice ? 'isa-qwen3-4b' : undefined,
-          deliverable: outcome,
-          measurement,
-          reviewSlots: reviews?.slots,
-          reviewLarge: reviews?.large || undefined,
-          forum: corpus ? false : forum,
-          teamOnly: (!corpus && forum && feed.kind === 'team') || undefined,
-          follow:
-            !corpus && forum && feed.kind === 'follow' ? feed.selected.map((t) => t.id) : undefined,
-          publish,
-          repairLimit: publish && release?.limit ? release.limit : undefined,
-        },
-        request.current,
-      )
+      const root = '/v1/workspaces/' + o.workspace.id + '/'
+      // A transport failure can mean the service already committed. Replay
+      // the identical body and key across both submit buttons in this draft.
+      if (intent !== 'apply' && retry?.previewId && reviewed) {
+        showReview(true)
+        return
+      }
+      if (intent === 'check') {
+        if (!canCheck || retry) return
+        const value = await post<LaunchPreview>(root + 'mission-preview', draft)
+        checkTerms(value, draft, target)
+        saveCheck({ signature, value })
+        showReview(true)
+        return
+      }
+      if (intent === 'apply' && (!reviewed || !canCheck)) return
+      if (intent === 'apply' && reviewed) checkTerms(reviewed, draft, target)
+      const attempt = retry ?? {
+        signature,
+        key: request.current,
+        previewId: intent === 'apply' ? reviewed?.id : undefined,
+      }
+      let result
+      try {
+        result = await post(
+          root + 'missions',
+          { ...draft, previewId: attempt.previewId },
+          attempt.key,
+        )
+        if (!result.id) throw new Error('Missing mission receipt.')
+      } catch (e) {
+        if (!(e instanceof ApiError) || e.status >= 500 || retry) {
+          setPending(attempt)
+          if (!(e instanceof ApiError) || e.status >= 500)
+            throw new Error(
+              'Submission could not be confirmed. Retry this draft to recover the same mission.',
+            )
+        }
+        throw e
+      }
+      saveCheck(undefined)
+      showReview(false)
+      setPending(undefined)
       setTools([])
       requireDraft(false)
       waitForAnswer(false)
@@ -383,11 +448,7 @@ function Composer({ o, refresh, close }: { o: Overview; refresh: () => void; clo
               {paired && <span>Two checked statements may be combined in one file</span>}
               {forum && (
                 <span>
-                  {feed.kind === 'team'
-                    ? 'Team thread only'
-                    : feed.kind === 'follow'
-                      ? 'Team thread and ' + feed.selected.length + ' selected topics'
-                      : 'Team thread and recent workspace posts'}
+                  {feedDescription}
                   {' · Workspace members can read the thread'}
                 </span>
               )}
@@ -406,6 +467,19 @@ function Composer({ o, refresh, close }: { o: Overview; refresh: () => void; clo
               )}
             </section>
           )}
+        {canCheck && (
+          <div className="checkLaunch">
+            <button
+              type="button"
+              className="plain"
+              disabled={disabled || (!!retry && !retry.previewId)}
+              onClick={() => void start('check')}
+            >
+              {retry?.previewId ? 'Review submission' : 'Check limits'}
+            </button>
+            <small>{retry ? 'Retry with the same request' : 'No calls or charges'}</small>
+          </div>
+        )}
         <div className="row spread tools">
           <button className="plain" aria-expanded={opts} onClick={() => toggle(!opts)}>
             <Settings2 size={16} />
@@ -422,16 +496,8 @@ function Composer({ o, refresh, close }: { o: Overview; refresh: () => void; clo
             <Dictation enabled={!!o.voice} accept={(s) => update([text, s].join(' ').trim())} />
             <button
               className="primary send"
-              disabled={
-                !text.trim() ||
-                busy ||
-                o.workspace.frozen ||
-                needsTopic ||
-                needsMatrix ||
-                invalidBudget ||
-                !!reviewProblem
-              }
-              onClick={start}
+              disabled={disabled}
+              onClick={() => void start()}
               aria-label={waitForOwner ? 'Save and wait for input' : 'Start mission'}
             >
               <ArrowUp size={19} />
@@ -761,7 +827,29 @@ function Composer({ o, refresh, close }: { o: Overview; refresh: () => void; clo
           Enter a positive limit up to {money(o.workspace.budget)} with at most six decimal places.
         </p>
       )}
-      {error && <p role="alert">{error}</p>}
+      {checking && reviewed && canCheck && !o.workspace.frozen ? (
+        <LaunchReview
+          value={reviewed}
+          goal={draft.goal}
+          feed={feedDescription}
+          measurement={draft.measurement}
+          reviewSlots={draft.reviewSlots}
+          requireCheck={draft.requireCheck}
+          tools={approvedTools.map((t) => t.key)}
+          busy={busy}
+          retry={!!retry}
+          error={error}
+          close={() => {
+            if (!busy) {
+              showReview(false)
+              if (!retry) setError('')
+            }
+          }}
+          submit={() => void start('apply')}
+        />
+      ) : (
+        error && <p role="alert">{error}</p>
+      )}
       {!corpus && (
         <div className="row examples">
           {teamPreset && (

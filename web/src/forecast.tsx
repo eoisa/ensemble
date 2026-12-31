@@ -7,6 +7,33 @@ function n(v: number) {
   return v.toLocaleString()
 }
 
+export function AccountLimits({ routes }: { routes: Forecast['routes'] }) {
+  return (
+    <>
+      {routes?.map((r) => (
+        <div className="pool" key={r.role}>
+          <strong>
+            {human(r.role)} · Pool {r.pool}
+          </strong>
+          <div>
+            {r.provider} · Up to {money(r.price)} per call · {n(r.tokens)} tokens reserved per call
+          </div>
+          {r.review ? (
+            <div>Administrator review required in Workspace.</div>
+          ) : (
+            r.retryAt && <div>Provider wait until {new Date(r.retryAt).toLocaleString()}.</div>
+          )}
+          <div>
+            {n(r.concurrentLeft)} concurrent slots free · {n(r.requestsLeft)} requests and{' '}
+            {n(r.tokensLeft)} tokens left in the rolling minute
+          </div>
+        </div>
+      ))}
+      {routes && <div>Roles in the same pool share its limits.</div>}
+    </>
+  )
+}
+
 export function CapacityPreview({ f, proposed = false }: { f: Forecast; proposed?: boolean }) {
   const limits = [
     f.budgetLimited && n(f.budgetLimited) + ' limited by budget',
@@ -47,26 +74,7 @@ export function CapacityPreview({ f, proposed = false }: { f: Forecast; proposed
         <div>
           Mission {money(f.remaining)} · Workspace {money(f.workspaceRemaining)}
         </div>
-        {f.routes?.map((r) => (
-          <div className="pool" key={r.role}>
-            <strong>
-              {human(r.role)} · Pool {r.pool}
-            </strong>
-            <div>
-              {r.provider} · Up to {money(r.price)} per call
-            </div>
-            {r.review ? (
-              <div>Administrator review required in Workspace.</div>
-            ) : (
-              r.retryAt && <div>Provider wait until {new Date(r.retryAt).toLocaleString()}.</div>
-            )}
-            <div>
-              {n(r.concurrentLeft)} concurrent slots free · {n(r.requestsLeft)} requests and{' '}
-              {n(r.tokensLeft)} tokens left in the rolling minute
-            </div>
-          </div>
-        ))}
-        {f.routes && <div>Roles in the same pool share its limits.</div>}
+        <AccountLimits routes={f.routes} />
         <div>
           Estimates use one snapshot. The scheduler checks limits again before assigning work.
         </div>

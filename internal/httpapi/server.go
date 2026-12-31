@@ -10,7 +10,6 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -338,61 +337,12 @@ func (s *Server) Handler(ctx context.Context) (http.Handler, error) {
 		}
 		return t.ImportSubmission(in)
 	}))
+	mux.HandleFunc("POST /v1/workspaces/{space}/mission-preview", s.previewLaunch)
 	mux.HandleFunc("POST /v1/workspaces/{space}/missions", command(s, false, func(t *core.Tx, _ string, in core.NewMission) (core.Receipt, error) {
-		c := s.Config.Workspace(t.Scope)
-		if in.LocalModel != "" {
-			if !s.Config.Demo || s.DeviceBinding == "" {
-				return core.Receipt{}, core.ErrDenied
-			}
-			in.Binding = s.DeviceBinding
-		}
-		if in.Mode == core.Evaluation {
-			in.Binding = c.Binding()
-			in.EvaluationEngine = c.EvaluationEngine()
-			in.Evaluator = s.Evaluators[t.Scope]
-			in.MatrixLimits = s.Config.MatrixLimits(t.Scope)
-		}
-		if in.Mode == core.Connected {
-			in.Binding = c.Binding()
-			if in.Snapshot == "" {
-				in.Snapshot = fixture.Source().ID
-			}
-			if p := c.Sandbox; p != nil && p.Function != nil && p.Snapshot == in.Snapshot {
-				if !p.ValidFunction() || in.Snapshot == fixture.Source().ID {
-					return core.Receipt{}, core.ErrDenied
-				}
-				in.SourceReview = p.Function.Review
-				in.DetachedPair = p.Function.PairStatements
-			}
-			for role, r := range c.Routes {
-				if in.RepeatPost != "" && role != "lead" {
-					continue
-				}
-				if role == "builder" && (in.Deliverable == "report" || (in.Snapshot != fixture.Source().ID && (c.Sandbox == nil || c.Sandbox.Snapshot != in.Snapshot))) {
-					continue
-				}
-				in.Roles = append(in.Roles, role)
-				if !slices.Contains(in.Providers, r.Provider) {
-					in.Providers = append(in.Providers, r.Provider)
-				}
-			}
-			slices.Sort(in.Providers)
-			slices.Sort(in.Roles)
-			if !slices.Contains(in.Roles, "lead") || in.Budget <= 0 {
-				return core.Receipt{}, core.ErrDenied
-			}
-			if in.Publish {
-				if c.GitHub == nil || in.RepairLimit > c.GitHub.RepairLimit || !c.GitHub.TrustedCI || c.GitHub.Snapshot != in.Snapshot || len(c.GitHub.Files) == 0 {
-					return core.Receipt{}, core.ErrDenied
-				}
-				in.Editable = slices.Clone(c.GitHub.Files)
-			}
-		}
-		tools, err := c.SelectTools(in.ToolIDs)
+		in, err := s.missionSettings(t, in)
 		if err != nil {
 			return core.Receipt{}, err
 		}
-		in.Tools = tools
 		return t.Create(in)
 	}))
 	mux.HandleFunc("POST /v1/missions/{id}/questions", command(s, false, func(t *core.Tx, id string, in core.Question) (core.Receipt, error) { return t.Ask(id, in) }))

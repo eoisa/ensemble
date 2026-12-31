@@ -106,6 +106,7 @@ type Blocker = {
   guidance: string
 }
 export type Mission = {
+  previewId?: string
   baseBudget?: number
   lastRecall?: number
   requireCheck?: boolean

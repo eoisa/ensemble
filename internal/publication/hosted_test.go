@@ -9,6 +9,7 @@ import (
 	"net/http/cookiejar"
 	"net/http/httptest"
 	"os"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -270,6 +271,7 @@ func hostedLaunch(t *testing.T, setup *core.Store, cfg *config.Config, src proje
 	source := old.once(root+"snapshots", src)
 	launch := core.NewMission{Goal: "Make onboarding better.", Mode: core.Connected, Deliverable: "change", Snapshot: source, Forum: true, Publish: true, Budget: core.Micro}
 	old.send(root+"missions", launch, core.ID("start"), 403)
+	old.send(root+"mission-preview", launch, core.ID("preview"), 403)
 	checker.Snapshot = source
 	primary.Sandbox = &checker
 	primary.GitHub.Snapshot = source
@@ -323,6 +325,25 @@ func hostedLaunch(t *testing.T, setup *core.Store, cfg *config.Config, src proje
 			user.send(root+"missions", v, core.ID("fake"), 400)
 		}
 	}
+	other.send(root+"mission-preview", launch, core.ID("preview"), 403)
+	var terms struct {
+		core.LaunchPreview
+		Destination struct {
+			Repository, Base   string
+			Issue, RepairLimit int
+			Files              []string
+		}
+	}
+	data = user.send(root+"mission-preview", launch, core.ID("preview"), 200)
+	if json.Unmarshal(data, &terms) != nil || terms.ID == "" || !terms.Publish || terms.Destination.Repository != primary.GitHub.Repository || terms.Destination.Issue != primary.GitHub.Issue ||
+		terms.Destination.Base != primary.GitHub.Base || terms.Destination.RepairLimit != launch.RepairLimit || !slices.Equal(terms.Destination.Files, files) ||
+		bytes.Contains(data, []byte("installationId")) || bytes.Contains(data, []byte("privateKey")) {
+		t.Fatal("wrong publication preview")
+	}
+	launch.PreviewID = terms.ID
+	disabled := launch
+	disabled.Publish = false
+	user.send(root+"missions", disabled, core.ID("different"), 400)
 	id := user.once(root+"missions", launch)
 	path := "/v1/missions/" + id
 	other.send(path, nil, "", 404)

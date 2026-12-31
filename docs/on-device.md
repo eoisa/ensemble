@@ -10,6 +10,8 @@ At [127.0.0.1:7310](http://127.0.0.1:7310), choose the demo administrator and se
 
 To run without the forum or choose a different product, open the settings under the message first. Select **Execution → On-device model** if needed, review the product and deliverable, and set the thread option. Send the goal to start. Inspect the assignments, events, patch and checks. No cloud account is used.
 
+Use [Check limits](launch.md) or `isa preview --device` to review available slots and current call limits without starting a mission.
+
 The CLI works against the same running demo.
 
 ```sh

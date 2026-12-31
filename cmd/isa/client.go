@@ -50,6 +50,8 @@ const help = `isa · mission control
   isa run --follow ID [--follow ID] GOAL     Also follow up to four public discussions
   isa tools example WASM                   Print sample activation tool policy
   isa tools                                List workspace-approved analysis tools
+  isa preview --device [--change] GOAL      Check local limits without starting
+  isa run --device --preview-id DIGEST GOAL  Require a matching check on submission
   isa run --device --tool DIGEST GOAL       Allow one reviewed analysis tool
   isa run --device [--change] [--forum] GOAL  Use the optional on-device model
   isa run --corpus SOURCE [GOAL]            Evaluate every registered job without model calls
@@ -497,7 +499,7 @@ func client(ctx context.Context, file string, args []string) error {
 			return err
 		}
 		path, payload = ws+"/missions", request
-	case "run":
+	case "run", "preview":
 		path = ws + "/missions"
 		in, err := missionRequest(args[1:])
 		if errors.Is(err, flag.ErrHelp) {
@@ -505,6 +507,12 @@ func client(ctx context.Context, file string, args []string) error {
 		}
 		if err != nil {
 			return err
+		}
+		if args[0] == "preview" {
+			if in.LocalModel != core.DeviceModel || in.PreviewID != "" {
+				return errors.New("use isa preview --device with run options and no preview ID")
+			}
+			path = ws + "/mission-preview"
 		}
 		payload = in
 	case "claim":
@@ -651,6 +659,13 @@ func (c apiClient) intervals(ctx context.Context, id string, dst io.Writer, plan
 func missionRequest(args []string) (core.NewMission, error) {
 	in := core.NewMission{Snapshot: os.Getenv("ISA_SNAPSHOT")}
 	f := flag.NewFlagSet("run", flag.ContinueOnError)
+	f.Func("preview-id", "submit the same --device settings checked with isa preview", func(v string) error {
+		if in.PreviewID != "" || !workset.Fingerprint(v) {
+			return errors.New("provide one complete preview digest")
+		}
+		in.PreviewID = v
+		return nil
+	})
 	f.BoolVar(&in.WaitForOwner, "wait-for-input", false, "require an owner answer before dispatch")
 	f.IntVar(&in.ReviewSlots, "review-slots", 0, "offer worker-limit decisions through this ceiling, without granting more slots")
 	f.BoolVar(&in.ReviewLarge, "review-large", false, "allow requests above 1,000 slots with --review-slots")
@@ -730,7 +745,11 @@ func missionRequest(args []string) (core.NewMission, error) {
 	if !*device && len(in.ToolIDs) > 0 {
 		return in, errors.New("use --device with --tool")
 	}
+	if in.PreviewID != "" && !*device {
+		return in, errors.New("use --preview-id with --device")
+	}
 	if *device {
+		in.Mode = core.Local
 		in.LocalModel = core.DeviceModel
 	}
 	if *change && *report {

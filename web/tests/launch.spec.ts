@@ -1,0 +1,174 @@
+import { test, expect, type Page } from '@playwright/test'
+import type { Overview } from '../src/api'
+
+// Exercise the browser without giving the demo server credentials. The same
+// requests go through the two authenticated servers in TestHostedDelivery.
+async function draft(page: Page, local: boolean) {
+  await page.goto('/')
+  await page.getByLabel('Demo identity').selectOption('0')
+  await page.getByRole('button', { name: 'Continue' }).click()
+  await expect(page.getByText('Recent missions')).toBeVisible()
+  const o: Overview = await (await page.request.get('/v1/overview')).json()
+  const snapshot = o.sources[0].id
+  const destination = {
+    repository: 'orbit/entry',
+    issue: 47,
+    base: 'main',
+    repairLimit: 2,
+    snapshot,
+  }
+  const routes = local
+    ? {}
+    : { lead: 'openai/test', reviewer: 'anthropic/reader', builder: 'openai/next' }
+  await page.route('**/v1/overview', (r) =>
+    r.fulfill({
+      json: { ...o, device: local, routes, verifiable: [snapshot], destination, publishing: true },
+    }),
+  )
+  const previews: unknown[] = []
+  const sends: { body: string; key: string }[] = []
+  let stale = false
+  await page.route('**/v1/workspaces/product/mission-preview', (r) => {
+    const q = r.request().postDataJSON()
+    expect(r.request().headers()['x-isa-view']).toBe(
+      [o.tenant, o.workspace.id, o.actor.id, o.actor.role].join('/'),
+    )
+    previews.push(q)
+    const shared = {
+      pool: 1,
+      requestsLeft: 42,
+      tokensLeft: 780000,
+      concurrentLeft: 3,
+      tokens: 16384,
+    }
+    return r.fulfill({
+      json: {
+        id: 'a'.repeat(64),
+        at: new Date().toISOString(),
+        mode: q.mode,
+        snapshot,
+        base: '3a'.repeat(20),
+        files: 5,
+        source: 'Orbit signup',
+        deliverable: q.deliverable,
+        budget: q.budget ?? 5000000,
+        workspaceRemaining: 12345000,
+        slots: 2,
+        availableSlots: 1,
+        recentProcesses: 3,
+        checkinSeconds: 30,
+        leadStatus: local ? 'fits' : 'account_review',
+        leadReserve: local ? 0 : 250001,
+        localCalls: local ? 96 : undefined,
+        routes: local
+          ? [{ ...shared, role: 'device', provider: 'local/isa-qwen3-4b', price: 0 }]
+          : [
+              { ...shared, role: 'lead', provider: routes.lead, price: 250001, review: true },
+              { ...shared, role: 'builder', provider: routes.builder, price: 500000 },
+              { ...shared, role: 'reviewer', pool: 2, provider: routes.reviewer, price: 120000 },
+            ],
+        forum: q.forum,
+        waitForOwner: false,
+        publish: q.publish,
+        destination: q.publish
+          ? {
+              ...destination,
+              issue: stale ? 49 : 47,
+              repairLimit: q.repairLimit ?? 0,
+              files: ['src/invite.js'],
+            }
+          : undefined,
+      },
+    })
+  })
+  await page.route('**/v1/workspaces/product/missions', (r) => {
+    sends.push({ body: r.request().postData()!, key: r.request().headers()['idempotency-key'] })
+    return sends.length === 1 ? r.abort('failed') : r.fulfill({ json: { id: 'mission_checked' } })
+  })
+  await page.reload()
+  await page.getByLabel('Mission goal').fill('Make onboarding better.')
+  await page.getByRole('button', { name: 'Local run' }).click()
+  await page.getByLabel('Execution').selectOption(local ? 'device' : 'connected')
+  if (!local) {
+    await page.getByLabel('Open a pull request against').check()
+    await page.getByLabel('Follow-up commits').selectOption('1')
+  }
+  return {
+    previews,
+    sends,
+    stale: (v: boolean) => {
+      stale = v
+    },
+  }
+}
+
+for (const width of [375, 1440]) {
+  const local = width === 375
+  test(`review ${local ? 'on-device' : 'connected'} launch limits and recover a submission at ${width}px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 820 })
+    const goal = await draft(page, local)
+    const check = page.getByRole('button', { name: 'Check limits' })
+    expect(goal.previews).toHaveLength(0)
+    if (!local) {
+      goal.stale(true)
+      await check.click()
+      await expect(
+        page.getByText('The GitHub destination changed.', { exact: false }),
+      ).toBeVisible()
+      await expect(page.getByRole('dialog', { name: 'Mission check' })).toHaveCount(0)
+      goal.stale(false)
+    }
+    await check.click()
+    const modal = page.getByRole('dialog', { name: 'Mission check' })
+    await expect(modal).toBeVisible()
+    await expect(modal).toContainText('Orbit signup')
+    await expect(modal).toContainText(local ? '96 calls' : '$0.250001')
+    await expect(modal).toContainText(
+      local ? 'first lead call fits' : 'An administrator needs to review',
+    )
+    await expect(modal).toContainText('1 of 2')
+    await expect(modal).toContainText(local ? 'No GitHub writes' : 'CI corrections allowed · 1')
+    await modal.getByText('Models and account limits').click()
+    await expect(
+      modal.getByText(local ? 'local/isa-qwen3-4b' : 'anthropic/reader', { exact: false }),
+    ).toBeVisible()
+    if (!local) {
+      await expect(modal).toContainText('issue #47')
+      await expect(modal).toContainText('src/invite.js')
+      await expect(modal.getByText(/Pool 1/)).toHaveCount(2)
+    }
+    expect(await modal.evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThan(2)
+    await modal.getByRole('button', { name: 'Back to draft' }).click()
+    await expect(modal).toHaveCount(0)
+    expect(goal.sends).toHaveLength(0)
+    await check.click()
+    await modal.getByRole('button', { name: 'Start checked mission' }).click()
+    await expect(modal.getByRole('alert')).toContainText('could not be confirmed')
+    await modal.getByRole('button', { name: 'Back to draft' }).click()
+    await page.getByRole('button', { name: 'Start mission', exact: true }).click()
+    await modal.getByRole('button', { name: 'Retry submission' }).click()
+    await expect(page).toHaveURL(/#mission\/mission_checked$/)
+    expect(goal.previews).toHaveLength(local ? 2 : 3)
+    expect(goal.sends).toHaveLength(2)
+    expect(goal.sends[0].key).toBeTruthy()
+    expect(goal.sends[0]).toEqual(goal.sends[1])
+    expect(JSON.parse(goal.sends[0].body)).toEqual({
+      ...(goal.previews.at(-1) as object),
+      previewId: 'a'.repeat(64),
+    })
+  })
+}
+test('direct model launch still replays a lost request without a check', async ({ page }) => {
+  const goal = await draft(page, false)
+  const send = page.getByRole('button', { name: 'Start mission', exact: true })
+  await send.click()
+  await expect(page.getByRole('button', { name: 'Check limits' })).toBeDisabled()
+  await send.click()
+  await expect(page).toHaveURL(/#mission\/mission_checked$/)
+  expect(goal.sends).toHaveLength(2)
+  expect(goal.sends[0]).toEqual(goal.sends[1])
+  expect(JSON.parse(goal.sends[0].body)).not.toHaveProperty('previewId')
+  expect(goal.previews).toHaveLength(0)
+})

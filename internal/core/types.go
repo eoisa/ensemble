@@ -25,6 +25,8 @@ const (
 func DeviceBinding(checker string) string { return Digest([]byte(DeviceModel + "\n" + checker)) }
 
 type Mission struct {
+	PreviewID string `json:"previewId,omitempty"`
+
 	// A separate delivery on the same approved source. No model context crosses this link.
 	InvestigationOf *MissionRef `json:"investigationOf,omitempty"`
 
@@ -260,6 +262,7 @@ type Detail struct {
 	Events     []Event           `json:"events"`
 }
 type NewMission struct {
+	PreviewID        string               `json:"previewId,omitempty"`
 	InvestigationOf  *MissionRef          `json:"investigationOf,omitempty"`
 	WaitForOwner     bool                 `json:"waitForOwner,omitempty"`
 	DetachedPair     bool                 `json:"-"`

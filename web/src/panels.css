@@ -2032,3 +2032,98 @@ summary::-webkit-details-marker {
 .clarifyForm .row {
   flex-wrap: wrap;
 }
+
+.checkLaunch {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+  align-items: center;
+  border-bottom: 1px solid var(--line);
+  padding: 4px 0 9px;
+}
+.checkLaunch small,
+.launchReview small {
+  color: var(--muted);
+  font-size: 12px;
+}
+.checkLaunch button {
+  color: var(--purple);
+  padding: 3px 4px;
+}
+.launchReview {
+  display: grid;
+  gap: 16px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.launchReview .leadFit,
+.launchReview .leadWait {
+  display: flex;
+  border-radius: 12px;
+  gap: 10px;
+  padding: 13px;
+}
+.launchReview .leadFit {
+  background: #e9f8f2;
+  color: #086448;
+}
+.launchReview .leadWait {
+  background: #fff6e8;
+  color: #854608;
+}
+.launchReview svg {
+  flex: none;
+  margin-top: 1px;
+}
+.launchReview .leadFit p,
+.launchReview .leadWait p {
+  margin-top: 4px;
+}
+.launchMetrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.launchMetrics strong {
+  display: block;
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
+}
+.launchScope p,
+.launchScope details {
+  margin-top: 4px;
+}
+.launchScope .launchWrite {
+  padding: 10px 12px;
+  margin: 10px 0;
+  background: var(--lav);
+  border-radius: 10px;
+  color: #402d9c;
+}
+.launchReview summary {
+  cursor: pointer;
+  font-weight: 550;
+}
+.launchScope details p {
+  white-space: pre-wrap;
+}
+.launchReview .row {
+  flex-wrap: wrap;
+}
+.launchReview > .row {
+  gap: 8px;
+}
+@media (max-width: 500px) {
+  .launchMetrics {
+    grid-template-columns: 1fr;
+    gap: 4px;
+  }
+  .launchMetrics > div {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+  }
+  .launchReview > .row button {
+    width: 100%;
+  }
+}

@@ -119,6 +119,8 @@ Each member ID is permanently associated with its issuer and subject or with a s
 
 ## Budget and limits
 
+An administrator can [check a model-backed draft](launch.md) before starting. The preview lists the lead reservation ceiling, role and account limits, free slots and any authorized GitHub writes. It makes no model or external requests.
+
 Amounts are integer millionths of a US dollar. The illustrative rate card is **not** populated automatically. Configure upper-bound prices including premiums for your model, contract and service tier. Reserve the full input and output limits before every call. Enforce a conservative encoded-byte input bound with additional framing headroom. Unknown charges remain reserved. A customer admin may reconcile by accepting maximum liability. Reported usage is rounded up to the nearest microdollar per request. A paid invalid response still counts.
 
 The same account must use consistent rate limits across roles. Admission uses an atomic rolling minute of request counts and conservative token reservations. A route change invalidates the mission’s binding. The harness does not control other applications using a vendor account, vendor-side accounting changes, infrastructure charges or taxes. Host-side spending policies remain necessary.

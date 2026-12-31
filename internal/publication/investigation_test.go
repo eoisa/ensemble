@@ -70,6 +70,28 @@ func hostedInvestigation(t *testing.T, cfg *config.Config, worker *core.Store, u
 	more = in
 	more.Forum = true
 	user.send(root, more, core.ID("forum"), 403)
+	previewURL := "/v1/workspaces/" + scope.Space + "/mission-preview"
+	other.send(previewURL, in, core.ID("outside"), 403)
+	var preview core.LaunchPreview
+	if err := json.Unmarshal(user.send(previewURL, in, core.ID("preview"), 200), &preview); err != nil ||
+		preview.ID == "" || preview.Mode != core.Connected || preview.Budget != in.Budget || preview.Snapshot != m.Snapshot ||
+		preview.Publish || preview.Forum || preview.LeadReserve < 1 || preview.LeadReserve > in.Budget || preview.LocalCalls != 0 {
+		t.Fatal("invalid preview for a connected report", err, preview)
+	}
+	pools := map[int]bool{}
+	for _, r := range preview.Routes {
+		if r.Role == "builder" || r.Price <= 0 || r.Tokens <= 0 || r.Provider == "" || r.Pool < 1 {
+			t.Fatal("unexpected report route", r)
+		}
+		pools[r.Pool] = true
+	}
+	if len(pools) != 2 {
+		t.Fatal("expected both model accounts", preview.Routes)
+	}
+	in.PreviewID = preview.ID
+	changed := in
+	changed.Budget--
+	user.send(root, changed, core.ID("changed"), 400)
 	id := user.once(root, in)
 	if id == m.ID {
 		t.Fatal("reused parent identifier")
@@ -126,7 +148,7 @@ func hostedInvestigation(t *testing.T, cfg *config.Config, worker *core.Store, u
 		}
 	}
 	n := d.Mission
-	if n.State != "delivered" || n.InvestigationOf == nil || *n.InvestigationOf != ref || n.Goal != goal || n.Budget != in.Budget || n.Spent <= 0 || n.Spent > n.Budget || n.Held != 0 ||
+	if n.State != "delivered" || n.PreviewID != preview.ID || n.InvestigationOf == nil || *n.InvestigationOf != ref || n.Goal != goal || n.Budget != in.Budget || n.Spent <= 0 || n.Spent > n.Budget || n.Held != 0 ||
 		n.Forum || n.Publish || n.Topic != "" || n.Candidate != "" || len(d.Effects) != 0 || !bytes.Contains([]byte(n.Result), []byte("welcome.json · 0–")) || peers.open != 3 || peers.claude != 2 || d.Counts.Accepted != 2 || len(d.Expenses) != 5 {
 		t.Fatal("incomplete or overbroad report", n.State, n.Result, peers.open, peers.claude, n.Spent)
 	}
