@@ -83,6 +83,16 @@ At 19:54:11.512 UTC on 31 December 2026 a model-led run on [84749f9](https://git
 
 This reading was collected during development by a separate query. The [fixture](results/pace-window.psv.gz) has one line per unfinished job. The pipe-separated integers record Unix time in milliseconds, job ordinal, cases assigned, cases reported, age in milliseconds and milliseconds remaining on the renewable lease. The job time allowance is separate from the lease. Run `go test ./internal/core -run TestMatrixPaceRecordedWindow -count=1` to recompute the warning and check every job size and page boundary. This sample establishes neither completed work nor a floor on simultaneous workers.
 
+### Check deadlines during a burst of assignments
+
+A first `isa pace` request during the 33,600-job trial timed out after 15 seconds. The application log showed a canceled database statement. A new reading 74 seconds into the run succeeded and found 28,000 unexpired leases. Background statistics changed during that interval. The service had no captured execution plan for the original timeout.
+
+`make pace-drill` inserts 28,000 leases and 28,000 matching receipts **in the reading transaction** on a disposable database. This keeps the new rows invisible to a concurrent [statistics update](https://www.postgresql.org/docs/17/routine-vacuuming.html#VACUUM-FOR-STATISTICS). It forces [custom and generic planning](https://www.postgresql.org/docs/17/runtime-config-query.html#GUC-PLAN-CACHE-MODE) in turn, checks progress and compares [transaction-local row counts](https://www.postgresql.org/docs/17/monitoring-stats.html#MONITORING-PG-STAT-ALL-TABLES-VIEW) on the two tables. Those counts cover sequential rows read plus index rows fetched. They exclude page reads and other tables. This drill exercises a particular growth pattern, with a single reader. It does not impose a latency guarantee on an active service.
+
+With the [old query](https://github.com/eoisa/isa-harness/blob/e83aac0/internal/core/pace.go), this drill reached the 15-second statement timeout in the first, custom-plan reading. On the same Mac, the new query took 169 ms with the custom plan and 161 ms with the generic plan, each reading 56,000 rows across these two tables. A second run took 544 and 182 ms respectively, with the same row counts. Every reading accounted for all leases, with half the examples reported in each case. The tests also rejected a missing receipt and seven changes to its identity or range. These observations come from separate disposable databases during other local work.
+
+The deadline query looks up the unique attempted assignment [for each lease](https://www.postgresql.org/docs/17/queries-table-expressions.html#QUERIES-LATERAL). It verifies the receipt's mission, revision, task, attempt, checker and range before including progress. A missing or mismatched receipt rejects the reading. No new grants, time extensions or partial successes result from this check.
+
 ## Bound the cost
 
 Hosted workspaces default to matrix execution disabled. Set the following `matrix` object inside a workspace’s pinned `evaluator` configuration to enable a small run.

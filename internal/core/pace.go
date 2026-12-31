@@ -91,10 +91,15 @@ func (s *paceSample) finish() (MatrixPace, error) {
 	return s.MatrixPace, nil
 }
 
-const matrixPaceSQL = `SELECT l.partial,l.lease_end,e.data->>'at',e.data->'pack',
- e.data->>'provider',e.data->>'task'=l.id AND e.data->>'attempt'=l.attempt
- FROM isa.live_leases l LEFT JOIN isa.exposures e
-    ON e.tenant=l.tenant AND e.space=l.space AND e.id=l.attempt AND e.for_mission=l.mission AND e.for_revision=$4
+// The unique receipt for this attempt is the lookup key. Checking the
+// mission and revision in the projection prevents an early, low-cardinality
+// plan from walking an entire mission's receipts for every lease.
+const matrixPaceSQL = `SELECT l.partial,l.lease_end,coalesce(e.data->>'at',''),e.data->'pack',
+ coalesce(e.data->>'provider',''),coalesce(e.for_mission=l.mission AND e.for_revision=$4 AND e.data->>'task'=l.id AND e.data->>'attempt'=l.attempt,false)
+ FROM isa.live_leases l LEFT JOIN LATERAL (
+    SELECT data,for_mission,for_revision FROM isa.exposures
+    WHERE tenant=l.tenant AND space=l.space AND id=l.attempt LIMIT 1
+ ) e ON true
  WHERE l.tenant=$1 AND l.space=$2 AND l.mission=$3`
 
 func (t *Tx) MatrixPace(m Mission) (MatrixPace, error) {
@@ -110,6 +115,7 @@ func (t *Tx) MatrixPace(m Mission) (MatrixPace, error) {
 	if m.Tally != nil {
 		s.Graded = m.Tally.Jobs
 	}
+	defer t.preferRange()()
 	rows, err := t.db.Query(t.ctx, matrixPaceSQL, t.Tenant, t.Space, m.ID, m.Revision)
 	if err != nil {
 		return zero, err

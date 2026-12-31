@@ -52,6 +52,11 @@ case "${1:-}" in
     ISA_SCALE_TEST=yes go test ./internal/core -run '^Test(ExpenseReview|AccountUsage)Burst$' -count=1 -v -timeout 3m
     exit
     ;;
+  pace-drill)
+    go run ./cmd/isa migrate
+    ISA_SCALE_TEST=yes go test ./internal/core -run '^TestMatrixPace(Burst|ReceiptIdentity)$' -count=1 -v -timeout 3m
+    exit
+    ;;
   growth)
     ISA_COLD_RECEIPTS=yes go test ./internal/core -run '^TestReceiptGrowth$' -count=1 -v -timeout 90s
     exit

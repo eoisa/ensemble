@@ -515,6 +515,10 @@ inspection-drill:
 expense-drill:
 	scripts/scale expense-drill
 
+.PHONY: pace-drill
+pace-drill:
+	scripts/scale pace-drill
+
 .PHONY: recall-cost
 recall-cost:
 	scripts/recall-cost
