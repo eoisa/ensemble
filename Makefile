@@ -154,10 +154,10 @@ corpus-report corpus-scale: .local/inference/invitecheck.wasm
 	go build -trimpath -o .local/bin/isa ./cmd/isa
 	scripts/scale corpus $(if $(filter corpus-scale,$@),--large,)
 
-.PHONY: policy-stop policy-stop-scale
-policy-stop policy-stop-scale:
+.PHONY: policy-stop policy-stop-scale policy-stop-signal
+policy-stop policy-stop-scale policy-stop-signal:
 	go build -trimpath -o .local/bin/isa ./cmd/isa
-	scripts/scale corpus --policy-stop $(if $(filter policy-stop-scale,$@),--large,)
+	scripts/scale corpus --policy-stop $(if $(filter policy-stop-scale,$@),--large,) $(if $(filter policy-stop-signal,$@),--signal,)
 
 .PHONY: policy-browser policy-audit policy-trial policy-scale policy-spread policy-capacity policy-reserve policy-window
 policy-browser: build
@@ -169,6 +169,7 @@ policy-audit:
 	python3 -B scripts/peer_cell_test.py
 	python3 -B scripts/peer_cell.py reference
 	python3 -B scripts/policy_audit.py
+	python3 -B scripts/policy_stop_test.py
 	python3 -B scripts/policy_stop.py
 policy-trial policy-scale policy-spread policy-capacity policy-reserve policy-window:
 	go build -trimpath -o .local/bin/isa ./cmd/isa

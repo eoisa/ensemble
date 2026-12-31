@@ -2,6 +2,7 @@ package execution
 
 import (
 	"context"
+	"log/slog"
 	"sync"
 	"time"
 
@@ -24,7 +25,47 @@ type watchGroup struct {
 	stop  context.CancelFunc
 	calls map[core.Watch]map[*watchedCall]struct{}
 }
-type watchedCall struct{ cancel context.CancelCauseFunc }
+type watchedCall struct {
+	cancel context.CancelCauseFunc
+	drain  *watchDrain
+}
+
+// Track only a large, already observed group. The resulting local timing
+// is diagnostic. It cannot change a fence, authorize work or settle a bill.
+// A second poll never counts the same client twice, even if it is slow to exit.
+type watchDrain struct {
+	started        time.Time
+	count, pending int
+}
+
+func (w *watchers) trackStop(g *watchGroup, key core.Watch, calls []*watchedCall) {
+	if len(calls) < core.MaxReturnBatch {
+		return
+	}
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	batch := &watchDrain{started: time.Now()}
+	for _, c := range calls {
+		if _, ok := g.calls[key][c]; ok && c.drain == nil {
+			c.drain = batch
+			batch.count++
+		}
+	}
+	batch.pending = batch.count
+}
+
+func (d *watchDrain) left() bool {
+	if d == nil {
+		return false
+	}
+	d.pending--
+	return d.pending == 0 && d.count >= core.MaxReturnBatch
+}
+
+func (d *watchDrain) report() {
+	end := time.Now()
+	slog.Info("interrupted calls returned locally", "calls", d.count, "signalUs", d.started.UnixMicro(), "leftUs", end.UnixMicro(), "elapsedUs", end.Sub(d.started).Microseconds())
+}
 
 func (w *watchers) join(scope core.Scope, m core.Mission, publishing bool, cancel context.CancelCauseFunc, check checkWatches) func() {
 	key := core.Watch{Mission: m.ID, Generation: m.Generation, Revision: m.Revision, Publishing: publishing}
@@ -47,10 +88,12 @@ func (w *watchers) join(scope core.Scope, m core.Mission, publishing bool, cance
 	g.calls[key][c] = struct{}{}
 	return func() {
 		w.mu.Lock()
-		defer w.mu.Unlock()
-		if w.groups[scope] != g {
+		if _, ok := g.calls[key][c]; w.groups[scope] != g || !ok {
+			w.mu.Unlock()
 			return
 		}
+		drain := c.drain
+		report := drain.left()
 		delete(g.calls[key], c)
 		if len(g.calls[key]) == 0 {
 			delete(g.calls, key)
@@ -58,6 +101,10 @@ func (w *watchers) join(scope core.Scope, m core.Mission, publishing bool, cance
 		if len(g.calls) == 0 {
 			delete(w.groups, scope)
 			g.stop()
+		}
+		w.mu.Unlock()
+		if report {
+			drain.report()
 		}
 	}
 }
@@ -117,6 +164,7 @@ func (w *watchers) poll(ctx context.Context, scope core.Scope, g *watchGroup, ch
 	// Only signal the exact calls in the snapshot. A replacement using
 	// the same mission key may already be live by the time the read ends.
 	for _, key := range revoked {
+		w.trackStop(g, key, batches[key])
 		for _, c := range batches[key] {
 			c.cancel(observed.ErrRevoked)
 		}

@@ -79,7 +79,7 @@ class PolicyStop(PolicyCapacity):
 
     @classmethod
     def review(cls, directory, sustained):
-        audit(read_session(directory), cls)
+        check_directory(directory, cls)
 
 
 class OriginalStop(PolicyStop):
@@ -93,6 +93,11 @@ class LargeStop(PolicyStop):
     additional_jobs = PolicyReserve.additional_jobs
     supervisors = supervisors(limit + additional_jobs)
     ticks, seconds, plan = 1024, PolicyReserve.seconds, PolicyReserve.plan
+
+
+class SignalStop(LargeStop):
+    """Leave a larger partition for each early worker through the same pause."""
+    ticks = 1184
 
 
 def read_session(directory):
@@ -110,8 +115,54 @@ def read_session(directory):
                 joined=load("joined"), cancel=load("cancel"), probe=load("peer"), baseline=load("baseline"), **extra)
 
 
+def local_reports(directory, scale):
+    # The first worker is the unrelated customer. Fleet starts the
+    # remaining processes in numeric order. Never copy raw logs.
+    files = sorted(directory.glob("worker-*.log"), key=lambda p: int(p.stem.split("-")[1]))
+    require([p.name for p in files] == [f"worker-{i}.log" for i in range(1, scale.workers+2)],
+            "incomplete process logs")
+    pattern = r" INFO interrupted calls returned locally calls=(\d+) signalUs=(\d+) leftUs=(\d+) elapsedUs=(\d+)$"
+    rows = []
+    for index, file in enumerate(files):
+        log = file.read_text()
+        size = scale.slots if index else 2
+        require(log.count(" INFO isa worker ready slots=") == 1
+                and f" INFO isa worker ready slots={size} demo=true" in log, "wrong worker")
+        lines = [line for line in log.splitlines() if "interrupted calls returned locally" in line]
+        require(len(lines) == int(index != 0), "need one complete local report per primary process")
+        for line in lines:
+            m = re.search(pattern, line)
+            require(m, "bad local report")
+            n, signal, end, elapsed = map(int, m.groups())
+            rows.append(dict(worker=index, calls=n, signalUs=signal, leftUs=end, elapsedUs=elapsed))
+    return rows
+
+
+def check_signals(data, scale):
+    # Diagnostic only. Assumes the worker and PostgreSQL use the same
+    # host clock. A client return cannot resolve a provider's liability.
+    receipt = data["stop"]["receipt"]
+    begin, locked, closed = [round(stamp(receipt[k]).timestamp()*1e6)
+                             for k in ("startedAt", "lockedAt", "fencedAt")]
+    rows = data["signals"]
+    require([r["worker"] for r in rows] == list(range(1, scale.workers+1)), "changed worker order")
+    for row in rows:
+        a, b, delta = row["signalUs"], row["leftUs"], row["elapsedUs"]
+        require(all(type(v) is int for v in row.values()) and row["calls"] == scale.slots
+                and locked <= a <= b <= closed and delta >= 0 and abs(b-a-delta) <= 1000,
+                "missing local stop, different clocks or late exit")
+    first = min(r["signalUs"] for r in rows)
+    last = max(r["signalUs"] for r in rows)
+    left = max(r["leftUs"] for r in rows)
+    print(f"Same-host stop · {len(rows)} groups of {scale.slots:,} · notices "
+          f"{(first-begin)/1000:,.3f}–{(last-begin)/1000:,.3f} ms · all left by {(left-begin)/1000:,.3f} ms "
+          f"· {(closed-left)/1000:,.3f} ms before fence record")
+
+
 def audit(data, scale):
     _check_stop(data, scale, prior=0)
+    if scale == SignalStop:
+        check_signals(data, scale)
 
 
 def check_one_prior_grade(data):
@@ -153,9 +204,9 @@ def _check_stop(data, scale, *, prior):
     finished = dict(jobs=0, passing=0, cases=0, passed=0)
     if prior:
         finished = before["mission"]["tally"]
-        require(finished["jobs"] == finished["passing"] == prior == 1
-                and corpus["cases"]//jobs <= finished["cases"] == finished["passed"]
-                <= (corpus["cases"]+jobs-1)//jobs, "wrong earlier grade")
+        require(finished["jobs"] == finished["passing"] == prior
+                and prior * (corpus["cases"]//jobs) <= finished["cases"] == finished["passed"]
+                <= prior * ((corpus["cases"]+jobs-1)//jobs), "wrong earlier grade")
     for record in (before, paused):
         state = record["mission"]
         require(state["id"] == mid and state["slots"] == seats and state["measurement"] == plan
@@ -212,24 +263,33 @@ def _check_stop(data, scale, *, prior):
     print(f"{progress['cases']:,} provisional checks · all {seats:,} returned · "
           "no credit for recalled jobs or new charges", flush=True)
     if prior:
-        print("Zero-grade trial failed · one earlier grade and interval preserved")
+        print(f"Zero-grade trial failed · earlier grades and intervals preserved: {prior}")
 
 
 
 # Only these checked-in, synthetic receipts are accepted during verification.
 ARCHIVES = {
+    SignalStop: "e40c0a7b00069eefc51cc5a503b8d5f7e0539733b478477e608ff30b58845fa2",
     LargeStop: "6d18678eed733682e15c4871d1bfe548bc3419d769d937fcd2f900452b3c70b7",
     OriginalStop: "f5ff6c4618e9ca8733101e8776081d979aabdd08caf43eadfdd8873b6aa215c5",
 }
 
 
 def path_for(scale):
-    return Path(__file__).resolve().parents[1] / "docs" / "results" / f"policy-stop-{scale.limit}.json.gz"
+    name = "signal" if scale == SignalStop else str(scale.limit)
+    return Path(__file__).resolve().parents[1] / "docs" / "results" / f"policy-stop-{name}.json.gz"
+
+
+def check_directory(directory, scale):
+    data = read_session(directory)
+    if scale == SignalStop:
+        data["signals"] = local_reports(directory, scale)
+    audit(data, scale)
+    return data
 
 
 def record(directory, scale):
-    data = read_session(directory)
-    audit(data, scale)
+    data = check_directory(directory, scale)
     body = (json.dumps(data, sort_keys=True, separators=(",", ":"))+"\n").encode()
     file = path_for(scale)
     with file.open("xb") as f:
@@ -242,6 +302,20 @@ def check_archive(scale, digest):
         payload = f.read(16 << 20)
         require(not f.read(1) and hashlib.sha256(payload).hexdigest() == digest, "changed return evidence")
     audit(json.loads(payload), scale)
+
+
+def check_early_pair():
+    # A specific failed run. Never apply this exception to audit() or to
+    # a directory supplied to --record-signal.
+    path = path_for(LargeStop).with_name("policy-stop-two-grades.json.gz")
+    with gzip.open(path, "rb") as f:
+        payload = f.read(16 << 20)
+        require(not f.read(1) and hashlib.sha256(payload).hexdigest() ==
+                "b5ee230af19168ebff73d4da732871bf087779bdac611abf03dd6f03ac240a4b", "changed diagnostic")
+    data = json.loads(payload)
+    require(data["before"]["mission"]["tally"]["cases"] == 5090331, "changed earlier work")
+    _check_stop(data, LargeStop, prior=2)
+    check_signals(data, LargeStop)
 
 
 def check_missed():
@@ -283,9 +357,14 @@ if __name__ == "__main__":
     if len(sys.argv) == 1:
         require(ARCHIVES, "no reference drill")
         check_missed()
+        check_early_pair()
         for profile, checksum in ARCHIVES.items():
             check_archive(profile, checksum)
+    elif sys.argv[1] == "--check-signal" and len(sys.argv) == 3:
+        check_directory(Path(sys.argv[2]), SignalStop)
+    elif sys.argv[1] == "--record-signal" and len(sys.argv) == 3:
+        record(Path(sys.argv[2]), SignalStop)
     elif sys.argv[1] == "--record" and (len(sys.argv) == 3 or len(sys.argv) == 4 and sys.argv[3] == "--large"):
         record(Path(sys.argv[2]), LargeStop if len(sys.argv) == 4 else PolicyStop)
     else:
-        sys.exit("use python3 -B scripts/policy_stop.py [--record DIRECTORY [--large]]")
+        sys.exit("use python3 -B scripts/policy_stop.py [--record DIRECTORY [--large] | --check-signal DIRECTORY | --record-signal DIRECTORY]")

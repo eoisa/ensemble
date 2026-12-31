@@ -6,6 +6,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/eoisa/isa-harness/internal/config"
@@ -204,4 +205,48 @@ func TestIsolatedProcessChecker(t *testing.T) {
 		t.Fatal("checker survived loss of parent")
 	}
 	t.Log("4 overlapping jobs · 1,536 protected cases · 2 cancellations · clean reuse · lost checker and controller without grades")
+}
+
+func TestDispatchedCallWaitsForChildExit(t *testing.T) {
+	// When the reader fails, the process is invalid immediately but can
+	// still be computing. Let the supervisor report its exit separately.
+	for _, revoked := range []bool{false, true} {
+		synctest.Test(t, func(t *testing.T) {
+			p := &matrixProcess{slots: 1, calls: map[uint64]*pendingMatrix{}, write: make(chan engineCall), stopped: make(chan struct{}), reaped: make(chan struct{})}
+			ctx, cancel := context.WithCancelCause(t.Context())
+			defer cancel(nil)
+			done := make(chan error, 1)
+			go func() {
+				_, _, err := p.run(ctx, matrixInput{Manifest: workset.Manifest{JobSeconds: 60}})
+				done <- err
+			}()
+			msg := <-p.write
+			if msg.Input == nil {
+				t.Fatal("missing dispatch")
+			}
+			if revoked {
+				cancel(observed.ErrRevoked)
+				if c := <-p.write; c.Input != nil || c.ID != msg.ID {
+					t.Fatal("missing cancellation")
+				}
+			}
+			close(p.stopped)
+			synctest.Wait()
+			select {
+			case <-done:
+				t.Errorf("returned before process exit, revoked=%t", revoked)
+			default:
+			}
+			close(p.reaped)
+			synctest.Wait()
+			select {
+			case err := <-done:
+				if err != errEngine {
+					t.Fatalf("invalid result %v", err)
+				}
+			default:
+				t.Fatal("missing result after supervisor confirmed exit")
+			}
+		})
+	}
 }

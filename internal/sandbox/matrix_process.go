@@ -246,8 +246,13 @@ func (p *matrixProcess) run(ctx context.Context, in matrixInput) (int, observed.
 		return 0, none, matrixFailure(context.Cause(ctx), window.Err(), window.Err(), 0, in.Entry.Count)
 	case p.write <- engineCall{ID: id, Input: &in}:
 	}
+	// The child may now hold this assignment. A failed pipe stops further
+	// work immediately, but cannot prove that the process has exited. Wait
+	// for either this call's final frame or the supervisor's confirmation
+	// before allowing a return to be recorded.
 	select {
 	case <-p.stopped:
+		<-p.reaped
 		return 0, none, errEngine
 	case answer := <-q.end:
 		return answer.passed, answer.timing, answer.err
@@ -269,9 +274,10 @@ func (p *matrixProcess) run(ctx context.Context, in matrixInput) (int, observed.
 			}
 			return 0, none, matrixFailure(context.Cause(ctx), window.Err(), nil, 0, in.Entry.Count)
 		case <-p.stopped:
+			<-p.reaped
 			return 0, none, errEngine
 		case <-grace.C:
-			p.stop()
+			p.close()
 			return 0, none, errEngine
 		}
 	}

@@ -265,3 +265,52 @@ func TestNoLockIntrospection(t *testing.T) {
 		t.Fatal("durable stop missing", stopped, err)
 	}
 }
+
+func TestBoundWorkerStopSignal(t *testing.T) {
+	// Serve and worker both use bound stores. An unbound store is used
+	// during setup only. Check both kinds of database privilege after Bind.
+	for _, hints := range []bool{true, false} {
+		t.Run(fmt.Sprintf("lock_visibility_%t", hints), func(t *testing.T) {
+			s := database(t)
+			if hints && !s.stopHints {
+				t.Skip("requires lock metadata")
+			}
+			d := deployment()
+			api := install(t, s, d, false)
+			s.stopHints = hints
+			worker, err := s.Bind(t.Context(), []Deployment{d})
+			if err != nil {
+				t.Fatal(err)
+			}
+			p := Principal{d.Scope, "member"}
+			id := makeMission(t, api, p, 3000, false)
+			watch := []Watch{{Mission: id, Revision: 1, Generation: 1}}
+			probe := func(want bool) error {
+				got, err := worker.Revoked(t.Context(), d.Scope, watch)
+				if err != nil {
+					return err
+				}
+				if (want && !slices.Equal(got, watch)) || (!want && len(got) != 0) {
+					return fmt.Errorf("bound worker observed %v, want revoked=%t", got, want)
+				}
+				return nil
+			}
+			if err = probe(false); err != nil {
+				t.Fatal(err)
+			}
+			err = api.Write(t.Context(), p, func(tx *Tx) error {
+				if _, e := tx.CommandMission(id, Control{Action: "pause"}); e != nil {
+					return e
+				}
+				// On a separate connection, the stop is still uncommitted.
+				return probe(hints)
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err = probe(true); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}

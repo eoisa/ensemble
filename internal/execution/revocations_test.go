@@ -299,3 +299,32 @@ func TestWidePolicyRevocations(t *testing.T) {
 		})
 	}
 }
+
+func TestStopSnapshotReportsOnlyItsOwnLiveCalls(t *testing.T) {
+	var w watchers
+	key := core.Watch{Mission: "one", Generation: 1, Revision: 1}
+	calls := make([]*watchedCall, core.MaxReturnBatch+1)
+	g := &watchGroup{calls: map[core.Watch]map[*watchedCall]struct{}{key: {}}}
+	for i := range calls {
+		calls[i] = &watchedCall{}
+		g.calls[key][calls[i]] = struct{}{}
+	}
+	// One finished during the poll. A replacement has the same watch key.
+	delete(g.calls[key], calls[0])
+	replacement := &watchedCall{}
+	g.calls[key][replacement] = struct{}{}
+	w.trackStop(g, key, calls)
+	d := calls[1].drain
+	w.trackStop(g, key, calls)
+	if d == nil || d.count != core.MaxReturnBatch || calls[0].drain != nil || replacement.drain != nil {
+		t.Fatal("wrong snapshot")
+	}
+	for i, c := range calls[1:] {
+		if c.drain != d || d.left() != (i == core.MaxReturnBatch-1) {
+			t.Fatal("missing or duplicate return")
+		}
+	}
+	if d.pending != 0 {
+		t.Fatal("missing return")
+	}
+}

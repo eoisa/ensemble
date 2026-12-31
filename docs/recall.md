@@ -111,6 +111,32 @@ The [repeat with the corrected driver](results/policy-stop-26000.json.gz) record
 
 The timings above are observations from one shared Mac. The two reruns used PostgreSQL 17 with `auto_explain` enabled on the drill role. On the last run the expense and task updates took about 3.13 and 9.18 seconds respectively. All 20 processes logged renewal timeouts as their first interruption. The returned assignments do not prove that the local checkers saw the early warning. These drills establish neither a bound on stop latency nor sustained capacity.
 
+### When did local work end?
+
+A worker used to lose its database lock visibility setting when [attaching its workspace configuration](../internal/core/configuration.go). Direct tests of the store saw an in-progress pause. The deployed workers could see only a committed pause or a failed renewal. A regression now runs the same check on separate API and worker handles after attachment. On a database with restricted permissions, cancellation still follows the committed state.
+
+The watcher takes an exact snapshot of affected local calls. When 128 or more calls are still present at a stop signal, it reports the count and timing after the last one leaves. This includes local exit from a checker. If its private pipe fails after dispatch, the worker waits for the child process to exit before claiming a return. Each process logs only counts and times for this measurement. The timing does not identify a remote cancellation or decide whether to pay a bill.
+
+The [first full run with that repair](results/policy-stop-two-grades.json.gz) recorded all 20 groups of 1,300 leaving their adapters by 809.634 ms. PostgreSQL wrote the fence at 4,600.892 ms and recorded the last return at 5,105.947 ms. **The zero-grade test failed.** Two earlier jobs had completed 5,090,331 checks before their slots were refilled. Those grades survived. None of the 26,000 interrupted assignments received credit. A separate regression checks these facts and keeps the ordinary trial's acceptance rule unchanged.
+
+Repeating the 1,024-tick workload produced one earlier grade of 2,545,166 checks. That trial failed the same rule with all 26,000 interrupted calls out by 752.535 ms. To test the case where every job is still running, `make policy-stop-signal` uses 1,184 ticks per time axis and keeps the original 180-second schedule. Each of the 27,000 partitions has 3,934,334 or 3,934,335 comparisons. The original profiles remain available.
+
+The [larger-partition receipt](results/policy-stop-signal.json.gz) has no earlier grades. At pause all 26,000 assignments had reported progress over 2,200,873,774 comparisons. These were provisional. **No comparison was accepted.** No new charge was recorded. The other workspace's read p95 rose from 2.598 to 10.157 ms and failed the relative latency limit.
+
+| Event | Milliseconds since the server started the pause |
+| --- | ---: |
+| Writer lock acquired | 0.415 |
+| First local group saw a stop | 16.738 |
+| Last local group saw a stop | 679.909 |
+| All 20 groups of 1,300 had left their local calls | **772.955** |
+| Database recorded the fence | 4,507.355 |
+| First assignment return recorded | 4,522.994 |
+| Last assignment return recorded | **4,824.808** |
+
+The timing check assumes one host clock. It requires a log from each primary process, none from the second workspace, and agreement between monotonic and wall-clock durations within 1 ms. The timestamps begin at server command processing. They exclude the network path from a user's device and any earlier queuing. The diagnostic runs used a shared development machine with other verification jobs in progress. Do not use the reported times as a service guarantee.
+
+After `make policy-stop-signal`, run `python3 -B scripts/policy_stop.py --check-signal DIRECTORY` with the printed results directory and `.local/bin` on `PATH`. That check requires every local group to have left before the recorded fence. A successful return receipt alone cannot establish that. Run `make policy-audit` to check the published results.
+
 ## Pause real tool work and resume it
 
 `make recall` starts three 12-slot worker processes, a separate customer process and a loopback API in a disposable database. A simulated owner approves the requested move from 16 to 36. Each worker receives a distinct part of a synthetic invitation test. The pilot also pauses a single assignment on the other customer's process. Attempt IDs from one customer cannot retrieve the other customer's receipt.

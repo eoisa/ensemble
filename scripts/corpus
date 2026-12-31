@@ -153,9 +153,10 @@ def exercise(env, out, large, fleet=None, table=None, server_pid=None):
 def main():
     modes = [[], ["--fleet"], ["--matrix"], ["--resilience"], ["--expansion"], ["--paired"], ["--policy"], ["--policy-capacity"], ["--policy-stop"]]
     commands = modes + [["--policy-peer"], ["--recall"], ["--policy-browser"], ["--policy-spread"], ["--policy-reserve"], ["--policy-window"]]
+    commands.append(["--policy-stop", "--signal"])
     commands += [mode + ["--large"] for mode in modes if mode != ["--policy-capacity"]]
     if sys.argv[1:] not in commands:
-        sys.exit("use make corpus-report, corpus-scale, fleet, fleet-scale, matrix, matrix-window, resilience, resilience-window, expansion, expansion-window, paired, paired-window, policy-browser, policy-trial, policy-scale, policy-spread, policy-capacity, policy-reserve, policy-window, policy-stop, policy-stop-scale or recall")
+        sys.exit("use make corpus-report, corpus-scale, fleet, fleet-scale, matrix, matrix-window, resilience, resilience-window, expansion, expansion-window, paired, paired-window, policy-browser, policy-trial, policy-scale, policy-spread, policy-capacity, policy-reserve, policy-window, policy-stop, policy-stop-scale, policy-stop-signal or recall")
     sys.dont_write_bytecode = True
     from resilience import Recovery, Expansion
     recovery = Recovery if "--resilience" in sys.argv else Expansion if "--expansion" in sys.argv else None
@@ -163,8 +164,8 @@ def main():
         from peer_cell import Peer
         recovery = Peer
     if "--policy-stop" in sys.argv:
-        from policy_stop import PolicyStop, LargeStop
-        recovery = LargeStop if "--large" in sys.argv else PolicyStop
+        from policy_stop import PolicyStop, LargeStop, SignalStop
+        recovery = SignalStop if "--signal" in sys.argv else LargeStop if "--large" in sys.argv else PolicyStop
     if "--policy-browser" in sys.argv:
         from policy_cases import PolicyDemo
         recovery = PolicyDemo

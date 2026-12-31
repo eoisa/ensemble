@@ -45,7 +45,12 @@ func (s *Store) Bind(ctx context.Context, deployments []Deployment) (*Store, err
 	if len(deployments) == 0 || s.pins != nil {
 		return nil, ErrInvalid
 	}
-	bound := &Store{Pool: s.Pool, instance: s.instance, poolTag: s.poolTag, textMode: s.textMode, writers: s.writers, pins: make(map[Scope]configPin, len(deployments))}
+	// Preserve the capabilities probed on this database connection. A
+	// worker must see the same stop signal before and after deployment binding.
+	bound := &Store{
+		Pool: s.Pool, instance: s.instance, poolTag: s.poolTag, textMode: s.textMode,
+		stopHints: s.stopHints, writers: s.writers, pins: make(map[Scope]configPin, len(deployments)),
+	}
 	for _, d := range deployments {
 		err := s.run(ctx, Principal{Scope: d.Scope}, txRead, func(t *Tx) error {
 			pin := t.pin()
