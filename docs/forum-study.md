@@ -1,4 +1,6 @@
-# Can a private team finish with less repeated discussion?
+# Can a team finish with less repeated discussion?
+
+In these tests, `--team-only` limited the discussions a team could retrieve. People in the workspace could still read the team thread. [Restricted threads](guide.md#review-the-forum-and-the-work-it-informs) are separate and exclude agents.
 
 This small on-device experiment measures exposure and completed repairs together. It changes no production settings. Here is the protocol recorded before starting the model comparison.
 
@@ -6,7 +8,7 @@ This small on-device experiment measures exposure and completed repairs together
 
 A clipped finding can lose its limitation. Replaying a finding to the same worker can repeat a wrong assumption during a repair. On the other hand, the model can need context on a new turn. Reducing excerpt counts alone would be a poor reason to remove the board.
 
-In [16 earlier private teams](results/forum-one.ndjson), 320 of 402 selections were clipped and 252 repeated a post for the same recipient. A task received its own post 29 times. The independent reviewers had zero forum inputs. Run `python3 -B scripts/forum_traffic.py` to reproduce these counts.
+In [16 earlier teams with discussion](results/forum-one.ndjson), 320 of 402 selections were clipped and 252 repeated a post for the same recipient. A task received its own post 29 times. The independent reviewers had zero forum inputs. Run `python3 -B scripts/forum_traffic.py` to reproduce these counts.
 
 ## Proposed change
 
@@ -44,9 +46,9 @@ These tests use generated products, a single local model, synthetic data and sep
 
 ## Development result
 
-**Advance only to a [new comparison](field-study.md).** The filter met the [predeclared rule](https://github.com/eoisa/isa-harness/tree/9a66e77) on 31 December 2026. A smaller selection cut the bytes supplied to models by 72.8% across 16 private teams. The filter returned no task's own post to it. Individual selections can still be clipped. The service must keep access and withdrawal checks even for short excerpts.
+**Advance only to a [new comparison](field-study.md).** The filter met the [predeclared rule](https://github.com/eoisa/isa-harness/tree/9a66e77) on 31 December 2026. A smaller selection cut the bytes supplied to models by 72.8% across 16 teams with discussion. The filter returned no task's own post to it. Individual selections can still be clipped. The service must keep access and withdrawal checks even for short excerpts.
 
-| Exposure to private posts | [Default](results/forum-4b.ndjson) | [Filter](results/forum-filtered-posts.ndjson) |
+| Exposure to team posts | [Default](results/forum-4b.ndjson) | [Filter](results/forum-filtered-posts.ndjson) |
 | --- | ---: | ---: |
 | Model requests containing any posts | 215/326 | 55/319 |
 | Excerpts selected | 388 | 85 |
@@ -59,8 +61,8 @@ An excerpt can fall into several rows. Counts measure what the harness put into 
 
 | Trial | Delivered | Single | Paired | Calls | Tokens | Assignments | Summed mission time |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| [Default](results/repair-4b.ndjson), private team | 13/16 | 7/8 | 6/8 | 326 | 378,179 | 155 | 529.597 s |
-| [Filter](results/forum-filtered.ndjson), private team | 14/16 | 7/8 | 7/8 | 319 | 317,487 | 150 | 539.807 s |
+| [Default](results/repair-4b.ndjson), team thread | 13/16 | 7/8 | 6/8 | 326 | 378,179 | 155 | 529.597 s |
+| [Filter](results/forum-filtered.ndjson), team thread | 14/16 | 7/8 | 7/8 | 319 | 317,487 | 150 | 539.807 s |
 | Default, no forum | 14/16 | 8/8 | 6/8 | 345 | 389,862 | 172 | 576.084 s |
 | Filter build, no forum | 14/16 | 8/8 | 6/8 | 332 | 352,168 | 165 | 578.988 s |
 

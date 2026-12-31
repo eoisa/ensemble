@@ -235,6 +235,11 @@ mission-report:
 	python3 -B scripts/comparison_study.py archive
 	python3 -B scripts/repair_size.py --archive
 	python3 -B scripts/brief_study.py
+	python3 -B scripts/field_archive.py
+.PHONY: field-replay
+field-replay: .local/inference/invitecheck.wasm
+	go build -trimpath -o .local/bin/isa ./cmd/isa
+	python3 -B scripts/field_archive.py --replay
 .PHONY: brief-replay
 brief-replay: .local/inference/invitecheck.wasm
 	go build -trimpath -o .local/bin/isa ./cmd/isa

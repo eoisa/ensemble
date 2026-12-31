@@ -21,7 +21,7 @@ The [revised builder](results/brief-options.ndjson) delivered **31 of 32**, up f
 | --- | ---: | ---: |
 | Single fault | 15/16 | 16/16 |
 | Two faults | 12/16 | 15/16 |
-| Private discussion | 13/16 | 15/16 |
+| Team thread | 13/16 | 15/16 |
 | Discussion disabled | 14/16 | 16/16 |
 | Model calls | 671 | 665 |
 | Assignments | 327 | 325 |

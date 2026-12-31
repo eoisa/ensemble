@@ -40,7 +40,7 @@ The [reference capture](results/forum-one.ndjson) covers all 16 forum-enabled te
 | Reviewer | 24 | 0 | 0 | 0 | 0 | 0 | 0 |
 | **Total** | **330** | **220** | **402** | **320** | **252** | **29** | **93,799** |
 
-The 402 selections came from 29 distinct posts. About four out of five excerpts were clipped. Use the inspection samples to check whether the missing text matters. These figures measure exposure and cannot establish whether a post helped or harmed a decision. A fresh request can have no prior conversation history. The [private team comparison](forum-study.md) measures whether filtering these findings affects completed work.
+The 402 selections came from 29 distinct posts. About four out of five excerpts were clipped. Use the inspection samples to check whether the missing text matters. These figures measure exposure and cannot establish whether a post helped or harmed a decision. A fresh request can have no prior conversation history. The [team discussion comparison](forum-study.md) measures whether filtering these findings affects completed work.
 
 ## What qualifies
 
