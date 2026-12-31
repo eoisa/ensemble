@@ -466,6 +466,8 @@ func (t *Tx) Create(in NewMission) (Receipt, error) {
 	// usePlan verifies that this commitment immediately follows creation.
 	if m.Measurement != nil {
 		t.Event(m.ID, "activity.planned", m.Measurement.ID)
+	} else if c := m.EvaluationChoice; c != nil && len(c.Plans) > 0 {
+		t.Event(m.ID, "activity.offered", c.Digest)
 	}
 	if m.ScaleReview != nil {
 		t.Event(m.ID, "scale.review_enabled", fmt.Sprintf("Owner requested proposals up to %d slots. Every increase needs a separate decision.", m.ScaleReview.Through))

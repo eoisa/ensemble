@@ -786,8 +786,8 @@ func missionRequest(args []string) (core.NewMission, error) {
 		return in, errors.New("use --matrix-id with a reviewed corpus manifest digest and --corpus")
 	}
 	if len(in.EvaluationOffers) > 0 {
-		if len(in.EvaluationOffers) < 2 || evaluating || in.Snapshot != "" || *device || *change || *report || in.Forum || in.WaitForOwner || in.MatrixID != "" || in.Measurement != nil {
-			return in, errors.New("use two to six --offer-check SOURCE@DIGEST arguments and a goal without any fixed source, measurement window or other mode")
+		if len(in.EvaluationOffers) < 2 || evaluating || in.Snapshot != "" || *device || *change || *report || in.Forum || in.WaitForOwner || in.MatrixID != "" {
+			return in, errors.New("use two to six --offer-check SOURCE@DIGEST arguments and a goal without a fixed source or other mode")
 		}
 		in.Mode = core.Evaluation
 	}

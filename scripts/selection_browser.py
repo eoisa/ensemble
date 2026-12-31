@@ -25,18 +25,28 @@ def run(env, root, out):
             (out / f"{key}.json").write_text(json.dumps(value, indent=2)+"\n")
 
         verify_choice(d, lambda *args: json.loads(raw(*args)), save, mid)
+        plans = c.get("plans", [])
+        if (len(plans) != 2 or plans[0]["id"] == plans[1]["id"] or plans[0]["work"] == plans[1]["work"]
+                or plans[0]["created"] != plans[1]["created"]
+                or any((q["target"], q["afterSeconds"], q["durationSeconds"]) != (1, 0, 60) for q in plans)):
+            raise RuntimeError("Missing or inconsistent initial commitments")
+        save(mid + "-plans", plans)
         roles = [x["role"] for x in d["tasks"]]
         if mid == refusal:
-            if roles != ["lead"] or c.get("selected") or m.get("corpus") or m.get("tally"):
+            if roles != ["lead"] or c.get("selected") or m.get("corpus") or m.get("tally") or m.get("measurement"):
                 raise RuntimeError("Decline authorized jobs")
             continue
         if (c["selected"] != 2 or roles.count("analyst") != 48 or roles.count("coordinator") != 2
                 or roles.count("lead") != 1 or len(roles) != 51 or m["tally"]["passed"] != 384):
             raise RuntimeError("Unexpected launch or tally")
         trace = out / "trace.ndjson"
-        trace.write_bytes(raw("intervals", mid))
-        result = json.loads(raw("corpus", "replay", out / "waitlist.ndjson", trace))
-        if result["result"]["coverage"]["finished"] != m["tally"]:
+        if m["measurement"] != plans[1]:
+            raise RuntimeError("Activated a different plan")
+        trace.write_bytes(raw("intervals", "--planned", mid))
+        live = json.loads(raw("activity", "--planned", mid))
+        result = json.loads(raw("corpus", "replay", "--plan-id", plans[1]["id"], out / "waitlist.ndjson", trace))
+        if (result["result"]["coverage"]["finished"] != m["tally"] or result["result"] != live["summary"]
+                or result["source"] != "replayed_grades_unverified_timing"):
             raise RuntimeError("Independent grades do not agree")
         (out / "replay.json").write_text(json.dumps(result, indent=2)+"\n")
-    print("Two real browser decisions · 2 coordinators · 48 analysts · 384 examples verified twice · no jobs on refusal")
+    print("Two real browser decisions · 2 coordinators · 48 analysts · 384 examples verified twice · both launch-time plans checked · no jobs on refusal")

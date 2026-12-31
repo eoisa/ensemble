@@ -48,9 +48,7 @@ func (t *Tx) usePlan(m Mission, w *capacity.Window) error {
 	}
 	// Creation writes the plan immediately after mission.created, before any
 	// lead action. A replacement in a mutable mission row cannot change it.
-	var event Event
-	if !t.read(`SELECT data FROM isa.events WHERE tenant=$1 AND space=$2 AND mission=$3 ORDER BY seq LIMIT 1 OFFSET 1`, &event, t.Tenant, t.Space, m.ID) ||
-		event.Kind != "activity.planned" || event.Detail != p.ID || event.Actor != m.Owner || !event.At.Equal(m.Created) {
+	if !t.matchActivity(m, p) {
 		return ErrConflict
 	}
 	w.Plan = p

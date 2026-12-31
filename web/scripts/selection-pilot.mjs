@@ -46,6 +46,11 @@ try {
     for (const width of [1440, 390]) {
       await page.setViewportSize({ width, height: width === 1440 ? 1000 : 844 })
       await page.evaluate(() => document.fonts.ready)
+      if (label === 'offers') {
+        await page.locator('.evaluationMenu').evaluate((menu) => {
+          menu.scrollIntoView({ block: 'start', behavior: 'instant' })
+        })
+      }
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
         width,
       )
@@ -80,6 +85,13 @@ try {
     await list
       .getByLabel('Describe Invitation waitlist')
       .fill('Use time waiting to break ties within each priority tier.')
+    await expect(list.getByRole('checkbox', { name: /Option 1 · Seat availability/ })).toBeChecked()
+    await expect(
+      list.getByRole('checkbox', { name: /Option 2 · Invitation waitlist/ }),
+    ).toBeChecked()
+    await list.getByLabel('Measure activity over a fixed window').check()
+    await list.getByLabel('Start after (s)').fill('0')
+    await list.getByLabel('Duration (s)').fill('60')
     await list.getByRole('checkbox', { name: /I authorize/ }).check()
     if (run) await shot('offers')
     const [r] = await Promise.all([
@@ -113,6 +125,14 @@ try {
     expect(d.mission.evaluationChoice.options.map((v) => v.profile.digest)).toEqual(
       registered.map((v) => v.corpus.digest),
     )
+    const plans = d.mission.evaluationChoice.plans
+    expect(plans).toHaveLength(2)
+    expect(plans[0].id).not.toEqual(plans[1].id)
+    for (const plan of plans)
+      await expect(receipt.getByText(plan.id, { exact: true })).toBeVisible()
+    await expect(receipt).toContainText('Window fixed at launch')
+    if (run) expect(d.mission.measurement.id).toBe(plans[1].id)
+    else expect(d.mission.measurement).toBeUndefined()
     await shot(run ? 'delivery' : 'decline')
     missions.push(id)
   }

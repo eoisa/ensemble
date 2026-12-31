@@ -73,7 +73,7 @@ func TestEvaluationChoice(t *testing.T) {
 		func(m *NewMission) { m.Mode = Local },
 		func(m *NewMission) { m.ChoiceBinding = "" },
 		func(m *NewMission) { m.EvaluationOffers[1].Description = "ambiguous\nsummary" },
-		func(m *NewMission) { m.Measurement = &capacity.Request{Target: 1, Seconds: 1} },
+		func(m *NewMission) { m.Measurement = &capacity.Request{Target: 1, Seconds: 1801} },
 		func(m *NewMission) { m.Publish = true }, func(m *NewMission) { m.WaitForOwner = true },
 		func(m *NewMission) { m.Forum = true }, func(m *NewMission) { m.Snapshot = m.EvaluationOffers[0].Source },
 		func(m *NewMission) { m.LocalModel = DeviceModel }, func(m *NewMission) { m.MatrixID = m.EvaluationOffers[0].Digest },

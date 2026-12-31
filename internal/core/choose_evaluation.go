@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/eoisa/isa-harness/internal/capacity"
 	"github.com/eoisa/isa-harness/internal/workset"
 )
 
@@ -45,6 +46,7 @@ type EvaluationChoice struct {
 	Model        string             `json:"model"`
 	Binding      string             `json:"binding"`
 	Options      []EvaluationOption `json:"options"`
+	Plans        []capacity.Plan    `json:"plans,omitempty"`
 	Digest       string             `json:"digest"`
 	Attempt      string             `json:"attempt,omitempty"`
 	Decided      *time.Time         `json:"decided,omitempty"`
@@ -59,12 +61,16 @@ func (m Mission) ChoosingEvaluation() bool {
 }
 func (m Mission) choiceDigest() string {
 	c := m.EvaluationChoice
-	return fingerprint([]any{"evaluation-choice-v2", m.Owner, m.Goal, m.Binding, c.Model, c.Binding, c.Options})
+	digest := fingerprint([]any{"evaluation-choice-v2", m.Owner, m.Goal, m.Binding, c.Model, c.Binding, c.Options})
+	if len(c.Plans) > 0 {
+		return fingerprint([]any{"evaluation-choice-planned-v1", digest, c.Plans})
+	}
+	return digest
 }
 
 func (t *Tx) prepareChoice(in NewMission, preview *LaunchPreview) (Mission, error) {
 	if in.Mode != Evaluation || !t.Actor.Admin() || !t.Actor.human() || !workset.Fingerprint(in.ChoiceBinding) ||
-		in.Snapshot != "" || in.MatrixID != "" || in.Measurement != nil || in.PreviewID != "" || preview != nil ||
+		in.Snapshot != "" || in.MatrixID != "" || in.PreviewID != "" || preview != nil ||
 		in.WaitForOwner || in.InvestigationOf != nil || in.LocalModel != "" || in.Forum || in.Publish || in.TeamOnly || in.Deliverable != "" ||
 		len(in.ToolIDs)+len(in.Tools)+len(in.Follow) != 0 || in.RequireCheck || in.RepeatPost != "" {
 		return Mission{}, ErrDenied
@@ -74,6 +80,7 @@ func (t *Tx) prepareChoice(in NewMission, preview *LaunchPreview) (Mission, erro
 	}
 	c := &EvaluationChoice{Model: DeviceModel, Binding: in.ChoiceBinding}
 	var first Mission
+	sources := make([]storedSource, 0, len(in.EvaluationOffers))
 	for i, o := range in.EvaluationOffers {
 		if !o.Valid() {
 			return Mission{}, ErrInvalid
@@ -95,6 +102,7 @@ func (t *Tx) prepareChoice(in NewMission, preview *LaunchPreview) (Mission, erro
 		// every possible selection. No task exists until all of them pass.
 		candidate := in
 		candidate.EvaluationOffers = nil
+		candidate.Measurement = nil // Declare all alternatives under the single mission identity below.
 		candidate.ChoiceBinding = ""
 		candidate.Snapshot = o.Source
 		if source.Corpus.Matrix != "" {
@@ -110,12 +118,20 @@ func (t *Tx) prepareChoice(in NewMission, preview *LaunchPreview) (Mission, erro
 		if i == 0 {
 			first = approved
 		}
+		if in.Measurement != nil {
+			sources = append(sources, source)
+		}
 		c.Options = append(c.Options, EvaluationOption{Source: o.Source, Name: source.Name, Description: o.Description, Profile: *approved.Corpus})
 	}
 	first.Snapshot = ""
 	first.Corpus = nil
 	first.EvaluationChoice = c
 	c.Digest = first.choiceDigest()
+	if in.Measurement != nil {
+		if err := t.declareAlternatives(&first, *in.Measurement, sources); err != nil {
+			return Mission{}, err
+		}
+	}
 	return first, nil
 }
 
@@ -131,7 +147,7 @@ func (m Mission) validSelector(x Task) bool {
 		x.Parent == "" && x.Role == "lead" && x.Depth == 1 && x.Partition == nil && x.Pack == nil && !x.Divided && x.Tally == nil &&
 		x.Grant.Plan && !x.Grant.Read && !x.Grant.Verify && !x.Grant.Edit && !x.Grant.Forum &&
 		c.Model == DeviceModel && c.Decided == nil && c.Selected == 0 && c.Reason == "" && workset.Fingerprint(c.Binding) &&
-		len(c.Options) >= 2 && len(c.Options) <= 6 && c.Digest == m.choiceDigest()
+		len(c.Options) >= 2 && len(c.Options) <= 6 && (len(c.Plans) == 0 || len(c.Plans) == len(c.Options)) && c.Digest == m.choiceDigest()
 }
 
 // Apply only the sealed lead attempt. The model supplies one name and
@@ -150,6 +166,9 @@ func (t *Tx) chooseEvaluation(m *Mission, x *Task, out Outcome) error {
 		return ErrDenied
 	}
 	c := m.EvaluationChoice
+	if !t.matchOffer(*m) {
+		return ErrDenied
+	}
 	if c.First != nil {
 		// Even a current lease cannot reuse a first-pass model request.
 		var distinct bool
@@ -220,6 +239,10 @@ func (t *Tx) chooseEvaluation(m *Mission, x *Task, out Outcome) error {
 	next.EvaluationChoice = &decision
 	next.Snapshot = p.Source
 	next.Corpus = &p.Profile
+	if len(c.Plans) > 0 {
+		plan := c.Plans[idx]
+		next.Measurement = &plan
+	}
 	lead.Partition = &workset.Range{First: 1, Last: p.Profile.Jobs}
 	if err := t.partition(next, &lead); err != nil {
 		if t.failure != nil {

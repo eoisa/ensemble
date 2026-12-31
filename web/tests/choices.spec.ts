@@ -71,12 +71,16 @@ for (const width of [375, 1440]) {
     await source.selectOption({ label: 'Let the lead choose a check' })
     const menu = page.getByRole('region', { name: 'Offer checks to the lead' })
     await expect(menu).toBeVisible()
-    await expect(page.getByText('Measure activity over a fixed window')).toHaveCount(0)
+    await expect(menu.getByLabel('Measure activity over a fixed window')).toBeVisible()
     await menu.getByRole('checkbox', { name: /Seat availability/ }).check()
     await expect(start).toBeDisabled()
     await goal.press('Enter')
     await expect(page.getByRole('alert')).toContainText('at least two checks')
     await menu.getByRole('checkbox', { name: /Invitation eligibility/ }).check()
+    await expect(menu.getByRole('checkbox', { name: /Option 1 · Seat availability/ })).toBeChecked()
+    await expect(
+      menu.getByRole('checkbox', { name: /Option 2 · Invitation eligibility/ }),
+    ).toBeChecked()
     await expect(menu).toContainText('150 worker seconds')
     await menu.getByText('Check identity').last().click()
     await expect(menu.getByText('c'.repeat(64))).toBeVisible()
@@ -86,6 +90,13 @@ for (const width of [375, 1440]) {
     await menu
       .getByLabel('Describe Seat availability')
       .fill('Pending invites count against the limit.')
+    await expect(consent).not.toBeChecked()
+    await consent.check()
+    await menu.getByLabel('Measure activity over a fixed window').check()
+    await expect(consent).not.toBeChecked()
+    await expect(menu).toContainText('Time spent deciding')
+    await consent.check()
+    await menu.getByLabel('Duration (s)').fill('60')
     await expect(consent).not.toBeChecked()
     await consent.check()
     await goal.fill('Check whether invitations consume seats')
@@ -108,6 +119,7 @@ for (const width of [375, 1440]) {
       forum: false,
       publish: false,
       deliverable: '',
+      measurement: { target: 1, afterSeconds: 2, durationSeconds: 60 },
       evaluationOffers: [
         {
           source: 'src_seats',

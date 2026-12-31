@@ -111,6 +111,9 @@ func (t *Tx) partition(m Mission, x *Task) error {
 			return ErrDenied
 		}
 		p := c.Options[c.Selected-1]
+		if m.Measurement != nil {
+			t.record(Event{Mission: m.ID, Kind: "activity.chosen", Actor: x.Attempt, Subject: p.Source, Detail: m.Measurement.ID})
+		}
 		t.Event(m.ID, "evaluation.selected", fmt.Sprintf("Option %d · %s · %s", c.Selected, p.Source, p.Profile.Digest))
 		t.say(m, "lead", "plan", fmt.Sprintf("I selected %s. %s", p.Name, c.Reason))
 	}

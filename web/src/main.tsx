@@ -588,7 +588,22 @@ function Composer({ o, refresh, close }: { o: Overview; refresh: () => void; clo
               </select>
             </label>
             {choosing ? (
-              <EvaluationMenu menu={menu} />
+              <EvaluationMenu menu={menu}>
+                <MeasurementFields
+                  value={measurement}
+                  update={(next) => {
+                    menu.accept(false)
+                    measure(next)
+                    releases(false)
+                  }}
+                />
+                {measurement && (
+                  <small>
+                    Every option gets a plan now. Time spent deciding is part of the same clock. If
+                    the lead declines, no plan is selected.
+                  </small>
+                )}
+              </EvaluationMenu>
             ) : corpus ? (
               <div className="corpusChoice">
                 <b>Protected evaluation</b>

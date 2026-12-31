@@ -14,7 +14,11 @@ func TestEvaluationOffersCLI(t *testing.T) {
 	if err != nil || len(req.EvaluationOffers) != 2 || req.Snapshot != "" || req.Goal != "Check seats" || req.Mode != core.Evaluation || req.ReviewSlots != 40 || req.ChoiceBinding != "" || req.EvaluationOffers[0].Description != "Check seats when used = total." || req.EvaluationOffers[1].Source != "second" {
 		t.Fatal(req, err)
 	}
-	for _, extra := range [][]string{{"--device"}, {"--team-only"}, {"--wait-for-input"}, {"--measure", "3", "--seconds", "4"}, {"--corpus", "a"}, {"--change"}, {"--report"}, {"--offer-check", a}, {"--offer-check", "third@" + strings.Repeat("b", 64)}} {
+	measured, err := missionRequest(append(flags, "--measure", "3", "--after", "2", "--seconds", "4", "Check seats"))
+	if err != nil || measured.Measurement == nil || measured.Measurement.Target != 3 || measured.Measurement.After != 2 || measured.Measurement.Seconds != 4 || len(measured.EvaluationOffers) != 2 || measured.Snapshot != "" {
+		t.Fatal(measured, err)
+	}
+	for _, extra := range [][]string{{"--device"}, {"--team-only"}, {"--wait-for-input"}, {"--measure", "3", "--seconds", "0"}, {"--corpus", "a"}, {"--change"}, {"--report"}, {"--offer-check", a}, {"--offer-check", "third@" + strings.Repeat("b", 64)}} {
 		if _, err := missionRequest(append(append(flags, extra...), "Check seats")); err == nil {
 			t.Fatal(extra)
 		}

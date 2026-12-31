@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { type ReactNode, useState } from 'react'
 import type { Corpus, Mission, Overview } from './api'
 import type { Reviews } from './scale-reviews'
 import './evaluation-choice.css'
@@ -114,7 +114,13 @@ function Details({ c }: { c: Corpus }) {
     </>
   )
 }
-export function EvaluationMenu({ menu }: { menu: ReturnType<typeof useEvaluationMenu> }) {
+export function EvaluationMenu({
+  menu,
+  children,
+}: {
+  menu: ReturnType<typeof useEvaluationMenu>
+  children: ReactNode
+}) {
   const { available, entries } = menu
   return (
     <section className="evaluationMenu corpusChoice" aria-label="Offer checks to the lead">
@@ -133,7 +139,8 @@ export function EvaluationMenu({ menu }: { menu: ReturnType<typeof useEvaluation
       </div>
       <div className="evaluationCatalog">
         {available.map((s) => {
-          const chosen = entries.find((x) => x.id === s.id)
+          const order = entries.findIndex((x) => x.id === s.id)
+          const chosen = entries[order]
           return (
             <article key={key(s)}>
               <label className="check">
@@ -144,6 +151,7 @@ export function EvaluationMenu({ menu }: { menu: ReturnType<typeof useEvaluation
                   onChange={(e) => menu.toggle(s, e.target.checked)}
                 />
                 <span>
+                  {chosen && <strong>Option {order + 1} · </strong>}
                   {s.name} <small>{s.id.slice(-6)}</small>
                 </span>
               </label>
@@ -164,6 +172,7 @@ export function EvaluationMenu({ menu }: { menu: ReturnType<typeof useEvaluation
           )
         })}
       </div>
+      {children}
       {menu.invalid ? (
         <div role="status">{menu.invalid}</div>
       ) : (
@@ -221,6 +230,14 @@ export function ChoiceReceipt({ m }: { m: Mission }) {
           <strong>Approved rule</strong> · {selected.description}
         </div>
       )}
+      {choice.plans?.length ? (
+        <div>
+          <strong>Window fixed at launch</strong> · {choice.plans[0].target.toLocaleString()} active{' '}
+          {choice.plans[0].target === 1 ? 'worker' : 'workers'} for{' '}
+          {choice.plans[0].durationSeconds.toLocaleString()} s, starting{' '}
+          {choice.plans[0].afterSeconds.toLocaleString()} s after submission.
+        </div>
+      ) : null}
       {choice.reason && (
         <div>
           <strong>{alternate ? 'Second reading' : 'Model explanation'}</strong> · {choice.reason}
@@ -258,6 +275,12 @@ export function ChoiceReceipt({ m }: { m: Mission }) {
             <small>
               Checker <code>{v.profile.checker}</code>
             </small>
+            {choice.plans?.[i] && (
+              <small>
+                {i + 1 === choice.selected ? 'Selected plan' : 'Offered plan'}{' '}
+                <code>{choice.plans[i].id}</code>
+              </small>
+            )}
           </article>
         ))}
       </details>
