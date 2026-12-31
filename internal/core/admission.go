@@ -127,14 +127,16 @@ func (s *Store) ClaimBatchFor(ctx context.Context, scope Scope, pricing Pricing,
 	}
 }
 
+const runningMissions = `SELECT data FROM isa.missions WHERE data->>'state'='running'
+      ORDER BY (data->>'updated')::timestamptz,id`
+
 func (s *Store) tryClaim(ctx context.Context, scope Scope, pricing Pricing, limit int, pool AssignmentPool) ([]Job, error) {
 	var jobs []Job
 	err := s.run(ctx, Principal{Scope: scope}, txClaim, func(t *Tx) error {
 		if t.Workspace.Frozen {
 			return nil
 		}
-		for _, m := range list[Mission](t, `SELECT data FROM isa.missions WHERE data->>'state'='running'
-      ORDER BY (data->>'updated')::timestamptz,id`) {
+		for _, m := range list[Mission](t, runningMissions) {
 			if !pool.accepts(m) {
 				continue
 			}

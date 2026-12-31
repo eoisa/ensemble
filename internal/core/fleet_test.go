@@ -70,6 +70,14 @@ func TestWorkerCheckins(t *testing.T) {
 	}
 	mid := makeMission(t, a, api, 2500, false)
 	j := take(t, a, api, 1)
+	covered := readFleet(t, s, api, 0, "")
+	quiet := readFleet(t, s, api, 31*time.Second, "")
+	neighbor := readFleet(t, s, ops, 31*time.Second, "")
+	if !covered.CheckinSummaryValid() || covered.Demand.Running != 1 || covered.Demand.TaskGap ||
+		!quiet.CheckinSummaryValid() || !quiet.Demand.TaskGap || quiet.Demand.PublisherGap ||
+		!neighbor.CheckinSummaryValid() || neighbor.Demand.Running != 0 || neighbor.Demand.TaskGap {
+		t.Fatal("wrong task or workspace demand", covered.Demand, quiet.Demand, neighbor.Demand)
+	}
 	i := executorInput(t, s, api, j)
 	if i.Executor != a.executorFor(d.Scope) || i.Mission != mid {
 		t.Fatal("attempt and worker differ")
@@ -138,5 +146,56 @@ func TestFleetPages(t *testing.T) {
 	}
 	if len(seen) != n {
 		t.Fatal("lost worker", len(seen))
+	}
+}
+
+func TestCheckinDemandCounts(t *testing.T) {
+	s, d := database(t), deployment()
+	db := install(t, s, d, false)
+	p := Principal{d.Scope, "admin"}
+	id := makeMission(t, db, p, 2500, false)
+	if err := db.system(t.Context(), p.Scope, func(tx *Tx) error {
+		var m Mission
+		if !tx.get("missions", id, &m) {
+			return ErrMissing
+		}
+		// Leave one paused mission outside both counts.
+		m.State = "paused"
+		tx.putMission(&m)
+		for i := 0; i < CheckinCountLimit+11; i++ {
+			m.ID = ID("mission")
+			m.State = "running"
+			if i < 4 {
+				m.State = "publishing"
+			}
+			tx.putMission(&m)
+		}
+		return tx.failure
+	}); err != nil {
+		t.Fatal(err)
+	}
+	f := readFleet(t, s, p, 0, "")
+	if !f.CheckinSummaryValid() || f.Demand.Running != CheckinCountLimit || f.Demand.Publishing != 4 || !f.Demand.TaskGap || !f.Demand.PublisherGap {
+		t.Fatal(f.Demand)
+	}
+	if err := db.ReportWorker(t.Context(), p.Scope, 1, 1); err != nil {
+		t.Fatal(err)
+	}
+	f = readFleet(t, s, p, 0, "")
+	// A busy combined worker is still reporting. This says nothing about
+	// slot availability.
+	if !f.CheckinSummaryValid() || f.Demand.TaskGap || f.Demand.PublisherGap {
+		t.Fatal(f.Demand)
+	}
+	f.SeparatePublisher = true
+	f.Demand.PublisherGap = true
+	if !f.CheckinSummaryValid() {
+		t.Fatal("missing publisher was masked by a task pool")
+	}
+	f.PublisherSlots, f.ExclusiveSlots = 2, 0
+	f.Demand.PublisherGap = false
+	f.Demand.TaskGap = true
+	if !f.CheckinSummaryValid() {
+		t.Fatal("missing task pool was masked by a publisher")
 	}
 }

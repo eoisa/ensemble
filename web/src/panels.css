@@ -1998,6 +1998,20 @@ summary::-webkit-details-marker {
 .fleet > p {
   font-size: 13px;
 }
+.checkinGap {
+  margin: 14px 0;
+  padding: 12px 14px;
+  color: #68380f;
+  background: #fff6e6;
+  border-left: 3px solid #b66b23;
+  border-radius: 4px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.checkinGap strong {
+  display: block;
+  margin-bottom: 4px;
+}
 .fleet > p[role='status'] {
   color: #8d4917;
 }

@@ -14,6 +14,13 @@ type Checkin = {
   recent: boolean
 }
 type Fleet = {
+  demand?: {
+    running: number
+    publishing: number
+    cap: number
+    taskGap: boolean
+    publisherGap: boolean
+  }
   separatePublisher?: boolean
   publisherSlots?: number
   at: string
@@ -29,6 +36,47 @@ type Fleet = {
 
 function stamp(when: string) {
   return new Date(when).toLocaleTimeString()
+}
+
+function CheckinNotice({ samples }: { samples: Fleet }) {
+  const d = samples.demand
+  if (d?.taskGap || d?.publisherGap) {
+    const affected = (n: number, stage: string) => {
+      const count = n === d.cap ? `At least ${n}` : n.toLocaleString()
+      return `${count} ${n === 1 ? 'mission needs' : 'missions need'} ${stage}.`
+    }
+    return (
+      <div role="status" className="checkinGap">
+        {d.taskGap && <strong>{affected(d.running, 'a task worker')}</strong>}
+        {d.publisherGap && <strong>{affected(d.publishing, 'a publisher')}</strong>}
+        {!samples.recent
+          ? `No worker checked in within ${samples.windowSeconds} seconds.`
+          : d.taskGap
+            ? 'No recent task worker report.'
+            : 'No recent publisher report.'}{' '}
+        Check process startup and database access.{' '}
+        {d.publisherGap && 'Check the publisher’s private test files before restarting it.'}
+      </div>
+    )
+  }
+  if (!samples.recent)
+    return (
+      <p role="status">
+        No worker checked in within {samples.windowSeconds} seconds.{' '}
+        {d
+          ? 'No missions are running or publishing.'
+          : 'Queued work may be waiting for a worker or a database connection.'}
+      </p>
+    )
+  if (samples.separatePublisher && !samples.publisherSlots)
+    return (
+      <p role="status">No recent publisher report. New publication requests may have to wait.</p>
+    )
+  if (samples.separatePublisher && !samples.exclusiveSlots)
+    return (
+      <p role="status">No recent task worker report. A publisher cannot start or finish tasks.</p>
+    )
+  return null
 }
 
 export function WorkerCheckins() {
@@ -131,22 +179,7 @@ export function WorkerCheckins() {
               <small>Assigned here</small>
             </div>
           </div>
-          {samples.separatePublisher && samples.recent > 0 && !samples.publisherSlots && (
-            <p role="status">
-              No recent publisher report. New publication requests may have to wait.
-            </p>
-          )}
-          {samples.separatePublisher && samples.recent > 0 && !samples.exclusiveSlots && (
-            <p role="status">
-              No recent task worker report. A publisher cannot start or finish tasks.
-            </p>
-          )}
-          {!samples.recent && (
-            <p role="status">
-              No worker checked in within {samples.windowSeconds} seconds. Queued work may be
-              waiting for a worker or a database connection.
-            </p>
-          )}
+          <CheckinNotice samples={samples} />
           <p>
             Reports from the {samples.windowSeconds} seconds before {stamp(samples.at)}.{' '}
             {samples.separatePublisher

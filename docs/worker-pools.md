@@ -30,6 +30,28 @@ The scheduler takes an initial sample and then one roughly every nine seconds, i
 
 An optional [separate matrix checker](checker-process.md) lets a dedicated worker renew leases and receive stops while its child evaluates [CEL policies](policy-checks.md) or JavaScript. The [two-pool interruption test](paired.md) exercises the process boundary.
 
+### Find missions without a reporting worker
+
+Open **Worker check-ins** or use `isa fleet --check` from a linked administrator or security reviewer terminal. The command prints just the observation time, window, split flag and demand. It exits unsuccessfully if either active stage lacks a corresponding report or if the check cannot be verified. No process names, mission IDs, goals or customer records appear in the summary. An older server that lacks these counts cannot produce a successful terminal check.
+
+| Field in `demand` | Meaning |
+| --- | --- |
+| `running` | Missions in the running state, including work waiting for capacity |
+| `publishing` | Missions in the publishing state, including writes awaiting confirmation |
+| `cap` | Count limit per stage. A result equal to the limit means at least that many. The current limit is 100. |
+| `taskGap` | At least one running mission and no recent task worker |
+| `publisherGap` | At least one publishing mission and no recent publisher |
+
+In a combined deployment a worker reports for both stages. A split publisher can report while every task worker is unavailable. A missing publisher can also strand a mission after the code passes verification. A positive report proves neither capacity nor progress. The check is per workspace. It does not wake workers, expire assignments, authorize another call or change the [owner's queue](attention.md).
+
+If a gap appears, check process startup, the deployment revision, database access and the configured role. For publishing, verify that the approved private examples are still mounted at the configured path before restoring the worker. Inspect the [publication record](publication-trace.md) before considering any repeat action. A missing check-in alone cannot establish whether a request reached the provider.
+
+#### Read cost with 35,000 past missions
+
+The `make scale` exercise reads the process summary and the same three queries used by the scheduler and publisher. On a local PostgreSQL 17 database with a generic plan, the first idle summary visited 70,000 mission rows. Each of the three work queries visited another 35,000. With [migration 065](../internal/core/migrations/065_active_stages.sql), all four visited zero mission rows for the same idle case. With 500 running and one publishing, the warning visited 101, the scheduler 500, the publication probe one and the publisher one. The counts come from [transaction-local table statistics](https://www.postgresql.org/docs/17/monitoring-stats.html#MONITORING-PG-STAT-ALL-TABLES-VIEW). They exclude index traversal and worker reports.
+
+The two [partial indexes](https://www.postgresql.org/docs/17/indexes-partial.html) use the exact running and publishing conditions. They add write work when a mission changes. Plan the migration during a maintenance window. Ordinary [index creation](https://www.postgresql.org/docs/17/sql-createindex.html) can block mission writes while it scans existing records. No role, policy or grant changes.
+
 ## Stopping an in-flight call
 
 A committed pause, stop or freeze invalidates the affected grants in PostgreSQL. A stale result cannot advance that mission. A second mechanism tries to end expensive work early, even when the API and worker have no shared memory or broker.

@@ -208,6 +208,46 @@ func TestAttentionBurst(t *testing.T) {
 				t.Fatal("history scan", n)
 			}
 		}
+		// The check-in card is visible for as long as a reviewer keeps
+		// the workspace open. An idle fleet must skip old missions entirely.
+		observe := func(running, publishing int) {
+			before := reads()
+			fleet, err := tx.Fleet("")
+			if err != nil || !fleet.CheckinSummaryValid() || fleet.Demand.Running != running ||
+				fleet.Demand.Publishing != publishing || fleet.Demand.TaskGap != (running > 0) || fleet.Demand.PublisherGap != (publishing > 0) {
+				t.Fatal("wrong process demand", fleet.Demand, err)
+			}
+			n := reads() - before
+			t.Logf("35,000 missions, stage counts %d / %d in %d mission and review row reads", running, publishing, n)
+			if n > int64(running+publishing+12) {
+				t.Fatal("check-in history scan", n)
+			}
+		}
+		poll := func(running, publishing int) {
+			before := reads()
+			a := list[Mission](tx, runningMissions)
+			afterClaims := reads()
+			var pending bool
+			tx.read(publishingExists, &pending)
+			afterPeek := reads()
+			b := list[Mission](tx, publishingMissions)
+			end := reads()
+			t.Logf("35,000 missions, scheduler %d, publication peek %d, publication queue %d row reads", afterClaims-before, afterPeek-afterClaims, end-afterPeek)
+			if tx.failure != nil || len(a) != running || len(b) != publishing || pending != (publishing > 0) {
+				t.Fatal("wrong worker queue", len(a), len(b), pending, tx.failure)
+			}
+			if end-before > int64(running+publishing+24) {
+				t.Error("idle worker scanned prior missions")
+			}
+		}
+		poll(0, 0)
+		observe(0, 0)
+		tx.exec(`UPDATE isa.missions SET data=jsonb_set(data,'{state}',to_jsonb(
+		 CASE WHEN id='job_101' THEN 'publishing'::text ELSE 'running' END))
+		 WHERE tenant=$1 AND space=$2 AND id IN (
+		   SELECT 'job_'||n FROM generate_series(101,601) n)`, tx.Tenant, tx.Space)
+		poll(500, 1)
+		observe(CheckinCountLimit, 1)
 		tx.Actor.ID = "zoe"
 		before := reads()
 		a, err := tx.Attention("", "")

@@ -19,7 +19,21 @@ type WorkerCheckin struct {
 	Recent      bool        `json:"recent"`
 }
 
+// CheckinDemand counts only nonterminal missions in the corresponding
+// stage. Counts stop at the bound, so a busy operator poll cannot walk
+// the whole mission history. A report never authorizes or proves work.
+type CheckinDemand struct {
+	Running      int  `json:"running"`
+	Publishing   int  `json:"publishing"`
+	Cap          int  `json:"cap"`
+	TaskGap      bool `json:"taskGap"`
+	PublisherGap bool `json:"publisherGap"`
+}
+
+const CheckinCountLimit = 100
+
 type Fleet struct {
+	Demand            *CheckinDemand  `json:"demand,omitempty"`
 	SeparatePublisher bool            `json:"separatePublisher,omitempty"`
 	PublisherSlots    int             `json:"publisherSlots,omitempty"`
 	At                time.Time       `json:"at"`
@@ -91,6 +105,11 @@ func (t *Tx) Fleet(after string) (Fleet, error) {
      AND seen_at > $5::timestamptz - interval '10 minutes' AND seen_at <= $5
   ), samples AS (SELECT * FROM visible WHERE executor>$6 ORDER BY executor LIMIT $7)
   SELECT jsonb_build_object(
+   'demand',jsonb_build_object('cap',$8::int,
+     'running',(SELECT count(*) FROM (SELECT 1 FROM isa.missions
+       WHERE tenant=$1 AND space=$2 AND data->>'state'='running' LIMIT $8) r),
+     'publishing',(SELECT count(*) FROM (SELECT 1 FROM isa.missions
+       WHERE tenant=$1 AND space=$2 AND data->>'state'='publishing' LIMIT $8) p)),
    'recent',count(*) FILTER(WHERE recent),'quiet',count(*) FILTER(WHERE NOT recent),
    'exclusiveSlots',coalesce(sum(slots) FILTER(WHERE recent AND NOT shared AND process_role<>'publisher'),0),
    'publisherSlots',coalesce(sum(slots) FILTER(WHERE recent AND process_role='publisher'),0),
@@ -98,8 +117,15 @@ func (t *Tx) Fleet(after string) (Fleet, error) {
    'assigned',coalesce(sum(assigned) FILTER(WHERE recent),0),
    'items',coalesce((SELECT jsonb_agg(jsonb_build_object('executor',executor,'poolTag',pool_tag,'processRole',process_role,
    'slots',slots,'assigned',assigned,'shared',shared,'seen',seen_at,'recent',recent) ORDER BY executor) FROM samples),'[]')
-  ) FROM visible`, &f, t.Tenant, t.Space, pin.Version, pin.Incarnation, t.Now, after, ExecutorPageSize+1)
+  ) FROM visible`, &f, t.Tenant, t.Space, pin.Version, pin.Incarnation, t.Now, after, ExecutorPageSize+1, CheckinCountLimit)
+	if t.failure != nil {
+		return Fleet{}, t.failure
+	}
+	if f.Demand == nil {
+		return Fleet{}, ErrConflict
+	}
 	f.SeparatePublisher = t.process == APIProcess
+	f.Demand.TaskGap, f.Demand.PublisherGap = f.missingReports()
 	f.At = t.Now
 	f.WindowSeconds = 30
 	if len(f.Items) > ExecutorPageSize {
@@ -107,4 +133,29 @@ func (t *Tx) Fleet(after string) (Fleet, error) {
 		f.Next = f.Items[len(f.Items)-1].Executor
 	}
 	return f, t.failure
+}
+
+// A combined deployment has one worker audience. A dedicated publisher
+// cannot cover a task, and a task worker cannot close a publication.
+func (f Fleet) missingReports() (bool, bool) {
+	tasks := f.ExclusiveSlots > 0 || f.SharedSlots > 0
+	publisher := tasks
+	if f.SeparatePublisher {
+		publisher = f.PublisherSlots > 0
+	}
+	return f.Demand.Running > 0 && !tasks, f.Demand.Publishing > 0 && !publisher
+}
+
+// Require current server fields and internally consistent role counts
+// before a command reports the absence of a gap.
+func (f Fleet) CheckinSummaryValid() bool {
+	d := f.Demand
+	if d == nil || d.Cap != CheckinCountLimit || d.Running < 0 || d.Running > d.Cap || d.Publishing < 0 || d.Publishing > d.Cap ||
+		f.ExclusiveSlots < 0 || f.SharedSlots < 0 || f.PublisherSlots < 0 || f.Recent < 0 || f.At.IsZero() || f.WindowSeconds != 30 ||
+		(f.SeparatePublisher && f.SharedSlots != 0) || (!f.SeparatePublisher && f.PublisherSlots != 0) ||
+		(f.Recent == 0) != (f.ExclusiveSlots == 0 && f.SharedSlots == 0 && f.PublisherSlots == 0) {
+		return false
+	}
+	tasks, pub := f.missingReports()
+	return tasks == d.TaskGap && pub == d.PublisherGap
 }

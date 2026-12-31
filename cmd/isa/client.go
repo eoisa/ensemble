@@ -99,6 +99,7 @@ const help = `isa · mission control
   isa tasks|expenses|messages|artifacts MISSION [AFTER]
                                            Read the next page of mission records
   isa fleet [AFTER]                         Read recent worker process check-ins
+  isa fleet --check                         Flag active stages missing recent worker reports
   isa forum-traffic MISSION                 Count repeated and clipped forum excerpts by role
   isa analysis MISSION                      Trace approved requests with complete tool counts
   isa run --device --tool DIGEST --require-check GOAL
@@ -487,8 +488,11 @@ func client(ctx context.Context, file string, args []string) error {
 		}
 		path = "/v1/tools"
 	case "fleet":
+		if len(args) == 2 && args[1] == "--check" {
+			return c.checkFleet(ctx, os.Stdout)
+		}
 		if len(args) > 2 {
-			return errors.New("use isa fleet [AFTER]")
+			return errors.New("use isa fleet [AFTER] or isa fleet --check")
 		}
 		path = "/v1/fleet"
 		if len(args) == 2 {
@@ -960,4 +964,30 @@ func parseThreadAccess(args []string, input io.Reader) (core.InspectionQuery, er
 		}
 	}
 	return q, nil
+}
+
+// Print the stage counts even when the command raises a warning. A
+// successful exit only means no needed worker report was missing.
+func (c apiClient) checkFleet(ctx context.Context, w io.Writer) error {
+	// Missing or null counts must not be interpreted as an idle workspace.
+	f := core.Fleet{Demand: &core.CheckinDemand{Running: -1, Publishing: -1}}
+	if err := c.call(ctx, "/v1/fleet", nil, &f); err != nil {
+		return err
+	}
+	if !f.CheckinSummaryValid() {
+		return errors.New("no consistent mission counts and worker reports in this response")
+	}
+	err := json.NewEncoder(w).Encode(struct {
+		At     time.Time           `json:"at"`
+		Window int                 `json:"windowSeconds"`
+		Split  bool                `json:"separatePublisher"`
+		Demand *core.CheckinDemand `json:"demand"`
+	}{f.At, f.WindowSeconds, f.SeparatePublisher, f.Demand})
+	if err != nil {
+		return err
+	}
+	if f.Demand.TaskGap || f.Demand.PublisherGap {
+		return errors.New("an active mission stage lacks a recent worker report. Inspect worker startup, database access and the deployment version")
+	}
+	return nil
 }

@@ -41,6 +41,10 @@ func (t *Tx) validEffect(m Mission, e Effect) (Artifact, Artifact, bool) {
 		(m.Mode == Local || m.Publish) && (m.Candidate == "" || m.Candidate == a.ID) && m.Withheld < m.Revision && t.sourcesClear(m) && t.Now.Before(m.Expires) && !t.openIncident(m.ID)
 	return a, v, ok && t.ownerAuthorized(m)
 }
+
+const publishingExists = "SELECT EXISTS(SELECT 1 FROM isa.missions WHERE data->>'state'='publishing')"
+const publishingMissions = "SELECT data FROM isa.missions WHERE data->>'state'='publishing' ORDER BY data->>'updated'"
+
 func (s *Store) NextEffect(ctx context.Context, scope Scope) (Dispatch, error) {
 	if !s.HandlesPublication() {
 		return Dispatch{}, ErrDenied
@@ -52,7 +56,7 @@ func (s *Store) NextEffect(ctx context.Context, scope Scope) (Dispatch, error) {
 	var pending bool
 	err := s.run(ctx, Principal{Scope: scope}, txRead, func(t *Tx) error {
 		if !t.Workspace.Frozen {
-			t.read("SELECT EXISTS(SELECT 1 FROM isa.missions WHERE data->>'state'='publishing')", &pending)
+			t.read(publishingExists, &pending)
 		}
 		return t.failure
 	})
@@ -66,7 +70,7 @@ func (s *Store) NextEffect(ctx context.Context, scope Scope) (Dispatch, error) {
 		if t.Workspace.Frozen {
 			return nil
 		}
-		for _, m := range list[Mission](t, "SELECT data FROM isa.missions WHERE data->>'state'='publishing' ORDER BY data->>'updated'") {
+		for _, m := range list[Mission](t, publishingMissions) {
 			steps := t.effects(m.ID)
 			for _, e := range steps {
 				if e.State == "confirmed" {

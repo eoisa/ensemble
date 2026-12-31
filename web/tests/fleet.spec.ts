@@ -4,6 +4,8 @@ async function open(page: Page, user: number) {
   await page.goto('/')
   await page.getByLabel('Demo identity').selectOption(String(user))
   await page.getByRole('button', { name: 'Continue' }).click()
+  if ((page.viewportSize()?.width ?? 1200) < 700)
+    await page.getByRole('button', { name: 'Menu', exact: true }).click()
   await page.getByRole('link', { name: 'Workspace', exact: true }).click()
   await expect(page.getByText('Workspace limits')).toBeVisible()
 }
@@ -18,6 +20,7 @@ test('scheduler samples are scoped to workspace and disappear after a failed ref
   await expect(button).toBeVisible()
   const direct = await (await page.request.get('/v1/fleet')).json()
   expect(direct).toMatchObject({
+    demand: { cap: 100, taskGap: false, publisherGap: false },
     windowSeconds: 30,
     recent: 1,
     sharedSlots: 8,
@@ -112,6 +115,7 @@ for (const processRole of ['tasks', 'publisher']) {
           assigned: 1,
           sharedSlots: 0,
           separatePublisher: true,
+          demand: { cap: 100, running: 100, publishing: 1, taskGap: !tasks, publisherGap: tasks },
           exclusiveSlots: tasks ? 6 : 0,
           publisherSlots: tasks ? 0 : 2,
           items: [
@@ -138,6 +142,9 @@ for (const processRole of ['tasks', 'publisher']) {
       tasks ? ['1', '6', '0', '1'] : ['1', '0', '2', '1'],
     )
     await expect(card).toContainText('Publisher slots')
+    await expect(card.getByRole('status')).toContainText(
+      tasks ? '1 mission needs a publisher.' : 'At least 100 missions need a task worker.',
+    )
     await card.getByRole('button', { name: 'Inspect check-ins' }).click()
     await page.getByRole('dialog').locator('summary').click()
     await expect(
@@ -146,3 +153,32 @@ for (const processRole of ['tasks', 'publisher']) {
     expect(await page.pageErrors()).toEqual([])
   })
 }
+
+test('both stages with no worker reports show one warning on mobile', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 })
+  await page.route('**/v1/fleet?*', async (route) =>
+    route.fulfill({
+      json: {
+        at: new Date().toISOString(),
+        windowSeconds: 30,
+        recent: 0,
+        quiet: 2,
+        assigned: 0,
+        sharedSlots: 0,
+        separatePublisher: true,
+        exclusiveSlots: 0,
+        publisherSlots: 0,
+        items: [],
+        demand: { cap: 100, running: 1, publishing: 4, taskGap: true, publisherGap: true },
+      },
+    }),
+  )
+  await open(page, 0)
+  const card = page.getByRole('region', { name: 'Worker check-ins' })
+  const alert = card.getByRole('status')
+  await expect(alert).toContainText('1 mission needs a task worker.')
+  await expect(alert).toContainText('4 missions need a publisher.')
+  await expect(alert).toContainText('private test files')
+  expect(await alert.evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true)
+  expect(await page.pageErrors()).toEqual([])
+})
