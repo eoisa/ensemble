@@ -86,6 +86,19 @@ The replay matches the report to the original plan. It reconstructs the source s
 
 The replay requires at least one accepted case. It returns nonzero if any accepted result cannot be independently reproduced. Read `allAccepted` separately. Replaying all accepted results can succeed even when a team failed other cases. Failed changes have no exported patch. This procedure cannot regrade them or detect a later withdrawal in the service.
 
+## What a real local trial returned
+
+On 31 December 2026 a single Qwen3 4B device ran the two synthetic requests above on [6da9607](https://github.com/eoisa/isa-harness/tree/6da9607), with the study name `adoption-sample`. Both bundles passed `git bundle verify`. An offline replay confirmed 102 protected and 30 additional examples across the two deliveries. The two missions recorded 28 model turns in total.
+
+| Request | Additional examples before | After | First run | With one changed expectation |
+| --- | ---: | ---: | --- | --- |
+| Make onboarding better | 10/18 | 18/18 | Accepted | Withheld, 17/18 |
+| Make it possible to finish setup | 10/12 | 12/12 | Accepted | Accepted, 12/12 |
+
+For the second run, copy the files to another private directory and change only `groups[0].cases[0].expect` in `return.json` from `workspace` to `denied`. Preserve the study name, revision, owner and service. Preview the new approval and choose a new output directory. This is an intentional conflict to test the delivery gate. The private test changed the first baseline to 9/18. The first result improved but still missed that test.
+
+The second trial returned a nonzero exit code with both original mission IDs. It emitted only the numbered receipt for the withheld case. The other patch and resulting Git tree stayed identical, though creating a fresh commit changed the timestamp and bundle hash. Its offline replay covered 54 protected and 12 additional examples. The report still counted the original 28 turns. Neither trial contacted a hosted model or published to GitHub. The examples are public teaching material and provide no estimate of real product impact.
+
 ## Recover a lost reply
 
 Keep earlier evidence. Use the same command, study, case IDs, approvals and session identity with a **new output directory**. The stable request keys allow the service to recover an existing mission. Rechecking a delivery against different private cases requires a new preview and approval. The service request remains the same. A fresh study ID requests new missions. A pause or cancellation stops the sequence. The command never resumes a mission, answers an owner decision or overrides a hold.
