@@ -274,12 +274,7 @@ func (g *Gateway) request(ctx context.Context, j core.Job, r config.Route, b []b
 	if r.Stream {
 		req.Header.Set("Accept", "text/event-stream")
 	}
-	if r.Provider == "openai" {
-		req.Header.Set("Authorization", "Bearer "+key)
-	} else {
-		req.Header.Set("x-api-key", key)
-		req.Header.Set("anthropic-version", "2026-10-21")
-	}
+	setModelHeaders(req, r.Provider, key)
 	cl := &http.Client{Transport: g.Transport, Timeout: 140 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	if !approveBody(j, b, approve) {
 		return core.Outcome{Failure: "Model dispatch declined"}
@@ -320,11 +315,7 @@ func interpret(r config.Route, body []byte, choices ...statement) core.Outcome {
 func interpretReply(r config.Route, v reply, choices []statement) core.Outcome {
 	// Usage from a different model cannot be priced under this rate card.
 	// An approved alias can name its exact expected receipt separately.
-	expected := r.ReceiptModel
-	if expected == "" {
-		expected = r.Model
-	}
-	if v.Model == "" || v.Model != expected || v.Usage == nil || v.Usage.Input == nil || v.Usage.Output == nil || !core.ValidID(v.ID) {
+	if v.Model == "" || v.Model != expectedModel(r) || v.Usage == nil || v.Usage.Input == nil || v.Usage.Output == nil || !core.ValidID(v.ID) {
 		return core.Outcome{Uncertain: true}
 	}
 	u := v.Usage
@@ -383,4 +374,23 @@ func interpretReply(r config.Route, v reply, choices []statement) core.Outcome {
 		return invalid()
 	}
 	return o
+}
+
+func expectedModel(r config.Route) string {
+	if r.ReceiptModel != "" {
+		return r.ReceiptModel
+	}
+	return r.Model
+}
+
+// Use the same credential type and API version for inference and the
+// operator's optional model catalogue check.
+func setModelHeaders(req *http.Request, provider, key string) {
+	switch provider {
+	case "openai":
+		req.Header.Set("Authorization", "Bearer "+key)
+	case "anthropic":
+		req.Header.Set("x-api-key", key)
+		req.Header.Set("anthropic-version", "2026-10-21")
+	}
 }

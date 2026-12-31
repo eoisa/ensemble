@@ -81,6 +81,8 @@ isa validate --worker
 
 The first validation reads the configuration and quota policy without needing model credentials. Worker validation also checks the exact credential fingerprints, any local checker, and the optional publication policy and private key. Neither validation opens a database or makes a provider request. Neither proves permission or available quota at the vendor. A worker also checks the actual credential before admission and dispatch. A different key under the same environment name fails closed.
 
+Review shared quota numbers and individual role ceilings with `isa model-check TENANT/SPACE`. The [model review](model-check.md) includes an optional, explicitly authorized provider metadata lookup. It never submits a prompt.
+
 Use a pinned model identifier. If an approved request alias resolves to a different identifier on the usage receipt, specify that exact string as `receiptModel`. A missing or unexpected model, missing usage, excessive usage or ambiguous response leaves the maximum charge outstanding. An operator must check the customer account before further work.
 
 To rotate a key on the same account, keep the account ID and environment name, replace the secret and its digest, and follow the [deployment change procedure](#change-an-existing-deployment). The deployment changes, old processes lose authority, and affected missions pause. The prior quota reservations, outstanding charges and rolling minute continue to count. A reviewed rotation alone preserves the mission's approved destination. Changing the account, model, approved receipt model, limits or provider changes that destination binding.

@@ -34,6 +34,8 @@ const help = `isa · mission control
   isa stage-review CONFIG PLAN ...          Compare two or more workspace deployments offline
   isa stage PLAN.json                       Render Kubernetes resources for one workspace
   isa validate [--worker|--publisher]       Check configuration locally without network access
+  isa model-check TENANT/SPACE [--contact-models REVIEW_SHA256]
+                                           Review model routes or check provider metadata
   isa github-check TENANT/SPACE RECEIPT.json [--contact-github REVIEW_SHA256]
                                           Preview GitHub reads, then verify the approved selection
   isa db-access show LOGIN                  Inspect a dedicated database login
