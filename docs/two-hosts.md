@@ -39,6 +39,21 @@ The separate customer's pause and all 1,000 loaded reads fit in seconds 9 throug
 
 Run `make policy-audit` to validate the input matrix, assignments, grades and per-second coverage, then reconstruct the two latency tests including the clock bounds. The measurement requires an independent operator to trust or reproduce the recorded clocks and inputs.
 
+## First two-host half hour
+
+**The primary failed during settlement.** The [diagnostic record](results/private-read-remote-stop.json) includes the four readings from [the Linux observer](https://github.com/eoisa/isa-harness/actions/runs/52913474554), the same probes on the primary host and the primary's final state. The [code](https://github.com/eoisa/isa-harness/tree/4ed428c) was the same at launch. Both services used synthetic data. The Mac also ran local model trials.
+
+The primary started at 06:14:03.032336 UTC on 31 December 2026. All 28,000 seats had leases at +37.629 seconds. The observation window ran from +150 to +1,950 seconds. Each p95 below is the 950th of 1,000 sorted request durations. Each host has its own baseline.
+
+| Host | Baseline | Opening | +10 min | +20 min | +29 min | Pause via CLI | Last worker returned |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Shared Mac | 0.668 ms | 19.760 ms | 14.356 ms | 20.893 ms | 11.576 ms | 36.371 ms | 959.037 ms |
+| Separate Linux | 1.451 ms | 1.478 ms | 1.360 ms | 1.490 ms | 1.575 ms | 21.649 ms | 973.224 ms |
+
+At 06:59:00 UTC, worker turns began timing out. Each of the 20 pools reported a lease renewal timeout as its first interrupted check. The logs show 26,050 turn deadlines, 18 cancellations and 144 missed process reports. These are log counts and can overlap. The retry cap blocked the mission at 07:00:34 UTC. Only 1,239 of 30,000 jobs had accepted grades. They accounted for 2,005,000,759 of 48,547,233,792 comparisons. No leases or charges remained.
+
+`make policy-audit` checks the failure, latency series and Linux clock readings. The separate host stayed inside its latency thresholds and the shared host missed the relative limit at every reading. The primary lacks a closing clock observation and a complete replay. **No simultaneous worker count or cross-host pass is established for this attempt.**
+
 ## Run the comparison
 
 Use two disposable workspaces on separate machines with the same clean source revision. Follow the [local toolchain instructions](../README.md#run-locally). The full primary run and replay are CPU intensive. This is an opt-in test that uses synthetic product data. Use the same literal value of `slot` on both hosts. The start must be less than 15 minutes away and allow time for both baselines.
