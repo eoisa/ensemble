@@ -782,7 +782,7 @@ func (t *Tx) apply(m *Mission, x *Task, out Outcome) error {
 			return nil
 		}
 		t.putTask(x)
-		t.invalidate(m, "blocked", a.Text)
+		t.closeAdmission(m, "blocked", a.Text, reportedBlocker(x.Role, a.Category))
 		t.say(*m, "lead", "blocked", a.Text)
 		return nil
 	default:

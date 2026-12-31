@@ -1361,6 +1361,20 @@ function Conversation({
     )
   })
   const latest = entries.at(-1)?.id
+  // Only the latest stop on this revision describes a live decision.
+  // An old page can contain the very same text from a previous retry.
+  const currentStop =
+    !page.after && m.state === 'blocked' && m.blocker
+      ? [...entries]
+          .reverse()
+          .find(
+            (entry) =>
+              entry.revision === m.revision &&
+              entry.kind === 'blocked' &&
+              entry.blocker?.category === m.blocker?.category &&
+              entry.text === m.result,
+          )?.id
+      : undefined
   const cited = entries.find(
     (v) => v.id === modal && (v.kind === 'answer' || v.kind === 'result'),
   )?.evidence
@@ -1401,9 +1415,24 @@ function Conversation({
               <time>{time(entry.at)}</time>
               {entry.kind === 'plan' && <small className="proposal">Proposed plan</small>}
               {entry.kind === 'answer' && <small>From mission records</small>}
+              {entry.kind === 'blocked' && entry.blocker && (
+                <small className="proposal">
+                  {entry.blocker.role === 'verifier' ? 'Verifier' : 'Lead'} reported ·{' '}
+                  {entry.blocker.label}
+                </small>
+              )}
             </div>
             <ConversationText d={d} entry={entry} />
             {entry.kind === 'result' && entry.revision === m.revision && <SelectedChange d={d} />}
+            {entry.id === currentStop && m.blocker && (
+              <aside className="blockGuide" aria-label="Review this decision">
+                <strong>Before continuing</strong>
+                <p>{m.blocker.guidance}</p>
+                <button className="plain link" type="button" onClick={() => select('evidence')}>
+                  Review evidence <ArrowUpRight size={14} />
+                </button>
+              </aside>
+            )}
             {entry.kind === 'answer' && (
               <div className="row">
                 {compare && entry.askedBy === o.actor.id && entry.revision === m.revision && (
@@ -1456,7 +1485,9 @@ function Conversation({
                   : 'Preparing next step'}
           </div>
         )}
-        {!running(m) && m.state !== 'delivered' && m.result && <Notice>{m.result}</Notice>}
+        {!running(m) && m.state !== 'delivered' && !currentStop && m.result && (
+          <Notice>{m.result}</Notice>
+        )}
       </div>
 
       {cited && (

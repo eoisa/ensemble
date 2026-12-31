@@ -199,7 +199,7 @@ func (t *Tx) compareReadings(m Mission, before recordedAnswer, now reading, kind
 	if len(rows) == 1 && now.Delivery == old.Delivery {
 		add("The mission is %s. The tracked totals and latest evidence are unchanged.", now.State)
 	}
-	if !lookup.decisions() && (m.State == "blocked" || m.ScaleReview != nil) {
+	if !lookup.decisionsFor(m) && (m.State == "blocked" || m.State == "paused" || m.ScaleReview != nil) {
 		rows = append(rows, t.decisionAnswer(m))
 	}
 	return strings.Join(rows, "\n"), refs

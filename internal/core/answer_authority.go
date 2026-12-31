@@ -22,6 +22,9 @@ func decisionLimit(d Decision) string {
 // Free text in a request cannot supply a limit or change the decision.
 func (t *Tx) decisionAnswer(m Mission) string {
 	var parts []string
+	if m.State == "blocked" || m.State == "paused" {
+		parts = append(parts, t.pauseExplanation(m))
+	}
 	pending := list[Decision](t, `SELECT data FROM isa.decisions
  WHERE tenant=$1 AND space=$2 AND mission=$3 AND (data->>'revision')::int=$4
  AND (data->>'generation')::int=$5 AND data->>'state'='pending' AND (data->>'expires')::timestamptz>$6

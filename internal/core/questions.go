@@ -109,7 +109,9 @@ func (t *Tx) explain(m Mission, text string, snapshot *questionSnapshot) (string
 		}
 		sections = append(sections, fmt.Sprintf("Of %d assignments, %d are accepted, %d hold a lease, %d are ready and %d are waiting for prerequisites or children. The ceiling is %d slots. A lease alone cannot prove active execution.", n.Total, n.Accepted, n.Leased, n.Ready, waiting, m.Slots))
 	}
-	if words.decisions() {
+	stopped := m.State == "blocked" || m.State == "paused"
+	decisions := words.decisionsFor(m)
+	if decisions {
 		sections = append(sections, t.decisionAnswer(m))
 	}
 	if words.delivery(m) {
@@ -218,7 +220,7 @@ func (t *Tx) explain(m Mission, text string, snapshot *questionSnapshot) (string
 				}
 			}
 		}
-		if !found && m.Result != "" {
+		if !found && m.Result != "" && !(decisions && stopped) {
 			sections = append(sections, excerpt(m.Result, 450))
 		}
 		if m.Mode == Local && m.Snapshot == fixture.Source().ID && measure {
@@ -228,7 +230,7 @@ func (t *Tx) explain(m Mission, text string, snapshot *questionSnapshot) (string
 	if mentions("pause stop approve yes approval increase steer cancel resume authorize") {
 		sections = append(sections, "This is a read-only question. Use the mission controls for changes. No action was taken.")
 	}
-	if len(sections) == 0 || mentions("status progress next now blocked blockers pending finished done") {
+	if len(sections) == 0 || !(decisions && stopped) && mentions("status progress next now blocked blockers pending finished done") {
 		status := fmt.Sprintf("Revision %d is %s.", m.Revision, m.State)
 		if m.Result != "" {
 			status += " " + excerpt(m.Result, 720)

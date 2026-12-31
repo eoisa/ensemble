@@ -104,6 +104,9 @@ func (t *Tx) effects(id string) []Effect {
 	return list[Effect](t, effectsQuery, id)
 }
 func (t *Tx) putMission(m *Mission) {
+	if m.State != "blocked" {
+		m.Blocker = nil
+	}
 	if m.ScaleReview != nil && m.State != "running" {
 		t.endScaleReviews(m)
 	}
@@ -113,6 +116,9 @@ func (t *Tx) putMission(m *Mission) {
 func (t *Tx) putTask(task *Task) { t.save("tasks", task.ID, task, task.Mission) }
 func (t *Tx) say(m Mission, author, kind, value string, evidence ...string) {
 	x := Message{Evidence: evidence, Revision: m.Revision, ID: ID("msg"), Mission: m.ID, Author: author, Text: value, Kind: kind, At: t.Now}
+	if kind == "blocked" {
+		x.Blocker = m.Blocker
+	}
 	t.save("messages", x.ID, x, m.ID)
 	t.Event(m.ID, "conversation."+kind, author)
 }
@@ -424,6 +430,10 @@ func (t *Tx) canControl(m Mission) bool {
 	return t.Actor.Admin() || t.Actor.ID == m.Owner && t.ownerAuthorized(m)
 }
 func (t *Tx) invalidate(m *Mission, state, reason string) {
+	t.closeAdmission(m, state, reason, nil)
+}
+func (t *Tx) closeAdmission(m *Mission, state, reason string, blocker *Blocker) {
+	m.Blocker = blocker
 	m.Generation++
 	m.LastRecall = m.Generation
 	captured := t.captureRecall(*m)

@@ -4,6 +4,14 @@ In the mission conversation, use **Question for the lead**. Voice input follows 
 
 The answer comes from authorized mission records. No model is called, no proposal is accepted and no current worker is interrupted. The question and answer are visible in the workspace conversation. They are excluded from subsequent agent prompts. Use **Change objective** for a revision and the dedicated controls for permissions, spending or cancellation.
 
+## When the lead stops
+
+Ask **What do you need from me?** or run `isa ask "$MISSION" "Why are we blocked?"`. The answer separates the reported problem from recorded restrictions and pending increases. A workspace freeze, expired mission, open case affecting this work, unsettled external calls or an exhausted budget can still prevent a restart. The reader reports the first applicable restriction it finds. The control endpoint checks live authority again before it changes anything.
+
+A lead or verifier can report missing input, a safety concern, work outside the assigned scope or an irreversible decision. A report that omits the category or supplies an unknown one appears as **Decision requested**. The report may be mistaken. In the console, **Review evidence** opens the current record without authorizing another attempt. Revising the objective starts a new revision with its original limits. Do not put credentials in the objective or in a reply.
+
+The API exposes the current report as `mission.blocker` with `role`, `category`, `label` and `guidance`. The harness supplies the label and guidance. The worker's text stays in `result`. Resuming clears the current field. The original conversation entry keeps the report, subject to normal access checks and source holds. A subtask's own obstacle goes back to its parent as evidence. Only a stop from the lead or verifier becomes a mission-level worker report. System stops and operator pauses can have no report at all.
+
 ## Compare with an earlier answer
 
 Ask **What changed since we last spoke?** or **Catch me up**. The first question after this feature is installed establishes a checkpoint. Every later answer stores another. Choose **Update since here** beneath one of your earlier answers to compare from there. You can add a specific question before sending. **Clear** removes the selection and keeps any text you typed.
@@ -40,6 +48,7 @@ Migration 049 creates search columns from the original message records, replaces
 | What did you assume and why? | The most recent plan and progress notes, plus relevant measurements. Generated analysis can still be wrong. |
 | What changed and which checks passed? | Candidate files, current verifier result and links to the underlying records. |
 | Which CI checks failed? Has the issue been updated? | Local simulation or GitHub receipt states, required check names and run numbers, separate independent verdicts and any authorized correction rounds. |
+| What do you need from me? | [Reported blocker and live constraints](#when-the-lead-stops), then outstanding approvals, current limits and recent decisions. |
 | What decisions need my approval? | Current spending and slot ceilings, matching pending increases, expiration and recent approved or rejected decisions. Only the owner can approve. |
 | Can we afford more workers? What limits capacity? | Current free slots, the next group of ready work, the number fitting current constraints and applicable reservations. The forecast grants no authority. |
 | How many workers were active at once? | Peak, minimum and mean estimated from [recorded intervals](capacity.md). Queued or merely leased workers earn no credit. |

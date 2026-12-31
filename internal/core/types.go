@@ -76,6 +76,7 @@ type Mission struct {
 	Forum         bool                     `json:"forum"`
 	Publish       bool                     `json:"publish"`
 	Context       []string                 `json:"context,omitempty"`
+	Blocker       *Blocker                 `json:"blocker,omitempty"`
 	Result        string                   `json:"result,omitempty"`
 	Created       time.Time                `json:"created"`
 	Updated       time.Time                `json:"updated"`
@@ -87,6 +88,7 @@ func (m Mission) Terminal() bool {
 }
 
 type Message struct {
+	Blocker  *Blocker  `json:"blocker,omitempty"`
 	AskedBy  string    `json:"askedBy,omitempty"`
 	Since    string    `json:"since,omitempty"`
 	Evidence []string  `json:"evidence,omitempty"`

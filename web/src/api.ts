@@ -99,6 +99,12 @@ export type CrossCheck = {
   result?: string
 }
 
+type Blocker = {
+  role: 'lead' | 'verifier'
+  category: 'missing_input' | 'irreversible' | 'outside_scope' | 'safety' | 'unspecified'
+  label: string
+  guidance: string
+}
 export type Mission = {
   lastRecall?: number
   requireCheck?: boolean
@@ -146,6 +152,7 @@ export type Mission = {
   forum: boolean
   publish: boolean
   context?: string[]
+  blocker?: Blocker
   result?: string
   created: string
   updated: string
@@ -345,6 +352,7 @@ export type Detail = {
   artifacts: Artifact[]
   events: Entry[]
   messages: {
+    blocker?: Blocker
     askedBy?: string
     since?: string
     id: string
