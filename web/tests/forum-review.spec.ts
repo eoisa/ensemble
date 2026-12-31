@@ -190,6 +190,12 @@ test('forum traffic separates approved requests from delivery and excludes other
   await expect(dialog).toContainText('8 appearances · 3 clipped · 4 repeated · 1 own')
   await expect(dialog).toContainText('Anthropic')
   expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true)
+  totals.requests = totals.withForum = totals.selections = totals.posts = totals.tasks = 1
+  totals.clipped = totals.repeated = totals.own = 0
+  totals.bytes = 102
+  await dialog.getByRole('button', { name: 'Refresh' }).click()
+  await expect(dialog).toContainText('1 of 1 approved model request included')
+  await expect(dialog).toContainText('1 appearance · 0 clipped')
   revision = 2
   await dialog.getByRole('button', { name: 'Refresh' }).click()
   await expect(dialog.getByRole('alert')).toContainText('current mission and revision')

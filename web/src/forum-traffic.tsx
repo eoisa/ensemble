@@ -20,6 +20,7 @@ type Route = Counts & { provider: string; role: string }
 type Traffic = { mission: string; revision: number; total: Counts; routes: Route[] }
 
 const number = (n: number) => n.toLocaleString()
+const plural = (n: number, word: string) => (n === 1 ? word : word + 's')
 const transport = (name: string) =>
   name === 'openai' ? 'OpenAI' : name === 'anthropic' ? 'Anthropic' : human(name)
 
@@ -93,8 +94,8 @@ function Summary({ m }: { m: Mission }) {
             <strong>
               {number(c.withForum)} of {number(c.requests)}
             </strong>{' '}
-            approved model requests included forum text. Approval alone cannot show whether a model
-            received it or acted on it.
+            approved model {plural(c.requests, 'request')} included forum text. Approval alone
+            cannot show whether a model received it or acted on it.
           </p>
           {c.selections > 0 && (
             <>
@@ -143,12 +144,14 @@ function Summary({ m }: { m: Mission }) {
                       <span>{transport(r.provider)}</span>
                     </div>
                     <div>
-                      {number(r.withForum)} of {number(r.requests)} requests with forum text
+                      {number(r.withForum)} of {number(r.requests)} {plural(r.requests, 'request')}{' '}
+                      with forum text
                     </div>
                     {r.selections > 0 && (
                       <div>
-                        {number(r.selections)} appearances · {number(r.clipped)} clipped ·{' '}
-                        {number(r.repeated)} repeated · {number(r.own)} own
+                        {number(r.selections)} {plural(r.selections, 'appearance')} ·{' '}
+                        {number(r.clipped)} clipped · {number(r.repeated)} repeated ·{' '}
+                        {number(r.own)} own
                       </div>
                     )}
                   </li>
