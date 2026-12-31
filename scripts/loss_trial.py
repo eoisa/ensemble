@@ -1,0 +1,256 @@
+"""Interrupt two specific synthetic worker pools after real work begins.
+
+No external process, workspace or credential can be supplied. The parent
+only signals children it started inside the disposable fleet.
+"""
+from datetime import timedelta
+import json
+import re
+import time
+
+from fleet import require
+from led_policy import Selection
+from policy_cases import PolicyCapacity, board, supervisors
+from recall import stamp
+
+
+def scope_sql(mid, query):
+    require(re.fullmatch(r"mission_[a-z0-9]+", mid), "invalid trial ID")
+    return f"""
+    BEGIN READ ONLY;
+    SET LOCAL isa.tenant = 'evaluation-northstar';
+    SET LOCAL isa.space = 'product';
+    {query.replace("@mission", "'" + mid + "'")};
+    COMMIT;
+    """
+
+
+# Match the predecessor, successor and grade in one snapshot. Returning
+# only IDs and the matrix entry digest avoids copying source or model data.
+pairs_sql = """
+SELECT coalesce(json_agg(json_build_object(
+   'first', x.id, 'last', z.id, 'task', g.task,
+   'number', x.data->'pack'->'number', 'digest', x.data->'pack'->>'digest',
+   'lost', x.data->>'poolTag', 'successor', z.data->>'poolTag',
+   'takenAt', z.data->>'at') ORDER BY x.id), '[]')
+ FROM isa.expenses e
+ JOIN isa.exposures x ON x.for_mission=e.mission AND x.id=e.id
+ JOIN isa.corpus_grades g ON g.mission=x.for_mission AND g.task=x.data->>'task'
+ JOIN isa.exposures z ON z.id=g.attempt AND z.for_mission=x.for_mission
+ WHERE e.mission=@mission AND e.data->>'expired'='true'
+   AND x.id<>g.attempt AND x.data->'pack'=z.data->'pack'
+   AND x.data->>'task'=z.data->>'task'
+   AND x.data->>'executor'<>z.data->>'executor'
+   AND x.data->>'poolTag'<>z.data->>'poolTag'
+   AND x.data->>'revision'='1' AND z.data->>'revision'='1'
+   AND NOT EXISTS(SELECT 1 FROM isa.observations WHERE attempt=x.id)
+   AND NOT EXISTS(SELECT 1 FROM isa.corpus_grades WHERE attempt=x.id)
+"""
+
+
+class ShortLoss(Selection, PolicyCapacity):
+    # Two smaller pools fit under the 1,000-retry ceiling even in the full
+    # run. Each process has its own pool login and its own checker process.
+    workers, slots, lost_slots = 4, 56, 24
+    limit = (workers - 2) * slots + 2 * lost_slots
+    additional_jobs = 200 - limit
+    supervisors = supervisors(limit + additional_jobs)
+    plan = 96, 20, 60
+    cut = 22
+    ticks, seconds = 208, 600
+
+    @classmethod
+    def queue(cls, sustained):
+        return board(cls.ticks, cls.limit + cls.additional_jobs, cls.seconds, retries=2*cls.lost_slots)
+
+    @classmethod
+    def parameters(cls):
+        target, offset, duration = cls.plan
+        return dict(ticks=cls.ticks, jobs=cls.limit+cls.additional_jobs, pools=cls.workers, seats=cls.limit,
+                    limit=cls.seconds, target=target, offset=offset, duration=duration, led=True, loss=2*cls.lost_slots)
+
+    def launch(self, customer):
+        number = sum(tag != self.other for tag in self.processes)
+        size = self.lost_slots if number < 2 or number >= self.workers else self.slots
+        return super().launch(customer, slots=size)
+
+    def lost_leases(self, mid, tags):
+        require(len(tags) == 2 and all(re.fullmatch("[a-f0-9-]{36}", t) for t in tags), "invalid pool identity")
+        sql = f"""
+        SELECT coalesce(json_agg(json_build_object(
+            'first', l.attempt, 'task', l.id, 'partial', l.partial, 'until', l.lease_end,
+            'lost', x.data->>'poolTag', 'number', x.data->'pack'->'number',
+            'digest', x.data->'pack'->>'digest') ORDER BY l.attempt), '[]')
+          FROM isa.live_leases l
+          JOIN isa.exposures x ON x.id=l.attempt AND x.for_mission=l.mission
+         WHERE l.mission=@mission AND l.epoch=1 AND l.lease_end>now()
+           AND x.data->>'task'=l.id AND x.data->>'revision'='1'
+           AND x.data->>'poolTag' IN ('{tags[0]}','{tags[1]}')
+        """
+        return json.loads(self.sql(scope_sql(mid, sql)))
+
+    def recover(self, run, first, save, sustained, started):
+        mid = first["id"]
+        plan = first["measurement"]
+        require(first["corpus"]["retries"] == self.lost_slots*2, "wrong retry authorization")
+        created = stamp(plan["created"]).timestamp()
+        time.sleep(max(0, created+self.cut-time.time()))
+        tags = [t for t in self.processes if t != self.other][:2]
+        before = time.time_ns()
+        self.interrupt(*tags)
+        after = time.time_ns()
+        save("loss-timing.json", dict(before=before, after=after, span=self.signal_span))
+        require(before >= round((created+self.cut)*1e9) and after-before < 2*10**9
+                and 0 <= self.signal_span < 10**9, "process stop timing")
+        active = save("lost-leases.json", self.lost_leases(mid, tags))
+        require(len(active) == 2*self.lost_slots and all(v["partial"] > 0 for v in active),
+                "expected provisional work for each interrupted assignment")
+        snapshot = save("loss-processes.json", self.executors(run, mid, include_lead=True))["items"]
+        dead = [r for r in snapshot if r["poolTag"] in tags]
+        require(len(dead) == 2 and all(r["outstanding"] == self.lost_slots and not r["graded"] for r in dead),
+                "an interrupted pool had finished or lost a job before shutdown")
+        print(f"Stopped two pools at +{after/1e9-created:.3f}s · {len(active)} unfinished tool jobs · "
+              f"{sum(x['partial'] for x in active):,} provisional checks will earn no credit", flush=True)
+        retirements = [self.retire(row) for row in dead]
+        fresh = [self.launch(0) for _ in dead]
+        save("loss-starts.json", dict(retired=tags, retirements=retirements, fresh=fresh, started=time.time_ns()))
+        elapsed = self.interrupt_peer(run, save, time.time(), mid)
+        if self.plan[2] == 1800:
+            at = created + plan["afterSeconds"]
+            peer = json.loads((self.out / "peer.json").read_bytes())
+            peer["later"] = []
+            for offset in (600, 1200, 1740):
+                while time.time() < at+offset:
+                    if run("status", mid)["mission"]["state"] != "running":
+                        return elapsed
+                    time.sleep(max(0, min(15, at+offset-time.time())))
+                peer["later"].append(self.read_probes(self.before["mission"]))
+                save("peer.json", peer)
+        return elapsed
+
+    def check(self, run, mid, save, jobs):
+        ledger = save("processes.json", self.executors(run, mid, include_lead=True, retired=2))
+        final = run("status", mid)["mission"]
+        require(final.get("matrixRetries") == 2*self.lost_slots and not final.get("partial"),
+                "missing retries or leftover provisional counts")
+        require(sum(p["expired"] for p in ledger["items"]) == 2*self.lost_slots, "unexpected expirations")
+        pairs = json.loads(self.sql(scope_sql(mid, pairs_sql)))
+        require(len(pairs) == 2*self.lost_slots, "missing reassigned work")
+        save("loss-pairs.json", pairs)
+        print(f"Matched {len(pairs)} expired leases with accepted grades on other processes", flush=True)
+
+    @classmethod
+    def review(cls, directory, sustained):
+        from policy_audit import verify, read_session
+        verify(directory, read_session(directory), **cls.parameters())
+
+
+class FullLoss(ShortLoss):
+    workers, slots, lost_slots = 21, 1400, 500
+    limit = (workers - 2) * slots + 2 * lost_slots
+    additional_jobs = 33600 - limit
+    supervisors = supervisors(limit + additional_jobs)
+    plan = 25000, 150, 1800
+    cut = 300
+    ticks, seconds = 912, 3600
+
+def check_recovery(receipt, header, rows, params):
+    """Join expired and accepted receipts before counting any activity."""
+    from collections import Counter
+    cls = FullLoss if params["loss"] == 1000 else ShortLoss
+    require(params == cls.parameters(), "unrecognized recovery protocol")
+    plan = header["plan"]
+    trial = receipt["recovery"]
+    old = trial["processes"]["items"]
+    current = receipt["processes"]
+    historical = {p["poolTag"]: p for p in old}
+    ledger = {p["poolTag"]: p for p in current}
+    lost = set(trial["starts"]["retired"])
+    fresh = set(trial["starts"]["fresh"])
+    require(len(trial["starts"]["retired"]) == len(trial["starts"]["fresh"]) == 2
+            and len(historical) == len(old) == cls.workers + 1 and len(ledger) == len(current) == len(old)+2
+            and len({p["executor"] for p in current}) == len(current)
+            and all(ledger.get(t, {}).get("executor") == p["executor"] for t, p in historical.items())
+            and set(ledger)-set(historical) == fresh and len(lost) == len(fresh) == 2
+            and lost < set(historical)-{"shared"} and "shared" in ledger,
+            "missing or overlapping process identities")
+    require(0 < receipt["peers"]["otherMission"] < receipt["peers"]["firstMission"]
+            and sum(p["outstanding"] for p in old) == cls.limit, "missing peer or slots at interruption")
+    lead = ledger["shared"]
+    require(lead == historical["shared"] and lead["issued"] == lead["settled"] == 2
+            and lead["expired"] == lead["outstanding"] == lead["unknown"] == lead["graded"] == 0,
+            "changed or incomplete lead turns")
+    for tag, pool in historical.items():
+        if tag != "shared":
+            slots = cls.lost_slots if tag in lost else cls.slots
+            require(pool["outstanding"] == slots and pool["settled"] + slots == pool["issued"]
+                    and pool["issued"] <= ledger[tag]["issued"] and not pool["expired"], "wrong initial pool size")
+    for tag in lost:
+        a, b = historical[tag], ledger[tag]
+        require(a["outstanding"] == b["expired"] == cls.lost_slots and a["issued"] == b["issued"]
+                and a["expired"] == a["recorded"] == a["graded"] == b["graded"] == 0,
+                "unexpected results for a stopped checker")
+    workers = [p for p in current if p["poolTag"] != "shared"]
+    for p in workers:
+        require(p["issued"] == p["settled"] and p["graded"] == p["recorded"]
+                and p["outstanding"] == p["reserved"] == p["charged"] == p["unknown"] == 0,
+                "incomplete process settlement")
+        if p["poolTag"] not in lost:
+            require(p["expired"] == 0 and p["graded"] >= (cls.lost_slots if p["poolTag"] in fresh else cls.slots),
+                    "unplanned expiry or insufficient participation")
+    require(sum(p["graded"] for p in workers) == params["jobs"]
+            and sum(p["settled"] for p in workers) == params["jobs"] + 2*cls.supervisors - 1 + params["loss"],
+            "missing jobs or unexpected coordinator turns")
+
+    clock = trial["timing"]
+    created = stamp(plan["created"]).timestamp()
+    start = created + plan["afterSeconds"]
+    end = start + plan["durationSeconds"]
+    cut = clock["before"]/1e9
+    stopped = clock["after"]/1e9
+    started = trial["starts"]["started"]/1e9
+    require(header["maxGapNs"] == 500_000_000 and 0 <= clock["span"] < 10**9
+            and start < created+cls.cut <= cut <= stopped < cut+2 and stopped <= started < end
+            and started <= stamp(receipt["probe"]["stop"]["receipt"]["startedAt"]).timestamp() < end,
+            "interruption or other customer outside the selected window")
+    # The first short trial checked both revoke replies in memory. All full
+    # runs require the redacted receipts too, including database timestamps.
+    if cls is FullLoss or "retirements" in trial["starts"]:
+        retired = trial["starts"].get("retirements", [])
+        require(len(retired) == 2 and {r["poolTag"] for r in retired} == lost
+                and all(r["retirement"] == "POOL-LOSS" and r["version"] > 0
+                        and stopped <= stamp(r["retiredAt"]).timestamp() <= started for r in retired),
+                "missing retirement before replacement")
+    leases = {a["first"]: a for a in trial["leases"]}
+    n = params["loss"]
+    require(len(leases) == len(trial["leases"]) == len(trial["pairs"]) == n
+            and Counter(a["lost"] for a in leases.values()) == {tag: cls.lost_slots for tag in lost},
+            "wrong interrupted lease set")
+    accepted = {r["job"]["attempt"]: r for r in rows if "job" in r}
+    switched = {p["last"] for p in trial["pairs"]}
+    require(len(accepted) == params["jobs"] and not leases.keys() & accepted.keys()
+            and len(switched) == n and switched < accepted.keys() and set(leases) == {p["first"] for p in trial["pairs"]},
+            "lost attempts credited, duplicate recovery or missing assignments")
+    origin = stamp(plan["created"]) + timedelta(seconds=plan["afterSeconds"])
+    for p in trial["pairs"]:
+        a = leases[p["first"]]
+        row = accepted[p["last"]]
+        job = row["job"]
+        successor = p["successor"]
+        issued = stamp(p["takenAt"])
+        expiry = stamp(a["until"])
+        # Database times have microsecond resolution. Do not lose precision
+        # by subtracting two floating-point Unix timestamps.
+        relative = ((issued - origin) // timedelta(microseconds=1)) * 1000
+        require(len(row["attempts"]) == 1 and stopped < expiry.timestamp() and expiry <= issued
+                and relative <= row["attempts"][0]["grantedNs"], "invalid retry chronology")
+        require(all(p[k] == a[k] for k in ("task", "number", "digest", "lost"))
+                and row["id"] == p["task"] and job["number"] == p["number"] and job["digest"] == p["digest"]
+                and job["generation"] == 3 and 0 < a["partial"] < job["count"]
+                and successor in set(ledger)-lost-{"shared"}, "mismatched assignment after interruption")
+    counts = Counter(p["successor"] for p in trial["pairs"])
+    require(all(v <= ledger[k]["graded"] for k, v in counts.items()), "replacement grade outside process totals")
+    discarded = sum(a["partial"] for a in leases.values())
+    print(f"Two lost pools at +{cut-created:.3f}s · {discarded:,} provisional checks discarded · "
+          f"{n:,} recovered jobs, no lost attempts counted")
+    return switched

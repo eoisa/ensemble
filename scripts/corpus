@@ -156,6 +156,9 @@ def main():
     commands = modes + [["--policy-peer"], ["--recall"], ["--policy-browser"], ["--policy-spread"], ["--policy-reserve"], ["--policy-window"]]
     commands.append(["--policy-stop", "--signal"])
     commands.append(["--policy-led"])
+    commands.append(["--policy-led", "--loss"])
+    commands.append(["--policy-led", "--loss", "--large"])
+    commands.append(["--policy-led", "--loss", "--large", "--selection-only"])
     commands.append(["--policy-led", "--large"])
     commands.append(["--policy-led", "--large", "--selection-only"])
     commands.append(["--policy-led", "--large", "--ticks-1024"])
@@ -174,6 +177,9 @@ def main():
     if led:
         from led_policy import LeadTrial, LeadWindow, LeadWindow1024, LeadWindowRanges
         recovery = LeadWindow if "--large" in sys.argv else LeadTrial
+        if "--loss" in sys.argv:
+            from loss_trial import ShortLoss, FullLoss
+            recovery = FullLoss if "--large" in sys.argv else ShortLoss
         if "--ticks-1024" in sys.argv:
             recovery = LeadWindow1024
         if "--jobs-33600" in sys.argv:

@@ -62,7 +62,7 @@ class Fleet:
         return json.loads(sp.check_output(["isa", "db-access", action, name, case],
                                           env=opts, timeout=30))
 
-    def launch(self, customer):
+    def launch(self, customer, *, slots=None):
         name = "isa_pool_drill_" + secrets.token_hex(10)
         self.sql(f"CREATE ROLE {name} LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS INHERIT;", True)
         self.roles.append(name)
@@ -79,7 +79,7 @@ class Fleet:
         # The worker has no administrative connection or API credentials.
         opts = dict(self.env, ISA_CONFIG=str(file), ISA_POOL_LOGIN=name,
                     ISA_DATABASE_URL=self.runtime.replace("user=isa_runtime", "user="+name),
-                    ISA_WORKERS=str(self.slots if not customer else 2),
+                    ISA_WORKERS=str((self.slots if slots is None else slots) if not customer else 2),
                     ISA_DEMO_DELAY=self.peer_delay if customer else "0ms")
         if self.limit > 24:
             # Give authorization checks and renewals room to run even when
@@ -221,6 +221,7 @@ class Fleet:
         grant = self.access("revoke", self.tags[tag], "POOL-LOSS")
         require(grant["poolTag"] == tag and grant["retirement"] == "POOL-LOSS", "retirement failed")
         print(f"Stopped one process with {lost['graded']} grades and {lost['outstanding']} open attempts", flush=True)
+        return {k: grant[k] for k in ("poolTag", "retiredAt", "retirement", "version")}
 
     def probe(self, run, first, *, followups=None):
         mid = first["id"]

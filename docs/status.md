@@ -51,6 +51,8 @@ The [plan review](assumptions.md#compare-the-plan-with-the-result) pairs the ori
 
 ### Real capacity
 
+[Two lost processes](policy-loss.md) left 48 interrupted jobs. All 48 finished on fresh attempts. The original 31.54 million provisional checks earned no credit. The minimum was 112 workers against 96 required for a minute. A second workspace on the same machine missed its relative read latency goal.
+
 [Observed execution intervals](capacity.md), [protected evaluations](evaluations.md) and [a half hour with four workers](matrices.md#a-measured-half-hour).
 
 A [second run](resilience.md) sustained at least eight through process loss and replayed all 37,044,000 outcomes.

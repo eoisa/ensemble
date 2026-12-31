@@ -4,6 +4,8 @@ On 31 December 2026 a local Qwen3 4B lead received one question.
 
 > Check who can still read a private discussion when a security review grant expires.
 
+The [process loss experiment](policy-loss.md) repeats this choice and then stops two checker processes while they are working.
+
 The owner had approved two exhaustive CEL programs, an unrelated class registration policy and a private discussion policy. The lead saw the goal, titles, summaries and bounded metadata. It could pick an option or abstain. It had no access to the code, individual examples, expected decisions, discussion content or scale approval credentials. A second request classified the intent before choosing and did not receive the first answer. Both selected the same source. Only then could the service issue checking tasks.
 
 The [documented mistakes on other questions](selection-trial.md#library-outcome) still matter. This is a fixed integration exercise with two known alternatives. It measures the handoff and timing. It provides no estimate of the reliability of unattended selection on new goals.

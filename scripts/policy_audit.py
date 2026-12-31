@@ -31,6 +31,9 @@ def read_session(directory):
     extra = {}
     if (directory / "peer.json").exists():
         extra = dict(probe=load(directory / "peer.json"), baseline=load(directory / "baseline.json"))
+    if (directory / "loss-timing.json").exists():
+        extra["recovery"] = {k: load(directory / f"loss-{k}.json") for k in ("timing", "starts", "processes", "pairs")}
+        extra["recovery"]["leases"] = load(directory / "lost-leases.json")
     if (directory / "placement.json").exists():
         extra["placement"] = load(directory / "placement.json")
     if (directory / "consent.json").exists():
@@ -152,14 +155,14 @@ def check_peer(receipt, plan):
     return passed
 
 
-def analyze(header, rows, activity, directory, source, mode, *, led=False):
+def analyze(header, rows, activity, directory, source, mode, *, led=False, recovered=frozenset()):
     jobs = header["corpus"]["jobs"]
     stats = activity["summary"]
     plan = header.get("plan", {})
     require(header == stats["window"] and activity.get("phase") == ("complete" if plan else None)
             and activity["revision"] == 1
             and activity["recordedAttempts"] == activity["testAttempts"] == jobs
-            and activity["settledAttempts"] == jobs + 2 * supervisors(jobs) + int(led)
+            and activity["settledAttempts"] == jobs + 2 * supervisors(jobs) + int(led) + len(recovered)
             and header["assignments"] == jobs + supervisors(jobs)
             and header["maxGapNs"] in (500_000_000, 10**9) and stats["meanWorkersOnModels"] == 0
             and stats["coverage"] == dict(complete=True, assigned=jobs, finished=header["final"]),
@@ -174,7 +177,8 @@ def analyze(header, rows, activity, directory, source, mode, *, led=False):
             "service result changed during recount")
     require(len({r["job"]["attempt"] for r in rows if "job" in r}) == jobs
             and all(r.get("planId") == plan.get("id") for r in rows), "duplicate attempt or wrong plan")
-    independent = independently_count(header, rows, jobs_expected=jobs, batch=None, supervisors=supervisors(jobs))
+    independent = independently_count(header, rows, jobs_expected=jobs, batch=None, supervisors=supervisors(jobs),
+                                      recovered=recovered)
     for k, v in independent.items():
         require(abs(stats[k] - v) < 1e-8, f"different {k}")
     if mode == "planned":
@@ -187,7 +191,7 @@ def analyze(header, rows, activity, directory, source, mode, *, led=False):
         thresholds = [ms for ms in thresholds if ms * 10**6 < header["maxGapNs"]]
         for ms in thresholds:
             strict = independently_count(header, rows, jobs_expected=jobs, batch=None, supervisors=supervisors(jobs),
-                                         strict_gap_ns=ms*10**6)
+                                         strict_gap_ns=ms*10**6, recovered=recovered)
             lower.append(strict["minimumActive"])
         require(lower == sorted(lower) and lower[-1] <= independent["minimumActive"],
                 "stricter gaps improved concurrent progress")
@@ -214,10 +218,12 @@ def shift_to_elapsed(row, plan):
     return row
 
 
-def verify(directory, receipt, *, ticks, jobs, pools, limit, target, offset, duration, seats=None, led=False):
+def verify(directory, receipt, *, ticks, jobs, pools, limit, target, offset, duration, seats=None, led=False, loss=0):
     require(type(led) is bool and led == ("selection" in receipt), "missing or unexpected selection")
     source = directory / "matrix.ndjson"
-    approved = board(ticks, jobs, limit)
+    require(type(loss) is int and loss >= 0 and bool(loss) == ("recovery" in receipt),
+            "missing or unexpected recovery evidence")
+    approved = board(ticks, jobs, limit, retries=loss)
     require(source.read_bytes() == (json.dumps(approved, separators=(",", ":"))+"\n").encode(),
             "policy, table or cases changed")
     cases = approved["cases"]
@@ -237,7 +243,16 @@ def verify(directory, receipt, *, ticks, jobs, pools, limit, target, offset, dur
     if led:
         from selection_receipt import validate
         validate(receipt, header, directory, source, cmd, ticks, jobs, limit)
-    check_admission(receipt, jobs, pools, header["mission"], seats or jobs)
+    recovered = frozenset()
+    if loss:
+        from loss_trial import check_recovery
+        require(led and "probe" in receipt and "placement" not in receipt, "missing lead or peer in recovery trial")
+        check_grants(receipt, header["mission"], seats)
+        recovered = check_recovery(receipt, header, rows, dict(
+            ticks=ticks, jobs=jobs, pools=pools, limit=limit, target=target, offset=offset,
+            duration=duration, seats=seats, led=led, loss=loss))
+    else:
+        check_admission(receipt, jobs, pools, header["mission"], seats or jobs)
     if "placement" in receipt:
         check_placement(receipt["placement"], seats or jobs, pools, duration, jobs)
     if target == 25000 or "probe" in receipt:
@@ -247,7 +262,7 @@ def verify(directory, receipt, *, ticks, jobs, pools, limit, target, offset, dur
             and receipt["terminal"] == dict(phase="compared", jobs=jobs, cases=cases,
                                           comparedJobs=jobs, comparedCases=cases, unfinished={}),
             "missing replay")
-    seconds = analyze(header, rows, receipt["planned"], directory, source, "planned", led=led)
+    seconds = analyze(header, rows, receipt["planned"], directory, source, "planned", led=led, recovered=recovered)
     for r in rows:
         shift_to_elapsed(r, plan)
     elapsed = receipt["elapsed"]["summary"]["window"]
@@ -257,7 +272,7 @@ def verify(directory, receipt, *, ticks, jobs, pools, limit, target, offset, dur
     with (directory / "elapsed.ndjson").open() as f:
         require(json.loads(next(f)) == elapsed and all(json.loads(line) == row
                 for line, row in zip(f, rows, strict=True)), "traces disagree after shifting clock")
-    analyze(elapsed, rows, receipt["elapsed"], directory, source, "elapsed", led=led)
+    analyze(elapsed, rows, receipt["elapsed"], directory, source, "elapsed", led=led, recovered=recovered)
     print(f"{jobs:,} jobs · {cases:,} combinations · expected {allowed(ticks):,} allows and "
           f"{cases-allowed(ticks):,} denials · {pools} pools · {len(receipt['grants'])} decisions")
     return seconds
@@ -304,6 +319,7 @@ def read_archive(path, digest):
 
 
 ARCHIVES = {
+    "private-read-recovery": "21e65671dc08d4a4ce6441bc553d9d45515802a3ade2629375fab32f20d30fe1",
     "private-read-model-lead": "a148f1afc5f53601bb6ac2f0c0707af3bc4f841522048568d06bcadceaba7471",
     "private-read-half-second-window": "d1b3922a45c34a658342054bb5b108c6b20b0c259efcab6f8fc43737cfc92f70",
     "private-read-half-second-reserve": "6038f5be5168ce96a14066a543c700c4ef4d283ec82c3c25173c6bedccf0bb9a",

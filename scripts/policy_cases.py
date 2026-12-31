@@ -136,11 +136,12 @@ class PolicyTrial(Fleet):
         print(f"Other workspace delivered in {elapsed:.3f}s including CLI polling", flush=True)
         return elapsed
 
-    def executors(self, run, mid, *, include_lead=False):
+    def executors(self, run, mid, *, include_lead=False, retired=0):
         expected = set(self.tags) - {self.other}
         if include_lead:
             expected.add("shared")
-        count = self.workers + int(include_lead)
+        count = self.workers + int(include_lead) + retired
+        require(len(expected) == count, "missing or extra pool login")
         rows, after = [], []
         while True:
             page = run("executors", mid, *after)

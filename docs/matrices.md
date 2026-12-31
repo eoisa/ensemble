@@ -105,6 +105,8 @@ These are per-mission upper limits for case count, time per attempt and total au
 
 ### Recovery within the approved allowance
 
+[The process loss experiment](policy-loss.md) traces interrupted work through lease expiry, fresh assignment, accepted grades and offline replay.
+
 An interrupted job must restart from its first case. Issuing the replacement lease consumes one retry from the mission's shared allowance. Pausing does not restore retries. An exhausted allowance blocks incomplete work once outstanding attempts have settled. A predeclared measurement becomes invalid on pause. Resuming the same mission cannot restore that measurement.
 
 The host can restart a sealed, read-only matrix job when its two-second authorization check or five-second lease renewal times out. It discards the interrupted grade and all its time intervals. If the attempt can still settle, the first failure sets a two-second delay. A second sets four seconds. The third failure of the same job blocks it even with a larger shared allowance. A fresh worker must pass admission and preflight with current permissions and an unused retry. A concurrent pause or stop fences the old worker. An expired lease still follows the separate reclamation path.
