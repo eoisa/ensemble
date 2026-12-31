@@ -358,6 +358,9 @@ type PolicyPage struct {
 	table    *Table
 	args     []project.Scalar
 	pos, end int
+	first    int
+	digit    [8]int
+	row      [8]project.Scalar
 }
 
 func (p *PolicyPage) Remaining() int { return p.end - p.pos }
@@ -365,9 +368,32 @@ func (p *PolicyPage) Next() (args []project.Scalar, expected bool, ok bool) {
 	if p.pos >= p.end {
 		return nil, false, false
 	}
-	expected = p.table.combination(p.pos, p.args)
+	// Decode the first index of each page, then increment only the
+	// changing inputs. The first declared axis varies fastest. Rebuilding
+	// each page independently also works for shards starting mid-product.
+	axes := p.table.spec.Axes
+	if p.pos == p.first {
+		index := p.pos
+		for k, axis := range axes {
+			p.digit[k] = index % axis.size()
+			index /= axis.size()
+			p.row[k] = axis.at(p.digit[k])
+		}
+	} else {
+		for k, axis := range axes {
+			p.digit[k]++
+			if p.digit[k] < axis.size() {
+				p.row[k] = axis.at(p.digit[k])
+				break
+			}
+			p.digit[k] = 0
+			p.row[k] = axis.at(0)
+		}
+	}
+	// A caller can edit its argument buffer. Do not retain those edits.
+	copy(p.args, p.row[:len(axes)])
 	p.pos++
-	return p.args, expected, true
+	return p.args, p.table.answer(p.args), true
 }
 
 // WalkPolicy keeps one argument buffer per job even for thousands of
@@ -378,7 +404,7 @@ func (t *Table) WalkPolicy(entry Entry, visit func(*PolicyPage) error) error {
 	}
 	p := &PolicyPage{table: t, args: make([]project.Scalar, len(t.spec.Axes))}
 	return t.walkPages(entry, func(first, end int) error {
-		p.pos, p.end = first, end
+		p.first, p.pos, p.end = first, first, end
 		if err := visit(p); err != nil {
 			return err
 		}

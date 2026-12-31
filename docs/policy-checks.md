@@ -78,6 +78,26 @@ Use one to eight distinct declared Boolean or bounded integer axes. The expressi
 
 When reproducing the entire recorded run, use `isa corpus replay --matrix-id MANIFEST_DIGEST --plan-id PLAN_ID SOURCE.ndjson TRACE.ndjson` with the original build. Omit `--plan-id` for the full elapsed trace. The checker refuses a replacement module. A successful replay confirms the supplied grades. Timing requires independent evidence from the original trusted runners.
 
+## Cost of one protected comparison
+
+The evaluator now keeps a typed argument view per assignment. A page computes its initial combination from the absolute offset, then advances the axes that change. A separate buffer prevents a caller's edits to the returned values from changing the next decision. The independent index lookup still checks sampled positions, including carries and both ends of a 30,000-job schedule. A separate test checks 64,000 results against the original CEL map binding and rejects incorrect input types even on skipped branches.
+
+On an Apple M5 Max, Go 1.27.5, arm64, one Go execution lane, the comparison time fell **27.5%** by median. Each timed sample ran job 17,981 once with 1,618,241 examples. The order alternated between the two builds each round. Both used the same [benchmark](../internal/sandbox/policy_test.go), including inputs, CEL evaluation, reference comparison, progress records and yields. Compilation, the database and process communication are outside this time.
+
+| Build | Nanoseconds per comparison, five samples | Median | Allocations per job, median |
+| --- | --- | ---: | ---: |
+| [Original](https://github.com/eoisa/isa-harness/tree/e6f2f03) | 319.5, 317.5, 347.3, 300.8, 306.8 | 317.5 | 9,479,615 |
+| Typed inputs and incremental axes | 230.2, 230.6, 225.1, 222.2, 231.2 | 230.2 | 5,145,557 |
+
+To compare, copy only `internal/sandbox/policy_test.go` into a disposable checkout of `e6f2f03`. Run the same command in both trees.
+
+```sh
+GOMAXPROCS=1 nice -n 8 go test ./internal/sandbox -run '^$' \
+  -bench '^BenchmarkPolicyComparisons$' -benchtime=1x -count=5 -benchmem
+```
+
+Run `go test -race ./internal/policy ./internal/workset` for the correctness checks. This single-assignment result cannot establish fleet speed, overlap or a second customer's response time.
+
 ## Concurrency
 
 The [measured trials](policy-trials.md) extend the same expression across larger grids, record progress by assignment and replay every decision after shutdown. New policy measurements [split progress at gaps over 500 ms](policy-trials.md#a-half-second-limit). Use `make policy-audit` to check the records offline under their individual declared limits. The largest profiles use [dedicated pools](checker-process.md#larger-policy-pools) with one checker thread each.

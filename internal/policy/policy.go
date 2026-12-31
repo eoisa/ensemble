@@ -5,6 +5,7 @@ package policy
 import (
 	"errors"
 	"regexp"
+	"slices"
 
 	"cel.dev/cel-go/cel"
 	"cel.dev/cel-go/common/ast"
@@ -97,10 +98,28 @@ func accept(e ast.Expr, allowed map[string]bool) bool {
 // A job owns its input environment. Only the compiled program is shared.
 type Job struct {
 	policy *Policy
-	vars   map[string]any
+	vars   bindings
 }
 
-func (p *Policy) Start() *Job { return &Job{policy: p, vars: make(map[string]any, len(p.names))} }
+// CEL resolves only the names it needs. Keep the arguments borrowed from
+// the current comparison instead of copying every field into a map.
+type bindings struct {
+	names []string
+	args  []project.Scalar
+}
+
+func (v *bindings) ResolveName(name string) (any, bool) {
+	// At most eight declared names, no parent or computed bindings.
+	if i := slices.Index(v.names, name); i >= 0 && i < len(v.args) {
+		return v.args[i].Value, true
+	}
+	return nil, false
+}
+
+func (*bindings) Parent() cel.Activation { return nil }
+
+func (p *Policy) Start() *Job { return &Job{policy: p, vars: bindings{names: p.names}} }
+
 func (j *Job) Decide(args []project.Scalar) (bool, error) {
 	p := j.policy
 	if len(args) != len(p.names) {
@@ -119,9 +138,10 @@ func (j *Job) Decide(args []project.Scalar) (bool, error) {
 		default:
 			return false, ErrEvaluation
 		}
-		j.vars[p.names[i]] = s.Value
 	}
-	out, _, err := p.program.Eval(j.vars)
+	j.vars.args = args
+	out, _, err := p.program.Eval(&j.vars)
+	j.vars.args = nil
 	answer, ok := out.(types.Bool)
 	if err != nil || !ok {
 		return false, ErrEvaluation

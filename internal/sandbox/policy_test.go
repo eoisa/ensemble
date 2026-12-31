@@ -2,6 +2,7 @@ package sandbox
 
 import (
 	"bytes"
+	"encoding/json"
 	"os"
 	"strings"
 	"testing"
@@ -115,4 +116,53 @@ func TestIsolatedPolicyChecker(t *testing.T) {
 			t.Fatal("accepted", fromTo)
 		}
 	}
+}
+
+// Includes the actual policy decision, independent oracle comparison,
+// progress capture and cooperative yields. Excludes setup, IPC and the DB.
+func BenchmarkPolicyComparisons(b *testing.B) {
+	raw, err := os.ReadFile("../../web/public/private-policy.ndjson")
+	var d workset.Definition
+	if err != nil || json.Unmarshal(raw, &d) != nil {
+		b.Fatal("read policy", err)
+	}
+	for _, a := range d.Matrix.Axes[5:] {
+		a.Range[1] = 912
+	}
+	d.Jobs, d.Cases = 30000, 64*912*912*912
+	encoded, err := json.Marshal(d)
+	if err != nil {
+		b.Fatal(err)
+	}
+	set, err := workset.Parse(bytes.NewReader(encoded))
+	if err != nil {
+		b.Fatal(err)
+	}
+	table, err := set.Matrix().Compile(set.Manifest())
+	if err != nil {
+		b.Fatal(err)
+	}
+	p, err := table.CompilePolicy(set.Source())
+	if err != nil {
+		b.Fatal(err)
+	}
+	entry, ok := set.Entry(17981)
+	if !ok {
+		b.Fatal("missing entry")
+	}
+	job := p.Start()
+	ctx := b.Context()
+	b.ReportAllocs()
+	for b.Loop() {
+		total := 0
+		err := table.WalkPolicy(entry, func(page *workset.PolicyPage) error {
+			passed, _, err := checkPolicyPage(ctx, job, page)
+			total += passed
+			return err
+		})
+		if err != nil || total != entry.Count {
+			b.Fatal(total, err)
+		}
+	}
+	b.ReportMetric(float64(b.Elapsed().Nanoseconds())/float64(b.N*entry.Count), "ns/comparison")
 }
