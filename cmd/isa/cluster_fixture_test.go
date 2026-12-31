@@ -1,0 +1,307 @@
+//go:build linux && clusterfixture
+
+// This file is compiled only into the isolated Kubernetes test image.
+// The actual deployments use the unmodified /isa executable.
+package main
+
+import (
+	"bytes"
+	"crypto/rand"
+	"crypto/tls"
+	"encoding/json"
+	"fmt"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"net/http/httputil"
+	"net/netip"
+	"net/url"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/eoisa/isa-harness/internal/config"
+	"github.com/eoisa/isa-harness/internal/core"
+	"github.com/eoisa/isa-harness/internal/staging"
+	"github.com/eoisa/isa-harness/internal/testkit"
+	"github.com/eoisa/isa-harness/internal/workset"
+)
+
+const clusterService = "isa-api.acme-staging.svc.cluster.local:7310"
+
+func fixtureAddress(t *testing.T, name string) netip.Addr {
+	t.Helper()
+	address, err := netip.ParseAddr(os.Getenv(name))
+	if err != nil || !netip.MustParsePrefix("10.244.0.0/16").Contains(address) {
+		t.Fatal("not a fixture address", name)
+	}
+	return address
+}
+
+func TestDisposableCluster(t *testing.T) {
+	role := os.Getenv("ISA_FIXTURE_ROLE")
+	if role == "" {
+		t.Skip("only inside the disposable cluster")
+	}
+	if _, err := os.Stat("/var/run/secrets/kubernetes.io/serviceaccount/token"); !os.IsNotExist(err) {
+		t.Fatal("unexpected Kubernetes token")
+	}
+	own := fixtureAddress(t, "ISA_POD_IPV4")
+	switch role {
+	case "gateway":
+		runClusterGateway(t, own)
+	case "provider":
+		listener, err := net.Listen("tcp4", own.String()+":443")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer listener.Close()
+		// Reachability canary only. No protocol, credentials or provider requests.
+		for {
+			conn, err := listener.Accept()
+			if err != nil {
+				t.Fatal(err)
+			}
+			conn.Close()
+		}
+	case "api", "worker", "control", "wrong-namespace", "wrong-label":
+		clusterReachability(t, role)
+	default:
+		t.Fatal("unknown cluster fixture")
+	}
+}
+
+func clusterReachability(t *testing.T, role string) {
+	issuer := fixtureAddress(t, "ISA_TEST_ISSUER").String()
+	canary := fixtureAddress(t, "ISA_TEST_PROVIDER").String()
+	// All destinations are our own test pods in the temporary cluster.
+	// Require positive controls in the same pod as the denials. A process
+	// crash, a failed lookup or a general network outage is never a pass.
+	cases := []struct {
+		name, addr string
+		allowed    bool
+	}{
+		{"OIDC", issuer + ":443", role != "worker"},
+		{"provider", canary + ":443", role != "api"},
+	}
+	if role == "control" || strings.HasPrefix(role, "wrong-") {
+		cases = append(cases, struct {
+			name, addr string
+			allowed    bool
+		}{"API", clusterService, role == "control"})
+	}
+	for round := 1; round <= 2; round++ {
+		for _, test := range cases {
+			c, err := net.DialTimeout("tcp4", test.addr, 1800*time.Millisecond)
+			if c != nil {
+				c.Close()
+			}
+			if (err == nil) != test.allowed {
+				t.Fatalf("%s to %s expected allowed=%t, observed %v", role, test.name, test.allowed, err)
+			}
+			if !test.allowed {
+				if e, ok := err.(net.Error); !ok || !e.Timeout() {
+					t.Fatalf("%s to %s did not time out: %v", role, test.name, err)
+				}
+				if e, ok := err.(*net.OpError); !ok || e.Addr == nil {
+					t.Fatalf("%s to %s failed before dialing", role, test.name)
+				}
+			}
+			t.Logf("%s to %s allowed=%t round=%d", role, test.name, test.allowed, round)
+		}
+	}
+}
+
+func clusterIdentity(t *testing.T, addr netip.Addr, db *stageDatabase, origin string) *testkit.Identity {
+	t.Helper()
+	// Only the two synthetic services inside this fixture share the short-lived
+	// test certificate. No private key leaves the pod.
+	directory := filepath.Join(filepath.Dir(db.certificate), "pg")
+	pair, err := tls.LoadX509KeyPair(filepath.Join(directory, "server.crt"), filepath.Join(directory, "server.key"))
+	if err != nil {
+		t.Fatal("missing test certificate")
+	}
+	identity := httptest.NewUnstartedServer(nil)
+	identity.Listener.Close()
+	identity.Listener, err = net.Listen("tcp4", addr.String()+":443")
+	if err != nil {
+		t.Fatal("test issuer listener", err)
+	}
+	identity.TLS = &tls.Config{MinVersion: tls.VersionTLS12, Certificates: []tls.Certificate{pair}}
+	return testkit.StartIdentity(t, origin, identity)
+}
+
+// The test driver invokes kubectl over the transient control plane.
+// This pod has no Kubernetes account permissions or access to a Docker socket.
+func clusterWait(t *testing.T, name string) {
+	t.Helper()
+	until := time.Now().Add(5 * time.Minute)
+	for time.Now().Before(until) {
+		if _, err := os.Stat("/tmp/" + name); err == nil {
+			return
+		}
+		time.Sleep(250 * time.Millisecond)
+	}
+	t.Fatal("test signal timed out", name)
+}
+
+func clusterSecret(name string, values map[string]string) map[string]any {
+	return map[string]any{
+		"apiVersion": "v1", "kind": "Secret", "type": "Opaque", "metadata": map[string]string{"name": name, "namespace": "acme-staging"},
+		"stringData": values,
+	}
+}
+
+func runClusterGateway(t *testing.T, address netip.Addr) {
+	t.Helper()
+	target := &url.URL{Scheme: "http", Host: clusterService}
+	proxy := httputil.NewSingleHostReverseProxy(target)
+	proxy.Transport = &http.Transport{DisableKeepAlives: true}
+	front := httptest.NewTLSServer(proxy)
+	t.Cleanup(front.Close)
+	const where = "../../examples/staging/"
+	c, err := config.Read(where + "workspace.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var p staging.Plan
+	raw, err := os.ReadFile(where + "plan.json")
+	if err != nil || json.Unmarshal(raw, &p) != nil {
+		t.Fatal("read plan")
+	}
+	db := stageDatabaseAt(t, &p, net.IP(address.AsSlice()))
+	id := clusterIdentity(t, address, db, front.URL)
+	c.Origin = front.URL
+	c.OIDC = id.Settings()
+	c.OIDC.Secret = "ACME_OIDC_SECRET"
+	w := &c.Workspaces[0]
+	w.Accounts[0].Subject = "named-subject"
+	trust, err := os.ReadFile(db.certificate)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.Database.CA = core.Digest(trust)
+	p.Database.Host = address.String()
+	p.Database.Addresses = []netip.Prefix{netip.PrefixFrom(address, 32)}
+	p.Identity = p.Database.Addresses
+	p.Providers = []netip.Prefix{netip.PrefixFrom(fixtureAddress(t, "ISA_TEST_PROVIDER"), 32)}
+	p.DNS = nil
+	for _, s := range strings.Split(os.Getenv("ISA_TEST_DNS"), ",") {
+		ip, err := netip.ParseAddr(s)
+		if err != nil || !ip.Is4() || !ip.IsPrivate() {
+			t.Fatal("non-cluster DNS address")
+		}
+		p.DNS = append(p.DNS, netip.PrefixFrom(ip, 32))
+	}
+	p.Image = os.Getenv("ISA_TEST_IMAGE")
+	p.API.Replicas = 1
+	p.Workers.Replicas = 1
+	p.Workers.CPU = 1000
+	p.Workers.MatrixThreads = 2
+	p.CheckersClaim = ""
+	w.Sandbox = nil
+	bin := "/isa"
+	executable, err := os.ReadFile(bin)
+	if err != nil {
+		t.Fatal("missing image executable")
+	}
+	w.Evaluator = &config.Evaluator{Digest: core.Digest(executable), Engine: workset.PolicyEngine,
+		Matrix: &workset.MatrixLimits{Cases: 4096, JobSeconds: 60, WorkerSeconds: 960}}
+	keys := map[string]map[string]string{
+		p.API.Secret:     {c.OIDC.Secret: os.Getenv("ISA_OIDC_FIXTURE")},
+		p.Workers.Secret: {"ACME_OPENAI_TOKEN": rand.Text(), "ACME_ANTHROPIC_TOKEN": rand.Text()},
+	}
+	t.Setenv("ISA_OIDC_FIXTURE", "")
+	for role, route := range w.Routes {
+		route.KeyDigest = core.Digest([]byte(keys[p.Workers.Secret][route.Secret]))
+		w.Routes[role] = route
+	}
+	var resources bytes.Buffer
+	if err := staging.Render(&resources, c, p); err != nil {
+		t.Fatal(err)
+	}
+	settings, err := json.Marshal(c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := filepath.Join(t.TempDir(), "workspace.json")
+	stageFile(t, cfg, settings)
+	init := exec.CommandContext(t.Context(), bin, "init")
+	init.Env = []string{"ISA_DATABASE_URL=" + db.runtime, "ISA_ADMIN_URL=" + db.admin, "ISA_CONFIG=" + cfg}
+	if err = init.Run(); err != nil {
+		t.Fatal("initialize private test database", err)
+	}
+	for _, pool := range []staging.Pool{p.API, p.Workers} {
+		dsn := db.grant(t, pool, c.Installation()[0])
+		dsn = strings.Replace(dsn, "host=127.0.0.1 ", "host="+p.Database.Host+" ", 1)
+		dsn = strings.Replace(dsn, "sslrootcert="+db.certificate+" ", "sslrootcert=/run/isa/config/database-ca.pem ", 1)
+		keys[pool.Secret]["ISA_DATABASE_URL"] = dsn
+	}
+	payload, err := json.Marshal(map[string]any{"resources": json.RawMessage(resources.Bytes()), "secrets": []any{
+		clusterSecret(p.ConfigSecret, map[string]string{"config.json": string(settings), "database-ca.pem": string(trust)}),
+		clusterSecret(p.API.Secret, keys[p.API.Secret]), clusterSecret(p.Workers.Secret, keys[p.Workers.Secret]),
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	stageFile(t, "/tmp/inputs.new", payload)
+	if err = os.Rename("/tmp/inputs.new", "/tmp/inputs"); err != nil {
+		t.Fatal(err)
+	}
+	clusterWait(t, "ready")
+	db.assertEncrypted(t, p)
+	send := stageClient(t, front, id, *w)
+	var first core.Receipt
+	key := core.ID("launch")
+	route := "/v1/workspaces/" + w.Space + "/missions"
+	input := core.NewMission{Goal: "Make onboarding better.", Mode: core.Local, Forum: true}
+	send(route, input, key, &first)
+	if !core.ValidID(first.ID) {
+		t.Fatal("missing mission")
+	}
+	read := func() core.Detail {
+		var d core.Detail
+		send("/v1/missions/"+first.ID, nil, "", &d)
+		return d
+	}
+	until := time.Now().Add(45 * time.Second)
+	var done core.Detail
+	for {
+		done = read()
+		if done.Mission.State == "delivered" {
+			break
+		}
+		if time.Now().After(until) {
+			t.Fatal("local mission did not deliver", done.Mission.State)
+		}
+		time.Sleep(180 * time.Millisecond)
+	}
+	if done.Counts.Accepted != 8 || len(done.Effects) != 4 || done.Mission.Candidate == "" {
+		t.Fatal("incomplete onboarding mission")
+	}
+	checkStagePolicy(t, send, *w)
+	t.Logf("Onboarding delivered with eight accepted tasks and four simulated effects. Verified checker executable SHA256 %s", w.Evaluator.Digest)
+	stageFile(t, "/tmp/delivered", []byte("ok"))
+	clusterWait(t, "replaced")
+	db.assertEncrypted(t, p)
+	// Same login cookie, mission and idempotency key after replacing both pods.
+	var repeated core.Receipt
+	send(route, input, key, &repeated)
+	live := read()
+	if repeated.ID != first.ID || live.Mission.Candidate != done.Mission.Candidate || live.Mission.State != "delivered" || len(live.Effects) != len(done.Effects) {
+		t.Fatal("lost or repeated delivery after replacement")
+	}
+	for i, e := range live.Effects {
+		if e.ID != done.Effects[i].ID || e.State != done.Effects[i].State {
+			t.Fatal("effect changed across restart")
+		}
+	}
+	if id.Exchanges.Load() != 1 {
+		t.Fatal("unexpected second login")
+	}
+	checkStagePolicy(t, send, *w)
+	fmt.Println("Session, mission, candidate and all effect identities survived replacement. A second evaluation also completed.")
+}

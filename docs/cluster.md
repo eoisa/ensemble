@@ -1,0 +1,39 @@
+# Exercise a real Kubernetes deployment
+
+The [admission and scheduler checks](staging.md) ask Kubernetes whether it would accept and place a deployment. This test runs the API, worker, synthetic identity service, gateway and PostgreSQL on three disposable [kind](https://kind.sigs.k8s.io/docs/user/quick-start/) nodes. It checks which requests get through and which state survives replacement. It is a functional test on one Docker host. It cannot certify independent failure domains or production network isolation.
+
+## How to run
+
+Use an otherwise empty, disposable Linux amd64 or arm64 machine. Use a standard local Docker Engine with BuildKit at `/var/run/docker.sock`, a non-root account that can control it, Go 1.26 or newer, Make, Python 3.12+ and curl. Allow room for the build cache, the node image and three running nodes. This test creates privileged kind nodes. Do not use a shared Docker host, an existing customer cluster or real credentials.
+
+```sh
+make stage-cluster
+```
+
+In this public repository, the manual **Test harness** workflow also accepts `cluster` as the `slot` on `main`. It starts the existing image job on an ephemeral Linux runner. The cluster job has a separate concurrency group from capacity measurements. Pushes and pull requests continue to run the ordinary image test.
+
+The [driver](../scripts/stage-cluster) downloads a checksum-pinned [kind v0.33.0](https://github.com/kubernetes-sigs/kind/releases/tag/v0.33.0) executable and uses the published Kubernetes v1.37.0 node digest. The test image includes a pinned [PostgreSQL 17 image](https://github.com/docker-library/postgres/blob/master/17/bookworm/Dockerfile) and a [fixture test binary](../cmd/isa/cluster_fixture_test.go). No registry credentials, user kubeconfig or application data are needed. The driver generates a private kubeconfig, runs kubectl inside the new control plane and tears down the cluster and its two transient image tags in a finally block. The ordinary build and dependency caches can remain. Discard the host if the test is interrupted.
+
+## What must work
+
+1. **Place the workloads.** Label and taint the two worker nodes from the actual deployment selectors. One receives the API and the other the worker. Use the same executable from the normal image build for each deployment, the isolated checker and database setup. The only image change is a test trust setting that lets the API trust a self-signed fixture certificate. Resolve and compare the manifest digest from both nodes before rendering. Check the observed placement, UID, token setting, readiness and restart count.
+2. **Start the workspace.** A separate test pod on the control plane creates an ephemeral PostgreSQL database and synthetic issuer. Both use a temporary certificate generated inside the fixture. The app pods receive separate synthetic login material through the rendered Secret references. Only the gateway fixture has setup access. Require encrypted database sessions for both scoped logins and a completed OIDC exchange through the API service.
+3. **Run two missions.** Launch “Make onboarding better.” in local exercise mode. Require eight completed tasks, a selected patch and four simulated effects. Also run the [private discussion example](../web/public/private-policy.ndjson) with one deliberately incorrect grant boundary. Require the exact six affected jobs from the independent checker. This exercises the built-in policy engine inside the worker deployment.
+4. **Test network policy.** Repeat the controls below twice. Each client that should be denied must also reach an allowed target. A failed DNS lookup or missing service cannot satisfy the denial check. The stand-in for a provider accepts and closes a TCP connection without processing any data.
+5. **Replace both pods.** Restart the deployments and require new pod UIDs. Retry the original launch with the original session and key. Require the same mission, selected patch and four effect IDs with their original states. Exercise the checker again on the replacement worker. The original session must still work without another token exchange.
+
+| Client | API service | Synthetic issuer | Provider stand-in |
+| --- | --- | --- | --- |
+| Correct gateway namespace and application label | Allow | Allow | Allow |
+| Correct label only | Deny | Allow | Allow |
+| Correct namespace only | Deny | Allow | Allow |
+| API policy selector | — | Allow | Deny |
+| Worker policy selector | — | Deny | Allow |
+
+The last two rows use credential-free probe pods on the corresponding role nodes. They carry the deployment's network labels and never become ready service endpoints. The actual API and worker pods exercise the positive database, login and mission paths. The test issues no public provider or GitHub application requests.
+
+## Limits
+
+Network policy depends on the [enforcement plugin and service address translation](https://kubernetes.io/docs/concepts/services-networking/network-policies/). This test uses [kindnet's policy controller](https://github.com/kubernetes-sigs/kind/blob/v0.33.0/images/kindnetd/cmd/kindnetd/main.go) on an IPv4 cluster. Its failure behavior can allow traffic when the policy engine is unavailable. Successful denials only establish the named cases during this run. Check startup, policy outages, node-local traffic and all other policies in the target environment. Only fixture pods serving port 443 set the [namespaced low-port setting](https://kubernetes.io/docs/tasks/administer-cluster/sysctl-cluster/). The rendered applications receive no extra capabilities.
+
+The exercise uses one synthetic workspace, one API pod and one worker pod. Separate publisher placement, external provider identity, real GitHub effects, customer credentials and production storage recovery have their own acceptance tests. Check [release status](status.md) before considering any connected trial.

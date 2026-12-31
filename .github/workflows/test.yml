@@ -3,11 +3,11 @@ on:
   push:
     branches: [main]
   pull_request:
-  # Manually exercise the second cell. No hosted swarm or external listeners.
+  # Manual isolation tests use synthetic inputs on an ephemeral public runner.
   workflow_dispatch:
     inputs:
       slot:
-        description: "Synthetic peer check, reserve/UTC_SECONDS, window/UTC_SECONDS or choice/UTC_SECONDS"
+        description: "cluster, reserve/UTC_SECONDS, window/UTC_SECONDS or choice/UTC_SECONDS"
         required: true
         type: string
 
@@ -15,7 +15,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: verify-${{ github.workflow }}-${{ github.ref }}-${{ github.event_name == 'workflow_dispatch' && 'peer' || 'checks' }}
+  group: verify-${{ github.workflow }}-${{ github.ref }}-${{ github.event_name == 'workflow_dispatch' && inputs.slot == 'cluster' && 'cluster' || github.event_name == 'workflow_dispatch' && 'peer' || 'checks' }}
   cancel-in-progress: true
 
 jobs:
@@ -137,9 +137,9 @@ jobs:
         run: make stop
 
   image:
-    if: github.event_name != 'workflow_dispatch'
+    if: github.event_name != 'workflow_dispatch' || (inputs.slot == 'cluster' && github.event.repository.private == false && github.ref == 'refs/heads/main')
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -152,9 +152,17 @@ jobs:
           dirname "$pg" >> "$GITHUB_PATH"
       - name: Run the image as a separate API and worker without network access
         run: make image-test
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        if: github.event_name == 'workflow_dispatch'
+        with:
+          go-version: '1.27.x'
+          cache: false
+      - name: Exercise authenticated missions, network boundaries and replacement in Kubernetes
+        if: github.event_name == 'workflow_dispatch'
+        run: python3 -I scripts/stage-cluster --disposable "$(cat .local/image.id)"
 
   peer:
-    if: github.event_name == 'workflow_dispatch' && github.event.repository.private == false && github.ref == 'refs/heads/main'
+    if: github.event_name == 'workflow_dispatch' && inputs.slot != 'cluster' && github.event.repository.private == false && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 54
     steps:

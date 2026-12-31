@@ -40,12 +40,20 @@ func send(w http.ResponseWriter, status int, v any) {
 
 func NewIdentity(t *testing.T, origin string) *Identity {
 	t.Helper()
+	return StartIdentity(t, origin, httptest.NewUnstartedServer(nil))
+}
+
+// StartIdentity lets a disposable in-cluster fixture supply its own listener
+// and private TLS certificate before discovery. It never uses production keys.
+func StartIdentity(t *testing.T, origin string, provider *httptest.Server) *Identity {
+	t.Helper()
 	key, err := rsa.GenerateKey(rand.Reader, 2048)
 	if err != nil {
 		t.Fatal(err)
 	}
 	mux := http.NewServeMux()
-	provider := httptest.NewTLSServer(mux)
+	provider.Config.Handler = mux
+	provider.StartTLS()
 	t.Cleanup(provider.Close)
 	issuer := provider.URL
 

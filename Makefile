@@ -461,7 +461,9 @@ wave:
 lifecycle:
 	scripts/scale lifecycle
 
-.PHONY: image image-test
+.PHONY: image image-test stage-cluster
+stage-cluster: image
+	python3 -I scripts/stage-cluster --disposable "$$(cat .local/image.id)"
 image:
 	mkdir -p .local
 	docker build --iidfile .local/image.id .

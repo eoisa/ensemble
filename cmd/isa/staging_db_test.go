@@ -38,6 +38,20 @@ func stageFile(t *testing.T, path string, contents []byte) {
 // test logins. Administration uses a separate owner-only local Unix socket.
 func newStageDatabase(t *testing.T, p *staging.Plan) *stageDatabase {
 	t.Helper()
+	return stageDatabaseAt(t, p, nil)
+}
+
+func stageDatabaseAt(t *testing.T, p *staging.Plan, pod net.IP) *stageDatabase {
+	t.Helper()
+	// Ordinary drills bind loopback only. The optional second address
+	// belongs to the test fixture pod inside a disposable kind network.
+	host := "127.0.0.1"
+	if pod != nil {
+		if pod.To4() == nil || pod.To4()[0] != 10 || pod.To4()[1] != 244 || os.Getenv("ISA_FIXTURE_ROLE") != "gateway" {
+			t.Fatal("need the staging pod address")
+		}
+		host += "," + pod.String()
+	}
 	home, err := os.MkdirTemp("/tmp", "isa-stage-")
 	if err != nil {
 		t.Fatal(err)
@@ -74,6 +88,9 @@ func newStageDatabase(t *testing.T, p *staging.Plan) *stageDatabase {
 		ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
 		IPAddresses: []net.IP{net.IPv4(127, 0, 0, 1)},
 	}
+	if pod != nil {
+		cert.IPAddresses = append(cert.IPAddresses, pod)
+	}
 	der, err := x509.CreateCertificate(rand.Reader, &cert, &cert, &secret.PublicKey, secret)
 	if err != nil {
 		t.Fatal(err)
@@ -100,10 +117,13 @@ func newStageDatabase(t *testing.T, p *staging.Plan) *stageDatabase {
 		}
 		logins += "," + p.Publisher.Login
 	}
-	stageFile(t, filepath.Join(dir, "pg_hba.conf"), fmt.Appendf(nil,
-		"local all all trust\nhostssl isa %s 127.0.0.1/32 scram-sha-256\n", logins))
+	hba := fmt.Appendf(nil, "local all all trust\nhostssl isa %s 127.0.0.1/32 scram-sha-256\n", logins)
+	if pod != nil {
+		hba = fmt.Appendf(hba, "hostssl isa %s 10.244.0.0/16 scram-sha-256\n", logins)
+	}
+	stageFile(t, filepath.Join(dir, "pg_hba.conf"), hba)
 	stageFile(t, filepath.Join(dir, "postgresql.auto.conf"), fmt.Appendf(nil,
-		"listen_addresses='127.0.0.1'\nport=%d\nunix_socket_directories='%s'\nssl=on\npassword_encryption='scram-sha-256'\n", port, home))
+		"listen_addresses='%s'\nport=%d\nunix_socket_directories='%s'\nssl=on\npassword_encryption='scram-sha-256'\n", host, port, home))
 	dummy.Close()
 	if proc("pg_ctl", "-D", dir, "-l", filepath.Join(home, "log"), "-w", "start") != nil {
 		t.Fatal("temporary TLS PostgreSQL failed to start")

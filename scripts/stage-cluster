@@ -1,0 +1,531 @@
+"""Exercise the staged Kubernetes objects on a disposable Linux Docker host."""
+
+import argparse
+import hashlib
+import json
+import os
+import platform
+import re
+import secrets
+import shutil
+import subprocess as sp
+import tempfile
+import time
+from pathlib import Path
+
+# Official release digests are recorded in docs/cluster.md. Never use a
+# current user context or a remote Docker daemon for this test.
+KIND = "v0.33.0"
+RELEASE = {
+    "x86_64": ("amd64", "aee6151561422756b764a4ae28e7f44cda5af5a9eead3cc9985112b1de8d8e0d"),
+    "aarch64": ("arm64", "20022bee6cfcd5086cb7234d218e3454e6090022f2a8f55d1fa7fcf42c3867a2"),
+}
+NODE = "kindest/node:v1.37.0@sha256:a1ed56cfb0e7b93589bdf97c8cd566405a265939e3620fc4f5de89adff580ae5"
+PG = "postgres:17-bookworm@sha256:b05ed042e6779f57c6a9b67eb475035c254a7ac8b6dfb1280491aa5bd83da3b8"
+POOL = "node-restriction.kubernetes.io/isa-pool"
+APP = "app.kubernetes.io/name"
+ROLE = "app.kubernetes.io/component"
+NS = "acme-staging"
+
+
+def require(ok, message):
+    if not ok:
+        raise RuntimeError(message)
+
+
+class Trial:
+    def __init__(self, path, source):
+        self.home = path
+        self.source = source
+        self.name = "isa-" + secrets.token_hex(6)
+        self.control = self.name + "-control-plane"
+        self.nodes = [self.name + "-worker", self.name + "-worker2"]
+        self.app = "localhost/" + self.name + "-service:trial"
+        self.fixture = "localhost/" + self.name + "-fixtures:trial"
+        self.kind = path / "kind"
+        self.env = {
+            "PATH": os.environ["PATH"],
+            "HOME": str(path),
+            "KUBECONFIG": str(path / "kubeconfig"),
+            "KIND_EXPERIMENTAL_PROVIDER": "docker",
+            "DOCKER_HOST": "unix:///var/run/docker.sock",
+        }
+        self.pods = []
+        self.created = False
+
+    def run(self, *args, data=None, timeout=150, sensitive=False, check=True, live=False):
+        result = sp.run(
+            args,
+            input=data,
+            timeout=timeout,
+            env=self.env,
+            check=False,
+            stdout=None if live else sp.PIPE,
+            stderr=sp.PIPE,
+        )
+        if result.returncode and check:
+            # Never include arguments, stdin or a Secret response in diagnostics.
+            reason = "" if sensitive else result.stderr.decode(errors="replace")[-1200:]
+            raise RuntimeError(f"{Path(args[0]).name} failed ({result.returncode}) {reason}")
+        return result
+
+    def docker(self, *args, **kwargs):
+        return self.run("docker", *args, **kwargs)
+
+    def cli(self, *args, **kwargs):
+        return self.docker(
+            "exec",
+            "-i",
+            self.control,
+            "kubectl",
+            "--kubeconfig=/etc/kubernetes/admin.conf",
+            "--request-timeout=110s",
+            *args,
+            **kwargs,
+        )
+
+    def get(self, kind, name, ns=""):
+        where = ["-n", ns] if ns else []
+        return json.loads(self.cli(*where, "get", kind, name, "-o", "json").stdout)
+
+    def install(self, obj, sensitive=False):
+        self.cli(
+            "create", "--validate=strict", "-f", "-", data=json.dumps(obj).encode(), sensitive=sensitive
+        )
+
+    def build(self):
+        arch, digest = RELEASE[platform.machine()]
+        self.run(
+            "curl",
+            "--disable",
+            "--fail",
+            "--silent",
+            "--show-error",
+            "--location",
+            "--retry",
+            "2",
+            "--proto",
+            "=https",
+            "--proto-redir",
+            "=https",
+            "--output",
+            self.kind,
+            f"https://github.com/kubernetes-sigs/kind/releases/download/{KIND}/kind-linux-{arch}",
+        )
+        require(hashlib.sha256(self.kind.read_bytes()).hexdigest() == digest, "kind checksum")
+        self.kind.chmod(0o700)
+        context = self.home / "fixture"
+        context.mkdir()
+        # Copy only the test binary and the public synthetic inputs. Never
+        # hand the Docker daemon the host's .local directory or Go cache.
+        env = {
+            "PATH": os.environ["PATH"],
+            "HOME": os.environ["HOME"],
+            "CGO_ENABLED": "0",
+            "GOTOOLCHAIN": "local",
+        }
+        sp.run(
+            [
+                "go",
+                "test",
+                "-c",
+                "-trimpath",
+                "-tags=clusterfixture",
+                "-o",
+                context / "suite.test",
+                "./cmd/isa",
+            ],
+            env=env,
+            timeout=300,
+            check=True,
+        )
+        for file in (
+            "examples/staging/workspace.json",
+            "examples/staging/plan.json",
+            "web/public/private-policy.ndjson",
+        ):
+            (context / file).parent.mkdir(exist_ok=True, parents=True)
+            shutil.copyfile(file, context / file)
+        require(
+            self.docker("image", "inspect", "-f", "{{.Config.User}}", self.source).stdout.strip()
+            == b"65532:65532",
+            "expected the locally built Isa image",
+        )
+        base = "localhost/" + self.name + "-base:trial"
+        self.docker("tag", self.source, base)
+        try:
+            # The only change to the service image is a test trust store for
+            # this fixture's short-lived issuer. Keep the executable intact.
+            for image, file in [
+                (self.app, f"FROM {base}\nENV SSL_CERT_FILE=/run/isa/config/database-ca.pem\n"),
+                (
+                    self.fixture,
+                    f"""FROM {base} AS service
+FROM {PG}
+COPY --from=service /isa /isa
+COPY --chown=999:999 . /trial/
+WORKDIR /trial/cmd/isa
+USER 999:999
+ENTRYPOINT ["/trial/suite.test"]
+""",
+                ),
+            ]:
+                self.docker(
+                    "build",
+                    "--provenance=false",
+                    "-q",
+                    "--tag",
+                    image,
+                    "-f",
+                    "-",
+                    context,
+                    data=file.encode(),
+                    timeout=240,
+                )
+        finally:
+            self.docker("image", "rm", base, check=False)
+
+    def start(self):
+        # The control plane holds only the synthetic fixtures. Production
+        # scheduling of API and worker pods uses two distinct tainted nodes.
+        manifest = {
+            "kind": "Cluster",
+            "apiVersion": "kind.x-k8s.io/v1alpha4",
+            "networking": {"apiServerAddress": "127.0.0.1", "podSubnet": "10.244.0.0/16"},
+            "nodes": [{"role": r, "image": NODE} for r in ("control-plane", "worker", "worker")],
+        }
+        self.created = True
+        self.run(
+            self.kind,
+            "create",
+            "cluster",
+            "--name",
+            self.name,
+            "--config=-",
+            "--wait",
+            "150s",
+            data=json.dumps(manifest).encode(),
+            timeout=360,
+        )
+        self.cli("wait", "--for=condition=Ready", "nodes", "--all", "--timeout=100s")
+        self.run(
+            self.kind, "load", "docker-image", "--name", self.name, self.app, self.fixture, timeout=210
+        )
+        digests = set()
+        for node in self.nodes:
+            # Use containerd's imported manifest digest, never the Docker
+            # config ID. Require the exact same image on both nodes.
+            listing = self.docker("exec", node, "ctr", "-n", "k8s.io", "images", "list").stdout.decode()
+            matches = [
+                row.split()[2] for row in listing.splitlines() if row.split() and row.split()[0] == self.app
+            ]
+            require(
+                len(matches) == 1 and re.fullmatch("sha256:[0-9a-f]{64}", matches[0]),
+                "missing service image",
+            )
+            ref = self.app.removesuffix(":trial") + "@" + matches[0]
+            digests.add(ref)
+            if not any(row.startswith(ref + " ") for row in listing.splitlines()):
+                self.docker("exec", node, "ctr", "-n", "k8s.io", "images", "tag", self.app, ref)
+            self.docker("exec", node, "crictl", "inspecti", ref)
+        require(len(digests) == 1, "different node images")
+        self.approved = digests.pop()
+        print("Three nodes ready · pinned service", self.approved.split("@")[1], flush=True)
+        for space in (NS, "edge", "other-edge"):
+            self.install(
+                {
+                    "apiVersion": "v1",
+                    "kind": "Namespace",
+                    "metadata": {
+                        "name": space,
+                        "labels": {"pod-security.kubernetes.io/enforce": "restricted"},
+                    },
+                }
+            )
+        self.cli("-n", "kube-system", "rollout", "status", "deployment/coredns", "--timeout=90s")
+        dns = self.get("service", "kube-dns", "kube-system")["spec"]["clusterIP"]
+        replicas = json.loads(
+            self.cli("-n", "kube-system", "get", "pod", "-l", "k8s-app=kube-dns", "-o", "json").stdout
+        )
+        self.dns = ",".join(sorted({dns, *(pod["status"]["podIP"] for pod in replicas["items"])}))
+
+    def pod(self, ns, role, labels, env, target=None):
+        info = {"name": role, "namespace": ns, "labels": labels}
+        place = {
+            "nodeSelector": {"kubernetes.io/hostname": self.control},
+            "tolerations": [
+                {
+                    "key": "node-role.kubernetes.io/control-plane",
+                    "operator": "Exists",
+                    "effect": "NoSchedule",
+                }
+            ],
+        }
+        if target:
+            for field in ("nodeSelector", "tolerations"):
+                place[field] = target[field]
+            # Probe the policy selector without becoming a ready endpoint.
+            place["readinessGates"] = [{"conditionType": "trial.isa/never-serve"}]
+        values = [{"name": "ISA_POD_IPV4", "valueFrom": {"fieldRef": {"fieldPath": "status.podIP"}}}]
+        for key, value in dict(ISA_FIXTURE_ROLE=role, **env).items():
+            values.append({"name": key, "value": value})
+        pod_security = {
+            "runAsNonRoot": True,
+            "runAsUser": 999,
+            "runAsGroup": 999,
+            "fsGroup": 999,
+            "seccompProfile": {"type": "RuntimeDefault"},
+        }
+        if role in ("gateway", "provider"):
+            pod_security["sysctls"] = [{"name": "net.ipv4.ip_unprivileged_port_start", "value": "443"}]
+        container = {
+            "name": "fixture",
+            "image": self.fixture,
+            "imagePullPolicy": "Never",
+            "env": values,
+            "command": ["/trial/suite.test"],
+            "args": ["-test.run=^TestDisposableCluster$", "-test.v", "-test.timeout=11m"],
+            "securityContext": {
+                "allowPrivilegeEscalation": False,
+                "readOnlyRootFilesystem": True,
+                "capabilities": {"drop": ["ALL"]},
+            },
+            "volumeMounts": [{"name": "work", "mountPath": "/tmp"}],
+        }
+        spec = dict(
+            **place,
+            restartPolicy="Never",
+            enableServiceLinks=False,
+            automountServiceAccountToken=False,
+            securityContext=pod_security,
+            volumes=[{"name": "work", "emptyDir": {"sizeLimit": "768Mi"}}],
+            containers=[container],
+        )
+        self.install({"apiVersion": "v1", "kind": "Pod", "metadata": info, "spec": spec})
+        self.pods.append((ns, role))
+
+    def wait(self, ns, name, status):
+        self.cli(
+            "-n", ns, "wait", "--for=jsonpath={.status.phase}=" + status, "pod/" + name, "--timeout=90s"
+        )
+
+    def exchange(self, *cmd, **kw):
+        return self.cli("-n", "edge", "exec", "gateway", "--", *cmd, **kw)
+
+    def checkpoint(self, name):
+        until = time.monotonic() + 105
+        while time.monotonic() < until:
+            if self.exchange("test", "-s", "/tmp/" + name, check=False, timeout=10).returncode == 0:
+                return
+            pod = self.get("pod", "gateway", "edge")
+            require(pod["status"]["phase"] not in ("Failed", "Succeeded"), "gateway ended early")
+            time.sleep(2)
+        raise RuntimeError("no response from gateway")
+
+    def deploy(self):
+        self.pod("edge", "provider", {}, {})
+        self.wait("edge", "provider", "Running")
+        self.canary = self.get("pod", "provider", "edge")["status"]["podIP"]
+        self.pod(
+            "edge",
+            "gateway",
+            {APP: "gateway"},
+            {"ISA_TEST_IMAGE": self.approved, "ISA_TEST_DNS": self.dns, "ISA_TEST_PROVIDER": self.canary},
+        )
+        self.checkpoint("inputs")
+        self.issuer = self.get("pod", "gateway", "edge")["status"]["podIP"]
+        # Never log or cache the private setup channel. It contains short-lived
+        # synthetic passwords and a public certificate, never an admin login.
+        batch = json.loads(self.exchange("cat", "/tmp/inputs", sensitive=True).stdout)
+        self.exchange("rm", "/tmp/inputs")
+        for secret in batch.pop("secrets"):
+            require(
+                secret["kind"] == "Secret" and secret["metadata"]["namespace"] == NS, "unexpected resource"
+            )
+            self.install(secret, sensitive=True)
+        items = batch["resources"]["items"]
+        require(len(items) == 7, "unexpected resource count")
+        self.deployments = {}
+        for item in items:
+            require(item["metadata"]["namespace"] == NS, "unexpected namespace")
+            if item["kind"] != "Deployment":
+                self.install(item)
+                continue
+            spec = item["spec"]["template"]["spec"]
+            role = item["metadata"]["labels"][ROLE]
+            pool = spec["nodeSelector"][POOL]
+            require(
+                role in ("api", "worker")
+                and role not in self.deployments
+                and re.fullmatch("isa-" + role + "-[0-9a-f]{40}", pool)
+                and spec["containers"][0]["image"] == self.approved,
+                "unexpected deployment",
+            )
+            node = self.nodes[0 if role == "api" else 1]
+            self.cli("label", "node", node, POOL + "=" + pool)
+            self.cli("taint", "node", node, POOL + "=" + pool + ":NoSchedule")
+            self.deployments[role] = (node, item)
+        require(len(self.deployments) == 2, "missing role")
+        for _, item in self.deployments.values():
+            self.install(item)
+        self.initial = self.ready()
+        print(
+            "API and worker ready on their reserved nodes · both connected to the temporary TLS database",
+            flush=True,
+        )
+        self.exchange("touch", "/tmp/ready")
+
+    def ready(self):
+        ids = set()
+        for role, (node, _) in self.deployments.items():
+            self.cli("-n", NS, "rollout", "status", "deployment/isa-" + role, "--timeout=105s")
+            pods = json.loads(
+                self.cli("-n", NS, "get", "pods", "-l", ROLE + "=" + role, "-o", "json").stdout
+            )
+            active = [
+                p
+                for p in pods["items"]
+                if p["status"]["phase"] == "Running"
+                and not p["metadata"].get("deletionTimestamp")
+                and p["spec"]["containers"][0]["name"] == role
+            ]
+            require(len(active) == 1, role + " did not stay running")
+            pod = active[0]
+            c = pod["status"]["containerStatuses"][0]
+            spec = pod["spec"]
+            require(
+                spec["nodeName"] == node
+                and spec.get("automountServiceAccountToken") is False
+                and spec["containers"][0]["image"] == self.approved
+                and c["ready"]
+                and c["restartCount"] == 0
+                and spec["securityContext"]["runAsUser"] == 65532,
+                "placement, image, account or restart mismatch for " + role,
+            )
+            ids.add(pod["metadata"]["uid"])
+        require(len(ids) == 2, "distinct deployment pods required")
+        return ids
+
+    def policies(self):
+        # The gateway itself performs the authenticated positive ingress test.
+        # Probe both halves of the namespace AND label rule independently.
+        probes = []
+        for role in ("control", "wrong-namespace", "wrong-label", "api", "worker"):
+            target = None
+            if role in self.deployments:
+                ns = NS
+                template = self.deployments[role][1]["spec"]["template"]
+                labels, target = template["metadata"]["labels"], template["spec"]
+            else:
+                ns = "other-edge" if role == "wrong-namespace" else "edge"
+                labels = {APP: "other" if role == "wrong-label" else "gateway"}
+            self.pod(
+                ns, role, labels, {"ISA_TEST_ISSUER": self.issuer, "ISA_TEST_PROVIDER": self.canary}, target
+            )
+            probes.append((ns, role))
+        for ns, name in probes:
+            self.finish(ns, name)
+        self.checkpoint("delivered")
+        require(self.ready() == self.initial, "unexpected early replacement")
+        print("Positive controls and denied connections repeated · trial can replace pods", flush=True)
+
+    def finish(self, ns, name):
+        until = time.monotonic() + 90
+        while time.monotonic() < until:
+            pod = self.get("pod", name, ns)
+            phase = pod["status"]["phase"]
+            if phase in ("Succeeded", "Failed"):
+                require(phase == "Succeeded", name + " failed")
+                self.report(ns, name)
+                return
+            time.sleep(2)
+        raise RuntimeError(name + " did not exit")
+
+    def replace(self):
+        for role in self.deployments:
+            self.cli("-n", NS, "rollout", "restart", "deployment/isa-" + role)
+        newer = self.ready()
+        require(self.initial.isdisjoint(newer), "expected two fresh deployment pods")
+        self.exchange("touch", "/tmp/replaced")
+        self.finish("edge", "gateway")
+        require(self.ready() == newer, "pod replacement was unstable")
+        print("All checks passed after replacing both pods", flush=True)
+
+    def report(self, ns, name):
+        # Limit the runner log to messages emitted by a fixture test.
+        result = self.cli("-n", ns, "logs", name, "--tail=30", timeout=10, check=False)
+        for line in result.stdout.decode(errors="replace").splitlines():
+            if line.startswith(
+                (
+                    "    cluster_fixture_test.go:",
+                    "    staging_run_test.go:",
+                    "    staging_db_test.go:",
+                    "Session, mission",
+                    "--- PASS",
+                    "--- FAIL",
+                )
+            ):
+                print(name, line[:300], flush=True)
+
+    def diagnostics(self):
+        self.cli("get", "pods", "-A", "-o", "wide", live=True, check=False, timeout=10)
+        for ns, name in self.pods:
+            self.report(ns, name)
+        for role in ("api", "worker"):
+            log = self.cli("-n", NS, "logs", "deployment/isa-" + role, "--tail=8", check=False, timeout=10)
+            for line in log.stdout.decode(errors="replace").splitlines():
+                if not any(
+                    k in line.lower() for k in ("secret=", "postgres:", "password=", "token=", "key=")
+                ):
+                    print(role, line[:240], flush=True)
+        events = self.cli(
+            "-n", NS, "get", "events", "--field-selector=type=Warning", check=False, timeout=10
+        )
+        for line in events.stdout.decode(errors="replace").splitlines()[-8:]:
+            print(line[:280], flush=True)
+
+    def close(self):
+        try:
+            if self.created:
+                self.run(self.kind, "delete", "cluster", "--name", self.name, timeout=100)
+        finally:
+            self.docker("image", "rm", self.fixture, self.app, check=False)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--disposable",
+        action="store_true",
+        required=True,
+        help="Only on a disposable Linux Docker host with no other workloads",
+    )
+    parser.add_argument("image", help="the local image ID written by make image")
+    args = parser.parse_args()
+    require(
+        platform.system() == "Linux" and platform.machine() in RELEASE and os.geteuid() != 0,
+        "use an unprivileged user on disposable Linux amd64 or arm64",
+    )
+    require(re.fullmatch("sha256:[0-9a-f]{64}", args.image), "need the immutable local image ID")
+    os.umask(0o077)
+    with tempfile.TemporaryDirectory(prefix="isa-pods-") as path:
+        trial = Trial(Path(path), args.image)
+        try:
+            trial.build()
+            trial.start()
+            trial.deploy()
+            trial.policies()
+            trial.replace()
+        except Exception:
+            if trial.created:
+                try:
+                    trial.diagnostics()
+                except (sp.SubprocessError, OSError, RuntimeError, ValueError):
+                    print("Cluster diagnostics unavailable")
+            raise
+        finally:
+            trial.close()
+
+
+if __name__ == "__main__":
+    main()
