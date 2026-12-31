@@ -16,7 +16,11 @@ def verify_inputs():
 
 def audit():
     verify_inputs()
-    return trial.comparison(HERE, None)
+    scores, qualified, released = trial.comparison(HERE, "6f24a0914ed2a0027389dfda03a92f6530320d9904f1cc2f27f266749434a1e1")
+    totals = [sum(scores["candidate", name][key] for name in trial.FAMILIAR)
+              for key in ("matched", "uncoveredLaunches", "wrong", "changed")]
+    trial.require(not qualified and not released and totals == [56, 12, 0, 0],
+                  "changed outcome for the sufficiency comparison")
 
 
 if __name__ == "__main__":

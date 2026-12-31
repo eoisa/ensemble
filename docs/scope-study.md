@@ -132,3 +132,18 @@ A reviewer can recognize the relevant rule yet disagree about whether running it
 Use the same [base](https://github.com/eoisa/isa-harness/tree/86a3248), Qwen3 4B model on both readings and fixed catalog presentation as in the whole request trial. Apply [one standalone patch](results/reader-suffices.patch), SHA-256 `bfd5f02e8ac6ce11f972beed7cd70bb61700d82ae4ac520f3b0dd3bd53539e35`. Keep the runner additions from the [previous protocol](#classify-the-whole-request), the same job grids and all earlier qualification thresholds. There are no examples from the catalog in the system prompt. No model sees the other reading or a reserved answer.
 
 Run shop, library, studio and league once each, in that order. Keep all 124 decisions. Each catalog must deliver at least 18/20 supported checks, with zero wrong rules, unsupported launches or changes under reversal. Only if every catalog qualifies, compare with the original 4B reader on welcome then ferry in the [same predeclared order](#classify-the-whole-request). Keep the stricter fresh comparison on matches, correct decisions and tokens. Use the [auditor](../scripts/sufficient_reader.py) before considering any local change. No account or publisher permission depends on this experiment.
+
+## Single question result
+
+**Retain the existing reader.** The [frozen protocol](https://github.com/eoisa/isa-harness/blob/e83aac0/docs/scope-study.md#is-one-check-sufficient) requires both valid launches and correct refusals. The single-question reviewer accepted 56/80 valid checks, up from 14/80 in the previous trial. It also accepted 12/44 unsupported requests, up from zero. These were synthetic checks. Selecting a rule cannot carry out another requested action.
+
+| Catalog | Correct decisions | Valid checks launched | Unsupported launched | Wrong rule | Changed under reversal | Seconds |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Shop | 22/28 | 14/20 | 0/8 | 0 | 0 | 115.21 |
+| Library | 22/32 | 14/20 | 4/12 | 0 | 0 | 157.39 |
+| Studio | 22/32 | 16/20 | 6/12 | 0 | 0 | 214.77 |
+| League | 22/32 | 12/20 | 2/12 | 0 | 0 | 200.57 |
+
+Each question was presented twice. There were 224 model calls, 93,830 input and output tokens, and 136 read-only jobs. All four runs used the local Qwen3 4B model on 31 December 2026 while other tests were running. Timing includes setup and replay. No catalog passed. We did not open either new catalog for model trials. The answers were stable under reversal, but that does not make an inappropriate selection correct.
+
+Check the [retained decisions and elapsed times](results/reader-suffices/index.json) with `python3 -B scripts/sufficient_reader.py`. Treat the approved list as an upper bound on the tools available. A high-impact action still requires its own independent grant.

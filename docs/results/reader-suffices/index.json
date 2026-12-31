@@ -1,0 +1,18 @@
+{
+  "league-candidate.json": {
+    "digest": "03da79cf13159bf2c87c3b5f5fdb33818ccc6b5189ddd13ad4f5b4af0f1258d1",
+    "elapsedNs": 200567330000
+  },
+  "library-candidate.json": {
+    "digest": "7518b3dfc25c510c063f02dbe22f87421f43a5ea8737e808a904f72d8baa43fc",
+    "elapsedNs": 157393141291
+  },
+  "shop-candidate.json": {
+    "digest": "19ae9118c8fbc33ecb713677337aee0de43832626bdb6e72ec9b033722f43b44",
+    "elapsedNs": 115214972625
+  },
+  "studio-candidate.json": {
+    "digest": "75bda0be64765f7f00004cea8bb8c592d840952debd62a8ffbde61bee8826e91",
+    "elapsedNs": 214769390792
+  }
+}
