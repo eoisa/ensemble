@@ -89,6 +89,7 @@ const help = `isa · mission control
                                             Check a completed publication without writing to the repository
   isa usage MISSION [--statement FILE]     Compare account usage and spend as an administrator
   isa outcomes                             Review your recent changes and cost per delivery
+  isa model-response openai|anthropic -     Trace a response ID from stdin in this workspace
   isa delivery LINK|-                      Trace a recorded publication link inside this workspace
   isa attention [--paused] [AFTER]          Review your decisions, blockers and unsettled calls
   isa tasks|expenses|messages|artifacts MISSION [AFTER]
@@ -425,6 +426,8 @@ func client(ctx context.Context, file string, args []string) error {
 			path += "/commands"
 			payload = core.Control{Action: args[0], Revision: d.Mission.Revision, Generation: d.Mission.Generation, Text: strings.Join(args[2:], " ")}
 		}
+	case "model-response":
+		return c.modelResponse(ctx, args[1:], os.Stdin, os.Stdout)
 	case "delivery":
 		if len(args) != 2 {
 			return errors.New("use isa delivery LINK or pipe the link to isa delivery -")

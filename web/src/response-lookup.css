@@ -1,0 +1,30 @@
+.responseLookup .responseRecord {
+  gap: 7px;
+  font-size: 13px;
+}
+.responseRecord :is(p, code, a, details) {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  margin: 0;
+}
+.responseRecord a {
+  color: var(--purple);
+}
+.responseRecord summary {
+  cursor: pointer;
+}
+.responseRecord details[open] p {
+  margin-top: 8px;
+}
+.responseLookup select {
+  max-width: 100%;
+}
+@container (max-width: 520px) {
+  .responseLookup form > div {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .responseLookup form > div > * {
+    width: 100%;
+  }
+}

@@ -131,6 +131,7 @@ func TestAccountUsageBurst(t *testing.T) {
 		tx.putMission(&m)
 		return tx.failure
 	})
+	verifyResponseReadPlan(t, s, p)
 	var digest string
 	for round := range 2 {
 		start := time.Now()

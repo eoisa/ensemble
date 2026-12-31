@@ -135,6 +135,8 @@ For optional protected test telemetry, see [the WASI progress contract](capacity
 
 After an interruption, consult the [stop receipt](recall.md). For multiple unknown charges, a workspace administrator can [review up to 1,024 calls together](recall.md#review-unresolved-calls-together) and permanently account for their reserved maximum. The ledger decision does not initiate a payment or resume work.
 
+From a metered response ID, an administrator can [trace the recorded worker, sponsor and amount](model-response.md) without contacting the provider.
+
 For a funded trial, [compare each participating provider account with an independent statement](statements.md). The operator can inspect all revisions, unknown charges and repeated receipt references before accepting the numbers.
 
 ## Provider waits and hard limits

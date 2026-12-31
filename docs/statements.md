@@ -17,6 +17,8 @@ The server reads the mission and every expense in one repeatable-read transactio
 - **Zero usage** counts settled paid-route attempts with neither tokens nor charge. An example is a rejected request before inference. The separate `unpricedAttempts` count covers other work such as the local checker.
 - **Held and unknown** both contribute to reserved funds. **Unverified** includes manually accepted maximums. Their amounts contribute to spent funds. The response omits provider references, operator notes, keys, prompts and code.
 
+If you have one response object ID, [trace it across mission attempts](model-response.md). The lookup can show repeated matches in different missions in this workspace.
+
 ## Independent comparison
 
 Obtain the usage and monetary totals separately from the authorized account operator. [OpenAI's reporting example](https://developers.openai.com/cookbook/examples/completions_usage_api) distinguishes project activity from charges and credits. [Anthropic's analytics documentation](https://platform.claude.com/docs/en/manage-claude/usage-cost-analytics-api) describes usage and cost dimensions. Never put organization reporting credentials in the harness.

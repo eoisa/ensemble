@@ -412,6 +412,37 @@ func hostedLaunch(t *testing.T, setup *core.Store, cfg *config.Config, src proje
 				t.Fatal("HTTPS owner decision disagreed")
 			}
 		}
+		traced := map[string]bool{}
+		for _, bill := range want.Expenses {
+			provider, _, _ := strings.Cut(bill.Provider, "/")
+			if bill.Input < 1 || bill.Charged < 1 || traced[provider] {
+				continue
+			}
+			q := core.ResponseQuery{Provider: provider, SHA256: core.Digest([]byte(bill.Reference))}
+			reply := user.send(root+"model-response", q, "", 200)
+			var trace core.ResponseTrace
+			if json.Unmarshal(reply, &trace) != nil || trace.Scope != primary.Scope || trace.ResponseQuery != q || trace.Multiple || trace.More || len(trace.Matches) != 1 || bytes.Contains(reply, []byte(bill.Reference)) {
+				t.Fatal("unexpected response trace")
+			}
+			hit := trace.Matches[0]
+			// Ordinary mission detail intentionally omits the quota identity.
+			// Check the restricted trace against the independently configured
+			// route for the task at the end of the delegation chain.
+			if bill.Account != "" || len(hit.Chain) == 0 || hit.Chain[len(hit.Chain)-1].ID != bill.Task {
+				t.Fatal("account in ordinary detail or missing billed assignment")
+			}
+			route, exists := primary.Routes[hit.Chain[len(hit.Chain)-1].Role]
+			if !exists || route.Provider != provider || route.Model != hit.Model || hit.Account != route.QuotaID() ||
+				hit.Attempt != bill.Attempt || hit.Mission != got.Mission.ID || hit.Owner != "owner" ||
+				hit.Revision != got.Mission.Revision || hit.Charged != bill.Charged || hit.Pool != tag || len(hit.Request) != 64 {
+				t.Fatal("unattributed metered response")
+			}
+			peerRequest(root+"model-response", q, "", 404)
+			traced[provider] = true
+		}
+		if !traced["openai"] || !traced["anthropic"] {
+			t.Fatal("expected metered responses for both roles")
+		}
 		var usage core.Page[core.ExecutorUsage]
 		data = user.send(path+"/executors", nil, "", 200)
 		if json.Unmarshal(data, &usage) != nil || len(usage.Items) != 1 || usage.Next != "" || usage.Revision != got.Mission.Revision {

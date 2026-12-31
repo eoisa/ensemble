@@ -332,6 +332,7 @@ func (s *Server) Handler(ctx context.Context) (http.Handler, error) {
 	}))
 	mux.HandleFunc("POST /v1/workspaces/{space}/history", s.historyPage)
 	mux.HandleFunc("POST /v1/workspaces/{space}/delivery", s.deliveryTrace)
+	mux.HandleFunc("POST /v1/workspaces/{space}/model-response", s.modelResponse)
 	mux.HandleFunc("POST /v1/workspaces/{space}/forum", s.forumPage)
 	mux.HandleFunc("POST /v1/workspaces/{space}/thread-readers", s.threadReaders)
 	mux.HandleFunc("POST /v1/workspaces/{space}/claim", s.claimPage)
@@ -524,6 +525,25 @@ func (s *Server) forumPage(w http.ResponseWriter, r *http.Request) {
 	}
 	s.forumRead(w, r, v, v.role == "admin" || v.role == "security", func(t *core.Tx, _ *http.Request) (any, error) {
 		return t.Forum(in)
+	})
+}
+
+// A provider response is addressed by digest only. Keep lookups out
+// of proxy URLs and idempotency records, like a publication lookup.
+func (s *Server) modelResponse(w http.ResponseWriter, r *http.Request) {
+	v, ok := s.principal(w, r)
+	if !ok {
+		return
+	}
+	var in core.ResponseQuery
+	if !decode(w, r, &in) {
+		return
+	}
+	s.read(w, r, v, s.Store.View, func(t *core.Tx, r *http.Request) (any, error) {
+		if r.URL.RawQuery != "" {
+			return nil, core.ErrInvalid
+		}
+		return t.ResponseTrace(in)
 	})
 }
 

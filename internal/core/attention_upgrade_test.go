@@ -80,6 +80,17 @@ func TestAttentionUpgrade(t *testing.T) {
   'missions',CASE WHEN v.ticket='notice' THEN '[]'::jsonb ELSE jsonb_build_array('one',tenant) END)
  FROM isa.workspaces CROSS JOIN (VALUES('current','open'),('past','closed'),('notice','open')) v(ticket,state)`)
 		}
+		if strings.HasPrefix(f.Name(), "062_") {
+			// These legacy rows predate the lookup column. Include identical
+			// provider references in both workspaces, free work and manual
+			// notes which are not bytea literals.
+			exec(`INSERT INTO isa.expenses(tenant,space,id,mission,data)
+ SELECT tenant,space,'response_'||n,id,jsonb_build_object('id','response_'||n,'mission',id,
+  'attempt','response_'||n,'task','worker','provider',CASE WHEN n=4 THEN 'local/test' ELSE 'openai/test' END,
+  'state','settled','at',now(),'reserved',10,'input',20,'charged',CASE WHEN n=2 THEN 0 ELSE 4 END,
+  'reference',CASE WHEN n=3 THEN 'manual'||chr(92)||'note' ELSE 'resp_shared' END)
+ FROM isa.missions CROSS JOIN generate_series(1,4) n`)
+		}
 		if strings.HasPrefix(f.Name(), "061_") {
 			exec(`UPDATE isa.missions SET data=data||jsonb_build_object('snapshot',tenant||'_source',
      'withheldThrough',CASE WHEN tenant='beta' THEN 1 ELSE 0 END)`)
@@ -125,6 +136,13 @@ func TestAttentionUpgrade(t *testing.T) {
 	// user. The two workspaces intentionally share mission and task IDs.
 	exec("SET LOCAL SESSION AUTHORIZATION isa_runtime")
 	exec("SELECT set_config('isa.tenant','alpha',true),set_config('isa.space','studio',true)")
+	err = tx.QueryRow(ctx, `SELECT count(*)=4 AND count(response_digest)=1 AND
+  bool_and(tenant='alpha' AND ((id='response_1' AND response_digest=sha256('resp_shared'::bytea)) OR
+    (id<>'response_1' AND response_digest IS NULL)))
+ FROM isa.expenses WHERE id LIKE 'response_%'`).Scan(&ok)
+	if err != nil || !ok {
+		t.Fatal("response digest upgrade leaked, omitted or indexed an ineligible reference", err)
+	}
 	// Change the source without changing the open decision's deadline.
 	exec(`UPDATE isa.missions SET data=data||'{"snapshot":"revised_source"}'::jsonb WHERE id='one'`)
 	err = tx.QueryRow(ctx, `SELECT count(*)=1 AND bool_and(source_id='revised_source'

@@ -252,24 +252,36 @@ func (t *Tx) deliveryWork(m Mission, a Artifact) (DeliveryWork, bool) {
 	if e.Request != nil {
 		w.Request = e.Request.Digest
 	}
-	id := a.Task
-	for depth := 0; depth < MaxDepth && id != ""; depth++ {
-		var x Task
-		if !t.get("tasks", id, &x) || x.ID != id || x.Mission != m.ID || x.Revision != m.Revision ||
-			(depth == 0 && a.Kind == "verdict" && !(x.Role == "verifier" && x.Grant.Verify)) ||
-			(depth == 0 && a.Kind == "patch" && !x.Grant.Edit && !(len(a.Parts) > 0 && x.Grant.Plan)) {
-			return DeliveryWork{}, false
-		}
-		if x.Depth < 1 || x.Depth > MaxDepth || (x.Depth == 1) != (x.Parent == "") ||
-			(x.Parent == "" && x.Role != "lead") || (depth > 0 && w.Chain[depth-1].Depth != x.Depth+1) {
-			return DeliveryWork{}, false
-		}
-		w.Chain = append(w.Chain, DeliveryAssignment{ID: id, Role: x.Role, Depth: x.Depth})
-		id = x.Parent
-	}
-	if id != "" || len(w.Chain) == 0 {
+	chain, ok := t.assignmentChain(m.ID, m.Revision, a.Task, &a)
+	if !ok {
 		return DeliveryWork{}, false
 	}
-	slices.Reverse(w.Chain)
+	w.Chain = chain
 	return w, true
+}
+
+func (t *Tx) assignmentChain(mission string, revision int, id string, artifact *Artifact) ([]DeliveryAssignment, bool) {
+	var chain []DeliveryAssignment
+	for depth := 0; depth < MaxDepth && id != ""; depth++ {
+		var x Task
+		if !t.get("tasks", id, &x) || x.ID != id || x.Mission != mission || x.Revision != revision {
+			return nil, false
+		}
+		if depth == 0 && artifact != nil &&
+			(artifact.Kind == "verdict" && !(x.Role == "verifier" && x.Grant.Verify) ||
+				artifact.Kind == "patch" && !x.Grant.Edit && !(len(artifact.Parts) > 0 && x.Grant.Plan)) {
+			return nil, false
+		}
+		if x.Depth < 1 || x.Depth > MaxDepth || (x.Depth == 1) != (x.Parent == "") ||
+			x.Parent == "" && x.Role != "lead" || depth > 0 && chain[depth-1].Depth != x.Depth+1 {
+			return nil, false
+		}
+		chain = append(chain, DeliveryAssignment{ID: id, Role: x.Role, Depth: x.Depth})
+		id = x.Parent
+	}
+	if id != "" || len(chain) == 0 {
+		return nil, false
+	}
+	slices.Reverse(chain)
+	return chain, true
 }
