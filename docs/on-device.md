@@ -46,6 +46,8 @@ The [local launcher](../scripts/with-device) gives each server a private read-on
 
 All six requests use one small product. Four request changes and two request reports. They probe different wording and forum settings. They are development examples used to improve the prompts. They cannot establish general success rates, the benefit of swarms, or production worker capacity. Small local models can misinterpret data, repeat a proposal or stop unnecessarily. Compare against the [evaluation plan](design/validation.md#how-to-measure-useful-autonomy) before making wider claims.
 
+Try `make pilot-decisions` for an ambiguous goal with a checked launch, a revised [working assumption](assumptions.md) and a question after delivery. The pilot inspects the actual lead attempt and verifies that asking about its plan took no extra model turn.
+
 ## Development observations
 
 In one Apple Silicon pass on 29 December 2026, the six cases reserved 75 model turns. All four change requests removed the faulty branch, received 84/84 and confirmed the four local receipts. Both reports completed. The report on sign-in had the correct automatic measurements but its model text focused on the cohort gap instead of clearly explaining the lost destination. Each of the four forum-enabled runs had two agent posts. A post count alone cannot show whether the conversation improved the solution.

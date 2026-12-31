@@ -119,7 +119,10 @@ func (t *Tx) explain(m Mission, text string, snapshot *questionSnapshot) (string
 		sections = append(sections, publication)
 		refs = append(refs, evidence...)
 	}
-	if mentions("assumption assumptions plan planning why approach rationale strategy") {
+	if mentions("assume assuming assumed assumption assumptions premise alternative alternatives hypothesis plan planning why approach rationale strategy") {
+		if msg := t.currentAssumption(m); msg != nil {
+			sections = append(sections, msg.Assumption.summary())
+		}
 		plans := list[string](t, `SELECT data->>'text' FROM isa.messages WHERE tenant=$3 AND space=$4 AND mission=$1 AND
     message_revision=$2 AND message_kind NOT IN ('question','answer') AND message_kind IN ('plan','progress')
     ORDER BY logged_at DESC,id LIMIT 2`, m.ID, m.Revision, t.Tenant, t.Space)

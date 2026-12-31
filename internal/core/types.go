@@ -25,7 +25,8 @@ const (
 func DeviceBinding(checker string) string { return Digest([]byte(DeviceModel + "\n" + checker)) }
 
 type Mission struct {
-	PreviewID string `json:"previewId,omitempty"`
+	AssumptionID string `json:"assumptionId,omitempty"`
+	PreviewID    string `json:"previewId,omitempty"`
 
 	// A separate delivery on the same approved source. No model context crosses this link.
 	InvestigationOf *MissionRef `json:"investigationOf,omitempty"`
@@ -94,7 +95,10 @@ func (m Mission) Terminal() bool {
 }
 
 type Message struct {
-	Investigation string `json:"investigation,omitempty"`
+	Assumption    *Assumption `json:"assumption,omitempty"`
+	Task          string      `json:"task,omitempty"`
+	Attempt       string      `json:"attempt,omitempty"`
+	Investigation string      `json:"investigation,omitempty"`
 
 	Blocker  *Blocker  `json:"blocker,omitempty"`
 	AskedBy  string    `json:"askedBy,omitempty"`
@@ -249,17 +253,18 @@ type Effect struct {
 	Detail         string         `json:"detail,omitempty"`
 }
 type Detail struct {
-	TopicNames map[string]string `json:"topicNames,omitempty"`
-	Counts     Counts            `json:"counts"`
-	Next       map[string]string `json:"next"`
-	Mission    Mission           `json:"mission"`
-	Tasks      []Task            `json:"tasks"`
-	Messages   []Message         `json:"messages"`
-	Artifacts  []Artifact        `json:"artifacts"`
-	Decisions  []Decision        `json:"decisions"`
-	Expenses   []Expense         `json:"expenses"`
-	Effects    []Effect          `json:"effects"`
-	Events     []Event           `json:"events"`
+	WorkingAssumption *Message          `json:"workingAssumption,omitempty"`
+	TopicNames        map[string]string `json:"topicNames,omitempty"`
+	Counts            Counts            `json:"counts"`
+	Next              map[string]string `json:"next"`
+	Mission           Mission           `json:"mission"`
+	Tasks             []Task            `json:"tasks"`
+	Messages          []Message         `json:"messages"`
+	Artifacts         []Artifact        `json:"artifacts"`
+	Decisions         []Decision        `json:"decisions"`
+	Expenses          []Expense         `json:"expenses"`
+	Effects           []Effect          `json:"effects"`
+	Events            []Event           `json:"events"`
 }
 type NewMission struct {
 	PreviewID        string               `json:"previewId,omitempty"`
@@ -312,22 +317,23 @@ type Assignment struct {
 	Goal string `json:"goal"`
 }
 type Action struct {
-	Tool     string              `json:"tool,omitempty"`
-	Targets  map[string]string   `json:"targets,omitempty"`
-	Parts    []string            `json:"parts,omitempty"`
-	After    map[string][]string `json:"after,omitempty"`
-	Offset   int                 `json:"offset,omitempty"`
-	Query    string              `json:"query,omitempty"`
-	Post     string              `json:"post,omitempty"`
-	Category string              `json:"category,omitempty"`
-	Intent   string              `json:"intent,omitempty"`
-	Kind     string              `json:"kind"`
-	Text     string              `json:"text,omitempty"`
-	Team     []Assignment        `json:"team,omitempty"`
-	Path     string              `json:"path,omitempty"`
-	Edits    []project.Edit      `json:"edits,omitempty"`
-	Artifact string              `json:"artifact,omitempty"`
-	Thread   string              `json:"thread,omitempty"`
+	Assumption *Assumption         `json:"assumption,omitempty"`
+	Tool       string              `json:"tool,omitempty"`
+	Targets    map[string]string   `json:"targets,omitempty"`
+	Parts      []string            `json:"parts,omitempty"`
+	After      map[string][]string `json:"after,omitempty"`
+	Offset     int                 `json:"offset,omitempty"`
+	Query      string              `json:"query,omitempty"`
+	Post       string              `json:"post,omitempty"`
+	Category   string              `json:"category,omitempty"`
+	Intent     string              `json:"intent,omitempty"`
+	Kind       string              `json:"kind"`
+	Text       string              `json:"text,omitempty"`
+	Team       []Assignment        `json:"team,omitempty"`
+	Path       string              `json:"path,omitempty"`
+	Edits      []project.Edit      `json:"edits,omitempty"`
+	Artifact   string              `json:"artifact,omitempty"`
+	Thread     string              `json:"thread,omitempty"`
 }
 type Job struct {
 	// Present only on a renewal. This is not a grade or part of the issued input.

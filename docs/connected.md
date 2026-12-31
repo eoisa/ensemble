@@ -159,6 +159,8 @@ For a goal such as “Make onboarding better,” [compare candidate areas and de
 
 ## Roles and bounded inputs
 
+The root lead can record a [working assumption](assumptions.md) on any approved `fork` or `note`. This is a hypothesis, an alternative and a proposed check. The runtime attributes it to the accepted attempt and keeps the original in the revision history. The model may omit this field.
+
 For a read-only request choose **Research report**. The runtime removes the builder role across the delegation tree. **Verified change** requires both a configured builder and a checker for the selected snapshot. A lead can delegate only to the configured eligible roles. Changing the source, execution mode or requested result clears the publication checkbox. For publication, the administrator sees the repository, base branch and issue number. The runtime checks the permitted file list before storing a candidate and the GitHub broker checks it again.
 
 The provider request preserves the objective, assignment, live role permissions and output contract. It measures the encoded request, including JSON escaping, against the approved input allowance with 1,024 units of framing headroom. It fails before making a request if the required material cannot fit. A short prompt can omit older results. The latest requested page, the most recent passing and failing verdict references, eligible filenames, peer findings, forum posts and subordinate outputs compete for the remaining space. The byte count gives a conservative bound for this text-only protocol. Actual input and output charges come from the provider receipt.

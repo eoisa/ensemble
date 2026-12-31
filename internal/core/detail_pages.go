@@ -63,7 +63,7 @@ func (t *Tx) firstMissionPages(m Mission) (Detail, error) {
 		return Detail{}, t.failure
 	}
 	b := new(pgx.Batch)
-	d := Detail{Mission: m, Tasks: []Task{}, Artifacts: []Artifact{}, Next: map[string]string{}}
+	d := Detail{Mission: m, WorkingAssumption: t.currentAssumption(m), Tasks: []Task{}, Artifacts: []Artifact{}, Next: map[string]string{}}
 	if m.Withheld < m.Revision {
 		queueDetail(b, &d.Tasks, taskPageQuery+taskPageOrder, t.Tenant, t.Space, m.ID, m.Revision)
 		queueDetail(b, &d.Artifacts, artifactPageQuery+artifactPageOrder, t.Tenant, t.Space, m.ID, m.Revision)

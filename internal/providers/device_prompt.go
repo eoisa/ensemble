@@ -303,7 +303,29 @@ func devicePrompt(j core.Job) ([]byte, []schema, error) {
 				purpose = "Delegate implementation to ONE person. A builder edits a file. A coordinator owns a complex integration and can assign its own builder. Specify the intended behavior and guardrails, using the failed checks."
 			}
 			member := object([]string{"name", "role", "goal"}, schema{"role": pick(roles), "name": schema{"type": "string", "maxLength": 48}, "goal": schema{"type": "string", "maxLength": 220}})
-			add("fork", "Assign non-overlapping tasks. Give each a distinct short name describing the work and a concrete goal. Put your brief assumptions and plan in text. Allowed roles: "+strings.Join(roles, ", ")+". "+purpose+" Do not repeat completed tasks.", []string{"text", "team"}, schema{"text": text, "team": schema{"type": "array", "minItems": 1, "maxItems": limit, "items": member}})
+			fields := []string{"text", "team"}
+			props := schema{"text": text, "team": schema{"type": "array", "minItems": 1, "maxItems": limit, "items": member}}
+			scope := "Put your brief assumptions and plan in text."
+			if x.Role == "lead" && m.Deliverable == "change" {
+				fields = []string{"text", "assumption", "team"}
+				brief := schema{"type": "string", "maxLength": 280}
+				alternative := brief
+				scope = "In text give the plan. In assumption give one short sentence per field. Use premise for a tentative cause, alternative for a different plausible explanation and check for the test that could distinguish them."
+				if len(j.Children) > 0 {
+					// Make a fallback an actual next step, instead of asking
+					// the small model to invent a second diagnosis.
+					alternatives := []string{
+						"Compare a passing case with the failing input before changing code.",
+						"Trace the input back to its source to check for bad data.",
+						"Check whether the test expectation agrees with the product brief.",
+						"Keep the source unchanged and reproduce the failure on another path.",
+					}
+					alternative = pick(alternatives)
+					scope = "Revise the assumption using only the reproduced code failure. Ignore cohort metrics for this step. In premise name a suspected bug in 12 words. In check describe the exact failing path to replay with the checker and what it should return. In alternative select a fallback if your diagnosis is wrong. Choose an alternative from this list. " + strings.Join(alternatives, " ")
+				}
+				props["assumption"] = object([]string{"premise", "alternative", "check"}, schema{"premise": brief, "alternative": alternative, "check": brief})
+			}
+			add("fork", "Assign non-overlapping tasks. Give each a distinct short name describing the work and a concrete goal. "+scope+" Allowed roles: "+strings.Join(roles, ", ")+". "+purpose+" Do not repeat completed tasks.", fields, props)
 		}
 	}
 	if x.Role == "builder" && len(editable) > 0 && len(candidates) > 0 {

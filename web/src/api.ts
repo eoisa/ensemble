@@ -107,6 +107,7 @@ type Blocker = {
 }
 export type Mission = {
   previewId?: string
+  assumptionId?: string
   baseBudget?: number
   lastRecall?: number
   requireCheck?: boolean
@@ -348,6 +349,7 @@ export type Decision = {
 }
 export type ResultPage<T> = { items: T[]; next?: string; revision: number }
 export type Detail = {
+  workingAssumption?: Detail['messages'][number]
   topicNames?: Record<string, string>
   counts: { total: number; leased: number; ready: number; accepted: number }
   next: Record<string, string>
@@ -356,6 +358,9 @@ export type Detail = {
   artifacts: Artifact[]
   events: Entry[]
   messages: {
+    assumption?: { premise: string; alternative: string; check: string }
+    attempt?: string
+    task?: string
     blocker?: Blocker
     investigation?: string
     askedBy?: string

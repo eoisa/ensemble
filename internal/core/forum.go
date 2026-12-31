@@ -370,6 +370,7 @@ func (t *Tx) Hold(id, reason string) (Receipt, error) {
 		i.Missions = append(i.Missions, m.ID)
 		m.Withheld = hit.Revision
 		if hit.Revision == m.Revision {
+			m.AssumptionID = ""
 			if m.CrossCheck != nil {
 				m.CrossCheck = &CrossCheck{State: "closed"}
 			}

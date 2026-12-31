@@ -133,6 +133,9 @@ pilot-pair: db build device
 .PHONY: pilot-handoff
 pilot-handoff: db build device
 	scripts/with-device scripts/pilot --handoff
+.PHONY: pilot-decisions
+pilot-decisions: db build device
+	scripts/with-device scripts/pilot --decisions
 .PHONY: pilot-investigate
 pilot-investigate: db build device
 	scripts/with-device scripts/pilot --investigate

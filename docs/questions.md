@@ -4,6 +4,8 @@ In the mission conversation, use **Question for the lead**. Voice input follows 
 
 The answer comes from authorized mission records. No model is called, no proposal is accepted and no current worker is interrupted. The question and answer are visible in the workspace conversation. They are excluded from subsequent agent prompts. Use **Change objective** for a revision and the dedicated controls for permissions, spending or cancellation.
 
+Ask **What assumption and alternative guided the plan?** to see a [working assumption](assumptions.md) and recent plans from the same revision. The check proposed by the lead may still need verification.
+
 ## Ask for a new investigation
 
 **Ask lead** answers from the mission record without model work. Use **New investigation** on a delivered model mission when you want a team to examine the original source again. For example, after a team diagnoses a broken invitation redirect, ask “How many invited and direct signups opened a first project within 24 hours?” The dialog starts with your unsent question. Check the source, execution mode and recipients. You can edit or dictate the question, or cancel without starting work.

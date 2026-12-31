@@ -131,8 +131,11 @@ func (t *Tx) say(m Mission, author, kind, value string, evidence ...string) {
 			t.read(currentClock, &x.At)
 		}
 	}
-	t.save("messages", x.ID, x, m.ID)
-	t.Event(m.ID, "conversation."+kind, author)
+	t.addMessage(x)
+}
+func (t *Tx) addMessage(x Message) {
+	t.save("messages", x.ID, x, x.Mission)
+	t.Event(x.Mission, "conversation."+x.Kind, x.Author)
 }
 func grant(role string, forum bool) Grant {
 	g := Grant{Read: true, Forum: forum}
@@ -597,6 +600,7 @@ func (t *Tx) CommandMission(id string, c Control) (Receipt, error) {
 		m.Budget = max(m.BaseBudget, m.Spent+m.Held)
 		m.LimitReset = true
 		m.PreviewID = ""
+		m.AssumptionID = ""
 		m.Slots = min(16, t.Workspace.MaxWorkers)
 		if m.LocalModel != "" {
 			m.Slots = min(2, m.Slots)

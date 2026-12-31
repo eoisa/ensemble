@@ -47,10 +47,16 @@ func Local(ctx context.Context, j core.Job) core.Outcome {
 	case "lead":
 		switch len(j.Children) {
 		case 0:
-			return fork("I’ll measure activation, reproduce the invitation journey and check competing explanations before changing code.",
+			o := fork("I’ll measure activation, reproduce the invitation journey and check competing explanations before changing code.",
 				core.Assignment{Name: "Activation baseline", Role: "analyst", Goal: "Compare first-project rates in the supplied export."},
 				core.Assignment{Name: "Reproduce the journey", Role: "researcher", Goal: "Trace invitation returns through sign-in."},
 				core.Assignment{Name: "Challenge the hypothesis", Role: "reviewer", Goal: "Identify confounders and guardrails."})
+			o.Action.Assumption = &core.Assumption{
+				Premise:     "Opening a first project within 24 hours is a useful measure of onboarding for this example.",
+				Alternative: "An invitation may expire or be rejected before the person signs in.",
+				Check:       "Compare the supplied cohorts and reproduce the journey with an invitation that is still valid.",
+			}
+			return o
 		case 3:
 			if j.Mission.Forum && task.Turn == 1 && len(j.Posts) > 0 {
 				target := ""
@@ -61,8 +67,14 @@ func Local(ctx context.Context, j core.Job) core.Outcome {
 				}
 				return core.Outcome{Action: core.Action{Kind: "post", Intent: "challenge", Post: target, Thread: j.Mission.Topic, Text: "The activation gap alone cannot identify a cause. The reproduced sign-in failure is the reason to intervene."}}
 			}
-			return fork("I’ll preserve the verified invitation destination. The cohort gap is a clue, so I’ll judge this change on the reproduced defect and protected checks.",
+			o := fork("I’ll preserve the verified invitation destination. The cohort gap is a clue, so I’ll judge this change on the reproduced defect and protected checks.",
 				core.Assignment{Name: "Delivery team", Role: "coordinator", Goal: "Prepare a minimal fix and independent review."})
+			o.Action.Assumption = &core.Assumption{
+				Premise:     "Restoring the intended workspace after sign-in addresses a reproducible obstacle for invited users.",
+				Alternative: "Improving the welcome copy could help unfamiliar users but would leave the routing defect in place.",
+				Check:       "Verify that a valid invitation opens the intended workspace and that invalid, expired or unauthorized returns still fail.",
+			}
+			return o
 		default:
 			for _, a := range j.Artifacts {
 				if a.Kind == "verdict" && a.Passed {

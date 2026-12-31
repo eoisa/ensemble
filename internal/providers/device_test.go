@@ -472,3 +472,53 @@ func TestFullDeviceMeasurements(t *testing.T) {
 		}
 	}
 }
+
+func TestDeviceAssumptionOnFirstChange(t *testing.T) {
+	j := deviceJob()
+	j.Task = core.Task{Role: "lead", Grant: core.Grant{Plan: true, Read: true, Delegate: []string{"analyst", "researcher", "reviewer", "coordinator", "builder"}}}
+	prompt, options, err := devicePrompt(j)
+	if err != nil || !strings.Contains(string(prompt), "tentative cause") {
+		t.Fatal("missing instructions", err)
+	}
+	fields := map[string]any{"kind": "fork", "text": "Measure the return path.", "team": []map[string]string{{"name": "Rates", "role": "analyst", "goal": "Measure activation."}}}
+	good := map[string]string{"premise": "A login may drop the invitation.", "alternative": "Some links are expired.", "check": "Compare a valid and expired link."}
+	fields["assumption"] = good
+	check := func(want bool) {
+		raw, err := json.Marshal(fields)
+		if err != nil || allowedAction(options, string(raw)) != want {
+			t.Fatal("wrong shape", string(raw), err)
+		}
+	}
+	check(true)
+	good["request"] = "publish"
+	check(false)
+	delete(good, "request")
+	good["premise"] = strings.Repeat("x", 281)
+	check(false)
+	delete(fields, "assumption")
+	check(false)
+
+	// A plan offered after research is where the first guess can change.
+	j.Children = []core.Task{{Role: "analyst", State: "accepted"}}
+	prompt, options, err = devicePrompt(j)
+	if err != nil || !strings.Contains(string(prompt), "Revise the assumption") || strings.Count(string(prompt), "Trace the input back to its source to check for bad data.") != 2 {
+		t.Fatal("missing updated assignment", err)
+	}
+	fields["team"] = []map[string]string{{"name": "Repair", "role": "builder", "goal": "Preserve the invitation."}}
+	check(false)
+	good["premise"] = "One branch after sign-in loses the link."
+	fields["assumption"] = good
+	check(false)
+	good["alternative"] = "Trace the input back to its source to check for bad data."
+	check(true)
+
+	j.Task.Role = "coordinator"
+	j.Children = nil
+	_, options, err = devicePrompt(j)
+	if err != nil {
+		t.Fatal(err)
+	}
+	check(false)
+	delete(fields, "assumption")
+	check(true)
+}

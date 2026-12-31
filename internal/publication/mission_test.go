@@ -153,7 +153,7 @@ func (s *modelPeers) decide(v turn) core.Action {
 	case "lead":
 		switch n {
 		case 1:
-			return core.Action{Kind: "fork", After: map[string][]string{"Check policy": {"Challenge"}}, Text: "I’ll assume invitation continuity is the goal and preserve access and consent.", Team: []core.Assignment{
+			return core.Action{Kind: "fork", Assumption: &core.Assumption{Premise: "An invitation may lose the destination during login.", Alternative: "The original invitation may have expired.", Check: "Compare the return destination and consent checks for active and expired invitations."}, After: map[string][]string{"Check policy": {"Challenge"}}, Text: "I’ll assume invitation continuity is the goal and preserve access and consent.", Team: []core.Assignment{
 				{Role: "analyst", Name: "Check policy", Goal: "Measure the current destination setting."},
 				{Role: "reviewer", Name: "Challenge", Goal: "Check membership and consent constraints independently."},
 			}}
@@ -426,6 +426,12 @@ func runConnectedMission(t *testing.T, scenario string) {
 			for _, x := range d.Tasks {
 				t.Logf("Task %s (%s): %s after %d turns", x.Role, x.Name, x.State, x.Turn)
 			}
+		}
+	}
+	if peers.local == nil && !peers.paired && !peers.joint && !peers.repair {
+		a := d.WorkingAssumption
+		if a == nil || a.ID != d.Mission.AssumptionID || a.Assumption == nil || a.Assumption.Alternative != "The original invitation may have expired." || a.Attempt == "" || a.Task == "" {
+			t.Fatal("missing connected lead assumption")
 		}
 	}
 	if d.Mission.State != "delivered" || d.Mission.Candidate != peers.selected || peers.selected == "" ||

@@ -412,6 +412,9 @@ func (t *Tx) finishAssignment(m Mission, x *Task, report string, failedCheck boo
 	}
 }
 func (t *Tx) apply(m *Mission, x *Task, out Outcome) error {
+	if err := out.Action.validateAssumption(*m, *x); err != nil {
+		return err
+	}
 	if x.Role == "tool" {
 		return t.finishTool(m, x, out)
 	}
@@ -480,7 +483,7 @@ func (t *Tx) apply(m *Mission, x *Task, out Outcome) error {
 		if a.Text != "" {
 			x.History = append(x.History, a.Text)
 			if x.Role == "lead" {
-				t.say(*m, "lead", "plan", a.Text)
+				t.leadMessage(m, *x, a, "plan")
 			}
 		}
 	case "read", "files", "find", "brief", "evidence", "catalog", "prerequisites":
@@ -531,7 +534,7 @@ func (t *Tx) apply(m *Mission, x *Task, out Outcome) error {
 		}
 		x.History = append(x.History, a.Text)
 		if x.Role == "lead" {
-			t.say(*m, "lead", "progress", a.Text)
+			t.leadMessage(m, *x, a, "progress")
 		}
 	case "alert":
 		if err := t.workerReport(*m, *x, a.Post, a.Category); err != nil {

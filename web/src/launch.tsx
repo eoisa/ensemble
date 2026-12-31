@@ -220,7 +220,10 @@ export function LaunchReview({
           )}
           {!local && <p>Selected material can go to your model providers and incur charges.</p>}
           <details>
-            <summary>Mission goal</summary>
+            <summary className="row">
+              <ChevronRight size={14} />
+              Mission goal
+            </summary>
             <p>{goal}</p>
           </details>
         </div>

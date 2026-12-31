@@ -1399,6 +1399,94 @@ function ConversationText({ d, entry }: { d: Detail; entry: Detail['messages'][n
   )
 }
 
+function LeadAssumption({
+  d,
+  entry,
+  canAudit,
+  current,
+}: {
+  d: Detail
+  entry: Detail['messages'][number]
+  canAudit: boolean
+  current?: boolean
+}) {
+  const [active, open] = useState(false)
+  const m = d.mission
+  const note = entry.assumption
+  if (
+    !note ||
+    entry.author !== 'lead' ||
+    (m.withheldThrough ?? 0) >= entry.revision ||
+    !entry.task ||
+    !entry.attempt
+  )
+    return null
+  if (current && (entry.id !== m.assumptionId || entry.revision !== m.revision)) return null
+  return (
+    <>
+      {current ? (
+        <button
+          type="button"
+          className="currentAssumption"
+          onClick={() => open(true)}
+          aria-label="Review working assumption"
+        >
+          <strong>Working assumption</strong>
+          <span>{note.premise}</span>
+          <ChevronRight size={14} />
+        </button>
+      ) : (
+        <button type="button" className="plain priorAssumption" onClick={() => open(true)}>
+          Review earlier assumption <ChevronRight size={13} />
+        </button>
+      )}
+      {active && (
+        <Dialog
+          close={() => open(false)}
+          title={current ? 'Working assumption' : 'Earlier assumption'}
+        >
+          <div className="assumptionReview">
+            <small>
+              Lead · Revision {entry.revision} · {date(entry.at)}
+            </small>
+            <section>
+              <h4>What the lead assumed</h4>
+              <p>{note.premise}</p>
+            </section>
+            <section>
+              <h4>Alternative considered</h4>
+              <p>{note.alternative}</p>
+            </section>
+            <section>
+              <h4>Proposed check</h4>
+              <p>{note.check}</p>
+            </section>
+            <section>
+              <h4>Plan at that point</h4>
+              <p>{entry.text}</p>
+            </section>
+            <p className="note">
+              This records the lead’s proposal. See the evidence for completed checks.
+            </p>
+            <div className="row spread">
+              <code title={entry.attempt}>{short(entry.attempt)}</code>
+              {canAudit && (
+                <AttemptInputs
+                  attempt={entry.attempt}
+                  task={entry.task}
+                  mission={m.id}
+                  names={d.topicNames}
+                  mode="ledger"
+                />
+              )}
+            </div>
+          </div>
+        </Dialog>
+      )}
+    </>
+  )
+}
+
 function Conversation({
   d,
   o,
@@ -1423,6 +1511,8 @@ function Conversation({
     return !(
       entry.kind === 'plan' &&
       next?.kind === 'plan' &&
+      !entry.assumption &&
+      !next.assumption &&
       entry.author === next.author &&
       entry.text === next.text
     )
@@ -1457,6 +1547,15 @@ function Conversation({
   }, [latest, page.after])
   return (
     <>
+      {d.workingAssumption && (
+        <LeadAssumption
+          key={d.workingAssumption.id}
+          d={d}
+          entry={d.workingAssumption}
+          current
+          canAudit={['admin', 'security'].includes(o.actor.role)}
+        />
+      )}
       {page.controls}
       <div className="chat" ref={feed}>
         {m.withheldThrough && (
@@ -1499,6 +1598,13 @@ function Conversation({
               )}
             </div>
             <ConversationText d={d} entry={entry} />
+            {entry.assumption && entry.id !== m.assumptionId && (
+              <LeadAssumption
+                d={d}
+                entry={entry}
+                canAudit={['admin', 'security'].includes(o.actor.role)}
+              />
+            )}
             {entry.kind === 'investigation' && entry.investigation && (
               <a className="link" href={'#mission/' + entry.investigation}>
                 Open investigation <ArrowUpRight size={14} />
