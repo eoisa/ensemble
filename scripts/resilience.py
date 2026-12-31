@@ -191,6 +191,9 @@ def audit_tree(tasks, window, rows):
 # manifest. Runtime replay is an operator receipt. The separate V8 oracle
 # tests the product against a different implementation of the policy.
 ARCHIVES = {
+    "paired-extended": (Extended, True,
+                        "5e30e72eab155890ce0692e1f4f54e142bd85a8f5d55dc079b1c39face55b4d9",
+                        "6e8359277ddad765179bac550662b1d0d93331d88fe7f996f5e771129a6d2865"),
     "paired-short": (Paired, False,
                      "373d821113d3838589a35669de9d62eb5819590f499dd24c7f078a697836ab63",
                      "df11c464f80b9476d7bf8e85cc1fbdb7a0896ffc2064f9734f9184bfa81a55c7"),
@@ -424,7 +427,8 @@ def audit(directory, record, *, sustained=True, published=False, profile=Recover
         summary = record["planned"]["summary"]
         misses = {"paired-dip": (31,60,152658816), "paired-priority": (23,44,15847700867),
                   "paired-window": (5,60,146782457081),
-                  "paired-fair-window": (27,60,1836955900)}
+                  "paired-fair-window": (27,60,1836955900),
+                  "paired-extended": (12,60,32514499936)}
         if directory.name == "paired-dip":
             check_prior_starts(directory, record["planned"]["summary"]["window"])
         if directory.name in misses:
@@ -471,7 +475,19 @@ def audit(directory, record, *, sustained=True, published=False, profile=Recover
         result = json.loads(sp.check_output(args + [str(path)], timeout=45))["result"]
         require(result == stats, "Go recount changed")
         params = dict(jobs_expected=jobs, batch=None if remainder else batch, recovered=recovered, supervisors=profile.supervisors)
-        independent = independently_count(header, rows, **params)
+        dips = []
+        independent = independently_count(header, rows, shortfalls=dips, **params)
+        require(sum(b-a for a,b,_ in dips)==stats["belowTargetNs"], "missing time below plan")
+        if mode == "planned" and dips:
+            longest = max(dips, key=lambda x:x[1]-x[0])
+            require(dips[0][0] == stats["firstDipNs"], "first shortfall changed")
+            print("Periods below target ·",len(dips),
+                  "· first start", round(offset+dips[0][0]/1e9,6),
+                  "s · last end", round(offset+dips[-1][1]/1e9,6),
+                  "s · longest duration", round((longest[1]-longest[0])/1e9,6), "s")
+            if published and directory.name == "paired-extended":
+                require((len(dips),dips[-1][1],longest)==
+                        (28,436033763136,(214171015921,220022816224,19)), "incorrect recovery timing")
         require(all(stats[k] == v for k, v in independent.items()), "independent activity recount differs")
         spans = [s for row in rows for a in row["attempts"] for s in a["spans"]]
         print(mode, "·", header["durationNs"] / 1e9, "s · minimum", stats["minimumActive"],

@@ -315,7 +315,7 @@ def ensure(ok, message):
 
 
 def independently_count(header, rows, *, jobs_expected=4, batch=3796416, recovered=frozenset(),
-                        supervisors=1, strict_gap_ns=None):
+                        supervisors=1, strict_gap_ns=None, shortfalls=None):
     if strict_gap_ns is not None:
         ensure(0 < strict_gap_ns < header["maxGapNs"], "sensitivity analysis must be stricter than the plan")
     duration = header["durationNs"]
@@ -369,6 +369,13 @@ def independently_count(header, rows, *, jobs_expected=4, batch=3796416, recover
             peak = max(peak, current)
             if current < target:
                 below += at - previous
+                if shortfalls is not None:
+                    # Report each uninterrupted period below target once.
+                    if shortfalls and shortfalls[-1][1] == previous:
+                        start, _, prior_low = shortfalls.pop()
+                        shortfalls.append((start, at, min(prior_low, current)))
+                    else:
+                        shortfalls.append((previous, at, current))
         previous = at
         current += delta
     ensure(previous == duration and current == 0, "unclosed intervals")

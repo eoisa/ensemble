@@ -351,6 +351,8 @@ paired-audit:
 	cmp docs/results/paired-dip/matrix.ndjson docs/results/paired-fair/matrix.ndjson
 	python3 scripts/resilience.py paired-fair-window
 	cmp docs/results/paired-window/matrix.ndjson docs/results/paired-fair-window/matrix.ndjson
+	python3 scripts/resilience.py paired-extended
+	node scripts/verify-queue.mjs --paired-extended
 
 .PHONY: recall
 recall: .local/inference/invitecheck.wasm

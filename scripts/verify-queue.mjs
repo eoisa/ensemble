@@ -36,6 +36,12 @@ const archives = {
     84,
     36,
   ],
+  "--paired-extended": [
+    "paired-extended/matrix.ndjson",
+    "7d734d3587d326cf77a3258a329a863ac7af351e417a1f7cd490867d63073488",
+    100,
+    60,
+  ],
   "--paired-window": [
     "paired-window/matrix.ndjson",
     "c66b703fef9ba2a9eea1ca30a1db28ee2fc72ffb202d5a02e0c85c850fd79eb2",
@@ -79,7 +85,8 @@ assert.deepEqual(source.matrix.axes, [
 ]);
 assert.equal(source.jobs, jobs);
 assert.equal(source.cases, 4 * ranks ** 3);
-assert.equal(source.cases % source.jobs, days === 80 && jobs === 60 ? 40 : 0);
+const uneven = jobs === 60 ? { 80: 40, 100: 20 } : {};
+assert.equal(source.cases % source.jobs, uneven[days] ?? 0);
 
 // Each (tier, days) pair has a unique rank. Both prior applicants win
 // ties. Count how many of the two are ahead of the last applicant. This

@@ -152,7 +152,7 @@ The [control drills](docs/control-drills.md) exercise 94 event orders, session r
 | Can another customer pause during a forum burst? | `make forum-window` and `make forum-isolated` | [Shared and separate services](docs/forum-load.md) |
 | Does real work settle for two customers? | `make lifecycle` | [Execution drill](docs/control-drills.md#two-customer-workflows) |
 | Can I verify activity through the loss of a worker process? | `make resilience-audit` or `make resilience` | [Measured half hour, 37,044,000 checks and independent recounts](docs/resilience.md) |
-| Can two worker pools fail together during delegated work? | `make paired-audit` or `make paired` | [Ten trials with 60 jobs](docs/paired.md) |
+| Can two worker pools fail together during delegated work? | `make paired-audit` or `make paired` | [Paired failures and recovery across 60 jobs](docs/paired.md) |
 | What happens when a worker process fails after increasing capacity? | `make expansion-audit` or `make expansion` | [Owner approval and process replacement](docs/expansion.md) |
 | Can a spoken goal lead to a verified patch? | `make pilot-voice` on Apple Silicon | [Spoken goal, follow-up and pause](docs/voice.md#speak-a-request-through-a-real-local-model) through WebRTC and local Whisper. The Qwen run and the scripted interruption use separate missions. |
 | Can I see why the team chose a repair? | `make pilot-decisions` | [Compare the lead’s assumption with the observations it received](docs/assumptions.md#compare-the-observations) and ask about it after delivery. |

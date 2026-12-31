@@ -113,6 +113,28 @@ The [planned trace](results/paired-fair-window/planned.ndjson) first fell below 
 
 The shortfall came as jobs finished. The process interruptions happened much earlier. This comparison does not isolate a cause for the change in timing. Other local tests and small model runs shared the machine. Preserve both misses when reporting the larger 100-day workload.
 
+## A larger workload lost coverage early
+
+[Attempt 14](results/paired-extended/receipt.json) used [the 100-day grid](results/paired-extended/matrix.ndjson) from [the predeclared profile](https://github.com/eoisa/isa-harness/blob/50da562/scripts/resilience.py). It increased the workload to 32 million decisions so that a shortfall at the end of the earlier run could be distinguished from shortfalls while all the work was still in progress. The half hour, 25-second start offset, one-second gap limit and minimum of 32 stayed fixed.
+
+**The run failed the continuous-work criterion.** The [planned trace](results/paired-extended/planned.ndjson) averaged 57.508 qualifying workers and peaked at 60. The minimum was 12. The independent recount groups consecutive intervals below 32 into 28 periods, totaling 32.514499936 seconds. All times below are measured from creation of the lead's mission.
+
+| Event | Elapsed time |
+| --- | ---: |
+| 60 assignments leased | 2.066 s |
+| Window opens | 25 s |
+| First drop below 32 | 31.326 s |
+| Stop two pools with 20 unsettled jobs | 100.220 s |
+| All 20 replacement assignments observed | 123.439 s |
+| Longest uninterrupted shortfall | 239.171–245.023 s |
+| Last shortfall ends | 461.034 s |
+| Window closes | 1,825 s |
+| [Full execution trace](results/paired-extended/elapsed.ndjson) ends | 2,782.254 s |
+
+The original, ungraded attempts earned no activity credit. The system had recorded 565,668 provisional comparisons across all 60 unfinished jobs near the interruption. The peer completed all 30 missions while the primary was running. Including polling, the median was 0.806 s, the 95th percentile 1.694 s and the maximum 2.537 s.
+
+Every final job passed. A separate [grade replay](results/paired-extended/receipt.json) recomputed all 32,000,000 examples for the same 60 jobs. Every result agreed. The replay took roughly another 72 minutes by the progress log timestamps and receives no credit toward the overlap window. The separate JavaScript and rank checks agreed on 7,960,000 allowed and 24,040,000 denied invitations. Other tests shared the host, including local model inference at the beginning. Those observations cannot establish the cause of the shortfalls. The larger matrix cannot be used to replace the earlier results.
+
 ## Recount
 
 Run `make paired-audit` from the repository root after setup. It requires no service, credentials or customer data. It checks the stored inputs, decision digest, tree, parent and child tallies, 20 distinct expired assignments, exact replacement digests, ledger totals and both interval exports. It also checks that changing the sublead, substituting a duplicate grade, changing the receiving pool or delaying the second kill signal fails review.
