@@ -4,7 +4,10 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
+	"crypto/rsa"
+	"crypto/x509"
 	"encoding/json"
+	"encoding/pem"
 	"errors"
 	"io"
 	"net"
@@ -39,6 +42,7 @@ func workloadEnvironments(t *testing.T, data []byte, file string, secrets map[st
 				Template struct {
 					Spec struct {
 						Containers []struct {
+							Name string
 							Args []string
 							Env  []struct {
 								Name, Value string
@@ -75,9 +79,19 @@ func workloadEnvironments(t *testing.T, data []byte, file string, secrets map[st
 			t.Fatal("unexpected configuration path")
 		}
 		env["ISA_CONFIG"] = file
-		out[run.Args[0]] = env
+		role := run.Args[0]
+		if run.Name == "publisher" {
+			if role != "worker" {
+				t.Fatal("publisher command changed")
+			}
+			role = run.Name
+		}
+		if out[role] != nil {
+			t.Fatal("duplicate process role")
+		}
+		out[role] = env
 	}
-	if len(out) != 2 || out["serve"] == nil || out["worker"] == nil {
+	if (len(out) != 2 && (len(out) != 3 || out["publisher"] == nil)) || out["serve"] == nil || out["worker"] == nil {
 		t.Fatal("missing process")
 	}
 	return out
@@ -159,14 +173,15 @@ func TestMain(m *testing.M) {
 	os.Exit(m.Run())
 }
 
-func TestStagedProcesses(t *testing.T)       { runStagedProcesses(t, false) }
-func TestStagedPolicyProcesses(t *testing.T) { runStagedProcesses(t, true) }
+func TestStagedProcesses(t *testing.T)       { runStagedProcesses(t, false, false) }
+func TestStagedPolicyProcesses(t *testing.T) { runStagedProcesses(t, true, false) }
+func TestStagedSplitProcesses(t *testing.T)  { runStagedProcesses(t, false, true) }
 
-func runStagedProcesses(t *testing.T, policy bool) {
+func runStagedProcesses(t *testing.T, policy, split bool) {
 	if testing.Short() || os.Getenv("ISA_STAGE_TEST") != "yes" {
 		t.Skip("use make stage-smoke")
 	}
-	for _, key := range []string{"ISA_ADMIN_URL", "ISA_NATS_URL", "ISA_DEVICE_SOCKET", "ISA_DEVICE_CHECKER", "ISA_MATRIX_CHILD_THREADS", "ISA_EVALUATOR", "ISA_VOICE_BIN", "ISA_VOICE_MODEL", "ISA_WORKERS", "ACME_OPENAI_TOKEN", "ACME_ANTHROPIC_TOKEN"} {
+	for _, key := range []string{"ISA_ADMIN_URL", "ISA_NATS_URL", "ISA_DEVICE_SOCKET", "ISA_DEVICE_CHECKER", "ISA_MATRIX_CHILD_THREADS", "ISA_EVALUATOR", "ISA_VOICE_BIN", "ISA_VOICE_MODEL", "ISA_WORKERS", "ACME_OPENAI_TOKEN", "ACME_ANTHROPIC_TOKEN", "ACME_GITHUB"} {
 		t.Setenv(key, "")
 	}
 	work := t.TempDir()
@@ -185,12 +200,16 @@ func runStagedProcesses(t *testing.T, policy bool) {
 	front := httptest.NewTLSServer(proxy)
 	t.Cleanup(front.Close)
 	id := testkit.NewIdentity(t, front.URL)
-	c, err := config.Read("../../examples/staging/workspace.json")
+	example := "../../examples/staging/"
+	if split {
+		example += "publication/"
+	}
+	c, err := config.Read(example + "workspace.json")
 	if err != nil {
 		t.Fatal(err)
 	}
 	var p staging.Plan
-	plan, err := os.ReadFile("../../examples/staging/plan.json")
+	plan, err := os.ReadFile(example + "plan.json")
 	if err != nil || json.Unmarshal(plan, &p) != nil {
 		t.Fatal("read staging plan")
 	}
@@ -208,8 +227,22 @@ func runStagedProcesses(t *testing.T, policy bool) {
 	w := &c.Workspaces[0]
 	w.Accounts[0].Subject = "named-subject"
 	// Exercise a worker with real credential checking but no external calls.
-	w.Sandbox = nil
-	p.CheckersClaim = ""
+	if !split {
+		w.Sandbox = nil
+		p.CheckersClaim = ""
+	} else {
+		// Exercise the standalone publisher without optional extra examples.
+		// The full private contract is covered by make hosted-split.
+		w.Sandbox.Function = nil
+		w.Sandbox.TestProgress = false
+		p.OwnerChecksClaim = ""
+		data, err := os.ReadFile("../../.local/inference/invitecheck.wasm")
+		if err != nil {
+			t.Fatal(err)
+		}
+		w.Sandbox.Digest = core.Digest(data)
+		stageFile(t, filepath.Join(work, "verify.wasm"), data)
+	}
 	workerBinary := bin
 	if policy {
 		workerBinary, err = os.Executable()
@@ -227,6 +260,14 @@ func runStagedProcesses(t *testing.T, policy bool) {
 	secrets := map[string]map[string]string{
 		p.API.Secret:     {c.OIDC.Secret: os.Getenv("ISA_OIDC_FIXTURE")},
 		p.Workers.Secret: {"ACME_OPENAI_TOKEN": rand.Text(), "ACME_ANTHROPIC_TOKEN": rand.Text()},
+	}
+	if split {
+		private, err := rsa.GenerateKey(rand.Reader, 2048)
+		if err != nil {
+			t.Fatal(err)
+		}
+		data := pem.EncodeToMemory(&pem.Block{Type: "RSA PRIVATE KEY", Bytes: x509.MarshalPKCS1PrivateKey(private)})
+		secrets[p.Publisher.Secret] = map[string]string{w.GitHub.Key: string(data)}
 	}
 	t.Setenv("ISA_OIDC_FIXTURE", "")
 	for role, route := range w.Routes {
@@ -246,13 +287,34 @@ func runStagedProcesses(t *testing.T, policy bool) {
 	if err := stage(cfg, []string{planPath}, &list); err != nil {
 		t.Fatal(err)
 	}
+	if split {
+		// There is no kubelet here. Relocate the checker mount under the
+		// temporary test directory and explicitly repin the same policy for
+		// all three local processes before initializing the database.
+		before := c.Installation()[0].Digest
+		w.Sandbox.Module = filepath.Join(work, "verify.wasm")
+		after := c.Installation()[0].Digest
+		if before == after || bytes.Count(list.Bytes(), []byte(before)) != 3 {
+			t.Fatal("unexpected manifest bindings")
+		}
+		list = *bytes.NewBuffer(bytes.ReplaceAll(list.Bytes(), []byte(before), []byte(after)))
+		data, err := json.Marshal(c)
+		if err != nil {
+			t.Fatal(err)
+		}
+		stageFile(t, cfg, data)
+	}
 	init := exec.CommandContext(t.Context(), bin, "init")
 	init.Env = []string{"ISA_DATABASE_URL=" + db.runtime, "ISA_ADMIN_URL=" + db.admin, "ISA_CONFIG=" + cfg}
 	if out, err := init.CombinedOutput(); err != nil {
 		t.Fatal("initialize staged database", err, string(out))
 	}
 	d := c.Installation()[0]
-	for _, pool := range []staging.Pool{p.API, p.Workers} {
+	pools := []staging.Pool{p.API, p.Workers}
+	if split {
+		pools = append(pools, *p.Publisher)
+	}
+	for _, pool := range pools {
 		secrets[pool.Secret]["ISA_DATABASE_URL"] = db.grant(t, pool, d)
 	}
 	env := workloadEnvironments(t, list.Bytes(), cfg, secrets)
@@ -308,20 +370,25 @@ func runStagedProcesses(t *testing.T, policy bool) {
 		t.Fatal(err)
 	}
 	send := stageClient(t, front, id, *w)
-	client := exec.CommandContext(t.Context(), workerBinary, "worker")
-	client.Env = []string{}
-	for name, value := range env["worker"] {
-		client.Env = append(client.Env, name+"="+value)
+	start := func(role string) <-chan error {
+		client := exec.CommandContext(t.Context(), workerBinary, "worker")
+		client.Env = []string{}
+		for name, value := range env[role] {
+			client.Env = append(client.Env, name+"="+value)
+		}
+		if err := client.Start(); err != nil {
+			t.Fatal(err)
+		}
+		finished := make(chan error, 1)
+		go func() { finished <- client.Wait(); close(finished) }()
+		t.Cleanup(func() {
+			_ = client.Process.Kill()
+			<-finished
+		})
+		return finished
 	}
-	if err := client.Start(); err != nil {
-		t.Fatal(err)
-	}
-	finished := make(chan error, 1)
-	go func() { finished <- client.Wait(); close(finished) }()
-	t.Cleanup(func() {
-		_ = client.Process.Kill()
-		<-finished
-	})
+	finished := start("worker")
+	var releaseDone <-chan error
 	var first, again core.Receipt
 	key := core.ID("launch")
 	route := "/v1/workspaces/" + w.Space + "/missions"
@@ -335,7 +402,21 @@ func runStagedProcesses(t *testing.T, policy bool) {
 	for {
 		var report core.Detail
 		send("/v1/missions/"+first.ID, nil, "", &report)
+		if split && releaseDone == nil && report.Mission.State == "publishing" {
+			if report.Counts.Accepted != 8 || len(report.Effects) != 4 {
+				t.Fatal("incomplete handoff")
+			}
+			for _, e := range report.Effects {
+				if e.State == "confirmed" {
+					t.Fatal("task process published")
+				}
+			}
+			releaseDone = start("publisher")
+		}
 		if report.Mission.State == "delivered" {
+			if split && releaseDone == nil {
+				t.Fatal("delivered without a publisher")
+			}
 			if report.Counts.Accepted != 8 || len(report.Effects) != 4 {
 				t.Fatal("incomplete delivery")
 			}
@@ -347,6 +428,8 @@ func runStagedProcesses(t *testing.T, policy bool) {
 		select {
 		case err := <-finished:
 			t.Fatal("staged worker exited early", err)
+		case err := <-releaseDone:
+			t.Fatal("staged publisher exited early", err)
 		case <-time.After(120 * time.Millisecond):
 		}
 	}
@@ -354,6 +437,36 @@ func runStagedProcesses(t *testing.T, policy bool) {
 		checkStagePolicy(t, send, *w)
 	}
 	db.assertEncrypted(t, p)
+	if split {
+		if _, err := core.PoolAccess(t.Context(), db.admin, "revoke", p.Publisher.Login, "ROTATION", nil); err != nil {
+			t.Fatal(err)
+		}
+		select {
+		case err := <-releaseDone:
+			if err == nil {
+				t.Fatal("no publication retirement error")
+			}
+		case err := <-finished:
+			t.Fatal("task worker stopped with publisher", err)
+		case <-time.After(10 * time.Second):
+			t.Fatal("publisher did not drain")
+		}
+		var next core.Receipt
+		send(route, input, core.ID("next"), &next)
+		until = time.Now().Add(20 * time.Second)
+		for {
+			var d core.Detail
+			send("/v1/missions/"+next.ID, nil, "", &d)
+			if d.Mission.State == "publishing" && d.Counts.Accepted == 8 {
+				break
+			}
+			if time.Now().After(until) || d.Mission.State == "delivered" {
+				t.Fatal("second mission crossed retirement", d.Mission.State)
+			}
+			time.Sleep(100 * time.Millisecond)
+		}
+		t.Log("Independent TLS publisher completed the first handoff. Task execution continued after publisher retirement.")
+	}
 	if _, err := core.PoolAccess(t.Context(), db.admin, "revoke", p.Workers.Login, "ROTATION", nil); err != nil {
 		t.Fatal(err)
 	}
@@ -368,7 +481,7 @@ func runStagedProcesses(t *testing.T, policy bool) {
 	if err := probe(t.Context(), c, listener.Addr().String()); err != nil {
 		t.Fatal("worker retirement affected API", err)
 	}
-	t.Log("Verified TLS on both database logins, OIDC over HTTPS, one delivery with eight accepted tasks and four simulated effects, then worker retirement without API loss.")
+	t.Log("Verified TLS on all database logins, OIDC over HTTPS, one delivery with eight accepted tasks and four simulated effects, then worker retirement without API loss.")
 }
 
 func checkStagePolicy(t *testing.T, send func(string, any, string, any), w config.Workspace) {

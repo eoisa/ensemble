@@ -12,6 +12,7 @@ var ErrConfiguration = errors.New("workspace configuration differs from the depl
 // Deployment describes a full operator-controlled policy for a workspace.
 // Principals contains stable identity digests, never browser or API secrets.
 type Deployment struct {
+	ProcessLogins *ProcessLogins
 	Scope
 	Policy       Workspace
 	Members      []Member
@@ -47,8 +48,13 @@ func (s *Store) Bind(ctx context.Context, deployments []Deployment) (*Store, err
 	}
 	// Preserve the capabilities probed on this database connection. A
 	// worker must see the same stop signal before and after deployment binding.
+	role, err := s.processFor(ctx, deployments)
+	if err != nil {
+		return nil, err
+	}
 	bound := &Store{
-		Pool: s.Pool, instance: s.instance, poolTag: s.poolTag, textMode: s.textMode,
+		process: role,
+		Pool:    s.Pool, instance: s.instance, poolTag: s.poolTag, textMode: s.textMode,
 		stopHints: s.stopHints, writers: s.writers, pins: make(map[Scope]configPin, len(deployments)),
 	}
 	for _, d := range deployments {

@@ -111,6 +111,7 @@ type Event struct {
 	Subject string    `json:"subject,omitempty"`
 }
 type Store struct {
+	process   ProcessRole
 	instance  string
 	poolTag   string
 	textMode  int
@@ -149,15 +150,17 @@ func Open(ctx context.Context, url string) (*Store, error) {
 		return nil, err
 	}
 	var tag string
+	var process ProcessRole
 	// A restricted service may lack access to lock metadata. Keep its
 	// existing committed-state watcher without requiring extra privileges.
 	var hints bool
 	err = p.QueryRow(ctx, `SELECT CASE WHEN session_user='isa_runtime' THEN 'shared'
       ELSE coalesce((SELECT pool_tag::text FROM isa.pool_logins WHERE principal=session_user),'') END,
+    coalesce((SELECT process_role FROM isa.pool_logins WHERE principal=session_user),''),
     pg_catalog.has_table_privilege('pg_catalog.pg_locks','SELECT')
     AND pg_catalog.has_table_privilege('pg_catalog.pg_database','SELECT')
     AND pg_catalog.has_function_privilege('pg_catalog.pg_lock_status()','EXECUTE')
-    AND pg_catalog.has_function_privilege('pg_catalog.pg_try_advisory_xact_lock_shared(bigint)','EXECUTE')`).Scan(&tag, &hints)
+    AND pg_catalog.has_function_privilege('pg_catalog.pg_try_advisory_xact_lock_shared(bigint)','EXECUTE')`).Scan(&tag, &process, &hints)
 	if err != nil || tag == "" {
 		p.Close()
 		if err != nil {
@@ -165,12 +168,13 @@ func Open(ctx context.Context, url string) (*Store, error) {
 		}
 		return nil, ErrPoolLogin
 	}
-	return &Store{Pool: p, writers: &writers{}, textMode: mode, instance: ID("process"), poolTag: tag, stopHints: hints}, nil
+	return &Store{process: process, Pool: p, writers: &writers{}, textMode: mode, instance: ID("process"), poolTag: tag, stopHints: hints}, nil
 }
 
 // Tx keeps the first database failure. All writes including pending receipts
 // roll back together. No external calls may be made inside a transaction.
 type Tx struct {
+	process  ProcessRole
 	executor string
 	poolTag  string
 	textMode int
@@ -372,6 +376,14 @@ func (t *Tx) viewIdentity(user, query string, args []any) (workspace, member boo
 }
 
 func (s *Store) run(ctx context.Context, p Principal, mode txMode, fn func(*Tx) error) error {
+	// A split pool is only usable for the binding read until the
+	// deployment version and the database role have both been checked.
+	if s.process != Combined && s.pins == nil && (mode != txRead || p.User != "") {
+		return ErrDenied
+	}
+	if p.User != "" && s.process != Combined && s.process != APIProcess {
+		return ErrDenied
+	}
 	write, setup := mode != txRead, mode == txSetup
 	if !p.Scope.Valid() {
 		return ErrDenied
@@ -381,7 +393,7 @@ func (s *Store) run(ctx context.Context, p Principal, mode txMode, fn func(*Tx) 
 		opts.AccessMode = pgx.ReadOnly
 		opts.IsoLevel = pgx.RepeatableRead
 	}
-	t := &Tx{ctx: ctx, Scope: p.Scope, textMode: s.textMode, poolTag: s.poolTag}
+	t := &Tx{process: s.process, ctx: ctx, Scope: p.Scope, textMode: s.textMode, poolTag: s.poolTag}
 	t.executor = s.executorFor(p.Scope)
 	txFunc := func(db pgx.Tx) error {
 		t.db = db

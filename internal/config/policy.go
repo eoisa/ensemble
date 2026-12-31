@@ -17,7 +17,7 @@ func (c *Config) Installation() []core.Deployment {
 		w.Accounts = slices.Clone(w.Accounts)
 		slices.SortFunc(w.Accounts, func(a, b Account) int { return cmp.Compare(a.ID, b.ID) })
 		record, _ := json.Marshal([]any{"isa-policy-v1", c.Demo, c.Origin, c.OIDC, w})
-		d := core.Deployment{Scope: w.Scope, Policy: w.Policy, Digest: core.Digest(record), Binding: w.Binding(), Demo: c.Demo, Principals: map[string]string{}}
+		d := core.Deployment{ProcessLogins: w.ProcessLogins, Scope: w.Scope, Policy: w.Policy, Digest: core.Digest(record), Binding: w.Binding(), Demo: c.Demo, Principals: map[string]string{}}
 		if len(w.Routes) > 0 {
 			d.ProviderKeys = map[string]string{}
 			d.Prices = map[string]core.Quote{}

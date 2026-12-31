@@ -19,18 +19,19 @@ func ValidPoolLogin(login string) bool { return poolName.MatchString(login) }
 // PoolLogin is an operator receipt. It never contains an authentication
 // secret. Database administrators provision and retire actual credentials.
 type PoolLogin struct {
-	PoolTag         string     `json:"poolTag"`
-	Login           string     `json:"login"`
-	Tenant          string     `json:"tenant"`
-	Space           string     `json:"space"`
-	Version         int64      `json:"version"`
-	Approval        string     `json:"approval"`
-	At              time.Time  `json:"approvedAt"`
-	ApprovedBy      string     `json:"approvedBy"`
-	RetiredAt       *time.Time `json:"retiredAt,omitempty"`
-	RetiredBy       *string    `json:"retiredBy,omitempty"`
-	Retirement      *string    `json:"retirement,omitempty"`
-	IdentityMatches bool       `json:"identityMatches"`
+	ProcessRole     ProcessRole `json:"processRole,omitempty"`
+	PoolTag         string      `json:"poolTag"`
+	Login           string      `json:"login"`
+	Tenant          string      `json:"tenant"`
+	Space           string      `json:"space"`
+	Version         int64       `json:"version"`
+	Approval        string      `json:"approval"`
+	At              time.Time   `json:"approvedAt"`
+	ApprovedBy      string      `json:"approvedBy"`
+	RetiredAt       *time.Time  `json:"retiredAt,omitempty"`
+	RetiredBy       *string     `json:"retiredBy,omitempty"`
+	Retirement      *string     `json:"retirement,omitempty"`
+	IdentityMatches bool        `json:"identityMatches"`
 }
 
 // Scope access is a grant to an existing, dedicated login. Both it and
@@ -61,6 +62,14 @@ func PoolAccess(ctx context.Context, admin, action, login, ref string, d *Deploy
 	}
 	if action == "allow" && (d == nil || !d.Scope.Valid() || len(d.Digest) != 64) {
 		return receipt, ErrInvalid
+	}
+	role := Combined
+	if action == "allow" && d.ProcessLogins != nil {
+		var err error
+		role, err = d.ProcessLogins.Role(login)
+		if err != nil {
+			return receipt, err
+		}
 	}
 	conn, err := pgx.Connect(ctx, admin)
 	if err != nil {
@@ -105,9 +114,9 @@ func PoolAccess(ctx context.Context, admin, action, login, ref string, d *Deploy
 				return err
 			}
 			if _, err = tx.Exec(ctx, `INSERT INTO isa.pool_logins(principal,principal_oid,database_oid,
-           tenant,space,version,digest,incarnation,approval) VALUES ($1,$2,
-           (SELECT oid FROM pg_database WHERE datname=current_database()),$3,$4,$5,$6,$7,$8)
-           ON CONFLICT (principal) DO NOTHING`, login, oid, d.Tenant, d.Space, version, d.Digest, incarnation, ref); err != nil {
+           tenant,space,version,digest,incarnation,approval,process_role) VALUES ($1,$2,
+           (SELECT oid FROM pg_database WHERE datname=current_database()),$3,$4,$5,$6,$7,$8,$9)
+           ON CONFLICT (principal) DO NOTHING`, login, oid, d.Tenant, d.Space, version, d.Digest, incarnation, ref, role); err != nil {
 				return err
 			}
 		}
@@ -117,11 +126,11 @@ func PoolAccess(ctx context.Context, admin, action, login, ref string, d *Deploy
 				return err
 			}
 		}
-		err := tx.QueryRow(ctx, `SELECT pool_tag::text,principal,tenant,space,version,approval,approved_at,approved_by,
+		err := tx.QueryRow(ctx, `SELECT process_role,pool_tag::text,principal,tenant,space,version,approval,approved_at,approved_by,
           retired_at,retired_by,retirement,
           EXISTS(SELECT 1 FROM pg_roles WHERE oid=principal_oid AND rolname=principal)
           AND EXISTS(SELECT 1 FROM pg_database WHERE oid=database_oid AND datname=current_database())
-          FROM isa.pool_logins WHERE principal=$1`, login).Scan(&receipt.PoolTag, &receipt.Login, &receipt.Tenant, &receipt.Space,
+          FROM isa.pool_logins WHERE principal=$1`, login).Scan(&receipt.ProcessRole, &receipt.PoolTag, &receipt.Login, &receipt.Tenant, &receipt.Space,
 			&receipt.Version, &receipt.Approval, &receipt.At, &receipt.ApprovedBy, &receipt.RetiredAt, &receipt.RetiredBy,
 			&receipt.Retirement, &receipt.IdentityMatches)
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -131,7 +140,7 @@ func PoolAccess(ctx context.Context, admin, action, login, ref string, d *Deploy
 			return err
 		}
 		if action == "allow" && (receipt.RetiredAt != nil || !receipt.IdentityMatches || receipt.Approval != ref ||
-			receipt.Tenant != d.Tenant || receipt.Space != d.Space) {
+			receipt.Tenant != d.Tenant || receipt.Space != d.Space || receipt.ProcessRole != role) {
 			return ErrConflict
 		}
 		if action == "revoke" && (receipt.Retirement == nil || *receipt.Retirement != ref) {
@@ -186,6 +195,18 @@ func (s *Store) CheckPool(ctx context.Context, expected string, deployments []De
 	if err := s.Pool.QueryRow(ctx, "SELECT session_user").Scan(&actual); err != nil {
 		return err
 	}
+	role := Combined
+	if serving {
+		for _, d := range deployments {
+			if d.ProcessLogins != nil {
+				selected, err := d.ProcessLogins.Role(expected)
+				role = selected
+				if err != nil {
+					return err
+				}
+			}
+		}
+	}
 	if expected == "" && actual == "isa_runtime" {
 		return nil
 	}
@@ -195,7 +216,7 @@ func (s *Store) CheckPool(ctx context.Context, expected string, deployments []De
 	d := deployments[0]
 	var ok bool
 	err := s.Pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM isa.pool_logins
-    WHERE principal=session_user AND tenant=$1 AND space=$2 AND digest=$3)`, d.Tenant, d.Space, d.Digest).Scan(&ok)
+    WHERE principal=session_user AND tenant=$1 AND space=$2 AND digest=$3 AND process_role=$4)`, d.Tenant, d.Space, d.Digest, role).Scan(&ok)
 	if err != nil {
 		return err
 	}
@@ -215,6 +236,21 @@ func verifyBoundaries(ctx context.Context, db interface {
 	err := db.QueryRow(ctx, `SELECT
    EXISTS(SELECT 1 FROM pg_catalog.pg_class WHERE oid='isa.pool_logins'::regclass
       AND relrowsecurity AND NOT pg_catalog.has_table_privilege('isa_runtime',oid,'INSERT,UPDATE,DELETE,TRUNCATE,TRIGGER'))
+   AND NOT pg_catalog.has_any_column_privilege('isa_runtime','isa.pool_logins','INSERT,UPDATE')
+   AND EXISTS(SELECT 1 FROM pg_catalog.pg_trigger tr JOIN pg_catalog.pg_proc f ON tr.tgfoid=f.oid
+     WHERE tr.tgrelid='isa.effects'::regclass AND tr.tgname='guard_owner_receipt'
+     AND tr.tgenabled IN ('A','O') AND f.oid='isa.guard_owner_receipt()'::regprocedure
+     AND NOT f.prosecdef AND f.proconfig @> ARRAY['search_path=pg_catalog, pg_temp']
+     AND NOT pg_catalog.has_function_privilege('isa_runtime',f.oid,'EXECUTE'))
+   AND (SELECT count(*)=7 FROM pg_catalog.pg_policy p JOIN (VALUES
+      ('isa.sessions'::regclass,'api_process','*'),('isa.terminals'::regclass,'api_process','*'),
+      ('isa.login_challenges'::regclass,'api_process','*'),
+      ('isa.effects'::regclass,'release_insert','a'),('isa.effects'::regclass,'release_update','w'),
+      ('isa.worker_checkins'::regclass,'checkin_process_insert','a'),
+      ('isa.worker_checkins'::regclass,'checkin_process_update','w')
+    ) expected(target,guard,kind) ON p.polrelid=target AND p.polname=guard AND p.polcmd::text=kind
+    WHERE NOT p.polpermissive AND 'isa_runtime'::regrole::oid=ANY(p.polroles)
+     AND CASE WHEN kind='*' THEN p.polqual IS NOT NULL ELSE p.polwithcheck IS NOT NULL END)
    AND EXISTS(SELECT 1 FROM pg_catalog.pg_class c WHERE c.oid='isa.retired_ids'::regclass
       AND c.relrowsecurity AND NOT c.relforcerowsecurity
       AND NOT pg_catalog.has_table_privilege('isa_runtime',c.oid,'DELETE,TRUNCATE,TRIGGER')

@@ -97,3 +97,52 @@ test('quiet workers and paging never imply an active campaign', async ({ page })
   await expect(dialog).toContainText(next)
   await expect(dialog).not.toContainText(id2)
 })
+
+for (const processRole of ['tasks', 'publisher']) {
+  test('split check-ins distinguish a missing counterpart for ' + processRole, async ({ page }) => {
+    const tasks = processRole === 'tasks'
+    await page.route('**/v1/fleet?*', async (route) => {
+      const now = new Date().toISOString()
+      await route.fulfill({
+        json: {
+          at: now,
+          windowSeconds: 30,
+          recent: 1,
+          quiet: 0,
+          assigned: 1,
+          sharedSlots: 0,
+          separatePublisher: true,
+          exclusiveSlots: tasks ? 6 : 0,
+          publisherSlots: tasks ? 0 : 2,
+          items: [
+            {
+              executor: 'executor_' + 'e'.repeat(32),
+              poolTag: 'pool-demo',
+              processRole,
+              assigned: 1,
+              slots: tasks ? 6 : 2,
+              shared: false,
+              recent: true,
+              seen: now,
+            },
+          ],
+        },
+      })
+    })
+    await open(page, 0)
+    const card = page.getByRole('region', { name: 'Worker check-ins' })
+    await expect(card.getByRole('status')).toContainText(
+      tasks ? 'No recent publisher report' : 'No recent task worker report',
+    )
+    await expect(card.locator('.checkinMetrics strong')).toHaveText(
+      tasks ? ['1', '6', '0', '1'] : ['1', '0', '2', '1'],
+    )
+    await expect(card).toContainText('Publisher slots')
+    await card.getByRole('button', { name: 'Inspect check-ins' }).click()
+    await page.getByRole('dialog').locator('summary').click()
+    await expect(
+      page.getByRole('dialog').getByText(tasks ? 'Task worker' : 'Publisher', { exact: true }),
+    ).toBeVisible()
+    expect(await page.pageErrors()).toEqual([])
+  })
+}

@@ -234,6 +234,9 @@ func (s *Store) Renew(ctx context.Context, j Job) error {
 
 // Complete settles a late bill even when its result has lost the right to commit.
 func (s *Store) Complete(ctx context.Context, j Job, out Outcome) error {
+	if !s.HandlesTasks() {
+		return ErrDenied
+	}
 	var status error
 	digest := j.digest()
 	err := s.system(ctx, j.Scope, func(t *Tx) error {

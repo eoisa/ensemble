@@ -8,6 +8,9 @@ import (
 // The authenticated principal is unknown until callback. Only a scoped
 // challenge digest is accepted here. No customer records can be read.
 func (s *Store) BeginLogin(ctx context.Context, scope Scope, digest string) error {
+	if s.process != Combined && s.process != APIProcess {
+		return ErrDenied
+	}
 	if len(digest) != 64 {
 		return ErrInvalid
 	}
@@ -23,6 +26,9 @@ func (s *Store) BeginLogin(ctx context.Context, scope Scope, digest string) erro
 	})
 }
 func (s *Store) ConsumeLogin(ctx context.Context, scope Scope, digest string) error {
+	if s.process != Combined && s.process != APIProcess {
+		return ErrDenied
+	}
 	if len(digest) != 64 {
 		return ErrDenied
 	}

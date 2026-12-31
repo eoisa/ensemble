@@ -43,6 +43,11 @@ func Validate(c *config.Config) error {
 		return err
 	}
 	for _, w := range c.Workspaces {
+		if w.ProcessLogins != nil && w.Sandbox != nil && w.Sandbox.Function != nil && w.Sandbox.Function.Holdout != nil {
+			if err := sandbox.Validate(*w.Sandbox); err != nil {
+				return err
+			}
+		}
 		if g := w.GitHub; g != nil {
 			if _, err := jwt.ParseRSAPrivateKeyFromPEM([]byte(os.Getenv(g.Key))); err != nil {
 				return errors.New("missing or invalid GitHub App key")

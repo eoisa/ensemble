@@ -89,6 +89,9 @@ func (t *Tx) settlementKeys() {
 }
 
 func (s *Store) returns(ctx context.Context, jobs []Job, out []Outcome, sample *observed.Sample) error {
+	if !s.HandlesTasks() {
+		return ErrDenied
+	}
 	if len(jobs) < 1 || len(jobs) > MaxClockBatch {
 		return ErrInvalid
 	}

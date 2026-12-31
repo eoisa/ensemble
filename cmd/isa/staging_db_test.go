@@ -34,7 +34,7 @@ func stageFile(t *testing.T, path string, contents []byte) {
 	}
 }
 
-// The only TCP listener accepts encrypted loopback connections for the two
+// The only TCP listener accepts encrypted loopback connections for the dedicated
 // test logins. Administration uses a separate owner-only local Unix socket.
 func newStageDatabase(t *testing.T, p *staging.Plan) *stageDatabase {
 	t.Helper()
@@ -93,8 +93,15 @@ func newStageDatabase(t *testing.T, p *staging.Plan) *stageDatabase {
 	if !core.ValidPoolLogin(p.API.Login) || !core.ValidPoolLogin(p.Workers.Login) {
 		t.Fatal("unsafe login in test plan")
 	}
+	logins := p.API.Login + "," + p.Workers.Login
+	if p.Publisher != nil {
+		if !core.ValidPoolLogin(p.Publisher.Login) {
+			t.Fatal("unsafe publication login")
+		}
+		logins += "," + p.Publisher.Login
+	}
 	stageFile(t, filepath.Join(dir, "pg_hba.conf"), fmt.Appendf(nil,
-		"local all all trust\nhostssl isa %s,%s 127.0.0.1/32 scram-sha-256\n", p.API.Login, p.Workers.Login))
+		"local all all trust\nhostssl isa %s 127.0.0.1/32 scram-sha-256\n", logins))
 	stageFile(t, filepath.Join(dir, "postgresql.auto.conf"), fmt.Appendf(nil,
 		"listen_addresses='127.0.0.1'\nport=%d\nunix_socket_directories='%s'\nssl=on\npassword_encryption='scram-sha-256'\n", port, home))
 	dummy.Close()
@@ -141,10 +148,14 @@ func (db *stageDatabase) assertEncrypted(t *testing.T, p staging.Plan) {
 	t.Helper()
 	var n int
 	var verified bool
+	logins := []string{p.API.Login, p.Workers.Login}
+	if p.Publisher != nil {
+		logins = append(logins, p.Publisher.Login)
+	}
 	err := db.conn.QueryRow(t.Context(), `SELECT count(DISTINCT a.usename), bool_and(s.ssl AND s.bits>=128)
    FROM pg_stat_activity a JOIN pg_stat_ssl s USING(pid)
-   WHERE a.datname='isa' AND a.usename IN ($1,$2)`, p.API.Login, p.Workers.Login).Scan(&n, &verified)
-	if err != nil || n != 2 || !verified {
+   WHERE a.datname='isa' AND a.usename = ANY($1::text[])`, logins).Scan(&n, &verified)
+	if err != nil || n != len(logins) || !verified {
 		t.Fatal("expected encrypted API and worker database sessions", n, err)
 	}
 }

@@ -143,6 +143,11 @@ func runWithListener(ctx context.Context, args []string, listen func(string, str
 	if err = checkStage(cfg, args[0]); err != nil {
 		return err
 	}
+	if len(cfg.Workspaces) == 1 && cfg.Workspaces[0].ProcessLogins != nil {
+		if err := publication.ValidateDestinations(cfg); err != nil {
+			return err
+		}
+	}
 	conn := os.Getenv("ISA_DATABASE_URL")
 	if conn == "" {
 		return errors.New("ISA_DATABASE_URL is required")
@@ -186,6 +191,9 @@ func serve(ctx context.Context, cfg *config.Config, store *core.Store, workerOnl
 	if err != nil || apiOnly && workerOnly {
 		return errors.New("choose ISA_API_ONLY=true with serve, or run worker separately")
 	}
+	if err = checkProcess(cfg, store.ProcessRole(), apiOnly, workerOnly); err != nil {
+		return err
+	}
 	slots := 0
 	if !apiOnly {
 		slots, err = strconv.Atoi(env("ISA_WORKERS", "8"))
@@ -200,8 +208,12 @@ func serve(ctx context.Context, cfg *config.Config, store *core.Store, workerOnl
 	if slots > core.MaxPoolSlots && (!workerOnly || len(cfg.Workspaces) != 1 || !cfg.Workspaces[0].AllowsSlots(slots, threads)) {
 		return errors.New("more than 512 slots requires a dedicated policy worker with one checker thread and sufficient workspace capacity")
 	}
-	if err := checks.Open(ctx, cfg, slots, threads); err != nil {
-		return err
+	if store.ProcessRole() != core.PublisherProcess {
+		if err := checks.Open(ctx, cfg, slots, threads); err != nil {
+			return err
+		}
+	} else if threads != 0 {
+		return errors.New("publication processes do not execute matrix workloads")
 	}
 	var device *providers.Device
 	if socket := os.Getenv("ISA_DEVICE_SOCKET"); socket != "" {
@@ -224,17 +236,21 @@ func serve(ctx context.Context, cfg *config.Config, store *core.Store, workerOnl
 				return errors.New("invalid demo delay")
 			}
 		}
-		if err = providers.Validate(cfg); err != nil {
-			return err
+		if store.HandlesTasks() {
+			if err = providers.Validate(cfg); err != nil {
+				return err
+			}
+			gateway := &providers.Gateway{Config: cfg, Device: device, Evaluators: checks.modules}
+			engine.Pricing = gateway.Price
+			engine.Dispatch = gateway.Dispatch
 		}
-		gateway := &providers.Gateway{Config: cfg, Device: device, Evaluators: checks.modules}
-		engine.Pricing = gateway.Price
-		engine.Dispatch = gateway.Dispatch
-		if err = publication.Validate(cfg); err != nil {
-			return err
+		if store.HandlesPublication() {
+			if err = publication.Validate(cfg); err != nil {
+				return err
+			}
+			publisher := &publication.Publisher{Config: cfg, Authorize: store.AuthorizeRelease}
+			engine.Publish = publisher.Publish
 		}
-		publisher := &publication.Publisher{Config: cfg, Authorize: store.AuthorizeRelease}
-		engine.Publish = publisher.Publish
 		wake = engine.Wake
 	}
 	var bridge *dispatch.Bridge
@@ -243,7 +259,7 @@ func serve(ctx context.Context, cfg *config.Config, store *core.Store, workerOnl
 		if err != nil {
 			return errors.New("invalid NATS replica count")
 		}
-		bridge, err = dispatch.New(dispatch.Config{URL: endpoint, Local: cfg.Demo, Credentials: os.Getenv("ISA_NATS_CREDS"), Namespace: env("ISA_NATS_NAMESPACE", "primary"), Group: env("ISA_WORKER_GROUP", "default"), Replicas: replicas}, store, cfg.Scopes(), wake)
+		bridge, err = dispatch.New(dispatch.Config{URL: endpoint, Local: cfg.Demo, Credentials: os.Getenv("ISA_NATS_CREDS"), Namespace: env("ISA_NATS_NAMESPACE", "primary"), Group: workerGroup(store.ProcessRole()), Replicas: replicas}, store, cfg.Scopes(), wake)
 		if err != nil {
 			return err
 		}
@@ -266,7 +282,7 @@ func serve(ctx context.Context, cfg *config.Config, store *core.Store, workerOnl
 	}
 	if workerOnly {
 		start()
-		slog.Info("isa worker ready", "slots", slots, "demo", cfg.Demo)
+		slog.Info("isa worker ready", "slots", slots, "demo", cfg.Demo, "processRole", store.ProcessRole())
 		if os.Getenv("ISA_POOL_LOGIN") != "" {
 			// Row policies are immediate for new statements. This liveness
 			// check also drains a fenced worker instead of leaving it idle.

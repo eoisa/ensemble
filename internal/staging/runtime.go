@@ -22,6 +22,7 @@ import (
 const Environment = "ISA_STAGE_BINDING"
 const api = "api"
 const worker = "worker"
+const publisher = "publisher"
 
 const rootFile = "database-ca.pem"
 
@@ -72,6 +73,9 @@ func Check(c *config.Config, command, raw string, get func(string) string) error
 		}
 	}
 	w := c.Workspaces[0]
+	if !matchesLogin(w, b.Login, b.Component) {
+		return errors.New("staged login does not match the process role")
+	}
 	switch b.Component {
 	case api:
 		if b.MatrixThreads != 0 || get("ISA_MATRIX_CHILD_THREADS") != "" || (command != "serve" && command != "probe") || get("ISA_API_ONLY") != "true" || get("ISA_WORKERS") != "" || b.Slots != 0 ||
@@ -83,20 +87,21 @@ func Check(c *config.Config, command, raw string, get func(string) string) error
 				return errors.New("worker credential in staged API environment")
 			}
 		}
-	case worker:
+	case worker, publisher:
 		expected := ""
 		if b.MatrixThreads != 0 {
 			expected = strconv.Itoa(b.MatrixThreads)
 		}
-		if !matrixThreadLimit(w, b.MatrixThreads) || get("ISA_MATRIX_CHILD_THREADS") != expected {
+		if b.Component == publisher && b.MatrixThreads != 0 || b.Component == worker && !matrixThreadLimit(w, b.MatrixThreads) || get("ISA_MATRIX_CHILD_THREADS") != expected {
 			return errors.New("staged worker matrix settings differ from the deployment")
 		}
 		if command != "worker" || get("ISA_API_ONLY") != "" || get("ISA_LISTEN") != "" || !w.AllowsSlots(b.Slots, b.MatrixThreads) || get("ISA_WORKERS") != strconv.Itoa(b.Slots) || get(c.OIDC.Secret) != "" {
 			return errors.New("staged worker settings differ from the deployment")
 		}
+		wanted := credentialKeys(w, b.Component)
 		for _, v := range workerKeys(w) {
-			if get(v) == "" {
-				return errors.New("missing credential in staged worker environment")
+			if slices.Contains(wanted, v) != (get(v) != "") {
+				return errors.New("missing or unexpected credential in staged worker environment")
 			}
 		}
 	default:

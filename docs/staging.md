@@ -2,6 +2,8 @@
 
 `isa stage` renders a Kubernetes JSON List for review. Each workspace has its own existing namespace, policy, API, worker pool, database identities and customer credentials. Repeat with distinct values for each customer. No credential lookup, cluster access, provisioning, database change or paid request occurs during rendering.
 
+The default example below uses two roles. For publication isolation follow the [three-role example](separate-publication.md#kubernetes). It adds a publisher Deployment, ServiceAccount and NetworkPolicy. In that plan, only the publisher has the GitHub App key. The task worker never mounts the extra owner examples.
+
 ## Try the example
 
 After [setup](../README.md#run-locally), use the local executable or put `.local/bin` on `PATH`.
@@ -18,13 +20,14 @@ The [policy](../examples/staging/workspace.json) and [plan](../examples/staging/
 
 | Check | What it establishes |
 | --- | --- |
-| `make stage-check` | Renders the example without inherited credentials. Checks all seven objects against the [published Kubernetes v1.35.0 schemas](https://github.com/kubernetes/kubernetes/tree/v1.35.0/api/openapi-spec/v3) and rejects an unknown field in each. The first run downloads three digest-checked files and installs `jsonschema` 4.25.1 into a private Python virtual environment. |
+| `make stage-check` | Renders both examples without inherited credentials. Checks the seven and ten objects respectively against the [published Kubernetes v1.35.0 schemas](https://github.com/kubernetes/kubernetes/tree/v1.35.0/api/openapi-spec/v3) and rejects an unknown field in each. The first run downloads three digest-checked files and installs `jsonschema` 4.25.1 into a private Python virtual environment. |
 | `make stage-admission` | Starts a disposable Kubernetes v1.37.0 API server and etcd on loopback. Admits the seven objects and both pod templates under strict validation. Rejects anonymous API access, unknown fields, mismatched selectors and privilege escalation. |
 | `make stage-schedule` | Linux on arm64 or amd64. Also checks [pool placement](#reserve-a-workspace-and-role-on-separate-nodes), including denied node relabeling, with the actual scheduler and simulated nodes. |
+| `make stage-publisher` | Linux. Exercises all ten objects, the three separate process templates and their placement on reserved nodes. |
 | `make stage-smoke` | Builds the console and worker. Creates a disposable loopback PostgreSQL cluster with a fresh test certificate, SCRAM logins, separate socket-only administrator access and the actual migrations. Renders a derivative of the example with ephemeral credentials, no checker volume and one pod of each type exercised. Checks a changed and an omitted CA. Runs both a normal worker and a second [private policy exercise](policy-checks.md) with the API, worker and child built into the same race-instrumented test executable. The latter must identify all six incorrect permissions through the signed-in HTTPS API. |
 | `make hosted` | Exercises a connected change with protected checks and two customers. Model and GitHub transports are simulated. See the [handoff drill](connected.md#rehearse-without-credentials). |
 
-The smoke test resolves the rendered Secret references from temporary test values. The API runs in the test process. A loopback listener substitutes for the pod socket and a temporary directory stands in for the policy mount. The worker runs as a separate `isa worker` process. A local HTTPS proxy and signed OIDC issuer exercise sign-in. Two identical submissions produce one local onboarding mission with eight accepted tasks and four simulated GitHub effects. The test checks `pg_stat_ssl` for both logins, retires the worker login, waits for worker exit and probes the API again. This tests neither Kubernetes admission nor network enforcement.
+The smoke test resolves the rendered Secret references from temporary test values. The API runs in the test process. A loopback listener substitutes for the pod socket and a temporary directory stands in for the policy mount. The worker runs as a separate `isa worker` process. A local HTTPS proxy and signed OIDC issuer exercise sign-in. Two identical submissions produce one local onboarding mission with eight accepted tasks and four simulated GitHub effects. The test checks `pg_stat_ssl` for both logins, retires the worker login, waits for worker exit and probes the API again. The split variant adds the third login and a separate publisher process. It waits for the task handoff, starts the publisher and then retires it. A second mission reaches publication with only the task process running. See [the split test boundaries](separate-publication.md#evidence-and-limits) for its simulated effects and checker relocation. Kubernetes admission and actual network enforcement require separate tests.
 
 ### Local Kubernetes admission
 

@@ -42,6 +42,9 @@ func (t *Tx) validEffect(m Mission, e Effect) (Artifact, Artifact, bool) {
 	return a, v, ok && t.ownerAuthorized(m)
 }
 func (s *Store) NextEffect(ctx context.Context, scope Scope) (Dispatch, error) {
+	if !s.HandlesPublication() {
+		return Dispatch{}, ErrDenied
+	}
 	var d Dispatch
 	// An empty publication queue is the common case during dispatch.
 	// A negative snapshot can miss a newly queued effect for at most a
@@ -138,6 +141,9 @@ func (s *Store) NextEffect(ctx context.Context, scope Scope) (Dispatch, error) {
 // Confirm records the observed result even when a pause won the race after
 // dispatch. It never advances another external step on that stale generation.
 func (s *Store) Confirm(ctx context.Context, d Dispatch, r Result) error {
+	if !s.HandlesPublication() {
+		return ErrDenied
+	}
 	return s.system(ctx, d.Scope, func(t *Tx) error {
 		var e Effect
 		if t.executor == "" || t.executor != d.Executor || !t.get("effects", d.Effect.ID, &e) || e.Attempt != d.Effect.Attempt || !d.matches(e) || e.State != "dispatching" && e.State != "unknown" && e.State != "checking" {
@@ -248,6 +254,9 @@ func (t *Tx) RetryReadback(id string) (Receipt, error) {
 // AuthorizeRelease is the last local gate before each connector request,
 // including writes performed as substeps of an in-flight publication.
 func (s *Store) AuthorizeRelease(ctx context.Context, d Dispatch) error {
+	if !s.HandlesPublication() {
+		return ErrDenied
+	}
 	if !d.Snapshot.AllowedPaths() {
 		return ErrDenied
 	}

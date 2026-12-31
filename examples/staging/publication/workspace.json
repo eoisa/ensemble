@@ -1,0 +1,142 @@
+{
+  "demo": false,
+  "origin": "https://harness.acme.example.org",
+  "oidc": {
+    "issuer": "https://sign-in.example.org",
+    "clientId": "example-client",
+    "secretEnv": "ACME_OIDC_SECRET"
+  },
+  "workspaces": [
+    {
+      "tenant": "acme",
+      "space": "product",
+      "policy": {
+        "id": "product",
+        "name": "Acme Product",
+        "budget": 100000000,
+        "maxWorkers": 16,
+        "allowLarge": false
+      },
+      "accounts": [
+        {
+          "id": "operator",
+          "name": "Product owner",
+          "role": "admin",
+          "subject": "example-issuer-subject"
+        }
+      ],
+      "routes": {
+        "lead": {
+          "provider": "openai",
+          "accountId": "example-openai",
+          "keyDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "model": "example-openai-model",
+          "secretEnv": "ACME_OPENAI_TOKEN",
+          "inputMicrosPerMillion": 2000000,
+          "outputMicrosPerMillion": 10000000,
+          "maxInput": 32000,
+          "maxOutput": 4096,
+          "requestsPerMinute": 20,
+          "tokensPerMinute": 300000,
+          "concurrency": 4
+        },
+        "coordinator": {
+          "provider": "openai",
+          "accountId": "example-openai",
+          "keyDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "model": "example-openai-model",
+          "secretEnv": "ACME_OPENAI_TOKEN",
+          "inputMicrosPerMillion": 2000000,
+          "outputMicrosPerMillion": 10000000,
+          "maxInput": 32000,
+          "maxOutput": 4096,
+          "requestsPerMinute": 20,
+          "tokensPerMinute": 300000,
+          "concurrency": 4
+        },
+        "analyst": {
+          "provider": "openai",
+          "accountId": "example-openai",
+          "keyDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "model": "example-openai-model",
+          "secretEnv": "ACME_OPENAI_TOKEN",
+          "inputMicrosPerMillion": 2000000,
+          "outputMicrosPerMillion": 10000000,
+          "maxInput": 32000,
+          "maxOutput": 4096,
+          "requestsPerMinute": 20,
+          "tokensPerMinute": 300000,
+          "concurrency": 4
+        },
+        "builder": {
+          "provider": "anthropic",
+          "accountId": "example-anthropic",
+          "keyDigest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "model": "example-anthropic-model",
+          "secretEnv": "ACME_ANTHROPIC_TOKEN",
+          "inputMicrosPerMillion": 2000000,
+          "outputMicrosPerMillion": 10000000,
+          "maxInput": 32000,
+          "maxOutput": 4096,
+          "requestsPerMinute": 20,
+          "tokensPerMinute": 300000,
+          "concurrency": 4
+        },
+        "reviewer": {
+          "provider": "anthropic",
+          "accountId": "example-anthropic",
+          "keyDigest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "model": "example-anthropic-model",
+          "secretEnv": "ACME_ANTHROPIC_TOKEN",
+          "inputMicrosPerMillion": 2000000,
+          "outputMicrosPerMillion": 10000000,
+          "maxInput": 32000,
+          "maxOutput": 4096,
+          "requestsPerMinute": 20,
+          "tokensPerMinute": 300000,
+          "concurrency": 4
+        }
+      },
+      "sandbox": {
+        "module": "/run/isa/checks/verify.wasm",
+        "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+        "snapshot": "src_example",
+        "testProgress": true,
+        "function": {
+          "file": "/run/isa/checks/private.json",
+          "sha256": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+          "sourceReview": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+          "holdout": {
+            "file": "/run/isa/checks/owner.json",
+            "sha256": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+          }
+        }
+      },
+      "processLogins": {
+        "api": "isa_pool_acme_api",
+        "tasks": "isa_pool_acme_workers",
+        "publisher": "isa_pool_acme_publisher"
+      },
+      "github": {
+        "appId": 2,
+        "installationId": 3,
+        "botId": 1,
+        "keyEnv": "ACME_GITHUB",
+        "repository": "acme/delivery",
+        "repositoryId": 4,
+        "issue": 5,
+        "issueId": 6,
+        "base": "main",
+        "files": [
+          "src/invite.js"
+        ],
+        "checks": {
+          "tests": 1
+        },
+        "snapshot": "src_example",
+        "isolatedCI": true,
+        "private": true
+      }
+    }
+  ]
+}

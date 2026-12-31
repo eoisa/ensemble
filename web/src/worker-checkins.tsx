@@ -4,6 +4,7 @@ import { api, errorText, short } from './api'
 import { Dialog } from './shared'
 
 type Checkin = {
+  processRole?: 'tasks' | 'publisher'
   executor: string
   poolTag: string
   seen: string
@@ -13,6 +14,8 @@ type Checkin = {
   recent: boolean
 }
 type Fleet = {
+  separatePublisher?: boolean
+  publisherSlots?: number
   at: string
   windowSeconds: number
   recent: number
@@ -112,17 +115,32 @@ export function WorkerCheckins() {
             </div>
             <div>
               <strong>{samples.exclusiveSlots.toLocaleString()}</strong>
-              <small>Workspace slots</small>
+              <small>{samples.separatePublisher ? 'Task slots' : 'Workspace slots'}</small>
             </div>
             <div>
-              <strong>{samples.sharedSlots.toLocaleString()}</strong>
-              <small>Shared slots</small>
+              <strong>
+                {(samples.separatePublisher
+                  ? samples.publisherSlots || 0
+                  : samples.sharedSlots
+                ).toLocaleString()}
+              </strong>
+              <small>{samples.separatePublisher ? 'Publisher slots' : 'Shared slots'}</small>
             </div>
             <div>
               <strong>{samples.assigned.toLocaleString()}</strong>
               <small>Assigned here</small>
             </div>
           </div>
+          {samples.separatePublisher && samples.recent > 0 && !samples.publisherSlots && (
+            <p role="status">
+              No recent publisher report. New publication requests may have to wait.
+            </p>
+          )}
+          {samples.separatePublisher && samples.recent > 0 && !samples.exclusiveSlots && (
+            <p role="status">
+              No recent task worker report. A publisher cannot start or finish tasks.
+            </p>
+          )}
           {!samples.recent && (
             <p role="status">
               No worker checked in within {samples.windowSeconds} seconds. Queued work may be
@@ -130,9 +148,12 @@ export function WorkerCheckins() {
             </p>
           )}
           <p>
-            Reports from the {samples.windowSeconds} seconds before {stamp(samples.at)}. Other
-            workspaces can use shared slots. Assigned work includes planning and publication. See
-            mission activity for measured overlap.
+            Reports from the {samples.windowSeconds} seconds before {stamp(samples.at)}.{' '}
+            {samples.separatePublisher
+              ? 'Task workers and publishers report independently.'
+              : 'Other workspaces can use shared slots.'}{' '}
+            Assigned work includes planning and publication. See mission activity for measured
+            overlap.
           </p>
           <div className="row spread">
             <small>{samples.quiet} quiet in the last ten minutes</small>
@@ -172,6 +193,12 @@ export function WorkerCheckins() {
                   <code>{w.executor}</code>
                   <span>Database</span>
                   <code>{w.poolTag === 'shared' ? 'Shared login' : w.poolTag}</code>
+                  {w.processRole && (
+                    <>
+                      <span>Process</span>
+                      <strong>{w.processRole === 'publisher' ? 'Publisher' : 'Task worker'}</strong>
+                    </>
+                  )}
                   <span>Slots</span>
                   <strong>
                     {w.slots} · {w.shared ? 'Shared' : 'Workspace only'}

@@ -96,6 +96,9 @@ const MaxReturnBatch = 128
 // of a free local job. It never accepts a grade or releases a reservation.
 // Every item must match a receipt for this executor and the original input.
 func (s *Store) ReturnRecalled(ctx context.Context, jobs []Job) error {
+	if !s.HandlesTasks() {
+		return ErrDenied
+	}
 	if len(jobs) == 0 || len(jobs) > MaxReturnBatch {
 		return ErrInvalid
 	}

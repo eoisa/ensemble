@@ -81,28 +81,33 @@ func (e *Engine) Run(ctx context.Context) {
 	<-done
 }
 func (e *Engine) pick(ctx context.Context, scope core.Scope, limit int) ([]func() error, error) {
-	d, err := e.Store.NextEffect(ctx, scope)
-	if err == nil {
-		return []func() error{func() error {
-			call, cancel := context.WithTimeout(ctx, 60*time.Second)
-			defer cancel()
-			var r core.Result
-			if d.Mission.Mode == core.Local {
-				r = LocalPublish(d)
-			} else if e.Publish != nil {
-				leave := e.watches.join(scope, d.Mission, true, func(error) { cancel() }, e.Store.Revoked)
-				r = e.Publish(call, d)
-				leave()
-			} else {
-				r = core.Result{Failed: true, Detail: "External publication is disabled"}
-			}
-			end, done := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
-			defer done()
-			return e.Store.Confirm(end, d, r)
-		}}, nil
+	if e.Store.HandlesPublication() {
+		d, err := e.Store.NextEffect(ctx, scope)
+		if err == nil {
+			return []func() error{func() error {
+				call, cancel := context.WithTimeout(ctx, 60*time.Second)
+				defer cancel()
+				var r core.Result
+				if d.Mission.Mode == core.Local {
+					r = LocalPublish(d)
+				} else if e.Publish != nil {
+					leave := e.watches.join(scope, d.Mission, true, func(error) { cancel() }, e.Store.Revoked)
+					r = e.Publish(call, d)
+					leave()
+				} else {
+					r = core.Result{Failed: true, Detail: "External publication is disabled"}
+				}
+				end, done := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+				defer done()
+				return e.Store.Confirm(end, d, r)
+			}}, nil
+		}
+		if !errors.Is(err, core.ErrIdle) {
+			return nil, err
+		}
 	}
-	if !errors.Is(err, core.ErrIdle) {
-		return nil, err
+	if !e.Store.HandlesTasks() {
+		return nil, core.ErrIdle
 	}
 	jobs, err := e.Store.ClaimBatch(ctx, scope, e.price, limit)
 	if err != nil {

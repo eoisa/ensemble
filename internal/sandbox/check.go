@@ -52,7 +52,13 @@ func readModule(c config.Sandbox) ([]byte, error) {
 	}
 	return b, nil
 }
-func Validate(c config.Sandbox) error {
+func Validate(c config.Sandbox) error { return validateChecker(c, true) }
+
+// ValidateTaskChecker validates the ordinary verifier without reading
+// the optional extra examples mounted only on a separate publisher.
+func ValidateTaskChecker(c config.Sandbox) error { return validateChecker(c, false) }
+
+func validateChecker(c config.Sandbox, owner bool) error {
 	if !core.ValidID(c.Snapshot) {
 		return errors.New("checker requires an approved snapshot ID")
 	}
@@ -61,7 +67,7 @@ func Validate(c config.Sandbox) error {
 	}
 	if c.Function != nil {
 		contract, err := loadContract(c)
-		if err == nil && c.Function.Holdout != nil {
+		if err == nil && owner && c.Function.Holdout != nil {
 			return validateOwnerExamples(c, contract)
 		}
 		return err

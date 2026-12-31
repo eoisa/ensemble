@@ -15,6 +15,8 @@ The HTTP route is `GET /v1/missions/{id}/executors?after=PROCESS_ID`. Each respo
 * **Graded** counts accepted protected evaluation jobs. **Timing records** include closed observations from a model stream or protected test, including planning turns. A recording may be too short to earn any time under the [activity rules](capacity.md).
 * One process runs many assignments. Adding processes or dividing work into smaller assignments cannot by itself increase the measured active worker count.
 
+With [separate publication](separate-publication.md), `isa fleet` includes `separatePublisher` and reports recent publisher capacity separately under `publisherSlots`. Zero slots may be omitted. `exclusiveSlots` then counts the dedicated task slots. Each sample has a `processRole` of `tasks` or `publisher`, omitted on combined pools. A missing publisher report means its status is unknown. A recent sample may still belong to a retiring process.
+
 ## Identity and failover
 
 The runtime creates an ID at store startup and derives a distinct process ID for each customer and workspace. A process using a [dedicated login](database-identity.md) also has a pool ID that the operator can match to `isa db-access show LOGIN`. A restart changes the process ID. Replacing the database grant also changes the pool ID. `shared` identifies the broad runtime role. `legacy` means earlier records contain no process attribution.

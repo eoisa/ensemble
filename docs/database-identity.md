@@ -4,6 +4,8 @@ Use a separate PostgreSQL login for a dedicated worker pool, API replica or comb
 
 A central API that needs several workspaces can continue to use the broader `isa_runtime` login. Keep that identity in its own trust boundary. The loopback demo uses this broader login and local trust authentication for synthetic examples.
 
+To bind the API, task pool and publisher to distinct physical logins, follow [separate publication](separate-publication.md). A split pool receipt includes `processRole`. Each login is assigned exactly one role as part of the reviewed configuration.
+
 ## Run an isolated test
 
 After setup, `make isolation` uses a temporary database and randomly named test roles inside the checkout's private socket-only PostgreSQL cluster. It starts the compiled API with two synthetic customers, submits a mission for each and starts a worker that can serve only the first. The second mission must stay queued. Retiring the first worker's grant must fence that process. The second customer can complete while the first waits for a new worker identity. The test removes its database, temporary roles and configuration files on exit.

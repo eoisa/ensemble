@@ -293,8 +293,12 @@ func runConnectedMission(t *testing.T, scenario string) {
 	p := core.Principal{Scope: w.Scope, User: "owner"}
 	var audience testkit.Audience
 	var verifyHTTP func(core.Detail)
+	var split *splitStores
+	if ownerChecks && os.Getenv("ISA_HOSTED_SPLIT") == "yes" {
+		split = &splitStores{}
+	}
 	if scenario == "hosted" || scenario == "inference" || portfolio {
-		s, remote.mission, verifyHTTP = hostedLaunch(t, s, broker.Config, src, approved, files, scenario == "hosted")
+		s, remote.mission, verifyHTTP = hostedLaunch(t, s, broker.Config, src, approved, files, scenario == "hosted", split)
 		if ownerChecks {
 			// Inspect ordinary JSON plus decoded Git blob content.
 			markers := testkit.Audience{Aggregate: ownerMarker, Output: approved.Function.Holdout.SHA256}
@@ -348,9 +352,13 @@ func runConnectedMission(t *testing.T, scenario string) {
 		}}
 	}
 	remote.dropped = true
+	tasks, releases := s, s
+	if split != nil {
+		tasks, releases = split.tasks, split.publisher
+	}
 	broker.Authorize = func(ctx context.Context, d core.Dispatch) error {
 		remote.gates++
-		return s.AuthorizeRelease(ctx, d)
+		return releases.AuthorizeRelease(ctx, d)
 	}
 	peers := &modelPeers{paired: paired, portfolio: portfolio, joint: joint, repair: repair, t: t, turns: map[string]int{}}
 	// At the transport boundary, independently read what was approved.
@@ -410,7 +418,11 @@ func runConnectedMission(t *testing.T, scenario string) {
 		}
 	}
 	g := providers.Gateway{Config: broker.Config, Transport: peers}
-	engine := execution.Engine{Store: s, Pricing: g.Price, Dispatch: g.Dispatch, Publish: broker.Publish}
+	engine := execution.Engine{Store: tasks, Pricing: g.Price, Dispatch: g.Dispatch}
+	publisher := execution.Engine{Store: releases, Publish: broker.Publish}
+	if split == nil {
+		engine.Publish = broker.Publish
+	}
 	deadline := time.Now().Add(45 * time.Second)
 	if scenario == "inference" || scenario == "portfolio-model" || scenario == "joint-model" || scenario == "same-file-model" || (ownerChecks && os.Getenv("ISA_HOSTED_INFERENCE") == "yes") {
 		peers.local = newLocalPeer(t)
@@ -421,6 +433,9 @@ func runConnectedMission(t *testing.T, scenario string) {
 	var d core.Detail
 	for time.Now().Before(deadline) {
 		err = engine.Step(t.Context(), p.Scope)
+		if split != nil && errors.Is(err, core.ErrIdle) {
+			err = publisher.Step(t.Context(), p.Scope)
+		}
 		if err != nil && !errors.Is(err, core.ErrIdle) {
 			t.Fatal(err)
 		}

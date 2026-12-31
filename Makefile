@@ -42,7 +42,10 @@ retirement:
 recovery:
 	scripts/recovery
 
-.PHONY: stage-check stage-smoke stage-admission stage-schedule
+.PHONY: stage-check stage-smoke stage-admission stage-schedule stage-publisher
+stage-publisher:
+	go build -trimpath -o .local/bin/isa ./cmd/isa
+	python3 -I scripts/stage-admission --publication
 stage-schedule:
 	go build -trimpath -o .local/bin/isa ./cmd/isa
 	python3 -I scripts/stage-admission --schedule
@@ -51,10 +54,16 @@ stage-admission:
 	python3 -I scripts/stage-admission
 stage-check:
 	scripts/check-stage
-stage-smoke: build
-	ISA_STAGE_TEST=yes go test -count=1 -race -v -timeout=5m ./cmd/isa -run '^TestStaged(Policy)?Processes$$'
+stage-smoke: build .local/inference/invitecheck.wasm
+	ISA_STAGE_TEST=yes go test -count=1 -race -v -timeout=5m ./cmd/isa -run '^TestStaged(Policy|Split)?Processes$$'
 
-.PHONY: hosted-holdout hosted-holdout-model
+.PHONY: hosted-holdout hosted-holdout-model hosted-split hosted-split-model
+hosted-split:
+	ISA_HOSTED_SPLIT=yes $(MAKE) hosted-holdout
+
+hosted-split-model:
+	ISA_HOSTED_SPLIT=yes $(MAKE) hosted-holdout-model
+
 hosted-holdout-model: device
 	go build -trimpath -o .local/bin/isa ./cmd/isa
 	for mode in rejected changed passed; do ISA_HOSTED_INFERENCE=yes ISA_OWNER_CASE=$$mode scripts/with-device scripts/scale hosted-holdout || exit 1; done
@@ -368,6 +377,7 @@ verify:
 	$(MAKE) hosted
 	$(MAKE) hosted-portfolio
 	$(MAKE) hosted-holdout
+	$(MAKE) hosted-split
 	$(MAKE) hosted-pair
 	$(MAKE) stage-smoke
 	$(MAKE) fleet

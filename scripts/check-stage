@@ -27,3 +27,5 @@ done
 go build -trimpath -o "$dir/isa" ./cmd/isa
 env -i ISA_CONFIG=examples/staging/workspace.json "$dir/isa" stage examples/staging/plan.json > "$dir/list.json"
 "$py" -I -B scripts/stage_schema.py "$dir/list.json" .local/stage-schema
+env -i ISA_CONFIG=examples/staging/publication/workspace.json "$dir/isa" stage examples/staging/publication/plan.json > "$dir/publication.json"
+"$py" -I -B scripts/stage_schema.py "$dir/publication.json" .local/stage-schema --publication

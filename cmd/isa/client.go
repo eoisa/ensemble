@@ -32,7 +32,7 @@ const help = `isa · mission control
   isa init | migrate | serve                Set up or start the control service
   isa key-digest                            Read a model key from a pipe and print its digest
   isa stage PLAN.json                       Render Kubernetes resources for one workspace
-  isa validate [--worker]                   Check configuration locally without network access
+  isa validate [--worker|--publisher]       Check configuration locally without network access
   isa db-access show LOGIN                  Inspect a dedicated database login
   isa db-access allow|revoke LOGIN CASE     Bind or retire a dedicated login offline
   isa sync                                  Apply changed policies and pause affected workspaces

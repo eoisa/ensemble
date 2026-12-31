@@ -2,6 +2,8 @@
 
 The default configuration is a synthetic, loopback-only demo. Connected mode is a separate deployment. It needs an operator-controlled HTTPS origin, a dedicated PostgreSQL database and identities. The demo switcher and live credentials are mutually exclusive. Start with an isolated development organization and synthetic inputs. Do not copy real data or credentials into public issues or commits.
 
+For a workspace that can open pull requests, consider [running publication separately](separate-publication.md). It keeps the GitHub App key away from model workers. The combined worker remains available without `processLogins`.
+
 ## Service setup
 
 1. Build with `make bootstrap build`. This embeds the console in `.local/bin/isa`. The installed binary can run outside the checkout.

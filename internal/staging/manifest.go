@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/netip"
+	"path"
 	"strconv"
 
 	"github.com/eoisa/isa-harness/internal/config"
@@ -40,7 +41,11 @@ func Render(out io.Writer, c *config.Config, p Plan) error {
 		return err
 	}
 	var items []object
-	for _, kind := range []string{api, worker} {
+	kinds := []string{api, worker}
+	if p.Publisher != nil {
+		kinds = append(kinds, publisher)
+	}
+	for _, kind := range kinds {
 		a := p.resource("v1", "ServiceAccount", kind)
 		a["automountServiceAccountToken"] = false
 		items = append(items, a, p.network(kind))
@@ -48,6 +53,9 @@ func Render(out io.Writer, c *config.Config, p Plan) error {
 	service := p.resource("v1", "Service", api)
 	service["spec"] = object{"type": "ClusterIP", "selector": labels(api), "ports": []object{{"name": "http", "port": 7310, "targetPort": "http", "protocol": "TCP"}}}
 	items = append(items, service, p.deployment(api, c, p.API), p.deployment(worker, c, p.Workers))
+	if p.Publisher != nil {
+		items = append(items, p.deployment(publisher, c, *p.Publisher))
+	}
 	enc := json.NewEncoder(out)
 	enc.SetIndent("", "  ")
 	return enc.Encode(object{"kind": "List", "apiVersion": "v1", "items": items})
@@ -56,7 +64,7 @@ func Render(out io.Writer, c *config.Config, p Plan) error {
 func (p Plan) deployment(kind string, c *config.Config, pool Pool) object {
 	d := p.resource("apps/v1", "Deployment", kind)
 	args := []string{"worker"}
-	credentialNames := workerKeys(c.Workspaces[0])
+	credentialNames := credentialKeys(c.Workspaces[0], kind)
 	var env []object
 	value := func(name, v string) { env = append(env, object{"name": name, "value": v}) }
 	secret := func(name string) {
@@ -86,7 +94,18 @@ func (p Plan) deployment(kind string, c *config.Config, pool Pool) object {
 		files = append(files, object{"key": rootFile, "path": rootFile})
 	}
 	volumes := []object{{"name": "config", "secret": object{"secretName": p.ConfigSecret, "defaultMode": 0440, "items": files}}}
-	if kind == worker && p.CheckersClaim != "" {
+	if p.Publisher != nil && kind != api {
+		claim := p.CheckersClaim
+		if kind == publisher {
+			claim = p.OwnerChecksClaim
+		}
+		if claim != "" {
+			volumes = append(volumes, object{"name": "checks", "persistentVolumeClaim": object{"claimName": claim, "readOnly": true}})
+			for _, file := range mountedFiles(c.Workspaces[0], kind) {
+				mounts = append(mounts, object{"name": "checks", "mountPath": file, "subPath": path.Base(file), "readOnly": true})
+			}
+		}
+	} else if kind == worker && p.CheckersClaim != "" {
 		mounts = append(mounts, object{"name": "checks", "mountPath": checksDir, "readOnly": true})
 		volumes = append(volumes, object{"name": "checks", "persistentVolumeClaim": object{"claimName": p.CheckersClaim, "readOnly": true}})
 	}
@@ -143,6 +162,8 @@ func (p Plan) network(kind string) object {
 		}
 		spec["ingress"] = []object{{"from": []object{gateway}, "ports": []object{port("TCP", 7310)}}}
 		rules = append(rules, egress(p.Identity, port("TCP", 443)))
+	} else if kind == publisher {
+		rules = append(rules, egress(p.Publication, port("TCP", 443)))
 	} else if len(p.Providers) > 0 {
 		rules = append(rules, egress(p.Providers, port("TCP", 443)))
 	}

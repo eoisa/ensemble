@@ -106,8 +106,9 @@ type Evaluator struct {
 	Digest string                `json:"sha256"`
 }
 type Workspace struct {
-	Tools     []Tool     `json:"tools,omitempty"`
-	Evaluator *Evaluator `json:"evaluator,omitempty"`
+	ProcessLogins *core.ProcessLogins `json:"processLogins,omitempty"`
+	Tools         []Tool              `json:"tools,omitempty"`
+	Evaluator     *Evaluator          `json:"evaluator,omitempty"`
 	core.Scope
 	Policy   core.Workspace   `json:"policy"`
 	Accounts []Account        `json:"accounts"`
@@ -151,6 +152,11 @@ func (w Workspace) Binding() string {
 		w.Routes = routes
 	}
 	parts := []any{w.Scope, w.Routes, w.GitHub, w.Sandbox}
+	if w.ProcessLogins != nil {
+		// Rotating physical roles retires the deployment, while preserving
+		// the approved destination and the requirement for separated duties.
+		parts = append(parts, "separate-publisher-v1")
+	}
 	if w.Evaluator != nil {
 		parts = append(parts, w.Evaluator)
 	}
@@ -228,6 +234,9 @@ func (c Config) Validate() error {
 			w.Policy.Held != 0 || w.Policy.Spent != 0 || w.Policy.Revision != 0 || w.Policy.Frozen ||
 			!project.SafeText(w.Policy.Name, 160) || strings.TrimSpace(w.Policy.Name) == "" || len(w.Accounts) == 0 {
 			return errors.New("invalid or duplicate workspace")
+		}
+		if w.ProcessLogins != nil && (c.Demo || len(c.Workspaces) != 1 || w.GitHub == nil || !w.ProcessLogins.Valid()) {
+			return errors.New("processLogins requires a single connected workspace, GitHub and three distinct dedicated logins")
 		}
 		if err := w.ValidateTools(); err != nil {
 			return err

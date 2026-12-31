@@ -1,0 +1,92 @@
+# Give publication its own credentials
+
+Use this option when a customer enables GitHub publication and the processes that read product inputs or call models should have no access to the GitHub App key. One customer workspace uses three dedicated PostgreSQL logins. Replicas of a role may use the same login. Each replica still has its own process identity.
+
+| Process | Allowed local inputs | Work it can take |
+| --- | --- | --- |
+| API | Dedicated database URL and OIDC client secret | Authenticate people, collect scoped approvals, serve the console, inspect the run and request controls |
+| Task worker | Dedicated database URL, the workspace's model keys, pinned task modules and ordinary verifier contract | Plan, delegate, analyze, edit, verify and return assignments |
+| Publisher | Dedicated database URL and GitHub App private key. Optional extra owner checker files | Check the selected change against any extra owner examples, then handle the approved branch, PR, checks and issue |
+
+All three also need the reviewed policy and any database trust roots. Each process can see configuration metadata such as route names, public file paths and digests. Only its role's secrets should be resolvable. Put an individual key in exactly one secret delivery path. Disable host secrets, unused metadata endpoints, shared provisioner credentials and ambient access to other roles. The checks for mapped environment names cannot detect an unrelated copy of the same secret.
+
+## Set up the three logins
+
+1. Start with [the example workspace](../examples/staging/publication/workspace.json) and [matching plan](../examples/staging/publication/plan.json). They have fictitious accounts, addresses, identifiers and hashes. Pin the real source, allowed paths, exact repo, issue, App, installation, protected checks, provider accounts and limits through [connected setup](connected.md). The [owner gate](connected-portfolio.md#require-extra-owner-checks-before-github-contact) is optional.
+2. Set `processLogins.api`, `processLogins.tasks` and `processLogins.publisher` to distinct new dedicated login names. Validate offline with `isa validate`. Configure one connected workspace with `isa init` or the reviewed [sync procedure](connected.md#change-an-existing-deployment). Use separate offline credentials for migration, initialization and granting access. The long-lived processes refuse `ISA_ADMIN_URL`.
+3. Create and register each physical role following [database identity](database-identity.md). The operator uses the exact deployed configuration and an attributable case reference. A role name, flag, board message or proposed tool action cannot grant access.
+4. Check the three receipts and provision the corresponding runtime secrets. The process opens the connection under the assigned login and compares the active grant against the workspace policy digest. No role-switching pooler or shared runtime login can stand in for these identities.
+
+```sh
+# Offline administrator with ISA_ADMIN_URL and ISA_CONFIG
+isa db-access allow isa_pool_acme_api CHANGE-246
+isa db-access allow isa_pool_acme_workers CHANGE-246
+isa db-access allow isa_pool_acme_publisher CHANGE-246
+isa db-access show isa_pool_acme_publisher
+```
+
+Run each command below **in its own environment**, with `ISA_DATABASE_URL` matching `ISA_POOL_LOGIN`. The sample uses six task slots and two publication slots per replica. On a staged pod the renderer supplies these settings. Run the separate offline validation command from the corresponding secret environment before rollout.
+
+```sh
+# API
+ISA_POOL_LOGIN=isa_pool_acme_api ISA_API_ONLY=true isa serve
+```
+
+```sh
+# Tasks
+isa validate --worker
+ISA_POOL_LOGIN=isa_pool_acme_workers ISA_WORKERS=6 isa worker
+```
+
+```sh
+# Publication
+isa validate --publisher
+ISA_POOL_LOGIN=isa_pool_acme_publisher ISA_WORKERS=2 isa worker
+```
+
+Both back-end processes use the same binary. A task poll cannot take a publication lease. A publication poll cannot claim tasks or complete their charges. A blocked or missing publisher leaves publication work in the existing queue. Keep at least one of each role healthy and monitor the original mission deadlines. The workspace check-in panel separates recent task and publisher slots and warns about missing reports. Check-ins are recent process samples. Use the actual execution intervals for concurrency measurements.
+
+With an optional [JetStream bridge](worker-pools.md), the default consumer groups for split workers are `tasks` and `publisher`. Use different groups for those roles if overriding `ISA_WORKER_GROUP`. An outbox message can wake the process. It carries no authority and database polling remains available. The example Kubernetes plan uses polling.
+
+## What PostgreSQL enforces
+
+Registration stores an immutable process role alongside the approved database login. The runtime cannot change that column. The serving code verifies [session_user](https://www.postgresql.org/docs/17/functions-info.html) and the grant on connection. Existing tenant, workspace, deployment version and retirement checks still apply. The [migration](../internal/core/migrations/058_process_roles.sql) adds [restrictive policies](https://www.postgresql.org/docs/17/sql-createpolicy.html) and a receipt trigger.
+
+* Only the API among the split roles can read or change browser sessions, one-time login challenges and terminal grants.
+* Tasks may enqueue work. Neither tasks nor the API can create a checking, dispatching or confirmed effect. Recording a new extra-check receipt requires the publication role. Pausing an uncertain dispatch can still move it to reconciliation.
+* Each task or publication process must report its actual registered role. API processes cannot report worker slots. Process check-ins and launch approvals remain separate.
+
+These controls cover specific operations in the shared application database. The three roles inherit `isa_runtime`. Task and publication services remain trusted participants that can read workspace state, including private task data. The split does not provide complete per-table isolation from arbitrary SQL, a compromised runtime, the database owner or a person with cluster administration privileges. Keep untrusted code in the sandbox. Never give a model or evaluated program a database session, raw application environment or a cloud credential.
+
+Without `processLogins`, the existing combined worker, API and loopback modes remain compatible. The empty process role in the database means a legacy or combined login. The optional deployment is deliberately incompatible with a multi-workspace configuration file. Use independent deployments for customers and workspaces.
+
+## Kubernetes
+
+Render the [ten resources](staging.md) for review. The extra three are a ServiceAccount, NetworkPolicy and Deployment for the publisher. There is one inbound API Service. Never apply the fictitious example directly.
+
+```sh
+ISA_CONFIG=examples/staging/publication/workspace.json \
+  isa stage examples/staging/publication/plan.json > publication-list.json
+```
+
+* Use different Secret names for the configuration, API, tasks and publisher. The generator enumerates individual keys and disables service account tokens. Follow [Kubernetes Secret access guidance](https://kubernetes.io/docs/concepts/configuration/secret/#information-security-for-secrets).
+* `providers` names model destinations. `publication` names GitHub destinations. `identity` names OIDC destinations. The three sets of HTTPS ranges must be disjoint. Use separately controlled gateways where addresses overlap or change. Enforce the expected host and certificate at the outbound boundary. Review [NetworkPolicy behavior](https://kubernetes.io/docs/concepts/services-networking/network-policies/) in the actual cluster, including its network plugin, address translation and other additive allow rules. The rendered CIDRs cannot authenticate a service.
+* The task `checkersClaim` holds only its ordinary modules and contract. With extra checks, `ownerChecksClaim` is a distinct read-only publisher volume containing the pinned verifier module, a copy of the same pinned ordinary contract and the extra example file. Never put extra examples on the task volume. Each mount selects a reviewed file by [subPath](https://kubernetes.io/docs/concepts/storage/volumes/#using-subpath). Without extra checks the publisher needs no checker volume. Provision immutable files before startup and roll the deployment when they change.
+* The plan accounts for all replicas. In the example the API uses 16 database connections, task replicas 16 and publisher replicas eight. The 12 task slots and four publication slots fit the 16-slot workspace limit. With `dedicatedNodes` each role needs a different reservation and matching taint.
+
+## Rotate or retire
+
+Grant removal stops new work. It cannot retract a request already delivered to GitHub. Keep the existing uncertain-write handling and inspect the remote state before retrying. The operator can revoke a single publisher login with `isa db-access revoke LOGIN CASE` without revoking task or API access. If only a password changes, keep the same approved physical role and refresh its credentials. For a configuration change, including a change to the login names, reserve fresh names for **all** three roles. Sync retires the previous grants and pauses unfinished work. Recheck the new grants before resuming. Switching between combined and separated publication changes the mission's authority binding. Renaming the three logins while retaining separation does not by itself change the approved destination.
+
+## Evidence and limits
+
+| Command | What it exercises |
+| --- | --- |
+| `make isolation` | Database grants, retired identities and structural checks for missing process policies |
+| `make hosted-split` | Two API stores, three dedicated PostgreSQL logins, protected change and owner checks, simulated providers and GitHub. Includes rejected and changed owner files, role denials and a successful handoff |
+| `make hosted-split-model` | Same three scenarios with the local device model behind the two provider envelopes |
+| `make stage-smoke` | OIDC, loopback HTTPS and SCRAM over TLS to a temporary PostgreSQL cluster. Starts a separate task process, deliberately delays the publisher, then retires it before a second local mission. The checker path is relocated and repinned in the temporary test directory |
+| `make stage-check` | Strict Kubernetes schemas and malformed-object controls for both examples |
+| `make stage-publisher` | Linux control plane admission and scheduler placement of all three roles on synthetic nodes, including denial controls |
+
+The scheduler exercise has no kubelets, customer credentials or production egress. The process test runs local fixture effects. The connected rehearsal uses simulated outbound transports. A live installation still needs a staging environment with verified volumes, network enforcement, customer model quotas and an approved GitHub destination.

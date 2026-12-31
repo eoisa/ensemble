@@ -195,6 +195,8 @@ For a real publication, bind a [GitHub App and isolated CI](connected.md#optiona
 
 ## Require extra owner checks before GitHub contact
 
+Use the [separate publisher](separate-publication.md) when task workers should have no access to the extra example file. Keep the ordinary verifier and detached function contract on both read-only volumes. Only the publisher receives the extra file.
+
 Use `sandbox.function.holdout` when an operator wants a second set of examples to decide if a selected candidate may leave the workspace for GitHub. This is optional for connected deployments with a detached function suite. It covers every mission requesting publication on the bound snapshot, including CI corrections. A report, a local run or an unpublished draft gets no GitHub authority.
 
 1. Prepare a [separate acceptance file](owner-checks.md#supply-examples) for the selected function. Use the same input format as the local `--holdout` check. Keep its argument tuples separate from all original examples. Review all outputs independently. Use the [public fixture](../examples/holdouts/return.json) only for the invitation rehearsal.

@@ -49,7 +49,11 @@ func Validate(c *config.Config) error {
 			}
 		}
 		if w.Sandbox != nil {
-			if err := sandbox.Validate(*w.Sandbox); err != nil {
+			check := sandbox.Validate
+			if w.ProcessLogins != nil {
+				check = sandbox.ValidateTaskChecker
+			}
+			if err := check(*w.Sandbox); err != nil {
 				return err
 			}
 		}

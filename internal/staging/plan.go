@@ -16,20 +16,23 @@ import (
 )
 
 type Plan struct {
-	Tenant         string         `json:"tenant"`
-	Space          string         `json:"space"`
-	DedicatedNodes bool           `json:"dedicatedNodes,omitempty"`
-	Namespace      string         `json:"namespace"`
-	Image          string         `json:"image"`
-	ConfigSecret   string         `json:"configSecret"`
-	CheckersClaim  string         `json:"checkersClaim,omitempty"`
-	API            Pool           `json:"api"`
-	Workers        Pool           `json:"workers"`
-	Database       Database       `json:"database"`
-	Gateway        Gateway        `json:"gateway"`
-	DNS            []netip.Prefix `json:"dns"`
-	Identity       []netip.Prefix `json:"identity"`
-	Providers      []netip.Prefix `json:"providers,omitempty"`
+	Tenant           string         `json:"tenant"`
+	Space            string         `json:"space"`
+	DedicatedNodes   bool           `json:"dedicatedNodes,omitempty"`
+	Namespace        string         `json:"namespace"`
+	Image            string         `json:"image"`
+	ConfigSecret     string         `json:"configSecret"`
+	CheckersClaim    string         `json:"checkersClaim,omitempty"`
+	OwnerChecksClaim string         `json:"ownerChecksClaim,omitempty"`
+	Publisher        *Pool          `json:"publisher,omitempty"`
+	Publication      []netip.Prefix `json:"publication,omitempty"`
+	API              Pool           `json:"api"`
+	Workers          Pool           `json:"workers"`
+	Database         Database       `json:"database"`
+	Gateway          Gateway        `json:"gateway"`
+	DNS              []netip.Prefix `json:"dns"`
+	Identity         []netip.Prefix `json:"identity"`
+	Providers        []netip.Prefix `json:"providers,omitempty"`
 }
 
 type Pool struct {
@@ -172,10 +175,16 @@ func (p Plan) validate(c *config.Config) error {
 		return errors.New("choose slots within the process and workspace limits. Only a dedicated one-thread policy checker may exceed 512")
 	}
 	need := int64(p.Workers.Connections)*int64(p.Workers.Replicas) + int64(p.API.Connections)*int64(p.API.Replicas)
+	if err := p.checkPublisher(w); err != nil {
+		return err
+	}
+	if pub := p.Publisher; pub != nil {
+		need += int64(pub.Connections) * int64(pub.Replicas)
+	}
 	if !p.Database.valid() || need > int64(p.Database.Connections) {
 		return errors.New("check database host, name, port, addresses and total connection budget")
 	}
-	external := len(w.Routes) > 0 || w.GitHub != nil
+	external := len(w.Routes) > 0 || w.GitHub != nil && p.Publisher == nil
 	if !addresses(p.DNS) || !addresses(p.Identity) || (external && !addresses(p.Providers)) || (!external && len(p.Providers) != 0) {
 		return errors.New("provide canonical destination CIDRs for DNS, identity and only the required worker services")
 	}

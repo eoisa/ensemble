@@ -74,6 +74,9 @@ func (s *Store) Claim(ctx context.Context, scope Scope, pricing Pricing) (Job, e
 }
 
 func (s *Store) ClaimBatch(ctx context.Context, scope Scope, pricing Pricing, limit int) ([]Job, error) {
+	if !s.HandlesTasks() {
+		return nil, ErrDenied
+	}
 	if limit < 1 || limit > MaxBatch || pricing == nil {
 		return nil, ErrInvalid
 	}

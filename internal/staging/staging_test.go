@@ -54,7 +54,11 @@ func manifest(t *testing.T, c *config.Config, p Plan) map[string]object {
 		Kind, APIVersion string
 		Items            []object
 	}
-	if json.Unmarshal(first.Bytes(), &list) != nil || list.Kind != "List" || list.APIVersion != "v1" || len(list.Items) != 7 {
+	count := 7
+	if p.Publisher != nil {
+		count += 3
+	}
+	if json.Unmarshal(first.Bytes(), &list) != nil || list.Kind != "List" || list.APIVersion != "v1" || len(list.Items) != count {
 		t.Fatal("invalid resource list")
 	}
 	got := map[string]object{}

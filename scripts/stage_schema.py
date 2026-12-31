@@ -34,7 +34,7 @@ def close_objects(value):
             close_objects(child)
 
 
-def verify(path, folder):
+def verify(path, folder, publication):
     resources = json.loads(path.read_bytes())
     if resources.get("kind") != "List" or resources.get("apiVersion") != "v1":
         sys.exit("expected a v1 resource list")
@@ -62,7 +62,8 @@ def verify(path, folder):
         if validator.is_valid(bad):
             sys.exit("schema ignored the unknown-field control")
         print(*name, "passed")
-    required = {(kind, "isa-" + role) for role in ("api", "worker")
+    roles = ("api", "worker", "publisher") if publication else ("api", "worker")
+    required = {(kind, "isa-" + role) for role in roles
                 for kind in ("Deployment", "ServiceAccount", "NetworkPolicy")}
     if seen != required | {("Service", "isa-api")}:
         sys.exit("missing or unexpected Kubernetes object")
@@ -72,5 +73,6 @@ if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("manifest", type=Path)
     cli.add_argument("schema_dir", type=Path)
+    cli.add_argument("--publication", action="store_true")
     args = cli.parse_args()
-    verify(args.manifest, args.schema_dir)
+    verify(args.manifest, args.schema_dir, args.publication)

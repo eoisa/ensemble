@@ -325,6 +325,12 @@ func TestLoginPolicies(t *testing.T) {
 	t.Logf("Independent workspace and authenticated login policies on %d data tables", total)
 	for _, stmt := range []string{
 		"DROP POLICY pool_boundary ON isa.posts",
+		"DROP POLICY api_process ON isa.sessions",
+		"DROP POLICY release_insert ON isa.effects",
+		"DROP POLICY release_update ON isa.effects",
+		"DROP POLICY checkin_process_update ON isa.worker_checkins",
+		"DROP TRIGGER guard_owner_receipt ON isa.effects",
+		"GRANT UPDATE(process_role) ON isa.pool_logins TO isa_runtime",
 		"DROP POLICY pool_boundary ON isa.live_leases",
 		"DROP POLICY pool_boundary ON isa.recall_pages",
 		"GRANT UPDATE ON isa.recalls TO isa_runtime",

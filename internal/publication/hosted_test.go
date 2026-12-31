@@ -122,7 +122,7 @@ func (b browser) once(path string, body any) string {
 	return receipt.ID
 }
 
-func hostedWorker(t *testing.T, d core.Deployment) (*core.Store, string, func()) {
+func hostedWorker(t *testing.T, d core.Deployment, login string) (*core.Store, string, func()) {
 	t.Helper()
 	ctx := t.Context()
 	admin := os.Getenv("ISA_ADMIN_URL")
@@ -131,7 +131,9 @@ func hostedWorker(t *testing.T, d core.Deployment) (*core.Store, string, func())
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { c.Close(context.Background()) })
-	login := core.ID("isa_pool_test")
+	if login == "" {
+		login = core.ID("isa_pool_test")
+	}
 	role := pgx.Identifier{login}.Sanitize()
 	if _, err = c.Exec(ctx, "CREATE ROLE "+role+" LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS INHERIT"); err != nil {
 		t.Fatal(err)
@@ -148,20 +150,7 @@ func hostedWorker(t *testing.T, d core.Deployment) (*core.Store, string, func())
 	if err != nil {
 		t.Fatal(err)
 	}
-	dsn := strings.Replace(os.Getenv("ISA_DATABASE_URL"), "user=isa_runtime", "user="+login, 1)
-	store, err := core.Open(ctx, dsn)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(store.Pool.Close)
-	single := []core.Deployment{d}
-	if err = store.CheckPool(ctx, login, single, true); err != nil {
-		t.Fatal(err)
-	}
-	bound, err := store.Bind(ctx, single)
-	if err != nil {
-		t.Fatal(err)
-	}
+	bound := openPool(t, login, []core.Deployment{d})
 	return bound, approved.PoolTag, func() {
 		if _, err := core.PoolAccess(ctx, admin, "revoke", login, "hosted-retirement", nil); err != nil {
 			t.Fatal(err)
@@ -172,10 +161,11 @@ func hostedWorker(t *testing.T, d core.Deployment) (*core.Store, string, func())
 	}
 }
 
-func hostedLaunch(t *testing.T, setup *core.Store, cfg *config.Config, src project.Snapshot, checker config.Sandbox, files []string, investigate bool) (*core.Store, string, func(core.Detail)) {
+func hostedLaunch(t *testing.T, setup *core.Store, cfg *config.Config, src project.Snapshot, checker config.Sandbox, files []string, investigate bool, split *splitStores) (*core.Store, string, func(core.Detail)) {
 	t.Helper()
 	ctx := t.Context()
 	var live atomic.Pointer[apiPair]
+	var retireAPI func()
 	front := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		pair := live.Load()
 		if pair == nil {
@@ -218,15 +208,19 @@ func hostedLaunch(t *testing.T, setup *core.Store, cfg *config.Config, src proje
 		}
 		pair := new(apiPair)
 		for i := range pair.handlers {
-			pool, err := core.Open(ctx, os.Getenv("ISA_DATABASE_URL"))
-			if err != nil {
-				t.Fatal(err)
+			var bound *core.Store
+			deployments := c.Installation()
+			if ids := c.Workspaces[0].ProcessLogins; ids != nil {
+				if i == 0 {
+					bound, _, retireAPI = hostedWorker(t, deployments[0], ids.API)
+					split.api = bound
+				} else {
+					bound = openPool(t, ids.API, deployments)
+				}
+			} else {
+				bound = openPool(t, "", deployments)
 			}
-			t.Cleanup(pool.Pool.Close)
-			bound, err := pool.Bind(ctx, c.Installation())
-			if err != nil {
-				t.Fatal(err)
-			}
+			var err error
 			pair.handlers[i], err = (&httpapi.Server{Config: c, Store: bound}).Handler(idp.Context(ctx))
 			if err != nil {
 				t.Fatal(err)
@@ -277,17 +271,27 @@ func hostedLaunch(t *testing.T, setup *core.Store, cfg *config.Config, src proje
 	primary.GitHub.Snapshot = source
 	primary.GitHub.Files = files
 	cfg.Workspaces = []config.Workspace{primary, peer}
+	if split != nil {
+		primary.ProcessLogins = &core.ProcessLogins{API: core.ID("isa_pool_api"), Tasks: core.ID("isa_pool_tasks"), Publisher: core.ID("isa_pool_publisher")}
+		cfg.Workspaces = []config.Workspace{primary}
+	}
 	next := stage(cfg, true)
-	// The stale API fails closed. A new API rejects the revoked session
-	// but keeps the peer's unchanged session alive.
+	// A new API rejects the revoked session. An unchanged customer session
+	// works only while that customer is still served by this deployment.
 	old.send("/v1/overview", nil, "", 503)
 	live.Store(next)
 	old.send("/v1/overview", nil, "", 401)
-	data := other.send("/v1/overview", nil, "", 200)
+	peerRequest := func(path string, body any, key string, want int) []byte {
+		if split != nil {
+			want = http.StatusUnauthorized
+		}
+		return other.send(path, body, key, want)
+	}
+	data := peerRequest("/v1/overview", nil, "", 200)
 	if bytes.Contains(data, []byte(source)) || bytes.Contains(data, []byte(primary.GitHub.Repository)) {
 		t.Fatal("cross-tenant source or repository")
 	}
-	other.send(root+"missions", launch, core.ID("start"), 403)
+	peerRequest(root+"missions", launch, core.ID("start"), 403)
 	user := signIn(primary, "valid")
 	if idp.Exchanges.Load() != 3 {
 		t.Fatal("wrong number of identity exchanges")
@@ -325,7 +329,7 @@ func hostedLaunch(t *testing.T, setup *core.Store, cfg *config.Config, src proje
 			user.send(root+"missions", v, core.ID("fake"), 400)
 		}
 	}
-	other.send(root+"mission-preview", launch, core.ID("preview"), 403)
+	peerRequest(root+"mission-preview", launch, core.ID("preview"), 403)
 	var terms struct {
 		core.LaunchPreview
 		Destination struct {
@@ -353,14 +357,38 @@ func hostedLaunch(t *testing.T, setup *core.Store, cfg *config.Config, src proje
 	user.send(root+"missions", disabled, core.ID("different"), 400)
 	id := user.once(root+"missions", launch)
 	path := "/v1/missions/" + id
-	other.send(path, nil, "", 404)
-	other.send(path+"/commands", core.Control{Action: "stop"}, core.ID("stop"), 404)
+	peerRequest(path, nil, "", 404)
+	peerRequest(path+"/commands", core.Control{Action: "stop"}, core.ID("stop"), 404)
 	ds := cfg.Installation()
-	worker, tag, retire := hostedWorker(t, ds[0])
+	var tasks string
+	if split != nil {
+		tasks = primary.ProcessLogins.Tasks
+	}
+	worker, tag, retire := hostedWorker(t, ds[0], tasks)
+	viewStore := worker
+	var retirePublisher func()
+	if split != nil {
+		viewStore = split.api
+		split.tasks = worker
+		split.publisher, _, retirePublisher = hostedWorker(t, ds[0], primary.ProcessLogins.Publisher)
+		if _, err := setup.Bind(ctx, ds); err == nil {
+			t.Fatal("shared pool accepted split deployment")
+		}
+		split.verify(t, primary.Scope)
+		split.verifyReports(t, primary.Scope)
+	}
 	if err := worker.View(ctx, core.Principal{Scope: peer.Scope, User: "owner"}, func(*core.Tx) error { t.Fatal("worker reached the wrong workspace"); return nil }); err == nil {
 		t.Fatal("worker bound to wrong customer")
 	}
-	return worker, id, func(want core.Detail) {
+	return viewStore, id, func(want core.Detail) {
+		if split != nil {
+			defer retireAPI()
+			split.verifyReleasePolicy(t, primary.Scope)
+			if err := split.publisher.Ready(ctx); err != nil {
+				t.Fatal(err)
+			}
+			retirePublisher()
+		}
 		t.Helper()
 		if err := worker.Ready(ctx); err != nil {
 			t.Fatal(err)
@@ -399,7 +427,7 @@ func hostedLaunch(t *testing.T, setup *core.Store, cfg *config.Config, src proje
 				t.Fatal("unexpected failed delivery")
 			}
 			user.send(path+"/patch", nil, "", 404)
-			other.send(path+"/patch", nil, "", 404)
+			peerRequest(path+"/patch", nil, "", 404)
 			return
 		}
 		var patch core.PatchExport
@@ -408,7 +436,7 @@ func hostedLaunch(t *testing.T, setup *core.Store, cfg *config.Config, src proje
 			t.Fatal("patch is not the selected change")
 		}
 		for _, sub := range []string{"executors", "patch", "expenses", "tasks", "messages"} {
-			other.send(path+"/"+sub, nil, "", 404)
+			peerRequest(path+"/"+sub, nil, "", 404)
 		}
 		seen := map[string]bool{}
 		for _, effect := range got.Effects {
@@ -423,11 +451,15 @@ func hostedLaunch(t *testing.T, setup *core.Store, cfg *config.Config, src proje
 			}
 		}
 		t.Logf("Retired pool · %d settled assignments and %d simulated microdollars · exact verified patch downloaded over HTTPS", ledger.Settled, ledger.Charged)
-		other.send(path, nil, "", 404)
-		peerView := other.send("/v1/overview", nil, "", 200)
+		peerRequest(path, nil, "", 404)
+		peerView := peerRequest("/v1/overview", nil, "", 200)
 		if bytes.Contains(peerView, []byte(id)) || bytes.Contains(peerView, []byte(source)) || bytes.Contains(peerView, []byte(got.Mission.Candidate)) {
 			t.Fatal("mission details reached the other customer")
 		}
-		t.Logf("Loopback TLS · 2 API stores, 2 customers, 3 signed logins, 1 policy change, 1 retired worker login, %d confirmed simulated publication receipts", len(got.Effects))
+		if split != nil {
+			t.Logf("Loopback TLS · 2 API stores, 3 dedicated logins, task and publisher retirement, %d confirmed simulated publication receipts", len(got.Effects))
+		} else {
+			t.Logf("Loopback TLS · 2 API stores, 2 customers, 3 signed logins, 1 policy change, 1 retired worker login, %d confirmed simulated publication receipts", len(got.Effects))
+		}
 	}
 }
