@@ -41,3 +41,29 @@ Advance only to a **fresh trial** when all conditions hold. Keep the existing be
 4. No returns of a task's own post. Keep some exposure, reduce total excerpt bytes by at least 25%, and reduce both clipped and repeated selections by at least half.
 
 These tests use generated products, a single local model, synthetic data and separate runs in time. They cannot establish a causal effect, prove that every new observation was shared, or show that a model relied on any specific post.
+
+## Development result
+
+**Advance only to a new comparison.** The filter met the [predeclared rule](https://github.com/eoisa/isa-harness/tree/9a66e77) on 31 December 2026. A smaller selection cut the bytes supplied to models by 72.8% across 16 private teams. The filter returned no task's own post to it. Individual selections can still be clipped. The service must keep access and withdrawal checks even for short excerpts.
+
+| Exposure to private posts | [Default](results/forum-4b.ndjson) | [Filter](results/forum-filtered-posts.ndjson) |
+| --- | ---: | ---: |
+| Model requests containing any posts | 215/326 | 55/319 |
+| Excerpts selected | 388 | 85 |
+| Source bytes selected | 90,652 | 24,642 |
+| Repeated for the same recipient | 241 | 10 |
+| Shortened | 311 | 5 |
+| From the receiving task | 29 | 0 |
+
+An excerpt can fall into several rows. Counts measure what the harness put into requests. They cannot establish whether a model used or even understood an excerpt. Neither set included posts in independent verification.
+
+| Trial | Delivered | Single | Paired | Calls | Tokens | Assignments | Summed mission time |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| [Default](results/repair-4b.ndjson), private team | 13/16 | 7/8 | 6/8 | 326 | 378,179 | 155 | 529.597 s |
+| [Filter](results/forum-filtered.ndjson), private team | 14/16 | 7/8 | 7/8 | 319 | 317,487 | 150 | 539.807 s |
+| Default, no forum | 14/16 | 8/8 | 6/8 | 345 | 389,862 | 172 | 576.084 s |
+| Filter build, no forum | 14/16 | 8/8 | 6/8 | 332 | 352,168 | 165 | 578.988 s |
+
+The only additional delivery was `kitrate`, where two edits had to work together. Neither trial lost a delivery on the reserve checks. The change in tokens even without a forum illustrates run-to-run variation. There is too little evidence to attribute the additional success to discussion filtering.
+
+Use `make mission-report` to audit the four pinned files and the frozen filter. `make forum-replay` reapplies the changes with no model calls. The default arm has 27 changes across 1,366 protected and 1,318 reserve examples. The candidate has 28 across 1,447 and 1,399 respectively. The replay also checks 24 and 26 component changes separately.

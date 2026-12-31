@@ -204,6 +204,7 @@ pilot-missions: db build device
 	scripts/with-device scripts/pilot --missions
 mission-report:
 	python3 -B scripts/forum_traffic.py
+	python3 -B scripts/forum_study.py archive
 	python3 -B scripts/test_mission_bench.py
 	python3 -B scripts/population_bench.py
 	python3 -B scripts/mission_bench.py report docs/results/missions-first.ndjson
@@ -212,6 +213,10 @@ mission-report:
 	python3 -B scripts/retry_study.py
 	python3 -B scripts/comparison_study.py archive
 	python3 -B scripts/repair_size.py --archive
+.PHONY: forum-replay
+forum-replay: .local/inference/invitecheck.wasm
+	go build -trimpath -o .local/bin/isa ./cmd/isa
+	python3 -B scripts/forum_study.py archive --replay
 .PHONY: repair-size-replay
 repair-size-replay: .local/inference/invitecheck.wasm
 	go build -trimpath -o .local/bin/isa ./cmd/isa

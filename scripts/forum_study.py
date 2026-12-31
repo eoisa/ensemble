@@ -87,6 +87,14 @@ def decide(original, candidate):
                 qualify_for_fresh_trial=stable and quality and safe and efficient and narrower)
 
 
+ARCHIVES = {
+    "repair-4b.ndjson": "fc8bc94d4fc7fcb5e70aa585def51fc28df726ceaf7dc91edac5813e47800e1c",
+    "forum-4b.ndjson": "9f98474f3688bfd0b3d6c97b432a2105ce30083b44dd4aac97ec8a54cd05aa5b",
+    "forum-filtered.ndjson": "b7bc30ee2c2caabc1e379ad2ec5a3347ad4e1940cfd5f679a8637a2670321a2c",
+    "forum-filtered-posts.ndjson": "1df0ed303e8a51d1bf7e52060992aad0dcda213d91c6c47b14c915adc1e10bef",
+}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     modes = parser.add_subparsers(dest="mode", required=True)
@@ -94,6 +102,8 @@ def main():
     pack.add_argument("rows", type=Path)
     pack.add_argument("output", type=Path)
     pack.add_argument("folders", type=Path, nargs="+")
+    stored = modes.add_parser("archive")
+    stored.add_argument("--replay", action="store_true")
     study = modes.add_parser("score")
     for group in ("baseline", "candidate"):
         study.add_argument(group, type=Path)
@@ -107,6 +117,13 @@ def main():
             file.write(raw)
         print(digest(raw))
         return
+    if args.mode == "archive":
+        for name, pin in ARCHIVES.items():
+            require(digest((ROOT / name).read_bytes()) == pin, "forum trial changed")
+        args.baseline = ROOT / "repair-4b.ndjson"
+        args.baseline_traffic = ROOT / "forum-4b.ndjson"
+        args.candidate = ROOT / "forum-filtered.ndjson"
+        args.candidate_traffic = ROOT / "forum-filtered-posts.ndjson"
     groups = []
     for path, board in ((args.baseline, args.baseline_traffic), (args.candidate, args.candidate_traffic)):
         raw = board.read_bytes()
