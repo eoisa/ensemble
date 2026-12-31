@@ -6,6 +6,7 @@ import "time"
 // snapshot. Only the static terms go into ID. The remaining counts are
 // observations, never a promise of availability or an admission ticket.
 type LaunchPreview struct {
+	AssignFiles   bool            `json:"assignFiles,omitempty"`
 	ID            string          `json:"id"`
 	At            time.Time       `json:"at"`
 	Mode          string          `json:"mode"`
@@ -65,6 +66,9 @@ func (t *Tx) checkLaunch(in NewMission, m *Mission, source storedSource, preview
 	id := fingerprint([]any{"launch-v1", t.Tenant, t.Space, t.Actor.ID, t.Workspace.Revision, pin, in,
 		m.Binding, m.SourceReview, m.Roles, m.Providers, m.Editable, m.Tools, m.DetachedPair,
 		m.WaitForOwner, m.Slots, source.Hash()})
+	if m.AssignFiles {
+		id = fingerprint([]string{"file-assignments-v1", id})
+	}
 	if preview == nil {
 		if reviewed != id {
 			return invalid("the launch settings have changed. Check this request again")
@@ -84,7 +88,7 @@ func (t *Tx) checkLaunch(in NewMission, m *Mission, source storedSource, preview
 		ID: id, At: t.Now, Mode: m.Mode, Snapshot: m.Snapshot, Source: source.Name, Base: source.Base, Files: len(source.Files),
 		Deliverable: m.Deliverable, Budget: m.Budget, Remaining: f.WorkspaceRemaining, Slots: m.Slots, Available: f.Free,
 		RecentWorkers: workers.Recent, ReadySeconds: workers.WindowSeconds, Routes: f.Routes,
-		Publish: m.Publish, Forum: m.Forum, WaitForOwner: m.WaitForOwner,
+		AssignFiles: m.AssignFiles, Publish: m.Publish, Forum: m.Forum, WaitForOwner: m.WaitForOwner,
 	}
 	lead := "lead"
 	if m.LocalModel != "" {

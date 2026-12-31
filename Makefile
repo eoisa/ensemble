@@ -54,12 +54,12 @@ stage-check:
 stage-smoke: build
 	ISA_STAGE_TEST=yes go test -count=1 -race -v -timeout=5m ./cmd/isa -run '^TestStaged(Policy)?Processes$$'
 
-.PHONY: hosted hosted-model hosted-portfolio hosted-portfolio-model hosted-pair hosted-pair-model
+.PHONY: hosted hosted-model hosted-portfolio hosted-portfolio-model hosted-pair hosted-pair-model hosted-joint-model
 hosted-portfolio hosted-pair: .local/inference/invitecheck.wasm
 	go build -trimpath -o .local/bin/isa ./cmd/isa
 	scripts/scale $@
 
-hosted-portfolio-model hosted-pair-model: device
+hosted-portfolio-model hosted-pair-model hosted-joint-model: device
 	go build -trimpath -o .local/bin/isa ./cmd/isa
 	scripts/with-device scripts/scale $@
 

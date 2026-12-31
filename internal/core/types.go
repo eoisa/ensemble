@@ -32,6 +32,7 @@ type Mission struct {
 	InvestigationOf *MissionRef `json:"investigationOf,omitempty"`
 
 	WaitForOwner  bool                     `json:"waitForOwner,omitempty"`
+	AssignFiles   bool                     `json:"assignFiles,omitempty"`
 	DetachedPair  bool                     `json:"detachedPair,omitempty"`
 	SourceReview  string                   `json:"sourceReview,omitempty"`
 	LastRecall    int                      `json:"lastRecall,omitempty"`

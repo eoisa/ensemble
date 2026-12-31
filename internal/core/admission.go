@@ -408,9 +408,15 @@ func (t *Tx) admit(m Mission, ready []Task, pricing Pricing) ([]Job, error) {
 				}
 			}
 		}
+		scoped := m.AssignFiles && x.Role == "builder"
+		if scoped {
+			if err := projectAssignedFile(&j); err != nil {
+				return nil, err
+			}
+		}
 		jobs = append(jobs, j)
 		given := files
-		if x.Role == "tool" || m.Mode == Evaluation && x.Pack == nil {
+		if scoped || x.Role == "tool" || m.Mode == Evaluation && x.Pack == nil {
 			given = j.Snapshot.Hash()
 		}
 		inputs = append(inputs, t.inputs(j, given))

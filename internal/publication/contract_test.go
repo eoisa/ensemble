@@ -29,6 +29,15 @@ func TestHostedPortfolioModel(t *testing.T) {
 	hostedTrial(t, "portfolio-model")
 }
 
+// Use the original area counts and real, on-device model decisions. Keep
+// the provider transports and GitHub endpoints entirely local.
+func TestHostedJointModel(t *testing.T) {
+	if os.Getenv("ISA_HOSTED_PORTFOLIO") != "yes" || os.Getenv("ISA_HOSTED_INFERENCE") != "yes" {
+		t.Skip("use make hosted-joint-model")
+	}
+	hostedTrial(t, "joint-model")
+}
+
 // Exercise both sides of the CLI boundary. Start in an empty repository
 // and allow only the synthetic fixtures to cross into the HTTPS rehearsal.
 func stagePortfolio(t *testing.T, model, paired bool) (project.Snapshot, config.Sandbox) {

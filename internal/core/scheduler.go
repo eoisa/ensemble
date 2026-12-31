@@ -38,7 +38,7 @@ func (t *Tx) live(m Mission, x Task) bool {
 }
 
 func (j Job) matches(m Mission, x Task) bool {
-	return j.Mission.Forum == m.Forum && j.Mission.TeamOnly == m.TeamOnly && slices.Equal(j.Mission.Follow, m.Follow) && j.Mission.Topic == m.Topic && j.Mission.ID == m.ID && j.Mission.Generation == m.Generation && j.Mission.Revision == m.Revision &&
+	return j.Mission.AssignFiles == m.AssignFiles && j.Mission.Forum == m.Forum && j.Mission.TeamOnly == m.TeamOnly && slices.Equal(j.Mission.Follow, m.Follow) && j.Mission.Topic == m.Topic && j.Mission.ID == m.ID && j.Mission.Generation == m.Generation && j.Mission.Revision == m.Revision &&
 		x.ObservedFirst == j.Task.ObservedFirst && x.FollowedUp == j.Task.FollowedUp &&
 		x.ID == j.Task.ID && x.Attempt == j.Task.Attempt && x.Epoch == j.Task.Epoch && x.Turn == j.Task.Turn &&
 		x.Tool == j.Task.Tool && x.Parent == j.Task.Parent && x.Role == j.Task.Role && x.Provider == j.Task.Provider &&
@@ -628,6 +628,9 @@ func (t *Tx) apply(m *Mission, x *Task, out Outcome) error {
 	case "integrate":
 		return t.integrate(*m, x, a)
 	case "patch":
+		if m.AssignFiles && (!m.validTarget(*x) || x.Role != "builder" || len(a.Edits) != 1 || a.Edits[0].Path != x.Grant.Target) {
+			return ErrDenied
+		}
 		if !x.Grant.Edit || x.Parent == "" {
 			return ErrDenied
 		}

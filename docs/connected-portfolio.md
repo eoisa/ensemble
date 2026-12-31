@@ -9,11 +9,59 @@ Use the [local setup](../README.md) first. These rehearsals use temporary databa
 | Command | Exercise |
 | --- | --- |
 | `make hosted-portfolio` | Scripted models handle the invitation failure. Two builders propose disjoint edits. Both partial changes fail independently. The lead combines them and a fresh verification passes 48/48 from a 23/48 baseline. |
+| `make hosted-joint-model` | Run the [two-file invitation repair](#two-files-with-the-local-model) with genuine local model decisions, separate builder grants and independent verification. |
 | `make hosted-pair` | Two coordinators delegate independent changes within one file. [See the operator approval and the recorded scores.](#two-statements-in-one-file) |
 | `make hosted-pair-model` | Let the local model plan and test the same two-statement repair. [Compare the handoffs and actual failures.](#what-the-local-model-did) |
 | `make hosted-portfolio-model` | Run the [local model](../README.md) through the same provider request and receipt paths. One input count changes from 187 to 87. Workspace setup becomes the largest eligible gap. The suite requires a change from 46/54 to 54/54. |
 
 The tests create a new worker login and revoke it before the final customer read. The simulated repository loses one acknowledgment after an effect. The broker reads back the result, reconciles the four publication records and returns the selected patch over HTTPS. The model rehearsal requires the optional local model download and enough memory for it. It routes the two provider formats to a local inference process. This tests adapter behavior without testing either external service.
+
+## Two files with the local model
+
+`make hosted-joint-model` keeps the three original product areas and counts. Intake selects **Invitation return**. The starting implementation passes 23 of 48 examples. A correct fix must preserve membership, consent and invitation checks. The model receives the brief and approved source. The worker keeps the protected inputs and expected answers.
+
+### What the lead can authorize
+
+New connected publication missions using a detached function checker and more than one approved path show the assignment rule at launch. The preview digest includes it. Each builder needs a target. Here is a valid delegation for this example.
+
+```json
+{
+  "kind": "fork",
+  "text": "Test the time boundary separately from the account checks.",
+  "team": [
+    {"name": "Time", "role": "builder", "goal": "Check when an invitation expires."},
+    {"name": "Access", "role": "builder", "goal": "Preserve the membership and consent requirements."}
+  ],
+  "targets": {
+    "Time": "examples/intake/invitation.js",
+    "Access": "examples/intake/destination.js"
+  }
+}
+```
+
+The server rejects the entire team if a builder lacks a file, two builders in that fork receive the same file, a non-builder gets a target or a path is outside the publication list. The restriction persists in the grant, the model input record and the worker's task. Each builder gets a copy of the assigned file. Listing, searching, reading, reviewing prior patches and submitting a patch respect the same boundary. A builder sees its own file's earlier direct edits and verdicts. Only planners can propose combining changes. The independent verifier checks the full tree.
+
+This limits **direct file access**. It does not keep teammates' work confidential. The team can share the brief, messages, findings and authorized discussion. Separate forks may revisit the same file. Coordinators and verifiers can work across files. The policy is stored at mission creation so existing work retains its original grants. Use a new mission to require it. Keep excluded material out of team inputs.
+
+The [planner](../internal/providers/file_team.go) can propose an assignment to at most four builders, or a fresh combination of checked components on distinct files. A proposal does nothing on its own. `{"kind":"assign_files"}` selects the exact assignment and assumption shown in that request. `{"kind":"test_combination"}` requests a new grade on the one combination shown. The gateway resolves only an exact acceptance. The scheduler rejects incomplete custom actions. A planner can always send a full authorized fork or integration. The scheduler checks the resulting grants and evidence independently.
+
+### What the rehearsal established
+
+In five consecutive successful runs the lead accepted the assignment, two builders each read one file and chose one edit, the lead requested a joint test and selected the passing patch. Qwen3 4B made seven decisions per run. Three used a local Responses transport and four used a local Messages transport. The same on-device model handled both. The tests used real TLS, PostgreSQL, WASI and Git, simulated provider billing and a simulated GitHub App. No external repository or issue changed.
+
+| Run | Model input tokens | Output tokens | Accepted tasks |
+| --- | ---: | ---: | ---: |
+| 1 | 9,987 | 226 | 6 |
+| 2 | 9,975 | 260 | 6 |
+| 3 | 9,990 | 238 | 6 |
+| 4 | 9,989 | 267 | 6 |
+| 5 | 9,998 | 220 | 6 |
+
+The separate edits scored 47/48 and 24/48. The new combined grade was **48/48**. Git applied the exported patch to both original files. The broker made 49 authorization checks and five simulated write requests, recovered a lost acknowledgment and confirmed all four effects. These scores say nothing about actual user conversion.
+
+One lead incorrectly attributed the joint score to a single file in its proposed delivery text. The service builds the owner's result from the **selected verdict** and confirmed effects. The [test](../internal/publication/assembly_test.go) checks the exact result, both incomplete grades, the component links and the applied bytes.
+
+Five earlier development runs stopped. Before file assignments, two builders read the same file and the team stalled after 18 model requests. A three-call attempt omitted targets. A second three-call attempt supplied an extra file in its acceptance. A ten-call attempt requested an unavailable option for a returned comparison. An eight-call attempt omitted both component IDs. The new compact choices resolve only against the plan in that model request. The statement menu can now propose an inclusive or exclusive boundary on a direct return. It never uses the protected cases to generate a suggestion.
 
 ## Repeated local inference
 

@@ -62,7 +62,11 @@ func (s *modelPeers) coordinate(v turn) core.Action {
 		}
 	case "coordinator":
 		if len(v.Children) == 0 {
-			return core.Action{Kind: "fork", Team: []core.Assignment{{Role: "builder", Name: "Policy", Goal: v.Assignment}}}
+			action := core.Action{Kind: "fork", Team: []core.Assignment{{Role: "builder", Name: "Policy", Goal: v.Assignment}}}
+			if s.portfolio {
+				action.Targets = map[string]string{"Policy": v.Assignment}
+			}
+			return action
 		}
 		return core.Action{Kind: "report", Text: "The stage is repaired. Check that the other stage is also enabled."}
 	case "builder":
@@ -134,6 +138,19 @@ func verifyCombined(t *testing.T, s *core.Store, p core.Principal, src project.S
 	} else if d.Mission.SourceReview != "" {
 		if !strings.Contains(proof.Body, "Baseline 23/48 · Candidate 48/48") {
 			t.Fatal("expected a complete result for both invitation files")
+		}
+		partial := []int{}
+		for _, link := range combined.Parts {
+			v := artifacts[link.Verdict]
+			if v.Scores == nil || v.Scores.Baseline != 23 || v.Scores.Total != 48 || !v.Scores.Valid(false) {
+				t.Fatal("missing component scores")
+			}
+			partial = append(partial, v.Scores.Candidate)
+		}
+		slices.Sort(partial)
+		checks, _, _ := strings.Cut(proof.Body, " · checker ")
+		if !slices.Equal(partial, []int{24, 47}) || d.Mission.Result != "Verified change to "+strings.Join(src.Paths(), ", ")+".\n"+checks+". Live product impact remains unmeasured. Verified the pull request and issue update." {
+			t.Fatal("owner result must use the combined receipt alone", partial, d.Mission.Result)
 		}
 		t.Log("A 23/48 baseline, two incomplete changes and 48/48 together. Git applied both files from one verified export.")
 	} else {

@@ -36,6 +36,7 @@ export type LaunchPreview = {
   leadReserve: number
   localCalls?: number
   routes: Forecast['routes'] | null
+  assignFiles?: boolean
   publish: boolean
   forum: boolean
   waitForOwner: boolean
@@ -78,7 +79,8 @@ export function checkTerms(
     v.deliverable !== draft.deliverable ||
     v.publish !== draft.publish ||
     v.forum !== draft.forum ||
-    (!v.publish && v.destination) ||
+    (!v.publish && (v.destination || v.assignFiles)) ||
+    (v.assignFiles && (v.mode !== 'connected' || (v.destination?.files?.length ?? 0) < 2)) ||
     (v.mode === 'connected' ? v.budget !== draft.budget : v.localCalls !== 96)
   ) {
     throw new Error('The service returned different mission terms. Refresh and check again.')
@@ -213,6 +215,12 @@ export function LaunchReview({
                 {d.issue}.
               </strong>
               <p>Allowed paths · {d.files.join(', ')}</p>
+              {v.assignFiles && (
+                <p>
+                  Each builder can read and edit one assigned source file. The team still shares the
+                  brief, messages and approved discussion.
+                </p>
+              )}
               <p>CI corrections allowed · {d.repairLimit}. No merge or deployment.</p>
             </div>
           ) : (

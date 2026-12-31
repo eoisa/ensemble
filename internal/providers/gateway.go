@@ -187,7 +187,8 @@ func (g *Gateway) Dispatch(ctx context.Context, j core.Job, approve core.Dispatc
 		return core.Outcome{Failure: "The configured model credential changed"}
 	}
 	var choices []statement
-	b, err := connectedWithMenu(j, w, r, &choices)
+	var offered core.Action
+	b, err := connectedWithPlan(j, w, r, &choices, &offered)
 	if err != nil {
 		return core.Outcome{Failure: "The objective and required inputs exceed the approved input envelope. Split the work or narrow the request."}
 	}
@@ -231,13 +232,13 @@ func (g *Gateway) Dispatch(ctx context.Context, j core.Job, approve core.Dispatc
 		if !isStream(res.Header) {
 			return core.Outcome{Uncertain: true}
 		}
-		return streamed(r, res.Body, choices...)
+		return resolveAssignment(streamed(r, res.Body, choices...), offered)
 	}
 	raw, err := io.ReadAll(io.LimitReader(res.Body, (4<<20)+1))
 	if err != nil || len(raw) > 4<<20 {
 		return core.Outcome{Uncertain: true}
 	}
-	return interpret(r, raw, choices...)
+	return resolveAssignment(interpret(r, raw, choices...), offered)
 }
 func interpret(r config.Route, body []byte, choices ...statement) core.Outcome {
 	var v reply

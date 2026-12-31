@@ -44,6 +44,10 @@ func (t *Tx) retrieve(m Mission, x *Task, a Action) error {
 	if a.Offset < 0 || (a.Query != "" && a.Kind != "find") || (a.Path != "" && a.Kind != "read") || (a.Artifact != "" && a.Kind != "evidence") {
 		return invalid("only use the documented read parameters")
 	}
+	if !m.validTarget(*x) {
+		return ErrDenied
+	}
+	scoped := m.AssignFiles && x.Role == "builder"
 	r := ReadResult{ReadReceipt: ReadReceipt{Kind: a.Kind, Turn: x.Turn, Offset: a.Offset}}
 	var value string
 	switch a.Kind {
@@ -63,7 +67,21 @@ func (t *Tx) retrieve(m Mission, x *Task, a Action) error {
 		if x.Role == "reviewer" || m.Withheld >= m.Revision || !t.sourcesClear(m) {
 			return ErrDenied
 		}
+		var visible []string
+		if scoped {
+			// A paged lookup must not reintroduce a sibling's patch or
+			// combined diff that was omitted from this assignment.
+			var e Exposure
+			if !t.get("exposures", x.Attempt, &e) || e.Attempt != x.Attempt || e.Task != x.ID ||
+				e.Target != x.Grant.Target || e.Mission != m.ID || e.Revision != m.Revision {
+				return ErrDenied
+			}
+			visible = e.Artifacts
+		}
 		if a.Kind == "evidence" {
+			if scoped && !slices.Contains(visible, a.Artifact) {
+				return ErrDenied
+			}
 			var source Artifact
 			if !ValidID(a.Artifact) || !t.get("artifacts", a.Artifact, &source) || source.Mission != m.ID || source.Revision != m.Revision {
 				return invalid("select evidence from this mission revision")
@@ -75,8 +93,14 @@ func (t *Tx) retrieve(m Mission, x *Task, a Action) error {
 				return ErrInvalid
 			}
 			// A catalog position counts records, unlike text byte offsets.
-			items := list[Artifact](t, `SELECT data-'body'-'edits' FROM isa.artifacts
-             WHERE mission=$1 AND (data->>'revision')::int=$2 ORDER BY logged_at,id LIMIT 9 OFFSET $3`, m.ID, m.Revision, a.Offset)
+			q := `SELECT data-'body'-'edits' FROM isa.artifacts
+             WHERE mission=$1 AND (data->>'revision')::int=$2`
+			args := []any{m.ID, m.Revision, a.Offset}
+			if scoped {
+				q += ` AND tenant=$4 AND space=$5 AND id=ANY($6::text[])`
+				args = append(args, t.Tenant, t.Space, visible)
+			}
+			items := list[Artifact](t, q+` ORDER BY logged_at,id LIMIT 9 OFFSET $3`, args...)
 			r.More = len(items) > 8
 			var b strings.Builder
 			for _, item := range items[:min(len(items), 8)] {
@@ -94,6 +118,16 @@ func (t *Tx) retrieve(m Mission, x *Task, a Action) error {
 		snap, err := t.Snapshot(m.Snapshot)
 		if err != nil {
 			return err
+		}
+		if scoped {
+			if a.Kind == "read" && a.Path != x.Grant.Target {
+				return ErrDenied
+			}
+			file, ok := snap.Files[x.Grant.Target]
+			if !ok {
+				return ErrDenied
+			}
+			snap.Files = map[string]string{x.Grant.Target: file}
 		}
 		switch a.Kind {
 		case "read":

@@ -22,7 +22,7 @@ import (
 // There is no network transport, inference branch or executable in the
 // application for this fixture.
 type localPeer struct {
-	portfolio            bool
+	joint, portfolio     bool
 	client               *http.Client
 	input, output, steps int
 }
@@ -131,6 +131,8 @@ func (l *localPeer) checkResult(t *testing.T, selected *string, d core.Detail) {
 	outcome := "Baseline 2/3 · Candidate 3/3"
 	if d.Mission.DetachedPair {
 		outcome = "Baseline 20/48 · Candidate 48/48"
+	} else if l.joint {
+		outcome = "Baseline 23/48 · Candidate 48/48"
 	} else if d.Mission.SourceReview != "" {
 		outcome = "Baseline 46/54 · Candidate 54/54"
 	}

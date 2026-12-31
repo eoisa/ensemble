@@ -205,6 +205,12 @@ func connectedRequest(j core.Job, w *config.Workspace, r config.Route) ([]byte, 
 }
 
 func connectedWithMenu(j core.Job, w *config.Workspace, r config.Route, menu *[]statement) ([]byte, error) {
+	return connectedWithPlan(j, w, r, menu, nil)
+}
+func connectedWithPlan(j core.Job, w *config.Workspace, r config.Route, menu *[]statement, plan *core.Action) ([]byte, error) {
+	if plan != nil {
+		*plan = core.Action{}
+	}
 	if menu != nil {
 		*menu = nil
 	}
@@ -332,6 +338,14 @@ func connectedWithMenu(j core.Job, w *config.Workspace, r config.Route, menu *[]
 			return nil, errContext
 		}
 		f.pairedStep(j, g, steps, covered, inspectFirst)
+	} else if m.AssignFiles {
+		if !m.FileTeam() || w.Sandbox == nil || w.Sandbox.Snapshot != m.Snapshot || w.Sandbox.Function == nil ||
+			w.Sandbox.Function.PairStatements || w.Sandbox.Function.Review != m.SourceReview ||
+			w.GitHub == nil || w.GitHub.Snapshot != m.Snapshot || !w.GitHub.TrustedCI || !slices.Equal(w.GitHub.Files, m.Editable) ||
+			x.Role == "builder" && (len(paths) != 1 || paths[0] != x.Grant.Target || !slices.Contains(m.Editable, x.Grant.Target)) {
+			return nil, errContext
+		}
+		f.fileTeamStep(j, g, inspectFirst)
 	} else if m.Deliverable == "change" && g.Plan && slices.Contains(g.Delegate, "builder") && canCombine(j.Artifacts) {
 		f.system += "\n" + `{"kind":"integrate","parts":["PATCH_ID","PATCH_ID"],"text":"why these work together"} combines 2-12 checked patches on different files, even if incomplete alone. Inspect patches and verdicts via evidence. Assign overlaps to one builder. Wait for a new passing verdict on the combined patch before delivery.`
 	}
@@ -350,7 +364,7 @@ func connectedWithMenu(j core.Job, w *config.Workspace, r config.Route, menu *[]
 				f.system += "\n" + `Only one candidate passed. To select it use this exact form. Replace SUMMARY with a short factual summary and limitations. The artifact string is mandatory. A text-only answer will be rejected.
 {"kind":"deliver","artifact":"` + ids[0] + `","text":"SUMMARY"}`
 			}
-		} else if m.DetachedPair {
+		} else if m.DetachedPair || m.FileTeam() {
 			if data["integrationChoices"] == nil && data["assignmentAction"] == nil && len(j.Children) > 0 && g.Plan && slices.Contains(g.Delegate, "builder") {
 				f.system += "\nNo verified patch yet. Assign another builder to repair a different condition against the original. Wait for a checked candidate before delivery."
 			}
@@ -579,6 +593,13 @@ func connectedWithMenu(j core.Job, w *config.Workspace, r config.Route, menu *[]
 	body, err := f.encode()
 	if err != nil || len(body)+framingAllowance > r.MaxInput {
 		return nil, errContext
+	}
+	if plan != nil && m.FileTeam() {
+		if offer, ok := data["assignmentAction"].(core.Action); ok && offer.Kind == "fork" && len(offer.Targets) > 0 {
+			*plan = offer
+		} else if choices, ok := data["integrationChoices"].([]core.Action); ok && len(choices) == 1 && choices[0].Kind == "integrate" {
+			*plan = choices[0]
+		}
 	}
 	return body, nil
 }

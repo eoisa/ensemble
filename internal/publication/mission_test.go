@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -39,6 +40,9 @@ type modelPeers struct {
 	selected               string
 }
 type turn struct {
+	Permissions                    core.Grant
+	FileCount                      int
+	Files, Editable                []string
 	IntegrationChoices             []core.Action
 	FailedCI                       map[string]string
 	PriorPatch                     string
@@ -224,8 +228,8 @@ func TestConnectedMission(t *testing.T) { runConnectedMission(t, "standard") }
 func runConnectedMission(t *testing.T, scenario string) {
 	t.Helper()
 	paired := scenario == "same-file" || scenario == "same-file-model"
-	portfolio := scenario == "portfolio" || scenario == "portfolio-model" || paired
-	joint, repair := scenario == "joint" || scenario == "portfolio" || scenario == "same-file", scenario == "repair"
+	portfolio := scenario == "portfolio" || scenario == "portfolio-model" || scenario == "joint-model" || paired
+	joint, repair := scenario == "joint" || scenario == "portfolio" || scenario == "same-file" || scenario == "joint-model", scenario == "repair"
 	if testing.Short() || os.Getenv("ISA_DATABASE_URL") == "" {
 		t.Skip("use make test")
 	}
@@ -365,6 +369,17 @@ func runConnectedMission(t *testing.T, scenario string) {
 				if seal == nil || seal.Digest != core.Digest(raw) || seal.Bytes != len(raw) || len(seal.Forum) != len(turn.Forum) {
 					return fmt.Errorf("unmatched transport receipt for role %s", turn.Role)
 				}
+				if joint && portfolio && !paired && turn.Role == "builder" {
+					path := record.Target
+					if path == "" || turn.Permissions.Target != path || !slices.Contains(files, path) || turn.FileCount != 1 || !slices.Equal(turn.Files, []string{path}) || (turn.Permissions.Edit && !slices.Equal(turn.Editable, []string{path})) {
+						return fmt.Errorf("unscoped builder request, target %q file list %v editable %v", path, turn.Files, turn.Editable)
+					}
+					for _, read := range record.Reads {
+						if read.Kind == "read" && read.Path != path {
+							return fmt.Errorf("unassigned read for %q", path)
+						}
+					}
+				}
 				for i, p := range turn.Forum {
 					if seal.Forum[i].ID != p.ID || seal.Forum[i].Bytes != len(p.Text) {
 						return fmt.Errorf("unmatched post for role %s", turn.Role)
@@ -380,9 +395,10 @@ func runConnectedMission(t *testing.T, scenario string) {
 	g := providers.Gateway{Config: broker.Config, Transport: peers}
 	engine := execution.Engine{Store: s, Pricing: g.Price, Dispatch: g.Dispatch, Publish: broker.Publish}
 	deadline := time.Now().Add(45 * time.Second)
-	if scenario == "inference" || scenario == "portfolio-model" || scenario == "same-file-model" {
+	if scenario == "inference" || scenario == "portfolio-model" || scenario == "joint-model" || scenario == "same-file-model" {
 		peers.local = newLocalPeer(t)
 		peers.local.portfolio = portfolio
+		peers.local.joint = joint
 		deadline = time.Now().Add(4 * time.Minute)
 	}
 	var d core.Detail
@@ -483,6 +499,28 @@ func runConnectedMission(t *testing.T, scenario string) {
 		t.Fatal("source handoff changed")
 	}
 	if joint || paired {
+		if portfolio && !paired {
+			if !d.Mission.AssignFiles || !d.Mission.FileTeam() {
+				t.Fatal("missing file assignment policy")
+			}
+			if peers.local != nil && (d.WorkingAssumption == nil || d.WorkingAssumption.Assumption == nil || d.WorkingAssumption.ID != d.Mission.AssumptionID) {
+				t.Fatal("missing approved file assumption")
+			}
+			assigned := map[string]bool{}
+			for _, task := range d.Tasks {
+				if task.Role == "builder" {
+					if !slices.Contains(files, task.Grant.Target) {
+						t.Fatal("builder without approved target")
+					}
+					assigned[task.Grant.Target] = true
+				} else if task.Grant.Target != "" {
+					t.Fatal("non-builder targeted")
+				}
+			}
+			if len(assigned) != 2 {
+				t.Fatal("missing file coverage")
+			}
+		}
 		verifyCombined(t, s, p, src, d)
 	}
 	if verifyHTTP != nil {

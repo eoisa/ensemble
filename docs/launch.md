@@ -13,6 +13,8 @@ A check is a read. It validates the draft against the current deployment and sou
 
 The check shows the first applicable constraint on starting the lead. It distinguishes missing prices, mission and workspace budgets, account review, provider waits, account quotas, occupied slots, missing check-ins and an explicit owner decision. A positive result is a snapshot. The scheduler evaluates the actual call again under lock at dispatch. A negative result leaves the draft editable and does not change ordinary admission policy.
 
+For a connected GitHub request with multiple editable paths and detached function checks, `assignFiles: true` means each builder must receive one approved source file. Review [the file assignments and shared context](connected-portfolio.md#what-the-lead-can-authorize) before proceeding. The check ID changes when this policy changes.
+
 ## Local terminal
 
 Use a demo administrator with [the device service](on-device.md) running. This example checks the built-in project without creating anything.

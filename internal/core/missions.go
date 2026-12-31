@@ -400,6 +400,21 @@ func (t *Tx) prepareMission(in NewMission, preview *LaunchPreview) (Mission, err
 		return Mission{}, invalid("a verified change requires a builder route and an approved checker for this snapshot")
 	}
 	m := Mission{DetachedPair: in.DetachedPair, SourceReview: in.SourceReview, RepairLimit: in.RepairLimit, TeamOnly: in.TeamOnly, Follow: slices.Clone(in.Follow), Corpus: corpus, Checks: checks, Helpers: helpers, Roles: slices.Clone(in.Roles), Editable: slices.Clone(in.Editable), LocalModel: in.LocalModel, Deliverable: in.Deliverable, Providers: in.Providers, Binding: in.Binding, ID: ID("mission"), Owner: t.Actor.ID, Goal: in.Goal, Revision: 1, Generation: 1, Slots: slots, Mode: in.Mode, Snapshot: in.Snapshot, State: "running", Created: t.Now, Expires: t.Now.Add(24 * time.Hour), BaseBudget: in.Budget, Budget: in.Budget, Forum: in.Forum, Publish: in.Publish}
+	// Persist the assignment rule on the mission. An older in-flight
+	// grant must not silently change when a worker upgrades.
+	if m.Mode == Connected && m.Publish && m.SourceReview != "" && len(m.Editable) > 1 {
+		m.AssignFiles = true
+		if !m.FileTeam() {
+			return Mission{}, ErrDenied
+		}
+		seen := map[string]bool{}
+		for _, path := range m.Editable {
+			if seen[path] || !project.Modifiable(path) || source.Snapshot.Files[path] == "" {
+				return Mission{}, invalid("assign distinct editable files from the approved snapshot")
+			}
+			seen[path] = true
+		}
+	}
 	if ref := in.InvestigationOf; ref != nil {
 		copy := *ref
 		m.InvestigationOf = &copy

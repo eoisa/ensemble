@@ -1,6 +1,7 @@
 package providers
 
 import (
+	"regexp"
 	"slices"
 	"strings"
 
@@ -55,6 +56,15 @@ func (s statement) alternative(artifacts []core.Artifact) string {
 // Offer a concrete change to a condition as a proposal. Derive
 // the operands only from the complete source in the very same request.
 func (s statement) conditionOption(source string, artifacts []core.Artifact) string {
+	return s.scopedCondition(source, artifacts, false)
+}
+
+// For separately assigned files, propose a boundary adjustment on a
+// direct returned comparison too. Never suggest inverting a standalone
+// permission guard on that path. Builders can still write their own edit.
+var returnedBoundary = regexp.MustCompile(`^(return[ \t]+(` + ident + `)[ \t]*)(<=|>=|<|>)([ \t]*(` + ident + `|-?[0-9]+)[ \t]*;)$`)
+
+func (s statement) scopedCondition(source string, artifacts []core.Artifact, fileTeam bool) string {
 	var args []string
 	if head, _, ok := strings.Cut(source, "\n"); ok {
 		if sig := params.FindStringSubmatch(strings.TrimSpace(head)); len(sig) > 0 {
@@ -65,7 +75,12 @@ func (s statement) conditionOption(source string, artifacts []core.Artifact) str
 	}
 	line := strings.TrimSpace(s.Before)
 	option := togglePair(line, args)
-	if option == "" {
+	if option == "" && fileTeam {
+		if p := returnedBoundary.FindStringSubmatch(line); len(p) > 0 && slices.Contains(args, p[2]) && (slices.Contains(args, p[5]) || p[5][0] == '-' || p[5][0] >= '0' && p[5][0] <= '9') {
+			option = p[1] + map[string]string{"<": "<=", "<=": "<", ">": ">=", ">=": ">"}[p[3]] + p[4]
+		}
+	}
+	if option == "" && (!fileTeam || !booleanGuard.MatchString(line)) {
 		option = alternateGuard(line)
 	}
 	if option == "" || !project.LocalStatement(option) {
@@ -129,8 +144,8 @@ func (f *frame) statements(j core.Job) []statement {
 			}
 			option := statement{Option: len(choices) + 1, Path: r.Path, Line: line + 1, Before: value}
 			option.Untested = option.alternative(j.Artifacts)
-			if (j.Mission.DetachedPair || j.Task.Failures > 0) && r.Offset == 0 && n == len(source) {
-				option.Untested = option.conditionOption(source, j.Artifacts)
+			if (j.Mission.DetachedPair || j.Mission.FileTeam() || j.Task.Failures > 0) && r.Offset == 0 && n == len(source) {
+				option.Untested = option.scopedCondition(source, j.Artifacts, j.Mission.FileTeam())
 			}
 			old := f.left
 			if !f.add("statements", option, budget) {

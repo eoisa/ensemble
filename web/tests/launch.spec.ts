@@ -70,12 +70,13 @@ async function draft(page: Page, local: boolean) {
         forum: q.forum,
         waitForOwner: false,
         publish: q.publish,
+        assignFiles: q.publish,
         destination: q.publish
           ? {
               ...destination,
               issue: stale ? 49 : 47,
               repairLimit: q.repairLimit ?? 0,
-              files: ['src/invite.js'],
+              files: ['src/invite.js', 'src/continue.js'],
             }
           : undefined,
       },
@@ -136,6 +137,8 @@ for (const width of [375, 1440]) {
     ).toBeVisible()
     if (!local) {
       await expect(modal).toContainText('issue #47')
+      await expect(modal).toContainText('src/invite.js, src/continue.js')
+      await expect(modal).toContainText('Each builder can read and edit one assigned source file.')
       await expect(modal).toContainText('src/invite.js')
       await expect(modal.getByText(/Pool 1/)).toHaveCount(2)
     }

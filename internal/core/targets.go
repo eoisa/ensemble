@@ -48,7 +48,24 @@ func (m Mission) BuilderCheck(x Task) (project.CheckInfo, bool) {
 	return m.Checks.Target(x.Grant.Target, m.Helpers)
 }
 
+// FileTeam applies only to operator-pinned changes with an explicit
+// publication allowlist. The worker's private checker stays detached.
+func (m Mission) FileTeam() bool {
+	return m.AssignFiles && m.Mode == Connected && m.Publish && m.SourceReview != "" && m.Binding != "" &&
+		m.Deliverable == "change" && len(m.Editable) > 1 && !m.DetachedPair && m.LocalModel == "" && m.Checks == nil && len(m.Helpers) == 0
+}
+
 func (m Mission) validTarget(x Task) bool {
+	if m.AssignFiles {
+		if !m.FileTeam() {
+			return false
+		}
+		if x.Role != "builder" {
+			return x.Grant.Target == ""
+		}
+		return x.Grant.Read && x.Grant.Edit && !x.Grant.Plan && !x.Grant.Verify && len(x.Grant.Delegate) == 0 &&
+			project.Modifiable(x.Grant.Target) && slices.Contains(m.Editable, x.Grant.Target)
+	}
 	if x.Role != "builder" || len(m.Helpers) == 0 {
 		return x.Grant.Target == ""
 	}
@@ -59,7 +76,10 @@ func (m Mission) validTarget(x Task) bool {
 // Every builder in a multi-file fork must receive one distinct approved
 // path. Planner, reviewer and verifier grants cannot inherit that path.
 func restrictEdits(m Mission, tasks []Task, targets map[string]string) error {
-	if !m.splitChecks() {
+	if !m.splitChecks() && !m.FileTeam() {
+		if m.AssignFiles {
+			return ErrDenied
+		}
 		if len(targets) != 0 || len(m.Helpers) > 0 {
 			return ErrDenied
 		}
@@ -84,5 +104,42 @@ func restrictEdits(m Mission, tasks []Task, targets map[string]string) error {
 	if len(assigned) != len(targets) {
 		return ErrDenied
 	}
+	return nil
+}
+
+// The verifier and the planner need the full tree. A scoped builder needs
+// one original file, its prior direct changes and their verdicts. Goals,
+// baseline measurements and approved team discussion are shared context.
+// Clone before filtering, since one claim can issue several sibling jobs.
+func projectAssignedFile(j *Job) error {
+	m, x := j.Mission, j.Task
+	if !m.FileTeam() || x.Role != "builder" || !m.validTarget(x) {
+		return ErrDenied
+	}
+	path := x.Grant.Target
+	body, ok := j.Snapshot.Files[path]
+	if !ok || body == "" {
+		return ErrDenied
+	}
+	j.Snapshot.Files = map[string]string{path: body}
+	keep := map[string]bool{}
+	for _, a := range j.Artifacts {
+		if a.Kind == "patch" && a.ID != "" && a.Mission == m.ID && a.Revision == m.Revision && len(a.Parts) == 0 &&
+			len(a.Edits) == 1 && a.Edits[0].Path == path && len(a.Paths) == 1 && a.Paths[0] == path {
+			keep[a.ID] = true
+		}
+	}
+	j.Artifacts = slices.DeleteFunc(slices.Clone(j.Artifacts), func(a Artifact) bool {
+		if a.Mission != m.ID || a.Revision != m.Revision {
+			return true
+		}
+		switch a.Kind {
+		case "patch":
+			return !keep[a.ID]
+		case "verdict":
+			return !keep[a.Verifies]
+		}
+		return len(a.Paths) > 0 && (len(a.Paths) != 1 || a.Paths[0] != path)
+	})
 	return nil
 }

@@ -44,6 +44,10 @@ case "${1:-}" in
     go test ./internal/core ./internal/sandbox ./internal/providers -run '^Test(ToolChild|ToolHardBounds|ToolAuthority|StrictCounts|IsolatedAnalysis|AnalysisWorkflow|IndependentCounts|IndependentRun|IndependentConsent|FocusedRun|RequiredRequest|DeviceRepeatPrompt|RequiredPrompt)$' -count=1 -race -v -timeout 120s
     exit
     ;;
+  hosted-joint-model)
+    ISA_TEST_CLI="$PWD/.local/bin/isa" ISA_TEST_INVITE_MODULE="$PWD/.local/inference/invitecheck.wasm" ISA_HOSTED_PORTFOLIO=yes ISA_HOSTED_DRILL=yes ISA_HOSTED_INFERENCE=yes go test ./internal/publication -run '^TestHostedJointModel$' -count=1 -v -timeout 6m
+    exit
+    ;;
   hosted-pair-model)
     ISA_TEST_CLI="$PWD/.local/bin/isa" ISA_TEST_INVITE_MODULE="$PWD/.local/inference/invitecheck.wasm" ISA_HOSTED_PORTFOLIO=yes ISA_HOSTED_DRILL=yes ISA_HOSTED_INFERENCE=yes go test ./internal/publication -run '^TestHostedPairModel$' -count=1 -v -timeout 6m
     exit
