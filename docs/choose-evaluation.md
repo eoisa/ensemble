@@ -9,7 +9,7 @@ In this [browser exercise](../web/scripts/selection-pilot.mjs), two coordinators
 ## Try it
 
 1. After setup, run `make start-device`. Sign into a local workspace as an administrator. Under **Workspace**, register **Seat availability** and the **Input matrix** sample. Keep the returned fingerprints for any command-line use.
-2. Enter **Check whether pending invitations use up remaining seats.** in the mission composer. Open **Local run → Product source → Let the lead choose a check**. Select the two packages. Give each a short description of the rule. For this example, mention that reservations count against capacity on the first, and that membership, consent and expiration affect eligibility on the second.
+2. Enter **Check whether pending invitations use up remaining seats.** in the mission composer. Open **Practice run → Product source → Let the lead choose a check**. Select the two packages. Give each a short description of the rule. For this example, mention that reservations count against capacity on the first, and that membership, consent and expiration affect eligibility on the second.
 3. Review both package identities and time limits. Confirm that either can run, then start. Review the choice and the grade as two separate decisions. The selection receipt is visible above the mission tabs. **Evidence** and **Activity** show execution. A refusal leaves a blocked mission with no jobs. Stop it and start a fresh request to change the goal or offers.
 
 With a second terminal and an active local administrator profile, this example creates a fresh pair of synthetic packages. It requires `jq`.

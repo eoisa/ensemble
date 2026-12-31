@@ -16,7 +16,7 @@ async function open(page: Page, identity: number) {
   expect(res.status()).toBe(200)
   const id = (await res.json()).id
   await page.goto('/#mission/' + id)
-  await expect(page.getByText('Local run complete')).toBeVisible({ timeout: 20000 })
+  await expect(page.getByText('Practice run complete')).toBeVisible({ timeout: 20000 })
   const detail = await (await page.request.get('/v1/missions/' + id)).json()
   const mission = { ...detail.mission, mode: 'connected', state: 'delivered', spent: 2670, held: 0 }
   const route = '/v1/missions/' + id

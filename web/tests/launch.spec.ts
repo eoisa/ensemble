@@ -89,7 +89,7 @@ async function draft(page: Page, local: boolean) {
   })
   await page.reload()
   await page.getByLabel('Mission goal').fill('Make onboarding better.')
-  await page.getByRole('button', { name: 'Local run' }).click()
+  await page.getByRole('button', { name: 'Practice run' }).click()
   await page.getByLabel('Execution').selectOption(local ? 'device' : 'connected')
   if (!local) {
     await page.getByLabel('Open a pull request against').check()

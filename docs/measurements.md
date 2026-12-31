@@ -4,7 +4,7 @@ Give the harness a workspace-approved CSV of disjoint sample counts and declare 
 
 ## Try it locally
 
-The [worked example](../examples/measurements.json) compares first project creation in the first 24 hours. Choose **Workspace → Import JSON snapshot**, review the selected file and click **Import to workspace**. You can also [prepare a Git snapshot](intake.md) with the same aggregate data. On the mission page choose **Local run → Product source → First project by channel**, then **Compare rates** and the send button. Inspect the two measurement tables under **Evidence**. You can also use the CLI.
+The [worked example](../examples/measurements.json) compares first project creation in the first 24 hours. Choose **Workspace → Import JSON snapshot**, review the selected file and click **Import to workspace**. You can also [prepare a Git snapshot](intake.md) with the same aggregate data. On the mission page choose **Practice run → Product source → First project by channel**, then **Compare rates** and the send button. Inspect the two measurement tables under **Evidence**. You can also use the CLI.
 
 ```sh
 isa import examples/measurements.json

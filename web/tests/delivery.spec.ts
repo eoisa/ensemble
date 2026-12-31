@@ -24,7 +24,7 @@ test('follow a publication back to its exact authors and protect the record', as
   expect(create.status()).toBe(200)
   const { id } = await create.json()
   await page.goto('/#mission/' + id)
-  await expect(page.getByText('Local run complete')).toBeVisible({ timeout: 30000 })
+  await expect(page.getByText('Practice run complete')).toBeVisible({ timeout: 30000 })
   const ref = 'local://' + id + '/2-pull-request'
   const path = '/v1/workspaces/product/delivery'
   const lookup = (p: Page, reference: string) =>

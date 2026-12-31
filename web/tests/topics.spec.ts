@@ -50,7 +50,7 @@ test('follow selected public topics and inspect their contribution to the missio
   })
   expect(privateRequest.status()).toBe(404)
   await page.getByRole('button', { name: 'Make onboarding better' }).click()
-  await page.getByRole('button', { name: 'Local run', exact: true }).click()
+  await page.getByRole('button', { name: 'Practice run', exact: true }).click()
   await page.getByLabel('Open a team thread').check()
   const mode = page.getByLabel('Discussions to include')
   await mode.selectOption('team')
@@ -72,7 +72,7 @@ test('follow selected public topics and inspect their contribution to the missio
     .poll(() => page.evaluate(() => document.documentElement.scrollWidth))
     .toBeLessThanOrEqual(375)
   await start.click()
-  await expect(page.getByText('Local run complete')).toBeVisible({ timeout: 15000 })
+  await expect(page.getByText('Practice run complete')).toBeVisible({ timeout: 15000 })
   const id = new URL(page.url()).hash.split('/')[1]
   const detail = await (await page.request.get('/v1/missions/' + id)).json()
   expect(detail.mission.follow).toEqual([selected])
@@ -141,7 +141,7 @@ test('exclude a contested finding and its citation before the first assignment',
     follow: [topic],
   })
   await page.goto('/#mission/' + mission)
-  await expect(page.getByText('Local run complete')).toBeVisible({ timeout: 15000 })
+  await expect(page.getByText('Practice run complete')).toBeVisible({ timeout: 15000 })
   const detail = await (await page.request.get('/v1/missions/' + mission)).json()
   for (const id of [source, reply]) expect(detail.mission.context ?? []).not.toContain(id)
   const turns = detail.expenses

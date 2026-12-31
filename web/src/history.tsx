@@ -33,7 +33,7 @@ export function modeLabel(m: Pick<Mission, 'mode' | 'localModel'>) {
       ? 'On-device'
       : m.mode === 'connected'
         ? 'Connected'
-        : 'Local'
+        : 'Practice'
 }
 
 export function historySource(o: Overview, m: Row) {

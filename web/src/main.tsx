@@ -474,6 +474,7 @@ function Composer({ o, refresh, close }: { o: Overview; refresh: () => void; clo
         {!opts &&
           (reviews ||
             waitForOwner ||
+            (mode === 'local' && !evaluating && !!text.trim()) ||
             (!corpus && (onDevice || connected || forum || source !== o.sources[0].id))) && (
             <section className="launchSummary" aria-label="Mission settings">
               <strong>
@@ -491,6 +492,7 @@ function Composer({ o, refresh, close }: { o: Overview; refresh: () => void; clo
               {approvedTools.length > 0 && (
                 <span>Tools allowed · {approvedTools.map((t) => t.key).join(', ')}</span>
               )}
+              {mode === 'local' && !evaluating && <span>Scripted team · No model calls</span>}
               {onDevice && <span>Qwen3 4B on this computer · Up to 96 calls</span>}
               {(connected || hostedChoice) && (
                 <span>External providers · Limit {invalidBudget ? 'required' : money(micros)}</span>
@@ -531,7 +533,7 @@ function Composer({ o, refresh, close }: { o: Overview; refresh: () => void; clo
                   ? 'Review both calls'
                   : 'Check limits'}
             </button>
-            <small>{retry ? 'Retry with the same request' : 'No calls or charges'}</small>
+            <small>{retry ? 'Retry with the same request' : 'Preview only · No model calls'}</small>
           </div>
         )}
         <div className="row spread tools">
@@ -544,7 +546,7 @@ function Composer({ o, refresh, close }: { o: Overview; refresh: () => void; clo
                 : onDevice
                   ? 'On-device model'
                   : mode === 'local'
-                    ? 'Local run'
+                    ? 'Practice run'
                     : 'Connected run'}
             <ChevronDown size={13} />
           </button>
@@ -720,7 +722,7 @@ function Composer({ o, refresh, close }: { o: Overview; refresh: () => void; clo
                       releases(false)
                     }}
                   >
-                    <option value="local">Local</option>
+                    <option value="local">Practice (scripted)</option>
                     {o.device && <option value="device">On-device model</option>}
                     {o.actor.role === 'admin' && Object.keys(o.routes).length > 0 && (
                       <option value="connected">Connected</option>

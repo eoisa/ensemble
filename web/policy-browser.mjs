@@ -47,7 +47,7 @@ try {
   assert.equal(manifest.cases, 4096)
   await expect(page.locator('.memberLine').filter({ hasText: id })).toBeVisible()
   await page.goto('/#home')
-  await page.getByRole('button', { name: 'Local run', exact: true }).click()
+  await page.getByRole('button', { name: 'Practice run', exact: true }).click()
   await page.getByLabel('Product source').selectOption(id)
   const start = page.getByRole('button', { name: 'Start mission' })
   await expect(start).toBeDisabled()

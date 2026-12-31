@@ -861,7 +861,7 @@ export function MissionPage({ id, o, refresh }: { id: string; o: Overview; refre
                   : m.localModel
                     ? 'On-device · Qwen3 4B'
                     : m.mode === 'local'
-                      ? 'Local run'
+                      ? 'Practice run'
                       : 'Connected run'}
             </span>
           </div>
@@ -1139,9 +1139,11 @@ export function MissionPage({ id, o, refresh }: { id: string; o: Overview; refre
               <CheckCircle2 size={16} />{' '}
               {m.corpus
                 ? 'Evaluation complete'
-                : m.mode === 'local'
-                  ? 'Local run complete'
-                  : 'Delivery confirmed'}
+                : m.localModel
+                  ? 'On-device run complete'
+                  : m.mode === 'local'
+                    ? 'Practice run complete'
+                    : 'Delivery confirmed'}
               {investigate && (
                 <button
                   type="button"

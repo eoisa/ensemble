@@ -28,7 +28,7 @@ test('follow-up commits require explicit consent and retain earlier evidence', a
   await page.getByRole('button', { name: 'Continue' }).click()
   await expect(page.getByText('Recent missions')).toBeVisible()
   await page.getByLabel('Mission goal').fill('Restore the invitation')
-  await page.getByRole('button', { name: 'Local run', exact: true }).click()
+  await page.getByRole('button', { name: 'Practice run', exact: true }).click()
   await page.getByRole('combobox', { name: 'Execution' }).selectOption('connected')
   const allow = page.getByLabel('Open a pull request against fiction/product')
   const limit = page.getByLabel('Follow-up commits')

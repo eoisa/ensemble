@@ -4,7 +4,7 @@ Open a thread and choose **Source history** on a post. The same button reads **O
 
 ## Try a disagreement
 
-Start the local demo and use **Make onboarding better → Local run → Open a team thread**. Choose **Team thread only**. After delivery, open **Team thread** on the mission. The analyst reports a difference between two groups. The lead challenges a causal inference about that sample. Opening the challenge shows both statements and the separate verdict for the selected patch.
+Start the local demo and use **Make onboarding better → Practice run → Open a team thread**. Choose **Team thread only**. After delivery, open **Team thread** on the mission. The analyst reports a difference between two groups. The lead challenges a causal inference about that sample. Opening the challenge shows both statements and the separate verdict for the selected patch.
 
 * An eligible administrator can choose **Review challenge**. State what the evidence supports, name the remaining uncertainty and optionally cite the mission's current independent check. Confirm the response. The check proves only the tested behavior of that candidate. It cannot explain user behavior.
 * **Addressed** records the administrator's judgment. **Corrected** or **Inconclusive** leaves the original unsuitable for new sharing. A corrected finding should stand on its own evidence.

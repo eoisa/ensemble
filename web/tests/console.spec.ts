@@ -33,7 +33,7 @@ test('mission from request to verified result, and a distinct tenant', async ({
   await login(page)
   await page.getByRole('button', { name: 'Make onboarding better' }).click()
   await page.getByRole('button', { name: 'Start mission' }).click()
-  await expect(page.getByText('Local run complete')).toBeVisible({ timeout: 15000 })
+  await expect(page.getByText('Practice run complete')).toBeVisible({ timeout: 15000 })
   await expect(page.locator('.taskItem')).toHaveCount(8)
   await expect(page.getByText('Proposed plan', { exact: true }).first()).toBeVisible()
   await page.getByRole('button', { name: 'View 2 sources', exact: true }).click()
@@ -93,7 +93,7 @@ test('mission from request to verified result, and a distinct tenant', async ({
   await expect(activity).toContainText('0 of 11 settled turns')
   const id = page.url().split('/').pop()
   const current = page.locator('.recentLinks [aria-current="page"]')
-  await expect(current).toContainText('Local ·')
+  await expect(current).toContainText('Practice ·')
   await expect(current).toHaveAttribute('title', new RegExp(id! + '$'))
   await page.getByRole('link', { name: 'Missions', exact: true }).click()
   await page.getByLabel('Search missions').fill(id!)
@@ -102,7 +102,7 @@ test('mission from request to verified result, and a distinct tenant', async ({
   const visitor = await browser.newPage()
   await visitor.goto('/#mission/' + id)
   await visitor.getByRole('button', { name: 'Continue' }).click()
-  await expect(visitor.getByText('Local run complete')).toBeVisible()
+  await expect(visitor.getByText('Practice run complete')).toBeVisible()
   expect(visitor.url()).toContain('/#mission/' + id)
   await visitor.close()
   const other = await browser.newPage()
@@ -240,7 +240,7 @@ test('mobile mission and forum have no horizontal overflow', async ({ page }) =>
       ),
     ).toBeTruthy()
   await check()
-  await page.getByRole('button', { name: 'Local run', exact: true }).click()
+  await page.getByRole('button', { name: 'Practice run', exact: true }).click()
   await page.getByLabel('Measure activity over a fixed window').check()
   await page.getByLabel('Active workers').fill('25001')
   await page.getByLabel('Start after (s)').fill('0')
@@ -251,7 +251,7 @@ test('mobile mission and forum have no horizontal overflow', async ({ page }) =>
   await expect(page.getByRole('alert')).toContainText('measurement limits')
   await page.getByLabel('Active workers').fill('25000')
   await page.getByLabel('Start mission').click()
-  await expect(page.getByText('Local run complete')).toBeVisible({ timeout: 10000 })
+  await expect(page.getByText('Practice run complete')).toBeVisible({ timeout: 10000 })
   await check()
   await page.getByRole('button', { name: 'Activity', exact: true }).click()
   const activity = page.getByRole('region', { name: 'Observed worker activity' })
@@ -278,14 +278,14 @@ test('mobile mission and forum have no horizontal overflow', async ({ page }) =>
 
 test('one nanosecond below target survives grouping, navigation and refresh', async ({ page }) => {
   await login(page)
-  await page.getByRole('button', { name: 'Local run', exact: true }).click()
+  await page.getByRole('button', { name: 'Practice run', exact: true }).click()
   await page.getByLabel('Measure activity over a fixed window').check()
   await page.getByLabel('Active workers').fill('25000')
   await page.getByLabel('Start after (s)').fill('0')
   await page.getByLabel('Duration (s)').fill('120')
   await page.getByRole('button', { name: 'Inventory files' }).click()
   await page.getByLabel('Start mission').click()
-  await expect(page.getByText('Local run complete')).toBeVisible({ timeout: 15000 })
+  await expect(page.getByText('Practice run complete')).toBeVisible({ timeout: 15000 })
   let traces = 0
   let invalid = false
   await page.route('**/activity*', async (route) => {
@@ -501,7 +501,7 @@ test('a live 70-file mission shows whole-team counts and paginates its own recor
     })
   })
   await page.goto('/#mission/' + id)
-  await expect(page.getByText('Local run complete')).toBeVisible({ timeout: 18000 })
+  await expect(page.getByText('Practice run complete')).toBeVisible({ timeout: 18000 })
   await expect(page.locator('.stats')).toContainText('74 / 74 tasks')
   const path = '/v1/missions/' + id + '/intervals'
   const first = await (await page.request.get(path + '?window=planned')).json()
@@ -600,7 +600,7 @@ test('changing the source, execution or deliverable clears the repository choice
     await route.fulfill({ status: 403, json: { error: 'Intercepted locally' } })
   })
   await login(page)
-  await page.getByRole('button', { name: 'Local run', exact: true }).click()
+  await page.getByRole('button', { name: 'Practice run', exact: true }).click()
   const execution = page.getByRole('combobox', { name: 'Execution' })
   const delivery = page.getByRole('combobox', { name: 'Deliverable' })
   const source = page.getByRole('combobox', { name: 'Product source' })
@@ -872,13 +872,13 @@ test('compare workspace rates from an aggregate-only import on desktop and phone
   const id = (await imported.json()).id
   await expect(page.locator('.memberLine').filter({ hasText: id })).toContainText('2 measurements')
   await page.goto('/#home')
-  await page.getByRole('button', { name: 'Local run', exact: true }).click()
+  await page.getByRole('button', { name: 'Practice run', exact: true }).click()
   await page.getByLabel('Product source').selectOption({ value: id })
   // A short conversation pane must open long replies at their first line.
   await page.addStyleTag({ content: '.chat { max-height: 120px }' })
   await page.getByRole('button', { name: 'Compare rates' }).click()
   await page.getByRole('button', { name: 'Start mission' }).click()
-  await expect(page.getByText('Local run complete')).toBeVisible({ timeout: 15000 })
+  await expect(page.getByText('Practice run complete')).toBeVisible({ timeout: 15000 })
   await expect(page.locator('.chat')).toContainText('Partners at 67.00% (67/100)')
   await expect(page.locator('.chat')).toContainText('Direct at 53.33% (32/60)')
   const latest = page.locator('.chat .bubble').last()
@@ -1005,7 +1005,7 @@ test('import a protected function without returning its cases to the browser', a
   })
   await page.goto('/#home')
   await page.reload()
-  await page.getByRole('button', { name: 'Local run', exact: true }).click()
+  await page.getByRole('button', { name: 'Practice run', exact: true }).click()
   await page.getByLabel('Product source').selectOption({ value: id })
   await page.getByRole('combobox', { name: 'Execution' }).selectOption('device')
   await page.getByRole('combobox', { name: 'Deliverable' }).selectOption('change')
@@ -1157,13 +1157,11 @@ test('a protected evaluation uses only the declared helper files', async ({ page
       ],
     }))
     const body = [source, ...groups].map((v) => JSON.stringify(v)).join('\n')
-    await page
-      .getByLabel('Choose corpus')
-      .setInputFiles({
-        name: 'bookings.ndjson',
-        mimeType: 'application/x-ndjson',
-        buffer: Buffer.from(body),
-      })
+    await page.getByLabel('Choose corpus').setInputFiles({
+      name: 'bookings.ndjson',
+      mimeType: 'application/x-ndjson',
+      buffer: Buffer.from(body),
+    })
     const [response] = await Promise.all([
       page.waitForResponse((r) => r.request().method() === 'POST' && r.url().endsWith('/corpora')),
       page.getByRole('button', { name: 'Register corpus' }).click(),
@@ -1176,7 +1174,7 @@ test('a protected evaluation uses only the declared helper files', async ({ page
   const { id, manifest } = await response.json()
   expect(manifest.helperCount).toBe(1)
   await page.goto('/#home')
-  await page.getByRole('button', { name: 'Local run', exact: true }).click()
+  await page.getByRole('button', { name: 'Practice run', exact: true }).click()
   await page.getByLabel('Product source').selectOption({ value: id })
   await expect(page.getByText('2 jobs · 4 examples · 1 helper file')).toBeVisible()
   await page.getByRole('button', { name: 'Start mission' }).click()
@@ -1244,7 +1242,7 @@ test('protected evaluation with paged mismatches, replayable job identities and 
     '50 protected examples',
   )
   await page.goto('/#home')
-  await page.getByRole('button', { name: 'Local run', exact: true }).click()
+  await page.getByRole('button', { name: 'Practice run', exact: true }).click()
   await page.getByLabel('Open a team thread').check()
   await page.getByLabel('Product source').selectOption({ value: id })
   await expect(page.getByLabel('Open a team thread')).toHaveCount(0)
@@ -1292,6 +1290,51 @@ test('protected evaluation with paged mismatches, replayable job identities and 
   await expect(page.locator('.chat')).toContainText('Declared window')
   await expect(page.locator('.chat')).toContainText('ended before the window closed')
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
+})
+
+test('practice and on-device drafts show who will run them before submission', async ({ page }) => {
+  const submitted: string[] = []
+  await page.route('**/v1/workspaces/product/missions', async (r) => {
+    submitted.push(r.request().method())
+    await r.fulfill({ status: 403, json: { error: 'Do not submit drafts' } })
+  })
+  await page.route('**/v1/overview', async (r) => {
+    const real = await r.fetch()
+    await r.fulfill({ response: real, json: { ...(await real.json()), device: true } })
+  })
+  await login(page)
+  const summary = page.getByRole('region', { name: 'Mission settings' })
+  const field = page.getByLabel('Mission goal')
+  const practice = page.getByRole('button', { name: 'Practice run', exact: true })
+  const device = page.getByRole('button', { name: 'On-device model', exact: true })
+  const draft = 'Improve the invitation flow on small screens.'
+  await expect(practice).toBeVisible()
+  await page.getByRole('button', { name: 'Make onboarding better', exact: true }).click()
+  await expect(field).toHaveValue('Make onboarding better.')
+  await field.fill(draft)
+  for (const width of [1440, 390, 320]) {
+    await page.setViewportSize({ width, height: 800 })
+    await expect(summary).toContainText('Scripted team · No model calls')
+    await expect(summary).not.toContainText('Qwen')
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      width,
+    )
+    await page.getByRole('button', { name: 'Try a Qwen team' }).click()
+    await expect(field).toHaveValue(draft)
+    await expect(summary).toContainText('Qwen3 4B on this computer')
+    await expect(summary).not.toContainText('Scripted')
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      width,
+    )
+    await device.click()
+    await page.getByRole('combobox', { name: 'Execution' }).selectOption('local')
+    await practice.click()
+    await expect(field).toHaveValue(draft)
+  }
+  await expect(summary).toContainText('Scripted team · No model calls')
+  await field.fill('')
+  await expect(page.getByRole('button', { name: 'Start mission' })).toBeDisabled()
+  expect(submitted).toHaveLength(0)
 })
 
 test('the on-device team preset changes a draft only and discloses its forum audience', async ({
@@ -1368,7 +1411,7 @@ test('compare mission records from a chosen answer without changing the objectiv
   await ask.press('Enter')
   await expect(transcript).toContainText('tracked totals and latest evidence are unchanged')
   await page.getByRole('button', { name: 'Resume' }).click()
-  await expect(page.getByText('Local run complete')).toBeVisible({ timeout: 20000 })
+  await expect(page.getByText('Practice run complete')).toBeVisible({ timeout: 20000 })
   const read = async () =>
     await (await page.request.get('/v1/missions/' + page.url().split('/').at(-1))).json()
   const prior = await read()

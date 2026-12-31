@@ -6,7 +6,7 @@ Use an input matrix when every combination is valid and an independent rule can 
 
 ## Try a seat limit
 
-With `make start-checks` running, go to **Workspace → Protected evaluations**. Download **Input matrix**, choose the [file](../web/public/invitation-matrix.ndjson) and register it. In a new mission, open **Local run → Product source** and choose **Invitation eligibility**. Inspect the manifest and confirm the combined worker time. Starting the mission hands the lead four jobs.
+With `make start-checks` running, go to **Workspace → Protected evaluations**. Download **Input matrix**, choose the [file](../web/public/invitation-matrix.ndjson) and register it. In a new mission, open **Practice run → Product source** and choose **Invitation eligibility**. Inspect the manifest and confirm the combined worker time. Starting the mission hands the lead four jobs.
 
 The program admits someone when `used <= limit`. The rule requires `used < limit`. Only active accounts with consent and an unexpired invitation can expose this mistake. There are ten valid combinations of day and expiration, and three combinations where used seats exactly equal the limit. Expect **30 mismatches** among 1,536 combinations. **Evidence** should show 1,506 passes. Jobs 1–3 each have 374 of 384 correct. Job 4 has all 384 correct. The offline replay should succeed even though the program contains a bug.
 

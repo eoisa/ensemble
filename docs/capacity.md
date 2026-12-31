@@ -64,7 +64,7 @@ A [dedicated matrix checker](checker-process.md) sends independent monotonic off
 
 ## Declare a window before work starts
 
-Open **Local run → Measure activity over a fixed window**. Choose the simultaneous worker target, delay from creation and duration in seconds. You can also use the CLI. This example starts a short on-device investigation with the same model and checker as the onboarding exercise.
+Open **Practice run → Measure activity over a fixed window**. Choose the simultaneous worker target, delay from creation and duration in seconds. You can also use the CLI. This example starts a short on-device investigation with the same model and checker as the onboarding exercise.
 
 ```sh
 isa run --device --forum --change --measure 1 --after 2 --seconds 5 "Make onboarding better."

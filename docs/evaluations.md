@@ -7,7 +7,7 @@ Use this workflow when you know the cases every worker should evaluate. The cont
 After `make bootstrap`, run `make start-checks` for the demo with a checker. `make start-device` and `make start-full` also enable evaluation. The demo is for synthetic material on loopback only.
 
 1. Open **Workspace → Protected evaluations**. Download the [sample file](../web/public/seat-checks.ndjson), choose it and select **Register corpus**.
-2. In a new mission, open **Local run → Product source** and choose **Seat availability**. The execution mode and number of jobs follow the file. The objective labels the run. Changing it cannot change the program or requested work.
+2. In a new mission, open **Practice run → Product source** and choose **Seat availability**. The execution mode and number of jobs follow the file. The objective labels the run. Changing it cannot change the program or requested work.
 3. Optionally select **Measure activity over a fixed window** before starting. **Team** shows assignments and grants. **Evidence** shows the two program and checker fingerprints, the entire corpus fingerprint and jobs with unexpected results. **Activity** separates graded jobs from timed intervals.
 
 For an open question, an administrator can also [offer several approved packages](choose-evaluation.md) to a local model. The same [fixed measurement window](choose-evaluation.md#one-clock-for-the-whole-offer) can cover any one of the approved options.

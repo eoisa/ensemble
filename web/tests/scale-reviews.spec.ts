@@ -21,7 +21,7 @@ test('scale suggestions start disabled and large requests need their own consent
   const goal = page.getByLabel('Mission goal')
   const start = page.getByRole('button', { name: 'Start mission' })
   await goal.fill('Inventory the onboarding product')
-  await page.getByRole('button', { name: 'Local run', exact: true }).click()
+  await page.getByRole('button', { name: 'Practice run', exact: true }).click()
   const checkbox = page.getByLabel('Suggest larger limits')
   const through = page.getByLabel('Highest limit to suggest')
   const large = page.getByLabel('Allow requests above')
@@ -40,7 +40,7 @@ test('scale suggestions start disabled and large requests need their own consent
   await goal.fill('Check all the supplied files')
   await expect(large).not.toBeChecked()
   await large.check()
-  await page.getByRole('button', { name: 'Local run', exact: true }).click()
+  await page.getByRole('button', { name: 'Practice run', exact: true }).click()
   await expect(page.getByRole('region', { name: 'Mission settings' })).toContainText(
     'Suggest up to 25,000 slots',
   )
@@ -50,7 +50,7 @@ test('scale suggestions start disabled and large requests need their own consent
   expect(requests).toEqual([
     expect.objectContaining({ reviewSlots: 25000, reviewLarge: true, publish: false }),
   ])
-  await page.getByRole('button', { name: 'Local run', exact: true }).click()
+  await page.getByRole('button', { name: 'Practice run', exact: true }).click()
   await checkbox.uncheck()
   await start.click()
   await expect.poll(() => requests.length).toBe(2)
@@ -63,7 +63,7 @@ test('the owner can stop suggestions without increasing the live worker limit', 
 }) => {
   await login(page)
   await page.getByLabel('Mission goal').fill('Make onboarding better.')
-  await page.getByRole('button', { name: 'Local run', exact: true }).click()
+  await page.getByRole('button', { name: 'Practice run', exact: true }).click()
   await page.getByLabel('Suggest larger limits').check()
   await page.getByRole('button', { name: 'Start mission' }).click()
   const end = page.getByRole('button', { name: 'End suggestions' })
@@ -80,5 +80,5 @@ test('the owner can stop suggestions without increasing the live worker limit', 
   expect(after.mission.slots).toBe(16)
   expect(after.decisions).toEqual([])
   expect(after.events.some((e: { kind: string }) => e.kind === 'scale.review_ended')).toBe(true)
-  await expect(page.getByText('Local run complete')).toBeVisible({ timeout: 15000 })
+  await expect(page.getByText('Practice run complete')).toBeVisible({ timeout: 15000 })
 })

@@ -73,7 +73,7 @@ try {
     await page.goto(origin + '/#home')
     const goal = page.getByLabel('Mission goal')
     await goal.fill(text)
-    await page.getByRole('button', { name: 'Local run', exact: true }).click()
+    await page.getByRole('button', { name: 'Practice run', exact: true }).click()
     await page.getByLabel('Product source').selectOption({ label: 'Let the lead choose a check' })
     const list = page.getByRole('region', { name: 'Offer checks to the lead' })
     for (const name of ['Seat availability', 'Invitation waitlist']) {

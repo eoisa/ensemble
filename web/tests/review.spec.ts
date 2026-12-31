@@ -19,11 +19,11 @@ async function submit(page: Page, path: string, data: object) {
 test('disputed team finding, independent check and reviewed sharing', async ({ page }) => {
   await login(page, 3)
   await page.getByRole('button', { name: 'Make onboarding better' }).click()
-  await page.getByRole('button', { name: 'Local run', exact: true }).click()
+  await page.getByRole('button', { name: 'Practice run', exact: true }).click()
   await page.getByLabel('Open a team thread').check()
   await page.getByLabel('Discussions to include').selectOption('team')
   await page.getByRole('button', { name: 'Start mission' }).click()
-  await expect(page.getByText('Local run complete')).toBeVisible({ timeout: 15000 })
+  await expect(page.getByText('Practice run complete')).toBeVisible({ timeout: 15000 })
   await page.getByRole('link', { name: 'Team thread' }).click()
   const original = page.locator('.post').filter({ hasText: 'Activation baseline' }).first()
   const share = original.getByRole('button', { name: 'Share across missions' })

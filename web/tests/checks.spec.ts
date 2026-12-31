@@ -7,7 +7,7 @@ async function run(page: Page) {
   await page.getByRole('button', { name: 'Continue' }).click()
   await page.getByRole('button', { name: 'Make onboarding better' }).click()
   await page.getByRole('button', { name: 'Start mission' }).click()
-  await expect(page.getByText('Local run complete')).toBeVisible({ timeout: 15000 })
+  await expect(page.getByText('Practice run complete')).toBeVisible({ timeout: 15000 })
   const id = page.url().split('#mission/')[1]
   const url = '/v1/missions/' + id
   const d: Detail = await (await page.request.get(url)).json()

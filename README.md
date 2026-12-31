@@ -20,7 +20,7 @@ cd isa-harness
 make dev
 ```
 
-1. Open [127.0.0.1:7310](http://127.0.0.1:7310). Choose **Continue**, then **Make onboarding better** and send the request.
+1. Open [127.0.0.1:7310](http://127.0.0.1:7310). Choose **Continue**, then **Make onboarding better**. Check for **Practice run** and **Scripted team · No model calls** before sending.
 2. Follow the team. Ask **What assumption guided the plan?** The lead reads the current record without changing the mission.
 3. After delivery, open **Plan and outcome** to compare the proposal with the result. Inspect the patch under **Evidence**.
 
@@ -28,7 +28,7 @@ This first exercise uses deterministic agents, real PostgreSQL transactions, a s
 
 ## Use a local model
 
-On Apple silicon macOS or x86-64 Ubuntu, stop the foreground demo and run `make start-device`. The first launch downloads about 2.5 GB. Select **Try a Qwen team**, inspect **Check limits** and send the draft. The local model can choose a reversible approach and propose edits. A separate WebAssembly checker decides whether the change passes.
+On Apple silicon macOS or x86-64 Ubuntu, stop the foreground demo and run `make start-device`. The first launch downloads about 2.5 GB. Select **Try a Qwen team** to switch your draft to **On-device model**. It keeps any goal you typed. Look for **Qwen3 4B on this computer**, inspect **Check limits** and send the draft. The local model can choose a reversible approach and propose edits. A separate WebAssembly checker decides whether the change passes.
 
 | Try this | Follow the exercise |
 | --- | --- |

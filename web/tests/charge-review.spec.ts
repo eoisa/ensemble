@@ -14,7 +14,7 @@ async function review(page: Page, identity: number) {
   expect(r.status()).toBe(200)
   const id = (await r.json()).id
   await page.goto('/#mission/' + id)
-  await expect(page.getByText('Local run complete')).toBeVisible({ timeout: 15000 })
+  await expect(page.getByText('Practice run complete')).toBeVisible({ timeout: 15000 })
   const detail = await (await page.request.get('/v1/missions/' + id)).json()
   const entries = Array.from({ length: 14 }, (_, n) => ({
     attempt: 'attempt_' + n,
