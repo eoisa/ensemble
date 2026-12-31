@@ -1,0 +1,444 @@
+"""Run local product jobs and replay completed candidates without a model."""
+from collections import Counter
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import subprocess as sp
+import sys
+import tempfile
+import time
+
+from handoff import cli, git, require
+from mission_cases import cases
+
+
+def digest(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def canonical(obj):
+    return json.dumps(obj, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode()
+
+
+def write(path, data):
+    path.write_bytes(canonical(data) + b"\n")
+    return path
+
+
+def sources():
+    jobs = cases()
+    require(len(jobs) == len(set(c["name"] for c in jobs)) == 24, "expected 24 distinct jobs")
+    require(Counter(c["group"] for c in jobs) == dict(single=6, paired=6, research=6, survey=6),
+            "unexpected mix of requests")
+    for case in jobs:
+        if case["group"] == "research" or not case.get("reserve"):
+            continue
+        if case["group"] == "survey":
+            area, = [a for a in case["plan"]["areas"] if a["group"] == case["expected"]]
+            checks = area["checks"]
+        else:
+            checks = case["source"]["checks"]
+        groups = [checks["cases"], case["reserve"]]
+        seen = set()
+        for tests in groups:
+            args = {canonical(t["args"]) for t in tests}
+            require(2 <= len(tests) == len(args) <= 96 and not seen & args
+                    and len({canonical(t["expect"]) for t in tests}) > 1, "bad split for " + case["name"])
+            seen |= args
+    return jobs
+
+
+def launch_survey(env, directory, case):
+    repo = directory / "repo"
+    repo.mkdir()
+    (repo / "src").mkdir()
+    for path, code in case["files"].items():
+        require(re.fullmatch(r"src/[a-z]+\.js", path), "unexpected fixture path")
+        (repo / path).write_text(code)
+    (repo / "untouched.md").write_text("Excluded file\n")
+    git(repo, "init", "-q", "--template=", "--object-format=sha1", "-b", "main")
+    git(repo, "add", "--all")
+    git(repo, "-c", "user.name=Sample", "-c", "user.email=demo@isa.invalid", "commit", "-qm",
+        "First session", stamp="1700000000 +0000")
+    base = git(repo, "rev-parse", "HEAD")
+    args = ["--repo", repo, "--commit", base]
+    plan = write(directory / "survey.json", case["plan"])
+    source = directory / "chosen.json"
+    rec = cli(env, "snapshot", "prepare", *args, "--portfolio", "--out", source, plan)
+    selection = rec["selection"]
+    require(selection.get("selected", "") == case["expected"]
+            and len(selection["areas"]) == 2 and rec["base"] == base,
+            "the independent priority check failed for " + case["name"])
+    write(directory / "survey-result.json", rec)
+    if not case["expected"]:
+        require(rec["action"] == "no_change" and not source.exists(), "unexpected upload file")
+        return rec, None
+    prepared = json.loads(source.read_text())
+    area, = [a for a in case["plan"]["areas"] if a["group"] == case["expected"]]
+    path = area["checks"]["path"]
+    require(digest(source.read_bytes()) == rec["sha256"]
+            and prepared["files"] == {path: case["files"][path]}
+            and prepared["checks"] == area["checks"], "unexpected upload contents")
+    return rec, prepared
+
+
+def graded(env, root, source, change, suffix):
+    patch = root / (suffix + ".patch")
+    patch.write_text(change)
+    input_file = write(root / (suffix + ".json"), source)
+    p = sp.run(["isa", "evaluate", input_file, patch], env=env, capture_output=True, timeout=30)
+    if not p.stdout:
+        raise RuntimeError("no independent grade for " + root.name + " " + suffix + " " + p.stderr[:160].decode())
+    grade = json.loads(p.stdout)
+    require((p.returncode == 0) == grade["verified"]
+            and grade["patch"] == digest(patch.read_bytes())
+            and grade["scores"]["total"] == len(source["checks"]["cases"]), "invalid checker result")
+    return grade
+
+
+def recheck(env, root, case, source, change):
+    # The second set of tuples appears only here. Never import it, use it
+    # to suggest a repair or retry a mission after this point.
+    primary = graded(env, root, source, change, "protected")
+    reserve = dict(source, checks=dict(source["checks"], cases=case["reserve"]))
+    extra = graded(env, root, reserve, change, "reserve")
+    require(primary["checker"] == extra["checker"] and primary["candidate"] == extra["candidate"]
+            and primary["base"] == extra["base"] and primary["checks"]["digest"] != extra["checks"]["digest"],
+            "cross-check did not use the same source, patch and checker against new inputs")
+    return primary, extra
+
+def run_code(env, root, case, forum, rec):
+    repo, bundle = root / "repo", root / "change.bundle"
+    options = ["solve", "--repo", repo, "--commit", rec["base"], "--portfolio", root / "survey.json",
+               "--out", bundle, "--run-id", "trial-" + case["name"] + ("-board" if forum else "-quiet")]
+    if forum:
+        options.append("--team-only")
+    preview = cli(env, *options, case["goal"])
+    if not case["expected"]:
+        require(preview["action"] == "no_change" and "approval" not in preview and not bundle.exists(),
+                "unexpected attempt to change the product")
+        return None
+    require(dict(preview["source"], action="created") == rec and preview["goal"] == case["goal"] and preview["teamOnly"] == forum
+            and preview["origin"] == env["ISA_ORIGIN"] and preview["profile"] == "isa-qwen3-4b",
+            "local launch terms changed")
+    # Only for a locally generated exercise in the pilot's socket-only database.
+    result = sp.run(["isa", *options, "--approve", preview["approval"], case["goal"]],
+                    env=env, capture_output=True, timeout=360, text=True)
+    mid, = re.findall(r"/#mission/(mission_[a-z2-7]+)", result.stderr)
+    detail = cli(env, "status", mid)
+    if detail["mission"]["state"] != "delivered":
+        require(result.returncode != 0 and not bundle.exists(), "bundle before delivery")
+        return detail
+    require(result.returncode == 0, "could not export approved change")
+    receipt = json.loads(result.stdout)
+    require(receipt["mission"] == mid and receipt["verified"] and receipt["selection"] == rec["selection"]
+            and receipt["sourceSHA256"] == rec["sha256"] and receipt["parent"] == rec["base"]
+            and receipt["bundleSHA256"] == digest(bundle.read_bytes()), "unexpected bundle receipt")
+    verify_bundle(root, rec, receipt, cli_bytes(env, "patch", mid))
+    return detail
+
+
+def cli_bytes(env, *args):
+    return sp.check_output(["isa", *args], env=env, timeout=30)
+
+
+def verify_bundle(root, rec, receipt, change):
+    repo, copy = root / "repo", root / "inspector"
+    diff = root / "export.patch"
+    diff.write_bytes(change)
+    require(digest(change) == receipt["patchSHA256"] and not git(repo, "status", "--porcelain")
+            and git(repo, "rev-parse", "HEAD") == rec["base"], "base or diff changed")
+    git(root, "clone", "-q", "--template=", "--no-hardlinks", "--no-checkout", repo, copy)
+    git(copy, "read-tree", rec["base"])
+    git(copy, "apply", "--cached", diff)
+    tree = git(copy, "write-tree")
+    git(copy, "bundle", "verify", root / "change.bundle")
+    git(copy, "fetch", "-q", "--no-tags", root / "change.bundle", receipt["ref"])
+    git(copy, "fsck", "--strict", "--no-dangling")
+    require(git(copy, "rev-list", "--parents", "--max-count=1", "FETCH_HEAD")
+            == receipt["commit"] + " " + rec["base"] and git(copy, "rev-parse", "FETCH_HEAD^{tree}") == tree,
+            "the exported tree differs from the verified patch")
+    write(root / "receipt.json", receipt)
+
+
+def launch(env, root, case, forum):
+    if case["group"] == "survey":
+        receipt, source = launch_survey(env, root, case)
+        return source, run_code(env, root, case, forum, receipt)
+    source = case["source"]
+    if source:
+        path = write(root / "product.json", source)
+        sid = cli(env, "import", "--sha256", digest(path.read_bytes()), path)["id"]
+        env = dict(env, ISA_SNAPSHOT=sid)
+    mode = "--report" if case["group"] == "research" else "--change"
+    mid = cli(env, "run", "--device", mode, *(["--team-only"] if forum else []), case["goal"])["id"]
+    try:
+        sp.run(["isa", "watch", mid], env=env, stdout=sp.DEVNULL, stderr=sp.PIPE, timeout=240, check=False)
+    except sp.TimeoutExpired:
+        cli(env, "stop", mid)
+    return source, cli(env, "status", mid)
+
+def inspect_change(env, root, case, source, detail):
+    mission = detail["mission"]
+    mid = mission["id"]
+    artifacts = {a["id"]: a for a in detail["artifacts"]}
+    change = cli_bytes(env, "patch", mid)
+    patch = artifacts[mission["candidate"]]
+    final, = [v for v in artifacts.values() if v["kind"] == "verdict" and v.get("passed")
+              and v.get("verifies") == patch["id"] and v["hash"] == patch["hash"]]
+    require(patch["body"].encode() == change and patch["kind"] == "patch"
+            and final["author"] != patch["author"] and final["revision"] == patch["revision"] == 1
+            and patch["paths"] == [source["checks"]["path"]], "missing matching verdict")
+    links = patch.get("parts", [])
+    components = []
+    actors = {final["author"], patch["author"]}
+    for link in links:
+        partial, proof = artifacts[link["patch"]], artifacts[link["verdict"]]
+        require(proof["kind"] == "verdict" and proof["verifies"] == partial["id"]
+                and partial["kind"] == "patch" and partial["hash"] == proof["hash"]
+                and partial["base"] == patch["base"] and not proof.get("passed")
+                and partial["paths"] == patch["paths"], "component missing or unchecked")
+        actors.update((proof["author"], partial["author"]))
+        components.append(dict(patch=partial["body"], scores=proof.get("scores")))
+    require(len(actors) == 2 + 2 * len(links)
+            and (not links or (len(links) == 2 and case["group"] == "paired")), "unexpected assembly")
+    primary, extra = recheck(env, root, case, source, patch["body"])
+    require(primary["verified"] and primary["scores"] == final["scores"]
+            and primary["candidate"] == patch["hash"] and primary["base"] == patch["base"]
+            and primary["checks"] == mission["checks"], "protected result did not reproduce")
+    return dict(patch=patch["body"], scores=primary["scores"], reserve=extra["scores"],
+                parts=components, result="pass" if extra["verified"] else "reserve_failure")
+
+
+def record(env, directory, case, forum, verify_requests, verify_sources, verify_discussion):
+    def call(*args):
+        return cli(env, *args)
+
+    root = directory / (case["name"] + ("-board" if forum else "-quiet"))
+    root.mkdir()
+    control = case["group"] == "survey" and not case["expected"]
+    before = call("status") if control else None
+    start = time.monotonic()
+    source, detail = launch(env, root, case, forum)
+    ms = round(1000 * (time.monotonic() - start))
+    row = dict(name=case["name"], forum=forum, ms=ms)
+    if control:
+        after = call("status")
+        require(before["cursor"] == after["cursor"] and before["missions"] == after["missions"]
+                and source is None and detail is None, "control unexpectedly authorized work")
+        return dict(row, result="no_change")
+    mission = detail["mission"]
+    mid = mission["id"]
+    for field in ("expenses", "artifacts", "messages", "tasks"):
+        cursor = detail["next"].get(field)
+        while cursor:
+            page = call(field, mid, cursor)
+            detail[field].extend(page["items"])
+            cursor = page.get("next")
+        detail["next"][field] = ""
+    write(root / "detail.json", detail)
+    ledger = detail["expenses"]
+    require(mission["goal"] == case["goal"] and mission["mode"] == "local"
+            and mission["localModel"] == "isa-qwen3-4b" and mission["slots"] == 2
+            and not mission["publish"] and not mission["spent"] and not mission["held"]
+            and not detail.get("effects") and mission["revision"] == 1
+            and bool(mission.get("teamOnly")) == bool(mission.get("forum")) == forum
+            and mission["state"] not in ("running", "paused")
+            and all(c["state"] == "settled" and c["charged"] == c["reserved"] == 0 for c in ledger),
+            "mission crossed a trial boundary or left work open")
+    receipts = verify_requests(call, mid, detail, root / "requests.json")
+    verify_discussion(call, mid, detail, 1, root)
+    require(0 < mission["deviceTurns"] == receipts["approved"] <= 96, "missing model activity")
+    turns = [c for c in ledger if c["provider"] == "local/isa-qwen3-4b"]
+    require(len(turns) == receipts["approved"] and all(c.get("input") and c.get("output") for c in turns),
+            "model usage missing from ledger")
+    row.update(calls=mission["deviceTurns"], inputs=sum(c["input"] for c in turns),
+               outputs=sum(c["output"] for c in turns), assignments=detail["counts"]["total"],
+               posts=sum(e["kind"] in {"forum.finding", "forum.challenge"} for e in detail["events"]),
+               postReads=receipts["selectedPosts"], judgments=sum(a["kind"] == "verdict" for a in detail["artifacts"]))
+    if mission["state"] != "delivered":
+        return dict(row, result=mission["state"])
+    if case["group"] == "research":
+        require(not mission.get("candidate") and not any(a["kind"] == "patch" for a in detail["artifacts"]),
+                "read-only task produced a change")
+        choice = verify_sources(call, detail)
+        return dict(row, choice=choice, result="pass" if choice == case["expected"] else "wrong_check")
+    return dict(row, **inspect_change(env, root, case, source, detail))
+
+
+def schedule(jobs):
+    # Alternate which team sees the brief first. Threads are never shared.
+    for i, case in enumerate(jobs):
+        if case["group"] == "survey" and not case["expected"]:
+            yield case, False
+        else:
+            for forum in (bool(i % 2), not bool(i % 2)):
+                yield case, forum
+
+
+def run(env, out, verify_requests, verify_sources, verify_discussion):
+    jobs = sources()
+    root = out.resolve()
+    identity = digest(canonical(jobs))
+    print("Frozen questions and inputs", identity, flush=True)
+    records = root / "missions.ndjson"
+    with records.open("xb") as file:
+        for i, (case, forum) in enumerate(schedule(jobs), 1):
+            row = record(env, root, case, forum, verify_requests, verify_sources, verify_discussion)
+            file.write(canonical(dict(row, suite=identity)) + b"\n")
+            file.flush()
+            print(i, case["name"], "board" if forum else "quiet", row["result"], row.get("calls", 0), "calls", flush=True)
+
+def validate(row, case, forum, identity):
+    # The export is intentionally narrow. No model responses, account
+    # identities, post bodies, transient paths or attempt IDs are accepted.
+    group = case["group"]
+    keys = {"suite", "name", "forum", "result", "ms"}
+    require(row["suite"] == identity and row["name"] == case["name"] and row["forum"] is forum
+            and type(row["ms"]) is int and 0 < row["ms"] < 1000000, "wrong case or order")
+    if group == "survey" and not case["expected"]:
+        require(set(row) == keys and row["result"] == "no_change", "unexpected control result")
+        return
+    counts = {"calls", "inputs", "outputs", "assignments", "posts", "postReads", "judgments"}
+    require(all(type(row[k]) is int and row[k] >= 0 for k in counts)
+            and 1 <= row["calls"] <= 96 and min(row["inputs"], row["outputs"], row["assignments"]) > 0
+            and (forum or row["postReads"] == row["posts"] == 0), "invalid accounting")
+    keys |= counts
+    if "menus" in row:
+        keys.update(("menus", "menuPatches"))
+        require(type(row["menus"]) is int and type(row["menuPatches"]) is int
+                and 0 <= row["menuPatches"] <= row["menus"] <= row["calls"], "impossible menu count")
+    if row["result"] in {"blocked", "failed", "stopped", "cancelled"}:
+        require(set(row) == keys, "undelivered candidate counted")
+        return
+    if group == "research":
+        require(set(row) == keys | {"choice"} and row["judgments"] == 0
+                and row["choice"] in {None, "destination", "activation", "experiment", "denials", "rate_1", "rate_2"}
+                and row["result"] == ("pass" if row["choice"] == case["expected"] else "wrong_check"),
+                "incorrect recommendation grade")
+        return
+    parts = row["parts"]
+    require(set(row) == keys | {"patch", "scores", "reserve", "parts"}
+            and row["result"] in {"pass", "reserve_failure"} and type(parts) is list
+            and len(parts) in ((0, 2) if group == "paired" else (0,))
+            and row["judgments"] > len(parts), "incorrect candidate shape")
+    for item in [*parts, row]:
+        require((item is row or set(item) == {"patch", "scores"})
+                and type(item["patch"]) is str and 0 < len(item["patch"].encode()) <= 16384, "unexpected patch")
+        for score in [item["scores"]] + ([item["reserve"]] if item is row else []):
+            require(type(score) is dict and score.keys() == {"baseline", "candidate", "total"}
+                    and all(type(v) is int and 0 <= v <= score["total"] <= 96 for v in score.values()),
+                    "invalid scores")
+    require(row["scores"]["baseline"] < row["scores"]["candidate"] == row["scores"]["total"]
+            and ((row["reserve"]["baseline"] < row["reserve"]["candidate"] == row["reserve"]["total"])
+                 == (row["result"] == "pass")), "incorrect change grade")
+
+
+def records(path):
+    jobs = sources()
+    identity = digest(canonical(jobs))
+    data = path.read_bytes()
+    require(len(data) <= 3000000, "study exceeds maximum size")
+    rows = []
+    for line, (case, forum) in zip(data.splitlines(keepends=True), schedule(jobs), strict=True):
+        row = json.loads(line)
+        require(canonical(row) + b"\n" == line, "noncanonical row")
+        validate(row, case, forum, identity)
+        rows.append((case, row))
+    return rows
+
+def application(source, change):
+    """Apply the one whole-file hunk used by these short, single-file examples."""
+    path, = source["files"]
+    lines = change.splitlines(keepends=True)
+    require(lines[:2] == ["--- a/" + path + "\n", "+++ b/" + path + "\n"]
+            and re.fullmatch(r"@@ -1,\d+ \+1,\d+ @@\n", lines[2])
+            and all(line[0] in " +-" for line in lines[3:]), "unexpected diff layout")
+    old = [line[1:] for line in lines[3:] if line[0] != "+"]
+    new = [line[1:] for line in lines[3:] if line[0] != "-"]
+    require("".join(old) == source["files"][path]
+            and lines[2] == f"@@ -1,{len(old)} +1,{len(new)} @@\n", "patch source mismatch")
+    return new
+
+
+def check_components(source, row):
+    change = application(source, row["patch"])
+    if not row["parts"]:
+        return
+    original = next(iter(source["files"].values())).splitlines(keepends=True)
+    combined = original.copy()
+    for part in row["parts"]:
+        updated = application(source, part["patch"])
+        removed, = [line[1:] for line in part["patch"].splitlines(keepends=True)[3:] if line.startswith("-")]
+        added = [line[1:] for line in part["patch"].splitlines(keepends=True)[3:] if line.startswith("+")]
+        require(original.count(removed) == 1 and len(added) <= 1, "ambiguous component")
+        i = original.index(removed)
+        require(combined[i] == removed and original[:i] + added + original[i+1:] == updated,
+                "overlap or altered component")
+        combined[i] = "".join(added)
+    require("".join(combined) == "".join(change), "integrated result differs from the two components")
+
+
+def replay(rows):
+    checked = parts = total = reserve = 0
+    with tempfile.TemporaryDirectory(dir=".local") as d:
+        for i, (case, row) in enumerate(rows):
+            root = Path(d).resolve() / str(i)
+            root.mkdir()
+            source = case.get("source")
+            if case["group"] == "survey":
+                _, source = launch_survey(os.environ, root, case)
+            if "patch" not in row:
+                continue
+            check_components(source, row)
+            primary, extra = recheck(os.environ, root, case, source, row["patch"])
+            require(primary["scores"] == row["scores"] and primary["verified"]
+                    and extra["scores"] == row["reserve"]
+                    and extra["verified"] == (row["result"] == "pass"), "changed result for " + row["name"])
+            for index, item in enumerate(row["parts"]):
+                grade = graded(os.environ, root, source, item["patch"], str(index))
+                require(not grade["verified"] and grade["scores"] == item["scores"]
+                        and grade["base"] == primary["base"], "wrong component score")
+                parts += 1
+            if row["parts"]:
+                require(len(set(p["patch"] for p in row["parts"])) == 2, "one component used twice")
+            checked += 1
+            total += primary["scores"]["total"]
+            reserve += extra["scores"]["total"]
+    print(checked, "deliveries replayed across", total, "protected and", reserve, "reserve examples")
+    print(parts, "component patches rechecked separately")
+
+
+def summarize(rows):
+    affected = [row for _, row in rows if row["result"] != "no_change"]
+    print("Setting     Passed  Calls   Input  Output   Tokens/pass   Posts   Reads  Elapsed s")
+    for mode in (False, True):
+        group = [r for r in affected if r["forum"] == mode]
+        ok = sum(r["result"] == "pass" for r in group)
+        calls, inputs, outputs, posts, reads, ms = (
+            sum(r[k] for r in group) for k in ("calls", "inputs", "outputs", "posts", "postReads", "ms"))
+        cost = str(round((inputs + outputs) / ok)) if ok else "n/a"
+        name = "Team board" if mode else "No board"
+        print(f"{name:<11} {ok:2}/{len(group)}  {calls:5} {inputs:7} {outputs:7} {cost:13} {posts:7} {reads:7} {ms/1000:10.1f}")
+        if all("menus" in r for r in group):
+            print("  Calls with suggested statements", sum(r["menus"] for r in group),
+                  "patches from those calls", sum(r["menuPatches"] for r in group))
+        for label in ("single", "paired", "research", "survey"):
+            sub = [r for case, r in rows if case["group"] == label and r["forum"] == mode and "calls" in r]
+            misses = [f"{r['name']} {r['result']}" for r in sub if r["result"] != "pass"]
+            print(f"  {label} {len(sub) - len(misses)}/{len(sub)}", ", ".join(misses))
+    sets = [{r["name"] for r in affected if r["forum"] == mode and r["result"] == "pass"} for mode in (False, True)]
+    print("Only with the board", sorted(sets[1] - sets[0]))
+    print("Only without the board", sorted(sets[0] - sets[1]))
+    print("Controls scored separately", len(rows) - len(affected))
+
+
+if __name__ == "__main__":
+    if len(sys.argv) != 3 or sys.argv[1] not in ("report", "replay"):
+        raise SystemExit("use mission_bench.py report|replay FILE.ndjson")
+    reports = records(Path(sys.argv[2]))
+    if sys.argv[1] == "replay":
+        replay(reports)
+    summarize(reports)

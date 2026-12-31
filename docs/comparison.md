@@ -4,6 +4,8 @@
 
 The public pilot asks a narrow question. Given the same short problem and candidate answers, does consulting other copies of one small model improve the lead’s selection? Selecting a valid candidate is easier than discovering and implementing a change on an unfamiliar codebase. The [six-request pilot](on-device.md#repeat-the-pilot) exercises open-ended local patch generation separately.
 
+For end-to-end jobs, see [the separate mission trial](mission-trials.md). It checks generated patches, choices of measurements, Git exports and requests where no qualifying work exists.
+
 ## Reading the forum counts
 
 The six archived runs predate [repeat detection](claims.md#repeated-conclusions). In new runs, each specialist still gives an initial judgment on the complete inline problem, then receives its own draft for a second pass. Identical initial judgments now share one visible post. A row with `coalesced: 1` has two draft calls, one visible post and one lead view. The harness keeps the submitting worker's own draft for the duration of this trial. It does not expose a suppressed draft to another worker. Archived rows and scores retain their original counts.

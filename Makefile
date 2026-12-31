@@ -136,6 +136,19 @@ pilot-handoff: db build device
 .PHONY: pilot-voice
 pilot-voice: db build device voice
 	scripts/with-device scripts/pilot --voice
+.PHONY: pilot-missions mission-report mission-replay mission-controls
+pilot-missions: db build device
+	scripts/with-device scripts/pilot --missions
+mission-report:
+	python3 -B scripts/test_mission_bench.py
+	python3 -B scripts/mission_bench.py report docs/results/missions-first.ndjson
+mission-replay: .local/inference/invitecheck.wasm
+	go build -trimpath -o .local/bin/isa ./cmd/isa
+	python3 -B scripts/mission_bench.py replay docs/results/missions-first.ndjson
+mission-controls: .local/inference/invitecheck.wasm
+	go build -trimpath -o .local/bin/isa ./cmd/isa
+	python3 -B scripts/mission_witnesses.py
+
 .PHONY: pilot-decisions
 pilot-decisions: db build device
 	scripts/with-device scripts/pilot --decisions
@@ -331,7 +344,7 @@ compare: db device
 	scripts/with-device scripts/compare
 
 .PHONY: comparison-report
-comparison-report:
+comparison-report: mission-report
 	go test ./internal/providers -run '^TestPublished(Decisions|Selections)$$' -count=1 -v
 	set -o pipefail; scripts/summarize-comparison docs/results/{decisions,measured,visible-stop,ranges,assessment,scope}.ndjson | diff -u docs/results/tables.md -
 	scripts/pilot --history
