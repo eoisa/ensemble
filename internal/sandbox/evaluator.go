@@ -247,6 +247,7 @@ func (e *Evaluator) walk(ctx context.Context, source project.Snapshot, table *wo
 	total, passed := 0, 0
 	var job *policy.Job
 	if e.engine == workset.PolicyEngine {
+		progress = observed.PolicyCapture()
 		var err error
 		job, err = e.policies.start(source, table)
 		if err != nil {

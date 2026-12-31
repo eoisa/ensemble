@@ -78,7 +78,7 @@ func (c *policyCache) start(source project.Snapshot, table *workset.Table) (*pol
 }
 
 func checkPolicyPage(ctx context.Context, job *policy.Job, c *workset.PolicyPage) (int, observed.Capture, error) {
-	var progress observed.Capture
+	progress := observed.PolicyCapture()
 	start := time.Now()
 	passed := 0
 	for i, size := 0, c.Remaining(); i < size; i++ {

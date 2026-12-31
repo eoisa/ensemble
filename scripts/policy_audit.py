@@ -153,7 +153,7 @@ def analyze(header, rows, activity, directory, source, mode):
             and activity["recordedAttempts"] == activity["testAttempts"] == jobs
             and activity["settledAttempts"] == jobs + 2 * supervisors(jobs)
             and header["assignments"] == jobs + supervisors(jobs)
-            and header["maxGapNs"] == 10**9 and stats["meanWorkersOnModels"] == 0
+            and header["maxGapNs"] in (500_000_000, 10**9) and stats["meanWorkersOnModels"] == 0
             and stats["coverage"] == dict(complete=True, assigned=jobs, finished=header["final"]),
             "incomplete measurement")
     args = ["capacity", "recount", "--trace", "--corpus", str(source)]
@@ -174,6 +174,7 @@ def analyze(header, rows, activity, directory, source, mode):
         thresholds = [100, 200, 250, 350, 400, 420, 500]
         if header["durationNs"] >= 1800*10**9:
             thresholds.extend([550, 600, 650, 700, 750, 800, 850, 900])
+        thresholds = [ms for ms in thresholds if ms * 10**6 < header["maxGapNs"]]
         for ms in thresholds:
             strict = independently_count(header, rows, jobs_expected=jobs, batch=None, supervisors=supervisors(jobs),
                                          strict_gap_ns=ms*10**6)
@@ -289,6 +290,7 @@ def read_archive(path, digest):
 
 
 ARCHIVES = {
+    "private-read-half-second-small": "d28e9cbcfb1391d46f75dce4a03e32174e87002471eebad7944ab80ab8e4e9a0",
     "private-read-half-hour": "851b70c8cada26eee24bab241942efeefc497ab00aa13207fc5c9ae6da387db6",
     "private-read-placed": "a1067fb0ecd251ba3131d657506cd380271539f976e62e5454ff32a39fdac4c7",
     "private-read-linux": "dea562a6500dd67384206344ff3f1d1956883cace5a97f16ec872d094c4503bd",

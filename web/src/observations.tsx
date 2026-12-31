@@ -176,8 +176,9 @@ export function Observations({ m }: { m: Mission }) {
           <p>
             Each worker counts once between observed text updates or completed cases in a measured
             test suite. The count excludes planners, queued requests, revoked results, clock
-            uncertainty and gaps over {stats.window.maxGapNs / 1e9} second. The average includes
-            idle time{' '}
+            uncertainty and gaps over{' '}
+            {stats.window.maxGapNs === 1e9 ? '1 second' : `${stats.window.maxGapNs / 1e6} ms`}. The
+            average includes idle time{' '}
             {planned ? 'throughout the full planned window.' : 'from the start of the mission.'}
           </p>
         </details>

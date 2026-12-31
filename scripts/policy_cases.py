@@ -93,6 +93,7 @@ class PolicyTrial(Fleet):
         require(re.fullmatch(r"mission_[a-z0-9]+", mid) and first["mode"] == "evaluation"
                 and first["owner"] == "alex" and not first["publish"] and first["slots"] == 16
                 and first["scaleReview"]["through"] == self.limit
+                and first["measurement"]["maxGapNs"] == 500_000_000
                 and first["corpus"]["engine"] == "cel-v1", "unexpected policy trial")
         grants, current = [], 16
         for threshold in (100, 1000, 5000, 10000, 25000, 35000):
@@ -174,8 +175,11 @@ class PolicySpread(PolicyTrial):
 class PolicyQuick(PolicyTrial):
     workers, slots = 2, 250
     limit = workers * slots
-    supervisors = supervisors(limit)
-    ticks, seconds = 160, 900
+    # Keep useful work for the whole window even on fast hosts. The
+    # measurement still rejects a finished run that ends before +75 s.
+    additional_jobs = 40
+    supervisors = supervisors(limit + additional_jobs)
+    ticks, seconds = 224, 900
     plan = 500, 15, 60
 
 

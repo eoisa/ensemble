@@ -9,6 +9,10 @@ import (
 )
 
 const MaxGap = time.Second
+
+// PolicyGap splits the sequence at the actual comparison boundary. A
+// single late comparison must not supply evidence over the stall.
+const PolicyGap = 500 * time.Millisecond
 const maxSegments = 192
 
 // Sample bracketed one database clock read in the workspace transaction.
@@ -32,9 +36,18 @@ type sequence struct {
 }
 
 type Capture struct {
+	policy  bool
 	parts   []sequence
 	invalid bool
 	transit time.Duration
+}
+
+func PolicyCapture() Capture { return Capture{policy: true} }
+func (c Capture) gapLimit() time.Duration {
+	if c.policy {
+		return PolicyGap
+	}
+	return MaxGap
 }
 
 // Output records an observed nonempty text delta. Pings and empty frames
@@ -50,7 +63,7 @@ func (c *Capture) Output(now time.Time) {
 			c.invalid = true
 			return
 		}
-		if gap <= MaxGap {
+		if gap <= c.gapLimit() {
 			prior.gap = max(prior.gap, gap)
 			prior.last = now
 			return
@@ -116,7 +129,7 @@ func (s Sample) At() time.Time { return s.database }
 // invocation. Preserve every gap across page boundaries. Once invalid,
 // scheduling or a later page can never restore timing credit.
 func (c *Capture) AppendSuite(page Capture) {
-	if c.invalid || page.Empty() || page.transit != 0 || c.transit != 0 {
+	if c.invalid || page.policy != c.policy || page.Empty() || page.transit != 0 || c.transit != 0 {
 		c.invalid = true
 		return
 	}
@@ -128,7 +141,7 @@ func (c *Capture) AppendSuite(page Capture) {
 				c.invalid = true
 				return
 			}
-			if gap <= MaxGap {
+			if gap <= c.gapLimit() {
 				prior.last = next.last
 				prior.gap = max(prior.gap, next.gap, gap)
 				continue

@@ -183,7 +183,7 @@ def _check_stop(data, scale, *, prior):
         manifest = cmd("corpus", "check", str(source))
     require(re.fullmatch(r"mission_[a-z0-9]+", mid) and corpus == dict(manifest, checker=corpus["checker"])
             and re.fullmatch(r"[a-f0-9]{64}", corpus["checker"])
-            and plan["revision"] == plan["generation"] == 1 and plan["maxGapNs"] == 10**9
+            and plan["revision"] == plan["generation"] == 1 and plan["maxGapNs"] in (500_000_000, 10**9)
             and (plan["target"], plan["afterSeconds"], plan["durationSeconds"]) == scale.plan,
             "different mission, workload or timing")
     if "placement" in data:

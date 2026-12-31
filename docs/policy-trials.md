@@ -7,7 +7,7 @@ Use this test to study scheduling, counting and failure under concurrent work. T
 ## What counts
 
 * Each worker must have one distinct assignment, one current lease, a trusted record of completed comparisons and an accepted grade. The [runner](../internal/sandbox/policy.go) timestamps an actual comparison after it has a decision and checks the expected value. A heartbeat or provisional count cannot satisfy the test.
-* The [activity ledger](capacity.md) separates progress across gaps longer than one second. It trims the intervals by clock uncertainty and authorization, unions them per worker and counts finishes and starts at every boundary. The minimum checks the entire declared window. A single uncovered millisecond can fail it.
+* The [activity ledger](capacity.md) separates progress across gaps longer than the predeclared limit. Earlier runs used one second. New policy trials use [half a second](#a-half-second-limit). It trims the intervals by clock uncertainty and authorization, unions them per worker and counts finishes and starts at every boundary. The minimum checks the entire declared window. A single uncovered millisecond can fail it.
 * The workers are time-shared on a single Apple M5 Max. The checker offers other runnable jobs a turn after eight comparisons. A span can include scheduling delays up to the gap limit. The count describes distinct jobs making measured progress under this definition. The machine did not execute thousands of CPU instructions in independent cores at the same instant.
 * Model work contributed zero. Queued ranges, coordinators, authorization, retries without accepted grades, the comparison customer and the offline replay contribute zero to reported concurrency. No commercial accounts, real repositories, public delivery targets or remote databases participate.
 * The synthetic owner approves each proposed band through the ordinary authenticated API. Only the disposable test driver simulates those decisions. Running it gives no authority to another deployment. Use the [scale review flow](scale-reviews.md) for a real workspace.
@@ -143,13 +143,21 @@ gzip -dc "$folder/planned.ndjson.gz" | .local/bin/isa capacity recount --trace \
 
 A recount checks supplied records. It cannot prove their origin, independently observe remote execution or recover a missing grade. The original replay used the exact same pinned executable as that run. Rebuilding the current tree may produce a different binary. The original process durations remain historical observations.
 
+## A half-second limit
+
+New policy plans commit to **500 ms** before the first assignment. When real comparisons are more than 500 ms apart the checker ends the previous span at the last comparison and starts another at the next comparison. This also applies across checker pages. A span needs at least two observations to contribute time. The parent checks the claimed separation against the selected engine. The counter trims each span independently and excludes setup, waits across the break, and shutdown. None of the earlier traces have been relabeled. Dropping entire historical spans that exceeded 500 ms, as in the sensitivity analysis above, is more conservative than observing both sides of each gap during a new trial.
+
+An initial attempt on the smaller 262,144,000-case input ended too early for a complete window. The [replacement](results/private-read-half-second-small/receipt.json) kept the same target, opening and duration. Two pools of 250 executed 540 jobs over **719,323,136** cases. The service and a fresh replay agreed on 42,883,792 allows and 676,439,344 denials. All 500 reservations were observed at +3.643 s.
+
+The minimum was **495**, the mean 499.960 and the peak 500. It missed the 500-worker requirement for 1.171115 seconds in total, beginning 5.153 s into the window. Even with the longest admitted gap at 37.064 ms, simultaneous coverage fell short. The second mission completed in 1.540 s including polling. The [archived trace](results/private-read-half-second-small/planned.ndjson.gz) is recounted by `make policy-audit`.
+
 ## Run a new trial
 
 Use a private development machine with the [local toolchain](../README.md#run-locally). These commands create disposable databases, generate temporary logins and can occupy many CPU cores for an extended time. They never run as part of routine CI. Expect different timings on another host. Inspect the printed directory under `.local`. A completed run can miss its predeclared activity goal.
 
 | Command | Worker slots / jobs | Cases | Target after ramp |
 | --- | ---: | ---: | --- |
-| `make policy-trial` | 500 / 500 | 262,144,000 | 500 for 60 s after 15 s |
+| `make policy-trial` | 500 / 540 | 719,323,136 | 500 for 60 s after 15 s |
 | `make policy-scale` | 5,000 / 5,000 | 2,097,152,000 | 5,000 for 120 s after 35 s |
 | `make policy-spread` | 5,000 / 5,400 | 2,097,152,000 | 5,000 for 120 s after 35 s |
 | `make policy-capacity` | 25,000 / 27,000 | 4,607,442,944 | 25,000 for 60 s after 120 s |

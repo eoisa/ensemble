@@ -46,3 +46,48 @@ func TestTransferBrackets(t *testing.T) {
 		}
 	}
 }
+
+func TestPolicyGapIncludesExactBoundaryAndExcludesStall(t *testing.T) {
+	start := time.Now()
+	page := func(at ...time.Duration) Capture {
+		c := PolicyCapture()
+		for _, d := range at {
+			c.Output(start.Add(d))
+		}
+		return c
+	}
+	const half = 500 * time.Millisecond
+	c := page(0, half, 2*half+1, 3*half+1)
+	c.AppendSuite(page(4*half+1, 5*half+2, 6*half+2))
+	stop := start.Add(4 * time.Second)
+	transfer := c.Export(start, stop)
+	if len(transfer.Parts) != 3 {
+		t.Fatal("failed to split at a comparison or page gap", transfer)
+	}
+	if !transfer.Receive(start, stop).Empty() {
+		t.Fatal("unexpected split under the ordinary policy")
+	}
+	got := transfer.ReceivePolicy(start, stop)
+	if got.Empty() {
+		t.Fatal("valid strict result lost")
+	}
+	a, b := Bracket(start, start, start), Bracket(stop, stop, stop)
+	spans := got.ProjectMatrix(start, a, b)
+	if len(spans) != 3 || spans[0].EndNS != half.Nanoseconds() || spans[1].StartNS != (2*half+1).Nanoseconds() ||
+		spans[1].EndNS != (4*half+1).Nanoseconds() || spans[2].StartNS != (5*half+2).Nanoseconds() {
+		t.Fatal("included a stall", spans)
+	}
+	for _, span := range spans {
+		if *span.MaxGapNS != half.Nanoseconds() || *span.UncertaintyNS <= 0 {
+			t.Fatal("boundary or clock guard lost")
+		}
+	}
+	transfer.Parts[1].MaxGap = half + 1
+	if !transfer.ReceivePolicy(start, stop).Empty() {
+		t.Fatal("admitted a gap above the policy bound")
+	}
+	c.AppendSuite(Capture{parts: []sequence{{first: stop, last: stop}}})
+	if !c.Empty() {
+		t.Fatal("mixed incompatible progress policies")
+	}
+}

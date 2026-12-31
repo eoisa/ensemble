@@ -125,6 +125,11 @@ func (t *Tx) activityWindow(m Mission, planned bool) (capacity.Window, error) {
 			return capacity.Window{}, ErrConflict
 		}
 		w.Corpus = *m.Corpus
+		// New policy plans commit to a half-second bound. Older plans
+		// must continue to verify against their original one-second bound.
+		if w.Corpus.Engine == workset.PolicyEngine && m.Measurement != nil && m.Measurement.MaxGapNS == observed.PolicyGap.Nanoseconds() {
+			w.MaxGapNS = observed.PolicyGap.Nanoseconds()
+		}
 		if m.State == "delivered" && m.Tally != nil {
 			w.Final = *m.Tally
 		}

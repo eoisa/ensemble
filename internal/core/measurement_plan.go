@@ -5,6 +5,7 @@ import (
 
 	"github.com/eoisa/isa-harness/internal/capacity"
 	"github.com/eoisa/isa-harness/internal/observed"
+	"github.com/eoisa/isa-harness/internal/workset"
 )
 
 func (t *Tx) measurementOwner(m Mission) capacity.Owner {
@@ -24,8 +25,12 @@ func (t *Tx) declareActivity(m *Mission, r capacity.Request, source storedSource
 	if m.Corpus != nil {
 		work.Corpus = *m.Corpus
 	}
+	gap := observed.MaxGap
+	if work.Corpus.Engine == workset.PolicyEngine {
+		gap = observed.PolicyGap
+	}
 	p, err := capacity.DeclareWork(t.measurementOwner(*m), r, m.Created, m.Revision, m.Generation,
-		fingerprint([]any{m, fingerprint(source)}), observed.MaxGap, work.Commitment())
+		fingerprint([]any{m, fingerprint(source)}), gap, work.Commitment())
 	if err != nil {
 		return ErrInvalid
 	}

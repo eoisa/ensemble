@@ -18,12 +18,13 @@ import (
 const MatrixPipeArgument = "matrix-worker-pipe-v1"
 
 type pendingMatrix struct {
-	ctx   context.Context
-	sent  time.Time
-	entry workset.Entry
-	pages int
-	last  int
-	end   chan engineAnswer
+	policy bool
+	ctx    context.Context
+	sent   time.Time
+	entry  workset.Entry
+	pages  int
+	last   int
+	end    chan engineAnswer
 }
 type engineAnswer struct {
 	passed int
@@ -179,7 +180,11 @@ func (q *pendingMatrix) observe(msg engineEvent, at time.Time) bool {
 			return false
 		}
 		result.passed = msg.Count
-		result.timing = msg.Timing.Receive(q.sent, at)
+		if q.policy {
+			result.timing = msg.Timing.ReceivePolicy(q.sent, at)
+		} else {
+			result.timing = msg.Timing.Receive(q.sent, at)
+		}
 		if result.timing.Empty() {
 			return false
 		}
@@ -233,7 +238,7 @@ func (p *matrixProcess) run(ctx context.Context, in matrixInput) (int, observed.
 	}
 	p.serial++
 	id := p.serial
-	q := &pendingMatrix{ctx: window, entry: in.Entry, sent: time.Now(), end: make(chan engineAnswer, 1)}
+	q := &pendingMatrix{policy: in.Manifest.Engine == workset.PolicyEngine, ctx: window, entry: in.Entry, sent: time.Now(), end: make(chan engineAnswer, 1)}
 	p.calls[id] = q
 	p.mu.Unlock()
 	select {

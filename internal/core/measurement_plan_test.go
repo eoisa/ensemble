@@ -4,11 +4,13 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"os"
 	"reflect"
 	"testing"
 	"time"
 
 	"github.com/eoisa/isa-harness/internal/capacity"
+	"github.com/eoisa/isa-harness/internal/workset"
 )
 
 func TestPlannedActivity(t *testing.T) {
@@ -28,7 +30,7 @@ func TestPlannedActivity(t *testing.T) {
 			return err
 		}
 		original = *m.Measurement
-		if original.ID == "" || original.Request != req || a.Summary.Window.Plan != original || a.Phase != "scheduled" || m.Slots != 16 || a.Summary.Window.DurationNS != int64(1800*time.Second) {
+		if original.ID == "" || original.MaxGapNS != time.Second.Nanoseconds() || original.Request != req || a.Summary.Window.Plan != original || a.Phase != "scheduled" || m.Slots != 16 || a.Summary.Window.DurationNS != int64(1800*time.Second) {
 			t.Fatal(m, a)
 		}
 		if _, err := tx.PlannedIntervals(m, ""); !errors.Is(err, ErrConflict) {
@@ -169,5 +171,66 @@ func TestPlannedActivityAuthority(t *testing.T) {
 		return err
 	}); !errors.Is(err, ErrMissing) {
 		t.Fatal("backdated measurement", err)
+	}
+}
+
+func TestPolicyPlanBindsHalfSecond(t *testing.T) {
+	f, err := os.Open("../../web/public/private-policy.ndjson")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	set, err := workset.Parse(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := database(t)
+	p := seed(t, s)
+	source := registerCorpus(t, s, p, set)
+	profile := set.Manifest()
+	in := NewMission{
+		Mode: Evaluation, Binding: "test-profile", Evaluator: Digest([]byte("checker")), Snapshot: source,
+		Goal: "Compare policy decisions", Measurement: &capacity.Request{Target: 1, After: 5, Seconds: 10},
+		MatrixID: profile.Digest, EvaluationEngine: profile.Engine,
+		MatrixLimits: workset.MatrixLimits{Cases: profile.Cases, JobSeconds: profile.JobSeconds, WorkerSeconds: (profile.Jobs + profile.Retries) * profile.JobSeconds},
+	}
+	var id string
+	mustWrite(t, s, p, func(tx *Tx) error {
+		disallowed := in
+		disallowed.WaitForOwner = true
+		if _, err := tx.Create(disallowed); !errors.Is(err, ErrInvalid) {
+			return errors.New("owner hold cannot share a timed measurement")
+		}
+		r, err := tx.Create(in)
+		id = r.ID
+		return err
+	})
+	err = s.View(t.Context(), p, func(tx *Tx) error {
+		m, err := tx.Mission(id)
+		if err != nil {
+			return err
+		}
+		const gap = int64(500 * time.Millisecond)
+		if m.Measurement == nil || m.Measurement.MaxGapNS != gap {
+			t.Fatal(m.Measurement)
+		}
+		for _, planned := range []bool{false, true} {
+			w, err := tx.activityWindow(m, planned)
+			if err != nil {
+				return err
+			}
+			if w.MaxGapNS != gap || planned && w.Plan.ID != m.Measurement.ID {
+				t.Fatal(w)
+			}
+		}
+		// Commitments cannot be widened after admission.
+		m.Measurement.MaxGapNS = time.Second.Nanoseconds()
+		if _, err := tx.activityWindow(m, true); !errors.Is(err, ErrConflict) {
+			t.Fatalf("wider gap: %v", err)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
 	}
 }
