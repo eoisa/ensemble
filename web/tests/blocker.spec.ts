@@ -171,3 +171,52 @@ for (const width of [375, 1440]) {
     expect(sent).toHaveLength(2)
   })
 }
+
+for (const width of [375, 1440]) {
+  test(`wait for the owner before assigning anyone at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 820 })
+    await page.goto('/')
+    await page.getByLabel('Demo identity').selectOption('0')
+    await page.getByRole('button', { name: 'Continue' }).click()
+    await page.getByLabel('Mission goal').fill('Review the invitation experience')
+    await page.getByRole('button', { name: 'Local run', exact: true }).click()
+    await page.getByLabel('Wait for my answer').check()
+    await page.getByRole('button', { name: 'Local run', exact: true }).click()
+    await expect(page.getByLabel('Mission settings')).toContainText('Waiting for your answer')
+    await page.getByRole('button', { name: 'Save and wait for input' }).click()
+    await expect(page.getByText('Owner instruction · Waiting for the owner')).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Resume' })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Change objective' })).toHaveCount(0)
+    await expect(page.locator('.taskItem')).toHaveCount(0)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      width,
+    )
+    if (width === 1440) {
+      const current = page.url()
+      await page.getByRole('link', { name: 'Workspace', exact: true }).click()
+      await page.getByRole('button', { name: 'Pause all work' }).click()
+      await expect(page.getByRole('button', { name: 'Reopen workspace' })).toBeVisible()
+      await page.goto(current)
+      await expect(page.getByText('Workspace admission suspended').first()).toBeVisible()
+      await expect(page.getByRole('button', { name: 'Add missing detail' })).toHaveCount(0)
+      await page.getByRole('link', { name: 'Workspace', exact: true }).click()
+      await page.getByRole('button', { name: 'Reopen workspace' }).click()
+      await page.getByLabel('Reason').fill('Owner hold restored')
+      await page.getByRole('button', { name: 'Confirm reopen' }).click()
+      await expect(page.getByRole('button', { name: 'Pause all work' })).toBeVisible()
+      await page.goto(current)
+    }
+    await page.reload()
+    await page.getByRole('button', { name: 'Add missing detail' }).click()
+    const dialog = page.getByRole('dialog', { name: 'Add missing detail' })
+    await expect(dialog).toContainText(
+      width === 1440 ? 'Workspace admission suspended' : 'No one has been assigned',
+    )
+    await dialog.getByLabel('Your clarification').fill('Review only the sign-in return.')
+    await dialog.getByRole('button', { name: 'Start revision 2' }).click()
+    await expect(page.getByText('Owner clarification · Rev 2')).toBeVisible()
+    await expect(page.getByText('Local run complete')).toBeVisible({ timeout: 20000 })
+    await expect(page.getByRole('button', { name: 'Add missing detail' })).toHaveCount(0)
+    expect(await page.pageErrors()).toEqual([])
+  })
+}

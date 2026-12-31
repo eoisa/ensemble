@@ -516,7 +516,7 @@ func (t *Tx) apply(m *Mission, x *Task, out Outcome) error {
 				prefix, title = "Program output for ", "Sample outputs · "
 			}
 			x.History = append(x.History, prefix+a.Path+" · "+out.Observation)
-			t.artifact(*m, *x, Artifact{Kind: "baseline", Title: title + a.Path, Body: out.Observation})
+			t.artifact(*m, *x, Artifact{Kind: "baseline", Title: title + a.Path, Body: out.Observation, Paths: []string{a.Path}})
 		}
 	case "note":
 		if !validText(a.Text, 4000) {

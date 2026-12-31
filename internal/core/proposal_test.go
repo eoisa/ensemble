@@ -67,6 +67,11 @@ func TestReportCitesOnlyIssuedMeasurements(t *testing.T) {
 			t.Fatal("missing cited observation", a.ID)
 		}
 	}
+	for _, path := range []string{"events.csv", fixture.File} {
+		if strings.Count(msg.Text, "Source · "+path+"\n") != 1 {
+			t.Fatal("missing or duplicate source", msg.Text)
+		}
+	}
 	if !strings.HasSuffix(msg.Text, check.Summary()) || strings.Contains(msg.Text, interpretation) || !strings.HasPrefix(msg.Text, "Lead recommendation · "+check.Title) || msg.Evidence[0] != check.Basis {
 		t.Fatal("measurement and proposal are not separate", msg.Text)
 	}

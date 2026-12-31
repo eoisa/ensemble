@@ -676,7 +676,7 @@ export function MissionPage({ id, o, refresh }: { id: string; o: Overview; refre
   const scope = [m.id, m.revision, m.withheldThrough].join('/')
   const unknown = d.expenses.filter((e) => e.state === 'unknown')
   const canEdit = o.actor.id === m.owner || o.actor.role === 'admin'
-  const canRevise =
+  const canChangeGoal =
     canEdit &&
     !m.repeatPost &&
     !(m.requireCheck && m.crossCheck) &&
@@ -684,13 +684,15 @@ export function MissionPage({ id, o, refresh }: { id: string; o: Overview; refre
     !finished(m) &&
     !o.workspace.frozen &&
     d.effects.length === 0
+  const canRevise = canChangeGoal && !m.waitForOwner
   const canAsk = canEdit && (m.withheldThrough ?? 0) < m.revision && o.actor.role !== 'service'
   const clarification = 'clarify/' + scope + '/' + m.generation
   const canClarify =
     canAsk &&
-    canRevise &&
+    canChangeGoal &&
     o.actor.id === m.owner &&
-    m.state === 'blocked' &&
+    (m.state === 'blocked' ||
+      (m.state === 'paused' && m.waitForOwner && m.blocker?.role === 'owner')) &&
     m.blocker?.category === 'missing_input' &&
     !m.repairing &&
     !unknown.length &&
@@ -767,6 +769,7 @@ export function MissionPage({ id, o, refresh }: { id: string; o: Overview; refre
         <div className="row actions">
           {canEdit &&
             !finished(m) &&
+            !m.waitForOwner &&
             !m.localModel &&
             !o.workspace.frozen &&
             (nextBand(m, o) > m.slots || (!m.corpus && m.budget < o.workspace.budget)) && (
@@ -786,7 +789,7 @@ export function MissionPage({ id, o, refresh }: { id: string; o: Overview; refre
                   <Pause size={14} />
                   Pause
                 </button>
-              ) : canEdit && m.crossCheck?.state !== 'different' ? (
+              ) : canEdit && !m.waitForOwner && m.crossCheck?.state !== 'different' ? (
                 <button onClick={() => command({ action: 'resume' })} disabled={busy}>
                   <Play size={14} />
                   Resume
@@ -1435,7 +1438,9 @@ function Conversation({
               <strong>
                 {entry.author === 'lead'
                   ? 'Mission lead'
-                  : (o.members.find((a) => a.id === entry.author)?.name ?? entry.author)}
+                  : entry.blocker?.role === 'owner'
+                    ? 'Mission controls'
+                    : (o.members.find((a) => a.id === entry.author)?.name ?? entry.author)}
               </strong>
               <time>{time(entry.at)}</time>
               {entry.kind === 'plan' && <small className="proposal">Proposed plan</small>}
@@ -1445,8 +1450,12 @@ function Conversation({
               )}
               {entry.kind === 'blocked' && entry.blocker && (
                 <small className="proposal">
-                  {entry.blocker.role === 'verifier' ? 'Verifier' : 'Lead'} reported ·{' '}
-                  {entry.blocker.label}
+                  {entry.blocker.role === 'owner'
+                    ? 'Owner instruction'
+                    : entry.blocker.role === 'verifier'
+                      ? 'Verifier reported'
+                      : 'Lead reported'}{' '}
+                  · {entry.blocker.label}
                 </small>
               )}
             </div>
@@ -1519,7 +1528,18 @@ function Conversation({
           </div>
         )}
         {!running(m) && m.state !== 'delivered' && !currentStop && m.result && (
-          <Notice>{m.result}</Notice>
+          <>
+            <Notice>{m.result}</Notice>
+            {!page.after && clarify && m.blocker && (
+              <aside className="blockGuide" aria-label="Review this decision">
+                <strong>Before continuing</strong>
+                <p>{m.blocker.guidance}</p>
+                <button className="plain link" type="button" onClick={clarify}>
+                  Add missing detail <ArrowUpRight size={14} />
+                </button>
+              </aside>
+            )}
+          </>
         )}
       </div>
 

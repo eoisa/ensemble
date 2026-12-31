@@ -115,7 +115,13 @@ func (t *Tx) deviceReport(m Mission, x Task, answer string, key string) (string,
 			lines = append(lines, "Measured on workspace data")
 		}
 		for _, a := range measured {
-			lines = append(lines, a.RankedMeasurement())
+			// Only a baseline produced after an authorized file read has
+			// this path. Never derive it from a title or a model response.
+			body := a.RankedMeasurement()
+			if len(a.Paths) == 1 {
+				body = "Source · " + a.Paths[0] + "\n" + body
+			}
+			lines = append(lines, body)
 			refs = append(refs, a.ID)
 		}
 		lines = append(lines, "")

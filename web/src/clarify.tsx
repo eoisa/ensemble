@@ -70,7 +70,15 @@ export function Clarification({
           <p>{m.goal}</p>
         </div>
         <div>
-          <strong>{m.blocker?.role === 'verifier' ? 'Verifier' : 'Lead'} reported</strong>
+          <strong>
+            {m.waitForOwner
+              ? m.state === 'paused'
+                ? 'Reason for pause'
+                : 'Owner instruction'
+              : m.blocker?.role === 'verifier'
+                ? 'Verifier reported'
+                : 'Lead reported'}
+          </strong>
           <p>{m.result}</p>
         </div>
         <label>

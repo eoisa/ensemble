@@ -204,6 +204,7 @@ function Composer({ o, refresh, close }: { o: Overview; refresh: () => void; clo
       micros < 1 ||
       micros > o.workspace.budget ||
       micros / 1e6 !== budget)
+  const [waitForOwner, waitForAnswer] = useState(false)
   const [reviews, setReviews] = useState<Reviews>()
   const maxReview =
     o.actor.role === 'admin' && !onDevice
@@ -269,6 +270,13 @@ function Composer({ o, refresh, close }: { o: Overview; refresh: () => void; clo
   }
   async function start() {
     if (!text.trim() || busy || o.workspace.frozen) return
+    if (waitForOwner && (corpus || reviews || measurement)) {
+      toggle(true)
+      setError(
+        'Resolve your choice before requesting measurements, evaluation or automatic scale proposals.',
+      )
+      return
+    }
     if (staleTools) {
       toggle(true)
       setError('The analysis tools changed. Clear the selection and review the current tools.')
@@ -300,6 +308,7 @@ function Composer({ o, refresh, close }: { o: Overview; refresh: () => void; clo
         '/v1/workspaces/' + o.workspace.id + '/missions',
         {
           goal: text.trim(),
+          waitForOwner: waitForOwner || undefined,
           budget: corpus || onDevice ? undefined : micros,
           snapshot: source,
           tools: pickedTools.length ? pickedTools : undefined,
@@ -322,6 +331,7 @@ function Composer({ o, refresh, close }: { o: Overview; refresh: () => void; clo
       )
       setTools([])
       requireDraft(false)
+      waitForAnswer(false)
       update('')
       location.hash = 'mission/' + result.id
       refresh()
@@ -352,9 +362,11 @@ function Composer({ o, refresh, close }: { o: Overview; refresh: () => void; clo
         />
         {!opts &&
           (reviews ||
+            waitForOwner ||
             (!corpus && (onDevice || connected || forum || source !== o.sources[0].id))) && (
             <section className="launchSummary" aria-label="Mission settings">
               <strong>{selectedSource?.name}</strong>
+              {waitForOwner && <span>Waiting for your answer before assigning a lead</span>}
               {outcome && (
                 <span>
                   {outcome === 'change' ? 'Verified change' : 'Research report'}
@@ -420,7 +432,7 @@ function Composer({ o, refresh, close }: { o: Overview; refresh: () => void; clo
                 !!reviewProblem
               }
               onClick={start}
-              aria-label="Start mission"
+              aria-label={waitForOwner ? 'Save and wait for input' : 'Start mission'}
             >
               <ArrowUp size={19} />
             </button>
@@ -662,6 +674,25 @@ function Composer({ o, refresh, close }: { o: Overview; refresh: () => void; clo
                   <small>
                     The lead must use {approvedTools[0].key} and draft a request for another team.
                     An administrator chooses whether to share it after delivery.
+                  </small>
+                </span>
+              </label>
+            )}
+            {o.actor.role !== 'service' && (!corpus || waitForOwner) && (
+              <label className="check">
+                <input
+                  type="checkbox"
+                  checked={waitForOwner}
+                  onChange={(e) => {
+                    waitForAnswer(e.target.checked)
+                    releases(false)
+                  }}
+                />
+                <span>
+                  Wait for my answer
+                  <small>
+                    Save this goal without assigning a lead. Add your choice in the mission to start
+                    work.
                   </small>
                 </span>
               </label>

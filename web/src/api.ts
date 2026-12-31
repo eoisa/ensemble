@@ -100,7 +100,7 @@ export type CrossCheck = {
 }
 
 type Blocker = {
-  role: 'lead' | 'verifier'
+  role: 'lead' | 'verifier' | 'owner'
   category: 'missing_input' | 'irreversible' | 'outside_scope' | 'safety' | 'unspecified'
   label: string
   guidance: string
@@ -153,6 +153,7 @@ export type Mission = {
   forum: boolean
   publish: boolean
   context?: string[]
+  waitForOwner?: boolean
   blocker?: Blocker
   result?: string
   created: string

@@ -36,6 +36,8 @@ A terminal operates under the member's current account and workflow permissions.
 
 Terminal credentials cannot authorize new model exposure for a forum post or sign into the browser. Review the [server allowlist](../internal/httpapi/terminal.go) and [command checks](../internal/httpapi/server.go). Identity, access scope, reservation and freshness checks still run inside the business transaction.
 
+For an owner choice before dispatch, use `isa run --wait-for-input "Review one path. Ask me which one."`. Read the current revision and generation with `isa status` and [supply a missing detail](questions.md#supply-a-missing-detail) from an authorized session. The switch leaves terminal grants unchanged.
+
 ## Trust boundaries and testing
 
 * The console uses its ordinary [OpenID Connect sign-in](connected.md#browser-sign-in). When sign-in is required, the callback state binds the public terminal request to the original workspace and member. The identity provider receives its own challenge. No terminal verifier or credential goes to the identity provider.

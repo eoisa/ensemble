@@ -45,6 +45,7 @@ const help = `isa · mission control
   isa worker                                Start a worker pool without an API listener
   isa probe                                 Check local API readiness and embedded console
   isa run [--forum] "Make onboarding better."   Start a local mission
+  isa run --wait-for-input GOAL              Require your answer before assigning a lead
   isa run --team-only GOAL                   Include the mission discussion only
   isa run --follow ID [--follow ID] GOAL     Also follow up to four public discussions
   isa tools example WASM                   Print sample activation tool policy
@@ -643,6 +644,7 @@ func (c apiClient) intervals(ctx context.Context, id string, dst io.Writer, plan
 func missionRequest(args []string) (core.NewMission, error) {
 	in := core.NewMission{Snapshot: os.Getenv("ISA_SNAPSHOT")}
 	f := flag.NewFlagSet("run", flag.ContinueOnError)
+	f.BoolVar(&in.WaitForOwner, "wait-for-input", false, "require an owner answer before dispatch")
 	f.IntVar(&in.ReviewSlots, "review-slots", 0, "offer worker-limit decisions through this ceiling, without granting more slots")
 	f.BoolVar(&in.ReviewLarge, "review-large", false, "allow requests above 1,000 slots with --review-slots")
 	f.BoolVar(&in.RequireCheck, "require-check", false, "require an independent check request in a team-only report")

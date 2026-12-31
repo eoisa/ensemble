@@ -46,7 +46,8 @@ func (t *Tx) clarifiedGoal(m Mission, c Control) (string, error) {
 	if !t.Actor.human() || t.Actor.ID != m.Owner || m.Withheld >= m.Revision || !t.sourcesClear(m) {
 		return "", ErrDenied
 	}
-	if m.State != "blocked" || m.Blocker == nil || m.Blocker.Category != "missing_input" ||
+	ownerPause := m.WaitForOwner && m.State == "paused" && m.Blocker != nil && m.Blocker.Role == "owner"
+	if (m.State != "blocked" && !ownerPause) || m.Blocker == nil || m.Blocker.Category != "missing_input" ||
 		m.Repairing || !t.Now.Before(m.Expires) || t.unsettled(m.ID) {
 		return "", ErrConflict
 	}
@@ -68,7 +69,9 @@ func (q questionWords) decisionsFor(m Mission) bool {
 // releases a grant or relies on a worker's interpretation of policy.
 func (t *Tx) pauseExplanation(m Mission) string {
 	rows := []string{fmt.Sprintf("Revision %d is %s.", m.Revision, m.State)}
-	if b := m.Blocker; b != nil && m.State == "blocked" {
+	if m.WaitForOwner && m.Blocker != nil {
+		rows = append(rows, m.Result, m.Blocker.Guidance)
+	} else if b := m.Blocker; b != nil && m.State == "blocked" {
 		author := "Lead"
 		if b.Role == "verifier" {
 			author = "Verifier"

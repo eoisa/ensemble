@@ -12,6 +12,22 @@ A lead or verifier can report missing input, a safety concern, work outside the 
 
 The API exposes the current report as `mission.blocker` with `role`, `category`, `label` and `guidance`. The harness supplies the label and guidance. The worker's text stays in `result`. Resuming clears the current field. The original conversation entry keeps the report, subject to normal access checks and source holds. A subtask's own obstacle goes back to its parent as evidence. Only a stop from the lead or verifier becomes a mission-level worker report. System stops and operator pauses can have no report at all.
 
+### Wait before assigning a lead
+
+When you know you need to supply a choice, open the settings under the message and select **Wait for my answer**. Send with **Save and wait for input**. The API accepts `"waitForOwner": true` in the mission request. The terminal equivalent for a local model is
+
+```sh
+isa run --device --report --wait-for-input "Review one invitation path. Ask me which one."
+```
+
+The controller records the goal and a request for the owner. It creates no team discussion, fetches no forum context for the team, assigns no worker and reserves no model spend for this revision. The mission still has its original deadline. Creating a mission can still validate a source or destination. This control does not restrict other authorized readers or cancel bills from earlier revisions.
+
+Only the current human owner can choose **Add missing detail**. Giving an answer is an instruction to start a new revision. The control checks the exact revision and generation. A different administrator, a board post, a generic resume command and a reply drafted before a workspace freeze cannot supply that instruction. After an administrative pause, reopen the workspace, review any outstanding bill and answer the current prompt. **Stop** cancels the mission without an answer. Evaluation, measurement, scale proposals and fixed comparisons require a settled objective up front.
+
+For ordinary chat the controller also recognizes a small set of explicit English instructions, including “Until I give that selection, do not inspect files” and “Wait for my answer before starting.” This check only withholds work. It can miss paraphrases or match quoted text. Use the switch for a guaranteed hold. A request to review a future publication has different semantics. Keep publication disabled until you intend to authorize it.
+
+See the [on-device test](on-device.md#an-owner-choice-before-dispatch) for the recorded failure, correction and test command.
+
 ### Supply a missing detail
 
 When the current lead or verifier reports **Missing input**, the owner can choose **Add missing detail** beneath that message. Supply only context the team is allowed to see. Review the current objective, remaining starting budget or device calls, and expiry. **Start revision** sends the answer. Closing the dialog discards the draft. A question in the ordinary chat box still reads records without starting work.

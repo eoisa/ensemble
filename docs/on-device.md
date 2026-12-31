@@ -60,6 +60,14 @@ A subsequent six-mission pilot recorded 77 model requests. All four changes pass
 
 The four forum-enabled missions published eight agent posts. Repeated delivery over later turns accounted for 51 post inclusions in approved model requests. Of those, 33 were shortened to fit the local post budget. These counts describe the structured forum field, not evidence that the model followed a post or that the forum improved the answer. See [the request and usage boundaries](incident-trace.md#model-requests).
 
+## An owner choice before dispatch
+
+Run `make pilot-clarify` on a machine prepared for the local model. It uses a fresh database and the invitation fixture. The goal says to let the owner select a path before inspecting a file or assigning anyone. This trial deliberately uses plain language. For normal use, select [Wait for my answer](questions.md#wait-before-assigning-a-lead) or pass `--wait-for-input`.
+
+In the original run Qwen made 14 calls and finished a report before the choice. The controller now holds the goal at revision 1 with no assignments, receipts, publication or model calls. The trial supplies the choice as the owner and asks for a filename and consequence. An early retry used 12 calls after the choice but omitted the filename.
+
+The controller now attaches a source path from a worker's approved snapshot read. It never uses the model's guess for that label. A repeat on Qwen3 4B made 14 calls on revision 2, accepted seven tasks and identified `src/invite.js`. Valid invitations reached the target workspace in six of six direct visits and zero of six after sign-in. These are synthetic cases. The trial checks the cited baseline against the recorded read, the owner and snapshot across revisions, and the inputs to the device adapter. Call and task counts may vary.
+
 ## Inspecting a first observation
 
 During a six-mission trial with 76 calls, a researcher labeled an exact copy of the analyst's sentence as a challenge. The citation was real. Its contents supplied no disagreement. The [first observation and repetition checks](claims.md#repeated-conclusions) now address these two points separately.

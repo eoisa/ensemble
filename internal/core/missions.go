@@ -104,7 +104,14 @@ func (t *Tx) effects(id string) []Effect {
 	return list[Effect](t, effectsQuery, id)
 }
 func (t *Tx) putMission(m *Mission) {
-	if m.State != "blocked" {
+	if m.WaitForOwner && (m.State == "running" || m.State == "publishing") {
+		t.fail(ErrDenied)
+		return
+	}
+	if m.Terminal() {
+		m.WaitForOwner = false
+	}
+	if m.State != "blocked" && !(m.State == "paused" && m.WaitForOwner) {
 		m.Blocker = nil
 	}
 	if m.ScaleReview != nil && m.State != "running" {
@@ -118,6 +125,11 @@ func (t *Tx) say(m Mission, author, kind, value string, evidence ...string) {
 	x := Message{Evidence: evidence, Revision: m.Revision, ID: ID("msg"), Mission: m.ID, Author: author, Text: value, Kind: kind, At: t.Now}
 	if kind == "blocked" {
 		x.Blocker = m.Blocker
+		if m.WaitForOwner {
+			// This notice follows the owner's goal in the same transaction.
+			// Use a fresh database timestamp rather than random ID order.
+			t.read(currentClock, &x.At)
+		}
 	}
 	t.save("messages", x.ID, x, m.ID)
 	t.Event(m.ID, "conversation."+kind, author)
@@ -180,6 +192,9 @@ func (t *Tx) assignment(m Mission, parent Task, a Assignment) (Task, error) {
 }
 
 func (t *Tx) startLead(m Mission) error {
+	if m.WaitForOwner {
+		return ErrDenied
+	}
 	task, err := t.assignment(m, Task{}, Assignment{"Mission lead", "lead", m.Goal})
 	if err != nil {
 		return err
@@ -394,7 +409,10 @@ func (t *Tx) Create(in NewMission) (Receipt, error) {
 			return Receipt{}, err
 		}
 	}
-	if m.Forum {
+	if err := t.holdForOwner(&m, in.WaitForOwner, m.Goal); err != nil {
+		return Receipt{}, err
+	}
+	if m.Forum && !m.WaitForOwner {
 		topic, err := t.CreateThread(NewThread{Title: "Mission · " + m.ID})
 		if err != nil {
 			return Receipt{}, err
@@ -414,7 +432,7 @@ func (t *Tx) Create(in NewMission) (Receipt, error) {
 		t.Event(m.ID, "publication.authorized", fmt.Sprintf("One pull request and issue comment · up to %d CI corrections · deployment %s", m.RepairLimit, m.Binding))
 	}
 	t.say(m, t.Actor.ID, "goal", m.Goal)
-	if err := t.startLead(m); err != nil {
+	if err := t.dispatchOrWait(m); err != nil {
 		return Receipt{}, err
 	}
 	return Receipt{ID: m.ID, State: m.State}, nil
@@ -433,6 +451,11 @@ func (t *Tx) invalidate(m *Mission, state, reason string) {
 	t.closeAdmission(m, state, reason, nil)
 }
 func (t *Tx) closeAdmission(m *Mission, state, reason string, blocker *Blocker) {
+	// Administrative pauses must not consume an outstanding owner choice.
+	// Keep the new pause reason and advance the generation as usual.
+	if state == "paused" && m.WaitForOwner && m.Blocker != nil && m.Blocker.Role == "owner" {
+		blocker = m.Blocker
+	}
 	m.Blocker = blocker
 	m.Generation++
 	m.LastRecall = m.Generation
@@ -471,6 +494,9 @@ func (t *Tx) CommandMission(id string, c Control) (Receipt, error) {
 	}
 	if m.Mode == Evaluation && (c.Action == "steer" || c.Action == "clarify" || c.Action == "budget") {
 		return Receipt{}, ErrDenied
+	}
+	if m.WaitForOwner && c.Action != "clarify" && c.Action != "stop" {
+		return Receipt{}, invalid("the owner must answer the pending question before work can start")
 	}
 	switch c.Action {
 	case "pause", "stop":
@@ -552,6 +578,7 @@ func (t *Tx) CommandMission(id string, c Control) (Receipt, error) {
 		if m.LocalModel != "" {
 			m.Slots = min(2, m.Slots)
 		}
+		m.WaitForOwner = false
 		m.Revision++
 		m.Goal = goal
 		m.Result = ""
@@ -566,8 +593,12 @@ func (t *Tx) CommandMission(id string, c Control) (Receipt, error) {
 			m.CrossCheck = &CrossCheck{State: "closed"}
 		}
 		m.ForumSeeded = false
+		m.Topic = ""
 		m.FullTopics = nil
-		if m.Forum {
+		if err := t.holdForOwner(&m, false, c.Text); err != nil {
+			return Receipt{}, err
+		}
+		if m.Forum && !m.WaitForOwner {
 			topic, err := t.CreateThread(NewThread{Title: fmt.Sprintf("Mission · %s · Revision %d", m.ID, m.Revision)})
 			if err != nil {
 				return Receipt{}, err
@@ -576,7 +607,7 @@ func (t *Tx) CommandMission(id string, c Control) (Receipt, error) {
 		}
 		t.putMission(&m)
 		t.say(m, t.Actor.ID, kind, c.Text)
-		if err = t.startLead(m); err != nil {
+		if err = t.dispatchOrWait(m); err != nil {
 			return Receipt{}, err
 		}
 	case "end_scale_reviews":
