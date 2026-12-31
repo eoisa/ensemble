@@ -304,12 +304,15 @@ type NewMission struct {
 	Publish          bool                 `json:"publish"`
 }
 type Control struct {
-	Action     string `json:"action"`
-	Revision   int    `json:"revision"`
-	Generation int    `json:"generation"`
-	Text       string `json:"text"`
-	Proposed   int64  `json:"proposed"`
-	OptIn      bool   `json:"optIn"`
+	// CurrentOnly narrows a pause to a single live version. Manual
+	// intervention can still interrupt work from a stale browser view.
+	CurrentOnly bool   `json:"currentOnly,omitempty"`
+	Action      string `json:"action"`
+	Revision    int    `json:"revision"`
+	Generation  int    `json:"generation"`
+	Text        string `json:"text"`
+	Proposed    int64  `json:"proposed"`
+	OptIn       bool   `json:"optIn"`
 }
 type Response struct {
 	Accept bool   `json:"accept"`

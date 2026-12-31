@@ -14,7 +14,13 @@ if [[ ! -s .local/inference/invitecheck.wasm ]]; then
   echo "Build the checker with make .local/inference/invitecheck.wasm before starting the browser tests." >&2
   exit 1
 fi
-export ISA_EVALUATOR="$PWD/.local/inference/invitecheck.wasm"
+if [[ "${1:-}" == "--controls" ]]; then
+  # The worker-free test tenant keeps a mission active without racing
+  # real transcription against completion of the fast demo.
+  export ISA_API_ONLY=true ISA_ORIGIN=http://127.0.0.1:7313
+else
+  export ISA_EVALUATOR="$PWD/.local/inference/invitecheck.wasm"
+fi
 echo "Initializing a fresh browser database after ${SECONDS}s" >&2
 isa init
 unset ISA_ADMIN_URL

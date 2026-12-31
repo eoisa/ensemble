@@ -1,5 +1,5 @@
 import { Mic, Square, Volume2 } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { api, errorText } from './api'
 import { Dialog } from './shared'
 
@@ -54,14 +54,35 @@ export function Speak({ text }: { text: string }) {
 
 type Mode = 'consent' | 'connecting' | 'listening' | 'transcribing' | 'review' | 'error'
 
-function Recorder({ close, accept }: { close: () => void; accept: (s: string) => void }) {
+type Input = { accept: (s: string) => void; pauseCurrent?: () => void }
+
+function Recorder({ close, accept, pauseCurrent }: Input & { close: () => void }) {
+  const [offerPause, setOfferPause] = useState(false)
+  const target = useRef(location.hash)
+  const visible = () => document.visibilityState === 'visible' && location.hash === target.current
   const [mode, setMode] = useState<Mode>('consent')
   const [draft, setDraft] = useState('')
   const [seconds, tick] = useState(0)
   const [message, warn] = useState('')
   const release = useRef<() => void>(() => {})
   const finish = useRef<() => void>(() => {})
-  useEffect(() => () => release.current(), [])
+  // A mission, workspace, actor or mode change remounts this control.
+  // Stop accepting packets synchronously when the old view goes away.
+  useLayoutEffect(() => () => release.current(), [])
+  useLayoutEffect(() => {
+    const check = () => {
+      if (document.visibilityState !== 'visible' || location.hash !== target.current) {
+        release.current()
+        close()
+      }
+    }
+    window.addEventListener('hashchange', check)
+    document.addEventListener('visibilitychange', check)
+    return () => {
+      window.removeEventListener('hashchange', check)
+      document.removeEventListener('visibilitychange', check)
+    }
+  }, [close])
   async function start() {
     release.current()
     setMode('connecting')
@@ -77,6 +98,7 @@ function Recorder({ close, accept }: { close: () => void; accept: (s: string) =>
     let clock: number | undefined
     let done = false
     let ending = false
+    let sent = false
     const abort = new AbortController()
     const id = crypto.randomUUID()
     let offered = false
@@ -108,9 +130,14 @@ function Recorder({ close, accept }: { close: () => void; accept: (s: string) =>
     }
     release.current = clean
     window.addEventListener('pagehide', clean)
+    if (!visible()) {
+      clean()
+      return close()
+    }
     const fail = (msg = 'The voice session ended. Retry or type your request.') => {
       if (done) return
       clean()
+      setOfferPause(false)
       warn(msg)
       setMode('error')
     }
@@ -152,8 +179,17 @@ function Recorder({ close, accept }: { close: () => void; accept: (s: string) =>
         }
         if (typeof packet.text !== 'string') return
         if (packet.type === 'partial' && !ending) setDraft(packet.text)
-        if (packet.type === 'final' && ending) {
+        if (packet.type === 'final' && ending && sent) {
           clean()
+          if (!visible()) return close()
+          // A recognizer can discard a question mark or negation.
+          // Only offer the control. A separate click must submit it.
+          setOfferPause(
+            !!pauseCurrent &&
+              /^(?:(?:please )?pause this mission|put this mission on hold)[.!]?$/i.test(
+                packet.text.trim(),
+              ),
+          )
           setDraft(packet.text)
           setMode('review')
         }
@@ -165,7 +201,10 @@ function Recorder({ close, accept }: { close: () => void; accept: (s: string) =>
           return
         }
         channel.send(data)
-        if (data === 'finish') stopInput()
+        if (data === 'finish') {
+          sent = true
+          stopInput()
+        }
       }
       finish.current = () => {
         if (done || ending) return
@@ -219,6 +258,12 @@ function Recorder({ close, accept }: { close: () => void; accept: (s: string) =>
           </p>
         )}
         {mode === 'error' && <p role="alert">{message}</p>}
+        {pauseCurrent && mode === 'consent' && (
+          <p>
+            Say “Please pause this mission” to bring up a pause button. You confirm before work
+            pauses.
+          </p>
+        )}
         {(mode === 'connecting' || mode === 'listening' || mode === 'transcribing') && (
           <div role="status">
             <b className="row">
@@ -239,9 +284,30 @@ function Recorder({ close, accept }: { close: () => void; accept: (s: string) =>
               rows={4}
               maxLength={4000}
               value={draft}
-              onChange={(e) => setDraft(e.target.value)}
+              onChange={(e) => {
+                setOfferPause(false)
+                setDraft(e.target.value)
+              }}
             />
           </label>
+        )}
+        {mode === 'review' && offerPause && pauseCurrent && (
+          <div className="voicePause">
+            <p>
+              Pause this mission? Your draft stays here. The transcript won’t be sent to the lead.
+            </p>
+            <button
+              type="button"
+              className="primary"
+              onClick={() => {
+                const active = visible()
+                close()
+                if (active) pauseCurrent()
+              }}
+            >
+              Pause mission
+            </button>
+          </div>
         )}
         <div className="row spread">
           <button className="plain" type="button" onClick={close}>
@@ -262,7 +328,7 @@ function Recorder({ close, accept }: { close: () => void; accept: (s: string) =>
           {mode === 'review' && (
             <button
               type="button"
-              className="primary"
+              className={offerPause ? undefined : 'primary'}
               disabled={!draft.trim()}
               onClick={() => {
                 accept(draft.trim())
@@ -278,7 +344,7 @@ function Recorder({ close, accept }: { close: () => void; accept: (s: string) =>
   )
 }
 
-export function Dictation({ enabled, accept }: { enabled: boolean; accept: (s: string) => void }) {
+export function Dictation({ enabled, accept, pauseCurrent }: Input & { enabled: boolean }) {
   const [open, show] = useState(false)
   if (
     !enabled ||
@@ -299,7 +365,7 @@ export function Dictation({ enabled, accept }: { enabled: boolean; accept: (s: s
       >
         <Mic size={17} />
       </button>
-      {open && <Recorder close={() => show(false)} accept={accept} />}
+      {open && <Recorder close={() => show(false)} accept={accept} pauseCurrent={pauseCurrent} />}
     </>
   )
 }

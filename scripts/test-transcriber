@@ -12,11 +12,25 @@ od -An -v -tu1 | awk '
     else {
       sample = 256 * $i + lo
       if (sample >= 65536 - 400 || sample <= 400) continue
+      # Count rising zero crossings on the generated tone. Ignore any
+      # leading or trailing silence from the audio graph.
+      if (!loud) first = pos
+      last = pos
+      if (sample < 32768 && neg) ++cross
+      neg = sample >= 32768
       ++loud
     }
   }
 }
 END {
   if (substr(header, 1, 4) != "RIFF" || substr(header, 5, 4) != "WAVE") exit 1
-  if (loud > 500) print "Make onboarding better"
+  if (loud <= 500) exit
+  hz = cross * 32000 / (last - first)
+  if (hz > 2700) print "Stop this mission."
+  else if (hz > 2300) print "Do not pause this mission."
+  else if (hz > 1900) print "Yes. Approve. Resume this mission."
+  else if (hz > 1500) print "\"Pause this mission.\""
+  else if (hz > 1100) print "Pause this mission?"
+  else if (hz > 700) print "Pause this mission."
+  else print "Make onboarding better"
 }'

@@ -48,7 +48,7 @@ You can also [check private thread permissions](docs/policy-checks.md) against a
 
 [Input matrices](docs/matrices.md) let you check every combination of a bounded set of arguments against independent rules. The example detects 30 invitations that should have been denied at the seat limit. Use `make matrix` to time and replay a larger queue. [Four workers sustained a measured 30 minutes](docs/matrices.md#a-measured-half-hour) on 15,185,664 combinations. Inspect the traces and independently rerun every case with `make matrix-audit`.
 
-For optional [voice input](docs/voice.md), run `make start-voice` after setup. Dictate a request, edit the transcript, then send it. Spoken input alone never changes a limit or starts work. Use `make start-full` for voice and the on-device model together.
+For optional [voice input](docs/voice.md), run `make start-voice` after setup. Dictate a request, edit the transcript, then send it. On a running mission, say “Please pause this mission” and confirm in the recorder. Spoken input alone never changes a limit or starts work. Use `make start-full` for voice and the on-device model together.
 
 ## Try the CLI
 
@@ -146,7 +146,7 @@ The [control drills](docs/control-drills.md) exercise 94 event orders, session r
 | Can I verify activity through the loss of a worker process? | `make resilience-audit` or `make resilience` | [Measured half hour, 37,044,000 checks and independent recounts](docs/resilience.md) |
 | Can two worker pools fail together during delegated work? | `make paired-audit` or `make paired` | [Ten trials with 60 jobs](docs/paired.md) |
 | What happens when a worker process fails after increasing capacity? | `make expansion-audit` or `make expansion` | [Owner approval and process replacement](docs/expansion.md) |
-| Can a spoken goal lead to a verified patch? | `make pilot-voice` on Apple Silicon | [Two synthesized sentences](docs/voice.md#speak-a-request-through-a-real-local-model) through WebRTC, local Whisper, draft review and a Qwen team. |
+| Can a spoken goal lead to a verified patch? | `make pilot-voice` on Apple Silicon | [Spoken goal, follow-up and pause](docs/voice.md#speak-a-request-through-a-real-local-model) through WebRTC and local Whisper. The Qwen run and the scripted interruption use separate missions. |
 | Can I see why the team chose a repair? | `make pilot-decisions` | [Compare the lead’s assumption with the observations it received](docs/assumptions.md#compare-the-observations) and ask about it after delivery. |
 | Can I ask a new team to investigate after delivery? | `make pilot-investigate` or `make hosted` | [Compare a free record lookup with a separate read-only report](docs/questions.md#ask-for-a-new-investigation) |
 | Can I require an owner choice before the first assignment? | `make pilot-clarify` | [Hold the request, answer the lead and check the cited source](docs/questions.md#wait-before-assigning-a-lead) |

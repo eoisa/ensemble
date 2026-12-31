@@ -526,10 +526,18 @@ func (t *Tx) CommandMission(id string, c Control) (Receipt, error) {
 	if m.Terminal() {
 		return Receipt{}, ErrConflict
 	}
+	if c.CurrentOnly {
+		if c.Action != "pause" {
+			return Receipt{}, ErrInvalid
+		}
+		if m.State != "running" && m.State != "publishing" {
+			return Receipt{}, ErrConflict
+		}
+	}
 	if !stop && (t.Workspace.Frozen || !t.ownerAuthorized(m)) {
 		return Receipt{}, ErrDenied
 	}
-	if !stop && (m.Revision != c.Revision || m.Generation != c.Generation) {
+	if (!stop || c.CurrentOnly) && (m.Revision != c.Revision || m.Generation != c.Generation) {
 		return Receipt{}, ErrConflict
 	}
 	if m.Mode == Evaluation && (c.Action == "steer" || c.Action == "clarify" || c.Action == "budget") {
@@ -545,7 +553,11 @@ func (t *Tx) CommandMission(id string, c Control) (Receipt, error) {
 			state = "cancelled"
 		}
 		t.signalStop("mission:" + m.ID)
-		t.invalidate(&m, state, "Admission closed by "+t.Actor.Name)
+		reason := "Admission closed by " + t.Actor.Name
+		if c.CurrentOnly {
+			reason += " (current version only)"
+		}
+		t.invalidate(&m, state, reason)
 	case "resume":
 		if m.CrossCheck != nil && m.CrossCheck.State == "different" {
 			if m.RepeatPost != "" {

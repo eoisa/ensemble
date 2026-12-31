@@ -1029,6 +1029,13 @@ summary::-webkit-details-marker {
   margin: 0;
   white-space: pre-line;
 }
+.recorder .voicePause {
+  display: grid;
+  gap: 12px;
+}
+.recorder .voicePause p {
+  font-size: 14px;
+}
 .recorder .dot {
   display: inline-block;
   background: #d34b42;

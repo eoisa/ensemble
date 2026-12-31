@@ -143,7 +143,9 @@ pilot-pair: db build device
 .PHONY: pilot-handoff
 pilot-handoff: db build device
 	scripts/with-device scripts/pilot --handoff
-.PHONY: pilot-voice
+.PHONY: pilot-voice voice-phrases
+voice-phrases: voice
+	python3 -B scripts/voice_trial.py
 pilot-voice: db build device voice
 	scripts/with-device scripts/pilot --voice
 .PHONY: pilot-population

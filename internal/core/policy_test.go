@@ -269,3 +269,65 @@ func TestRollingLimits(t *testing.T) {
 		t.Fatal("rate limit missed", err)
 	}
 }
+
+func TestCurrentOnlyPause(t *testing.T) {
+	s := database(t)
+	p := seed(t, s)
+	id := makeMission(t, s, p, 100, false)
+	job := take(t, s, p, 1)
+	current := Control{Action: "pause", Revision: job.Mission.Revision, Generation: job.Mission.Generation, CurrentOnly: true}
+	run := func(user string, c Control, want error) {
+		t.Helper()
+		who := Principal{Scope: p.Scope, User: user}
+		err := s.Intervene(t.Context(), who, func(tx *Tx) error {
+			_, err := tx.CommandMission(id, c)
+			return err
+		})
+		if !errors.Is(err, want) {
+			t.Fatalf("%s %+v got %v, want %v", user, c, err, want)
+		}
+	}
+	run("sam", current, ErrDenied)
+	for _, action := range []string{"resume", "stop", "steer", "scale", "budget", "clarify"} {
+		bad := current
+		bad.Action = action
+		run(p.User, bad, ErrInvalid)
+	}
+	stale := current
+	stale.Revision--
+	run(p.User, stale, ErrConflict)
+	stale = current
+	stale.Generation--
+	run(p.User, stale, ErrConflict)
+	if err := s.Renew(t.Context(), job); err != nil {
+		t.Fatal("failed pause affected work", err)
+	}
+	run(p.User, current, nil)
+	if err := s.Renew(t.Context(), job); !errors.Is(err, ErrStale) {
+		t.Fatal("lease survived pause", err)
+	}
+	m := inspect(t, s, p, id).Mission
+	if m.State != "paused" || m.Generation != current.Generation+1 {
+		t.Fatal("bad pause", m.State, m.Generation)
+	}
+	paused := current
+	paused.Generation = m.Generation
+	run(p.User, paused, ErrConflict)
+	resume := Control{Action: "resume", Revision: m.Revision, Generation: m.Generation}
+	run(p.User, resume, ErrInvalid)
+	// Closing a lease fences the result. Its final price is still owed.
+	if err := s.Complete(t.Context(), job, Outcome{Action: Action{Kind: "report", Text: "late"}, Charge: 1}); !errors.Is(err, ErrStale) {
+		t.Fatal("late settlement", err)
+	}
+	run(p.User, resume, nil)
+	run(p.User, current, ErrConflict)
+	if m := inspect(t, s, p, id).Mission; m.State != "running" {
+		t.Fatal("old pause crossed resume", m.State)
+	}
+	// Preserve the emergency control even from a stale page.
+	current.CurrentOnly = false
+	run(p.User, current, nil)
+	if m := inspect(t, s, p, id).Mission; m.State != "paused" {
+		t.Fatal("manual pause failed", m.State)
+	}
+}

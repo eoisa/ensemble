@@ -727,6 +727,7 @@ export function MissionPage({ id, o, refresh }: { id: string; o: Overview; refre
       ? draft
       : { scope, changing: !canAsk, text: '' }
   const { changing, text, since } = current
+  const voicePause = canAsk && !changing && !busy && running(m)
   function compare(entry: Detail['messages'][number]) {
     if (
       !canAsk ||
@@ -743,7 +744,10 @@ export function MissionPage({ id, o, refresh }: { id: string; o: Overview; refre
     work(true)
     setError('')
     try {
-      await post(path, payload)
+      const receipt = await post(path, payload)
+      if ('currentOnly' in payload && (receipt.id !== m.id || receipt.state !== 'paused')) {
+        throw new Error('Missing pause confirmation.')
+      }
       // Controls and approvals have their own input. Leave a concurrent
       // question or draft alone, including text typed during the request.
       if (path.endsWith('/questions') || ('action' in payload && payload.action === 'steer')) {
@@ -752,8 +756,13 @@ export function MissionPage({ id, o, refresh }: { id: string; o: Overview; refre
       open('')
       refresh()
     } catch (e) {
-      if (e instanceof NeedsRenewal) return
-      setError(errorText(e))
+      if ('currentOnly' in payload) {
+        setError(
+          'Couldn’t confirm the spoken pause. Check the mission status and use Pause if needed.',
+        )
+        refresh()
+      } else if (e instanceof NeedsRenewal) return
+      else setError(errorText(e))
       open('')
     } finally {
       work(false)
@@ -1100,7 +1109,12 @@ export function MissionPage({ id, o, refresh }: { id: string; o: Overview; refre
                 )}
                 <span className="row">
                   <Dictation
-                    key={scope + String(changing)}
+                    key={[investigation, changing, voicePause].join('/')}
+                    pauseCurrent={
+                      voicePause
+                        ? () => void command({ action: 'pause', currentOnly: true })
+                        : undefined
+                    }
                     enabled={!!o.voice}
                     accept={(s) => setDraft({ ...current, text: [text, s].join(' ').trim() })}
                   />

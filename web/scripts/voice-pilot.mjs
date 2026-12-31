@@ -23,7 +23,9 @@ try {
     const signals = []
     window.signals = signals
     navigator.mediaDevices.getUserMedia = async () => {
-      const ctx = new AudioContext()
+      // Feed the recognizer's native rate, with time for the source
+      // and the capture graph to start before the first consonant.
+      const ctx = new AudioContext({ sampleRate: 16000 })
       await ctx.resume()
       const dest = ctx.createMediaStreamDestination()
       signals.push({ ctx, dest, track: dest.stream.getAudioTracks()[0] })
@@ -38,14 +40,13 @@ try {
   await expect(page.getByText('Recent missions')).toBeVisible()
   page.on('request', (r) => {
     const path = new URL(r.url()).pathname
-    if (r.method() === 'POST' && /\/(missions|questions|control|mission-preview)$/.test(path))
+    if (
+      r.method() === 'POST' &&
+      /\/(missions|questions|commands|control|mission-preview)$/.test(path)
+    )
       sent.push(path)
   })
-  async function dictate(index, target, expected) {
-    const before = [...sent]
-    await expect(target).toHaveValue('')
-    await button('Dictate request').click()
-    expect(await page.evaluate(() => window.signals.length)).toBe(index)
+  async function speak(index) {
     await button('Start recording').click()
     await expect(button('Finish recording')).toBeVisible({ timeout: 15000 })
     const encoded = readFileSync(join(fixtures, String(index) + '.wav')).toString('base64')
@@ -59,9 +60,24 @@ try {
       source.connect(dest)
       await new Promise((resolve) => {
         source.onended = resolve
-        source.start(ctx.currentTime + 0.16)
+        source.start(ctx.currentTime + 0.5)
       })
     }, encoded)
+  }
+  async function inputEnded() {
+    const ended = await page.evaluate(async () => {
+      const { ctx, track } = window.signals.at(-1)
+      await ctx.close()
+      return track.readyState
+    })
+    expect(ended).toBe('ended')
+  }
+  async function dictate(index, target, expected) {
+    const before = [...sent]
+    await expect(target).toHaveValue('')
+    await button('Dictate request').click()
+    expect(await page.evaluate(() => window.signals.length)).toBe(index)
+    await speak(index)
     await expect(page.locator('.recorder')).toContainText(index === 0 ? /better/i : /plan/i, {
       timeout: 13000,
     })
@@ -69,12 +85,7 @@ try {
     await button('Finish recording').click()
     const preview = page.getByLabel('Review transcript')
     await expect(preview).toBeVisible({ timeout: 14500 })
-    const ended = await page.evaluate(async () => {
-      const { ctx, track } = window.signals.at(-1)
-      await ctx.close()
-      return track.readyState
-    })
-    expect(ended).toBe('ended')
+    await inputEnded()
     const heard = await preview.inputValue()
     recognized.push(heard)
     save('recognized', recognized)
@@ -153,6 +164,61 @@ try {
     question,
     recognized,
     calls: before.mission.deviceTurns,
+  })
+
+  // Keep the intervention separate from the inference and retrieval scores.
+  // This is a scripted, zero-cost local run with actual lease fencing.
+  await page.goto(origin)
+  await input.fill(goal)
+  const another = page.waitForResponse(
+    (r) => r.request().method() === 'POST' && r.url().endsWith('/missions'),
+  )
+  await button('Start mission').click()
+  const control = (await (await another).json()).id
+  const path = '/v1/missions/' + control + '/commands'
+  const state = () => read('missions/' + control)
+  await expect(button('Pause')).toBeVisible()
+  expect((await state()).mission).toMatchObject({ state: 'running', revision: 1, generation: 1 })
+  const size = sent.length
+  await q.fill('Keep this question private')
+  await button('Dictate request').click()
+  await expect(page.locator('.recorder')).toContainText('Say “Please pause this mission”')
+  await speak(2)
+  const caption = page.locator('.recorder [role=status] p')
+  await expect(caption).toHaveText(/^please pause this mission[.!]?$/i, { timeout: 13000 })
+  const partial = await caption.innerText()
+  expect(sent).toHaveLength(size)
+  const result = page.waitForResponse((r) => r.url().endsWith(path))
+  await button('Finish recording').click()
+  const transcript = page.getByLabel('Review transcript')
+  await expect(transcript).toHaveValue(/^please pause this mission[.!]?$/i)
+  const finalText = await transcript.inputValue()
+  expect(sent).toHaveLength(size)
+  await button('Pause mission').click()
+  const response = await result
+  expect(response.status()).toBe(200)
+  expect(response.request().postDataJSON()).toEqual({
+    revision: 1,
+    generation: 1,
+    action: 'pause',
+    currentOnly: true,
+  })
+  await expect(button('Resume')).toBeVisible()
+  await inputEnded()
+  await expect(q).toHaveValue('Keep this question private')
+  const paused = await state()
+  expect(paused.mission).toMatchObject({ state: 'paused', revision: 1, generation: 2, goal })
+  expect(sent.slice(size)).toEqual([path])
+  await button('Resume').click()
+  await expect.poll(async () => (await state()).mission.state, { timeout: 65000 }).toBe('delivered')
+  expect(sent.slice(size)).toEqual([path, path])
+  expect((await state()).mission).toMatchObject({ goal, revision: 1 })
+  save('pause', {
+    id: control,
+    partial,
+    finalText,
+    response: await response.json(),
+    paused: paused.mission,
   })
 } finally {
   await browser.close()
