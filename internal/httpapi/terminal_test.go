@@ -338,6 +338,21 @@ func TestTerminalCaseAccess(t *testing.T) {
 	check(false)
 	grant := expect(t, request(a.first, a.admin, "POST", path+"/reviews", termJSON(map[string]string{"reviewer": "jo", "case": id})), 200)
 	check(true)
+	readerList := func(bearer, purpose string, want int) string {
+		t.Helper()
+		res := request(a.first, nil, "POST", "/v1/workspaces/product/thread-readers", termJSON(core.ReaderQuery{Thread: th.ID, Purpose: purpose}), "Authorization", "Bearer "+bearer)
+		expect(t, res, want)
+		if strings.Contains(res.Body.String(), marker) {
+			t.Fatal("reported post text in a reader list")
+		}
+		return res.Body.String()
+	}
+	readerList(member, "inspect", 403)
+	readerList(reviewer, "inspect", 403)
+	readerList(admin, "", 404)
+	if !strings.Contains(readerList(admin, "monitor a grant", 200), grant.ID) {
+		t.Fatal("active grant absent")
+	}
 	for _, route := range []string{item + "/resolve", path + "/reviews", "/v1/reviews/" + grant.ID + "/revoke", "/v1/posts/" + post.ID + "/promote"} {
 		for _, bearer := range []string{admin, reviewer, member} {
 			expect(t, request(a.first, nil, "POST", route, `{"reason":"reviewed"}`, "Authorization", "Bearer "+bearer), 403)
@@ -345,6 +360,9 @@ func TestTerminalCaseAccess(t *testing.T) {
 	}
 	expect(t, request(a.second, a.admin, "POST", "/v1/reviews/"+grant.ID+"/revoke", `{"reason":"Investigation ended"}`), 200)
 	check(false)
+	if strings.Contains(readerList(admin, "confirm revocation", 200), grant.ID) {
+		t.Fatal("revoked grant in list")
+	}
 	get(reviewer, item+"/impact/mission/1", 404)
 	if !strings.Contains(get(admin, item+"/source", 200), marker) {
 		t.Fatal("admin authority changed")

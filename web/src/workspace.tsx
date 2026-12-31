@@ -24,6 +24,7 @@ import { CorpusImport } from './corpus'
 import { Terminals } from './terminal'
 import { AttemptInputs } from './attempt-inputs'
 import { ClaimDialog, ClaimStatus } from './claims'
+import { ThreadReaders } from './thread-readers'
 import { Releases } from './releases'
 type Props = { o: Overview; refresh: () => void }
 function ThreadForm({ o, start }: { o: Overview; start: (payload: unknown) => void }) {
@@ -802,6 +803,7 @@ export function Forum({ o, refresh }: Props) {
       )}
       {modal === 'members' && th && (
         <Dialog title="Thread access" close={() => open('')}>
+          <h4>Participants</h4>
           {th.members.map((id) => (
             <div key={id} className="row spread memberLine">
               <span>{o.members.find((m) => m.id === id)?.name ?? id}</span>
@@ -817,6 +819,20 @@ export function Forum({ o, refresh }: Props) {
             </div>
           ))}
           {o.actor.role === 'admin' && (
+            <ThreadReaders
+              key={[
+                th.id,
+                th.revision,
+                purpose,
+                reviewIds,
+                o.members.map((m) => [m.id, m.revision, m.suspended, m.role].join('~')).join(','),
+              ].join('/')}
+              o={o}
+              th={th}
+              purpose={purpose}
+            />
+          )}
+          {o.actor.role === 'admin' && (
             <form
               onSubmit={(e) => {
                 e.preventDefault()
@@ -824,6 +840,12 @@ export function Forum({ o, refresh }: Props) {
               }}
             >
               <h4>Grant a one-hour read-only review</h4>
+              {reviewer && th.members.includes(reviewer) && (
+                <Notice>
+                  This reviewer already participates. A grant keeps read access if they leave the
+                  thread. Revoking the grant preserves their participation.
+                </Notice>
+              )}
               <label>
                 Reviewer
                 <select value={reviewer} required onChange={(e) => assign(e.target.value)}>

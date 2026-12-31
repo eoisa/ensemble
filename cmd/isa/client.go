@@ -103,6 +103,7 @@ const help = `isa · mission control
   isa intervals [--planned] MISSION > work.ndjson
                                            Export a terminal mission for recount
   isa incidents [--closed] [AFTER]          List visible alerts without post text
+  isa thread-readers THREAD [-]            Inspect restricted access as admin. Pipe a purpose with -
   isa review-access [AFTER]                  List active reviewer grants in scope
   isa incident ID source                     Inspect the reported post (logged)
   isa incident ID affected [AFTER]           List missions held at withdrawal
@@ -603,6 +604,20 @@ func client(ctx context.Context, file string, args []string) error {
 		}
 		path = "/v1/threads/" + id + "/posts"
 		payload = core.NewPost{Intent: "challenge", Text: strings.Join(args[3:], " "), References: []string{args[2]}}
+	case "thread-readers":
+		if (len(args) != 2 && (len(args) != 3 || args[2] != "-")) || !core.ValidID(id) {
+			return errors.New("use isa thread-readers THREAD [-]")
+		}
+		query := core.ReaderQuery{Thread: id}
+		if len(args) == 3 {
+			b, err := io.ReadAll(io.LimitReader(os.Stdin, 183))
+			query.Purpose = strings.TrimSpace(string(b))
+			if err != nil || len(b) > 182 || len(query.Purpose) < 1 || len(query.Purpose) > 180 {
+				return errors.New("pipe a purpose of at most 180 bytes")
+			}
+		}
+		path = ws + "/thread-readers"
+		payload = query
 	case "forum":
 		path = ws + "/forum"
 		f := flag.NewFlagSet("forum", flag.ContinueOnError)

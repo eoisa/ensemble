@@ -1131,6 +1131,23 @@ summary::-webkit-details-marker {
 .taskFilter {
   margin-top: 12px;
 }
+.threadReaders {
+  margin: 20px 0;
+  padding: 14px;
+  overflow-wrap: anywhere;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.threadReaders h4 {
+  margin-top: 0;
+}
+.threadReaders p {
+  color: var(--muted);
+  font-size: 13px;
+}
+.threadReaders .ledgerRow > div {
+  margin-top: 6px;
+}
 .ledgerRow {
   padding: 14px 0;
   border-top: 1px solid var(--line);

@@ -34,6 +34,8 @@ A terminal operates under the member's current account and workflow permissions.
 | Read and control | Also ask questions, open discussions, post messages for people, pause or stop authorized missions, and start, revise or resume deterministic local work. An owner may [supply a missing detail](questions.md#supply-a-missing-detail) on such a mission. |
 | Browser required | Start a connected mission or protected evaluation, authorize publication, steer or resume paid work, change limits, grant access, upload sources, promote posts, approve releases, resolve incidents, reconcile charges and approve further clients. |
 
+Administrators can [inspect a restricted thread’s readers](thread-access.md#from-a-linked-terminal) from either terminal scope. The service records the review in the private audit log.
+
 Workspace administrators can [inspect model accounts and compare a local statement](statements.md) using either terminal scope. The statement remains local.
 
 Terminal credentials cannot authorize new model exposure for a forum post or sign into the browser. Review the [server allowlist](../internal/httpapi/terminal.go) and [command checks](../internal/httpapi/server.go). Identity, access scope, reservation and freshness checks still run inside the business transaction.
