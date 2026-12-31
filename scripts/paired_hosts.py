@@ -54,7 +54,22 @@ def compact(data):
     return json.dumps(data, sort_keys=True, separators=(",", ":"), allow_nan=False)
 
 
+class ClockUnavailable(RuntimeError):
+    """No response or an explicit temporary outage. No clock reading to choose from."""
+
+
 def utc_check():
+    # Allow one recovery from a connection failure or a gateway outage.
+    # Never re-sample a clock that failed the uncertainty or freshness rules.
+    try:
+        return clock_request()
+    except ClockUnavailable as exc:
+        print(f"Clock sample unavailable ({exc}). One new attempt in 10 s.", file=sys.stderr, flush=True)
+        time.sleep(10)
+    return clock_request()
+
+
+def clock_request():
     # The only off-host check. No cookies, netrc, redirects or credentials.
     conn = http.client.HTTPSConnection("api.github.com", timeout=5)
     try:
@@ -64,12 +79,27 @@ def utc_check():
                      headers={"Cache-Control": "no-cache", "User-Agent": "isa-harness-isolation-test"})
         reply = conn.getresponse()
         end = time.time_ns()
-        require(reply.status == 200 and reply.getheader("Age", "0") == "0", "no fresh clock observation")
-        sampled = email.utils.parsedate_to_datetime(reply.getheader("Date"))
-        require(sampled.utcoffset().total_seconds() == 0, "expected UTC")
+        if reply.status != 200:
+            reason = f"HTTP {reply.status}"
+            if (reply.status in (403, 429) or reply.getheader("Retry-After") is not None
+                    or reply.getheader("X-RateLimit-Remaining", "").strip() == "0"):
+                raise RuntimeError(f"No clock sample ({reason}). Check access and GitHub rate limits before rerunning.")
+            if reply.status in (502, 503, 504):
+                raise ClockUnavailable(reason)
+            raise RuntimeError(f"No clock sample ({reason}).")
+        require(reply.getheader("Age", "0") == "0", "cached clock response")
+        raw = reply.getheader("Date")
+        require(raw, "no HTTP Date")
+        try:
+            sampled = email.utils.parsedate_to_datetime(raw)
+        except (ValueError, TypeError, OverflowError) as exc:
+            raise RuntimeError("invalid HTTP Date") from exc
+        require(sampled.utcoffset() is not None and sampled.utcoffset().total_seconds() == 0, "expected UTC")
         result = dict(begin=begin, mono=mono, end=end, utc=int(sampled.timestamp()))
         screen(result)
         return result
+    except (TimeoutError, ConnectionError, http.client.IncompleteRead) as exc:
+        raise ClockUnavailable(type(exc).__name__) from exc
     finally:
         conn.close()
 

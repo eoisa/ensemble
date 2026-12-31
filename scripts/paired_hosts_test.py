@@ -7,7 +7,7 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import paired_hosts as h
 
@@ -61,6 +61,72 @@ def setup(profile="reserve"):
         trial["parameters"] = dict(led=True)
         trial["measurements"]["selection"] = {}
     return main, peer, trial
+
+
+class TimeChecks(unittest.TestCase):
+    def setUp(self):
+        stack = contextlib.ExitStack()
+        self.addCleanup(stack.close)
+        self.warnings = stack.enter_context(contextlib.redirect_stderr(StringIO()))
+        self.http = stack.enter_context(patch.object(h.http.client, "HTTPSConnection"))
+        self.sleep = stack.enter_context(patch.object(h.time, "sleep"))
+        self.conn = self.http.return_value
+        self.ns = stack.enter_context(patch.object(h.time, "time_ns"))
+        self.ns.side_effect = [(EPOCH+delta)*NS+offset for delta in (0,10)
+                               for offset in (0,NS//25)]
+        self.day = h.email.utils.formatdate(EPOCH, usegmt=True)
+        self.second = h.email.utils.formatdate(EPOCH+10, usegmt=True)
+
+    def reply(self, status=200, **headers):
+        values = {"Date": self.day, **headers}
+        return Mock(status=status, getheader=values.get)
+
+    def test_one_outage(self):
+        self.conn.getresponse.side_effect = [self.reply(503),self.reply(Date=self.second)]
+        row = h.utc_check()
+        h.screen(row)
+        self.assertEqual(row["utc"], EPOCH+10)
+        self.assertEqual(self.conn.close.call_count, 2)
+        self.sleep.assert_called_once_with(10)
+        self.assertIn("503", self.warnings.getvalue())
+
+    def test_repeated_outage(self):
+        self.conn.getresponse.side_effect = [TimeoutError(), self.reply(504)]
+        with self.assertRaises(h.ClockUnavailable):
+            h.utc_check()
+        self.assertEqual(self.http.call_count, 2)
+        self.assertEqual(self.conn.close.call_count, 2)
+        self.sleep.assert_called_once_with(10)
+
+    def test_transport(self):
+        self.conn.connect.side_effect = [ConnectionResetError(), None]
+        self.conn.getresponse.return_value = self.reply()
+        h.screen(h.utc_check())
+        self.sleep.assert_called_once_with(10)
+        self.assertEqual(self.conn.close.call_count, 2)
+
+    def test_no_retry_or_replacement(self):
+        for status, headers in [(429,{}), (403,{}), (301,{}), (500,{}), (404,{}),
+                                (503,{"Retry-After":"60"}), (502,{"X-RateLimit-Remaining":"0"}),
+                                (200,{"Age":"4"}), (200,{"Date":None}), (200,{"Date":"bad"}),
+                                (200,{"Date":"Fri, 15 Jan 2027 08:00:00"}),
+                                (200,{"Date":self.second})]:
+            with self.subTest(status=status,headers=headers):
+                self.ns.side_effect = [EPOCH*NS, EPOCH*NS+NS//25]
+                self.conn.getresponse.return_value = self.reply(status, **headers)
+                self.http.reset_mock()
+                with self.assertRaises(RuntimeError):
+                    h.utc_check()
+                self.sleep.assert_not_called()
+                self.assertEqual(self.http.call_count, 1)
+                self.conn.close.assert_called_once()
+
+    def test_slow_reply(self):
+        self.ns.side_effect = [EPOCH*NS, EPOCH*NS+2*NS+1]
+        self.conn.getresponse.return_value = self.reply()
+        with self.assertRaisesRegex(RuntimeError, "uncertainty"):
+            h.utc_check()
+        self.sleep.assert_not_called()
 
 
 class Comparison(unittest.TestCase):
