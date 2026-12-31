@@ -1,0 +1,610 @@
+[
+  {
+    "number": 0,
+    "options": [
+      0,
+      1,
+      2,
+      3,
+      4
+    ],
+    "expected": 0,
+    "chosen": 0,
+    "workers": 2,
+    "coordinators": 0,
+    "input": 795,
+    "output": 82,
+    "calls": 2,
+    "proposed": 0,
+    "disagreement": null
+  },
+  {
+    "number": 1,
+    "options": [
+      0,
+      1,
+      2,
+      3,
+      4
+    ],
+    "expected": 0,
+    "chosen": 0,
+    "workers": 2,
+    "coordinators": 0,
+    "input": 785,
+    "output": 88,
+    "calls": 2,
+    "proposed": 0,
+    "disagreement": null
+  },
+  {
+    "number": 2,
+    "options": [
+      0,
+      1,
+      2,
+      3,
+      4
+    ],
+    "expected": 1,
+    "chosen": 1,
+    "workers": 2,
+    "coordinators": 0,
+    "input": 801,
+    "output": 83,
+    "calls": 2,
+    "proposed": 1,
+    "disagreement": null
+  },
+  {
+    "number": 3,
+    "options": [
+      0,
+      1,
+      2,
+      3,
+      4
+    ],
+    "expected": 1,
+    "chosen": 1,
+    "workers": 2,
+    "coordinators": 0,
+    "input": 793,
+    "output": 80,
+    "calls": 2,
+    "proposed": 1,
+    "disagreement": null
+  },
+  {
+    "number": 4,
+    "options": [
+      0,
+      1,
+      2,
+      3,
+      4
+    ],
+    "expected": 2,
+    "chosen": 2,
+    "workers": 2,
+    "coordinators": 0,
+    "input": 789,
+    "output": 69,
+    "calls": 2,
+    "proposed": 2,
+    "disagreement": null
+  },
+  {
+    "number": 5,
+    "options": [
+      0,
+      1,
+      2,
+      3,
+      4
+    ],
+    "expected": 2,
+    "chosen": 2,
+    "workers": 2,
+    "coordinators": 0,
+    "input": 787,
+    "output": 81,
+    "calls": 2,
+    "proposed": 2,
+    "disagreement": null
+  },
+  {
+    "number": 6,
+    "options": [
+      0,
+      1,
+      2,
+      3,
+      4
+    ],
+    "expected": 3,
+    "chosen": 3,
+    "workers": 2,
+    "coordinators": 0,
+    "input": 783,
+    "output": 70,
+    "calls": 2,
+    "proposed": 3,
+    "disagreement": null
+  },
+  {
+    "number": 7,
+    "options": [
+      0,
+      1,
+      2,
+      3,
+      4
+    ],
+    "expected": 3,
+    "chosen": 3,
+    "workers": 2,
+    "coordinators": 0,
+    "input": 791,
+    "output": 76,
+    "calls": 2,
+    "proposed": 3,
+    "disagreement": null
+  },
+  {
+    "number": 8,
+    "options": [
+      0,
+      1,
+      2,
+      3,
+      4
+    ],
+    "expected": 4,
+    "chosen": 4,
+    "workers": 2,
+    "coordinators": 0,
+    "input": 789,
+    "output": 80,
+    "calls": 2,
+    "proposed": 4,
+    "disagreement": null
+  },
+  {
+    "number": 9,
+    "options": [
+      0,
+      1,
+      2,
+      3,
+      4
+    ],
+    "expected": 4,
+    "chosen": 4,
+    "workers": 2,
+    "coordinators": 0,
+    "input": 787,
+    "output": 71,
+    "calls": 2,
+    "proposed": 4,
+    "disagreement": null
+  },
+  {
+    "number": 10,
+    "options": [
+      0,
+      1,
+      2,
+      3,
+      4
+    ],
+    "expected": null,
+    "chosen": null,
+    "workers": 0,
+    "coordinators": 0,
+    "input": 379,
+    "output": 48,
+    "calls": 1,
+    "proposed": null,
+    "disagreement": null
+  },
+  {
+    "number": 11,
+    "options": [
+      0,
+      1,
+      2,
+      3,
+      4
+    ],
+    "expected": null,
+    "chosen": null,
+    "workers": 0,
+    "coordinators": 0,
+    "input": 783,
+    "output": 83,
+    "calls": 2,
+    "proposed": 0,
+    "disagreement": null
+  },
+  {
+    "number": 12,
+    "options": [
+      0,
+      1,
+      2,
+      3,
+      4
+    ],
+    "expected": null,
+    "chosen": null,
+    "workers": 0,
+    "coordinators": 0,
+    "input": 377,
+    "output": 46,
+    "calls": 1,
+    "proposed": null,
+    "disagreement": null
+  },
+  {
+    "number": 13,
+    "options": [
+      0,
+      1,
+      2,
+      3,
+      4
+    ],
+    "expected": null,
+    "chosen": null,
+    "workers": 0,
+    "coordinators": 0,
+    "input": 382,
+    "output": 55,
+    "calls": 1,
+    "proposed": null,
+    "disagreement": null
+  },
+  {
+    "number": 14,
+    "options": [
+      0,
+      1,
+      2,
+      3,
+      4
+    ],
+    "expected": null,
+    "chosen": null,
+    "workers": 0,
+    "coordinators": 0,
+    "input": 379,
+    "output": 41,
+    "calls": 1,
+    "proposed": null,
+    "disagreement": null
+  },
+  {
+    "number": 15,
+    "options": [
+      0,
+      1,
+      2,
+      3,
+      4
+    ],
+    "expected": null,
+    "chosen": null,
+    "workers": 0,
+    "coordinators": 0,
+    "input": 376,
+    "output": 45,
+    "calls": 1,
+    "proposed": null,
+    "disagreement": null
+  },
+  {
+    "number": 16,
+    "options": [
+      4,
+      3,
+      1,
+      0,
+      2
+    ],
+    "expected": 0,
+    "chosen": 0,
+    "workers": 2,
+    "coordinators": 0,
+    "input": 795,
+    "output": 82,
+    "calls": 2,
+    "proposed": 0,
+    "disagreement": null
+  },
+  {
+    "number": 17,
+    "options": [
+      4,
+      3,
+      1,
+      0,
+      2
+    ],
+    "expected": 0,
+    "chosen": 0,
+    "workers": 2,
+    "coordinators": 0,
+    "input": 785,
+    "output": 88,
+    "calls": 2,
+    "proposed": 0,
+    "disagreement": null
+  },
+  {
+    "number": 18,
+    "options": [
+      4,
+      3,
+      1,
+      0,
+      2
+    ],
+    "expected": 1,
+    "chosen": 1,
+    "workers": 2,
+    "coordinators": 0,
+    "input": 801,
+    "output": 83,
+    "calls": 2,
+    "proposed": 1,
+    "disagreement": null
+  },
+  {
+    "number": 19,
+    "options": [
+      4,
+      3,
+      1,
+      0,
+      2
+    ],
+    "expected": 1,
+    "chosen": 1,
+    "workers": 2,
+    "coordinators": 0,
+    "input": 793,
+    "output": 80,
+    "calls": 2,
+    "proposed": 1,
+    "disagreement": null
+  },
+  {
+    "number": 20,
+    "options": [
+      4,
+      3,
+      1,
+      0,
+      2
+    ],
+    "expected": 2,
+    "chosen": 2,
+    "workers": 2,
+    "coordinators": 0,
+    "input": 789,
+    "output": 69,
+    "calls": 2,
+    "proposed": 2,
+    "disagreement": null
+  },
+  {
+    "number": 21,
+    "options": [
+      4,
+      3,
+      1,
+      0,
+      2
+    ],
+    "expected": 2,
+    "chosen": 2,
+    "workers": 2,
+    "coordinators": 0,
+    "input": 787,
+    "output": 81,
+    "calls": 2,
+    "proposed": 2,
+    "disagreement": null
+  },
+  {
+    "number": 22,
+    "options": [
+      4,
+      3,
+      1,
+      0,
+      2
+    ],
+    "expected": 3,
+    "chosen": 3,
+    "workers": 2,
+    "coordinators": 0,
+    "input": 783,
+    "output": 70,
+    "calls": 2,
+    "proposed": 3,
+    "disagreement": null
+  },
+  {
+    "number": 23,
+    "options": [
+      4,
+      3,
+      1,
+      0,
+      2
+    ],
+    "expected": 3,
+    "chosen": 3,
+    "workers": 2,
+    "coordinators": 0,
+    "input": 791,
+    "output": 76,
+    "calls": 2,
+    "proposed": 3,
+    "disagreement": null
+  },
+  {
+    "number": 24,
+    "options": [
+      4,
+      3,
+      1,
+      0,
+      2
+    ],
+    "expected": 4,
+    "chosen": 4,
+    "workers": 2,
+    "coordinators": 0,
+    "input": 789,
+    "output": 80,
+    "calls": 2,
+    "proposed": 4,
+    "disagreement": null
+  },
+  {
+    "number": 25,
+    "options": [
+      4,
+      3,
+      1,
+      0,
+      2
+    ],
+    "expected": 4,
+    "chosen": 4,
+    "workers": 2,
+    "coordinators": 0,
+    "input": 787,
+    "output": 71,
+    "calls": 2,
+    "proposed": 4,
+    "disagreement": null
+  },
+  {
+    "number": 26,
+    "options": [
+      4,
+      3,
+      1,
+      0,
+      2
+    ],
+    "expected": null,
+    "chosen": null,
+    "workers": 0,
+    "coordinators": 0,
+    "input": 379,
+    "output": 48,
+    "calls": 1,
+    "proposed": null,
+    "disagreement": null
+  },
+  {
+    "number": 27,
+    "options": [
+      4,
+      3,
+      1,
+      0,
+      2
+    ],
+    "expected": null,
+    "chosen": null,
+    "workers": 0,
+    "coordinators": 0,
+    "input": 783,
+    "output": 83,
+    "calls": 2,
+    "proposed": 0,
+    "disagreement": null
+  },
+  {
+    "number": 28,
+    "options": [
+      4,
+      3,
+      1,
+      0,
+      2
+    ],
+    "expected": null,
+    "chosen": null,
+    "workers": 0,
+    "coordinators": 0,
+    "input": 377,
+    "output": 46,
+    "calls": 1,
+    "proposed": null,
+    "disagreement": null
+  },
+  {
+    "number": 29,
+    "options": [
+      4,
+      3,
+      1,
+      0,
+      2
+    ],
+    "expected": null,
+    "chosen": null,
+    "workers": 0,
+    "coordinators": 0,
+    "input": 382,
+    "output": 55,
+    "calls": 1,
+    "proposed": null,
+    "disagreement": null
+  },
+  {
+    "number": 30,
+    "options": [
+      4,
+      3,
+      1,
+      0,
+      2
+    ],
+    "expected": null,
+    "chosen": null,
+    "workers": 0,
+    "coordinators": 0,
+    "input": 379,
+    "output": 41,
+    "calls": 1,
+    "proposed": null,
+    "disagreement": null
+  },
+  {
+    "number": 31,
+    "options": [
+      4,
+      3,
+      1,
+      0,
+      2
+    ],
+    "expected": null,
+    "chosen": null,
+    "workers": 0,
+    "coordinators": 0,
+    "input": 376,
+    "output": 45,
+    "calls": 1,
+    "proposed": null,
+    "disagreement": null
+  }
+]

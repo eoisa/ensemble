@@ -1,0 +1,26 @@
+{
+  "league-4b.json": {
+    "digest": "6b5bbbccd514929f39f7d8709319d0e7bc2914d470d355e09344ca00fc5198be",
+    "elapsedNs": 233244304834
+  },
+  "league-8b.json": {
+    "digest": "d6af77c7beaa465c79dd529702818f882978d2a02dec5d1123351158f2ff914f",
+    "elapsedNs": 311636701958
+  },
+  "library-8b.json": {
+    "digest": "0d0fefa1c658bbefb89b7d238d66ec8e9a5e00b292107ba11c7928ea4e3bf2ac",
+    "elapsedNs": 229823632625
+  },
+  "shop-8b.json": {
+    "digest": "eee91a2010e335ad456c950f40bd6e20495ee8130e9f9552dc4c86c2bf1a2fba",
+    "elapsedNs": 241621513958
+  },
+  "studio-4b.json": {
+    "digest": "9520b6f029bae47d87289ac97920e142441a36999a6a0d7bc9a1fe982ee86105",
+    "elapsedNs": 272586675375
+  },
+  "studio-8b.json": {
+    "digest": "4c631bdf979cc6a08099390541b94749b296708f8a87d28990c6c28180bc7e4b",
+    "elapsedNs": 317574087208
+  }
+}

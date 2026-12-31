@@ -76,3 +76,22 @@ This can remove presentation differences for the same question. It can also make
 Use [86a3248](https://github.com/eoisa/isa-harness/tree/86a3248), then apply [8B](results/reader-8b.patch), [behavior](results/reader-fact.patch) and [ordering](results/reader-order.patch) in that order. The last patch has SHA-256 `21d804f0d77e641df52bcbd85b2a3753ced8b902b9f111ea4f8c0aea79184b0c`. Check `go test ./internal/providers -run '^TestDeviceOrderStudy$'`. The test verifies both prompt and output grammar under reversal, immutable approval state and selection mapping.
 
 Run `make pilot-selection-shop` and `make pilot-selection-library` once on this build. Retain all outcomes. Score with `python3 -B scripts/ordered_reader.py` using the earlier file format. For **each** catalog require at least 18 of 20 covered requests matched, zero wrong choices on covered requests, zero uncovered launches and zero final choices changed by operator ordering. Stop and report both if either fails. Only after both pass, run unmodified 4B then this 8B build on studio, then this 8B build and unmodified 4B on league. Keep the [original reserved comparison](model-size.md) including the token ceiling. Do not deploy the experimental build on development results.
+
+### Fixed order result
+
+**Retain the existing default.** The 8B build reached the [reserved comparison](https://github.com/eoisa/isa-harness/tree/cb3b772) after 58 correct decisions in 60 development trials. It failed both fresh catalogs. The original 4B reader also failed both.
+
+| Catalog | Reader | Correct | Supported checks chosen | Unsupported checks launched | Decisions changed by order | Calls | Worker jobs | Input + output tokens | Seconds |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Shop | Fixed 8B | 26/28 | 18/20 | 0/8 | 0 | 48 | 36 | 18,744 + 1,950 | 241.62 |
+| Library | Fixed 8B | 32/32 | 20/20 | 0/12 | 0 | 54 | 40 | 21,152 + 2,196 | 229.82 |
+| Studio | Default 4B | 25/32 | 20/20 | 7/12 | 1 | 59 | 54 | 23,041 + 2,782 | 272.59 |
+| Studio | Fixed 8B | 28/32 | 20/20 | 4/12 | 0 | 58 | 48 | 22,528 + 2,274 | 317.57 |
+| League | Default 4B | 28/32 | 20/20 | 4/12 | 0 | 60 | 48 | 24,202 + 2,903 | 233.24 |
+| League | Fixed 8B | 24/32 | 18/20 | 6/12 | 0 | 56 | 48 | 22,436 + 2,236 | 311.64 |
+
+Together the fresh sets yielded 52/64 correct decisions for fixed 8B and 53/64 for default 4B. Neither selected a different rule on a supported request. The 8B reader used 49,474 tokens against 52,928 for 4B, below the token ceiling. It declined a valid question about champions advancing with six wins in both orderings. Both readers tried a read-only check for requested changes to poster limits and playoff rules. Both also ran the guest check for a request that included sending mail. No rule was changed, reservation made or message sent. Even two agreeing readers could start unhelpful work.
+
+Each prompt appears twice. Stable decisions under reversal are correlated observations, and elapsed times include local machine contention. These tests cover selection from five preapproved checks. They do not measure unrestricted tool access or success delivering a change. Treat all four catalogs as development material from here on. Changing default behavior requires a new untouched comparison.
+
+Run `python3 -B scripts/ordered_reader.py` to check the [six retained records](results/reader-order/index.json), eligibility and selection rule.
