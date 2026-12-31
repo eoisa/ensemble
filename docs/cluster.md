@@ -95,6 +95,23 @@ Use `make stage-cluster-publisher` on the same kind of disposable machine with G
 
 The checker mounts exercise provisioning and startup validation. The mission uses the built-in local onboarding exercise. It does not publish to GitHub or grade the setup example through a hosted provider. Run [the publication rehearsal](separate-publication.md#evidence-and-limits) separately for application-level refusal and delivery behavior.
 
+## Result with a delayed publisher
+
+The [four-node Calico run](https://github.com/eoisa/isa-harness/actions/runs/52998882360/job/164099793111) at [c0a9abf](https://github.com/eoisa/isa-harness/tree/c0a9abf) passed on 31 December 2026. All three initial pods and their three replacements passed the two startup checks on their first attempt. Each credential-free init process took 7.454–7.455 seconds, excluding scheduling. Each separate probe saw both forbidden paths time out in both rounds with no early successful connection.
+
+| Client | Identity | Provider | Publication | API |
+| --- | --- | --- | --- | --- |
+| API role | Allowed | Denied | Denied | — |
+| Task worker role | Denied | Allowed | Denied | — |
+| Publisher role | Denied | Denied | Allowed | — |
+| Approved gateway | Allowed | Allowed | Allowed | Allowed |
+| Wrong namespace | Allowed | Allowed | Allowed | Denied |
+| Wrong label | Allowed | Allowed | Allowed | Denied |
+
+Each tested cell above was exercised twice after startup, with 26 successful connections and 16 denied. The gateway and its controls run outside the service namespace. They demonstrate that the three listeners were reachable. The task worker had its own copy of the checker and ordinary contract. The publisher had both plus the extra example file on its separate claim. The test checked key references and mounts on the actual service pods before and after replacement.
+
+The worker completed eight tasks. All four effects remained pending across both observations with the publisher absent. All three database logins used TLS once the publisher arrived. The original four effects were then confirmed. The original session, mission, candidate and effect identities survived replacement, and the second policy check completed. These were local effects. This trial did not measure what happens when real GitHub accepts a request and its reply is lost.
+
 ## Limits
 
 Network policy depends on the [enforcement plugin and service address translation](https://kubernetes.io/docs/concepts/services-networking/network-policies/). The default trial uses [kindnet's policy controller](https://github.com/kubernetes-sigs/kind/blob/v0.33.0/images/kindnetd/cmd/kindnetd/main.go) on an IPv4 cluster. Its failure behavior can allow traffic when the policy engine is unavailable. Successful denials only establish the named cases during this run. Check startup, policy outages, node-local traffic and all other policies in the target environment. Only fixture pods serving port 443 set the [namespaced low-port setting](https://kubernetes.io/docs/tasks/administer-cluster/sysctl-cluster/). The rendered applications receive no extra capabilities.
