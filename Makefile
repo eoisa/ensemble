@@ -220,6 +220,10 @@ repair-size-replay: .local/inference/invitecheck.wasm
 repair-replay: .local/inference/invitecheck.wasm
 	go build -trimpath -o .local/bin/isa ./cmd/isa
 	python3 -B scripts/comparison_study.py replay
+.PHONY: menu-audit
+menu-audit: .local/inference/invitecheck.wasm
+	go build -trimpath -o .local/bin/isa ./cmd/isa
+	python3 -B scripts/menu_audit.py --expected d1cb6e93e147cfb00017d4a16afd56f8cbdec47a21d9e5eab366501b1da9f19b
 .PHONY: retry-replay
 retry-replay: .local/inference/invitecheck.wasm
 	go build -trimpath -o .local/bin/isa ./cmd/isa
