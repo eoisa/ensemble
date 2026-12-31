@@ -66,7 +66,7 @@ On 31 December 2026 both individual changes passed the [original protocol](https
 
 The forum change reduced bytes by 65.5%. The requests with and without discussion are different products. These comparisons cannot estimate the benefit of enabling a forum. The same programs recur across builds. Count each group as one paired comparison on 32 tasks.
 
-Run `make mission-report` to check the [six pinned exports](../scripts/field_archive.py) against both decisions. Run `make field-replay` to recheck the deliveries without inference. The new proposals apply only to the bounded local change workflow. A result here cannot predict performance on a customer's backlog.
+Run `make mission-report` to check the [eight pinned exports](../scripts/field_archive.py) against all three decisions. Run `make field-replay` to recheck the deliveries without inference. The new proposals apply only to the bounded local change workflow. A result here cannot predict performance on a customer's backlog.
 
 ## Combining the proposals
 
@@ -77,3 +77,28 @@ Run a fourth arm on the same base with both frozen patches and all other setting
 3. Require at least as many deliveries overall as Brief, no additional reserve failures and no more than 105% of Brief’s tokens per delivery across all requests.
 
 Run `python3 -B scripts/field_archive.py --joint JOINT.ndjson JOINT-posts.ndjson --replay` on those two new exports to test the joint decision. If all three conditions hold, use both patches in the local change workflow. Otherwise prefer Brief alone. Keep connected permissions, human review, budget limits and independent verification unchanged.
+
+## Default after the combined trial
+
+**Use the edit suggestions from Brief alone.** The [predeclared rule](https://github.com/eoisa/isa-harness/blob/1703dd5/docs/field-study.md#combining-the-proposals) required the combination to preserve the delivery count and stay within 5% of the tokens per delivery. It missed both conditions. This final comparison used the same products and one pass in order. The results are descriptive.
+
+| Measurement | Brief | Both changes |
+| --- | ---: | ---: |
+| Accepted changes | 29/32 | 28/32 |
+| With discussion | 14/16 | 14/16 |
+| Without discussion | 15/16 | 14/16 |
+| Passed original examples but failed reserve | 0 | 0 |
+| Assignments | 295 | 314 |
+| Model calls | 610 | 644 |
+| Total tokens across all attempts | 621,340 | 669,504 |
+| Tokens per delivery | 21,426 | 23,911 |
+| Sum of mission times in seconds | 862.130 | 1,025.805 |
+| Bytes of posts in model requests | 79,328 | 24,405 |
+| Repeated selections | 202 | 12 |
+| Clipped selections | 278 | 0 |
+
+In the [combined results](results/field-joint.ndjson), `prioritydesk`, `rescue` and `frame` stopped again. The only additional loss, `reset`, had discussion turned **off**. It would be a mistake to attribute that loss to the [forum filter](results/field-joint-posts.ndjson). It remains a promising option for a repeat trial. The combination used 11.6% more tokens per delivery across the full set, including stops.
+
+The [offline replay](../scripts/field_archive.py) checked all 96 deliveries across four settings, covering 5,118 protected and 5,118 reserve cases. It separately rechecked 88 component patches. These counts include repeated products and shared examples.
+
+The [adopted suggestions](../internal/providers/brief_bounds.go) cover numeric bounds, periodic rules and several small expression repairs. A product description can supply a bounded number through this rule. It cannot supply an arbitrary line of code. The team still needs to choose a change and pass the independent tests. Neither the scope decision nor the connected publisher gains any authority from this result.

@@ -25,10 +25,10 @@ var (
 	roundRatio    = regexp.MustCompile(`^Math\.(ceil|round|floor)(\([ \t]*(` + ident + `)[ \t]*/[ \t]*(` + ident + `)[ \t]*(\)(?:[ \t]*\*[ \t]*(` + ident + `))?))$`)
 	clampedSum    = regexp.MustCompile(`^Math\.(min|max)(\([ \t]*(-?[0-9]{1,6})[ \t]*,[ \t]*([a-zA-Z_$][a-zA-Z_$0-9]*)[ \t]*[-+][ \t]*([a-zA-Z_$][a-zA-Z_$0-9]*)[ \t]*\))$`)
 	extrema       = regexp.MustCompile(`^Math\.(min|max)(\([ \t]*(` + plainOperand + `)[ \t]*,[ \t]*(` + plainOperand + `)[ \t]*\))$`)
-	textPair      = regexp.MustCompile(`^(` + ident + `)([ \t]*\+[ \t]*(?:"[ ./_:|-]{1,8}"|'[ ./_:|-]{1,8}')[ \t]*\+[ \t]*)(` + ident + `)$`)
+	textPair      = regexp.MustCompile(`^(` + ident + `)([ \t]*\+[ \t]*(?:"[ ./_:@#,&|-]{1,8}"|'[ ./_:@#,&|-]{1,8}')[ \t]*\+[ \t]*)(` + ident + `)$`)
 	// Exclude comments, nested functions, templates, escapes and multiline
 	// literals anywhere in the function, even on a line we would not edit.
-	plainStatement = regexp.MustCompile(`^(?:[a-zA-Z0-9_$.+%*,() \t=<>!&|-]|/[ \tA-Za-z0-9_$]|"[a-zA-Z0-9 .?!_/:|-]{0,32}"|'[a-zA-Z0-9 .?!_/:|-]{0,32}')+;$`)
+	plainStatement = regexp.MustCompile(`^(?:[a-zA-Z0-9_$.+%*,() \t=<>!&|-]|/[ \tA-Za-z0-9_$]|"[a-zA-Z0-9 .?!_/:@#,&|-]{0,32}"|'[a-zA-Z0-9 .?!_/:@#,&|-]{0,32}')+;$`)
 )
 
 func retryProposals(lines []string, name string, brief string, add func(int, string)) {
@@ -43,6 +43,15 @@ func retryProposals(lines []string, name string, brief string, add func(int, str
 		return
 	}
 	factors := briefQuantities(brief)
+	cyclic := len(brief) <= 1800 && cycleHint.MatchString(brief)
+	// Append supplemental hypotheses after existing options, so a change
+	// never pushes an earlier, useful edit beyond the menu limit.
+	type suggestion struct {
+		index int
+		text  string
+	}
+	var extra []suggestion
+	later := func(i int, replacement string) { extra = append(extra, suggestion{i, replacement}) }
 	var bound []string
 	declare := func(v string) bool {
 		if v == "Math" || !parameter.MatchString(v) || slices.Contains(bound, v) || len(bound) >= 16 {
@@ -116,7 +125,19 @@ func retryProposals(lines []string, name string, brief string, add func(int, str
 				}
 			}
 		}
+		if m := boundedLiteral.FindStringSubmatch(expr); len(m) > 0 && known(m[3]) {
+			if n := boundHint(brief, m[1] == "max"); n != "" && n != m[2] {
+				later(i, prefix+"Math."+m[1]+"("+n+", "+m[3]+")"+suffix)
+			}
+		}
+		if m := repeatedComparison.FindStringSubmatch(expr); cyclic && len(m) > 0 && known(m[1], m[2]) && m[1] != m[2] && strings.HasPrefix(prefix, "return") {
+			// A recurring boundary requires a positive index and divisor.
+			later(i, prefix+m[1]+" > 0 && "+m[2]+" > 0 && "+m[1]+" % "+m[2]+" === 0"+suffix)
+		}
 		if m := mathOp.FindStringSubmatch(expr); len(m) > 0 && known(m[1], m[3], m[5]) {
+			if cyclic && m[4] == "" && m[1] != m[3] && m[2] == "-" {
+				later(i, prefix+m[1]+" % "+m[3]+suffix)
+			}
 			for _, op := range []string{"+", "-", "*"} {
 				if op != m[2] {
 					next := m[1] + " " + op + " " + m[3]
@@ -133,5 +154,8 @@ func retryProposals(lines []string, name string, brief string, add func(int, str
 		if binding != "" && (!recognized || !declare(binding)) {
 			return
 		}
+	}
+	for _, e := range extra {
+		add(e.index, e.text)
 	}
 }

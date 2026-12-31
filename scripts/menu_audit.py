@@ -115,9 +115,10 @@ def report(rows):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--expected", help="require an exact record digest for a frozen menu")
+    parser.add_argument("--fieldwork", action="store_true", help="grade the second set of 32 products")
     parser.add_argument("--batch", action="store_true", help="reuse the compiled checker across independent grades")
     args = parser.parse_args()
-    settings, fingerprint = plan(comparisons=True)
+    settings, fingerprint = plan(comparisons=not args.fieldwork, fieldwork=args.fieldwork)
     cases = [c for c, _ in settings]
     with tempfile.TemporaryDirectory(dir=".local") as d:
         work = Path(d).resolve()
@@ -126,7 +127,8 @@ def main():
     raw = canonical(dict(suite=fingerprint, rows=rows)) + b"\n"
     report(rows)
     print("Record digest", digest(raw))
-    (Path(".local") / "menu-trial.json").write_bytes(raw)
+    name = "menu-fieldwork.json" if args.fieldwork else "menu-trial.json"
+    (Path(".local") / name).write_bytes(raw)
     if args.expected:
         require(digest(raw) == args.expected, "menu records differ from the frozen run")
 

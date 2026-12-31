@@ -259,7 +259,8 @@ repair-replay: .local/inference/invitecheck.wasm
 .PHONY: menu-audit
 menu-audit: .local/inference/invitecheck.wasm
 	go build -trimpath -o .local/bin/isa ./cmd/isa
-	python3 -B scripts/menu_audit.py --expected d1cb6e93e147cfb00017d4a16afd56f8cbdec47a21d9e5eab366501b1da9f19b
+	python3 -B scripts/menu_audit.py --batch --expected 35a5fa99485030d9ee1317d6d672a0305e86272203b1f69425172f1cd772ad32
+	python3 -B scripts/menu_audit.py --batch --fieldwork --expected 5b98804b278944b311535e33a7b5b64bb0a62e892ad7b14e9671e9a73df87685
 .PHONY: retry-replay
 retry-replay: .local/inference/invitecheck.wasm
 	go build -trimpath -o .local/bin/isa ./cmd/isa

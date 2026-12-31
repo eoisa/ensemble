@@ -1,4 +1,4 @@
-"""Audit the two separate proposals on a fixed, previously unseen question set."""
+"""Audit the two proposals and their combination on a fixed question set."""
 import argparse
 import json
 from pathlib import Path
@@ -20,6 +20,10 @@ ARCHIVE = {
     "brief": (
         "b97bc1a16c3667191ef458bf7ac7089fe9318384f4ed6e066fdf1de55310b313",
         "800654ea6e97f85df36303e3960d8e381123c2ee1eccab077fe44b41f77316df",
+    ),
+    "joint": (
+        "9a867ea4036bb79e7b6e669c2979efd5ad2e8fabe1f5fcd651c5ceb3451f3d91",
+        "9e7f95335a36645e68bb2202b4526b1f6d94e3117319d4a58c8575f8800b56c1",
     ),
 }
 
@@ -72,13 +76,19 @@ def main():
         print(proposal, json.dumps(score, sort_keys=True))
         require(score["passes_reserved_trial"] is True,
                 "different decision for the " + proposal + " trial")
+    combined = joint_decision(trials, trials["joint"])
+    print("joint", json.dumps(combined, sort_keys=True))
+    require(combined["repair"]["candidate"]["passed"] == 28 and
+            combined["discussion"]["passes_reserved_trial"] is True and
+            combined["overall"] is False and combined["use_both"] is False,
+            "different decision for the combined trial")
     if args.joint:
         outcomes, traffic = args.joint
         rows = study.read(outcomes)
         joint = rows, study.forum.summary(rows, traffic.read_bytes())
         if args.replay:
             replay(rows)
-        print("joint", json.dumps(joint_decision(trials, joint), sort_keys=True))
+        print("additional", json.dumps(joint_decision(trials, joint), sort_keys=True))
 
 
 if __name__ == "__main__":
