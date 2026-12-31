@@ -164,6 +164,7 @@ func (t *Tx) Detail(id string) (Detail, error) {
 	if err != nil {
 		return Detail{}, err
 	}
+	d.DeliveryChecks = t.deliveryChecks(m)
 	d.Mission.WithheldSeq = 0
 	if m.Withheld >= m.Revision {
 		d.Mission.CrossCheck = nil

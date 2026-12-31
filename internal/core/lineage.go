@@ -81,6 +81,9 @@ func intersect(a, b string) string {
 	return "local"
 }
 func (t *Tx) sourcesClear(m Mission) bool {
+	if !t.deliveryCurrent(m) {
+		return false
+	}
 	if len(m.Context) == 0 {
 		return true
 	}

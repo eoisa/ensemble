@@ -102,7 +102,7 @@ func (t *Tx) prepareChoice(in NewMission, preview *LaunchPreview) (Mission, erro
 		if err != nil {
 			return Mission{}, err
 		}
-		if source.Corpus == nil || source.Corpus.Digest != o.Digest || source.ID != o.Source || !validText(source.Name, 160) ||
+		if source.DeliveryPin != "" || source.Corpus == nil || source.Corpus.Digest != o.Digest || source.ID != o.Source || !validText(source.Name, 160) ||
 			strings.TrimSpace(source.Name) != source.Name || strings.ContainsAny(source.Name, "\r\n\t") || strings.EqualFold(source.Name, NoEvaluation) {
 			return Mission{}, ErrDenied
 		}

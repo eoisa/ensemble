@@ -10,6 +10,9 @@ import (
 )
 
 func (t *Tx) ImportCorpus(in *workset.Prepared) (Receipt, error) {
+	return t.importCorpus(in, "")
+}
+func (t *Tx) importCorpus(in *workset.Prepared, pin string) (Receipt, error) {
 	if !t.Actor.Admin() || t.Workspace.Frozen {
 		return Receipt{}, ErrDenied
 	}
@@ -19,7 +22,7 @@ func (t *Tx) ImportCorpus(in *workset.Prepared) (Receipt, error) {
 	manifest := in.Manifest()
 	source := in.Source()
 	source.ID = ID("src")
-	t.save("snapshots", source.ID, storedSource{PathPolicy: project.PathPolicy, Snapshot: source, Corpus: &manifest, Matrix: in.Matrix()})
+	t.save("snapshots", source.ID, storedSource{DeliveryPin: pin, PathPolicy: project.PathPolicy, Snapshot: source, Corpus: &manifest, Matrix: in.Matrix()})
 	if err := in.Batches(func(rows json.RawMessage) error {
 		t.exec(`INSERT INTO isa.corpus_jobs(tenant,space,source,ordinal,digest,examples,data)
    SELECT $1,$2,$3,number,digest,count,data

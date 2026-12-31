@@ -70,7 +70,7 @@ const help = `isa · mission control
                                            Preview or write selected committed files
   isa snapshot check [--portfolio] [--repo DIR] [--commit FULL_ID] PLAN.json SNAPSHOT.json
                                            Rebuild and compare without any upload
-  isa solve --repo DIR (--plan PLAN.json | --portfolio FILE.json) --out NEW.bundle [--team-only] [--holdout FILE.json] [--approve DIGEST] GOAL
+  isa solve --repo DIR (--plan PLAN.json | --portfolio FILE.json) --out NEW.bundle [--team-only] [--holdout FILE.json] [--fleet FILE.ndjson] [--approve DIGEST] GOAL
   isa review --repo DIR --snapshot SOURCE.json --sha256 DIGEST --out NEW.bundle [--holdout FILE.json] MISSION
                                           Recheck a delivered function patch and build a private Git bundle
   isa evaluate [--holdout FILE.json] SOURCE.json CANDIDATE.patch  Recheck a local function patch offline
@@ -158,6 +158,9 @@ func (c apiClient) send(ctx context.Context, method, path, contentType string, b
 }
 
 func (c apiClient) sendFor(ctx context.Context, method, path, contentType string, b []byte, key, view, device string) (*http.Response, error) {
+	return c.sendDelivery(ctx, method, path, contentType, b, key, view, device, "")
+}
+func (c apiClient) sendDelivery(ctx context.Context, method, path, contentType string, b []byte, key, view, device, delivery string) (*http.Response, error) {
 	req, err := http.NewRequestWithContext(ctx, method, c.origin+path, bytes.NewReader(b))
 	if err != nil {
 		return nil, err
@@ -171,6 +174,9 @@ func (c apiClient) sendFor(ctx context.Context, method, path, contentType string
 		}
 		if device != "" {
 			req.Header.Set("X-Isa-Device", device)
+		}
+		if delivery != "" {
+			req.Header.Set("X-Isa-Delivery", delivery)
 		}
 	}
 	cl := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}

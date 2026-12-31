@@ -27,7 +27,7 @@ func (t *Tx) SelectedPatch(id string) (PatchExport, error) {
 	if err != nil {
 		return PatchExport{}, err
 	}
-	if m.State != "delivered" || m.Candidate == "" || m.Withheld >= m.Revision || !t.sourcesClear(m) || t.openIncident(id) {
+	if m.Verifies != nil || m.State != "delivered" || m.Candidate == "" || m.Withheld >= m.Revision || !t.sourcesClear(m) || t.openIncident(id) {
 		return PatchExport{}, ErrMissing
 	}
 	a, v, err := t.candidate(m, m.Candidate)

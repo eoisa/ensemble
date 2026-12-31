@@ -174,6 +174,7 @@ The [control drills](docs/control-drills.md) exercise 94 event orders, session r
 | Can a local model make the decisions through both provider formats? | `make hosted-model` (optional model download) | [Five fresh customer rehearsals](docs/model-rehearsal.md) |
 | Can two coordinators independently improve different rules in one file? | `make hosted-pair` | [Detached checks, explicit approval and simulated publication](docs/connected-portfolio.md#two-statements-in-one-file) |
 | Can a model plan and deliver two separate file fixes? | `make hosted-joint-model` | [Five on-device runs, builder permissions and simulated GitHub receipts](docs/connected-portfolio.md#two-files-with-the-local-model) |
+| Can a verification team test the exact patch from a repair? | `make delivery-audit` or `make pilot-delivery-browser` | [Two runs, one changed expectation, one export](docs/check-delivery.md) |
 | Can an owner stop an otherwise passing change? | `make hosted-holdout` or `make hosted-holdout-model` | [Extra private examples](docs/connected-portfolio.md#require-extra-owner-checks-before-github-contact) can block publication before the first GitHub request. |
 | Can the selected improvement become a checked PR and issue update? | `make hosted-portfolio` or `make hosted-portfolio-model` | [Source handoff and simulated publication](docs/connected-portfolio.md) |
 | Can a signed-in customer deliver a checked patch through a dedicated worker? | `make hosted` | [Two customers with simulated provider and GitHub responses](docs/connected.md#rehearse-without-credentials) |

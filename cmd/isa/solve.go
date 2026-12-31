@@ -21,28 +21,30 @@ import (
 	"github.com/eoisa/isa-harness/internal/strictjson"
 )
 
-var solveUsage = errors.New("use isa solve --repo DIR [--commit FULL_SHA] (--plan PLAN.json | --portfolio FILE.json) --out NEW.bundle [--team-only] [--holdout FILE.json] [--run-id NAME] [--approve DIGEST] GOAL")
+var solveUsage = errors.New("use isa solve --repo DIR [--commit FULL_SHA] (--plan PLAN.json | --portfolio FILE.json) --out NEW.bundle [--team-only] [--holdout FILE.json] [--fleet FILE.ndjson] [--run-id NAME] [--approve DIGEST] GOAL")
 
 // The preview is a digest of a particular instruction and destination,
 // never a bearer token. No credential, local directory or source text
 // participates in its encoding. The source receipt binds the exact bytes.
 type solvePreview struct {
-	Version    int            `json:"version"`
-	Source     intake.Receipt `json:"source"`
-	Origin     string         `json:"origin"`
-	Tenant     string         `json:"tenant"`
-	Workspace  string         `json:"workspace"`
-	Actor      string         `json:"actor"`
-	Goal       string         `json:"goal"`
-	RunID      string         `json:"runId"`
-	Profile    string         `json:"profile"`
-	Checker    string         `json:"checker"`
-	CallLimit  int            `json:"callLimit"`
-	TeamOnly   bool           `json:"teamOnly"`
-	Visibility string         `json:"visibility"`
-	Delivery   string         `json:"delivery"`
-	Holdout    *holdoutReport `json:"holdout,omitempty"`
-	Approval   string         `json:"approval,omitempty"`
+	deliveryChecks bool
+	Fleet          *deliveryApproval `json:"fleet,omitempty"`
+	Version        int               `json:"version"`
+	Source         intake.Receipt    `json:"source"`
+	Origin         string            `json:"origin"`
+	Tenant         string            `json:"tenant"`
+	Workspace      string            `json:"workspace"`
+	Actor          string            `json:"actor"`
+	Goal           string            `json:"goal"`
+	RunID          string            `json:"runId"`
+	Profile        string            `json:"profile"`
+	Checker        string            `json:"checker"`
+	CallLimit      int               `json:"callLimit"`
+	TeamOnly       bool              `json:"teamOnly"`
+	Visibility     string            `json:"visibility"`
+	Delivery       string            `json:"delivery"`
+	Holdout        *holdoutReport    `json:"holdout,omitempty"`
+	Approval       string            `json:"approval,omitempty"`
 }
 
 func localChecker() (config.Evaluator, error) {
@@ -103,12 +105,13 @@ func (c apiClient) previewSolve(ctx context.Context, source intake.Receipt, goal
 		return p, errors.New("the local checker or priority selection changed")
 	}
 	var account struct {
-		Tenant        string         `json:"tenant"`
-		Workspace     core.Workspace `json:"workspace"`
-		Actor         core.Member    `json:"actor"`
-		Demo          bool           `json:"demo"`
-		Device        bool           `json:"device"`
-		DeviceBinding string         `json:"deviceBinding"`
+		Tenant         string         `json:"tenant"`
+		Workspace      core.Workspace `json:"workspace"`
+		Actor          core.Member    `json:"actor"`
+		Demo           bool           `json:"demo"`
+		Device         bool           `json:"device"`
+		DeviceBinding  string         `json:"deviceBinding"`
+		DeliveryChecks bool           `json:"deliveryChecks"`
 	}
 	if err = c.call(ctx, "/v1/overview", nil, &account); err != nil {
 		return p, err
@@ -122,7 +125,7 @@ func (c apiClient) previewSolve(ctx context.Context, source intake.Receipt, goal
 	if account.Workspace.Frozen {
 		return p, errors.New("this workspace is frozen")
 	}
-	p = solvePreview{Version: 1, Source: source, Origin: c.origin, Tenant: account.Tenant, Workspace: c.space, Actor: account.Actor.ID,
+	p = solvePreview{deliveryChecks: account.DeliveryChecks, Version: 1, Source: source, Origin: c.origin, Tenant: account.Tenant, Workspace: c.space, Actor: account.Actor.ID,
 		Goal: goal, RunID: runID, Profile: core.DeviceModel, Checker: checker, CallLimit: core.DeviceCalls, TeamOnly: team,
 		Visibility: "The workspace can see the supplied source and mission. No forum thread.",
 		Delivery:   "One local Git review bundle. No remote writes."}
@@ -196,6 +199,14 @@ func (c apiClient) solve(ctx context.Context, args []string, out, diagnostics io
 	portfolio := flags.String("portfolio", "", "")
 	dest := flags.String("out", "", "")
 	holdout := holdoutFlag(flags)
+	var extra string
+	flags.Func("fleet", "", func(s string) error {
+		if extra != "" || strings.TrimSpace(s) == "" {
+			return solveUsage
+		}
+		extra = s
+		return nil
+	})
 	team := flags.Bool("team-only", false, "")
 	approval := flags.String("approve", "", "")
 	runID := flags.String("run-id", "first", "")
@@ -204,15 +215,15 @@ func (c apiClient) solve(ctx context.Context, args []string, out, diagnostics io
 	}
 	invalid := false
 	flags.Visit(func(f *flag.Flag) {
-		// The holdout callback validates its own input. Go's flag.Func
+		// Each file callback validates its own input. Go's flag.Func
 		// has no printable value, even after a successful parse.
-		if f.Name != "holdout" && f.Value.String() == "" {
+		if f.Name != "holdout" && f.Name != "fleet" && f.Value.String() == "" {
 			invalid = true
 		}
 	})
 	for _, word := range flags.Args() {
 		name, _, _ := strings.Cut(word, "=")
-		if name == "--holdout" || name == "-holdout" {
+		if name == "--holdout" || name == "-holdout" || name == "--fleet" || name == "-fleet" {
 			return solveUsage
 		}
 	}
@@ -244,6 +255,19 @@ func (c apiClient) solve(ctx context.Context, args []string, out, diagnostics io
 			return err
 		}
 		p.Holdout = &h.report
+	}
+	var fleet *deliveryRun
+	if extra != "" {
+		if !p.deliveryChecks {
+			return errors.New("start the local demo with the on-device model and matching evaluation checker")
+		}
+		fleet, err = prepareDelivery(extra, data, h, diagnostics)
+		if err != nil {
+			return err
+		}
+		p.Fleet = &fleet.approval
+	}
+	if p.Holdout != nil || p.Fleet != nil {
 		p.Approval = ""
 		raw, err := json.Marshal(p)
 		if err != nil {
@@ -275,5 +299,5 @@ func (c apiClient) solve(ctx context.Context, args []string, out, diagnostics io
 	if err = c.awaitSolve(ctx, p, id, snapshot); err != nil {
 		return err
 	}
-	return c.reviewInput(ctx, *dir, *dest, id, data, &reviewSelection{source: snapshot, checker: p.Checker, revision: 1, selection: source.Selection}, h, out)
+	return c.reviewInput(ctx, *dir, *dest, id, data, &reviewSelection{source: snapshot, checker: p.Checker, revision: 1, selection: source.Selection, fleet: fleet, scope: commands}, h, out)
 }

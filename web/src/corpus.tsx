@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
-import { Upload, Download } from 'lucide-react'
-import { api, errorText, viewFor } from './api'
-import type { Corpus, Mission, Overview } from './api'
+import { Upload, Download, ArrowUpRight, CheckCircle2, CircleAlert } from 'lucide-react'
+import { api, date, errorText, viewFor } from './api'
+import type { Corpus, DeliveryCheck, Mission, Overview } from './api'
 
 export function CorpusImport({ o, refresh }: { o: Overview; refresh: () => void }) {
   const [chosen, pick] = useState<{ file: File; key: string; view: string }>()
@@ -236,6 +236,11 @@ export function CorpusEvidence({ m }: { m: Mission }) {
       aria-label="Protected evaluation"
     >
       <h4>Protected evaluation</h4>
+      {m.verifies && (
+        <a className="link checkParent" href={'#mission/' + m.verifies.mission}>
+          Original change · revision {m.verifies.revision} <ArrowUpRight size={14} />
+        </a>
+      )}
       <p>
         {c.engine === 'cel-v1' ? 'CEL policy · ' : ''}
         <code>{c.function}</code> in <code>{c.path}</code>
@@ -260,6 +265,19 @@ export function CorpusEvidence({ m }: { m: Mission }) {
       )}
       <details>
         <summary>Registered inputs and checker</summary>
+        {m.verifies && (
+          <>
+            <p>
+              Patch SHA-256 <code>{m.verifies.patchSHA256}</code>
+            </p>
+            <p>
+              Delivery receipt <code>{m.verifies.pin}</code>
+            </p>
+            <p>
+              Original test package <code>{m.verifies.template}</code>
+            </p>
+          </>
+        )}
         <p>{c.provenance}</p>
         {c.matrix && (
           <p>
@@ -282,6 +300,82 @@ export function CorpusEvidence({ m }: { m: Mission }) {
           <MismatchList m={m} />
         </div>
       )}
+    </section>
+  )
+}
+
+export function DeliveryChecks({ m, checks }: { m: Mission; checks?: DeliveryCheck[] }) {
+  if (
+    !checks?.length ||
+    m.state !== 'delivered' ||
+    !m.candidate ||
+    (m.withheldThrough ?? 0) >= m.revision
+  )
+    return null
+  return (
+    <section aria-label="Additional evaluations" className="publication functionChecks childChecks">
+      <h4>Additional evaluations</h4>
+      <p>
+        {checks.length > 1
+          ? checks[0].template !== checks[1].template
+            ? 'The last two runs used the same patch with different test packages.'
+            : 'The last two runs used the same patch and test package.'
+          : 'These tests check the selected patch.'}{' '}
+        See the local receipt for the export decision.
+      </p>
+      {checks.map((item, index) => {
+        const tally = item.tally
+        const done =
+          item.state === 'delivered' && tally?.cases === item.cases && tally.jobs === item.jobs
+        const passed = tally?.passed ?? 0
+        const failed = (tally?.cases ?? 0) - passed
+        return (
+          <div key={item.id} className="childCheck">
+            <a
+              className="link"
+              href={'#mission/' + item.id}
+              aria-label={'Open evaluation ' + item.manifest.slice(0, 10)}
+            >
+              <span>
+                {index === 0 ? 'Latest run' : date(item.created)} <ArrowUpRight size={14} />
+              </span>
+              {done ? (
+                failed > 0 ? (
+                  <strong className="checkFail">
+                    <CircleAlert size={14} />
+                    {failed.toLocaleString()} {failed === 1 ? 'mismatch' : 'mismatches'}
+                  </strong>
+                ) : (
+                  <strong className="checkOK">
+                    <CheckCircle2 size={14} />
+                    Passed
+                  </strong>
+                )
+              ) : (
+                <strong>{item.state}</strong>
+              )}
+            </a>
+            <p>
+              {passed.toLocaleString()} of {item.cases.toLocaleString()} passed ·{' '}
+              {(tally?.jobs ?? 0).toLocaleString()} of {item.jobs.toLocaleString()} jobs graded
+            </p>
+            <details>
+              <summary>Compare inputs</summary>
+              <p>Started {date(item.created)}</p>
+              <p>
+                Original test package <code>{item.template}</code>
+              </p>
+              <p>
+                Evaluated program <code>{item.program}</code>
+              </p>
+              <p>
+                Evaluation <code>{item.manifest}</code>
+              </p>
+            </details>
+          </div>
+        )
+      })}
+      {checks.length === 6 && <p>Showing up to six recent runs.</p>}
     </section>
   )
 }

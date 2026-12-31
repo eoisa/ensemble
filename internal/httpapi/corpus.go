@@ -29,6 +29,26 @@ func (s *Server) corpusImporter() http.HandlerFunc {
 			fail(w, core.ErrInvalid)
 			return
 		}
+		id := r.PathValue("id")
+		checksum := s.Evaluators[v.p.Scope]
+		var selection core.TrialSource
+		var pin, manifest string
+		if id != "" {
+			// Pin the original reviewer identity, local guest and candidate
+			// before reading any examples. Each digest only narrows authority.
+			var ok bool
+			pin, manifest, ok = strings.Cut(r.Header.Get("X-Isa-Delivery"), "/")
+			if !s.Config.Demo || v.terminal != "" || !ok || !workset.Fingerprint(pin) || !workset.Fingerprint(manifest) ||
+				len(r.Header.Values("X-Isa-View")) != 1 || len(r.Header.Values("X-Isa-Delivery")) != 1 ||
+				len(r.Header.Values("X-Isa-Device")) != 1 || s.DeviceBinding != core.DeviceBinding(checksum) ||
+				r.Header.Get("X-Isa-Device") != s.DeviceBinding || s.Config.Workspace(v.p.Scope).EvaluationEngine() != "" {
+				fail(w, core.ErrDenied)
+				return
+			}
+		} else if len(r.Header.Values("X-Isa-Delivery")) != 0 {
+			fail(w, core.ErrInvalid)
+			return
+		}
 		check := func(t *core.Tx) error {
 			if !t.Actor.Admin() || t.Workspace.Frozen {
 				return core.ErrDenied
@@ -36,7 +56,14 @@ func (s *Server) corpusImporter() http.HandlerFunc {
 			return v.check(t, true)
 		}
 		ctx := r.Context()
-		if err := s.Store.View(ctx, v.p, check); err != nil {
+		if err := s.Store.View(ctx, v.p, func(t *core.Tx) error {
+			if err := check(t); err != nil || id == "" {
+				return err
+			}
+			var err error
+			selection, err = t.TrialSource(id, pin, checksum)
+			return err
+		}); err != nil {
 			fail(w, err)
 			return
 		}
@@ -58,9 +85,27 @@ func (s *Server) corpusImporter() http.HandlerFunc {
 			fail(w, core.ErrDenied)
 			return
 		}
+		response := set.Manifest()
+		var trial core.PreparedTrial
+		if id != "" {
+			trial, err = selection.Prepare(set, manifest)
+			if err != nil {
+				fail(w, err)
+				return
+			}
+			response = trial.Manifest()
+		}
 		var result core.Receipt
 		err = s.Store.Write(ctx, v.p, func(t *core.Tx) error {
 			if err := check(t); err != nil {
+				return err
+			}
+			if id != "" {
+				settings, err := s.missionSettings(t, core.NewMission{Mode: core.Evaluation})
+				if err != nil {
+					return err
+				}
+				result, err = t.StartTrial(r.Header.Get("Idempotency-Key"), r.URL.Path, trial, settings)
 				return err
 			}
 			var err error
@@ -74,6 +119,6 @@ func (s *Server) corpusImporter() http.HandlerFunc {
 		send(w, http.StatusOK, struct {
 			core.Receipt
 			Manifest workset.Manifest `json:"manifest"`
-		}{result, set.Manifest()})
+		}{result, response})
 	}
 }

@@ -16,9 +16,10 @@ func validText(s string, limit int) bool {
 }
 
 type storedSource struct {
-	Matrix     *workset.Matrix   `json:"matrix,omitempty"`
-	PathPolicy int               `json:"pathPolicy,omitempty"`
-	Corpus     *workset.Manifest `json:"corpus,omitempty"`
+	DeliveryPin string            `json:"deliveryPin,omitempty"`
+	Matrix      *workset.Matrix   `json:"matrix,omitempty"`
+	PathPolicy  int               `json:"pathPolicy,omitempty"`
+	Corpus      *workset.Manifest `json:"corpus,omitempty"`
 	project.Snapshot
 	Checks    *project.FunctionChecks `json:"checks,omitempty"`
 	Baselines []project.Baseline      `json:"baselines,omitempty"`
@@ -59,7 +60,7 @@ func (t *Tx) Sources() []Source {
    'id',id,'name',data->'name','base',data->'base','corpus',data->'corpus',
    'pairStatements',data->'checks'->'pairStatements',
    'protectedCases',coalesce(jsonb_array_length(data->'checks'->'cases'),0),
-   'measurements',coalesce(jsonb_array_length(data->'baselines'),0)) FROM isa.snapshots ORDER BY id`)...)
+   'measurements',coalesce(jsonb_array_length(data->'baselines'),0)) FROM isa.snapshots WHERE NOT data ? 'deliveryPin' ORDER BY id`)...)
 }
 func (t *Tx) Import(s project.Snapshot) (Receipt, error) {
 	return t.ImportSubmission(project.Submission{Snapshot: s})
@@ -304,6 +305,13 @@ func (t *Tx) prepareMission(in NewMission, preview *LaunchPreview) (Mission, err
 	if err != nil {
 		return Mission{}, err
 	}
+	if in.trial != nil {
+		if in.Mode != Evaluation || in.trial.Pin == "" || source.DeliveryPin != in.trial.Pin {
+			return Mission{}, ErrDenied
+		}
+	} else if source.DeliveryPin != "" {
+		return Mission{}, ErrDenied
+	}
 	if in.SourceReview != "" && (in.Mode != Connected || source.Corpus != nil || source.Checks != nil ||
 		in.SourceReview != project.ReviewHash(source.Snapshot, project.CheckInfo{}, source.Baselines)) {
 		return Mission{}, ErrDenied
@@ -420,6 +428,10 @@ func (t *Tx) prepareMission(in NewMission, preview *LaunchPreview) (Mission, err
 			}
 			seen[path] = true
 		}
+	}
+	if in.trial != nil {
+		ref := *in.trial
+		m.Verifies = &ref
 	}
 	if ref := in.InvestigationOf; ref != nil {
 		copy := *ref

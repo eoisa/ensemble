@@ -173,6 +173,7 @@ func (s *Server) Handler(ctx context.Context) (http.Handler, error) {
 			"now": t.Now, "activeReviews": reviews.Active, "reviewNext": reviews.Next,
 			"evaluator":        s.Evaluators[t.Scope] != "" && t.Actor.Admin(),
 			"evaluationEngine": engine,
+			"deliveryChecks":   deviceBinding != "" && engine == "" && s.Evaluators[t.Scope] != "" && core.DeviceBinding(s.Evaluators[t.Scope]) == deviceBinding,
 			"accountReadings":  !s.Config.Demo && t.Actor.Admin() && s.Evaluators[t.Scope] != "" && c.Evaluator != nil && c.Evaluator.AccountReadings,
 			"demo":             s.Config.Demo, "device": deviceBinding != "", "deviceBinding": deviceBinding,
 			"tenant": t.Tenant, "workspace": t.Workspace, "actor": t.Actor, "members": t.Members(),
@@ -337,7 +338,9 @@ func (s *Server) Handler(ctx context.Context) (http.Handler, error) {
 	mux.HandleFunc("POST /v1/members/{id}/access", command(s, true, func(t *core.Tx, id string, in core.SafetyChange) (core.Receipt, error) {
 		return t.ChangeAccess(id, in)
 	}))
-	mux.HandleFunc("POST /v1/workspaces/{space}/corpora", s.corpusImporter())
+	corpora := s.corpusImporter()
+	mux.HandleFunc("POST /v1/workspaces/{space}/corpora", corpora)
+	mux.HandleFunc("POST /v1/missions/{id}/delivery-checks", corpora)
 	mux.HandleFunc("POST /v1/workspaces/{space}/local-solves", command(s, true, s.startLocalSolve))
 	mux.HandleFunc("POST /v1/workspaces/{space}/snapshots", command(s, true, func(t *core.Tx, _ string, in project.Submission) (core.Receipt, error) {
 		if in.Checks != nil && !s.Config.Demo {

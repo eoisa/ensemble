@@ -12,6 +12,11 @@ import (
 )
 
 func TestProtectedFunctionFlow(t *testing.T) {
+	protectedFunctionDelivery(t)
+}
+
+func protectedFunctionDelivery(t *testing.T) (*Store, Principal, Principal, project.Submission, string) {
+	t.Helper()
 	s := database(t)
 	p := seed(t, s)
 	q := seed(t, s)
@@ -48,7 +53,7 @@ func TestProtectedFunctionFlow(t *testing.T) {
 		if len(all) != 2 || all[1].ProtectedCases != info.Count {
 			t.Fatal(all)
 		}
-		r, err = tx.Create(NewMission{Snapshot: src, Goal: "Improve setup", LocalModel: DeviceModel, Deliverable: "change", Binding: "checker", Forum: true})
+		r, err = tx.Create(NewMission{Snapshot: src, Goal: "Improve setup", LocalModel: DeviceModel, Deliverable: "change", Binding: DeviceBinding(Digest([]byte("checker"))), Forum: true})
 		id = r.ID
 		return err
 	})
@@ -137,6 +142,7 @@ func TestProtectedFunctionFlow(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
+	return s, p, q, in, id
 }
 
 func TestMissingExpectedOutput(t *testing.T) {

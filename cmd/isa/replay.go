@@ -66,6 +66,21 @@ func replay(ctx context.Context, args []string, out io.Writer) error {
 		}
 		checker.Module = ""
 	}
+	if err := replayJobs(ctx, checker, set, grades, *workers, *progress); err != nil {
+		return err
+	}
+	return json.NewEncoder(out).Encode(measurement{Source: "replayed_grades_unverified_timing", Result: summary})
+}
+
+func replayJobs(ctx context.Context, checker config.Evaluator, set *workset.Prepared, grades map[int]int, workers int, progress bool) error {
+	if len(grades) != set.Manifest().Jobs || workers < 1 || workers > 16 {
+		return errors.New("incomplete grades or invalid replay limits")
+	}
+	for n := 1; n <= set.Manifest().Jobs; n++ {
+		if _, ok := grades[n]; !ok {
+			return errors.New("missing grade")
+		}
+	}
 	e, err := sandbox.OpenEvaluator(ctx, checker)
 	if err != nil {
 		return err
@@ -74,9 +89,9 @@ func replay(ctx context.Context, args []string, out io.Writer) error {
 	ctx, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)
 	var wg sync.WaitGroup
-	width := min(*workers, set.Manifest().Jobs)
+	width := min(workers, set.Manifest().Jobs)
 	var monitor *replayProgress
-	if *progress {
+	if progress {
 		monitor = startReplayProgress(os.Stderr, set.Manifest().Jobs, set.Manifest().Cases)
 	}
 	for slot := range width {
@@ -101,8 +116,5 @@ func replay(ctx context.Context, args []string, out io.Writer) error {
 	wg.Wait()
 	err = context.Cause(ctx)
 	monitor.finish(err)
-	if err != nil {
-		return err
-	}
-	return json.NewEncoder(out).Encode(measurement{Source: "replayed_grades_unverified_timing", Result: summary})
+	return err
 }

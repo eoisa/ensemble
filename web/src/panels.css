@@ -2359,3 +2359,43 @@ button.checkRow {
   display: block;
   margin-top: 8px;
 }
+
+.childChecks .childCheck {
+  border-top: 1px solid var(--line);
+  margin-top: 12px;
+  padding-top: 12px;
+}
+.childCheck > a {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.childCheck a span,
+.childCheck strong,
+.checkParent {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.childCheck strong {
+  font-weight: 600;
+  font-size: 12px;
+  text-transform: capitalize;
+}
+.childCheck .checkFail {
+  color: #964227;
+  text-transform: none;
+}
+.childCheck .checkOK {
+  color: #156345;
+}
+.childCheck code {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.checkParent {
+  font-size: 13px;
+  margin: 6px 0;
+}

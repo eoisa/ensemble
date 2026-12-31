@@ -143,6 +143,15 @@ export type Mission = {
     attempt?: string
     decided?: string
   }
+  verifies?: {
+    mission: string
+    revision: number
+    candidate: string
+    verdict: string
+    patchSHA256: string
+    pin: string
+    template: string
+  }
   corpus?: Corpus & { checker: string }
   matrixRetries?: number
   partial?: { jobs: number; cases: number; at: string }
@@ -386,7 +395,19 @@ export type CheckComparison = {
   total: number
   rows: CheckedPatch[]
 }
+export type DeliveryCheck = {
+  created: string
+  id: string
+  state: string
+  template: string
+  manifest: string
+  program: string
+  jobs: number
+  cases: number
+  tally?: Tally
+}
 export type Detail = {
+  deliveryChecks?: DeliveryCheck[]
   checkComparison?: CheckComparison
   workingAssumption?: Detail['messages'][number]
   topicNames?: Record<string, string>

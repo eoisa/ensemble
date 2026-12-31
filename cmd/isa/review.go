@@ -18,6 +18,7 @@ import (
 )
 
 type reviewReceipt struct {
+	Fleet     *deliveryResult   `json:"fleet,omitempty"`
 	Holdout   *holdoutReport    `json:"holdout,omitempty"`
 	Selection *intake.Selection `json:"selection,omitempty"`
 	intake.Bundle
@@ -102,6 +103,8 @@ func (c apiClient) review(ctx context.Context, args []string, out io.Writer) err
 }
 
 type reviewSelection struct {
+	fleet           *deliveryRun
+	scope           solvePreview
 	selection       *intake.Selection
 	source, checker string
 	revision        int
@@ -171,6 +174,17 @@ func (c apiClient) reviewInput(ctx context.Context, dir, dest, id string, data [
 	if err != nil {
 		return err
 	}
+	var result *deliveryResult
+	if expected != nil && expected.fleet != nil {
+		next, diff, err := sub.Apply(edits)
+		if err != nil || diff != p.Diff || next.Hash() != p.CandidateHash {
+			return noReview
+		}
+		result, err = c.verifyDelivery(ctx, expected.scope, p, next, expected.fleet)
+		if err != nil {
+			return err
+		}
+	}
 	// A reviewer may have opened an incident or withdrawn access while
 	// checking. Refuse even a different valid verdict at the same revision.
 	again, err := c.selected(ctx, id)
@@ -180,11 +194,21 @@ func (c apiClient) reviewInput(ctx context.Context, dir, dest, id string, data [
 	if err = ctx.Err(); err != nil {
 		return err
 	}
+	if result != nil && !result.Passed {
+		if err = json.NewEncoder(out).Encode(struct {
+			Action  string          `json:"action"`
+			Mission string          `json:"mission"`
+			Fleet   *deliveryResult `json:"fleet"`
+		}{"withheld", id, result}); err != nil {
+			return err
+		}
+		return errDeliveryCheck
+	}
 	if err = writeSubmission(dest, b.Data); err != nil {
 		return err
 	}
 	return json.NewEncoder(out).Encode(reviewReceipt{
-		Holdout: report, Selection: selection, Bundle: b, Mission: p.Mission, Revision: p.Revision, Snapshot: p.Snapshot, SourceSHA256: sha,
+		Fleet: result, Holdout: report, Selection: selection, Bundle: b, Mission: p.Mission, Revision: p.Revision, Snapshot: p.Snapshot, SourceSHA256: sha,
 		ReviewHash: p.ReviewHash, Candidate: p.Candidate, Verdict: p.Verdict, BaseHash: p.BaseHash,
 		CandidateHash: p.CandidateHash, PatchSHA256: p.Digest, BundleSHA256: core.Digest(b.Data),
 		Checks: checks.Count, Suite: checks.Digest, Checker: receipt.Checker, Verified: true,

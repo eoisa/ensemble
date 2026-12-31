@@ -6,6 +6,8 @@ This option controls one local export. It does not change the service verdict, b
 
 To apply extra examples to **every GitHub publication** on an approved snapshot, configure the [publisher’s owner check](connected-portfolio.md#require-extra-owner-checks-before-github-contact). This separate option places an operator-approved copy on the authorized worker. The local `--holdout` option does not upload that file.
 
+For a separate team of checkers, use [`isa solve --fleet`](check-delivery.md). These extra cases go to the local workspace after your private checks pass. Only `--holdout` stays on the reviewing machine.
+
 ## Run with a local team
 
 After the [on-device setup](on-device.md), leave `make start-device` running. From a second terminal at the project root, ask for a preview.

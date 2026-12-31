@@ -133,7 +133,7 @@ pools:
 .PHONY: checker device start-device pilot start-full pilot-products pilot-reports pilot-rates pilot-choices
 .local/inference/invitecheck.wasm: $(wildcard examples/invitecheck/*.go) $(wildcard internal/project/*.go) go.mod go.sum
 	mkdir -p .local/inference
-	GOOS=wasip1 GOARCH=wasm CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o $@ ./examples/invitecheck
+	GOOS=wasip1 GOARCH=wasm CGO_ENABLED=0 go build -buildvcs=false -trimpath -ldflags="-s -w" -o $@ ./examples/invitecheck
 .PHONY: analysis pilot-analysis pilot-repeat
 .local/inference/activation.wasm: examples/activation/main.go go.mod go.sum
 	mkdir -p .local/inference
@@ -146,7 +146,7 @@ pilot-repeat: db build device .local/inference/activation.wasm
 	scripts/with-device scripts/pilot --repeat
 checker: .local/inference/invitecheck.wasm
 	ISA_TEST_INVITE_MODULE="$(CURDIR)/$<" go test ./internal/sandbox -run '^TestIsolated(Invitation|Function|Joint|Pair|Prepared|Corpus|Matrix|Process)Checker$$' -count=1 -v
-	ISA_TEST_INVITE_MODULE="$(CURDIR)/$<" go test ./cmd/isa -run '^Test(EvaluateFunction|ReviewFunction|SolvePortfolio|SplitSnapshot|SplitSnapshotPair|LocalCorpusWASI)$$' -count=1 -v
+	ISA_TEST_INVITE_MODULE="$(CURDIR)/$<" go test ./cmd/isa -run '^Test(EvaluateFunction|ReviewFunction|SolvePortfolio|SplitSnapshot|SplitSnapshotPair|LocalCorpusWASI|DeliveryArchive)$$' -count=1 -v
 	ISA_TEST_INVITE_MODULE="$(CURDIR)/$<" scripts/scale matrix-recovery
 device: .local/inference/invitecheck.wasm
 	scripts/fetch-device
@@ -387,6 +387,14 @@ matrix-audit:
 fleet fleet-scale: .local/inference/invitecheck.wasm
 	go build -trimpath -o .local/bin/isa ./cmd/isa
 	scripts/scale corpus --fleet $(if $(filter fleet-scale,$@),--large,)
+
+.PHONY: delivery-audit pilot-delivery-checks pilot-delivery-browser
+delivery-audit: .local/inference/invitecheck.wasm
+	ISA_TEST_INVITE_MODULE="$(CURDIR)/$<" go test ./cmd/isa -run '^TestDeliveryArchive$$' -count=1 -v
+pilot-delivery-browser: db build device
+	scripts/with-device scripts/pilot --delivery-browser
+pilot-delivery-checks: db build device
+	scripts/with-device scripts/pilot --delivery-checks
 
 .PHONY: first-day
 first-day: .local/inference/invitecheck.wasm

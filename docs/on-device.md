@@ -37,6 +37,10 @@ The default for `isa run --device` is a read-only report. A change requires `--c
 
 The [report guide](recommendations.md) explains how final recommendations cite their measurements and why you should check the proposed population. It includes the complete pilot history for the report variants.
 
+## Rebuild a checker
+
+The [Makefile](../Makefile) uses [Go's `-buildvcs=false`](https://pkg.go.dev/cmd/go#hdr-Compile_packages_and_dependencies) for the WASI guest. This keeps unrelated Git metadata out of that executable. The service and CLI still compare SHA-256 values before using a checker. A compiler, dependency, option or source change can still produce different bytes. For an explicit fresh build use `make -B .local/inference/invitecheck.wasm` after finishing the current work. Preserve a reviewed copy with its digest for historical replay. Existing approvals do not transfer to a different checker. The harness executable retains its usual version metadata.
+
 ## Repeat the pilot
 
 The [local launcher](../scripts/with-device) gives each server a private read-only copy of its checker. Rebuilding the guest in a second terminal cannot replace the file underneath a live mission. Its digest is part of the device binding. Finish or stop outstanding work before restarting with a different build. The launcher removes its copy at shutdown.

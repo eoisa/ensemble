@@ -56,7 +56,7 @@ import { Dictation, Speak } from './voice'
 import { CapacityCheck, CapacityPreview } from './forecast'
 import { ToolCounts, ToolUsage } from './analysis-tools'
 import { ChoiceReceipt } from './evaluation-choice'
-import { CorpusEvidence } from './corpus'
+import { CorpusEvidence, DeliveryChecks } from './corpus'
 import { Observations } from './observations'
 import { Executors } from './executors'
 import { AttemptInputs } from './attempt-inputs'
@@ -555,6 +555,7 @@ function Evidence({ d, o }: { d: Detail; o: Overview }) {
           (d.mission.withheldThrough ?? 0) < d.mission.revision && <DownloadPatch m={d.mission} />}
       </div>
       <CheckedSummary d={d} evidence={CheckedPair} />
+      <DeliveryChecks m={d.mission} checks={d.deliveryChecks} />
       <CorpusEvidence m={d.mission} />
       <ToolUsage mission={d.mission} inspect={inspect} />
       {d.mission.checks && (d.mission.withheldThrough ?? 0) < d.mission.revision && (

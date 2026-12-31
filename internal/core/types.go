@@ -25,6 +25,7 @@ const (
 func DeviceBinding(checker string) string { return Digest([]byte(DeviceModel + "\n" + checker)) }
 
 type Mission struct {
+	Verifies         *DeliveryLink     `json:"verifies,omitempty"`
 	EvaluationChoice *EvaluationChoice `json:"evaluationChoice,omitempty"`
 	AssumptionID     string            `json:"assumptionId,omitempty"`
 	PreviewID        string            `json:"previewId,omitempty"`
@@ -259,6 +260,7 @@ type Effect struct {
 	Detail         string          `json:"detail,omitempty"`
 }
 type Detail struct {
+	DeliveryChecks    []DeliveryCheck   `json:"deliveryChecks,omitempty"`
 	CheckComparison   *CheckComparison  `json:"checkComparison,omitempty"`
 	WorkingAssumption *Message          `json:"workingAssumption,omitempty"`
 	TopicNames        map[string]string `json:"topicNames,omitempty"`
@@ -274,6 +276,7 @@ type Detail struct {
 	Events            []Event           `json:"events"`
 }
 type NewMission struct {
+	trial            *DeliveryLink
 	AccountReadings  bool                 `json:"accountReadings,omitempty"`
 	EvaluationOffers []EvaluationOffer    `json:"evaluationOffers,omitempty"`
 	ChoiceBinding    string               `json:"-"`
