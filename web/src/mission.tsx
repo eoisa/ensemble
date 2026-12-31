@@ -1407,6 +1407,53 @@ function ConversationText({ d, entry }: { d: Detail; entry: Detail['messages'][n
   )
 }
 
+function AssumptionRecord({ id, d, revision }: { id: string; d: Detail; revision: number }) {
+  const a = useArtifact(id, d)
+  if (a === undefined) return <p>Loading observation…</p>
+  if (!a || a.kind !== 'baseline' || a.revision !== revision || a.mission !== d.mission.id)
+    return <Notice>This observation is unavailable.</Notice>
+  return (
+    <article>
+      <h4>{a.title}</h4>
+      {a.baseline ? <MeasuredRates data={a.baseline} /> : <p>{a.body}</p>}
+      <code title={a.id}>{short(a.id)}</code>
+    </article>
+  )
+}
+
+function AssumptionSources({ d, entry }: { d: Detail; entry: Detail['messages'][number] }) {
+  const [expanded, show] = useState(false)
+  const ids = entry.evidence
+  if (!ids?.length || !entry.observationNote) return null
+  return (
+    <section className="assumptionSources" aria-label="What the records show">
+      <h4>What the records show</h4>
+      <p>{entry.observationNote}</p>
+      <button
+        className="plain link"
+        type="button"
+        aria-expanded={expanded}
+        onClick={() => show(!expanded)}
+      >
+        {expanded ? 'Hide' : 'Compare'} {ids.length}{' '}
+        {ids.length === 1 ? 'observation' : 'observations'}
+        <ChevronDown size={14} />
+      </button>
+      {expanded && (
+        <>
+          <p className="note">
+            These records were included in the lead’s approved request. The lead may interpret them
+            incorrectly.
+          </p>
+          {ids.map((id) => (
+            <AssumptionRecord key={id} id={id} d={d} revision={entry.revision} />
+          ))}
+        </>
+      )}
+    </section>
+  )
+}
+
 function LeadAssumption({
   d,
   entry,
@@ -1461,6 +1508,7 @@ function LeadAssumption({
               <h4>What the lead assumed</h4>
               <p>{note.premise}</p>
             </section>
+            <AssumptionSources d={d} entry={entry} />
             <section>
               <h4>Alternative considered</h4>
               <p>{note.alternative}</p>

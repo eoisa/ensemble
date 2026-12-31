@@ -3,6 +3,7 @@
 
 from collections import Counter
 from http.client import HTTPConnection
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -107,7 +108,7 @@ def assess(d, kind, forum, product=None):
 
 def verify_sources(cli, detail):
     # The displayed measurement links must resolve to the original observations
-    # actually available to the reporting lead. Check both the input record and
+    # present in the final request. Check both the input record and
     # the dispatch metadata without copying the model request.
     report = next(x for x in detail["artifacts"] if x["kind"] == "report")
     message = next(x for x in detail["messages"] if x["kind"] == "result")
@@ -119,6 +120,22 @@ def verify_sources(cli, detail):
             or any(ref not in observations or ref not in supplied["artifacts"]
                    or observations[ref]["body"] not in message["text"] for ref in refs)):
         raise RuntimeError("The report is missing its input evidence")
+    request = supplied["request"]
+    parts = {p["artifact"]: p for field in ("observations", "measurements")
+             for p in request.get(field) or []}
+    for ref in refs:
+        original = observations[ref]["body"].encode()
+        part = parts.get(ref)
+        if not part or (part["bytes"] != len(original) and not part.get("ranked")):
+            raise RuntimeError("The cited observation is missing from the final request")
+        # A ranked receipt includes the server's one-line summary. Verify
+        # the same bytes from the delivered report, including non-ASCII text.
+        result = message["text"].encode()
+        begin = result.index(original)
+        quoted = result[begin:begin + part["bytes"]]
+        if (len(quoted) != part["bytes"] or not quoted.startswith(original)
+                or hashlib.sha256(quoted).hexdigest() != part["digest"]):
+            raise RuntimeError("The presented source differs from the request receipt")
     check = report.get("proposedCheck")
     if check and (check["basis"] != refs[0] or not message["text"].startswith("Lead recommendation")
                   or "Proposed check · not run" not in message["text"]

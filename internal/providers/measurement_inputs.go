@@ -8,9 +8,10 @@ import (
 )
 
 type evidenceEntry struct {
-	ID   string `json:"id"`
-	Kind string `json:"kind"`
-	Body string `json:"body"`
+	Title string `json:"title"`
+	ID    string `json:"id"`
+	Kind  string `json:"kind"`
+	Body  string `json:"body"`
 }
 
 // Inspect the structured payload after context limits have been applied.

@@ -62,3 +62,76 @@ test('revisit the actual lead decisions, including original inputs only for revi
   )
   await other.close()
 })
+
+test('review only matching observations and limit receipt inspection to a reviewer', async ({
+  page,
+}) => {
+  await login(page, 0)
+  await page.getByRole('button', { name: 'Make onboarding better' }).click()
+  await page.getByRole('button', { name: 'Start mission' }).click()
+  await expect(page.getByText('Local run complete')).toBeVisible({ timeout: 15000 })
+  const id = page.url().split('#mission/')[1]
+  const url = '/v1/missions/' + id
+  const d: Detail = await (await page.request.get(url)).json()
+  const current = d.workingAssumption!
+  const basis = {
+    ...d.artifacts[0],
+    id: 'artifact_citation',
+    mission: id,
+    revision: current.revision,
+    kind: 'baseline',
+    body: 'Reached the verified workspace on six direct invitations.',
+    title: 'Measured baseline · invitation journey',
+    baseline: undefined,
+  }
+  let mode = 'ok'
+  current.evidence = [basis.id]
+  current.observationNote = 'The route checks do not measure changes in activation.'
+  await page.route('**' + url, async (r) => r.fulfill({ json: d }))
+  await page.route('**' + url + '/artifacts/' + basis.id, async (r) => {
+    if (mode === 'held') return r.fulfill({ status: 404, json: { error: 'No longer available' } })
+    const update =
+      mode === 'wrong'
+        ? { revision: current.revision + 1 }
+        : mode === 'untrusted'
+          ? { kind: 'finding' }
+          : {}
+    return r.fulfill({ json: { ...basis, ...update } })
+  })
+  const inputs = '/v1/attempts/' + current.attempt + '/inputs'
+  await page.route('**' + inputs, async (r) => {
+    const v = await (await r.fetch()).json()
+    return r.fulfill({
+      json: {
+        ...v,
+        request: {
+          bytes: 12000,
+          digest: 'a'.repeat(64),
+          forum: [],
+          observations: [{ artifact: basis.id, digest: 'b'.repeat(64), bytes: 81 }],
+        },
+      },
+    })
+  })
+  await page.setViewportSize({ width: 375, height: 812 })
+  await page.reload()
+  await page.getByRole('button', { name: 'Review working assumption' }).click()
+  const modal = page.getByRole('dialog', { name: 'Working assumption' })
+  await expect(modal).toContainText(current.observationNote)
+  const open = modal.getByRole('button', { name: 'Compare 1 observation' })
+  await expect(modal).not.toContainText(basis.body)
+  await open.click()
+  await expect(modal).toContainText(basis.body)
+  expect(await modal.evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThan(2)
+  await modal.getByRole('button', { name: 'Inspect inputs' }).click()
+  const audit = page.getByRole('dialog', { name: 'Attempt inputs' })
+  await expect(audit).toContainText('Complete local observations')
+  await expect(audit).toContainText('81 bytes')
+  await audit.getByLabel('Close dialog').click()
+  for (mode of ['wrong', 'untrusted', 'held']) {
+    await modal.getByRole('button', { name: 'Hide 1 observation' }).click()
+    await open.click()
+    await expect(modal).toContainText('This observation is unavailable.')
+    await expect(modal).not.toContainText(basis.body)
+  }
+})

@@ -50,6 +50,16 @@ Measurement inputs are separate from repository files. A checked change cannot e
 
 The server attaches new evidence records to each mission revision and records their IDs on eligible attempts. Measurements remain available to a lead after the latest 32 ordinary artifacts fill up. For a complete server measurement, a local or connected model also receives the [highest and lowest groups](comparison.md#follow-up-with-explicit-extremes) when space permits. The summary preserves ties and never replaces an original table. If space is tight, the service drops that extra line first. A connected model can retrieve a complete table by ID when a small context cannot fit it. Independent reviewers and protected verifiers receive no peer results or workspace measurements. The device report separates measurements from generated interpretations. Inspect [the chosen table and proposed check](recommendations.md) in the result and confirm it covers the requested period.
 
+## Sources behind a local report
+
+The service links only complete observations and workspace tables in the reporting lead’s final approved request. A source may appear among team records, in a separate list of verified measurements, or in the fixed two-record invitation exercise. For the exercise, the adapter checks the whole question and choice list before assigning each of the two facts to its original source. For local tables, the first issued record with each title owns that title. A clipped body, a copied finding and an identically titled later observation receive no credit.
+
+`isa inputs ATTEMPT_ID` shows `request.observations` for local observations and `request.measurements` for structured tables. Both identify the artifact, unescaped UTF-8 byte count and SHA-256 digest. The body excludes the title. A ranked measurement includes its one-line summary. A sample from untrusted product code remains a sample even if all its bytes match.
+
+A proposed check requires its own cited observation. The service fixes the list of choices before filtering by the final request. If the first of two tables drops out, `rate_1` becomes unavailable and `rate_2` still means the second table. A source excerpt alone can support a free-form interpretation. The service identifies the exact byte range and rejects a measurement choice based on the omitted table. Approved analysis results have their own receipts. A report lacking any of these inputs must obtain a source or stop.
+
+Run `make pilot-reports` and `make pilot-rates` on a supported device. The trials compare the bytes in the delivered report with the receipts in the last request. The [lead’s working assumption](assumptions.md#compare-the-observations) has a separate source list for the planning turn.
+
 ## Sources behind a connected report
 
 For a connected mission that ends with a report, the service checks the last approved model request. The lead must have received at least one complete server-created table or a nonempty excerpt of a supplied source file. Having permission to read the source, seeing an ID, getting a partial table or mentioning a value in a previous turn cannot satisfy that check. The lead can ask for the relevant file or the measurement by ID and retry within the normal limits.

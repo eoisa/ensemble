@@ -46,6 +46,10 @@ func (t *Tx) leadMessage(m *Mission, x Task, a Action, kind string) {
 	msg := Message{Revision: m.Revision, ID: ID("msg"), Mission: m.ID, Author: "lead", Text: a.Text, Kind: kind, At: t.Now}
 	if a.Assumption != nil {
 		msg.Assumption = a.Assumption
+		msg.Evidence = t.assumptionSources(*m, x)
+		if len(msg.Evidence) > 0 {
+			msg.ObservationNote = observationNote(*m)
+		}
 		msg.Attempt = x.Attempt
 		msg.Task = x.ID
 		m.AssumptionID = msg.ID

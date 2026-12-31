@@ -1,5 +1,6 @@
 """Check a draft, start once, and verify an on-device lead's working assumption."""
 
+import hashlib
 import json
 import subprocess as sp
 
@@ -55,8 +56,24 @@ def run(env, out, assess, verify_requests):
             origin["state"] != "settled" or origin["provider"] != "local/isa-qwen3-4b"
             or inputs["task"] != lead["id"] or inputs["mission"] != mid or not inputs.get("request")):
         raise RuntimeError("The assumption did not come from the recorded lead attempt")
-    baselines = {a["id"] for a in d["artifacts"] if a["kind"] == "baseline"}
-    if (not inputs.get("children") or not baselines.intersection(inputs["artifacts"]) or
+    artifacts = list(d["artifacts"])
+    marker = d["next"].get("artifacts")
+    while marker:
+        page = cli("artifacts", mid, marker)
+        artifacts.extend(page["items"])
+        marker = page.get("next")
+    baselines = {a["id"]: a for a in artifacts if a["kind"] == "baseline"}
+    rows = inputs["request"].get("observations") or []
+    refs = [row["artifact"] for row in rows]
+    if (len(rows) != 2 or note.get("evidence") != refs or not note.get("observationNote") or
+            not set(refs) <= set(inputs["artifacts"]) or
+            {baselines[k]["paths"][0] for k in refs} != {"events.csv", "src/invite.js"}):
+        raise RuntimeError("The assumption does not match both complete observations")
+    for row in rows:
+        data = baselines[row["artifact"]]["body"].encode()
+        if row["digest"] != hashlib.sha256(data).hexdigest() or row["bytes"] != len(data):
+            raise RuntimeError("Observation does not match the recorded bytes")
+    if (not inputs.get("children") or
             history[0]["id"] not in inputs["messages"]):
         raise RuntimeError("The revised assumption lacks its earlier plan and measurements")
     answer = sp.check_output(["isa", "ask", mid, "What assumption and alternative guided the plan?"],
@@ -64,9 +81,12 @@ def run(env, out, assess, verify_requests):
     (out / "answer.txt").write_text(answer)
     proposal = note["assumption"]
     now = cli("status", mid)
-    if (any(proposal[k] not in answer for k in ("premise", "alternative", "check")) or
+    replies = [m for m in now["messages"] if m["kind"] == "answer"]
+    if (len(replies) != 1 or not set(refs) <= set(replies[0].get("evidence", [])) or
+            note["observationNote"] not in answer or
+            any(proposal[k] not in answer for k in ("premise", "alternative", "check")) or
             now["expenses"] != d["expenses"] or now["effects"] != d["effects"] or
             now["mission"]["deviceTurns"] != mission["deviceTurns"]):
         raise RuntimeError("Answer changed the run or lost the hypothesis")
     print(f"One checked mission · {mission['deviceTurns']} model calls · {d['counts']['accepted']} accepted tasks")
-    print("78/84 → 84/84 · Model proposal linked to the settled attempt · Read-only answer confirmed")
+    print("78/84 → 84/84 · Settled lead attempt · Two complete observations · Read-only answer confirmed")

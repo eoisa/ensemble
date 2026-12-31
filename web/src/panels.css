@@ -2327,3 +2327,28 @@ button.checkRow {
   margin-top: 16px;
   padding-top: 18px;
 }
+
+.assumptionSources {
+  border-radius: 12px;
+  padding: 13px 15px;
+  background: #f6f7fa;
+}
+.assumptionSources article {
+  border-top: 1px solid var(--line);
+  padding-top: 11px;
+  margin-top: 12px;
+  overflow-wrap: anywhere;
+}
+.assumptionSources p {
+  font-size: 13px;
+}
+.assumptionSources button.link {
+  padding: 8px 0 0;
+}
+.assumptionSources button[aria-expanded='true'] svg {
+  transform: rotate(180deg);
+}
+.assumptionSources article code {
+  display: block;
+  margin-top: 8px;
+}

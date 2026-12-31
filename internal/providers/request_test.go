@@ -158,3 +158,64 @@ func TestDuplicateAndOmittedFilePages(t *testing.T) {
 		t.Fatal("counted one page twice", parts)
 	}
 }
+
+func TestObservedInputsOnlyFromCompleteTeamEvidence(t *testing.T) {
+	j := deviceJob()
+	j.Mission.ID = "mission"
+	j.Mission.Revision = 1
+	j.Task = core.Task{Role: "lead", Provider: "local/" + core.DeviceModel, Grant: core.Grant{Read: true, Plan: true, Delegate: []string{"analyst", "builder"}}}
+	baseline := func(id, path string) core.Artifact {
+		return core.Artifact{ID: id, Task: "task", Author: "worker", Mission: j.Mission.ID, Revision: 1, Kind: "baseline", Paths: []string{path}, Title: "Measured baseline · " + path, Body: fixture.Observe(j.Snapshot, path)}
+	}
+	a, b := baseline("a", "events.csv"), baseline("b", fixture.File)
+	j.Artifacts = []core.Artifact{a, baseline("another", "events.csv"), b}
+	body, _, err := devicePrompt(j)
+	if err != nil {
+		t.Fatal(err)
+	}
+	capture := func(b []byte) []core.ObservationInput {
+		var x []core.ObservationInput
+		if !approveBody(j, b, func(r *core.ModelRequest) error { x = r.Observations; return nil }) {
+			t.Fatal("request denied")
+		}
+		return x
+	}
+	got := capture(body)
+	if len(got) != 2 || got[0].Artifact != "a" || got[1].Artifact != "b" || got[1].Digest != core.Digest([]byte(b.Body)) || got[0].Bytes != len(a.Body) {
+		t.Fatal(got)
+	}
+	type item map[string]any
+	text := func(data item) []byte {
+		v, err := json.Marshal(data)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return v
+	}
+	input := item{"history": []string{b.Body}, "teamEvidence": []item{
+		{"kind": "baseline", "title": a.Title, "body": a.Body[:30] + core.ExcerptSuffix},
+		{"kind": "finding", "title": b.Title, "body": b.Body},
+		{"kind": "baseline", "title": a.Title, "body": b.Body},
+	}}
+	payload := item{"model": core.DeviceModel, "messages": []item{{"role": "system", "content": "Review"}, {"role": "user", "content": string(text(input))}}}
+	if v := capture(text(payload)); len(v) != 0 {
+		t.Fatal("credited a partial, invented or relabeled observation", v)
+	}
+	j.Mission.Deliverable = "report"
+	special, _, err := measurementPrompt(j.Mission.Goal, j.Artifacts, core.CheckOptions(j.Mission, j.Artifacts))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v := capture(special); len(v) != 2 || v[0] != got[0] || v[1] != got[1] {
+		t.Fatal("missing positional pair", v)
+	}
+	edited := strings.Replace(string(special), j.Mission.Goal, "Another assignment", 1)
+	if v := capture([]byte(edited)); len(v) != 0 {
+		t.Fatal("unrecognized prompt received positional credit", v)
+	}
+	input = item{"verifiedMeasurements": []item{{"kind": "baseline", "title": b.Title, "body": b.Body}}}
+	payload["messages"] = []item{{"role": "system", "content": "Review"}, {"role": "user", "content": string(text(input))}}
+	if v := capture(text(payload)); len(v) != 1 || v[0] != got[1] {
+		t.Fatal(v)
+	}
+}

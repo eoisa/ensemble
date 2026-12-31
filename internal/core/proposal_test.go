@@ -151,3 +151,142 @@ func TestApprovedCheckDefinitions(t *testing.T) {
 		t.Fatal("device selection enabled on a different route")
 	}
 }
+
+func TestDeviceReportUsesOnlyFinalTables(t *testing.T) {
+	s := database(t)
+	p := seed(t, s)
+	var id string
+	mustWrite(t, s, p, func(tx *Tx) error {
+		src, err := tx.ImportSubmission(project.Submission{Snapshot: project.Snapshot{Name: "Signup data", Files: map[string]string{"product.md": "First access."}}, Measurements: []project.Measurement{
+			{Name: "Current", Group: "route", Successes: "started", Trials: "visits", Filter: &project.Filter{Column: "period", Equals: "late"}, CSV: "period,route,started,visits\nlate,Direct,5,10\nearly,Partners,3,7"},
+			{Name: "All periods", Group: "route", Successes: "started", Trials: "visits", CSV: "period,route,started,visits\nlate,Direct,5,10\nearly,Partners,3,7"},
+		}})
+		if err != nil {
+			return err
+		}
+		r, err := tx.Create(NewMission{Mode: Local, Binding: Digest([]byte("checker")), Snapshot: src.ID, LocalModel: DeviceModel, Goal: "Which rate can we measure again?", Deliverable: "report"})
+		id = r.ID
+		return err
+	})
+	j, err := s.Claim(t.Context(), p.Scope, devicePrice)
+	if err != nil || len(j.Artifacts) != 2 {
+		t.Fatal(err, len(j.Artifacts))
+	}
+	options := CheckOptions(j.Mission, j.Artifacts)
+	if len(options) != 2 || options[1].Key != "rate_2" {
+		t.Fatal(options)
+	}
+	var a, absent Artifact
+	for _, v := range j.Artifacts {
+		if v.ID == options[1].Basis {
+			a = v
+		} else {
+			absent = v
+		}
+	}
+	full, ok := j.DeviceMeasurementIn(a.Title, a.RankedMeasurement())
+	if !ok || !full.Ranked || full.Artifact != a.ID {
+		t.Fatal(full)
+	}
+	j.Request = billingRequest()
+	j.Request.Bytes = 2048
+	for _, f := range []func(*MeasurementInput){
+		func(v *MeasurementInput) { v.Artifact = absent.ID },
+		func(v *MeasurementInput) { v.Turn = 1 },
+		func(v *MeasurementInput) { v.Bytes-- },
+		func(v *MeasurementInput) { v.Ranked = false },
+	} {
+		part := full
+		f(&part)
+		j.Request.Measurements = []MeasurementInput{part}
+		if _, err := s.CheckIn(t.Context(), []Job{j}); !errors.Is(err, ErrInvalid) {
+			t.Fatal("approved a different table", part, err)
+		}
+	}
+	j.Request.Measurements = []MeasurementInput{full}
+	if _, err := s.CheckIn(t.Context(), []Job{j}); err != nil {
+		t.Fatal(err)
+	}
+	mustWrite(t, s, p, func(tx *Tx) error {
+		if _, _, _, err := tx.deviceReport(j.Mission, j.Task, "not supported", "rate_1"); !errors.Is(err, ErrInvalid) {
+			t.Fatal("renumbered omitted table", err)
+		}
+		if refs := tx.assumptionSources(j.Mission, j.Task); !slices.Equal(refs, []string{a.ID}) {
+			t.Fatal("wrong planning sources", refs)
+		}
+		return nil
+	})
+	if err := s.Complete(t.Context(), j, Outcome{Action: Action{Kind: "deliver", Text: "Consider repeating this comparison."}, Measure: "rate_2"}); err != nil {
+		t.Fatal(err)
+	}
+	d := inspect(t, s, p, id)
+	msg := d.Messages[len(d.Messages)-1]
+	if !slices.Equal(msg.Evidence, []string{a.ID}) || !strings.Contains(msg.Text, a.RankedMeasurement()) || strings.Contains(msg.Text, absent.Body) {
+		t.Fatal("omitted table leaked into result", msg)
+	}
+}
+
+func TestDeviceReportCannotCiteOmittedObservation(t *testing.T) {
+	for _, name := range []string{"absent", "excerpt", "observation"} {
+		t.Run(name, func(t *testing.T) {
+			s := database(t)
+			p := seed(t, s)
+			deviceMission(t, s, p, "report")
+			next := func() Job {
+				t.Helper()
+				j, err := s.Claim(t.Context(), p.Scope, devicePrice)
+				if err != nil {
+					t.Fatal(err)
+				}
+				return j
+			}
+			j := next()
+			const path = "events.csv"
+			if err := s.Complete(t.Context(), j, Outcome{Action: Action{Kind: "read", Path: path}, Observation: fixture.Observe(j.Snapshot, path)}); err != nil {
+				t.Fatal(err)
+			}
+			j = next()
+			if len(j.Artifacts) != 1 || len(j.Task.Reads) != 1 {
+				t.Fatal("missing issued evidence")
+			}
+			a := j.Artifacts[0]
+			j.Request = billingRequest()
+			j.Request.Bytes = 2048
+			switch name {
+			case "excerpt":
+				r := j.Task.Reads[0]
+				j.Request.Files = []FileRange{{Turn: r.Turn, Bytes: 10, Digest: Digest([]byte(j.Snapshot.Files[path][:10]))}}
+			case "observation":
+				part, ok := j.ObservationIn(a.Title, a.Body)
+				if !ok {
+					t.Fatal("observation missing")
+				}
+				j.Request.Observations = []ObservationInput{part}
+			}
+			if _, err := s.CheckIn(t.Context(), []Job{j}); err != nil {
+				t.Fatal(err)
+			}
+			mustWrite(t, s, p, func(tx *Tx) error {
+				result, refs, _, err := tx.deviceReport(j.Mission, j.Task, "Investigate the cause.", "")
+				if name == "absent" {
+					if !errors.Is(err, ErrInvalid) {
+						t.Fatal("unsupported interpretation", result, err)
+					}
+				} else if err != nil {
+					t.Fatal(err)
+				}
+				if name == "excerpt" && (!strings.Contains(result, "events.csv · 0–9 of") || len(refs) != 0 || strings.Contains(result, a.Body)) {
+					t.Fatal("incorrect excerpt", result, refs)
+				}
+				if name == "observation" && (!slices.Equal(refs, []string{a.ID}) || !strings.Contains(result, a.Body)) {
+					t.Fatal("missing observation", refs, result)
+				}
+				_, _, _, err = tx.deviceReport(j.Mission, j.Task, "Use observed data.", "activation")
+				if name == "observation" && err != nil || name != "observation" && !errors.Is(err, ErrInvalid) {
+					t.Fatal("choice ignored the final request", err)
+				}
+				return nil
+			})
+		})
+	}
+}

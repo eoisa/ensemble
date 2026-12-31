@@ -4,7 +4,7 @@ In the mission conversation, use **Question for the lead**. Voice input follows 
 
 The answer comes from authorized mission records. No model is called, no proposal is accepted and no current worker is interrupted. The question and answer are visible in the workspace conversation. They are excluded from subsequent agent prompts. Use **Change objective** for a revision and the dedicated controls for permissions, spending or cancellation.
 
-Ask **What assumption and alternative guided the plan?** to see a [working assumption](assumptions.md) and recent plans from the same revision. The check proposed by the lead may still need verification.
+Ask **What assumption and alternative guided the plan?** to see a [working assumption](assumptions.md) and recent plans from the same revision. The answer links complete observations from the current planning request when available. It also explains limits on the conclusions they support. For example, a test of the sign-in destination cannot establish an increase in first projects opened. The check proposed by the lead may still need verification.
 
 ## Ask for a new investigation
 

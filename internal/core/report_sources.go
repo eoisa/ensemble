@@ -6,7 +6,7 @@ import (
 	"strings"
 )
 
-// MeasurementInput commits to the whole table in a connected provider
+// MeasurementInput commits to the whole table in a provider
 // request. Turn is nonzero only for an explicit, complete evidence read.
 type MeasurementInput struct {
 	Artifact string `json:"artifact"`
@@ -33,7 +33,7 @@ func (r ModelRequest) validMeasurements(j Job, in Exposure) (int, bool) {
 	seen := map[string]bool{}
 	total := 0
 	for _, part := range r.Measurements {
-		if j.Mission.Mode != Connected || !j.Task.Grant.Read || j.Task.Role == "reviewer" || seen[part.Artifact] || !slices.Contains(in.Artifacts, part.Artifact) {
+		if !j.Task.Grant.Read || j.Task.Role == "reviewer" || seen[part.Artifact] || !slices.Contains(in.Artifacts, part.Artifact) {
 			return 0, false
 		}
 		seen[part.Artifact] = true
@@ -50,6 +50,11 @@ func (r ModelRequest) validMeasurements(j Job, in Exposure) (int, bool) {
 			body = a.RankedMeasurement()
 		}
 		expected, ok := a.MeasurementIn(body)
+		if j.Mission.Mode == Local && part.Turn == 0 {
+			expected, ok = j.DeviceMeasurementIn(a.Title, body)
+		} else if j.Mission.Mode != Connected {
+			return 0, false
+		}
 		if !ok {
 			return 0, false
 		}
@@ -96,9 +101,23 @@ func (t *Tx) connectedReport(m Mission, x Task, answer string) (string, []string
 		lines = append(lines, a.RankedMeasurement())
 		refs = append(refs, part.Artifact)
 	}
-	lines, refs, err := t.appendTools(m, request, in, lines, refs)
+	lines, refs, err := t.reportSources(m, request, in, lines, refs)
 	if err != nil {
 		return "", nil, err
+	}
+	if len(lines) == 0 {
+		return "", nil, invalid("the final report needs a complete workspace measurement or source excerpt in your request. Read a relevant file before delivering")
+	}
+	lines = append(lines, "", "Model interpretation · verify before relying on it", answer)
+	return strings.Join(lines, "\n"), refs, t.failure
+}
+
+// A source read is distinct from a complete table. Show exactly which
+// bytes reached this turn and which registered tools contributed results.
+func (t *Tx) reportSources(m Mission, request ModelRequest, in Exposure, lines, refs []string) ([]string, []string, error) {
+	lines, refs, err := t.appendTools(m, request, in, lines, refs)
+	if err != nil {
+		return nil, nil, err
 	}
 	if len(request.Files) > 0 {
 		if len(lines) > 0 {
@@ -108,15 +127,11 @@ func (t *Tx) connectedReport(m Mission, x Task, answer string) (string, []string
 		for _, part := range request.Files {
 			k := slices.IndexFunc(in.Reads, func(r ReadReceipt) bool { return r.Kind == "read" && r.Turn == part.Turn })
 			if k < 0 {
-				return "", nil, ErrDenied
+				return nil, nil, ErrDenied
 			}
 			r := in.Reads[k]
 			lines = append(lines, fmt.Sprintf("%s · %d–%d of %d bytes", r.Path, r.Offset, r.Offset+part.Bytes-1, r.Size))
 		}
 	}
-	if len(lines) == 0 {
-		return "", nil, invalid("the final report needs a complete workspace measurement or source excerpt in your request. Read a relevant file before delivering")
-	}
-	lines = append(lines, "", "Model interpretation · verify before relying on it", answer)
-	return strings.Join(lines, "\n"), refs, t.failure
+	return lines, refs, t.failure
 }

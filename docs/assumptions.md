@@ -6,14 +6,24 @@ On an ambiguous request, let the lead choose a reversible path and record why. O
 
 ```sh
 isa ask "$MISSION" "What assumption and alternative guided the plan?"
-isa status "$MISSION" | jq '.workingAssumption | {revision, attempt, task, assumption}'
+isa status "$MISSION" | jq '.workingAssumption | {revision, attempt, task, assumption, evidence, observationNote}'
 ```
 
 The answer uses the current revision and adds a question and answer to the conversation. This takes no model turn. It does not restart a task, change the budget or grant permission. The latest structured entry stays available even if it is outside the visible page. Open **Review earlier assumption** in the conversation to inspect a previous choice. A changed direction starts a new revision without carrying the earlier proposal forward. Quarantining a shared source withdraws the affected current record along with the other affected work.
 
+## Compare the observations
+
+A pilot confused two outcomes. It treated zero correct returns after sign-in in six tests as evidence about activation. On this exercise, activation means opening a first project within 24 hours. The supplied records show 140 of 400 invited signups and 390 of 600 direct signups did so. The routing tests cover a different population and outcome. Even passing all six cannot establish an effect on activation.
+
+Open **Working assumption** and select **Compare 2 observations** when the lead has both records. The service supplies the links and the explanation under **What the records show**. The assumption, alternative and proposed check come from the lead. A link means the lead’s approved request included the complete record. It says nothing about whether the lead interpreted that record correctly.
+
+The system checks the exact request for the planning turn. A later report has to [establish its own sources](measurements.md#sources-behind-a-local-report). A later read, a copied note and an earlier report cannot supply a missing link. Plans without complete observations remain visible without those links. A hold or change of revision can remove access.
+
 ## Follow it to the worker
 
 An authorized reviewer can choose **Inspect inputs** or run `isa inputs ATTEMPT_ID`. Compare the returned task, revision and mission to the recorded plan. The attempt lists the material issued to the worker. A [model request receipt](incident-trace.md#model-requests) gives a digest, byte count and selected input ranges for a prepared request. The worker could receive more than the model saw. Neither record establishes what influenced the model.
+
+For the supplied onboarding example, open **Complete local observations** in the request receipt. Compare the artifact IDs with the links and inspect the lengths and digests. The decision rehearsal verifies the two bodies against the underlying records and asks about the lead’s choice again after delivery. Two runs returned the same sources in opposite orders as the workers finished. The comparison uses IDs.
 
 Only the root lead can attach this record to a plan (`fork`) or progress update (`note`). The server binds the message to the live task and attempt. It records `assumption.recorded` only after validating the action. A stale completion, an invalid team assignment and a subordinate cannot post or supersede the record. Each of `premise`, `alternative` and `check` must be a distinct single line of up to 320 characters. The controller does not judge the explanatory quality of a sentence or give it verification credit.
 

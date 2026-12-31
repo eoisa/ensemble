@@ -20,7 +20,7 @@ func TestCompleteMeasurementInputs(t *testing.T) {
 	full := a.RankedMeasurement()
 	check := func(body string, n int) {
 		t.Helper()
-		parts := measurementInputs(j, []evidenceEntry{{a.ID, a.Kind, body}}, nil)
+		parts := measurementInputs(j, []evidenceEntry{{ID: a.ID, Kind: a.Kind, Body: body}}, nil)
 		if len(parts) != n || n == 1 && (parts[0].Ranked != (body == full) || parts[0].Digest != core.Digest([]byte(body)) || parts[0].Bytes != len(body)) {
 			t.Fatal("wrong measurement coverage", body, parts)
 		}
@@ -182,4 +182,40 @@ func TestConnectedReportInputs(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestDeviceTableEnvelope(t *testing.T) {
+	b := &project.Baseline{Name: "Signup rate", Group: "source", Successes: "events", Trials: "visits", Digest: core.Digest([]byte("csv")), Rates: []project.Rate{{Group: "Partners", Rank: 1, Percent: "80.00%", Successes: 8, Trials: 10}}}
+	j := deviceJob()
+	j.Task = core.Task{Role: "lead", Grant: core.Grant{Read: true}, Provider: "local/" + core.DeviceModel}
+	j.Mission.Snapshot, j.Mission.Deliverable = "workspace", "report"
+	a := core.Artifact{ID: "first", Author: "isa-system", Kind: "baseline", Title: "Signup", Baseline: b, Base: b.Digest, Body: b.Summary()}
+	second := a
+	second.ID = "second"
+	j.Artifacts = []core.Artifact{a, second}
+	check := func(field, title, body string, want bool) {
+		t.Helper()
+		data, err := json.Marshal(schema{field: []schema{{"kind": "baseline", "title": title, "body": body}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		req, err := deviceRequest("Review", data, schema{}, 31, 240)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var parts []core.MeasurementInput
+		if !approveBody(j, req, func(r *core.ModelRequest) error { parts = r.Measurements; return nil }) {
+			t.Fatal("request denied")
+		}
+		if !want && len(parts) != 0 || want && (len(parts) != 1 || parts[0].Artifact != "first" || parts[0].Digest != core.Digest([]byte(body)) || parts[0].Ranked != (body != a.Body)) {
+			t.Fatal(field, body, parts)
+		}
+	}
+	check("teamEvidence", a.Title, a.Body, true)
+	check("verifiedMeasurements", a.Title, a.RankedMeasurement(), true)
+	check("verifiedMeasurements", a.Title, a.Body[:50], false)
+	check("verifiedMeasurements", "Different", a.Body, false)
+	check("evidence", a.Title, a.Body, false)
+	j.Task.Role = "analyst"
+	check("verifiedMeasurements", a.Title, a.Body, false)
 }

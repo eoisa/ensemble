@@ -224,6 +224,7 @@ export type Exposure = {
     digest: string
     bytes: number
     tools?: { artifact: string; sha256: string; bytes: number }[]
+    observations?: { artifact: string; bytes: number; digest: string }[]
     measurements?:
       { artifact: string; turn?: number; ranked?: boolean; digest: string; bytes: number }[] | null
     files?: { turn: number; bytes: number; digest: string }[] | null
@@ -371,6 +372,7 @@ export type Detail = {
   artifacts: Artifact[]
   events: Entry[]
   messages: {
+    observationNote?: string
     assumption?: { premise: string; alternative: string; check: string }
     attempt?: string
     task?: string

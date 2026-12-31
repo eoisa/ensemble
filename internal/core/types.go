@@ -95,10 +95,11 @@ func (m Mission) Terminal() bool {
 }
 
 type Message struct {
-	Assumption    *Assumption `json:"assumption,omitempty"`
-	Task          string      `json:"task,omitempty"`
-	Attempt       string      `json:"attempt,omitempty"`
-	Investigation string      `json:"investigation,omitempty"`
+	ObservationNote string      `json:"observationNote,omitempty"`
+	Assumption      *Assumption `json:"assumption,omitempty"`
+	Task            string      `json:"task,omitempty"`
+	Attempt         string      `json:"attempt,omitempty"`
+	Investigation   string      `json:"investigation,omitempty"`
 
 	Blocker  *Blocker  `json:"blocker,omitempty"`
 	AskedBy  string    `json:"askedBy,omitempty"`

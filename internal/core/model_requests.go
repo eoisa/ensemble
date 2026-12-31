@@ -14,9 +14,10 @@ const ExcerptSuffix = "… [truncated]"
 // trusted adapter requests dispatch approval. Source bytes refer to the
 // unescaped UTF-8 prefix, excluding any truncation marker.
 type ModelRequest struct {
-	Tools  []ToolRead `json:"tools,omitempty"`
-	Digest string     `json:"digest"`
-	Bytes  int        `json:"bytes"`
+	Observations []ObservationInput `json:"observations,omitempty"`
+	Tools        []ToolRead         `json:"tools,omitempty"`
+	Digest       string             `json:"digest"`
+	Bytes        int                `json:"bytes"`
 	// nil means a legacy adapter, [] means a measured empty set.
 	Measurements []MeasurementInput `json:"measurements"`
 	Files        []FileRange        `json:"files"`
@@ -52,6 +53,11 @@ func (r ModelRequest) valid(j Job, in Exposure) bool {
 		return false
 	}
 	size += measured
+	observed, ok := r.validObservations(j, in)
+	if !ok {
+		return false
+	}
+	size += observed
 	counts, ok := r.validTools(j, in)
 	if !ok {
 		return false

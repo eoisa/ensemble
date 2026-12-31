@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { ChevronDown, ScanSearch } from 'lucide-react'
 import { destinationName } from './audience'
-import { api, date, human } from './api'
+import { api, date, human, short } from './api'
 import type { Exposure } from './api'
 import { Dialog, Notice } from './shared'
 import './attempt-inputs.css'
@@ -194,6 +194,29 @@ function RecordView({ mode, attempt, task, mission, names }: Props) {
                 <code>{row.artifact}</code>
                 <span>Content digest</span>
                 <code>{row.sha256}</code>
+              </div>
+            </details>
+          ))}
+        </>
+      )}
+      {!!inputs.request?.observations?.length && (
+        <>
+          <h3>Complete local observations</h3>
+          <p>
+            These observations fit in the final request. Each digest covers the exact text of the
+            observation, excluding the title.
+          </p>
+          {inputs.request.observations.map((row) => (
+            <details className="artifact" key={row.artifact}>
+              <summary>
+                <b>{short(row.artifact)}</b>
+                <small>{row.bytes.toLocaleString()} bytes</small>
+              </summary>
+              <div className="kv">
+                <span>Record</span>
+                <code>{row.artifact}</code>
+                <span>Text digest</span>
+                <code>{row.digest}</code>
               </div>
             </details>
           ))}

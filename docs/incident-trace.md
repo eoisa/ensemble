@@ -68,7 +68,9 @@ A local mission labels all four steps as simulated. These receipts refer only to
 
 ## Model requests
 
-There are three separate records.
+A request may also include [measurements or local observations](measurements.md#sources-behind-a-local-report). A reviewer can compare the approved request with the corresponding artifacts. An older request without this field provides no such evidence. A hold still hides detailed receipts.
+
+There are three separate records for forum messages.
 
 1. The worker's immutable input lists all posts issued to that attempt. It can be larger than the context that fits a model.
 2. Immediately before a configured model transport runs, the adapter examines the final serialized bytes. It verifies the requested model and extracts the exact IDs and UTF-8 prefix lengths from the structured forum field. An excerpt's copied byte count excludes the added truncation marker. The database atomically authorizes dispatch and saves a SHA-256 digest and size of the complete request body, plus the list of ranges. It checks the attempt, current grant, provider, allowed inputs, duplicates and valid byte boundaries. This is the last check before calling the transport. A crash or cancellation can still prevent transmission after approval.

@@ -97,16 +97,38 @@ func (p ProposedCheck) Summary() string {
 	return strings.Join([]string{"Proposed check · not run", "Eligible group · " + p.Population, "Success · " + p.Success, "Comparison · " + p.Comparison, "Still unknown · " + p.Uncertainty}, "\n")
 }
 
-// Link only measurements issued to the reporting lead for this revision.
+// Link only complete observations in the lead's final model request.
 // A model cannot choose the observations or supply replacement counts.
 func (t *Tx) deviceReport(m Mission, x Task, answer string, key string) (string, []string, *ProposedCheck, error) {
 	var in Exposure
-	if !t.get("exposures", x.Attempt, &in) || in.Mission != m.ID || in.Revision != m.Revision || in.Task != x.ID {
+	if !t.get("exposures", x.Attempt, &in) || in.Mission != m.ID || in.Revision != m.Revision || in.Task != x.ID ||
+		in.Attempt != x.Attempt || in.Provider != x.Provider {
 		return "", nil, nil, ErrDenied
 	}
-	measured := list[Artifact](t, `SELECT DISTINCT ON (data->>'title') data FROM isa.artifacts
+	// Numbered choices are always resolved against the original set.
+	// Removing a table must not reassign its number to a different one.
+	issued := list[Artifact](t, `SELECT DISTINCT ON (data->>'title') data FROM isa.artifacts
       WHERE tenant=$1 AND space=$2 AND mission=$3 AND evidence_revision=$4 AND id=ANY($5) AND data->>'kind'='baseline'
-      ORDER BY data->>'title',logged_at,id LIMIT 4`, t.Tenant, t.Space, m.ID, m.Revision, in.Artifacts)
+      ORDER BY data->>'title',array_position($5::text[],id) LIMIT 4`, t.Tenant, t.Space, m.ID, m.Revision, in.Artifacts)
+	var request ModelRequest
+	measured := issued
+	if t.get("model_requests", x.Attempt, &request) {
+		approved := t.requestSources(m, in, request)
+		if len(approved) != len(request.Observations)+len(request.Measurements) {
+			return "", nil, nil, ErrDenied
+		}
+		measured = make([]Artifact, 0, len(approved))
+		for _, a := range issued {
+			if slices.Contains(approved, a.ID) {
+				measured = append(measured, a)
+			}
+		}
+		if len(measured) == 0 && len(request.Files) == 0 && len(request.Tools) == 0 {
+			return "", nil, nil, invalid("the report needs a complete observation or source excerpt in your final request")
+		}
+	} else if t.binding != "" {
+		return "", nil, nil, ErrDenied
+	}
 	var lines, refs []string
 	if len(measured) > 0 {
 		if m.Snapshot == fixture.Source().ID {
@@ -124,11 +146,17 @@ func (t *Tx) deviceReport(m Mission, x Task, answer string, key string) (string,
 			lines = append(lines, body)
 			refs = append(refs, a.ID)
 		}
+	}
+	lines, refs, err := t.reportSources(m, request, in, lines, refs)
+	if err != nil {
+		return "", nil, nil, err
+	}
+	if len(lines) > 0 {
 		lines = append(lines, "")
 	}
 	var proposal *ProposedCheck
 	if key != "" {
-		for _, option := range CheckOptions(m, measured) {
+		for _, option := range CheckOptions(m, issued) {
 			if option.Key == key {
 				proposal = &option
 				break
@@ -138,7 +166,7 @@ func (t *Tx) deviceReport(m Mission, x Task, answer string, key string) (string,
 			return "", nil, nil, ErrInvalid
 		}
 		i := slices.Index(refs, proposal.Basis)
-		if i < 0 {
+		if i < 0 || i >= len(measured) {
 			return "", nil, nil, ErrInvalid
 		}
 		refs[0], refs[i] = refs[i], refs[0]

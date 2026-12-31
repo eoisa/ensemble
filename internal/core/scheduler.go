@@ -736,10 +736,11 @@ func (t *Tx) apply(m *Mission, x *Task, out Outcome) error {
 				if err != nil {
 					return err
 				}
-				a.Text += "\n\n" + f.Body + "\nThe lead drafted a request for independent confirmation. An administrator can now review it."
 				if !slices.Contains(evidence, f.Artifact) {
+					a.Text += "\n\n" + f.Body
 					evidence = append(evidence, f.Artifact)
 				}
+				a.Text += "\nThe lead drafted a request for independent confirmation. An administrator can now review it."
 			}
 			t.artifact(*m, *x, Artifact{Kind: "report", Title: "Lead report", Body: a.Text, Proposal: proposal})
 		} else {

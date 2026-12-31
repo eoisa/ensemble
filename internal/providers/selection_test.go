@@ -52,7 +52,7 @@ func selectionJob(t *testing.T) core.Job {
 	// Deliberately reverse the order. The production selector must depend
 	// only on measured facts and the question, never on this peer's theory.
 	for _, p := range []string{fixture.File, "events.csv"} {
-		j.Artifacts = append(j.Artifacts, core.Artifact{Title: "Measured baseline · " + p, Kind: "baseline", Body: fixture.Observe(j.Snapshot, p)})
+		j.Artifacts = append(j.Artifacts, core.Artifact{ID: "source-" + p, Task: "research", Author: "attempt", Mission: j.Mission.ID, Revision: j.Mission.Revision, Paths: []string{p}, Title: "Measured baseline · " + p, Kind: "baseline", Body: fixture.Observe(j.Snapshot, p)})
 	}
 	j.Posts = []core.Post{{ID: "forum_x", Text: "Peer speculation"}}
 	return j
@@ -120,6 +120,9 @@ func checkSelections(t *testing.T, d *Device, f *os.File) {
 			if !approveBody(j, body, func(m *core.ModelRequest) error {
 				if m.Digest != row.Request || len(m.Forum) != 0 {
 					return fmt.Errorf("unverified request")
+				}
+				if r == 0 && (len(m.Observations) != 2 || m.Observations[0].Artifact != "source-events.csv" || m.Observations[1].Artifact != "source-"+fixture.File) {
+					return fmt.Errorf("unverified positional sources")
 				}
 				return nil
 			}) {

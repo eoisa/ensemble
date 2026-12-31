@@ -1,10 +1,12 @@
 package providers
 
 import (
+	"bytes"
 	"encoding/json"
 	"strings"
 
 	"github.com/eoisa/isa-harness/internal/core"
+	"github.com/eoisa/isa-harness/internal/fixture"
 )
 
 // Derive the manifest from the final bytes about to go to the transport.
@@ -49,6 +51,8 @@ func approveBody(j core.Job, body []byte, approve core.DispatchGate) bool {
 	}
 	var payload struct {
 		Analysis     []core.ToolFact   `json:"analysis"`
+		Team         []evidenceEntry   `json:"teamEvidence"`
+		Verified     []evidenceEntry   `json:"verifiedMeasurements"`
 		Evidence     []evidenceEntry   `json:"evidence"`
 		History      []string          `json:"history"`
 		Observations []json.RawMessage `json:"observations"`
@@ -62,6 +66,36 @@ func approveBody(j core.Job, body []byte, approve core.DispatchGate) bool {
 	}
 	r := core.ModelRequest{Digest: core.Digest(body), Bytes: len(body), Forum: []core.PostRange{}, Files: fileRanges(j, payload.History, payload.Observations)}
 	r.Measurements = measurementInputs(j, payload.Evidence, payload.History)
+	if provider == "local" {
+		for _, entry := range append(payload.Team, payload.Verified...) {
+			if entry.Kind != "baseline" {
+				continue
+			}
+			if part, ok := j.ObservationIn(entry.Title, entry.Body); ok {
+				r.Observations = append(r.Observations, part)
+			} else if part, ok := j.DeviceMeasurementIn(entry.Title, entry.Body); ok {
+				r.Measurements = append(r.Measurements, part)
+			}
+		}
+		// The sealed diagnostic selector uses a positional pair, not
+		// labeled team entries. Only recognize its exact final envelope.
+		if j.Mission.Deliverable == "report" && j.Mission.Snapshot == fixture.Source().ID && len(payload.Observations) == 2 {
+			expect, _, err := measurementPrompt(j.Mission.Goal, j.Artifacts, core.CheckOptions(j.Mission, j.Artifacts))
+			if err == nil && bytes.Equal(body, expect) {
+				for i, path := range []string{"events.csv", fixture.File} {
+					var text string
+					if json.Unmarshal(payload.Observations[i], &text) != nil {
+						return false
+					}
+					part, ok := j.ObservationIn("Measured baseline · "+path, text)
+					if !ok {
+						return false
+					}
+					r.Observations = append(r.Observations, part)
+				}
+			}
+		}
+	}
 	for _, fact := range payload.Analysis {
 		r.Tools = append(r.Tools, fact.Receipt())
 	}

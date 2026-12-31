@@ -75,7 +75,15 @@ func TestBoundMeasurementReport(t *testing.T) {
 	}
 	// Although the job and exposure carry an artifact, the final request
 	// omitted it. No report may borrow work from a prior model turn.
-	send(Action{Kind: "note", Text: "I have looked at the measured groups."}, full)
+	send(Action{Kind: "note", Text: "I have looked at the measured groups.", Assumption: &Assumption{
+		Premise:     "The sign-up sources may attract different visitors.",
+		Alternative: "The two sources may have different measurement coverage.",
+		Check:       "Compare event coverage for each source.",
+	}}, full)
+	basis := inspect(t, s, p, id).WorkingAssumption
+	if basis == nil || len(basis.Evidence) != 1 || basis.Evidence[0] != a.ID || !strings.Contains(basis.ObservationNote, "cannot establish cause") {
+		t.Fatal("missing connected measurement in the plan", basis)
+	}
 	j = next()
 	send(Action{Kind: "deliver", Text: "Unsupported conclusion."})
 	d1 := inspect(t, s, p, id)
