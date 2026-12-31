@@ -51,11 +51,15 @@ func TestDisposableCluster(t *testing.T) {
 	}
 	own := fixtureAddress(t, "ISA_POD_IPV4")
 	switch role {
-	case "gate-api", "gate-worker":
-		clusterAdmission(t, role, fixtureAddress(t, "ISA_TEST_ISSUER").String(), fixtureAddress(t, "ISA_TEST_PROVIDER").String())
+	case "gate-api", "gate-worker", "gate-publisher":
+		pub := ""
+		if os.Getenv("ISA_TEST_PUBLICATION") != "" {
+			pub = fixtureAddress(t, "ISA_TEST_PUBLICATION").String()
+		}
+		clusterAdmission(t, role, fixtureAddress(t, "ISA_TEST_ISSUER").String(), fixtureAddress(t, "ISA_TEST_PROVIDER").String(), pub)
 	case "gateway":
 		runClusterGateway(t, own)
-	case "provider":
+	case "provider", "publication":
 		listener, err := net.Listen("tcp4", own.String()+":443")
 		if err != nil {
 			t.Fatal(err)
@@ -69,7 +73,7 @@ func TestDisposableCluster(t *testing.T) {
 			}
 			conn.Close()
 		}
-	case "api", "worker", "control", "wrong-namespace", "wrong-label":
+	case "api", "worker", "publisher", "control", "wrong-namespace", "wrong-label":
 		clusterReachability(t, role)
 	default:
 		t.Fatal("unknown cluster fixture")
@@ -82,18 +86,21 @@ func clusterReachability(t *testing.T, role string) {
 	// All destinations are our own test pods in the temporary cluster.
 	// Require positive controls in the same pod as the denials. A process
 	// crash, a failed lookup or a general network outage is never a pass.
-	cases := []struct {
+	type target struct {
 		name, addr string
 		allowed    bool
-	}{
-		{"OIDC", issuer + ":443", role != "worker"},
-		{"provider", canary + ":443", role != "api"},
 	}
-	if role == "control" || strings.HasPrefix(role, "wrong-") {
-		cases = append(cases, struct {
-			name, addr string
-			allowed    bool
-		}{"API", clusterService, role == "control"})
+	external := role == "control" || strings.HasPrefix(role, "wrong-")
+	cases := []target{
+		{"OIDC", issuer + ":443", role == "api" || external},
+		{"provider", canary + ":443", role == "worker" || external},
+	}
+	if os.Getenv("ISA_TEST_PUBLICATION") != "" {
+		pub := fixtureAddress(t, "ISA_TEST_PUBLICATION").String()
+		cases = append(cases, target{"publication", pub + ":443", role == "publisher" || external})
+	}
+	if external {
+		cases = append(cases, target{"API", clusterService, role == "control"})
 	}
 	for round := 1; round <= 2; round++ {
 		for _, test := range cases {
@@ -173,7 +180,11 @@ func runClusterGateway(t *testing.T, address netip.Addr) {
 	}
 	front := httptest.NewTLSServer(proxy)
 	t.Cleanup(front.Close)
-	const where = "../../examples/staging/"
+	where := "../../examples/staging/"
+	separated := os.Getenv("ISA_TEST_PUBLICATION") != ""
+	if separated {
+		where += "publication/"
+	}
 	c, err := config.Read(where + "workspace.json")
 	if err != nil {
 		t.Fatal(err)
@@ -215,8 +226,12 @@ func runClusterGateway(t *testing.T, address netip.Addr) {
 	p.Workers.Replicas = 1
 	p.Workers.CPU = 1000
 	p.Workers.MatrixThreads = 2
-	p.CheckersClaim = ""
-	w.Sandbox = nil
+	if separated {
+		configureClusterPublication(t, &p, w)
+	} else {
+		p.CheckersClaim = ""
+		w.Sandbox = nil
+	}
 	bin := "/isa"
 	executable, err := os.ReadFile(bin)
 	if err != nil {
@@ -227,6 +242,11 @@ func runClusterGateway(t *testing.T, address netip.Addr) {
 	keys := map[string]map[string]string{
 		p.API.Secret:     {c.OIDC.Secret: os.Getenv("ISA_OIDC_FIXTURE")},
 		p.Workers.Secret: {"ACME_OPENAI_TOKEN": rand.Text(), "ACME_ANTHROPIC_TOKEN": rand.Text()},
+	}
+	pools := []staging.Pool{p.API, p.Workers}
+	if separated {
+		pools = append(pools, *p.Publisher)
+		keys[p.Publisher.Secret] = map[string]string{w.GitHub.Key: clusterSigningKey(t)}
 	}
 	t.Setenv("ISA_OIDC_FIXTURE", "")
 	for role, route := range w.Routes {
@@ -248,16 +268,15 @@ func runClusterGateway(t *testing.T, address netip.Addr) {
 	if err = init.Run(); err != nil {
 		t.Fatal("initialize private test database", err)
 	}
-	for _, pool := range []staging.Pool{p.API, p.Workers} {
+	secrets := []any{clusterSecret(p.ConfigSecret, map[string]string{"config.json": string(settings), "database-ca.pem": string(trust)})}
+	for _, pool := range pools {
 		dsn := db.grant(t, pool, c.Installation()[0])
 		dsn = strings.Replace(dsn, "host=127.0.0.1 ", "host="+p.Database.Host+" ", 1)
 		dsn = strings.Replace(dsn, "sslrootcert="+db.certificate+" ", "sslrootcert=/run/isa/config/database-ca.pem ", 1)
 		keys[pool.Secret]["ISA_DATABASE_URL"] = dsn
+		secrets = append(secrets, clusterSecret(pool.Secret, keys[pool.Secret]))
 	}
-	payload, err := json.Marshal(map[string]any{"resources": json.RawMessage(resources.Bytes()), "secrets": []any{
-		clusterSecret(p.ConfigSecret, map[string]string{"config.json": string(settings), "database-ca.pem": string(trust)}),
-		clusterSecret(p.API.Secret, keys[p.API.Secret]), clusterSecret(p.Workers.Secret, keys[p.Workers.Secret]),
-	}})
+	payload, err := json.Marshal(map[string]any{"resources": json.RawMessage(resources.Bytes()), "secrets": secrets})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -268,7 +287,9 @@ func runClusterGateway(t *testing.T, address netip.Addr) {
 	clusterWait(t, "ready")
 	waitStageRoute(t, front)
 	stageFile(t, "/tmp/routed", []byte("ready"))
-	db.assertEncrypted(t, p)
+	active := p
+	active.Publisher = nil
+	db.assertEncrypted(t, active)
 	send := stageClient(t, front, id, *w)
 	var first core.Receipt
 	key := core.ID("launch")
@@ -285,9 +306,24 @@ func runClusterGateway(t *testing.T, address netip.Addr) {
 	}
 	until := time.Now().Add(45 * time.Second)
 	var done core.Detail
+	var handoff []string
 	for {
 		done = read()
+		if separated && handoff == nil {
+			if done.Mission.State == "delivered" {
+				t.Fatal("delivered before admission of publisher")
+			}
+			if done.Mission.State == "publishing" {
+				handoff = checkClusterHandoff(t, db, p, read)
+				until = time.Now().Add(45 * time.Second)
+				continue
+			}
+		}
 		if done.Mission.State == "delivered" {
+			if separated {
+				db.assertEncrypted(t, p)
+				checkClusterReceipt(t, handoff, done)
+			}
 			break
 		}
 		if time.Now().After(until) {
@@ -304,7 +340,7 @@ func runClusterGateway(t *testing.T, address netip.Addr) {
 	clusterWait(t, "replaced")
 	waitStageRoute(t, front)
 	db.assertEncrypted(t, p)
-	// Same login cookie, mission and idempotency key after replacing both pods.
+	// Same login cookie, mission and idempotency key after replacing all service pods.
 	var repeated core.Receipt
 	send(route, input, key, &repeated)
 	live := read()

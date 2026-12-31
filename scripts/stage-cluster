@@ -67,15 +67,134 @@ def calico_manifest(raw):
     return source.encode()
 
 
+def prepare_checks(home, context, env, repo):
+    """Make two physically separate read-only trees from the public example."""
+    checker = home / ".local/inference/invitecheck.wasm"
+    checker.parent.mkdir(parents=True)
+    sp.run(
+        [
+            "go", "build", "-buildvcs=false", "-trimpath", "-ldflags=-s -w",
+            "-o", checker, "./examples/invitecheck",
+        ],
+        env=dict(env, GOOS="wasip1", GOARCH="wasm"),
+        check=True,
+        timeout=210,
+    )
+    binary = home / "isa"
+    sp.run(["go", "build", "-trimpath", "-o", binary, "./cmd/isa"], env=env, check=True, timeout=240)
+
+    def cli(*args):
+        return sp.run(
+            args, env={"PATH": env["PATH"], "HOME": str(home)}, cwd=home, stdout=sp.PIPE,
+            check=True, timeout=60,
+        ).stdout
+
+    head = cli("git", "-C", repo, "rev-parse", "HEAD").decode().strip()
+    cli(binary, "snapshot", "prepare", "--repo", repo, "--commit", head,
+        "--out", "selected.json", repo / "examples/intake/setup-plan.json")
+    receipt = json.loads(cli(binary, "snapshot", "split", "--out", "split", "selected.json"))
+    require(receipt["passed"] == 46 and receipt["total"] == 54, "unexpected setup baseline")
+    ordinary = {"verify.wasm": checker, "private.json": home / "split/verifier.json"}
+    owner = {"owner.json": repo / "examples/holdouts/setup.json"}
+    for role, files in [("worker", ordinary), ("publisher", ordinary | owner)]:
+        folder = home / role
+        folder.mkdir()
+        folder.chmod(0o755)
+        for name, source in files.items():
+            dest = folder / name
+            shutil.copyfile(source, dest)
+            dest.chmod(0o444)
+    bindings = {"review": receipt["sourceReview"]}
+    for name, source in (ordinary | owner).items():
+        bindings[name] = hashlib.sha256(source.read_bytes()).hexdigest()
+    require(bindings["verify.wasm"] == receipt["checkerSHA256"]
+            and bindings["private.json"] == receipt["privateSHA256"], "changed checker")
+    # Only public file digests go into the gateway image.
+    (context / "bindings.json").write_text(json.dumps(bindings))
+
+
+CHECK_FILES = {"api": set(), "worker": {"verify.wasm", "private.json"},
+               "publisher": {"verify.wasm", "private.json", "owner.json"}}
+CHECK_CLAIMS = {"worker": "acme-checks-v1", "publisher": "acme-owner-checks-v1"}
+CREDENTIALS = {"api": ("acme-api-v1", {"ACME_OIDC_SECRET"}),
+               "worker": ("acme-workers-v1", {"ACME_OPENAI_TOKEN", "ACME_ANTHROPIC_TOKEN"}),
+               "publisher": ("acme-pub-v1", {"ACME_GITHUB"})}
+
+
+def verify_role(spec, role):
+    """Check the admitted pod as well as the stage output. Never resolve a Secret."""
+    (container,) = spec["containers"]
+    names = [e["name"] for e in container["env"]]
+    require(not container.get("envFrom") and len(names) == len(set(names)),
+            "bulk Secret reference or repeated variable")
+    refs = {e["name"]: e["valueFrom"]["secretKeyRef"] for e in container["env"] if "valueFrom" in e}
+    secret, keys = CREDENTIALS[role]
+    require(refs == {key: {"name": secret, "key": key} for key in keys | {"ISA_DATABASE_URL"}},
+            "unexpected credential references for " + role)
+    claims = [v for v in spec["volumes"] if "persistentVolumeClaim" in v]
+    expected = []
+    if role in CHECK_CLAIMS:
+        expected = [{"name": "checks", "persistentVolumeClaim":
+                     {"claimName": CHECK_CLAIMS[role], "readOnly": True}}]
+    require(claims == expected, "different checker claim for " + role)
+    (config,) = [v for v in spec["volumes"] if "persistentVolumeClaim" not in v]
+    require(config["name"] == "config" and config["secret"]["secretName"] == "policy-v1"
+            and all(item["key"] == item["path"] in ("config.json", "database-ca.pem")
+                    for item in config["secret"]["items"]), "unexpected service configuration")
+    (mount,) = [m for m in container["volumeMounts"] if m["name"] != "checks"]
+    require(mount["name"] == "config" and mount["mountPath"] == "/run/isa/config"
+            and mount["readOnly"], "different config mount")
+    selected = [m for m in container["volumeMounts"] if m["name"] == "checks"]
+    require(len(selected) == len(CHECK_FILES[role])
+            and {m["subPath"] for m in selected} == CHECK_FILES[role]
+            and all(m["readOnly"] and m["mountPath"] == "/run/isa/checks/" + m["subPath"]
+                    for m in selected), "unexpected mounted files for " + role)
+
+
+def provision_claim(trial, node, role):
+    """Use only the disposable worker node's local storage. No host paths in pods."""
+    claim = CHECK_CLAIMS[role]
+    src = trial.home / role
+    require({p.name for p in src.iterdir()} == CHECK_FILES[role], "unexpected checker inventory")
+    volume = trial.name + "-" + role
+    folder = "/var/local/" + volume
+    trial.docker("exec", node, "mkdir", "-p", "/var/local")
+    trial.docker("cp", src, node + ":" + folder)
+    trial.docker("exec", node, "chmod", "0555", folder)
+    listed = trial.docker("exec", node, "ls", "-A1", folder).stdout.decode().splitlines()
+    require(set(listed) == CHECK_FILES[role], "unexpected checks on " + role + " node")
+    mode = {"accessModes": ["ReadWriteOnce"], "volumeMode": "Filesystem", "storageClassName": ""}
+    capacity = {"storage": "64Mi"}
+    affinity = {"key": "kubernetes.io/hostname", "operator": "In", "values": [node]}
+    trial.install({
+        "kind": "PersistentVolume", "apiVersion": "v1", "metadata": {"name": volume},
+        "spec": dict(mode, capacity=capacity, persistentVolumeReclaimPolicy="Retain",
+                     claimRef={"name": claim, "namespace": NS}, local={"path": folder},
+                     nodeAffinity={"required": {"nodeSelectorTerms": [{"matchExpressions": [affinity]}]}}),
+    })
+    trial.install({
+        "kind": "PersistentVolumeClaim", "apiVersion": "v1", "metadata": {"name": claim, "namespace": NS},
+        "spec": dict(mode, resources={"requests": capacity}, volumeName=volume),
+    })
+    trial.cli("-n", NS, "wait", "pvc/" + claim, "--for=jsonpath={.status.phase}=Bound", "--timeout=45s")
+    require(trial.get("pvc", claim, NS)["spec"]["volumeName"] == volume, "claim bound elsewhere")
+
+
 class Trial:
-    def __init__(self, path, source, calico=False):
+    def __init__(self, path, source, calico=False, publisher=False):
+        require(not publisher or calico, "publisher rehearsal requires Calico")
         self.calico = calico
+        self.publisher = publisher
+        self.roles = ("api", "worker", "publisher") if publisher else ("api", "worker")
+        self.peers = {}
         self.home = path
         self.source = source
         self.guard_seen = set()
         self.name = "isa-" + secrets.token_hex(6)
         self.control = self.name + "-control-plane"
         self.nodes = [self.name + "-worker", self.name + "-worker2"]
+        if self.publisher:
+            self.nodes.append(self.name + "-worker3")
         self.app = "localhost/" + self.name + "-service:trial"
         self.guard = "localhost/" + self.name + "-guard:trial"
         self.fixture = "localhost/" + self.name + "-fixtures:trial"
@@ -176,7 +295,11 @@ class Trial:
             timeout=300,
             check=True,
         )
+        if self.publisher:
+            prepare_checks(self.home, context, env, Path.cwd())
         for file in (
+            "examples/staging/publication/plan.json",
+            "examples/staging/publication/workspace.json",
             "examples/staging/workspace.json",
             "examples/staging/plan.json",
             "web/public/private-policy.ndjson",
@@ -286,12 +409,12 @@ ENTRYPOINT ["/trial/suite.test"]
 
     def start(self):
         # The control plane holds only the synthetic fixtures. Production
-        # scheduling of API and worker pods uses two distinct tainted nodes.
+        # Each service role gets one distinct tainted node.
         manifest = {
             "kind": "Cluster",
             "apiVersion": "kind.x-k8s.io/v1alpha4",
             "networking": {"apiServerAddress": "127.0.0.1", "podSubnet": "10.244.0.0/16"},
-            "nodes": [{"role": r, "image": NODE} for r in ("control-plane", "worker", "worker")],
+            "nodes": [{"role": r, "image": NODE} for r in ["control-plane"] + ["worker"] * len(self.nodes)],
         }
         if self.calico:
             manifest["networking"]["disableDefaultCNI"] = True
@@ -325,7 +448,7 @@ ENTRYPOINT ["/trial/suite.test"]
         digests = set()
         for node in self.nodes:
             # Use containerd's imported manifest digest, never the Docker
-            # config ID. Require the exact same image on both nodes.
+            # config ID. Require the exact same image on all nodes.
             listing = self.docker("exec", node, "ctr", "-n", "k8s.io", "images", "list").stdout.decode()
             matches = [
                 row.split()[2] for row in listing.splitlines() if row.split() and row.split()[0] == self.app
@@ -341,7 +464,7 @@ ENTRYPOINT ["/trial/suite.test"]
             self.docker("exec", node, "crictl", "inspecti", ref)
         require(len(digests) == 1, "different node images")
         self.approved = digests.pop()
-        print("Three nodes ready · pinned service", self.approved.split("@")[1], flush=True)
+        print(len(self.nodes) + 1, "nodes ready · pinned service", self.approved.split("@")[1], flush=True)
         for space in (NS, "edge", "other-edge"):
             self.install(
                 {
@@ -361,7 +484,7 @@ ENTRYPOINT ["/trial/suite.test"]
         self.dns = ",".join(sorted({dns, *(pod["status"]["podIP"] for pod in replicas["items"])}))
 
     def gate(self, role):
-        require(role in ("api", "worker"), "invalid startup gate")
+        require(role in self.roles, "invalid startup gate")
         # No Secret, provider key, service account, mounted volume or
         # application configuration is available to this test-only process.
         return {
@@ -374,6 +497,7 @@ ENTRYPOINT ["/trial/suite.test"]
                 {"name": "ISA_FIXTURE_ROLE", "value": "gate-" + role},
                 {"name": "ISA_TEST_ISSUER", "value": self.issuer},
                 {"name": "ISA_TEST_PROVIDER", "value": self.canary},
+                *[{"name": name, "value": value} for name, value in self.peers.items()],
                 {
                     "name": "ISA_POD_IPV4",
                     "valueFrom": {"fieldRef": {"apiVersion": "v1", "fieldPath": "status.podIP"}},
@@ -393,6 +517,9 @@ ENTRYPOINT ["/trial/suite.test"]
     def rendered_guard(self, spec, role):
         (init,) = spec["initContainers"]
         (env,) = init["env"]
+        expected = {"role": role, "identity": self.issuer, "providers": self.canary}
+        if self.publisher:
+            expected["publication"] = self.peers["ISA_TEST_PUBLICATION"]
         require(
             init["name"] == "check-isolation"
             and init["image"] == self.approved
@@ -402,8 +529,7 @@ ENTRYPOINT ["/trial/suite.test"]
             and not init.get("volumeMounts")
             and not init.get("envFrom")
             and env["name"] == "ISA_STARTUP_CHECK"
-            and json.loads(env["value"])
-            == {"role": role, "identity": self.issuer, "providers": self.canary},
+            and json.loads(env["value"]) == expected,
             "different rendered init container or unexpected credentials",
         )
 
@@ -483,7 +609,7 @@ ENTRYPOINT ["/trial/suite.test"]
             "fsGroup": 999,
             "seccompProfile": {"type": "RuntimeDefault"},
         }
-        if role in ("gateway", "provider"):
+        if role in ("gateway", "provider", "publication"):
             pod_security["sysctls"] = [{"name": "net.ipv4.ip_unprivileged_port_start", "value": "443"}]
         container = {
             "name": "fixture",
@@ -533,11 +659,16 @@ ENTRYPOINT ["/trial/suite.test"]
         self.pod("edge", "provider", {}, {})
         self.wait("edge", "provider", "Running")
         self.canary = self.get("pod", "provider", "edge")["status"]["podIP"]
+        if self.publisher:
+            self.pod("edge", "publication", {}, {})
+            self.wait("edge", "publication", "Running")
+            self.peers = {"ISA_TEST_PUBLICATION": self.get("pod", "publication", "edge")["status"]["podIP"]}
         self.pod(
             "edge",
             "gateway",
             {APP: "gateway"},
             {
+                **self.peers,
                 "ISA_TEST_IMAGE": self.approved,
                 "ISA_TEST_DNS": self.dns,
                 "ISA_TEST_PROVIDER": self.canary,
@@ -556,7 +687,7 @@ ENTRYPOINT ["/trial/suite.test"]
             )
             self.install(secret, sensitive=True)
         items = batch["resources"]["items"]
-        require(len(items) == 7, "unexpected resource count")
+        require(len(items) == 3 * len(self.roles) + 1, "unexpected resource count")
         self.deployments = {}
         for item in items:
             require(item["metadata"]["namespace"] == NS, "unexpected namespace")
@@ -567,13 +698,17 @@ ENTRYPOINT ["/trial/suite.test"]
             role = item["metadata"]["labels"][ROLE]
             pool = spec["nodeSelector"][POOL]
             require(
-                role in ("api", "worker")
+                role in self.roles
                 and role not in self.deployments
                 and re.fullmatch("isa-" + role + "-[0-9a-f]{40}", pool)
                 and spec["containers"][0]["image"] == self.approved,
                 "unexpected deployment",
             )
-            node = self.nodes[0 if role == "api" else 1]
+            node = self.nodes[self.roles.index(role)]
+            if self.publisher:
+                verify_role(spec, role)
+                if role in CHECK_CLAIMS:
+                    provision_claim(self, node, role)
             self.cli("label", "node", node, POOL + "=" + pool)
             self.cli("taint", "node", node, POOL + "=" + pool + ":NoSchedule")
             if self.calico:
@@ -582,20 +717,27 @@ ENTRYPOINT ["/trial/suite.test"]
                 require(not spec.get("initContainers"), "unexpected init container")
                 spec["initContainers"] = [self.gate(role)]
             self.deployments[role] = (node, item)
-        require(len(self.deployments) == 2, "missing role")
-        for _, item in self.deployments.values():
-            self.install(item)
-        self.initial = self.ready()
-        print(
-            "API and worker ready on their reserved nodes · both connected to the temporary TLS database",
-            flush=True,
-        )
+        require(set(self.deployments) == set(self.roles), "missing role")
+        for role in ("api", "worker"):
+            self.install(self.deployments[role][1])
+        self.initial = self.ready(("api", "worker"))
+        print("API and worker ready on their reserved nodes", flush=True)
         self.exchange("touch", "/tmp/ready")
         self.checkpoint("routed")
+        if self.publisher:
+            self.checkpoint("handoff")
+            print("Eight tasks accepted and four effects waiting without the publisher", flush=True)
+            self.install(self.deployments["publisher"][1])
+            identities = self.ready()
+            require(self.initial < identities, "API or worker changed while adding publisher")
+            self.initial = identities
+            self.exchange("touch", "/tmp/release")
 
-    def ready(self):
+    def ready(self, roles=None):
+        roles = roles or self.roles
         ids = set()
-        for role, (node, _) in self.deployments.items():
+        for role in roles:
+            node, _ = self.deployments[role]
             self.cli("-n", NS, "rollout", "status", "deployment/isa-" + role, "--timeout=105s")
             pods = json.loads(
                 self.cli("-n", NS, "get", "pods", "-l", ROLE + "=" + role, "-o", "json").stdout
@@ -620,16 +762,18 @@ ENTRYPOINT ["/trial/suite.test"]
                 and spec["securityContext"]["runAsUser"] == 65532,
                 "placement, image, account or restart mismatch for " + role,
             )
+            if self.publisher:
+                verify_role(spec, role)
             self.check_gate(pod, role)
             ids.add(pod["metadata"]["uid"])
-        require(len(ids) == 2, "distinct deployment pods required")
+        require(len(ids) == len(roles), "distinct deployment pods required")
         return ids
 
     def policies(self):
         # The gateway itself performs the authenticated positive ingress test.
         # Probe both halves of the namespace AND label rule independently.
         probes = []
-        for role in ("control", "wrong-namespace", "wrong-label", "api", "worker"):
+        for role in ("control", "wrong-namespace", "wrong-label", *self.roles):
             target = None
             if role in self.deployments:
                 ns = NS
@@ -639,7 +783,7 @@ ENTRYPOINT ["/trial/suite.test"]
                 ns = "other-edge" if role == "wrong-namespace" else "edge"
                 labels = {APP: "other" if role == "wrong-label" else "gateway"}
             self.pod(
-                ns, role, labels, {"ISA_TEST_ISSUER": self.issuer, "ISA_TEST_PROVIDER": self.canary}, target
+                ns, role, labels, {"ISA_TEST_ISSUER": self.issuer, "ISA_TEST_PROVIDER": self.canary, **self.peers}, target
             )
             probes.append((ns, role))
         for ns, name in probes:
@@ -666,12 +810,12 @@ ENTRYPOINT ["/trial/suite.test"]
         for role in self.deployments:
             self.cli("-n", NS, "rollout", "restart", "deployment/isa-" + role)
         newer = self.ready()
-        require(self.initial.isdisjoint(newer), "expected two fresh deployment pods")
+        require(self.initial.isdisjoint(newer), "expected fresh deployment pods")
         self.exchange("touch", "/tmp/replaced")
         self.finish("edge", "gateway")
         require(self.ready() == newer, "pod replacement was unstable")
-        require(len(self.guard_seen) == 6, "missing test, original or replacement guards")
-        print("All application checks passed after replacing both guarded pods", flush=True)
+        require(len(self.guard_seen) == 3 * len(self.roles), "missing test, original or replacement guards")
+        print("All application checks passed after replacing every guarded pod", flush=True)
 
     def report(self, ns, name):
         # Limit the runner log to messages emitted by a fixture test.
@@ -680,6 +824,7 @@ ENTRYPOINT ["/trial/suite.test"]
             if line.startswith(
                 (
                     "    cluster_fixture_test.go:",
+                    "    cluster_publication_test.go:",
                     "    staging_run_test.go:",
                     "    staging_db_test.go:",
                     "Session, mission",
@@ -693,7 +838,7 @@ ENTRYPOINT ["/trial/suite.test"]
         self.cli("get", "pods", "-A", "-o", "wide", live=True, check=False, timeout=10)
         for ns, name in self.pods:
             self.report(ns, name)
-        for role in ("api", "worker"):
+        for role in self.roles:
             gate = self.cli(
                 "-n",
                 NS,
@@ -739,6 +884,9 @@ def main():
     parser.add_argument(
         "--calico", action="store_true", help="also require zero early forbidden connections with Calico"
     )
+    parser.add_argument(
+        "--publisher", action="store_true", help="delay a separate publisher and test its claims on Calico"
+    )
     parser.add_argument("image", help="the local image ID written by make image")
     args = parser.parse_args()
     require(
@@ -748,7 +896,7 @@ def main():
     require(re.fullmatch("sha256:[0-9a-f]{64}", args.image), "need the immutable local image ID")
     os.umask(0o077)
     with tempfile.TemporaryDirectory(prefix="isa-pods-") as path:
-        trial = Trial(Path(path), args.image, args.calico)
+        trial = Trial(Path(path), args.image, args.calico, args.publisher)
         try:
             trial.build()
             trial.start()

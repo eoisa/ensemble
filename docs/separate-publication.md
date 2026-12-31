@@ -117,5 +117,6 @@ Grant removal stops new work. It cannot retract a request already delivered to G
 | `make stage-smoke` | OIDC, loopback HTTPS and SCRAM over TLS to a temporary PostgreSQL cluster. Starts a separate task process, deliberately delays the publisher, then retires it before a second local mission. The checker path is relocated and repinned in the temporary test directory |
 | `make stage-check` | Strict Kubernetes schemas and malformed-object controls for both examples |
 | `make stage-publisher` | Linux control plane admission and scheduler placement of all three roles on synthetic nodes, including denial controls |
+| [`make stage-cluster-publisher`](cluster.md#delay-a-separate-publisher) | Four disposable kind nodes, two distinct checker volumes, a delayed publisher and a replacement for each service pod. Synthetic accounts and local exercise only |
 
 The scheduler exercise has no kubelets, customer credentials or production egress. The process test runs local fixture effects. The connected rehearsal uses simulated outbound transports. A live installation still needs a staging environment with verified volumes, network enforcement, customer model quotas and an approved GitHub destination.

@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"net"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -50,9 +51,9 @@ func TestWaitForEgressChecks(t *testing.T) {
 	}
 }
 
-// The disposable test uses literal addresses of its own two local pods.
+// The disposable test uses literal addresses of its own local pods.
 // Only an actual TCP connect timeout on the requested peer counts as a drop.
-func isolatedObservation(ctx context.Context, positive, negative string) egressObservation {
+func isolatedObservation(ctx context.Context, positive string, negative []string) egressObservation {
 	dial := net.Dialer{Timeout: 1800 * time.Millisecond}
 	probe := func(ip string) (bool, bool) {
 		if ctx.Err() != nil {
@@ -68,20 +69,41 @@ func isolatedObservation(ctx context.Context, positive, negative string) egressO
 		op, ok := err.(*net.OpError)
 		return false, ok && op.Addr != nil && op.Addr.String() == ip+":443" && op.Timeout() && ctx.Err() == nil
 	}
-	// Try the disallowed path first so a delayed positive check cannot
-	// hide an early successful connection.
-	hit, dropped := probe(negative)
-	allowed, _ := probe(positive)
-	return egressObservation{allowed: allowed, reachedForbidden: hit, dropped: dropped}
+	// Dial all disallowed destinations together. A delayed timeout on
+	// one path must not delay the first probe to the other.
+	type sample struct{ hit, dropped bool }
+	done := make(chan sample, len(negative))
+	for _, ip := range negative {
+		go func() {
+			hit, dropped := probe(ip)
+			done <- sample{hit, dropped}
+		}()
+	}
+	e := egressObservation{dropped: len(negative) > 0}
+	for range negative {
+		s := <-done
+		e.dropped = e.dropped && s.dropped
+		e.reachedForbidden = e.reachedForbidden || s.hit
+	}
+	e.allowed, _ = probe(positive)
+	return e
 }
 
-func clusterAdmission(t *testing.T, role, issuer, canary string) {
-	if issuer == canary || (role != "gate-api" && role != "gate-worker") {
-		t.Fatal("invalid guard targets")
+func clusterAdmission(t *testing.T, role, issuer, canary, publication string) {
+	targets := map[string]string{"gate-api": issuer, "gate-worker": canary}
+	if publication != "" {
+		targets["gate-publisher"] = publication
 	}
-	positive, negative := issuer, canary
-	if role == "gate-worker" {
-		positive, negative = canary, issuer
+	positive := targets[role]
+	var negative []string
+	for name, ip := range targets {
+		if name == role {
+			continue
+		}
+		if positive == "" || ip == positive || slices.Contains(negative, ip) {
+			t.Fatal("invalid guard targets")
+		}
+		negative = append(negative, ip)
 	}
 	ctx, cancel := context.WithTimeout(t.Context(), 42*time.Second)
 	defer cancel()
