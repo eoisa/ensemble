@@ -224,6 +224,7 @@ export type Exposure = {
     digest: string
     bytes: number
     tools?: { artifact: string; sha256: string; bytes: number }[]
+    repairs?: { path: string; line: number; bytes: number; digest: string }[]
     observations?: { artifact: string; bytes: number; digest: string }[]
     measurements?:
       { artifact: string; turn?: number; ranked?: boolean; digest: string; bytes: number }[] | null

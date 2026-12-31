@@ -71,7 +71,7 @@ func boundaryRepair(j core.Job, lines []string, allowed []int) (int, string) {
 }
 
 // Offer bounded alternatives when a builder gets stuck repeating an invalid
-// edit. All identifiers and scale factors come from this source. No examples,
+// edit. The service uses the current source, owner brief and grades. No examples,
 // expected values, fixture paths or prior selected solution are available.
 type trial struct {
 	Option      int    `json:"option"`
@@ -111,14 +111,8 @@ func togglePair(line string, args []string) string {
 }
 
 func compareOption(line string, args []string, helpers []project.FunctionTarget) string {
-	toggle := func(op string) string {
-		if len(op) == 1 {
-			return op + "="
-		}
-		return op[:1]
-	}
 	if p := resultComparison.FindStringSubmatch(line); len(p) > 0 && slices.Contains(args, p[2]) {
-		return p[1] + toggle(p[3]) + p[4]
+		return p[1] + toggleBoundary(p[3]) + p[4]
 	}
 	p := helperComparison.FindStringSubmatch(line)
 	if len(p) == 0 || !slices.ContainsFunc(helpers, func(h project.FunctionTarget) bool { return h.Function == p[2] }) {
@@ -129,7 +123,7 @@ func compareOption(line string, args []string, helpers []project.FunctionTarget)
 			return ""
 		}
 	}
-	return p[1] + toggle(p[4]) + p[5]
+	return p[1] + toggleBoundary(p[4]) + p[5]
 }
 
 // The only new literal a repair tool can insert is a short status word
@@ -157,11 +151,12 @@ func statusChoices(line string, args []string, brief string) []string {
 }
 func repairOptions(j core.Job) []trial {
 	x, m := j.Task, j.Mission
+	checked := checkedLines(j)
 	paired := m.PairStatements()
 	stalled := (len(m.Helpers) > 0 || paired) && slices.ContainsFunc(j.Artifacts, func(a core.Artifact) bool {
 		return a.Kind == "verdict" && !a.Passed && a.Scores != nil && a.Scores.Valid(false) && (paired || a.Scores.Candidate <= a.Scores.Baseline)
 	})
-	if m.Checks == nil || x.Role != "builder" || !x.Grant.Read || !x.Grant.Edit || x.Failures < 1 && !stalled || j.Checks != nil || !hasRead(x, m.Checks.Path) {
+	if m.Checks == nil || x.Role != "builder" || !x.Grant.Read || !x.Grant.Edit || x.Failures < 1 && !stalled && len(checked) == 0 || j.Checks != nil || !hasRead(x, m.Checks.Path) {
 		return nil
 	}
 	path := m.Checks.Path
@@ -195,6 +190,10 @@ func repairOptions(j core.Job) []trial {
 			factors = append(factors, n[1])
 		}
 	}
+	var local, quantities []string
+	if paired && len(checked) > 0 {
+		quantities = briefQuantities(j.Snapshot.Brief)
+	}
 	for i, line := range lines {
 		if !project.LocalStatement(line) || strings.Count(code, line) != 1 {
 			continue
@@ -212,6 +211,33 @@ func repairOptions(j core.Job) []trial {
 			options = append(options, trial{len(options) + 1, i + 1, replacement})
 		}
 		s := strings.TrimSpace(line)
+		// If two attempts were rejected before a verdict existed, use
+		// the final retry for alternatives on the already read lines.
+		if checked[line] || x.Failures >= 2 {
+			for _, replacement := range numericChoices(s, args) {
+				tried := false
+				for e := range used {
+					if e.Path == path && e.Before == line && compactArithmetic(e.After) == compactArithmetic(replacement) {
+						tried = true
+						break
+					}
+				}
+				if !tried {
+					add(replacement)
+				}
+			}
+		}
+		if paired && len(checked) > 0 {
+			for _, replacement := range pairedChoices(s, args, local, quantities) {
+				add(replacement)
+			}
+			if p := sumBinding.FindStringSubmatch(s); len(p) > 0 && slices.Contains(args, p[3]) && slices.Contains(args, p[5]) {
+				local = append(local, p[2])
+			}
+		}
+		if x.Failures < 1 && !stalled {
+			continue
+		}
 		for _, replacement := range statusChoices(s, args, j.Snapshot.Brief) {
 			add(replacement)
 		}

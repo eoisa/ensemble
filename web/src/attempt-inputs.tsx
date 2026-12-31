@@ -199,6 +199,31 @@ function RecordView({ mode, attempt, task, mission, names }: Props) {
           ))}
         </>
       )}
+      {!!inputs.request?.repairs?.length && (
+        <>
+          <h3>Repair suggestions in request</h3>
+          <p>
+            The builder received these choices after an earlier attempt. The digest covers the
+            suggested statement before formatting. Check the submitted patch and verdict separately.
+          </p>
+          {inputs.request.repairs.map((row, i) => (
+            <details className="artifact" key={i}>
+              <summary>
+                <b>
+                  Option {i + 1} · Line {row.line}
+                </b>
+                <small>{row.bytes.toLocaleString()} bytes</small>
+              </summary>
+              <div className="kv">
+                <span>Source</span>
+                <code>{row.path}</code>
+                <span>Statement digest</span>
+                <code>{row.digest}</code>
+              </div>
+            </details>
+          ))}
+        </>
+      )}
       {!!inputs.request?.observations?.length && (
         <>
           <h3>Complete local observations</h3>

@@ -39,6 +39,47 @@ Independent replay reproduced all 21 delivered changes across 956 protected case
 
 The [reference changes](../scripts/mission_witnesses.py) passed all 618 protected and 624 reserve examples across the 16 editable cases. The controls run offline. The model receives neither the reference implementation nor a failed reserve example. The reserve set is public and serves as a check for these trials. It cannot serve as a secret holdout for future development.
 
+## Repeating the original work after development
+
+The first run exposed repeated arithmetic mistakes and builders trying the same edit after another builder had already received a partial score. I added [bounded repair suggestions](function-checks.md#how-a-builder-retries-a-failed-statement) to the device adapter and recorded which suggestions reached each request. The checker, questions and grades stayed fixed. The same 46 jobs then ran again. This is a development result on familiar tasks.
+
+| Result | Without discussion | With team discussion |
+| --- | ---: | ---: |
+| Single-statement changes | 6 / 6 | 6 / 6 |
+| Two-defect changes | 6 / 6 | 6 / 6 |
+| Research recommendations | 5 / 6 | 6 / 6 |
+| Product selection through a local Git handoff | 4 / 4 | 4 / 4 |
+| Total meeting the criterion | 21 / 22 | 22 / 22 |
+| Model calls, including failures | 268 | 320 |
+| Calls with repair suggestions | 14 | 16 |
+| Input tokens | 165,343 | 235,071 |
+| Output tokens | 17,472 | 22,850 |
+
+The [second record](results/missions-retry.ndjson) retains the one wrong recommendation. Asked for the orientation completion rate across all periods, the team without a board chose the latest period. The lead received both tables. Improving builders did not directly address how a lead interprets the requested population. The two no-change controls ran once apiece without invoking a model. Neither produced a change.
+
+Independent replay checked 32 deliveries against 1,236 original and 1,248 additional examples. It also checked the 24 component patches separately. All 30 calls with suggestions produced patch proposals. This count includes earlier rules that already handled some comparisons. A receipt establishes which options the adapter offered. It cannot say which option caused an improvement or whether a model could have solved the job unaided. Both team settings used the tools. The relative ranking of the two settings reversed across the runs, and the forum still used more tokens.
+
+## A separate set after freezing both builds
+
+I saved both executable files and the same WASI checker before preparing [12 further requests](../scripts/new_products.py). The generator fixes the questions, cases, extra examples, discussion setting and order. The original build went first for six requests, followed by the revised build on all twelve, then the original on the remaining six. Each group started with a fresh service. Each job had a separate mission and, if enabled, a separate thread. The tests cover eight single edits and four two-statement changes.
+
+The same job used the same discussion setting on both builds. This comparison asks whether the revised adapter helps on fresh tasks. It does not estimate the effect of discussion. The examples share patterns with the development set, the developer knew the rules and there was one attempt per build. Treat the results as diagnostic. No offline check can prove why two model runs diverged.
+
+[Original results](results/products-before.ndjson) · [Revised results](results/products-after.ndjson)
+
+| Outcome on the same job | Number | Requests |
+| --- | ---: | --- |
+| Improved | 5 | averages, changes, banner, batch, credits |
+| Regressed | 2 | themes, regionlabel |
+| Passed both | 2 | tips, awards |
+| Blocked on both | 3 | checkpoints, milestones, quota |
+
+The original build passed **4 of 12** with 201 calls and 185,069 tokens. The revised build passed **7 of 12** with 186 calls and 141,699 tokens. For batch sizing, three duplicate proposals preceded the original stop at 39 calls. The revision finished in 19. For theme selection both runs advanced from 28/64 to 60/64. Only the original finished the second statement. The revised lead raised a consent concern absent from the task. On folder labeling, the revised team produced an unsuccessful proposal and tried a duplicate. Keeping both regressions matters when deciding whether to rely on the new rules.
+
+The sample has 401 protected and 397 additional examples. Reference changes passed all 798 before the first run. Their code, along with the additional cases, stayed out of the service. In both sets a patch earns credit only after the extra checks pass. The original comparison driver did not export suggestion counts on the new sample.
+
+The SHA-256 identity of the ordered input is `eca854ad83540761fb9db260e5fef8e86af289e4fec06cead9301fce0245bf37`. The original and revised macOS executables had digests `9e11e996ca7e745b33db5941cb02c70e8e544ed1973f235804ab5e95ddc33b82` and `312f2d9c64809ee510e148347b25e06fa139d00d4fc6841631fd287dee6edefd`. Both used the checker with digest `f63a2a13f41b2a4a4b25d0d8dcf3156c1c44cd4444676840e9433733e63e279d`. Executable digests identify the tested copies. They can differ after a rebuild.
+
 ## Reproduce the results
 
 ```sh
@@ -49,6 +90,6 @@ make mission-controls
 
 `make mission-report` needs only Python 3.10 or later. It checks order, case identity, basic accounting, comparison controls and the scores. With the [local toolchain](../README.md#run-locally), `make mission-replay` repeats the original and additional checks on each delivered patch and grades the separately submitted components. It also reproduces the local surveys. `make mission-controls` verifies the reference changes. These commands do not call a model. Replaying a patch does not recreate the model calls or independently attest the reported timings and usage.
 
-On a supported [on-device installation](on-device.md) run `make pilot-missions`. The driver prints the private output directory at startup. Inspect `missions.ndjson` there and keep the raw service and attempt files private. A fresh run can differ. The first instrumentation attempt stopped while reading an omitted token field on a verifier. That job made 11 model calls and delivered a patch. The comparison above restarted at the beginning after limiting token accounting to model attempts.
+On a supported [on-device installation](on-device.md) run `make pilot-missions` for the first 46 jobs or `make pilot-new-products` for the new sample on your current build. Use `python3 -B scripts/mission_bench.py compare docs/results/products-before.ndjson PATH/TO/missions.ndjson` for a fresh comparison on the new sample. The driver prints the private output directory at startup. Inspect `missions.ndjson` there and keep the raw service and attempt files private. A fresh run can differ. The first instrumentation attempt stopped while reading an omitted token field on a verifier. That job made 11 model calls and delivered a patch. The comparison above restarted at the beginning after limiting token accounting to model attempts.
 
 The ordered input set, including expected choices and reserve cases, has SHA-256 `d57628e37dc5072fee6bb4fc32e144530f505e00e2f329939a83a914526ab994`. The first public record has SHA-256 `00a8e5bebce95c44b04dc0cad69257e6927f7cdc84f40f1ea17375f10ca8f824`. It contains aggregate counts, selected keys and synthetic patches. The pilot makes no remote model or GitHub calls.

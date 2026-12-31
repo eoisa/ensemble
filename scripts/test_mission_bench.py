@@ -25,6 +25,43 @@ class MissionReports(unittest.TestCase):
         for enabled, count in ((False, 18), (True, 15)):
             self.assertEqual(sum(r["result"] == "pass" and r["forum"] == enabled for _, r in self.rows), count)
 
+    def test_revised(self):
+        path = self.source.with_name("missions-retry.ndjson")
+        self.assertEqual(bench.digest(path.read_bytes()),
+                         "9db4c4ce29c6e7a94206a131e9b7d929b5535e7c42d01407fefe92072b382bbe")
+        rows = bench.records(path)
+        self.assertEqual(len(rows), len(self.rows))
+        for mode, passes, requests in ((False, 21, 14), (True, 22, 16)):
+            sub = [row for _, row in rows if row["forum"] == mode and "calls" in row]
+            self.assertEqual(len(sub), 22)
+            self.assertEqual(sum(r["result"] == "pass" for r in sub), passes)
+            for key in ["menuPatches", "menus"]:
+                self.assertEqual(sum(r[key] for r in sub), requests)
+        self.assertEqual([(r["name"], r["forum"], r["choice"]) for _, r in rows
+                          if r["result"] == "wrong_check"], [("pooled", False, "rate_2")])
+
+    def test_new_products(self):
+        settings, identity = bench.new_schedule()
+        self.assertEqual(identity, "eca854ad83540761fb9db260e5fef8e86af289e4fec06cead9301fce0245bf37")
+        self.assertEqual(settings, bench.new_schedule(["first"])[0] + bench.new_schedule(["second"])[0])
+        self.assertEqual(len(settings), 12)
+        self.assertEqual(len({case["name"] for case, _ in settings}), 12)
+        self.assertEqual(sum(forum for _, forum in settings), 6)
+        self.assertEqual(sum(len(job["reserve"]) for job, _ in settings), 397)
+        passed = []
+        for label, digest, calls in [
+            ("before", "4f1135426538df9536737e1450649e87d116ffd03dc09de11090d58da04335b7", 201),
+            ("after", "c6357cff6c9d6032a22f30b534735072fb082d49f449f250d31e838c3b7fa711", 186),
+        ]:
+            path = self.source.with_name("products-" + label + ".ndjson")
+            self.assertEqual(bench.digest(path.read_bytes()), digest)
+            rows = bench.records(path, new=True)
+            self.assertEqual(sum(r["calls"] for _, r in rows), calls)
+            passed.append({r["name"] for _, r in rows if r["result"] == "pass"})
+        self.assertEqual(passed[0] - passed[1], {"themes", "regionlabel"})
+        self.assertEqual(passed[1] - passed[0], {"averages", "changes", "banner", "batch", "credits"})
+        self.assertEqual(passed[0] & passed[1], {"tips", "awards"})
+
     def test_cannot_drop_or_inflate_a_run(self):
         rows = [r for _, r in self.rows]
 

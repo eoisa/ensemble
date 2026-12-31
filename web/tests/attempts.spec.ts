@@ -101,6 +101,24 @@ test('inspect the original attempt from a post and a ledger, excluding ordinary 
   await expect(ledger.getByText('8'.repeat(64))).toBeVisible()
   expect(await ledger.evaluate((v) => v.scrollWidth <= v.clientWidth + 1)).toBe(true)
   await ledger.getByLabel('Close dialog').click()
+  const repair = {
+    ...input,
+    reads: [{ ...read, turn: 1, offset: 0, bytes: 403 }],
+    request: {
+      forum: [],
+      digest: 'd'.repeat(64),
+      bytes: 1750,
+      files: [{ turn: 1, bytes: 403, digest: 'b'.repeat(64) }],
+      repairs: [{ path: read.path, line: 2, bytes: 38, digest: '9'.repeat(64) }],
+    },
+  }
+  await page.route('**' + path, (r) => r.fulfill({ json: repair }), { times: 1 })
+  await row.getByRole('button', { name: 'Inspect inputs' }).click()
+  await expect(ledger).toContainText('Repair suggestions in request')
+  await ledger.getByText('Option 1 · Line 2').click()
+  await expect(ledger.getByText('9'.repeat(64))).toBeVisible()
+  expect(await ledger.evaluate((v) => v.scrollWidth <= v.clientWidth + 1)).toBe(true)
+  await ledger.getByLabel('Close dialog').click()
   await page.route('**' + path, (r) => r.fulfill({ json: { ...input, mission: 'wrong_mission' } }))
   await row.getByRole('button', { name: 'Inspect inputs' }).click()
   await expect(ledger).toContainText('no available input record')

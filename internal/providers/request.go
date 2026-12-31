@@ -50,6 +50,11 @@ func approveBody(j core.Job, body []byte, approve core.DispatchGate) bool {
 		return false
 	}
 	var payload struct {
+		Options []trial `json:"repairOptions"`
+		Repair  *struct {
+			Line      int    `json:"line"`
+			Statement string `json:"statement"`
+		} `json:"repairOption"`
 		Analysis     []core.ToolFact   `json:"analysis"`
 		Team         []evidenceEntry   `json:"teamEvidence"`
 		Verified     []evidenceEntry   `json:"verifiedMeasurements"`
@@ -67,6 +72,19 @@ func approveBody(j core.Job, body []byte, approve core.DispatchGate) bool {
 	r := core.ModelRequest{Digest: core.Digest(body), Bytes: len(body), Forum: []core.PostRange{}, Files: fileRanges(j, payload.History, payload.Observations)}
 	r.Measurements = measurementInputs(j, payload.Evidence, payload.History)
 	if provider == "local" {
+		if payload.Repair != nil {
+			if len(payload.Options) > 0 {
+				return false
+			}
+			payload.Options = []trial{{Option: 1, Line: payload.Repair.Line, Replacement: payload.Repair.Statement}}
+		}
+		for i, option := range payload.Options {
+			target, ok := j.Mission.BuilderCheck(j.Task)
+			if !ok || option.Option != i+1 {
+				return false
+			}
+			r.Repairs = append(r.Repairs, core.RepairInput{Path: target.Path, Line: option.Line, Bytes: len(option.Replacement), Digest: core.Digest([]byte(option.Replacement))})
+		}
 		for _, entry := range append(payload.Team, payload.Verified...) {
 			if entry.Kind != "baseline" {
 				continue

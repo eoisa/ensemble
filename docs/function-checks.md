@@ -114,6 +114,12 @@ Each builder replaces or deletes at most one eligible line against the original.
 
 The [bounded repair tools](../internal/providers/repair.go) can offer a change to an equality boundary in a return statement or an existing comparison against a declared helper call. They can also switch a two-parameter Boolean guard between conjunction and disjunction, or offer a short quoted status from the visible brief for an existing conditional return. These options become available after an invalid request or a multi-file change without an individual improvement. A model selects from untried options, sometimes only one. Generation and a high score on a small suite cannot guarantee general correctness.
 
+### How a builder retries a failed statement
+
+A builder can revisit a line when the same original statement already has an independent grade for this mission, or after repeated invalid attempts. [Arithmetic suggestions](../internal/providers/numeric.go) cover rounding, unit offsets, signs and equality boundaries. [Two-statement work](../internal/providers/paired_numeric.go) can also move an integer boundary one step, switch a clamp or apply a small integer factor from the visible brief to one summand. These rules depend on source syntax, so a mathematically equivalent formulation can defeat them. See the [mission trials](mission-trials.md) for the successes and misses.
+
+Open a builder’s **Inspect inputs** view to check **Repair suggestions in request**. Each receipt names the source path, one-based line number, byte count and SHA-256 digest of the proposed statement as sent, before indentation or quoting adjustments. The server requires the original line in that same request, an authorized local builder and at most eight unique offers totaling at most 720 bytes. The adapter reports the request contents. The digest alone cannot prove what a model read or why it chose an edit. Workers receive neither the protected checker nor the extra evaluation set. An offer gives no permission to bypass verification.
+
 ### Three paired development exercises
 
 `make pilot-teams` gives the lead each of the following requests twice. It alternates which forum setting runs first. After each delivery the driver exports the selected patch, checks the component verdicts, repeats the original suite offline and evaluates a second set of 48 different input tuples. The service never receives those extra cases.

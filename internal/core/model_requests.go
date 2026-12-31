@@ -14,6 +14,7 @@ const ExcerptSuffix = "… [truncated]"
 // trusted adapter requests dispatch approval. Source bytes refer to the
 // unescaped UTF-8 prefix, excluding any truncation marker.
 type ModelRequest struct {
+	Repairs      []RepairInput      `json:"repairs,omitempty"`
 	Observations []ObservationInput `json:"observations,omitempty"`
 	Tools        []ToolRead         `json:"tools,omitempty"`
 	Digest       string             `json:"digest"`
@@ -58,6 +59,11 @@ func (r ModelRequest) valid(j Job, in Exposure) bool {
 		return false
 	}
 	size += observed
+	repairs, ok := r.validRepairs(j, in)
+	if !ok {
+		return false
+	}
+	size += repairs
 	counts, ok := r.validTools(j, in)
 	if !ok {
 		return false

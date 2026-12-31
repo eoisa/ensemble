@@ -250,6 +250,10 @@ def record(env, directory, case, forum, verify_requests, verify_sources, verify_
             "mission crossed a trial boundary or left work open")
     receipts = verify_requests(call, mid, detail, root / "requests.json")
     verify_discussion(call, mid, detail, 1, root)
+    requests = json.loads((root / "requests.json").read_text())
+    assisted = {r["attempt"] for r in requests if r["request"].get("repairs")}
+    row.update(menus=len(assisted), menuPatches=sum(a["kind"] == "patch" and a["author"] in assisted
+                                                    for a in detail["artifacts"]))
     require(0 < mission["deviceTurns"] == receipts["approved"] <= 96, "missing model activity")
     turns = [c for c in ledger if c["provider"] == "local/isa-qwen3-4b"]
     require(len(turns) == receipts["approved"] and all(c.get("input") and c.get("output") for c in turns),
@@ -278,14 +282,37 @@ def schedule(jobs):
                 yield case, forum
 
 
-def run(env, out, verify_requests, verify_sources, verify_discussion):
-    jobs = sources()
-    root = out.resolve()
+def new_schedule(parts=()):
+    from new_products import sample
+    jobs = list(sample())
     identity = digest(canonical(jobs))
+    require(identity == "eca854ad83540761fb9db260e5fef8e86af289e4fec06cead9301fce0245bf37", "unexpected new product suite")
+    settings = [(case, forum) for first in (True, False) for case, forum, earlier in jobs
+                if earlier == first and (not parts or first == (parts[0] == "first"))]
+    for case, _ in settings:
+        seen = set()
+        for tests in [case["source"]["checks"]["cases"], case["reserve"]]:
+            args = {canonical(t["args"]) for t in tests}
+            require(2 <= len(tests) == len(args) <= 96 and not seen & args
+                    and len({canonical(t["expect"]) for t in tests}) > 1, "invalid split for " + case["name"])
+            seen |= args
+    return settings, identity
+
+
+def plan(new=False, part=()):
+    if new:
+        return new_schedule(part)
+    jobs = sources()
+    return schedule(jobs), digest(canonical(jobs))
+
+
+def run(env, out, verify_requests, verify_sources, verify_discussion, new=False, part=()):
+    settings, identity = plan(new, part)
+    root = out.resolve()
     print("Frozen questions and inputs", identity, flush=True)
     records = root / "missions.ndjson"
     with records.open("xb") as file:
-        for i, (case, forum) in enumerate(schedule(jobs), 1):
+        for i, (case, forum) in enumerate(settings, 1):
             row = record(env, root, case, forum, verify_requests, verify_sources, verify_discussion)
             file.write(canonical(dict(row, suite=identity)) + b"\n")
             file.flush()
@@ -336,13 +363,12 @@ def validate(row, case, forum, identity):
                  == (row["result"] == "pass")), "incorrect change grade")
 
 
-def records(path):
-    jobs = sources()
-    identity = digest(canonical(jobs))
+def records(path, new=False):
+    settings, identity = plan(new)
     data = path.read_bytes()
     require(len(data) <= 3000000, "study exceeds maximum size")
     rows = []
-    for line, (case, forum) in zip(data.splitlines(keepends=True), schedule(jobs), strict=True):
+    for line, (case, forum) in zip(data.splitlines(keepends=True), settings, strict=True):
         row = json.loads(line)
         require(canonical(row) + b"\n" == line, "noncanonical row")
         validate(row, case, forum, identity)
@@ -435,10 +461,37 @@ def summarize(rows):
     print("Controls scored separately", len(rows) - len(affected))
 
 
-if __name__ == "__main__":
+def new_comparison(before, after):
+    require(len(before) == len(after) == 12, "expected two complete product samples")
+    print("New product    Forum   Original        Calls   Revised         Calls")
+    outcomes = Counter()
+    for (job, a), (other, b) in zip(before, after, strict=True):
+        require(job == other and a["forum"] == b["forum"], "mismatched product pair")
+        label = "on" if a["forum"] else "off"
+        print(f"{job['name']:<15}{label:<8}{a['result']:<15} {a['calls']:5}   {b['result']:<15} {b['calls']:5}")
+        outcomes[a["result"] == "pass", b["result"] == "pass"] += 1
+    print("Improved", outcomes[False, True], "regressed", outcomes[True, False],
+          "passed both", outcomes[True, True], "missed both", outcomes[False, False])
+    for name, rows in [("Original", before), ("Revised", after)]:
+        print(name, sum(r["result"] == "pass" for _, r in rows), "of", len(rows), "jobs",
+              sum(r["calls"] for _, r in rows), "calls",
+              sum(r["inputs"] + r["outputs"] for _, r in rows), "tokens")
+
+
+def main():
+    if len(sys.argv) == 4 and sys.argv[1] in ("compare", "recheck"):
+        a, b = [records(Path(arg), new=True) for arg in sys.argv[2:]]
+        if sys.argv[1] == "recheck":
+            replay(a)
+            replay(b)
+        return new_comparison(a, b)
     if len(sys.argv) != 3 or sys.argv[1] not in ("report", "replay"):
-        raise SystemExit("use mission_bench.py report|replay FILE.ndjson")
+        raise SystemExit("use mission_bench.py report|replay FILE.ndjson or compare|recheck BEFORE.ndjson AFTER.ndjson")
     reports = records(Path(sys.argv[2]))
     if sys.argv[1] == "replay":
         replay(reports)
     summarize(reports)
+
+
+if __name__ == "__main__":
+    main()

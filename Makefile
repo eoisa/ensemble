@@ -136,18 +136,25 @@ pilot-handoff: db build device
 .PHONY: pilot-voice
 pilot-voice: db build device voice
 	scripts/with-device scripts/pilot --voice
-.PHONY: pilot-missions mission-report mission-replay mission-controls
+.PHONY: pilot-missions pilot-new-products mission-report mission-replay mission-controls
+pilot-new-products: db build device
+	scripts/with-device scripts/pilot --new-products
 pilot-missions: db build device
 	scripts/with-device scripts/pilot --missions
 mission-report:
 	python3 -B scripts/test_mission_bench.py
 	python3 -B scripts/mission_bench.py report docs/results/missions-first.ndjson
+	python3 -B scripts/mission_bench.py report docs/results/missions-retry.ndjson
+	python3 -B scripts/mission_bench.py compare docs/results/products-before.ndjson docs/results/products-after.ndjson
 mission-replay: .local/inference/invitecheck.wasm
 	go build -trimpath -o .local/bin/isa ./cmd/isa
 	python3 -B scripts/mission_bench.py replay docs/results/missions-first.ndjson
+	python3 -B scripts/mission_bench.py replay docs/results/missions-retry.ndjson
+	python3 -B scripts/mission_bench.py recheck docs/results/products-before.ndjson docs/results/products-after.ndjson
 mission-controls: .local/inference/invitecheck.wasm
 	go build -trimpath -o .local/bin/isa ./cmd/isa
 	python3 -B scripts/mission_witnesses.py
+	python3 -B scripts/mission_witnesses.py --new
 
 .PHONY: pilot-decisions
 pilot-decisions: db build device

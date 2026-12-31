@@ -146,7 +146,7 @@ The [control drills](docs/control-drills.md) exercise 94 event orders, session r
 | Can I see why the team chose a repair? | `make pilot-decisions` | [Compare the lead’s assumption with the observations it received](docs/assumptions.md#compare-the-observations) and ask about it after delivery. |
 | Can I ask a new team to investigate after delivery? | `make pilot-investigate` or `make hosted` | [Compare a free record lookup with a separate read-only report](docs/questions.md#ask-for-a-new-investigation) |
 | Can I require an owner choice before the first assignment? | `make pilot-clarify` | [Hold the request, answer the lead and check the cited source](docs/questions.md#wait-before-assigning-a-lead) |
-| What did teams deliver with and without a forum? | `make mission-report` or `make pilot-missions` | [Compare full missions](docs/mission-trials.md), including blocked attempts, offline rechecks and two no-change controls. |
+| What did teams deliver with and without a forum? | `make mission-report` or `make pilot-missions` | [Compare full missions](docs/mission-trials.md) across two builds, including blocked attempts, fresh products and offline rechecks. |
 | Can a lead keep two partial repairs and discard a regression? | `make pilot-pair` or offline `make product-report` | [Recheck each proposal, the combined change and the complete Git tree](docs/function-checks.md#recorded-same-file-run) |
 | Does changing product data change a verified handoff? | `make portfolio-report` | [Compare two recorded fixes and both complete Git trees](docs/portfolio.md#both-recorded-runs) |
 | Can I recompute protected results? | `make corpus-report` or `make corpus-scale` | [Small exercise and 35,000 verified jobs](docs/evaluations.md#repeat-the-drills) |
