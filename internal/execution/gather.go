@@ -22,6 +22,7 @@ type gatherKey struct {
 	matrixGrade bool
 	matrixStart bool
 	largeClock  bool
+	stopped     bool
 }
 
 type gathering struct {
@@ -57,6 +58,9 @@ func (c *collector) join(key gatherKey, j core.Job, r *core.Outcome) (*gathering
 	if key.largeClock && !key.reporting && !key.preflight {
 		limit = core.MaxClockBatch
 	}
+	if key.stopped {
+		limit = core.MaxReturnBatch
+	}
 	if len(group.jobs) == limit {
 		delete(c.groups, key)
 		close(group.full)
@@ -70,6 +74,9 @@ func (c *collector) join(key gatherKey, j core.Job, r *core.Outcome) (*gathering
 // Group only free, successful checker receipts, separately from renewals,
 // preflight calls, findings, paid returns and stop acknowledgments.
 func (k gatherKey) window(slots int) time.Duration {
+	if k.stopped && slots >= core.MaxReturnBatch {
+		return 10 * time.Millisecond
+	}
 	// Gather one free matrix dispatch wave before requesting permission.
 	// The measurement clock starts after this window. A full batch or
 	// cancellation still closes it immediately.
@@ -216,12 +223,15 @@ func (e *Engine) persist(ctx context.Context, j core.Job, r *core.Outcome, sampl
 // Collect only proofs that the local adapter returned. This collector is
 // independent of renewal, preflight and all forms of settlement.
 func (e *Engine) confirmReturn(ctx context.Context, j core.Job) error {
-	call, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	// An early stop hint can precede commit of a large recall. This
+	// deadline covers recording proof *after* the adapter has left.
+	// No dispatch, clock renewal or held expense is possible here.
+	call, cancel := context.WithTimeout(context.WithoutCancel(ctx), core.Lease)
 	defer cancel()
 	if e.Slots < 2 {
 		return e.Store.ReturnRecalled(call, []core.Job{j})
 	}
-	k := gatherKey{scope: j.Scope, mission: j.Mission.ID, generation: j.Mission.Generation, reporting: true}
+	k := gatherKey{scope: j.Scope, mission: j.Mission.ID, generation: j.Mission.Generation, reporting: true, stopped: true}
 	g, first := e.returns.join(k, j, nil)
 	if first {
 		e.returns.seal(call, k, g, e.Slots)

@@ -324,6 +324,7 @@ const (
 	txSetup
 	txWorker
 	txMatrixRenew
+	txReturn
 	txClaim
 	txCommand
 	txIntervention
@@ -405,11 +406,11 @@ func (s *Store) run(ctx context.Context, p Principal, mode txMode, fn func(*Tx) 
 				}
 			}
 			a, b := p.Scope.writerLane()
-			// Only check-ins on existing free matrix jobs may overlap.
+			// Existing free matrix clocks and acknowledgment-only writes may overlap.
 			// A grant, pause, recovery or any other writer still takes
 			// the same exclusive lock before reading workspace state.
 			lock := ",pg_advisory_xact_lock($3::int,$4::int)"
-			if mode == txMatrixRenew {
+			if mode == txMatrixRenew || mode == txReturn {
 				lock = ",pg_advisory_xact_lock_shared($3::int,$4::int)"
 				// Protect the binding while allowing a progress event to
 				// increment the workspace cursor without a lock upgrade.
@@ -463,7 +464,7 @@ func (s *Store) run(ctx context.Context, p Principal, mode txMode, fn func(*Tx) 
 			return err
 		}
 		if t.Workspace != before && !setup {
-			if mode == txMatrixRenew {
+			if mode == txMatrixRenew || mode == txReturn {
 				return ErrDenied
 			}
 			t.exec("UPDATE isa.workspaces SET data=$1", t.Workspace)

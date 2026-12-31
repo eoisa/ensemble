@@ -213,14 +213,26 @@ func (e *Engine) turn(ctx context.Context, j core.Job) error {
 	if !gated && (out.Failure == "" || out.Charge != 0 || out.Uncertain || out.Reference != "" || out.Throttle != nil) {
 		return core.ErrInvalid
 	}
-	end, finish := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
-	defer finish()
-	// A confirmed fence has already settled a free local attempt. Keep
-	// paid or uncertain receipts on the ordinary charge path, even when late.
-	if errors.Is(context.Cause(call), observed.ErrRevoked) && j.Reservation == 0 && strings.HasPrefix(j.Task.Provider, "local/") &&
-		out.Charge == 0 && !out.Uncertain && out.Throttle == nil && e.confirmReturn(end, j) == nil {
+	// A renewal or control read can lose a race with a large stop before
+	// the watch sees it. Only a committed receipt for this exact input can
+	// skip normal settlement. A rollback must still take the ordinary path.
+	if canConfirmOnly(context.Cause(call), j, out) && e.confirmReturn(ctx, j) == nil {
 		return core.ErrStale
 	}
+	end, finish := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+	defer finish()
 	out.Clock = clock
 	return e.persist(end, j, &out, nil)
+}
+
+func canConfirmOnly(cause error, j core.Job, out core.Outcome) bool {
+	if j.Reservation != 0 || !strings.HasPrefix(j.Task.Provider, "local/") || out.Charge != 0 ||
+		out.Uncertain || out.Throttle != nil || out.Reference != "" || out.Input != 0 || out.Output != 0 {
+		return false
+	}
+	if errors.Is(cause, observed.ErrRevoked) {
+		return true
+	}
+	return j.MatrixClock() && (errors.Is(cause, observed.ErrRenewal) ||
+		errors.Is(cause, observed.ErrRenewalTimeout) || errors.Is(cause, observed.ErrControlRead) || errors.Is(cause, observed.ErrControlTimeout))
 }

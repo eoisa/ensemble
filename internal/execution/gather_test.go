@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"github.com/eoisa/isa-harness/internal/core"
+	"github.com/eoisa/isa-harness/internal/observed"
+	"github.com/eoisa/isa-harness/internal/workset"
 )
 
 func TestGatheringBounds(t *testing.T) {
@@ -231,5 +233,58 @@ func TestWideMatrixCollector(t *testing.T) {
 		default:
 			t.Fatal("batch not sealed at", want)
 		}
+	}
+}
+
+func TestReturnGroupAndBillingBoundary(t *testing.T) {
+	var c collector
+	key := gatherKey{reporting: true, stopped: true}
+	if key.window(128) != 10*time.Millisecond || key.window(32) > 250*time.Microsecond {
+		t.Fatal("unexpected grouping delay")
+	}
+	first, ok := c.join(key, core.Job{}, nil)
+	if !ok {
+		t.Fatal("no owner")
+	}
+	for i := 1; i < core.MaxReturnBatch; i++ {
+		if g, start := c.join(key, core.Job{}, nil); g != first || start {
+			t.Fatalf("split return at %d", i)
+		}
+	}
+	select {
+	case <-first.full:
+	default:
+		t.Fatal("overfilled return batch")
+	}
+	if g, start := c.join(key, core.Job{}, nil); g == first || !start {
+		t.Fatal("reused full batch")
+	}
+	j := core.Job{Mission: core.Mission{Mode: core.Evaluation}, Task: core.Task{Provider: core.PolicyChecker, Pack: &workset.Entry{}}, Matrix: &workset.Matrix{}}
+	for _, cause := range []error{observed.ErrRevoked, observed.ErrControlTimeout, observed.ErrRenewal, observed.ErrRenewalTimeout, observed.ErrControlRead} {
+		if !canConfirmOnly(cause, j, core.Outcome{}) {
+			t.Fatal("missed cancellation", cause)
+		}
+		for _, bill := range []core.Outcome{{Charge: 1}, {Uncertain: true}, {Throttle: &core.Throttle{}}, {Reference: "upstream"}, {Input: 1}, {Output: 1}} {
+			if canConfirmOnly(cause, j, bill) {
+				t.Fatal("bypassed ordinary accounting", cause)
+			}
+		}
+		paid := j
+		paid.Reservation = 1
+		if canConfirmOnly(cause, paid, core.Outcome{}) {
+			t.Fatal("bypassed reservation")
+		}
+		remote := j
+		remote.Task.Provider = "external/route"
+		if canConfirmOnly(cause, remote, core.Outcome{}) {
+			t.Fatal("bypassed remote receipt")
+		}
+	}
+	if canConfirmOnly(context.Canceled, j, core.Outcome{}) || canConfirmOnly(nil, j, core.Outcome{}) {
+		t.Fatal("ordinary completion")
+	}
+	j.Matrix = nil
+	if canConfirmOnly(observed.ErrRenewalTimeout, j, core.Outcome{}) {
+		t.Fatal("applied matrix fallback to another job")
 	}
 }

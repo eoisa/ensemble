@@ -1,10 +1,12 @@
 package core
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"slices"
 	"testing"
+	"time"
 )
 
 func stopRecord(t *testing.T, s *Store, p Principal, id string, generation int, after string) Recall {
@@ -147,6 +149,36 @@ func TestRecallPages(t *testing.T) {
 	runCommand(t, s, p, id, Control{Action: "resume"})
 	replacement := take(t, s, p, 0)
 	runCommand(t, s, p, id, Control{Action: "pause"})
+	// A forged item at the far end of a multi-page batch must fail
+	// atomically. No attempt from the intervening generation is covered.
+	forged := slices.Clone(jobs)
+	forged[len(forged)-1].Task.Goal = "Not the issued task"
+	if err := s.ReturnRecalled(t.Context(), forged); !errors.Is(err, ErrStale) {
+		t.Fatal(err)
+	}
+	if got := stopRecord(t, s, p, id, r.Generation, ""); got.Returned != 0 {
+		t.Fatal(got.Returned)
+	}
+	if err := s.ReturnRecalled(t.Context(), make([]Job, MaxReturnBatch+1)); !errors.Is(err, ErrInvalid) {
+		t.Fatal(err)
+	}
+	other := database(t)
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	if err := other.run(ctx, Principal{Scope: p.Scope}, txReturn, func(tx *Tx) error {
+		a, b := p.Scope.writerLane()
+		var exclusive bool
+		if err := s.Pool.QueryRow(ctx, "SELECT pg_try_advisory_xact_lock($1::int,$2::int)", a, b).Scan(&exclusive); err != nil || exclusive {
+			t.Fatal("exclusive writer bypass", err)
+		}
+		return s.ReturnRecalled(ctx, jobs)
+	}); err != nil {
+		t.Fatal("independent return could not complete", err)
+	}
+	firstAll := stopRecord(t, s, p, id, r.Generation, "")
+	if firstAll.Returned != len(jobs) || firstAll.LastReturn == nil {
+		t.Fatal("missing initial returns")
+	}
 	for part := range slices.Chunk(jobs, MaxBatch) {
 		if err := s.ReturnRecalled(t.Context(), part); err != nil {
 			t.Fatal(err)
@@ -162,7 +194,7 @@ func TestRecallPages(t *testing.T) {
 		t.Fatal(err)
 	}
 	last := stopRecord(t, s, p, id, r.Generation, r.Work.Next)
-	if last.Returned != 68 || last.LastReturn == nil || last.Work.Next != "" || len(last.Work.Items) != 4 {
+	if last.Returned != 68 || last.LastReturn == nil || !last.LastReturn.Equal(*firstAll.LastReturn) || last.Work.Next != "" || len(last.Work.Items) != 4 {
 		t.Fatal(last)
 	}
 	for _, x := range last.Work.Items {

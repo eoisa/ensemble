@@ -41,7 +41,7 @@ class PolicyStop(PolicyCapacity):
         at = stamp(plan["created"]).timestamp() + plan["afterSeconds"] + plan["durationSeconds"]
         time.sleep(max(0, at-2-time.time()))
         before = save("before.json", snapshot(run("status", mid)))
-        save("live.json", run("executors", mid))
+        save("live.json", self.executors(run, mid))
         partial = before["mission"].get("partial", {})
         print(f"Before pause · {partial.get('jobs', 0):,} partitions reporting "
               f"{partial.get('cases', 0):,} provisional checks", flush=True)
@@ -54,7 +54,7 @@ class PolicyStop(PolicyCapacity):
         # how long the client took to assemble the return evidence.
         time.sleep(2)
         save("paused.json", snapshot(run("status", mid)))
-        save("processes.json", run("executors", mid))
+        save("processes.json", self.executors(run, mid))
         save("activity.json", run("activity", mid)["summary"])
         # Join the actual returned IDs, rather than relying solely on counters.
         query = f"""
@@ -218,6 +218,7 @@ def _check_stop(data, scale, *, prior):
 
 # Only these checked-in, synthetic receipts are accepted during verification.
 ARCHIVES = {
+    LargeStop: "6d18678eed733682e15c4871d1bfe548bc3419d769d937fcd2f900452b3c70b7",
     OriginalStop: "f5ff6c4618e9ca8733101e8776081d979aabdd08caf43eadfdd8873b6aa215c5",
 }
 
@@ -243,9 +244,45 @@ def check_archive(scale, digest):
     audit(json.loads(payload), scale)
 
 
+def check_missed():
+    # The timeout left no complete export. These are aggregate samples
+    # read directly in separate, read-only transactions before teardown.
+    from policy_audit import check_grants, check_peer
+
+    raw = path_for(LargeStop).with_name("policy-stop-missed.json").read_bytes()
+    require(hashlib.sha256(raw).hexdigest() == "19d6f01a21af23d877934328bd825a625e7c6c58510937506149335fa7395f5f",
+            "changed incomplete stop")
+    data = json.loads(raw)
+    mid, plan, before = data["mission"], data["plan"], data["before"]
+    check_grants(dict(data, ramp=data["reservations"]), mid, LargeStop.limit)
+    check_peer(data, plan)
+    require(before["mission"]["id"] == mid and before["mission"]["measurement"] == plan
+            and before["mission"]["partial"]["jobs"] == before["counts"]["leased"] == 26000
+            and before["mission"]["partial"]["cases"] == 1082654283
+            and data["corpus"]["cases"] == 68719476736 and not before["counts"]["accepted"]
+            # This failed trial captured just the first executor page.
+            # The complete aggregate above comes from the mission record.
+            and len({p["poolTag"] for p in data["live"]}) == 16
+            and sum(p["outstanding"] for p in data["live"]) == 20800
+            and data["firstStops"] == {"the lease renewal timed out": 20}
+            and sum(data["missedReports"].values()) == 40
+            and sum(data["turnTimeouts"].values()) == 22654 and len(data["samples"]) == 3,
+            "different scale or failure")
+    last = stamp(plan["created"])
+    for row in data["samples"]:
+        at = stamp(row["sampledAt"])
+        require(row["mission"] == mid and row["assigned"] == 26000 and row["returned"] == 3346
+                and row["resolved"] == 0 and last < at and stamp(row["startedAt"]) <= stamp(row["lockedAt"])
+                <= stamp(row["fencedAt"]) <= stamp(row["firstReturn"]) <= stamp(row["lastReturn"]) <= at
+                and (at - stamp(row["startedAt"])).total_seconds() > 30, "changed partial stop")
+        last = at
+    print("Incomplete pause · only 3,346 of 26,000 returns recorded · no capacity credit")
+
+
 if __name__ == "__main__":
     if len(sys.argv) == 1:
         require(ARCHIVES, "no reference drill")
+        check_missed()
         for profile, checksum in ARCHIVES.items():
             check_archive(profile, checksum)
     elif sys.argv[1] == "--record" and (len(sys.argv) == 3 or len(sys.argv) == 4 and sys.argv[3] == "--large"):

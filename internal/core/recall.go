@@ -82,17 +82,21 @@ func (t *Tx) returnedRecall(m Mission, keys []string) bool {
    AND generation=$4 AND last_attempt>=i.id ORDER BY last_attempt LIMIT 1)
  ), stamp AS (
  INSERT INTO isa.recalled_work AS r(tenant,space,mission,generation,attempt,returned_at)
- SELECT $1,$2,$3,$4,id,statement_timestamp() FROM matched
+ SELECT $1,$2,$3,$4,id,statement_timestamp() FROM matched ORDER BY id
  ON CONFLICT (tenant,space,mission,generation,attempt)
  DO UPDATE SET returned_at=excluded.returned_at WHERE r.returned_at IS NULL
  ) SELECT count(*) FROM matched`, &found, t.Tenant, t.Space, m.ID, m.Generation+1, keys) && found == len(keys)
 }
 
+// MaxReturnBatch limits the number of receipts per acknowledgment. No
+// result, model usage or charge may travel through this path.
+const MaxReturnBatch = 128
+
 // ReturnRecalled is used after a rejected dispatch gate or cancellation
 // of a free local job. It never accepts a grade or releases a reservation.
 // Every item must match a receipt for this executor and the original input.
 func (s *Store) ReturnRecalled(ctx context.Context, jobs []Job) error {
-	if len(jobs) == 0 || len(jobs) > MaxBatch {
+	if len(jobs) == 0 || len(jobs) > MaxReturnBatch {
 		return ErrInvalid
 	}
 	first := jobs[0]
@@ -107,7 +111,10 @@ func (s *Store) ReturnRecalled(ctx context.Context, jobs []Job) error {
 		seen[keys[i]] = true
 		digests[i] = j.digest()
 	}
-	return s.system(ctx, first.Scope, func(t *Tx) error {
+	// A shared workspace lock orders every confirmation after the stop.
+	// Immutable receipt pages permit concurrent writes to independent return
+	// rows. The insert takes row locks in ID order even for repeated batches.
+	return s.run(ctx, Principal{Scope: first.Scope}, txReturn, func(t *Tx) error {
 		t.settlementKeys()
 		inputs := list[Exposure](t, `SELECT coalesce((SELECT data FROM isa.exposures WHERE tenant=$1 AND space=$2 AND id=i.id),'{}'::jsonb)
   FROM unnest($3::text[]) WITH ORDINALITY AS i(id,n) ORDER BY i.n`, t.Tenant, t.Space, keys)

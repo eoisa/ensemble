@@ -135,16 +135,23 @@ class PolicyTrial(Fleet):
         print(f"Other workspace delivered in {elapsed:.3f}s including CLI polling", flush=True)
         return elapsed
 
-    def check(self, run, mid, save, jobs):
+    def executors(self, run, mid):
         rows, after = [], []
         while True:
             page = run("executors", mid, *after)
             rows.extend(page["items"])
-            require(len(rows) <= self.workers and page["items"], "invalid page of executors")
+            require(page["revision"] == 1 and len(rows) <= self.workers and page["items"],
+                    "invalid page of executors")
             if not page.get("next"):
                 break
             after = [page["next"]]
-        save("processes.json", dict(items=rows))
+        require(len(rows) == len({r["executor"] for r in rows}) == self.workers
+                and {r["poolTag"] for r in rows} == set(self.tags) - {self.other},
+                "incomplete or duplicated executor receipts")
+        return dict(items=rows)
+
+    def check(self, run, mid, save, jobs):
+        rows = save("processes.json", self.executors(run, mid))["items"]
         require({r["poolTag"] for r in rows} == set(self.tags) - {self.other}
                 and all(r["graded"] >= self.slots and r["expired"] == 0 for r in rows)
                 and sum(r["graded"] for r in rows) == jobs

@@ -15,8 +15,8 @@ import (
 
 // A dedicated checker pool can have over a thousand interleaved jobs.
 // A heartbeat on existing free checks cannot create work or spend money.
-// Every other operation (including preflight and result acceptance) keeps
-// the ordinary MaxBatch ceiling.
+// Preflight and result acceptance keep the ordinary MaxBatch ceiling.
+// Acknowledgments use a separate path that cannot accept results.
 const MaxClockBatch = 128
 
 // MatrixClock identifies eligible input shape only. The transaction

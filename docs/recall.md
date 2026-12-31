@@ -99,6 +99,18 @@ In [one later comparison](peer-latency.md) a job completed before the stop and a
 
 Run `python3 -B scripts/policy_stop.py` with the built `isa` on `PATH` to check the archived workload, receipts and accounting. This rechecks the record. It cannot authenticate historical clocks or verify an outside provider stopped.
 
+### When 26,000 workers stop together
+
+On the [first attempt](results/policy-stop-missed.json) all 26,000 assignments had reported progress before the pause. The service closed admission and wrote the stop in 14.75 seconds. The collector could only confirm 3,346 returns. It recorded 22,654 deadline errors and refused to mark those returns complete. Three extra reads still showed the same count. The collector also read only the first 16 of 20 process records. The retained failure summary cannot establish what happened to the remaining workers.
+
+The worker now reports an interruption independently of ordinary results. When a free matrix tool loses contact with the service during a stop, it can send a return once the call exits. The service checks that the stop actually committed, validates the original executor, pool, task and input, and only then appends the return. Without that receipt the usual result checks apply. No return can extend the call, renew an assignment, release a charge or earn a grade. A batch can wait up to one lease period for this write after exit. The collector still allows 30 seconds for confirmations after the pause response.
+
+On the first rerun, the last return was recorded at 5,915.184 ms. The original collector failed on those four missing process records. Separate reads of page two, taken before pause and before cancellation, let us verify that all 20 processes had returned their assignments. We treated this run as diagnostic. The corrected driver follows each cursor and requires exactly the expected set of processes at both checkpoints.
+
+The [repeat with the corrected driver](results/policy-stop-26000.json.gz) recorded all 26,000 assignments reporting 1,413,916,606 provisional checks. The service had the writer lock after 10.123 ms. It recorded the stop at 12,788.183 ms. The first read showed 1,092 returns. The last arrived at 13,569.110 ms. All 27,000 jobs were ready at pause, including 1,000 that never started. Joins against the activity and grade tables found zero accepted intervals and zero grades for the interrupted assignments. The second workspace's read p95 rose from 0.758 to 30.620 ms. **That isolation check failed.**
+
+The timings above are observations from one shared Mac. The two reruns used PostgreSQL 17 with `auto_explain` enabled on the drill role. On the last run the expense and task updates took about 3.13 and 9.18 seconds respectively. All 20 processes logged renewal timeouts as their first interruption. The returned assignments do not prove that the local checkers saw the early warning. These drills establish neither a bound on stop latency nor sustained capacity.
+
 ## Pause real tool work and resume it
 
 `make recall` starts three 12-slot worker processes, a separate customer process and a loopback API in a disposable database. A simulated owner approves the requested move from 16 to 36. Each worker receives a distinct part of a synthetic invitation test. The pilot also pauses a single assignment on the other customer's process. Attempt IDs from one customer cannot retrieve the other customer's receipt.
