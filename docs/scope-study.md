@@ -51,3 +51,18 @@ Freeze the first reading and both decision rules. Change only how the second dev
 Use an isolated [86a3248 checkout](https://github.com/eoisa/isa-harness/tree/86a3248) with the [existing 8B patch](results/reader-8b.patch), then apply [the second reading patch](results/reader-fact.patch) (SHA-256 `df99f19602a3110d7dcb98e7c74d722c9254f22f9e0332173eaa4a014fc50454`). Use the same [local model and runtime](model-size.md) as before. Run `make pilot-selection-shop` and then `make pilot-selection-library`. Preserve every decision. Compare all 60 first nominations, including uncovered requests in both orders, with the pinned 8B records. Any difference invalidates attribution to the second reading alone. Record interruptions separately. Do not retry completed decisions.
 
 Use [the audit](../scripts/fact_reader.py) with the same index format as [the previous comparison](results/reader-size/index.json). Before opening either reserved catalog require **each** development catalog to have at least 18 correct covered decisions out of 20, zero wrong packages, zero launches on uncovered requests and zero changes of decision under reordering. On a miss publish both records and stop. If both pass, run unmodified 4B and this 8B candidate on studio, then this candidate and unmodified 4B on league. Use the [same comparison rule](#two-reserved-catalogs). Report tokens, calls and duration in addition to the errors. A positive result would justify a wider trial only.
+
+### Requested behavior result
+
+**Keep both reserved catalogs closed for this candidate.** On 31 December 2026 the revised second reading recovered ten correct decisions but also approved a check outside the requested scope. The [first nominations](results/reader-fact/index.json) matched all 60 earlier 8B decisions on the same product, question, descriptions and option order.
+
+| Catalog | Correct decisions | Covered launches | Missed | Wrong rule on covered requests | Uncovered launches | Changed with order | Calls | Worker jobs |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| [Shop](results/reader-fact/shop-8b.json) | 27/28 | 19/20 | 1 | 0 | 0 | 1 | 50 | 38 |
+| [Library](results/reader-fact/library-8b.json) | 31/32 | 20/20 | 0 | 0 | 1 | 1 | 55 | 42 |
+
+On shop decision 21, the reviewer declined a supported coupon reuse question. On library decision 30, the user asked if two people could reserve the same room at the same time. The [booking rule](../scripts/selection_library.py) covered length of stay by user type. It could not determine overlap. Both readers nevertheless selected it, starting two local test jobs. The same question in the other order was declined. Neither trial allowed a repository write or purchase.
+
+The first readers matched every covered request and nominated an unsuitable check for five unsupported requests. The second readers declined four of those five wrong nominations and one correct one. The shop trial used 19,554 input and 1,965 output tokens in 238.76 seconds. The library used 21,561 and 2,226 in 290.64 seconds. Both ran on a shared machine.
+
+Run `python3 -B scripts/fact_reader.py` to verify the file digests, original nominations, order effects and decision rule. The retained records omit transcripts and account details.

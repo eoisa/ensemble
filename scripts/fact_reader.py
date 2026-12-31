@@ -6,6 +6,7 @@ import reader_size as previous
 from reading_audit import RESULTS, count, require
 
 HERE = RESULTS / "reader-fact"
+INDEX = "bcc7612b102a5eeaaf31cc11c9854b6a5c8c934d378fcba1c5c442828e606c5d"
 PATCH = "df99f19602a3110d7dcb98e7c74d722c9254f22f9e0332173eaa4a014fc50454"
 
 
@@ -60,4 +61,4 @@ def audit(pin=None):
 
 
 if __name__ == "__main__":
-    audit()
+    audit(INDEX)
