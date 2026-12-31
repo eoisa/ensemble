@@ -1,0 +1,185 @@
+diff --git a/internal/providers/possibilities.go b/internal/providers/possibilities.go
+--- a/internal/providers/possibilities.go
++++ b/internal/providers/possibilities.go
+@@ -26,8 +26,8 @@
+ 	clampedSum    = regexp.MustCompile(`^Math\.(min|max)(\([ \t]*(-?[0-9]{1,6})[ \t]*,[ \t]*([a-zA-Z_$][a-zA-Z_$0-9]*)[ \t]*[-+][ \t]*([a-zA-Z_$][a-zA-Z_$0-9]*)[ \t]*\))$`)
+ 	extrema       = regexp.MustCompile(`^Math\.(min|max)(\([ \t]*(` + plainOperand + `)[ \t]*,[ \t]*(` + plainOperand + `)[ \t]*\))$`)
+-	textPair      = regexp.MustCompile(`^(` + ident + `)([ \t]*\+[ \t]*(?:"[ ./_:|-]{1,8}"|'[ ./_:|-]{1,8}')[ \t]*\+[ \t]*)(` + ident + `)$`)
++	textPair      = regexp.MustCompile(`^(` + ident + `)([ \t]*\+[ \t]*(?:"[ ./_:@#,&|-]{1,8}"|'[ ./_:@#,&|-]{1,8}')[ \t]*\+[ \t]*)(` + ident + `)$`)
+ 	// Exclude comments, nested functions, templates, escapes and multiline
+ 	// literals anywhere in the function, even on a line we would not edit.
+-	plainStatement = regexp.MustCompile(`^(?:[a-zA-Z0-9_$.+%*,() \t=<>!&|-]|/[ \tA-Za-z0-9_$]|"[a-zA-Z0-9 .?!_/:|-]{0,32}"|'[a-zA-Z0-9 .?!_/:|-]{0,32}')+;$`)
++	plainStatement = regexp.MustCompile(`^(?:[a-zA-Z0-9_$.+%*,() \t=<>!&|-]|/[ \tA-Za-z0-9_$]|"[a-zA-Z0-9 .?!_/:@#,&|-]{0,32}"|'[a-zA-Z0-9 .?!_/:@#,&|-]{0,32}')+;$`)
+ )
+
+@@ -44,4 +44,13 @@
+ 	}
+ 	factors := briefQuantities(brief)
++	cyclic := len(brief) <= 1800 && cycleHint.MatchString(brief)
++	// Append supplemental hypotheses after existing options, so a change
++	// never pushes an earlier, useful edit beyond the menu limit.
++	type suggestion struct {
++		index int
++		text  string
++	}
++	var extra []suggestion
++	later := func(i int, replacement string) { extra = append(extra, suggestion{i, replacement}) }
+ 	var bound []string
+ 	declare := func(v string) bool {
+@@ -117,5 +126,17 @@
+ 			}
+ 		}
++		if m := boundedLiteral.FindStringSubmatch(expr); len(m) > 0 && known(m[3]) {
++			if n := boundHint(brief, m[1] == "max"); n != "" && n != m[2] {
++				later(i, prefix+"Math."+m[1]+"("+n+", "+m[3]+")"+suffix)
++			}
++		}
++		if m := repeatedComparison.FindStringSubmatch(expr); cyclic && len(m) > 0 && known(m[1], m[2]) && m[1] != m[2] && strings.HasPrefix(prefix, "return") {
++			// A recurring boundary requires a positive index and divisor.
++			later(i, prefix+m[1]+" > 0 && "+m[2]+" > 0 && "+m[1]+" % "+m[2]+" === 0"+suffix)
++		}
+ 		if m := mathOp.FindStringSubmatch(expr); len(m) > 0 && known(m[1], m[3], m[5]) {
++			if cyclic && m[4] == "" && m[1] != m[3] && m[2] == "-" {
++				later(i, prefix+m[1]+" % "+m[3]+suffix)
++			}
+ 			for _, op := range []string{"+", "-", "*"} {
+ 				if op != m[2] {
+@@ -135,3 +156,6 @@
+ 		}
+ 	}
++	for _, e := range extra {
++		add(e.index, e.text)
++	}
+ }
+diff --git a/internal/providers/brief_bounds.go b/internal/providers/brief_bounds.go
+new file mode 100644
+--- /dev/null
++++ b/internal/providers/brief_bounds.go
+@@ -0,0 +1,50 @@
++package providers
++
++import (
++	"regexp"
++	"strconv"
++	"strings"
++)
++
++// These are hypotheses about a small expression. The only material that can
++// move from a brief into a program is a canonical, bounded decimal integer.
++var (
++	cycleHint          = regexp.MustCompile(`(?i)\b(?:cycles?|intervals?|multiples?|remainders?|periodic|wraps?)\b`)
++	repeatedComparison = regexp.MustCompile(`^(` + ident + `)[ \t]*(?:>|>=|===)[ \t]*(` + ident + `)$`)
++	boundedLiteral     = regexp.MustCompile(`^Math\.(min|max)\([ \t]*([0-9]{1,6})[ \t]*,[ \t]*(` + ident + `)[ \t]*\)$`)
++	amountHint         = regexp.MustCompile(`(?i)\b(at least|at most|minimum of|maximum of)[ \t]+(zero|one|two|three|four|five|six|seven|eight|nine|ten|[1-9][0-9]{0,2}|0)\b`)
++	moreAmount         = regexp.MustCompile(`(?i)^(?:[-+/%]|[.,][0-9]|[ \t]+(?:hundred|thousand|million|billion|and a half)\b)`)
++)
++
++func boundHint(brief string, lower bool) string {
++	if len(brief) > 1800 {
++		return ""
++	}
++	matches := amountHint.FindAllStringSubmatchIndex(brief, 3)
++	if len(matches) > 2 {
++		return ""
++	}
++	var value string
++	for _, m := range matches {
++		op := strings.ToLower(brief[m[2]:m[3]])
++		if lower != (op == "at least" || op == "minimum of") {
++			continue
++		}
++		if moreAmount.MatchString(brief[m[1]:]) {
++			return ""
++		}
++		amount := strings.ToLower(brief[m[4]:m[5]])
++		for n, s := range []string{"zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"} {
++			if s == amount {
++				amount = strconv.Itoa(n)
++				break
++			}
++		}
++		n, err := strconv.Atoi(amount)
++		if err != nil || n < 0 || n > 999 || value != "" && strconv.Itoa(n) != value {
++			return ""
++		}
++		value = strconv.Itoa(n)
++	}
++	return value
++}
+diff --git a/internal/providers/brief_bounds_test.go b/internal/providers/brief_bounds_test.go
+new file mode 100644
+--- /dev/null
++++ b/internal/providers/brief_bounds_test.go
+@@ -0,0 +1,72 @@
++package providers
++
++import (
++	"slices"
++	"strings"
++	"testing"
++
++	"github.com/eoisa/isa-harness/internal/project"
++)
++
++func TestHintedEdits(t *testing.T) {
++	ask := func(line, brief string) []string {
++		var result []string
++		code := "function stage(a,b) {\n  " + line + "\n}\n"
++		retryProposals(strings.SplitAfter(code, "\n"), "stage", brief, func(_ int, text string) { result = append(result, text) })
++		for _, r := range result {
++			if !project.LocalStatement(r) {
++				t.Fatalf("extra program %q", r)
++			}
++		}
++		return result
++	}
++	for _, tc := range []struct{ line, brief, want string }{
++		{`return b + " & " + a;`, "", `return a + " & " + b;`},
++		{`return a+" @ "+b;`, "", `return b+" @ "+a;`},
++		{`return Math.max(2, a);`, "Keep at least one plate.", `return Math.max(1, a);`},
++		{`return Math.min(7,b);`, "At most 34 trays.", `return Math.min(34, b);`},
++		{`return a === b;`, "Flag each cycle.", `return a > 0 && b > 0 && a % b === 0;`},
++		{`const d = a - b;`, "Find the remainder.", `const d = a % b;`},
++	} {
++		got := ask(tc.line, tc.brief)
++		if !slices.Contains(got, tc.want) {
++			t.Errorf("%s wanted %q, got %q", tc.line, tc.want, got)
++		}
++	}
++	for _, line := range []string{
++		"return a + a;", "return a > a;", "return a > unknown;", "return a - unknown;", "return a > b;", "return a - b;", "return a - b - a;", "return a() - b;", "if (a > b) return true;",
++		`return a + "@" + unknown;`, `return a + "@token" + b;`, "return a > b; // quick",
++	} {
++		brief := "Show the next multiple."
++		if line == "return a > b;" || line == "return a - b;" {
++			brief = "Compare enrollment counts."
++		}
++		for _, v := range ask(line, brief) {
++			if strings.ContainsAny(v, "%@") {
++				t.Fatalf("unjustified option %q from %q", v, line)
++			}
++		}
++	}
++}
++
++func TestBoundHint(t *testing.T) {
++	for _, tc := range []struct{ s, lo, hi string }{
++		{"maximum of six. Minimum of 2.", "2", "6"},
++		{"At LEast ten and at most 999.", "10", "999"},
++		{"Keep at most zero.", "", "0"},
++		{"at least 02.", "", ""},
++		{"at least -4.", "", ""},
++		{"at most 1.4", "", ""},
++		{"at least 3,500", "", ""},
++		{"at most fifty", "", ""},
++		{"at least one hundred", "", ""},
++		{"at most 4 or at most 7", "", ""},
++		{"at least 2000", "", ""},
++		{"at most 9; reject();", "", "9"},
++		{strings.Repeat("x ", 920) + "at least 7", "", ""},
++	} {
++		if lo, hi := boundHint(tc.s, true), boundHint(tc.s, false); lo != tc.lo || hi != tc.hi {
++			t.Errorf("%q got %q and %q", tc.s, lo, hi)
++		}
++	}
++}
