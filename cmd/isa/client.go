@@ -75,6 +75,10 @@ const help = `isa · mission control
                                            Preview or write selected committed files
   isa snapshot check [--portfolio] [--repo DIR] [--commit FULL_ID] PLAN.json SNAPSHOT.json
                                            Rebuild and compare without any upload
+  isa trial-replay --repo DIR --suite FILE.json --results DIR --report-sha256 DIGEST
+                                          Recheck accepted changes offline
+  isa trial --repo DIR --suite FILE.json --out PARENT [--approve DIGEST]
+                                          Test a set of goals with private examples locally
   isa solve --repo DIR (--plan PLAN.json | --portfolio FILE.json) --out NEW.bundle [--team-only] [--holdout FILE.json] [--fleet FILE.ndjson] [--approve DIGEST] GOAL
   isa review --repo DIR --snapshot SOURCE.json --sha256 DIGEST --out NEW.bundle [--holdout FILE.json] MISSION
                                           Recheck a delivered function patch and build a private Git bundle
@@ -275,6 +279,8 @@ func client(ctx context.Context, file string, args []string) error {
 	switch args[0] {
 	case "usage":
 		return c.accountUsage(ctx, args[1:], os.Stdout)
+	case "trial":
+		return c.trial(ctx, args[1:], os.Stdout, os.Stderr)
 	case "solve":
 		return c.solve(ctx, args[1:], os.Stdout, os.Stderr)
 	case "review":

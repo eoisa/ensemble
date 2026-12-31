@@ -161,30 +161,40 @@ func (c apiClient) solvePost(ctx context.Context, p solvePreview, operation, pre
 	return receipt.ID, nil
 }
 
-func (c apiClient) awaitSolve(ctx context.Context, p solvePreview, id, source string) error {
+func (c apiClient) startSolve(ctx context.Context, p solvePreview, data []byte) (string, string, error) {
+	snapshot, err := c.solvePost(ctx, p, "snapshots", "src", data)
+	if err != nil {
+		return "", "", err
+	}
+	raw, err := json.Marshal(core.NewMission{Mode: core.Local, Goal: p.Goal, Snapshot: snapshot, Deliverable: "change", LocalModel: core.DeviceModel, Forum: p.TeamOnly, TeamOnly: p.TeamOnly})
+	if err != nil {
+		return "", "", err
+	}
+	id, err := c.solvePost(ctx, p, "missions", "mission", raw)
+	return id, snapshot, err
+}
+
+func (c apiClient) awaitSolve(ctx context.Context, p solvePreview, id, source string) (core.Mission, error) {
+	var zero core.Mission
 	for {
 		var d struct {
 			Mission core.Mission `json:"mission"`
 		}
 		if err := c.call(ctx, "/v1/missions/"+id, nil, &d); err != nil {
-			return err
+			return zero, err
 		}
 		m := d.Mission
 		if m.ID != id || m.Owner != p.Actor || m.Snapshot != source || m.Revision != 1 || m.Goal != p.Goal ||
 			m.Mode != core.Local || m.Publish || m.Deliverable != "change" || m.LocalModel != p.Profile ||
 			m.Binding != core.DeviceBinding(p.Checker) || m.TeamOnly != p.TeamOnly || m.Forum != p.TeamOnly || len(m.Follow) > 0 {
-			return errors.New("the mission differs from the approved request. Review the mission in the console")
+			return zero, errors.New("the mission differs from the approved request. Review the mission in the console")
 		}
-		switch m.State {
-		case "delivered":
-			return nil
-		case "running":
-		default:
-			return errors.New("the team stopped before delivery. Inspect the mission in the console")
+		if m.State != "running" {
+			return m, nil
 		}
 		select {
 		case <-ctx.Done():
-			return ctx.Err()
+			return zero, ctx.Err()
 		case <-time.After(time.Second):
 		}
 	}
@@ -283,21 +293,17 @@ func (c apiClient) solve(ctx context.Context, args []string, out, diagnostics io
 	if p.Approval != *approval {
 		return errors.New("the current preview differs from the approval. No upload attempted")
 	}
-	snapshot, err := c.solvePost(ctx, commands, "snapshots", "src", data)
-	if err != nil {
-		return err
-	}
-	raw, err := json.Marshal(core.NewMission{Mode: core.Local, Goal: goal, Snapshot: snapshot, Deliverable: "change", LocalModel: core.DeviceModel, Forum: *team, TeamOnly: *team})
-	if err != nil {
-		return err
-	}
-	id, err := c.solvePost(ctx, commands, "missions", "mission", raw)
+	id, snapshot, err := c.startSolve(ctx, commands, data)
 	if err != nil {
 		return err
 	}
 	fmt.Fprintln(diagnostics, "Follow the mission at", c.origin+"/#mission/"+id)
-	if err = c.awaitSolve(ctx, p, id, snapshot); err != nil {
+	m, err := c.awaitSolve(ctx, p, id, snapshot)
+	if err != nil {
 		return err
+	}
+	if m.State != "delivered" {
+		return errors.New("the team stopped before delivery. Inspect the mission in the console")
 	}
 	return c.reviewInput(ctx, *dir, *dest, id, data, &reviewSelection{source: snapshot, checker: p.Checker, revision: 1, selection: source.Selection, fleet: fleet, scope: commands}, h, out)
 }

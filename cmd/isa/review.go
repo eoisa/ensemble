@@ -103,6 +103,8 @@ func (c apiClient) review(ctx context.Context, args []string, out io.Writer) err
 }
 
 type reviewSelection struct {
+	// A trial can preserve the exact diff only after release for offline replay.
+	acceptedPatch   *string
 	fleet           *deliveryRun
 	scope           solvePreview
 	selection       *intake.Selection
@@ -206,6 +208,9 @@ func (c apiClient) reviewInput(ctx context.Context, dir, dest, id string, data [
 	}
 	if err = writeSubmission(dest, b.Data); err != nil {
 		return err
+	}
+	if expected != nil && expected.acceptedPatch != nil {
+		*expected.acceptedPatch = p.Diff
 	}
 	return json.NewEncoder(out).Encode(reviewReceipt{
 		Fleet: result, Holdout: report, Selection: selection, Bundle: b, Mission: p.Mission, Revision: p.Revision, Snapshot: p.Snapshot, SourceSHA256: sha,

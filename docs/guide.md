@@ -26,6 +26,8 @@ Try `make pilot-handoff` to give two local teams the same request, “Make onboa
 
 To let a lead [run approved analysis tools](analysis-tools.md), try `make analysis`. The exercise calls a real WASI program with only the approved file and checks which model requests included the returned counts. `make pilot-analysis` compares two real on-device teams with the same tool menu.
 
+To test more than one goal, [run a private trial](owner-trials.md) with a single reviewed plan for up to 32 independent local missions. Count every stopped, withheld or unconfirmed result alongside the accepted Git bundles.
+
 ## Choose or launch a verification team
 
 For [protected evaluations](evaluations.md), use `make start-checks`. Register a single JavaScript function with up to 35,000 distinct test groups in **Workspace** and choose the resulting product source in a new mission. The lead splits the work, checks complete coverage and reports mismatches. Recheck every grade locally with `isa corpus replay`. This mode needs no model account. All 35,000 groups reproduced in [one local run](evaluations.md#one-full-local-run) and in a [second run with a process failure](processes.md#full-interruption-drill). Measured overlap peaked at 11 and 20 active workers respectively. The 25,000-worker target remains unverified.

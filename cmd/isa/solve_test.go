@@ -213,5 +213,5 @@ func exerciseSolve(t *testing.T, dir string, sub project.Submission, good core.P
 	if json.Unmarshal(out.Bytes(), &accepted) != nil || accepted.Holdout == nil || accepted.Holdout.Passed == nil || !*accepted.Holdout.Passed || accepted.Holdout.SHA256 != core.Digest([]byte(privateChecks)) || !accepted.Verified || accepted.Mission != proof.Mission || accepted.CandidateHash != proof.CandidateHash || launched.Load() != 1 || posts.Load() != 16 || downloads.Load() != 8 {
 		t.Fatal("acceptance changed the underlying mission")
 	}
-
+	t.Run("private_trial", func(t *testing.T) { exerciseTrial(t, client, dir, sub.Base, goal, plan, &launched, &posts, &changed) })
 }
