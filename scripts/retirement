@@ -3,48 +3,44 @@
 set -euo pipefail
 umask 077
 cd "$(dirname "$0")/.."
-scripts/db start
-eval "$(scripts/db env)"
+# Give the rehearsal its own socket-only server, including the catalog
+# tables. Never touch the demo cluster, even for an administrative query.
 prefix="isa_retirement_$$_$RANDOM"
 src="${prefix}_source"
 old="${prefix}_before"
 clean="${prefix}_after"
-dir="$(mktemp -d "$PWD/.local/retirement-XXXXXX")"
-pg=( -h "$PWD/.local/pg" -p 55439 -U isa_setup )
 owner="${prefix}_owner"
-owned_role=false
-owned_src=false
-owned_old=false
-owned_clean=false
+dir="$(mktemp -d /tmp/isa-retirement.XXXXXXXX)"
+cluster="$dir/store"
+pg=( -h "$dir" -p 55439 -U isa_setup )
 cleanup(){
- if $owned_src; then dropdb "${pg[@]}" --if-exists "$src"; fi
- if $owned_old; then dropdb "${pg[@]}" --if-exists "$old"; fi
- if $owned_clean; then dropdb "${pg[@]}" --if-exists "$clean"; fi
- if $owned_role; then dropuser "${pg[@]}" --if-exists "$owner"; fi
+ if [[ -s "$cluster/postmaster.pid" ]]; then
+   pg_ctl -D "$cluster" -m fast -w stop >/dev/null || return 1
+ fi
  rm -rf -- "$dir"
 }
 trap cleanup EXIT
+initdb -D "$cluster" -U isa_setup --auth-local=trust --auth-host=reject --encoding=UTF8 --locale=C >/dev/null
+# Keep the fixture offline between commands. This setting exists only for
+# the lifetime of the generated cluster. Never retry a destructive call.
+cat >> "$cluster/postgresql.conf" <<CONF
+listen_addresses = ''
+unix_socket_directories = '$dir'
+port = 55439
+autovacuum = off
+CONF
+pg_ctl -D "$cluster" -l "$dir/service.log" -w start >/dev/null
+createuser "${pg[@]}" --login --no-superuser --no-createdb --no-createrole --no-replication --no-bypassrls isa_runtime
 # Exercise the exact migration owner without superuser or row-security bypass.
-createuser "${pg[@]}" --login --no-superuser --no-createdb --no-createrole --no-replication --no-bypassrls "$owner"; owned_role=true
-createdb "${pg[@]}" -O "$owner" "$src"; owned_src=true
-createdb "${pg[@]}" "$old"; owned_old=true
-createdb "${pg[@]}" "$clean"; owned_clean=true
+createuser "${pg[@]}" --login --no-superuser --no-createdb --no-createrole --no-replication --no-bypassrls "$owner"
+createdb "${pg[@]}" -O "$owner" "$src"
+createdb "${pg[@]}" "$old"
+createdb "${pg[@]}" "$clean"
 export ISA_CONFIG="$dir/config.json" ISA_TEST_NAMESPACE=retirement- ISA_ORIGIN=http://127.0.0.1:7310
-export ISA_DATABASE_URL="${ISA_DATABASE_URL/dbname=isa/dbname=$src}"
-export ISA_ADMIN_URL="${ISA_ADMIN_URL/dbname=isa/dbname=$src}"
-export ISA_ADMIN_URL="${ISA_ADMIN_URL/user=isa_setup/user=$owner}"
-[[ $ISA_ADMIN_URL == *"user=$owner"* && $ISA_ADMIN_URL == *"dbname=$src"* && $ISA_DATABASE_URL == *"dbname=$src"* ]]
+export ISA_DATABASE_URL="host='$dir' port=55439 dbname=$src user=isa_runtime sslmode=disable"
+export ISA_ADMIN_URL="host='$dir' port=55439 dbname=$src user=$owner sslmode=disable"
 go build -o "$dir/isa" ./cmd/isa
 "$dir/isa" init
-# On this new, short-lived fixture only, keep the small seed below the
-# automatic maintenance thresholds. A worker starting after our idle
-# check can otherwise collide with the command's NOWAIT table lock.
-# Leave maintenance enabled and never retry a destructive operation.
-psql -X -v ON_ERROR_STOP=1 -qAt -h "$PWD/.local/pg" -p 55439 -U "$owner" "$src" <<'SQL'
-SELECT format('ALTER TABLE isa.%I SET (autovacuum_analyze_threshold=1000, autovacuum_vacuum_threshold=1000)',relname)
-FROM pg_class WHERE relnamespace='isa'::regnamespace AND relkind='r'
-\gexec
-SQL
 ISA_RETIREMENT_STEP=seed go test ./internal/core -run '^TestRetirementFixture$' -count=1 -timeout 2m -v
 export PATH="$dir:$PATH"
 target=(retirement-northstar product)
