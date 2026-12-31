@@ -1,0 +1,238 @@
+.deliveryLookup {
+  margin: 0 0 12px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  container-type: inline-size;
+}
+.deliveryLookup > .plain {
+  font-size: 13px;
+  padding: 3px 0;
+  color: var(--purple);
+}
+.deliveryLookup > .plain .expanded {
+  transform: rotate(180deg);
+}
+.deliveryLookup > section {
+  margin-top: 8px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+}
+.deliveryLookup form {
+  display: grid;
+  gap: 7px;
+  margin: 0;
+  padding: 16px;
+  background: var(--faint);
+  border-radius: 12px;
+}
+.deliveryLookup form label {
+  font-size: 13px;
+  font-weight: 550;
+}
+.deliveryLookup form > div {
+  display: flex;
+  gap: 8px;
+}
+.deliveryLookup input {
+  min-width: 0;
+  flex: 1;
+  background: white;
+}
+.deliveryLookup form button {
+  white-space: nowrap;
+  min-height: 36px;
+  padding: 6px 12px;
+}
+.deliveryRecord {
+  border: 1px solid var(--line);
+  background: white;
+  border-radius: 12px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  padding: 18px;
+  text-align: left;
+  white-space: normal;
+}
+.deliveryRecord header {
+  display: grid;
+  gap: 4px;
+}
+.deliveryRecord header > div,
+.deliveryRecord li,
+.deliveryRecord h4,
+.deliveryCosts {
+  display: flex;
+  align-items: center;
+  gap: 8px 14px;
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+.deliveryRecord header b {
+  font-size: 15px;
+}
+.deliveryRecord a {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--purple);
+  font-weight: 550;
+  font-size: 13px;
+  width: fit-content;
+}
+.deliveryRecord header p,
+.deliveryRecord article p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+.deliveryCosts {
+  padding: 10px 12px;
+  font-size: 12px;
+  background: var(--faint);
+  border-radius: 8px;
+  color: var(--muted);
+}
+.deliveryCosts b {
+  color: var(--dark);
+  padding-left: 4px;
+  font-weight: 600;
+}
+.deliveryRecord h4 {
+  margin: 0;
+  font-size: 14px;
+}
+.deliveryRecord h4 small {
+  color: var(--purple);
+  font-weight: 500;
+}
+.deliveryRecord article + article {
+  border-top: 1px solid var(--line);
+  padding-top: 16px;
+}
+.deliveryRecord ol {
+  list-style: none;
+  padding: 0;
+  margin: 10px 0 14px;
+}
+.deliveryRecord li {
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+  padding: 7px 0;
+  gap: 4px;
+}
+.deliveryRecord li > span:first-child {
+  display: inline-flex;
+  gap: 4px 12px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.deliveryRecord li code {
+  font-size: 11px;
+  color: var(--muted);
+  padding: 0;
+  background: transparent;
+}
+.deliveryRecord li small {
+  flex-basis: 100%;
+}
+.deliveryVerdict {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.deliveryVerdict strong,
+.deliveryVerdict svg {
+  color: var(--green);
+}
+.deliveryVerdict.partial strong,
+.deliveryVerdict.partial svg {
+  color: var(--yellow);
+}
+.deliveryPair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin: 12px 0;
+}
+.deliveryWork {
+  background: var(--faint);
+  padding: 12px;
+  border-radius: 10px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+  align-content: start;
+  font-size: 13px;
+}
+.deliveryWork > .plain {
+  width: fit-content;
+  padding: 0;
+  color: var(--purple);
+  font-size: 12px;
+}
+.deliveryRecord details {
+  white-space: normal;
+  min-width: 0;
+}
+.deliveryRecord details + details {
+  margin-top: 5px;
+}
+.deliveryRecord summary {
+  font-weight: 500;
+  font-size: 12px;
+  cursor: pointer;
+  color: var(--purple);
+}
+.deliveryRecord dl {
+  margin: 10px 0;
+}
+.deliveryRecord dl > div {
+  display: grid;
+  gap: 3px;
+  margin: 7px 0;
+}
+.deliveryRecord dt {
+  color: var(--muted);
+  font-size: 12px;
+}
+.deliveryRecord dd {
+  margin: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  user-select: all;
+  font:
+    11px/1.5 'JetBrains Mono Variable',
+    monospace;
+}
+.publication > .deliveryLookup {
+  margin: 14px 0 0;
+}
+@container (max-width:530px) {
+  .deliveryPair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .deliveryRecord {
+    padding: 12px;
+  }
+}
+@container (max-width:365px) {
+  .deliveryLookup form > div {
+    flex-direction: column;
+  }
+  .deliveryLookup form {
+    padding: 12px;
+  }
+  .deliveryLookup input {
+    width: 100%;
+    min-height: 38px;
+  }
+  .deliveryRecord li code {
+    font-size: 10px;
+  }
+  .deliveryRecord li > span:first-child {
+    display: grid;
+  }
+}

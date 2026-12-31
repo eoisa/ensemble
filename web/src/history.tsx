@@ -3,6 +3,7 @@ import { ChevronLeft, ChevronRight, GitBranch, ListFilter, Search } from 'lucide
 import { api, date, errorText, money, running, viewFor } from './api'
 import type { Mission, Overview } from './api'
 import { Mark } from './shared'
+import { DeliveryLookup } from './delivery-trace'
 
 type Row = Pick<
   Mission,
@@ -122,6 +123,7 @@ export function ProjectList({ o }: { o: Overview }) {
           </button>
         </div>
       </div>
+      {['admin', 'security'].includes(o.actor.role) && <DeliveryLookup key={viewFor(o)} o={o} />}
       {full && (
         <div className="historyFilters">
           <label className="check">

@@ -60,6 +60,7 @@ import { CorpusEvidence } from './corpus'
 import { Observations } from './observations'
 import { Executors } from './executors'
 import { AttemptInputs } from './attempt-inputs'
+import { DeliveryLookup } from './delivery-trace'
 import { useRecords } from './pages'
 
 // A completed check can reject a candidate. Keep workflow completion
@@ -538,7 +539,11 @@ function CorrectionHistory({ d }: { d: Detail }) {
   )
 }
 
-function Evidence({ d, inspect }: { d: Detail; inspect: boolean }) {
+function Evidence({ d, o }: { d: Detail; o: Overview }) {
+  const inspect = ['admin', 'security'].includes(o.actor.role)
+  const link =
+    d.effects.find((e) => e.target === '2-pull-request' && e.state === 'confirmed')?.reference ??
+    d.effects.find((e) => e.state === 'confirmed')?.reference
   const page = useRecords(d, 'artifacts', [...d.artifacts].reverse())
   const artifacts = page.items
   return (
@@ -600,6 +605,9 @@ function Evidence({ d, inspect }: { d: Detail; inspect: boolean }) {
               <Mark state={e.state} />
             </div>
           ))}
+          {inspect && link && (d.mission.withheldThrough ?? 0) < d.mission.revision && (
+            <DeliveryLookup key={d.mission.updated} o={o} link={link} mission={d.mission.id} />
+          )}
         </section>
       )}
       {page.controls}
@@ -1242,7 +1250,7 @@ export function MissionPage({ id, o, refresh }: { id: string; o: Overview; refre
                 <Events events={d.events} />
               </>
             ) : (
-              <Evidence key={scope} d={d} inspect={['admin', 'security'].includes(o.actor.role)} />
+              <Evidence key={scope} d={d} o={o} />
             )}
           </div>
         </section>

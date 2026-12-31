@@ -303,6 +303,7 @@ func (s *Server) Handler(ctx context.Context) (http.Handler, error) {
 		return t.Events(q.Get("mission"), after, 500), nil
 	}))
 	mux.HandleFunc("POST /v1/workspaces/{space}/history", s.historyPage)
+	mux.HandleFunc("POST /v1/workspaces/{space}/delivery", s.deliveryTrace)
 	mux.HandleFunc("POST /v1/workspaces/{space}/forum", s.forumPage)
 	mux.HandleFunc("POST /v1/workspaces/{space}/claim", s.claimPage)
 	mux.HandleFunc("POST /v1/posts/{id}/answer", command(s, true, func(t *core.Tx, id string, in core.Disposition) (core.Receipt, error) {
@@ -489,6 +490,20 @@ func (s *Server) forumPage(w http.ResponseWriter, r *http.Request) {
 	s.forumRead(w, r, v, v.role == "admin" || v.role == "security", func(t *core.Tx, _ *http.Request) (any, error) {
 		return t.Forum(in)
 	})
+}
+
+// Resolve links in a read transaction. No redirect, provider call,
+// idempotency record, or external reference in the access-log URL.
+func (s *Server) deliveryTrace(w http.ResponseWriter, r *http.Request) {
+	v, ok := s.principal(w, r)
+	if !ok {
+		return
+	}
+	var in core.DeliveryQuery
+	if !decode(w, r, &in) {
+		return
+	}
+	s.read(w, r, v, s.Store.View, func(t *core.Tx, _ *http.Request) (any, error) { return t.Delivery(in) })
 }
 
 // Keep mission queries out of proxy URLs and out of the team record.

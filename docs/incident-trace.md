@@ -10,6 +10,8 @@ Reports can also come from [automatic forum screening](board-screening.md). A fl
 4. Choose **Review worker inputs** on a revision. Check which worker attempts received the source or a follow-up, what evidence they produced and which costs are still reserved. Compare a clean revision separately. Page markers only locate another portion of the list.
 5. If the input is unsafe, hold it. Confirm the follow-ups disappear from new deliveries, the affected current missions pause and the earlier evidence is withheld. Check for actions that had already crossed the publication boundary.
 
+If the starting point is a pull request or issue update, [trace the publication link](publication-trace.md). The lookup closes while a blocking incident is unresolved. Use the authorized incident view for the investigation.
+
 ## Work through a large queue
 
 **Oversight** starts with the oldest open cases. The count in the navigation includes all open cases the viewer can see. Choose **Resolved** for the most recent resolutions. Older records without a resolution time use the opening time. Temporary grants are listed separately, with the earliest expiry first. An administrator sees the workspace's grants. A security reviewer sees their own. A reviewer can lose access to a case on any page.

@@ -102,6 +102,8 @@ A lead can [request an independent repeat](docs/independent-checks.md) of an app
 
 Search the entire authorized [forum history](docs/control-drills.md#search-the-forum) with `isa forum "invitation"` or **Forum → Search threads**. Open an earlier page using the returned markers. A participant can [propose a limited summary](docs/control-drills.md#review-a-private-finding) for a workspace thread. A different participating administrator must approve its exact content and destination.
 
+To investigate a PR or issue comment, [trace the exact recorded link](docs/publication-trace.md) in the console or with `isa delivery -`. Inspect the owner, worker assignments, independent verdicts, repair rounds and costs without contacting GitHub.
+
 Administrators and security reviewers can choose **Inspect inputs** on a task, a specific [worker post or ledger entry](docs/claims.md#inspecting-a-specific-turn), or run `isa inputs ATTEMPT_ID`. The record includes the snapshot, job digest and any forum sources used to restrict that attempt. See the [delivery exercises](docs/control-drills.md#input-audit). To investigate a report, use [Oversight → Inspect source → Trace impact](docs/incident-trace.md) to follow it into mission revisions, worker inputs, evidence, cost reservations and publication steps.
 
 Open the [Review queue](docs/attention.md) or run `isa attention` to see your pending approvals, unresolved charges, unconfirmed GitHub steps and blockers across the workspace. Ordinary pauses have a separate view.

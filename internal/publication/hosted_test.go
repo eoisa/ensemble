@@ -444,6 +444,23 @@ func hostedLaunch(t *testing.T, setup *core.Store, cfg *config.Config, src proje
 				t.Fatal("wrong delivery receipt")
 			}
 			seen[effect.Target] = true
+			if effect.Target == "2-pull-request" || effect.Target == "4-issue" {
+				q := core.DeliveryQuery{Reference: effect.Reference}
+				var trace core.DeliveryTrace
+				receipt := user.send(root+"delivery", q, "", 200)
+				if json.Unmarshal(receipt, &trace) != nil || trace.Mission != got.Mission.ID || trace.Snapshot != source ||
+					len(trace.Rounds) != len(got.Mission.Repairs)+1 || trace.Spent != got.Mission.Spent || trace.Held != 0 {
+					t.Fatal("unmatched delivery")
+				}
+				last := trace.Rounds[len(trace.Rounds)-1]
+				c := last.Change
+				if last.Matched != effect.Target || c.Patch.Artifact != patch.Candidate || c.Verification.Artifact != patch.Verdict ||
+					c.Patch.Attempt == c.Verification.Attempt || !c.Passed || c.Patch.Request == "" || c.Base != patch.BaseHash ||
+					len(last.Steps) != 4 || last.Steps[3].Head != afterID || (ownerChecks && (last.Steps[0].Holdout == nil || !*last.Steps[0].Holdout)) {
+					t.Fatal("wrong delivery lineage")
+				}
+				peerRequest(root+"delivery", q, "", 404)
+			}
 		}
 		for _, k := range []string{"1-branch", "2-pull-request", "3-checks", "4-issue"} {
 			if !seen[k] {

@@ -76,6 +76,7 @@ const help = `isa · mission control
   isa evaluate [--holdout FILE.json] SOURCE.json CANDIDATE.patch  Recheck a local function patch offline
   isa watch MISSION                         Follow status through delivery
   isa outcomes                             Review your recent changes and cost per delivery
+  isa delivery LINK|-                      Trace a recorded publication link inside this workspace
   isa attention [--paused] [AFTER]          Review your decisions, blockers and unsettled calls
   isa tasks|expenses|messages|artifacts MISSION [AFTER]
                                            Read the next page of mission records
@@ -374,6 +375,23 @@ func client(ctx context.Context, file string, args []string) error {
 			path += "/commands"
 			payload = core.Control{Action: args[0], Revision: d.Mission.Revision, Generation: d.Mission.Generation, Text: strings.Join(args[2:], " ")}
 		}
+	case "delivery":
+		if len(args) != 2 {
+			return errors.New("use isa delivery LINK or pipe the link to isa delivery -")
+		}
+		ref := args[1]
+		if ref == "-" {
+			b, err := io.ReadAll(io.LimitReader(os.Stdin, 515))
+			if err != nil {
+				return err
+			}
+			ref = strings.TrimSuffix(strings.TrimSuffix(string(b), "\n"), "\r")
+		}
+		if len(ref) == 0 || len(ref) > 512 {
+			return core.ErrInvalid
+		}
+		path = ws + "/delivery"
+		payload = core.DeliveryQuery{Reference: ref}
 	case "history":
 		path = ws + "/history"
 		f := flag.NewFlagSet("history", flag.ContinueOnError)
