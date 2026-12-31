@@ -70,7 +70,7 @@ dd366371e410db1e94bd688379a53f0066a9eb1dd7502dc11a2e89034b176adb  scripts/select
 
 The 55 local model calls used 21,657 input and 2,719 output tokens. The controller admitted 22 packages and 44 jobs. All 440 examples passed and were reproduced. No charge or external action occurred. A passing grade still cannot establish that the check answered the user's question. The room rule only tests booking duration, for example. Both readings can make the same mistake and even the accompanying explanation can contradict a decision.
 
-This is why the selector remains an experiment for explicitly authorized local packages. Show the approved rule separately from the model explanation and expose both attempt identifiers. Do not treat agreement as authority to spend money, change a program, grant permissions or remove the separate scale decisions. Use `--corpus` for a known package.
+This study covers only the on-device model and explicitly approved local packages. The [hosted rehearsal](account-readings.md) tests routing and accounting separately. Show the approved rule separately from the model explanation and expose both attempt identifiers. Do not treat agreement as authority to spend money, change a program, grant permissions or remove the separate scale decisions. Use `--corpus` for a known package.
 
 ### Audit the records
 

@@ -1,5 +1,5 @@
 import { type ReactNode, useState } from 'react'
-import type { Corpus, Mission, Overview } from './api'
+import { money, type Corpus, type Mission, type Overview } from './api'
 import type { Reviews } from './scale-reviews'
 import './evaluation-choice.css'
 
@@ -19,9 +19,9 @@ export function useEvaluationMenu(o: Overview, goal: string, reviews: Reviews | 
     (s): s is Available =>
       !!s.corpus && fits(s.corpus) && (s.corpus.engine || '') === (o.evaluationEngine || ''),
   )
+  const hosted = !!(!o.demo && o.accountReadings && o.routes?.lead && o.routes?.reviewer)
   const enabled = !!(
-    o.demo &&
-    o.device &&
+    ((o.demo && o.device) || hosted) &&
     o.evaluator &&
     o.actor.role === 'admin' &&
     available.length >= 2
@@ -37,6 +37,7 @@ export function useEvaluationMenu(o: Overview, goal: string, reviews: Reviews | 
     o.workspace.id,
     o.actor.id,
     o.deviceBinding,
+    hosted && [o.routes.lead, o.routes.reviewer],
     goal,
     reviews,
     values,
@@ -60,6 +61,7 @@ export function useEvaluationMenu(o: Overview, goal: string, reviews: Reviews | 
   }
   return {
     enabled,
+    hosted,
     available,
     entries,
     invalid,
@@ -126,8 +128,11 @@ export function EvaluationMenu({
     <section className="evaluationMenu corpusChoice" aria-label="Offer checks to the lead">
       <b>Let the lead choose one check</b>
       <div>
-        Qwen3 4B runs here. It reads your goal, the names, functions, counts and descriptions. Two
-        readings must agree before work starts. Keep examples and answers private.
+        {menu.hosted
+          ? 'The lead and reviewer use the workspace’s model accounts. Check both rates before starting.'
+          : 'Qwen3 4B runs here.'}{' '}
+        They receive your goal plus names, functions, counts and descriptions. Keep examples and
+        answers private. Both readings must agree before a check starts.
       </div>
       <div className="row spread">
         <strong>{entries.length} of 6 selected</strong>
@@ -185,8 +190,10 @@ export function EvaluationMenu({
           <span>
             I authorize any one of these {entries.length} checks to run in full.
             <small>
-              The lead can choose incorrectly or decline. No file edits, external actions or forum
+              The lead can choose incorrectly or decline. No file edits, GitHub writes or forum
               access.
+              {menu.hosted &&
+                ' Up to two model calls can incur charges, including for a declined check.'}
             </small>
           </span>
         </label>
@@ -212,7 +219,29 @@ export function ChoiceReceipt({ m }: { m: Mission }) {
         : 'No decision recorded'
   return (
     <section className="choiceReceipt corpusChoice" aria-label="Lead selection">
-      <span>On-device lead · Qwen3 4B</span>
+      {choice.readers ? (
+        <>
+          <span>
+            Workspace model accounts · {money(m.spent)} spent · {money(m.held)} reserved
+          </span>
+          {choice.readers.map((r) => (
+            <div key={r.role}>
+              <strong>{r.role === 'lead' ? 'Lead' : 'Reviewer'}</strong> · {r.provider} · Up to{' '}
+              {money(r.price)}
+            </div>
+          ))}
+          {!selected &&
+            !choice.attempt &&
+            m.state !== 'running' &&
+            (choice.allocated ?? 0) !== (first ? 1 : 0) && (
+              <div>
+                A reading was interrupted. Review the charges and start a new mission to try again.
+              </div>
+            )}
+        </>
+      ) : (
+        <span>On-device lead · Qwen3 4B</span>
+      )}
       <b>{title}</b>
       {first && (
         <small>

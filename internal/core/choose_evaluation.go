@@ -25,7 +25,7 @@ type EvaluationOption struct {
 }
 
 // The only text an administrator adds to the catalog is an optional,
-// single-line description approved for the device model.
+// single-line description approved for both readings.
 func (o EvaluationOffer) Valid() bool {
 	return ValidID(o.Source) && workset.Fingerprint(o.Digest) && (o.Description == "" ||
 		validText(o.Description, 384) && strings.TrimSpace(o.Description) == o.Description && !strings.ContainsAny(o.Description, "\r\n\t"))
@@ -41,6 +41,8 @@ type EvaluationReading struct {
 }
 
 type EvaluationChoice struct {
+	Readers      []EvaluationReader `json:"readers,omitempty"`
+	Allocated    int                `json:"allocated,omitempty"`
 	First        *EvaluationReading `json:"first,omitempty"`
 	Disagreement int                `json:"disagreement,omitempty"`
 	Model        string             `json:"model"`
@@ -62,6 +64,9 @@ func (m Mission) ChoosingEvaluation() bool {
 func (m Mission) choiceDigest() string {
 	c := m.EvaluationChoice
 	digest := fingerprint([]any{"evaluation-choice-v2", m.Owner, m.Goal, m.Binding, c.Model, c.Binding, c.Options})
+	if c.Readers != nil {
+		digest = fingerprint([]any{"evaluation-choice-account-v1", digest, m.PreviewID, m.Budget, c.Readers})
+	}
 	if len(c.Plans) > 0 {
 		return fingerprint([]any{"evaluation-choice-planned-v1", digest, c.Plans})
 	}
@@ -70,7 +75,7 @@ func (m Mission) choiceDigest() string {
 
 func (t *Tx) prepareChoice(in NewMission, preview *LaunchPreview) (Mission, error) {
 	if in.Mode != Evaluation || !t.Actor.Admin() || !t.Actor.human() || !workset.Fingerprint(in.ChoiceBinding) ||
-		in.Snapshot != "" || in.MatrixID != "" || in.PreviewID != "" || preview != nil ||
+		in.Snapshot != "" || in.MatrixID != "" || !in.AccountReadings && (in.PreviewID != "" || preview != nil) ||
 		in.WaitForOwner || in.InvestigationOf != nil || in.LocalModel != "" || in.Forum || in.Publish || in.TeamOnly || in.Deliverable != "" ||
 		len(in.ToolIDs)+len(in.Tools)+len(in.Follow) != 0 || in.RequireCheck || in.RepeatPost != "" {
 		return Mission{}, ErrDenied
@@ -79,6 +84,14 @@ func (t *Tx) prepareChoice(in NewMission, preview *LaunchPreview) (Mission, erro
 		return Mission{}, invalid("authorize two to six protected evaluations")
 	}
 	c := &EvaluationChoice{Model: DeviceModel, Binding: in.ChoiceBinding}
+	if in.AccountReadings {
+		if preview == nil && in.PreviewID == "" {
+			return Mission{}, invalid("review both reader routes and submit a matching preview ID")
+		}
+		if err := t.offerReaders(in, c); err != nil {
+			return Mission{}, err
+		}
+	}
 	var first Mission
 	sources := make([]storedSource, 0, len(in.EvaluationOffers))
 	for i, o := range in.EvaluationOffers {
@@ -102,6 +115,8 @@ func (t *Tx) prepareChoice(in NewMission, preview *LaunchPreview) (Mission, erro
 		// every possible selection. No task exists until all of them pass.
 		candidate := in
 		candidate.EvaluationOffers = nil
+		candidate.AccountReadings = false
+		candidate.PreviewID = ""
 		candidate.Measurement = nil // Declare all alternatives under the single mission identity below.
 		candidate.ChoiceBinding = ""
 		candidate.Snapshot = o.Source
@@ -126,6 +141,14 @@ func (t *Tx) prepareChoice(in NewMission, preview *LaunchPreview) (Mission, erro
 	first.Snapshot = ""
 	first.Corpus = nil
 	first.EvaluationChoice = c
+	if in.AccountReadings {
+		if preview == nil && t.Workspace.Budget-t.Workspace.Held-t.Workspace.Spent < c.Readers[0].Price+c.Readers[1].Price {
+			return Mission{}, invalid("the workspace budget cannot cover both reader reservations")
+		}
+		if err := t.checkLaunch(in, &first, storedSource{}, preview); err != nil {
+			return Mission{}, err
+		}
+	}
 	c.Digest = first.choiceDigest()
 	if in.Measurement != nil {
 		if err := t.declareAlternatives(&first, *in.Measurement, sources); err != nil {
@@ -146,7 +169,7 @@ func (m Mission) validSelector(x Task) bool {
 	return c.Disagreement == 0 && m.Snapshot == "" && m.Corpus == nil && m.Measurement == nil && m.LocalModel == "" && !m.Forum && !m.Publish &&
 		x.Parent == "" && x.Role == "lead" && x.Depth == 1 && x.Partition == nil && x.Pack == nil && !x.Divided && x.Tally == nil &&
 		x.Grant.Plan && !x.Grant.Read && !x.Grant.Verify && !x.Grant.Edit && !x.Grant.Forum &&
-		c.Model == DeviceModel && c.Decided == nil && c.Selected == 0 && c.Reason == "" && workset.Fingerprint(c.Binding) &&
+		m.validChoiceRoutes() && c.Decided == nil && c.Selected == 0 && c.Reason == "" && workset.Fingerprint(c.Binding) &&
 		len(c.Options) >= 2 && len(c.Options) <= 6 && (len(c.Plans) == 0 || len(c.Plans) == len(c.Options)) && c.Digest == m.choiceDigest()
 }
 
@@ -154,8 +177,8 @@ func (m Mission) validSelector(x Task) bool {
 // a brief public explanation. All executable inputs come from the menu.
 func (t *Tx) chooseEvaluation(m *Mission, x *Task, out Outcome) error {
 	a := out.Action
-	if !m.validSelector(*x) || x.Provider != DeviceQuote().Provider || !ValidID(out.Reference) ||
-		out.Charge != 0 || out.Failure != "" || out.Uncertain || out.Throttle != nil || out.Input <= 0 || out.Output <= 0 || out.Output > 1024 || out.Input > 16384-out.Output ||
+	if !m.validSelector(*x) || !m.validReadingReceipt(*x, out) || !ValidID(out.Reference) ||
+		out.Failure != "" || out.Uncertain || out.Throttle != nil ||
 		out.Tool != nil || out.Observation != "" || out.Scores != nil || out.Grade != nil || out.Verified || out.Measure != "" ||
 		!out.Tests[0].Empty() || !out.Tests[1].Empty() ||
 		!validText(a.Text, 640) || fingerprint(a) != fingerprint(Action{Kind: "select_evaluation", Selection: a.Selection, Text: a.Text}) {

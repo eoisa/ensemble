@@ -119,3 +119,33 @@ func TestEvaluationRequestAndResponseSecondReading(t *testing.T) {
 	test(`{"kind":"select_evaluation","selection":"No matching evaluation","text":"Needs changes."}`, "")
 	test(`{"kind":"decline","text":""}`, "")
 }
+
+func TestReaderRejectsMixedActions(t *testing.T) {
+	j := evaluationInput(t)
+	valid := core.Outcome{Reference: "response", Charge: 12, Input: 200, Output: 40, Action: core.Action{Kind: "select_evaluation", Selection: "Waitlist", Text: "This checks the queue."}}
+	got := readerResult(j, valid)
+	if got.Action.Selection != j.Mission.EvaluationChoice.Options[1].Source || got.Charge != 12 || got.Failure != "" {
+		t.Fatal(got)
+	}
+	for _, change := range []func(*core.Outcome){
+		func(o *core.Outcome) { o.Action.Kind = "decline" },
+		func(o *core.Outcome) { o.Action.Selection = j.Mission.EvaluationChoice.Options[0].Source },
+		func(o *core.Outcome) { o.Action.Kind = "fork" },
+		func(o *core.Outcome) { o.Action.Tool = "unexpected" },
+		func(o *core.Outcome) { o.Action.Text = "" },
+		func(o *core.Outcome) { o.Failure = "refused"; o.Retryable = true },
+	} {
+		bad := valid
+		change(&bad)
+		result := readerResult(j, bad)
+		if result.Retryable || result.Failure == "" || result.Charge != 12 || result.Reference != "response" {
+			t.Fatal("invalid reading lost the receipt or triggered retry", result)
+		}
+	}
+	j.Mission.EvaluationChoice.First = &core.EvaluationReading{Option: 2}
+	valid.Action.Kind = "decline"
+	valid.Action.Selection = ""
+	if got := readerResult(j, valid); got.Action.Selection != "none" || got.Charge != 12 || got.Failure != "" {
+		t.Fatal(got)
+	}
+}

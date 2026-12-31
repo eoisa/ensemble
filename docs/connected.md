@@ -4,6 +4,8 @@ The default configuration is a synthetic, loopback-only demo. Connected mode is 
 
 For a workspace that can open pull requests, consider [running publication separately](separate-publication.md). It keeps the GitHub App key away from model workers. The combined worker remains available without `processLogins`.
 
+An administrator can enable [two model readings before a protected evaluation](account-readings.md). The launch requires a review of the exact catalog and both account charges. A fixed evaluation remains available without this option.
+
 ## Service setup
 
 1. Build with `make bootstrap build`. This embeds the console in `.local/bin/isa`. The installed binary can run outside the checkout.

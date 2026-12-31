@@ -76,7 +76,14 @@ func (g *Gateway) Price(scope core.Scope, m core.Mission, x core.Task) (core.Quo
 		e := g.Evaluators[scope]
 		if m.ChoosingEvaluation() {
 			c := m.EvaluationChoice
-			if w == nil || !g.Config.Demo || g.Device == nil || m.Binding != w.Binding() || c.Binding != g.Device.Binding() {
+			if w == nil || m.Binding != w.Binding() {
+				return core.Quote{}, core.ErrDenied
+			}
+			if m.ChoosingOnAccount() {
+				if g.Config.Demo || w.Evaluator == nil || !w.Evaluator.AccountReadings || g.ChoiceProfiles != nil {
+					return core.Quote{}, core.ErrDenied
+				}
+			} else if !g.Config.Demo || g.Device == nil || c.Binding != g.Device.Binding() {
 				return core.Quote{}, core.ErrDenied
 			}
 			for _, p := range c.Options {
@@ -88,6 +95,25 @@ func (g *Gateway) Price(scope core.Scope, m core.Mission, x core.Task) (core.Quo
 				if w.EvaluationEngine() != p.Profile.Engine || !match || !g.Config.MatrixLimits(scope).Permits(p.Profile.Manifest) {
 					return core.Quote{}, core.ErrDenied
 				}
+			}
+			if m.ChoosingOnAccount() {
+				reader, ok := m.AccountReader(x)
+				if !ok {
+					return core.Quote{}, core.ErrDenied
+				}
+				// Avoid spending on the first reader when its required
+				// reviewer has already lost its approved credential.
+				for _, expected := range c.Readers {
+					r, exists := w.Routes[expected.Role]
+					if !exists || !r.Matches(os.Getenv(r.Secret)) {
+						return core.Quote{}, core.ErrDenied
+					}
+				}
+				r := w.Routes[reader.Role]
+				if !m.AcceptReaderQuote(x, r.Quote()) {
+					return core.Quote{}, core.ErrDenied
+				}
+				return r.Quote(), nil
 			}
 			return m.CorpusQuote(x)
 		}
@@ -178,6 +204,18 @@ func (g *Gateway) Dispatch(ctx context.Context, j core.Job, approve core.Dispatc
 		return core.Outcome{Failure: "Route or price changed"}
 	}
 	if j.Mission.ChoosingEvaluation() {
+		if j.Mission.ChoosingOnAccount() {
+			reader, ok := j.Mission.AccountReader(j.Task)
+			if !ok {
+				return core.Outcome{Failure: "The reader route changed"}
+			}
+			r := w.Routes[reader.Role]
+			body, err := accountReading(j, r)
+			if err != nil {
+				return core.Outcome{Failure: "The evaluation menu exceeds the approved input envelope or changed."}
+			}
+			return readerResult(j, g.request(ctx, j, r, body, nil, approve))
+		}
 		return g.Device.perform(ctx, j, approve)
 	}
 	if j.Mission.Mode == core.Evaluation {
@@ -210,15 +248,19 @@ func (g *Gateway) Dispatch(ctx context.Context, j core.Job, approve core.Dispatc
 		return g.Device.perform(ctx, j, approve)
 	}
 	r := w.Routes[j.Task.Role]
-	key := os.Getenv(r.Secret)
-	if !r.Matches(key) {
-		return core.Outcome{Failure: "The configured model credential changed"}
-	}
 	var choices []statement
 	var offered core.Action
 	b, err := connectedWithPlan(j, w, r, &choices, &offered)
 	if err != nil {
 		return core.Outcome{Failure: "The objective and required inputs exceed the approved input envelope. Split the work or narrow the request."}
+	}
+	return resolveAssignment(g.request(ctx, j, r, b, choices, approve), offered)
+}
+
+func (g *Gateway) request(ctx context.Context, j core.Job, r config.Route, b []byte, choices []statement, approve core.DispatchGate) core.Outcome {
+	key := os.Getenv(r.Secret)
+	if !r.Matches(key) {
+		return core.Outcome{Failure: "The configured model credential changed"}
 	}
 	url := "https://api.openai.com/v1/responses"
 	if r.Provider == "anthropic" {
@@ -260,13 +302,13 @@ func (g *Gateway) Dispatch(ctx context.Context, j core.Job, approve core.Dispatc
 		if !isStream(res.Header) {
 			return core.Outcome{Uncertain: true}
 		}
-		return resolveAssignment(streamed(r, res.Body, choices...), offered)
+		return streamed(r, res.Body, choices...)
 	}
 	raw, err := io.ReadAll(io.LimitReader(res.Body, (4<<20)+1))
 	if err != nil || len(raw) > 4<<20 {
 		return core.Outcome{Uncertain: true}
 	}
-	return resolveAssignment(interpret(r, raw, choices...), offered)
+	return interpret(r, raw, choices...)
 }
 func interpret(r config.Route, body []byte, choices ...statement) core.Outcome {
 	var v reply

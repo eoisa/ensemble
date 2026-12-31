@@ -51,7 +51,7 @@ func (m Mission) CheckProvider() string {
 
 func (m Mission) CorpusQuote(x Task) (Quote, error) {
 	if m.ChoosingEvaluation() {
-		if !m.validSelector(x) {
+		if m.ChoosingOnAccount() || !m.validSelector(x) {
 			return Quote{}, ErrDenied
 		}
 		return DeviceQuote(), nil

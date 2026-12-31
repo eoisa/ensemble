@@ -203,8 +203,9 @@ function Composer({ o, refresh, close }: { o: Overview; refresh: () => void; clo
       : undefined
   const [budget, amount] = useState(Math.min(5, o.workspace.budget / 1e6))
   const micros = Math.round(budget * 1e6)
+  const hostedChoice = choosing && !o.demo && !!o.accountReadings
   const invalidBudget =
-    !evaluating &&
+    (!evaluating || hostedChoice) &&
     !onDevice &&
     (!Number.isSafeInteger(micros) ||
       micros < 1 ||
@@ -279,7 +280,8 @@ function Composer({ o, refresh, close }: { o: Overview; refresh: () => void; clo
   const draft = {
     goal: text.trim(),
     waitForOwner: waitForOwner || undefined,
-    budget: evaluating || onDevice ? undefined : micros,
+    budget: (evaluating && !hostedChoice) || onDevice ? undefined : micros,
+    accountReadings: hostedChoice || undefined,
     snapshot: choosing ? '' : source,
     evaluationOffers: choosing ? menu.offers : undefined,
     tools: pickedTools.length ? pickedTools : undefined,
@@ -317,7 +319,20 @@ function Composer({ o, refresh, close }: { o: Overview; refresh: () => void; clo
   }>()
   const retry = pending?.signature === signature ? pending : undefined
   const reviewed = checked?.signature === signature ? checked.value : undefined
-  const canCheck = (connected || onDevice) && !corpus && o.actor.role === 'admin'
+  const expectedReadings = hostedChoice
+    ? {
+        lead: o.routes.lead,
+        reviewer: o.routes.reviewer,
+        entries: menu.entries.map(({ name, corpus, offer }) => ({
+          name,
+          description: offer.description.trim() || undefined,
+          function: corpus.function,
+          jobs: corpus.jobs,
+          examples: corpus.cases,
+        })),
+      }
+    : undefined
+  const canCheck = (connected || onDevice || hostedChoice) && !corpus && o.actor.role === 'admin'
   const feedDescription =
     feed.kind === 'team'
       ? 'Team thread only'
@@ -372,16 +387,16 @@ function Composer({ o, refresh, close }: { o: Overview; refresh: () => void; clo
         showReview(true)
         return
       }
-      if (intent === 'check') {
+      if (intent === 'check' || (intent === 'direct' && hostedChoice)) {
         if (!canCheck || retry) return
         const value = await post<LaunchPreview>(root + 'mission-preview', draft)
-        checkTerms(value, draft, target)
+        checkTerms(value, draft, target, expectedReadings)
         saveCheck({ signature, value })
         showReview(true)
         return
       }
       if (intent === 'apply' && (!reviewed || !canCheck)) return
-      if (intent === 'apply' && reviewed) checkTerms(reviewed, draft, target)
+      if (intent === 'apply' && reviewed) checkTerms(reviewed, draft, target, expectedReadings)
       const attempt = retry ?? {
         signature,
         key: request.current,
@@ -461,7 +476,7 @@ function Composer({ o, refresh, close }: { o: Overview; refresh: () => void; clo
                 <span>Tools allowed · {approvedTools.map((t) => t.key).join(', ')}</span>
               )}
               {onDevice && <span>Qwen3 4B on this computer · Up to 96 calls</span>}
-              {connected && (
+              {(connected || hostedChoice) && (
                 <span>External providers · Limit {invalidBudget ? 'required' : money(micros)}</span>
               )}
               {paired && <span>Two checked statements may be combined in one file</span>}
@@ -494,7 +509,11 @@ function Composer({ o, refresh, close }: { o: Overview; refresh: () => void; clo
               disabled={disabled || (!!retry && !retry.previewId)}
               onClick={() => void start('check')}
             >
-              {retry?.previewId ? 'Review submission' : 'Check limits'}
+              {retry?.previewId
+                ? 'Review submission'
+                : hostedChoice
+                  ? 'Review both calls'
+                  : 'Check limits'}
             </button>
             <small>{retry ? 'Retry with the same request' : 'No calls or charges'}</small>
           </div>
@@ -519,7 +538,13 @@ function Composer({ o, refresh, close }: { o: Overview; refresh: () => void; clo
               className="primary send"
               disabled={disabled}
               onClick={() => void start()}
-              aria-label={waitForOwner ? 'Save and wait for input' : 'Start mission'}
+              aria-label={
+                hostedChoice
+                  ? 'Review model charges'
+                  : waitForOwner
+                    ? 'Save and wait for input'
+                    : 'Start mission'
+              }
             >
               <ArrowUp size={19} />
             </button>
@@ -710,7 +735,7 @@ function Composer({ o, refresh, close }: { o: Overview; refresh: () => void; clo
                 )}
               </div>
             )}
-            {connected && (
+            {(connected || hostedChoice) && (
               <label>
                 Limit in USD
                 <input
@@ -721,6 +746,7 @@ function Composer({ o, refresh, close }: { o: Overview; refresh: () => void; clo
                   value={budget}
                   onChange={(e) => {
                     amount(Number(e.target.value))
+                    if (hostedChoice) menu.accept(false)
                     releases(false)
                   }}
                 />

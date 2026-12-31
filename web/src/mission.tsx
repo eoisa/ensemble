@@ -844,7 +844,9 @@ export function MissionPage({ id, o, refresh }: { id: string; o: Overview; refre
             <span>Rev {m.revision}</span>
             <span>
               {m.evaluationChoice
-                ? 'On-device evaluation'
+                ? m.evaluationChoice.readers
+                  ? 'Hosted selection'
+                  : 'On-device evaluation'
                 : m.corpus
                   ? 'Protected evaluation'
                   : m.localModel
@@ -883,6 +885,11 @@ export function MissionPage({ id, o, refresh }: { id: string; o: Overview; refre
               ) : canEdit &&
                 !ownerRejected &&
                 !(m.evaluationChoice?.attempt && !m.evaluationChoice.selected) &&
+                !(
+                  m.evaluationChoice?.readers &&
+                  !m.corpus &&
+                  (m.evaluationChoice.allocated ?? 0) !== (m.evaluationChoice.first ? 1 : 0)
+                ) &&
                 !m.waitForOwner &&
                 m.crossCheck?.state !== 'different' ? (
                 <button onClick={() => command({ action: 'resume' })} disabled={busy}>
@@ -922,7 +929,9 @@ export function MissionPage({ id, o, refresh }: { id: string; o: Overview; refre
             {m.corpus
               ? 'Jobs graded'
               : m.evaluationChoice
-                ? 'Lead calls'
+                ? m.evaluationChoice.readers
+                  ? 'Readings reserved'
+                  : 'Lead calls'
                 : m.localModel
                   ? 'Model calls'
                   : 'Spent'}
@@ -934,7 +943,11 @@ export function MissionPage({ id, o, refresh }: { id: string; o: Overview; refre
                 <small>/ {m.corpus.jobs.toLocaleString()}</small>
               </>
             ) : m.evaluationChoice ? (
-              (m.deviceTurns ?? 0)
+              m.evaluationChoice.readers ? (
+                (m.evaluationChoice.allocated ?? 0)
+              ) : (
+                (m.deviceTurns ?? 0)
+              )
             ) : m.localModel ? (
               <>
                 {m.deviceTurns ?? 0} <small>/ 96 calls</small>

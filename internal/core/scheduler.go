@@ -201,7 +201,7 @@ func (t *Tx) expire(m *Mission) {
 			return
 		}
 		charge.Expired = true
-		if m.Mode == Connected {
+		if m.Mode == Connected || m.ChoosingOnAccount() {
 			t.save("expenses", charge.ID, charge, m.ID)
 			t.invalidate(m, "paused", "A worker lease expired. Reconcile any provider charges.")
 			return
@@ -277,7 +277,7 @@ func (s *Store) Complete(ctx context.Context, j Job, out Outcome) error {
 		}
 		var pause accountPause
 		if out.Throttle != nil {
-			if m.Mode != Connected || e.Account == "" || out.Failure == "" || out.Charge != 0 {
+			if m.Mode != Connected && !m.ChoosingOnAccount() || e.Account == "" || out.Failure == "" || out.Charge != 0 {
 				return ErrInvalid
 			}
 			pause = t.recordThrottle(e, *out.Throttle)

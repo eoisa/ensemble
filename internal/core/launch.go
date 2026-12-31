@@ -6,6 +6,8 @@ import "time"
 // snapshot. Only the static terms go into ID. The remaining counts are
 // observations, never a promise of availability or an admission ticket.
 type LaunchPreview struct {
+	Readings       []ReadingLabel  `json:"readings,omitempty"`
+	ReadingReserve int64           `json:"readingReserve,omitempty"`
 	RequireHoldout bool            `json:"requireHoldout,omitempty"`
 	AssignFiles    bool            `json:"assignFiles,omitempty"`
 	ID             string          `json:"id"`
@@ -35,7 +37,7 @@ type LaunchPreview struct {
 // PostgreSQL read-only transaction at the HTTP boundary.
 func (t *Tx) PreviewLaunch(in NewMission) (LaunchPreview, error) {
 	if in.PreviewID != "" || !t.Actor.Admin() || !t.Actor.human() ||
-		(in.Mode != Connected && !(in.Mode == Local && in.LocalModel == DeviceModel)) {
+		(in.Mode != Connected && !(in.Mode == Evaluation && in.AccountReadings) && !(in.Mode == Local && in.LocalModel == DeviceModel)) {
 		return LaunchPreview{}, ErrDenied
 	}
 	var v LaunchPreview
@@ -50,7 +52,7 @@ func (t *Tx) checkLaunch(in NewMission, m *Mission, source storedSource, preview
 	if preview == nil && in.PreviewID == "" {
 		return nil
 	}
-	if !t.Actor.Admin() || !t.Actor.human() || (m.Mode != Connected && m.LocalModel != DeviceModel) {
+	if !t.Actor.Admin() || !t.Actor.human() || (m.Mode != Connected && !m.ChoosingOnAccount() && m.LocalModel != DeviceModel) {
 		return ErrDenied
 	}
 	pin := t.pin()
@@ -67,6 +69,10 @@ func (t *Tx) checkLaunch(in NewMission, m *Mission, source storedSource, preview
 	id := fingerprint([]any{"launch-v1", t.Tenant, t.Space, t.Actor.ID, t.Workspace.Revision, pin, in,
 		m.Binding, m.SourceReview, m.Roles, m.Providers, m.Editable, m.Tools, m.DetachedPair,
 		m.WaitForOwner, m.Slots, source.Hash()})
+	if m.ChoosingOnAccount() {
+		c := m.EvaluationChoice
+		id = fingerprint([]any{"launch-readings-v1", id, c.Options, c.Readers})
+	}
 	if m.AssignFiles {
 		id = fingerprint([]string{"file-assignments-v1", id})
 	}
@@ -93,6 +99,12 @@ func (t *Tx) checkLaunch(in NewMission, m *Mission, source storedSource, preview
 		Deliverable: m.Deliverable, Budget: m.Budget, Remaining: f.WorkspaceRemaining, Slots: m.Slots, Available: f.Free,
 		RecentWorkers: workers.Recent, ReadySeconds: workers.WindowSeconds, Routes: f.Routes,
 		RequireHoldout: m.RequireHoldout, AssignFiles: m.AssignFiles, Publish: m.Publish, Forum: m.Forum, WaitForOwner: m.WaitForOwner,
+	}
+	if m.ChoosingOnAccount() {
+		c := m.EvaluationChoice
+		preview.Source = "Approved evaluation options"
+		preview.Readings = c.Labels()
+		preview.ReadingReserve = c.Readers[0].Price + c.Readers[1].Price
 	}
 	lead := "lead"
 	if m.LocalModel != "" {

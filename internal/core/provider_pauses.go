@@ -135,7 +135,7 @@ func (t *Tx) ReviewProvider(in ProviderReview) (Receipt, error) {
 // discovered after admission releases an unsent reservation. Already-started
 // calls retain their holds until actual settlement, including after a pause.
 func (t *Tx) startModels(m Mission, rows []leaseRow) (bool, error) {
-	if m.Mode != Connected {
+	if m.Mode != Connected && !m.ChoosingOnAccount() {
 		return false, nil
 	}
 	var attempts []string

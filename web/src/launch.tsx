@@ -17,15 +17,25 @@ const leadState = {
   unpriced: 'The lead has no available price for its first call.',
 }
 
+type ReadingLabel = {
+  name: string
+  description?: string
+  function: string
+  jobs: number
+  examples: number
+}
+type ExpectedReadings = { lead: string; reviewer: string; entries: ReadingLabel[] }
 export type LaunchPreview = {
+  readings?: ReadingLabel[]
+  readingReserve?: number
   id: string
   at: string
-  mode: 'connected' | 'local'
+  mode: 'connected' | 'local' | 'evaluation'
   snapshot: string
   source: string
   base: string
   files: number
-  deliverable: 'change' | 'report'
+  deliverable: 'change' | 'report' | ''
   budget: number
   workspaceRemaining: number
   slots: number
@@ -64,6 +74,7 @@ export function checkTerms(
     repairLimit?: number
   },
   target: Overview['destination'],
+  menu?: ExpectedReadings,
 ) {
   if (
     !v ||
@@ -71,8 +82,8 @@ export function checkTerms(
     !/^[a-f0-9]{64}$/.test(v.id) ||
     !Object.hasOwn(leadState, v.leadStatus) ||
     !v.source ||
-    !v.base ||
-    v.files < 1 ||
+    (!menu && (!v.base || v.files < 1 || v.readings || v.readingReserve)) ||
+    !!menu !== (v.mode === 'evaluation') ||
     !Number.isInteger(v.files) ||
     !Number.isFinite(Date.parse(v.at)) ||
     v.mode !== draft.mode ||
@@ -82,9 +93,55 @@ export function checkTerms(
     v.forum !== draft.forum ||
     (!v.publish && (v.destination || v.assignFiles || v.requireHoldout)) ||
     (v.assignFiles && (v.mode !== 'connected' || (v.destination?.files?.length ?? 0) < 2)) ||
-    (v.mode === 'connected' ? v.budget !== draft.budget : v.localCalls !== 96)
+    (v.mode !== 'local' ? v.budget !== draft.budget : v.localCalls !== 96)
   ) {
     throw new Error('The service returned different mission terms. Refresh and check again.')
+  }
+  if (menu) {
+    const routes = v.routes
+    if (
+      v.publish ||
+      v.forum ||
+      v.waitForOwner ||
+      v.snapshot ||
+      v.files ||
+      v.deliverable ||
+      !Array.isArray(v.readings) ||
+      v.readings.length !== menu.entries.length ||
+      menu.entries.length < 2 ||
+      menu.entries.length > 6 ||
+      !v.readings.every((item, i) => {
+        const expected = menu.entries[i]
+        return (
+          item &&
+          item.name === expected.name &&
+          item.description === expected.description &&
+          item.function === expected.function &&
+          item.jobs === expected.jobs &&
+          item.examples === expected.examples
+        )
+      }) ||
+      !Array.isArray(routes) ||
+      routes.length !== 2 ||
+      routes[0].role !== 'lead' ||
+      routes[1].role !== 'reviewer' ||
+      routes[0].provider !== menu.lead ||
+      routes[1].provider !== menu.reviewer ||
+      !routes.every(
+        (r) =>
+          Number.isSafeInteger(r.price) &&
+          r.price > 0 &&
+          Number.isSafeInteger(r.tokens) &&
+          r.tokens > 0,
+      ) ||
+      routes[0].price !== v.leadReserve ||
+      v.readingReserve !== routes[0].price + routes[1].price ||
+      v.readingReserve > v.budget
+    ) {
+      throw new Error(
+        'The reader routes, prices or checks changed. Refresh and review the list again.',
+      )
+    }
   }
   const d = v.destination
   if (
@@ -152,8 +209,12 @@ export function LaunchReview({
             <strong>{local ? v.localCalls + ' calls' : money(v.budget)}</strong>
           </div>
           <div>
-            <small>First call, up to</small>
-            <strong>{v.leadStatus === 'unpriced' ? 'Unavailable' : money(v.leadReserve)}</strong>
+            <small>{v.readings ? 'Both calls, up to' : 'First call, up to'}</small>
+            <strong>
+              {v.leadStatus === 'unpriced'
+                ? 'Unavailable'
+                : money(v.readingReserve ?? v.leadReserve)}
+            </strong>
           </div>
           <div>
             <small>Free slots</small>
@@ -174,6 +235,24 @@ export function LaunchReview({
             seconds. Activity can change.
           </p>
         </div>
+        {v.readings && (
+          <section aria-label="Reader limits" className="launchScope">
+            <strong>Up to two calls on workspace accounts</strong>
+            {v.routes?.map((r) => (
+              <p key={r.role}>
+                <b>{r.role === 'lead' ? 'Lead' : 'Reviewer'}</b> · {r.provider} · Up to{' '}
+                {money(r.price)}
+              </p>
+            ))}
+            <p>
+              The reviewer gets a separate request only if the lead selects a check. Either call may
+              incur charges. If they disagree, no checker starts.
+            </p>
+            {v.readingReserve && v.workspaceRemaining < v.readingReserve ? (
+              <p role="alert">The remaining workspace budget cannot cover both calls.</p>
+            ) : null}
+          </section>
+        )}
         <div className="capacity">
           <details>
             <summary className="row">
@@ -185,13 +264,33 @@ export function LaunchReview({
           </details>
         </div>
         <div className="launchScope">
-          <strong>
-            {v.deliverable === 'change' ? 'Verified change' : 'Research report'} · {v.source}
-          </strong>
-          <p>
-            {v.files.toLocaleString()} {v.files === 1 ? 'file' : 'files'} · Base{' '}
-            <code>{v.base}</code>
-          </p>
+          {v.readings ? (
+            <>
+              <strong>What the readers receive</strong>
+              <p>{goal}</p>
+              {v.readings.map((row) => (
+                <div key={row.name}>
+                  <b>{row.name}</b> · <code>{row.function}</code> · {row.jobs.toLocaleString()} jobs
+                  · {row.examples.toLocaleString()} examples
+                  {row.description && <p>{row.description}</p>}
+                </div>
+              ))}
+              <p>
+                Each model may decline. Examples, expected answers and source files stay with the
+                checker.
+              </p>
+            </>
+          ) : (
+            <>
+              <strong>
+                {v.deliverable === 'change' ? 'Verified change' : 'Research report'} · {v.source}
+              </strong>
+              <p>
+                {v.files.toLocaleString()} {v.files === 1 ? 'file' : 'files'} · Base{' '}
+                <code>{v.base}</code>
+              </p>
+            </>
+          )}
           {reviewSlots && (
             <p>
               Request up to {reviewSlots.toLocaleString()} slots. Each increase requires approval.
@@ -233,26 +332,38 @@ export function LaunchReview({
           ) : (
             <p>No GitHub writes.</p>
           )}
-          {!local && <p>Selected material can go to your model providers and incur charges.</p>}
-          <details>
-            <summary className="row">
-              <ChevronRight size={14} />
-              Mission goal
-            </summary>
-            <p>{goal}</p>
-          </details>
+          {!v.readings && (
+            <>
+              {!local && <p>Selected material can go to your model providers and incur charges.</p>}
+              <details>
+                <summary className="row">
+                  <ChevronRight size={14} />
+                  Mission goal
+                </summary>
+                <p>{goal}</p>
+              </details>
+            </>
+          )}
         </div>
         {error && <p role="alert">{error}</p>}
         <div className="row spread">
           <button disabled={busy} onClick={close}>
             Back to draft
           </button>
-          <button className="primary" disabled={busy} onClick={submit}>
+          <button
+            className="primary"
+            disabled={
+              busy || (!retry && !!v.readingReserve && v.workspaceRemaining < v.readingReserve)
+            }
+            onClick={submit}
+          >
             {retry
               ? 'Retry submission'
-              : v.waitForOwner
-                ? 'Save and wait for input'
-                : 'Start checked mission'}
+              : v.readings
+                ? 'Approve calls and start'
+                : v.waitForOwner
+                  ? 'Save and wait for input'
+                  : 'Start checked mission'}
           </button>
         </div>
       </div>

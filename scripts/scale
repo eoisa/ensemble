@@ -23,6 +23,15 @@ case "${1:-}" in
     (cd web && npm test)
     exit
     ;;
+  hosted-selection)
+    go run ./cmd/isa migrate
+    go test -race -count=1 -v -run '^Test(HostedEvaluationReadings|AccountReadings.*|ReaderRejectsMixedActions)$' ./internal/core ./internal/httpapi ./internal/providers
+    exit
+    ;;
+  hosted-selection-model)
+    ISA_HOSTED_INFERENCE=yes go test ./internal/httpapi -run '^TestHostedEvaluationModel$' -count=1 -v -timeout 3m
+    exit
+    ;;
   expense-drill)
     go run ./cmd/isa migrate
     ISA_SCALE_TEST=yes go test ./internal/core -run '^TestExpenseReviewBurst$' -count=1 -v -timeout 3m

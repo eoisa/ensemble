@@ -263,7 +263,7 @@ func (t *Tx) insertTeam(m Mission, tasks []Task, events []Event) error {
 }
 
 func (t *Tx) prepareMission(in NewMission, preview *LaunchPreview) (Mission, error) {
-	if in.EvaluationOffers != nil || in.ChoiceBinding != "" {
+	if in.AccountReadings || in.EvaluationOffers != nil || in.ChoiceBinding != "" {
 		return t.prepareChoice(in, preview)
 	}
 	if t.Workspace.Frozen {
@@ -488,7 +488,7 @@ func (t *Tx) Create(in NewMission) (Receipt, error) {
 		return Receipt{}, err
 	}
 	receipt := Receipt{ID: m.ID, State: m.State}
-	if c := m.EvaluationChoice; c != nil && len(c.Plans) > 0 {
+	if c := m.EvaluationChoice; c != nil && (len(c.Plans) > 0 || c.Readers != nil) {
 		receipt.OfferDigest = c.Digest
 	}
 	return receipt, nil
@@ -561,6 +561,9 @@ func (t *Tx) CommandMission(id string, c Control) (Receipt, error) {
 	if (!stop || c.CurrentOnly) && (m.Revision != c.Revision || m.Generation != c.Generation) {
 		return Receipt{}, ErrConflict
 	}
+	if c.Action == "resume" && m.ChoosingOnAccount() && m.EvaluationChoice.Allocated != m.EvaluationChoice.reading() {
+		return Receipt{}, invalid("this reading was already reserved. Start a newly reviewed mission to try again")
+	}
 	if c.Action == "resume" && m.EvaluationChoice != nil && !m.ChoosingEvaluation() && m.Corpus == nil {
 		return Receipt{}, ErrDenied
 	}
@@ -605,7 +608,9 @@ func (t *Tx) CommandMission(id string, c Control) (Receipt, error) {
 		if t.unsettled(id) {
 			return Receipt{}, invalid("resolve pending external calls before resuming")
 		}
-		if m.Held+m.Spent >= m.Budget && (m.Repairing || len(t.effects(id)) == 0) {
+		// After agreement the only remaining work is the approved, zero-cost checker.
+		checking := m.Mode == Evaluation && m.Corpus != nil && m.EvaluationChoice != nil && m.EvaluationChoice.Readers != nil && m.Held == 0 && m.Spent == m.Budget
+		if !checking && m.Held+m.Spent >= m.Budget && (m.Repairing || len(t.effects(id)) == 0) {
 			return Receipt{}, ErrLimit
 		}
 		if !m.Repairing && len(t.effects(id)) != 0 {

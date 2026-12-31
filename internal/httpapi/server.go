@@ -173,6 +173,7 @@ func (s *Server) Handler(ctx context.Context) (http.Handler, error) {
 			"now": t.Now, "activeReviews": reviews.Active, "reviewNext": reviews.Next,
 			"evaluator":        s.Evaluators[t.Scope] != "" && t.Actor.Admin(),
 			"evaluationEngine": engine,
+			"accountReadings":  !s.Config.Demo && t.Actor.Admin() && s.Evaluators[t.Scope] != "" && c.Evaluator != nil && c.Evaluator.AccountReadings,
 			"demo":             s.Config.Demo, "device": deviceBinding != "", "deviceBinding": deviceBinding,
 			"tenant": t.Tenant, "workspace": t.Workspace, "actor": t.Actor, "members": t.Members(),
 			"tools": tools, "attention": t.NeedsAttention(), "missions": t.Missions(), "sources": t.Sources(), "cursor": t.Head(), "routes": routes,

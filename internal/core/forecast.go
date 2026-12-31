@@ -71,7 +71,15 @@ func (t *Tx) preview(m Mission) (Forecast, error) {
 	accounts := map[string]accountUse{}
 	pools := map[string]int{}
 	prices := map[string]Quote{}
-	if m.Mode == Connected {
+	if m.ChoosingOnAccount() {
+		for _, r := range m.EvaluationChoice.Readers {
+			q := t.prices[r.Role]
+			if readerFor(r.Role, q) != r {
+				return Forecast{}, ErrDenied
+			}
+			prices[r.Role] = q
+		}
+	} else if m.Mode == Connected {
 		for _, role := range slices.Sorted(maps.Keys(t.prices)) {
 			if len(m.Roles) > 0 && !slices.Contains(m.Roles, role) || m.Deliverable == "report" && role == "builder" {
 				continue
@@ -137,11 +145,18 @@ func (t *Tx) preview(m Mission) (Forecast, error) {
 	f.Considered = len(candidates)
 	deviceTurns := m.DeviceTurns
 	for i, role := range candidates {
-		if role == "tool" || role == "verifier" || m.Mode == Evaluation || m.Mode == Local && m.LocalModel == "" {
+		if role == "tool" || role == "verifier" || m.Mode == Evaluation && !m.ChoosingOnAccount() || m.Mode == Local && m.LocalModel == "" {
 			f.Fits++
 			continue
 		}
-		if m.LocalModel != "" {
+		if m.ChoosingOnAccount() {
+			c := m.EvaluationChoice
+			if c.Allocated != c.reading() {
+				f.RateLimited++
+				continue
+			}
+			role = c.Readers[c.reading()].Role
+		} else if m.LocalModel != "" {
 			if deviceTurns >= DeviceCalls {
 				f.RateLimited++
 				continue

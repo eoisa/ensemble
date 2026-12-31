@@ -85,7 +85,7 @@ func (m Mission) MatchesChoice(digest string, w capacity.Window) bool {
 		m.Created.UTC().Format(time.RFC3339Nano) != w.Plan.Created || m.Snapshot == "" || *m.Corpus != w.Corpus ||
 		*m.Measurement != w.Plan || c == nil || c.Digest != digest || c.Digest != m.choiceDigest() ||
 		len(c.Options) < 2 || len(c.Options) > 6 || len(c.Options) != len(c.Plans) ||
-		c.Model != DeviceModel || c.Disagreement != 0 || c.Selected < 1 || c.Selected > len(c.Plans) ||
+		!m.validChoiceRoutes() || c.Readers != nil && c.Allocated != 2 || c.Disagreement != 0 || c.Selected < 1 || c.Selected > len(c.Plans) ||
 		c.Plans[c.Selected-1] != w.Plan || c.Options[c.Selected-1].Source != m.Snapshot ||
 		c.Options[c.Selected-1].Profile != w.Corpus || c.First == nil || c.Decided == nil ||
 		c.First.Option != c.Selected || !ValidID(c.First.Attempt) || !ValidID(c.Attempt) || c.First.Attempt == c.Attempt ||

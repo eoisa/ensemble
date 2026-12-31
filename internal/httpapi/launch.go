@@ -13,7 +13,12 @@ import (
 // authenticated server context.
 func (s *Server) missionSettings(t *core.Tx, in core.NewMission) (core.NewMission, error) {
 	c := s.Config.Workspace(t.Scope)
-	if in.EvaluationOffers != nil {
+	if in.AccountReadings {
+		if in.Mode != core.Evaluation || in.EvaluationOffers == nil || s.Config.Demo || !t.Actor.Admin() || c == nil || c.Evaluator == nil || !c.Evaluator.AccountReadings {
+			return core.NewMission{}, core.ErrDenied
+		}
+		in.ChoiceBinding = c.Binding()
+	} else if in.EvaluationOffers != nil {
 		if in.Mode != core.Evaluation || !s.Config.Demo || s.DeviceBinding == "" || !t.Actor.Admin() {
 			return core.NewMission{}, core.ErrDenied
 		}

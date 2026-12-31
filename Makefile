@@ -58,6 +58,12 @@ stage-check:
 stage-smoke: build .local/inference/invitecheck.wasm
 	ISA_STAGE_TEST=yes go test -count=1 -race -v -timeout=5m ./cmd/isa -run '^TestStaged(Policy|Split)?Processes$$'
 
+.PHONY: hosted-selection hosted-selection-model
+hosted-selection:
+	scripts/scale hosted-selection
+hosted-selection-model: device
+	scripts/with-device scripts/scale hosted-selection-model
+
 .PHONY: hosted-holdout hosted-holdout-model hosted-split hosted-split-model
 hosted-split:
 	ISA_HOSTED_SPLIT=yes $(MAKE) hosted-holdout

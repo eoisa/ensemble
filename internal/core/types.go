@@ -274,6 +274,7 @@ type Detail struct {
 	Events            []Event           `json:"events"`
 }
 type NewMission struct {
+	AccountReadings  bool                 `json:"accountReadings,omitempty"`
 	EvaluationOffers []EvaluationOffer    `json:"evaluationOffers,omitempty"`
 	ChoiceBinding    string               `json:"-"`
 	PreviewID        string               `json:"previewId,omitempty"`

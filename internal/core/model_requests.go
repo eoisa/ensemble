@@ -37,8 +37,8 @@ var bodyDigest = regexp.MustCompile("^[0-9a-f]{64}$")
 
 func (r ModelRequest) valid(j Job, in Exposure) bool {
 	provider, _, _ := strings.Cut(j.Task.Provider, "/")
-	live := j.Mission.Mode == Connected && (provider == "openai" || provider == "anthropic")
-	device := (j.Mission.Mode == Local && j.Mission.LocalModel == DeviceModel || j.Mission.ChoosingEvaluation()) && j.Task.Provider == "local/"+DeviceModel
+	live := (j.Mission.Mode == Connected || j.Mission.ChoosingOnAccount()) && (provider == "openai" || provider == "anthropic")
+	device := (j.Mission.Mode == Local && j.Mission.LocalModel == DeviceModel || j.Mission.ChoosingEvaluation() && !j.Mission.ChoosingOnAccount()) && j.Task.Provider == "local/"+DeviceModel
 	if (!live && !device) || j.Task.Role == "tool" || j.Task.Role == "verifier" || j.Checks != nil ||
 		!bodyDigest.MatchString(r.Digest) || r.Bytes < 1 || r.Bytes > 2000000 || r.Forum == nil ||
 		len(r.Forum) > 32 || len(r.Forum) > len(in.Direct) {

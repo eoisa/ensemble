@@ -89,7 +89,7 @@ const (
 )
 
 func (pool AssignmentPool) accepts(m Mission) bool {
-	device := m.ChoosingEvaluation() || m.Mode == Local && m.LocalModel != ""
+	device := m.ChoosingEvaluation() && !m.ChoosingOnAccount() || m.Mode == Local && m.LocalModel != ""
 	return pool == AllTasks || pool == OnDeviceTasks && device || pool == NonDeviceTasks && !device
 }
 
@@ -200,7 +200,14 @@ func (t *Tx) admit(m Mission, ready []Task, pricing Pricing) ([]Job, error) {
 			}
 			partitions++
 		}
-		if m.ChoosingEvaluation() && m.DeviceTurns+turns >= 3 || m.LocalModel != "" && x.Role != "tool" && x.Role != "verifier" && m.DeviceTurns+turns >= DeviceCalls {
+		// A paid menu authorizes one reservation per reader. An
+		// interrupted, rejected or ambiguous request cannot be retried
+		// under the same preview, even if the owner presses resume.
+		if m.ChoosingOnAccount() && m.EvaluationChoice.Allocated != m.EvaluationChoice.reading() {
+			t.invalidate(&m, "blocked", "This reading was already reserved. Start a newly reviewed mission to try again.")
+			return nil, t.failure
+		}
+		if m.ChoosingEvaluation() && !m.ChoosingOnAccount() && m.DeviceTurns+turns >= 3 || m.LocalModel != "" && x.Role != "tool" && x.Role != "verifier" && m.DeviceTurns+turns >= DeviceCalls {
 			if len(selected) > 0 {
 				break
 			}
@@ -274,7 +281,7 @@ func (t *Tx) admit(m Mission, ready []Task, pricing Pricing) ([]Job, error) {
 			use.Tokens += int64(q.Tokens)
 			balances[q.Account] = use
 		}
-		if m.ChoosingEvaluation() || m.LocalModel != "" && x.Role != "tool" && x.Role != "verifier" {
+		if m.ChoosingEvaluation() && !m.ChoosingOnAccount() || m.LocalModel != "" && x.Role != "tool" && x.Role != "verifier" {
 			turns++
 		}
 		if m.Corpus != nil && m.Corpus.Matrix != "" && x.Pack != nil && x.Attempt != "" {
@@ -344,6 +351,9 @@ func (t *Tx) admit(m Mission, ready []Task, pricing Pricing) ([]Job, error) {
 			m.Tools[m.toolIndex(x)].Attempts++
 		}
 	}
+	if m.ChoosingOnAccount() {
+		m.EvaluationChoice.Allocated++
+	}
 	m.DeviceTurns += turns
 	m.MatrixRetries += matrixRetries
 	m.Held += reserved
@@ -366,6 +376,7 @@ func (t *Tx) admit(m Mission, ready []Task, pricing Pricing) ([]Job, error) {
 			if m.ChoosingEvaluation() {
 				copy := *c
 				copy.Options = slices.Clone(c.Options)
+				copy.Readers = slices.Clone(c.Readers)
 				copy.Plans = slices.Clone(c.Plans)
 				j.Mission.EvaluationChoice = &copy
 			}
@@ -526,6 +537,9 @@ func (t *Tx) batchEvents(mission string, events []Event) {
 }
 
 func executionQuoteAllowed(m Mission, x Task, q Quote) bool {
+	if m.ChoosingOnAccount() {
+		return m.AcceptReaderQuote(x, q)
+	}
 	if m.Mode == Evaluation {
 		want, err := m.CorpusQuote(x)
 		return err == nil && want == q

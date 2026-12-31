@@ -100,10 +100,11 @@ func (p Sandbox) ValidFunction() bool {
 }
 
 type Evaluator struct {
-	Engine string                `json:"engine,omitempty"`
-	Matrix *workset.MatrixLimits `json:"matrix,omitempty"`
-	Module string                `json:"module,omitempty"`
-	Digest string                `json:"sha256"`
+	AccountReadings bool                  `json:"accountReadings,omitempty"`
+	Engine          string                `json:"engine,omitempty"`
+	Matrix          *workset.MatrixLimits `json:"matrix,omitempty"`
+	Module          string                `json:"module,omitempty"`
+	Digest          string                `json:"sha256"`
 }
 type Workspace struct {
 	ProcessLogins *core.ProcessLogins `json:"processLogins,omitempty"`
@@ -253,6 +254,9 @@ func (c Config) Validate() error {
 			p.Engine == "" && !filepath.IsAbs(p.Module) ||
 			p.Engine != "" && (p.Engine != workset.PolicyEngine || p.Module != "" || p.Matrix == nil)) {
 			return errors.New("pin the evaluator digest and either an absolute WASI module or cel-v1 with explicit matrix limits")
+		}
+		if w.Evaluator != nil && w.Evaluator.AccountReadings && (c.Demo || w.Routes["lead"].Provider == "" || w.Routes["reviewer"].Provider == "") {
+			return errors.New("accountReadings requires a hosted workspace with lead and reviewer routes")
 		}
 		if w.Evaluator != nil && w.Evaluator.Matrix != nil && !w.Evaluator.Matrix.Valid() {
 			return errors.New("invalid matrix case or runtime limits")

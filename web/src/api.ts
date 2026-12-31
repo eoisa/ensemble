@@ -124,6 +124,8 @@ export type Mission = {
   follow?: string[]
   fullTopics?: string[]
   evaluationChoice?: {
+    readers?: { role: string; provider: string; price: number; tokens: number }[]
+    allocated?: number
     plans?: ActivityPlan[]
     first?: { attempt: string; option: number; reason: string; at: string }
     disagreement?: number
@@ -464,6 +466,7 @@ export type Overview = {
   providerNotices?: ProviderNotice[] | null
   device?: boolean
   deviceBinding?: string
+  accountReadings?: boolean
   evaluator?: boolean
   evaluationEngine?: '' | 'cel-v1'
   boardHead: number
