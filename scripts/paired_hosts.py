@@ -27,7 +27,8 @@ NS = 10**9
 # The two clocks are screened independently against HTTP dates, not
 # synchronized by this script. Reserve three seconds of margin per host.
 MARGIN = 3*NS
-ACTIONS = {"reserve": "policy-reserve", "window": "policy-window-large", "choice": "policy-led-window"}
+ACTIONS = {"reserve": "policy-reserve", "window": "policy-window-large", "choice": "policy-led-window",
+           "choice1024": "policy-led-1024"}
 HEX = r"[0-9a-f]{64}"
 LOG_PREFIX = "ISA_PEER_SAMPLE "
 LIMIT = 128 << 10
@@ -124,7 +125,7 @@ def primary(slot, dest):
     os.environ["PATH"] = str(Path(".local/bin").resolve()) + ":" + os.environ["PATH"]
     archive(corpus, dest / "trial", dict(ticks=spec.ticks, jobs=spec.jobs, pools=20, limit=3600,
                                          target=spec.target, offset=spec.offset, duration=spec.duration,
-                                         seats=26000 if spec.profile=="reserve" else 28000, led=spec.profile=="choice"))
+                                         seats=26000 if spec.profile=="reserve" else 28000, led=spec.profile in peer_cell.LED_PROFILES))
     return dict(slot=slot, issued=raw, system=platform.system(), machine=platform.machine(),
                 binarySHA256=digest(Path(".local/bin/isa").read_bytes()), clocks=[clock, utc_check()])
 
@@ -210,7 +211,7 @@ def compare(main, peer, archive):
     require(peer["baseline"]["endedNs"] + 2*MARGIN < created*NS and
             pause - 2*MARGIN > opening*NS and last + 2*MARGIN < (opening+spec.duration)*NS,
             "clock margins leave an unproven overlap")
-    led = spec.profile == "choice"
+    led = spec.profile in peer_cell.LED_PROFILES
     require(led == ("selection" in archive["measurements"]) == archive.get("parameters", {}).get("led", False),
             "different primary selection profile")
     summary = archive["measurements"]["planned"]["summary"]
@@ -293,7 +294,7 @@ def main():
     modes = parser.add_subparsers(dest="action", required=True)
     for action in ("primary", "observe"):
         mode = modes.add_parser(action)
-        mode.add_argument("slot", help="reserve/UTC_SECONDS, window/UTC_SECONDS or choice/UTC_SECONDS")
+        mode.add_argument("slot", help="PROFILE/UTC_SECONDS with profile reserve, window, choice or choice1024")
         mode.add_argument("out", type=Path)
         mode.add_argument("--github-clock", required=True, action="store_true",
                           help="compare host time against two public api.github.com HTTP Date headers")

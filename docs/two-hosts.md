@@ -108,6 +108,8 @@ The [diagnostic record](results/private-read-choice-stop.json) includes the appr
 
 ## Run the comparison
 
+For the larger [1,024-step domains](model-lead.md#larger-clock-ranges), use `choice1024` on both hosts and `make policy-led-1024-rehearsal` before choosing a start time. The checker verifies the grid and the model selection route against the named schedule.
+
 For `choice`, prepare the [local model and rehearsal](model-lead.md#check-the-full-menu-before-starting-the-fleet) on the primary Mac before scheduling a slot. The two imports finish before the baseline. Both readings must finish on the original mission clock. The observer receives only a schedule and runs no model. A `window` record and a `choice` record cannot be substituted for each other.
 
 Use two disposable workspaces on separate machines with the same clean source revision. Follow the [local toolchain instructions](../README.md#run-locally). The full primary run and replay are CPU intensive. This is an opt-in test that uses synthetic product data. Use the same literal value of `slot` on both hosts. The start must be less than 15 minutes away and allow time for both baselines.

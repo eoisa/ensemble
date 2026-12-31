@@ -57,7 +57,7 @@ def setup(profile="reserve"):
     shared = json.loads(json.dumps(dict(baseline=peer["baseline"],probe=probe)))
     shared["probe"]["active"].update(p95Ns=150000,samplesNs=[150000]*1000)
     trial = dict(measurements=dict(shared,terminal=terminal,planned=dict(summary=summary)))
-    if profile == "choice":
+    if profile in h.peer_cell.LED_PROFILES:
         trial["parameters"] = dict(led=True)
         trial["measurements"]["selection"] = {}
     return main, peer, trial
@@ -144,18 +144,37 @@ class Comparison(unittest.TestCase):
             check(slot, False)
         with self.assertRaises(RuntimeError):
             check("window/"+str(EPOCH), True)
-        for profile in ("choice", "window"):
+        for profile in ("choice", "choice1024", "window"):
             main, peer, trial = setup(profile)
-            trial["parameters"] = dict(led=profile != "choice")
+            trial["parameters"] = dict(led=profile not in h.peer_cell.LED_PROFILES)
             with self.assertRaises(RuntimeError):
                 h.compare(main, peer, trial)
-            trial["parameters"]["led"] = profile == "choice"
-            if profile == "choice":
+            trial["parameters"]["led"] = profile in h.peer_cell.LED_PROFILES
+            if profile in h.peer_cell.LED_PROFILES:
                 trial["measurements"].pop("selection")
             else:
                 trial["measurements"]["selection"] = {}
             with self.assertRaises(RuntimeError):
                 h.compare(main, peer, trial)
+
+    def test_longer_grid_is_separate_from_the_original(self):
+        from led_policy import LeadWindow, LeadWindow1024, signup
+        slot = "choice1024/" + str(EPOCH)
+        spec = h.start_slot(slot)
+        self.assertEqual(h.ACTIONS[spec.profile], "policy-led-1024")
+        self.assertEqual(LeadWindow1024.ticks, spec.ticks)
+        self.assertEqual(LeadWindow.ticks, 912)
+        self.assertEqual(LeadWindow1024.plan, (spec.target, spec.offset, spec.duration))
+        expected = 68_719_476_736
+        for manifest in (LeadWindow1024.queue(True), signup(1024, spec.jobs, LeadWindow1024.seconds)):
+            self.assertEqual((manifest["cases"], manifest["jobs"]), (expected, 30000))
+            profile = dict(engine="cel-v1", cases=expected, jobs=30000)
+            align = h.peer_cell.align_primary
+            with patch("time.time", side_effect=[EPOCH-30, EPOCH+1]), patch("time.sleep"):
+                align(slot, profile, *LeadWindow1024.plan, led=True)
+            with self.assertRaises(RuntimeError):
+                align("choice/" + str(EPOCH), profile, *LeadWindow1024.plan, led=True)
+        h.compare(*setup("choice1024"))
 
     def test_schedule(self):
         for raw in ("reserve", "bogus/1800000000", "reserve/1800000000.1", "window/-1", "reserve/1;false"):

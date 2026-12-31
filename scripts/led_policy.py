@@ -137,3 +137,8 @@ class LeadTrial(Selection, PolicyTrial):
 
 class LeadWindow(Selection, PolicyWindowLarge):
     """Same policy, assignment, clock and probes as the direct large run."""
+
+
+class LeadWindow1024(LeadWindow):
+    """Expand all three time domains while holding the observation rules fixed."""
+    ticks = 1024

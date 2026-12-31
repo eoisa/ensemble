@@ -69,7 +69,9 @@ PAIR_SPECS = {
     "reserve": (120, 60, 25000, 27000, 416),
     "window": (150, 1800, 25000, 30000, 912),
     "choice": (150, 1800, 25000, 30000, 912),
+    "choice1024": (150, 1800, 25000, 30000, 1024),
 }
+LED_PROFILES = ("choice", "choice1024")
 
 
 def pair_slot(raw):
@@ -80,7 +82,7 @@ def pair_slot(raw):
 
 def align_primary(raw, manifest, target, offset, duration, *, led=False):
     profile, when = pair_slot(raw)
-    require(led == (profile == "choice"), "different route to the evaluation")
+    require(led == (profile in LED_PROFILES), "different route to the evaluation")
     after, seconds, count, jobs, ticks = PAIR_SPECS[profile]
     require((offset, duration, target) == (after, seconds, count) and
             manifest["engine"] == "cel-v1" and manifest["cases"] == 64*ticks**3 and
