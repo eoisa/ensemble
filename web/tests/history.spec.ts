@@ -140,6 +140,17 @@ test('distinguish repeat goals without disclosing held or delivery sources', asy
   }
   await page.setViewportSize({ width: 360, height: 720 })
   await page.getByRole('button', { name: 'Browse mission history' }).click()
+  const search = page.getByLabel('Search missions')
+  await search.fill(goal)
+  for (const width of [360, 580, 600, 1280]) {
+    await page.setViewportSize({ width, height: 720 })
+    await expect(search).toHaveValue(goal)
+    await expect.poll(() => search.evaluate((e) => e.clientWidth)).toBeGreaterThan(198)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      width,
+    )
+  }
+  await page.setViewportSize({ width: 360, height: 720 })
   await page.getByLabel('Filter by product source').selectOption(b.id)
   await expect(rows).toHaveCount(1)
   await expect(rows.first()).toHaveAttribute('href', '#mission/second_mission')

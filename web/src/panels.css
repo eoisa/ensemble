@@ -927,8 +927,12 @@ summary::-webkit-details-marker {
   .missionRow > svg {
     display: none;
   }
-  .recents .search {
-    width: 110px;
+  .recents > .row {
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .historySearch {
+    flex-basis: 100%;
   }
   .recents h3 {
     font-size: 14px;
@@ -1948,13 +1952,6 @@ summary::-webkit-details-marker {
   .historyFilters small {
     order: 1;
     width: 100%;
-  }
-  .recents > .row {
-    gap: 6px;
-    flex-wrap: wrap;
-  }
-  .recents .search {
-    width: 102px;
   }
   .missionRow small {
     overflow-wrap: anywhere;

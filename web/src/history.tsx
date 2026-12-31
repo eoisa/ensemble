@@ -108,13 +108,13 @@ export function ProjectList({ o }: { o: Overview }) {
     <section className="recents" ref={heading} aria-label="Missions">
       <div className="row spread">
         <h3>{full ? 'Mission history' : 'Recent missions'}</h3>
-        <div className="row">
+        <div className="row historySearch">
           <label className="search">
             <Search size={15} />
             <input
               aria-label="Search missions"
               type="search"
-              placeholder="Search"
+              placeholder="Find a mission"
               value={query}
               maxLength={240}
               onChange={(e) => {

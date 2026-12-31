@@ -771,8 +771,19 @@ progress {
 .search:focus-within {
   box-shadow: 0 0 0 2px var(--lav);
 }
-.recents .search {
-  width: 150px;
+.historySearch {
+  flex: 0 1 314px;
+  min-width: 0;
+}
+.historySearch .search {
+  flex: 1;
+  min-width: 0;
+}
+.historySearch .search svg {
+  flex-shrink: 0;
+}
+.historySearch input {
+  min-width: 0;
 }
 .empty {
   padding: 24px 12px;
