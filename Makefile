@@ -359,6 +359,10 @@ policy-stop policy-stop-scale policy-stop-signal:
 policy-loss policy-loss-window policy-loss-rehearsal: db build device
 	scripts/with-device scripts/scale corpus --policy-led --loss $(if $(filter-out policy-loss,$@),--large,) $(if $(filter policy-loss-rehearsal,$@),--selection-only,)
 
+.PHONY: policy-loss-uniform policy-loss-uniform-window
+policy-loss-uniform policy-loss-uniform-window: db build device
+	scripts/with-device scripts/scale corpus --policy-led --loss --uniform $(if $(filter policy-loss-uniform-window,$@),--large,)
+
 .PHONY: policy-led-ranges policy-led-ranges-rehearsal
 .PHONY: policy-led policy-led-window policy-led-rehearsal policy-led-1024 policy-led-1024-rehearsal
 policy-led: db build device

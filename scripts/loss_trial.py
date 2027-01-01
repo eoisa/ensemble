@@ -51,6 +51,7 @@ SELECT coalesce(json_agg(json_build_object(
 class ShortLoss(Selection, PolicyCapacity):
     # Two smaller pools fit under the 1,000-retry ceiling even in the full
     # run. Each process has its own pool login and its own checker process.
+    uniform = False
     workers, slots, lost_slots = 4, 56, 24
     limit = (workers - 2) * slots + 2 * lost_slots
     additional_jobs = 200 - limit
@@ -67,7 +68,8 @@ class ShortLoss(Selection, PolicyCapacity):
     def parameters(cls):
         target, offset, duration = cls.plan
         return dict(ticks=cls.ticks, jobs=cls.limit+cls.additional_jobs, pools=cls.workers, seats=cls.limit,
-                    limit=cls.seconds, target=target, offset=offset, duration=duration, led=True, loss=2*cls.lost_slots)
+                    limit=cls.seconds, target=target, offset=offset, duration=duration, led=True, loss=2*cls.lost_slots,
+                    **(dict(uniform=True) if cls.uniform else {}))
 
     def launch(self, customer):
         number = sum(tag != self.other for tag in self.processes)
@@ -85,6 +87,19 @@ class ShortLoss(Selection, PolicyCapacity):
           JOIN isa.exposures x ON x.id=l.attempt AND x.for_mission=l.mission
          WHERE l.mission=@mission AND l.epoch=1 AND l.lease_end>now()
            AND x.data->>'task'=l.id AND x.data->>'revision'='1'
+           AND x.data->>'poolTag' IN ('{tags[0]}','{tags[1]}')
+        """
+        return json.loads(self.sql(scope_sql(mid, sql)))
+
+    def earlier_grades(self, mid, tags):
+        require(len(tags) == 2 and all(re.fullmatch("[a-f0-9-]{36}", t) for t in tags), "invalid pool identity")
+        sql = f"""
+        SELECT coalesce(json_agg(json_build_object(
+            'pool', x.data->>'poolTag', 'attempt', g.attempt, 'task', g.task,
+            'number', g.ordinal, 'digest', x.data->'pack'->>'digest') ORDER BY g.attempt), '[]')
+          FROM isa.corpus_grades g
+          JOIN isa.exposures x ON x.for_mission=g.mission AND x.id=g.attempt
+         WHERE g.mission=@mission AND x.data->>'task'=g.task AND x.data->>'revision'='1'
            AND x.data->>'poolTag' IN ('{tags[0]}','{tags[1]}')
         """
         return json.loads(self.sql(scope_sql(mid, sql)))
@@ -107,8 +122,16 @@ class ShortLoss(Selection, PolicyCapacity):
                 "expected provisional work for each interrupted assignment")
         snapshot = save("loss-processes.json", self.executors(run, mid, include_lead=True))["items"]
         dead = [r for r in snapshot if r["poolTag"] in tags]
-        require(len(dead) == 2 and all(r["outstanding"] == self.lost_slots and not r["graded"] for r in dead),
-                "an interrupted pool had finished or lost a job before shutdown")
+        require(len(dead) == 2 and all(r["outstanding"] == self.lost_slots and not r["expired"] for r in dead),
+                "an interrupted pool had too few live jobs or had expired work")
+        if self.uniform:
+            from collections import Counter
+            early = save("loss-earlier.json", self.earlier_grades(mid, tags))
+            require(Counter(e["pool"] for e in early) == Counter({r["poolTag"]: r["graded"] for r in dead}),
+                    "earlier job totals disagree at shutdown")
+            print(f"Captured {len(early)} distinct earlier grades for review", flush=True)
+        else:
+            require(not any(r["graded"] for r in dead), "an interrupted pool had already finished a job")
         print(f"Stopped two pools at +{after/1e9-created:.3f}s · {len(active)} unfinished tool jobs · "
               f"{sum(x['partial'] for x in active):,} provisional checks will earn no credit", flush=True)
         retirements = [self.retire(row) for row in dead]
@@ -162,11 +185,52 @@ class FullLoss(ShortLoss):
     cut = 300
     ticks, seconds = 912, 3600
 
+
+class ShortUniformLoss(ShortLoss):
+    # One homogeneous deployment, 54 single-thread checkers. Even the
+    # short rehearsal uses every pool and all 35,000 distinct ranges.
+    uniform = True
+    workers, slots, lost_slots = 54, 500, 500
+    limit = workers * slots
+    additional_jobs = 35000 - limit
+    supervisors = supervisors(limit + additional_jobs)
+    plan = 25000, 150, 60
+    cut = 165
+    ticks, seconds = 432, 900
+
+
+class UniformLoss(ShortUniformLoss):
+    plan = 25000, 150, 1800
+    cut = 300
+    ticks, seconds = 912, 3600
+
+
+def check_earlier(entries, counts, lost, leases, accepted, cut_ns):
+    """Earlier grades need distinct assignments and a recorded return before the signal."""
+    from collections import Counter
+    require(isinstance(entries, list) and all(type(n) is int and n >= 0 for n in counts.values())
+            and all(e["pool"] in lost for e in entries)
+            and Counter(e["pool"] for e in entries) == Counter(counts)
+            and all(len({e[k] for e in entries}) == len(entries) for k in ("attempt", "task", "number")),
+            "earlier job counts do not match stopped checkers")
+    affected = {a["task"] for a in leases.values()}
+    interrupted = {a["number"] for a in leases.values()}
+    for e in entries:
+        row = accepted.get(e["attempt"], {})
+        require(e["attempt"] not in leases and e["task"] not in affected and e["number"] not in interrupted
+                and row.get("id") == e["task"] and len(row["attempts"]) == 1
+                and row["job"]["generation"] == 1 and row["job"]["number"] == e["number"]
+                and row["job"]["digest"] == e["digest"] and row["attempts"][0]["untilNs"] <= cut_ns,
+                "earlier grade missing, late or overlapping a lost assignment")
+
+
 def check_recovery(receipt, header, rows, params):
     """Join expired and accepted receipts before counting any activity."""
     from collections import Counter
-    cls = FullLoss if params["loss"] == 1000 else ShortLoss
-    require(params == cls.parameters(), "unrecognized recovery protocol")
+    profiles = (ShortLoss, FullLoss, ShortUniformLoss, UniformLoss)
+    cls = next((profile for profile in profiles if params == profile.parameters()), None)
+    require(cls is not None, "unrecognized recovery protocol")
+    require(("earlier" in receipt["recovery"]) == cls.uniform, "wrong protocol for earlier grades")
     plan = header["plan"]
     trial = receipt["recovery"]
     old = trial["processes"]["items"]
@@ -196,7 +260,8 @@ def check_recovery(receipt, header, rows, params):
     for tag in lost:
         a, b = historical[tag], ledger[tag]
         require(a["outstanding"] == b["expired"] == cls.lost_slots and a["issued"] == b["issued"]
-                and a["expired"] == a["recorded"] == a["graded"] == b["graded"] == 0,
+                and a["expired"] == 0 and a["recorded"] == a["graded"] == b["graded"]
+                and (cls.uniform or not a["graded"]),
                 "unexpected results for a stopped checker")
     workers = [p for p in current if p["poolTag"] != "shared"]
     for p in workers:
@@ -223,7 +288,7 @@ def check_recovery(receipt, header, rows, params):
             "interruption or other customer outside the selected window")
     # The first short trial checked both revoke replies in memory. All full
     # runs require the redacted receipts too, including database timestamps.
-    if cls is FullLoss or "retirements" in trial["starts"]:
+    if cls is not ShortLoss or "retirements" in trial["starts"]:
         retired = trial["starts"].get("retirements", [])
         require(len(retired) == 2 and {r["poolTag"] for r in retired} == lost
                 and all(r["retirement"] == "POOL-LOSS" and r["version"] > 0
@@ -240,6 +305,12 @@ def check_recovery(receipt, header, rows, params):
             and len(switched) == n and switched < accepted.keys() and set(leases) == {p["first"] for p in trial["pairs"]},
             "lost attempts credited, duplicate recovery or missing assignments")
     origin = stamp(plan["created"]) + timedelta(seconds=plan["afterSeconds"])
+    if cls.uniform:
+        # The relative trace clock uses nanoseconds from the planned start.
+        epoch = stamp("1970-01-01T00:00:00Z")
+        cut_ns = clock["before"] - ((origin - epoch) // timedelta(microseconds=1)) * 1000
+        check_earlier(trial["earlier"], {tag: historical[tag]["graded"] for tag in lost},
+                      lost, leases, accepted, cut_ns)
     for p in trial["pairs"]:
         a = leases[p["first"]]
         row = accepted[p["last"]]
@@ -258,6 +329,7 @@ def check_recovery(receipt, header, rows, params):
                 and successor in set(ledger)-lost-{"shared"}, "mismatched assignment after interruption")
     counts = Counter(p["successor"] for p in trial["pairs"])
     require(all(v <= ledger[k]["graded"] for k, v in counts.items()), "replacement grade outside process totals")
+    require(not cls.uniform or "pace" in trial, "missing staff readings")
     if "pace" in trial:
         check_pool_pace(trial["pace"], header, trial["leases"], set(ledger)-{"shared"}, params["jobs"])
     discarded = sum(a["partial"] for a in leases.values())
@@ -284,15 +356,24 @@ def check_pool_pace(samples, header, leases, known, jobs):
         previous = at
         data = reading["pools"]
         rows = {r["tag"]: r for r in data["rows"]}
-        require(data["seconds"] == 10 and data["count"] == len(rows) == len(data["rows"])
-                and len(rows) <= 32 and "other" not in data and set(rows) <= known,
-                "unexpected pool in pace reading")
+        count = data["count"]
+        require(type(count) is int and 0 <= count <= len(known) and data["seconds"] == 10
+                and min(count, 32) == len(rows) == len(data["rows"]) and set(rows) <= known
+                and (count > 32) == ("other" in data), "unexpected pool in pace reading")
+        totals = list(rows.values())
+        if count > 32:
+            # The remainder has no individual attribution. It contributes
+            # to totals but cannot count as a warning on a retired tag.
+            other = data["other"]
+            require("tag" not in other and other["unexpired"] + other["expired"] >= count - 32,
+                    "invalid pool remainder")
+            totals.append(other)
         require(sum(reading[k] for k in ("graded","unassigned","unexpired","expired")) == jobs
-                and all(sum(p[k] for p in rows.values()) == reading[k]
+                and all(sum(p[k] for p in totals) == reading[k]
                         for k in ("unexpired","expired","noPage","assessed","behind"))
-                and sum(p["expiring"] for p in rows.values()) == data["expiring"],
+                and sum(p["expiring"] for p in totals) == data["expiring"],
                 "inconsistent pool totals")
-        for p in rows.values():
+        for p in totals:
             require(all(type(p[k]) is int and p[k] >= 0 for k in
                         ("unexpired","expired","noPage","assessed","behind","expiring"))
                     and p["unexpired"] + p["expired"] > 0 and p["behind"] <= p["assessed"] <= p["unexpired"]

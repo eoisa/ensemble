@@ -159,6 +159,8 @@ def main():
     commands.append(["--policy-led", "--loss"])
     commands.append(["--policy-led", "--loss", "--large"])
     commands.append(["--policy-led", "--loss", "--large", "--selection-only"])
+    commands.append(["--policy-led", "--loss", "--uniform"])
+    commands.append(["--policy-led", "--loss", "--uniform", "--large"])
     commands.append(["--policy-led", "--large"])
     commands.append(["--policy-led", "--large", "--selection-only"])
     commands.append(["--policy-led", "--large", "--ticks-1024"])
@@ -180,6 +182,9 @@ def main():
         if "--loss" in sys.argv:
             from loss_trial import ShortLoss, FullLoss
             recovery = FullLoss if "--large" in sys.argv else ShortLoss
+            if "--uniform" in sys.argv:
+                from loss_trial import UniformLoss, ShortUniformLoss
+                recovery = UniformLoss if "--large" in sys.argv else ShortUniformLoss
         if "--ticks-1024" in sys.argv:
             recovery = LeadWindow1024
         if "--jobs-33600" in sys.argv:

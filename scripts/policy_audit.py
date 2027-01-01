@@ -34,6 +34,8 @@ def read_session(directory):
     if (directory / "loss-timing.json").exists():
         extra["recovery"] = {k: load(directory / f"loss-{k}.json") for k in ("timing", "starts", "processes", "pairs")}
         extra["recovery"]["leases"] = load(directory / "lost-leases.json")
+        if (directory / "loss-earlier.json").exists():
+            extra["recovery"]["earlier"] = load(directory / "loss-earlier.json")
         if (directory / "loss-pace.json").exists():
             extra["recovery"]["pace"] = load(directory / "loss-pace.json")
     if (directory / "placement.json").exists():
@@ -220,11 +222,12 @@ def shift_to_elapsed(row, plan):
     return row
 
 
-def verify(directory, receipt, *, ticks, jobs, pools, limit, target, offset, duration, seats=None, led=False, loss=0):
+def verify(directory, receipt, *, ticks, jobs, pools, limit, target, offset, duration, seats=None, led=False, loss=0, uniform=False):
     require(type(led) is bool and led == ("selection" in receipt), "missing or unexpected selection")
     source = directory / "matrix.ndjson"
     require(type(loss) is int and loss >= 0 and bool(loss) == ("recovery" in receipt),
             "missing or unexpected recovery evidence")
+    require(type(uniform) is bool and (not uniform or loss), "uniform protocol needs a loss trial")
     approved = board(ticks, jobs, limit, retries=loss)
     require(source.read_bytes() == (json.dumps(approved, separators=(",", ":"))+"\n").encode(),
             "policy, table or cases changed")
@@ -252,7 +255,7 @@ def verify(directory, receipt, *, ticks, jobs, pools, limit, target, offset, dur
         check_grants(receipt, header["mission"], seats)
         recovered = check_recovery(receipt, header, rows, dict(
             ticks=ticks, jobs=jobs, pools=pools, limit=limit, target=target, offset=offset,
-            duration=duration, seats=seats, led=led, loss=loss))
+            duration=duration, seats=seats, led=led, loss=loss, **(dict(uniform=True) if uniform else {})))
     else:
         check_admission(receipt, jobs, pools, header["mission"], seats or jobs)
     if "placement" in receipt:

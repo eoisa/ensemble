@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 import unittest
 
-from loss_trial import ShortLoss, FullLoss, check_pool_pace, check_recovery
+from loss_trial import FullLoss, UniformLoss, ShortLoss, ShortUniformLoss, check_earlier, check_pool_pace, check_recovery
 
 FIXTURE = Path(__file__).resolve().parents[1] / "docs" / "results" / "private-read-recovery"
 
@@ -53,6 +53,31 @@ class TestPaceWarning(unittest.TestCase):
         at_deadline = self.sample(15, self.row("y", False, expired=True))
         self.assertFalse(self.verify([self.before, at_deadline]))
 
+    def test_hidden_pools_are_aggregate_only(self):
+        padding = [self.row("extra"+str(i), False) for i in range(31)]
+        a = self.sample(5, self.row("x", True), self.row("y", True), *padding)
+        b = self.sample(20, self.row("z", False), *padding)
+        a["pools"]["other"] = dict(a["pools"]["rows"].pop())
+        del a["pools"]["other"]["tag"]
+        for item in (a, b):
+            item["jobs"] = 33
+            item["graded"] += 30
+        def verify():
+            known = {"x","y","z"} | {p["tag"] for p in padding}
+            with contextlib.redirect_stdout(io.StringIO()):
+                return check_pool_pace([a,b], self.header, self.leases, known, 33)
+        self.assertTrue(verify())
+        a["pools"]["other"]["tag"] = "x"
+        with self.assertRaisesRegex(RuntimeError, "remainder"):
+            verify()
+        del a["pools"]["other"]["tag"]
+        a["pools"]["other"]["unexpired"] += 1
+        with self.assertRaisesRegex(RuntimeError, "totals"):
+            verify()
+        del a["pools"]["other"]
+        with self.assertRaisesRegex(RuntimeError, "unexpected pool"):
+            verify()
+
     def test_wrong_window_or_counts(self):
         for changed in (dict(self.before, revision=2), dict(self.before, generation=3),
                         dict(self.before, jobs=4), dict(self.before, mission="mission_2"),
@@ -67,6 +92,36 @@ class TestPaceWarning(unittest.TestCase):
                     [self.before, self.sample(20, self.row("x", True))]):
             with self.assertRaises(RuntimeError):
                 self.verify(bad)
+
+
+class TestEarlierGrades(unittest.TestCase):
+    def setUp(self):
+        self.entry = dict(pool="x", attempt="a", task="w", number=4, digest="qa")
+        self.grade = dict(id="w", attempts=[dict(untilNs=15)],
+                          job=dict(number=4, digest="qa", generation=1))
+        self.leases = {"dead":dict(task="z", number=9)}
+
+    def verify(self, entries, counts=None, cutoff=15):
+        if counts is None:
+            counts = {"x": 1, "y": 0}
+        check_earlier(entries, counts, {"x","y"}, self.leases, {"a":self.grade}, cutoff)
+
+    def test_only_distinct_earlier_grades(self):
+        self.verify([self.entry])
+        self.verify([], {"x":0,"y":0})
+        for edit in (dict(pool="new"), dict(pool="y"), dict(attempt="dead"), dict(attempt="absent"),
+                     dict(task="z"), dict(task="other"), dict(number=9), dict(number=5), dict(digest="wrong")):
+            with self.subTest(edit=edit), self.assertRaises(RuntimeError):
+                self.verify([dict(self.entry, **edit)])
+        with self.assertRaises(RuntimeError):
+            self.verify([self.entry, self.entry], {"x":2})
+        with self.assertRaises(RuntimeError):
+            self.verify([])
+        with self.assertRaises(RuntimeError):
+            self.verify([self.entry], cutoff=14)
+        self.grade["job"]["generation"] = 3
+        with self.assertRaises(RuntimeError):
+            self.verify([self.entry])
 
 
 class TestReassignment(unittest.TestCase):
@@ -91,6 +146,18 @@ class TestReassignment(unittest.TestCase):
         self.assertEqual(self.verify(), {p["last"] for p in self.loss["pairs"]})
         self.assertEqual(FullLoss.parameters(), dict(ticks=912, jobs=33600, pools=21, seats=27600,
                          limit=3600, target=25000, offset=150, duration=1800, led=True, loss=1000))
+
+    def test_uniform_is_separate(self):
+        params = dict(ticks=912, jobs=35000, pools=54, seats=27000, limit=3600, target=25000,
+                      offset=150, duration=1800, led=True, loss=1000, uniform=True)
+        self.assertEqual(UniformLoss.parameters(), params)
+        self.assertEqual(ShortUniformLoss.parameters(), dict(params,ticks=432,duration=60,limit=900))
+        self.loss["earlier"] = []
+        with self.assertRaisesRegex(RuntimeError, "wrong protocol"):
+            self.verify()
+        self.params["uniform"] = True
+        with self.assertRaisesRegex(RuntimeError, "unrecognized"):
+            self.verify()
 
     def test_pair_identity(self):
         for k, v in (("first", "missing"), ("last", self.pair["first"]),
