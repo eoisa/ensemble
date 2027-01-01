@@ -44,6 +44,8 @@ You can also [check private thread permissions](policy-checks.md) against a sepa
 
 Ask [**How much work is left?**](questions.md#how-much-work-is-left) for current assignments, checks, blockers and publication progress. For fixed matrices, compare two check-ins to estimate the remaining checking time.
 
+Ask [**Are builders repeating themselves?**](questions.md#are-builders-repeating-themselves) to check how many turns went into assigning the same file again after a builder reported repeated failures.
+
 For optional [voice input](voice.md), run `make start-voice` after setup. Dictate a request, edit the transcript, then send it. On a running mission, say “Please pause this mission” and confirm in the recorder. Spoken input alone never changes a limit or starts work. Use `make start-full` for voice and the on-device model together.
 
 ## Try the CLI

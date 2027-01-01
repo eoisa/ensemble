@@ -100,7 +100,7 @@ func (t *Tx) explain(m Mission, text string, snapshot *questionSnapshot, before 
 		sections = append(sections, info)
 		refs = append(refs, links...)
 	}
-	if words.activity() || words.capacity() {
+	if words.activity() || words.capacity() || words.builderReview() {
 		sections = append(sections, t.snapshotAnswer(m, text, snapshot))
 	}
 	if mentions("cost costs costing spent spend spending price budget reserved balance bill billed expensive money charge charges dollars") || words["left"] && !remaining {

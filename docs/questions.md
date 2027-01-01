@@ -6,6 +6,12 @@ The answer comes from authorized mission records. No model is called, no proposa
 
 Ask **What assumption and alternative guided the plan?** to see a [working assumption](assumptions.md), any [verified outcome](assumptions.md#compare-the-plan-with-the-result) and recent plans from the same revision. The answer links complete observations from the current planning request when available. It also explains limits on the conclusions they support. For example, a test of the sign-in destination cannot establish an increase in first projects opened. The check proposed by the lead may still need verification.
 
+## Are builders repeating themselves?
+
+Ask **Are builders repeating themselves?** in a change mission or run `isa ask MISSION_ID "Did builders get stuck?"`. The lead counts individual file assignments, reports after two or more failures, and later assignments for that same file by the same parent. The answer includes the recorded builder turns on those later assignments and how often the builder reported another finding after repeated failures. An additional attempt can be useful when the team has new evidence. If it keeps reaching the same outcome, pause and change the scope or evidence before spending more.
+
+The count uses only the current revision. A report must come from the accepted attempt and predate the next assignment. Work on a different file or for a different parent does not count as a repeat. A later assignment counts once even if several earlier reports qualify. Work without an individual file and parent is excluded. The query reads assignment and evidence metadata without retrieving message bodies, findings or source text. Its answer omits filenames and worker identities. It declines to give an incomplete count on a hidden revision, a stale snapshot or a revision with over 256 tasks or 256 evidence records.
+
 ## Ask for a new investigation
 
 **Ask lead** answers from the mission record without model work. Use **New investigation** on a delivered model mission when you want a team to examine the original source again. For example, after a team diagnoses a broken invitation redirect, ask “How many invited and direct signups opened a first project within 24 hours?” The dialog starts with your unsent question. Check the source, execution mode and recipients. You can edit or dictate the question, or cancel without starting work.

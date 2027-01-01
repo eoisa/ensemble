@@ -45,7 +45,7 @@ type questionSnapshot struct {
 
 func (q Question) NeedsSnapshot() bool {
 	words := terms(q.Text)
-	return words.activity() || words.capacity()
+	return words.activity() || words.capacity() || words.builderReview()
 }
 
 // PrepareQuestion performs potentially large interval sweeps and queue
@@ -66,6 +66,9 @@ func (t *Tx) PrepareQuestion(key, id string, q *Question) error {
 	}
 	stamp := questionSnapshot{scope: t.Scope, actor: t.Actor.ID, id: id, text: strings.TrimSpace(q.Text), state: m.State, generation: m.Generation, revision: m.Revision, at: t.Now}
 	words := terms(stamp.text)
+	if words.builderReview() {
+		stamp.lines = append(stamp.lines, t.explainBuilderHistory(m))
+	}
 	if words.activity() {
 		stamp.lines = append(stamp.lines, t.explainActivity(m, words))
 	}
