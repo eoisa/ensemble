@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/eoisa/isa-harness/internal/core"
+	"github.com/eoisa/isa-harness/internal/servicelog"
 	"github.com/eoisa/isa-harness/internal/strictjson"
 	"github.com/eoisa/isa-harness/internal/terminal"
 	"github.com/zalando/go-keyring"
@@ -126,7 +127,7 @@ func (p terminalProfile) browser(ctx context.Context, control bool, out io.Write
 	}
 	received := make(chan string, 1)
 	serveErr := make(chan error, 1)
-	srv := &http.Server{Handler: callbackHandler(ln.Addr().String(), in.State, received),
+	srv := &http.Server{ErrorLog: servicelog.HTTPErrorLog(), Handler: callbackHandler(ln.Addr().String(), in.State, received),
 		ReadHeaderTimeout: 3 * time.Second, WriteTimeout: 3 * time.Second, MaxHeaderBytes: 4096, IdleTimeout: 3 * time.Second}
 	srv.SetKeepAlivesEnabled(false)
 	go func() { serveErr <- srv.Serve(ln) }()

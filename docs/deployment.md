@@ -28,3 +28,27 @@ Set `sslmode=verify-full` and an appropriate CA file for PostgreSQL over a netwo
 Keep the root filesystem read-only, drop all capabilities, disable privilege escalation and set resource limits for each workload. The drill uses [Docker runtime controls](https://docs.docker.com/engine/containers/run/) including `--read-only --cap-drop=ALL --security-opt=no-new-privileges:true`. The image has no shell, local speech recognizer or language model. The packaged API and worker work without them.
 
 Terminate TLS on the proxy, preserve the configured Host, disable buffering for event streams, bound input sizes and rates, and avoid logging credentials or callback parameters. Use `/healthz` for database reachability and `/readyz` for configuration readiness. Check the worker logs and oldest unclaimed work separately. A healthy API can accept requests with zero workers. Budget at least 15 seconds for graceful process shutdown. Drain and review unresolved charges and writes before maintenance or restoration. See the [recovery procedure](restore.md).
+
+## Diagnose a service failure without exposing the request
+
+Shared logs use fixed labels for unexpected API errors, failures to schedule work, failed turns and the HTTP server's fallback log. Service startup failures report the stage and a category. For example, `serve failed during configuration (file_missing)` tells the operator to check the configuration mount without printing a path. Run `isa validate` with the reviewed configuration in a private operator terminal for detailed validation.
+
+| Observed category | First check |
+| --- | --- |
+| `configuration_changed`, `pool_login` | Compare the running component, workspace and installed configuration revision. |
+| `file_missing`, `file_permission` | Check file mounts and the service account's read access. |
+| `database_connection`, `database_login`, `database_permission` | Review connection settings, TLS, credentials and role bindings privately. |
+| `deadline`, `query_canceled`, `connection_limit` | Inspect database load, worker deadlines and pool utilization. |
+| `serialization`, `deadlock`, `duplicate` | Check concurrent commands and existing receipts before retrying. |
+| `network`, `http`, `internal`, `database` | Review service health, request counts and the affected time range. Reproduce in a controlled environment with synthetic data if more detail is needed. |
+
+The [classifier](../internal/servicelog/service.go) uses known errors and a short list of [PostgreSQL error codes](https://www.postgresql.org/docs/17/errcodes-appendix.html). It never prints SQL text, unknown error codes, connection strings or provider bodies. The [HTTP error logger](https://pkg.go.dev/net/http#Server) records that an error was reported and drops free-form text, including panic details. Keep these records separate from access reviews and the workspace audit trail. They cannot establish which person performed an action.
+
+This covers the API and worker error paths, terminal callback server, process diagnostics for `serve`, `worker`, `probe` and `check-isolation`, and typed PostgreSQL errors in the startup and recovery commands. Interactive output, operator tools, application events, process crash dumps, ingress and third-party logs still need their own controls. Account for these when reviewing [sensitive data in logs](https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html#data-to-exclude).
+
+Run the focused checks from a development checkout.
+
+```sh
+go test -race -count=5 ./cmd/isa ./internal/servicelog ./internal/httpapi ./internal/execution \
+  -run '^Test(ServiceCauses|HTTPServerErrorsStayPrivate|RequestServiceLog|WorkerServiceLog|StartupLog)$'
+```

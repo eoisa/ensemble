@@ -26,6 +26,7 @@ import (
 	"github.com/eoisa/isa-harness/internal/providers"
 	"github.com/eoisa/isa-harness/internal/publication"
 	"github.com/eoisa/isa-harness/internal/sandbox"
+	"github.com/eoisa/isa-harness/internal/servicelog"
 	"github.com/eoisa/isa-harness/internal/staging"
 	"github.com/eoisa/isa-harness/internal/ui"
 	"github.com/eoisa/isa-harness/internal/voice"
@@ -46,11 +47,31 @@ func main() {
 	}
 	ctx, done := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer done()
-	if err := run(ctx, os.Args[1:]); err != nil && !errors.Is(err, context.Canceled) {
-		fmt.Fprintln(os.Stderr, "isa:", err)
+	var step processStage
+	if err := runCommand(ctx, os.Args[1:], net.Listen, &step); err != nil && !errors.Is(err, context.Canceled) {
+		fmt.Fprintln(os.Stderr, "isa:", step.failure(os.Args[1:], err))
 		os.Exit(1)
 	}
 }
+
+// Keep long-running service diagnostics suitable for a shared log sink.
+// Interactive commands still explain their validation failures locally.
+type processStage string
+
+func (step processStage) failure(args []string, err error) error {
+	if len(args) > 0 {
+		switch args[0] {
+		case "init", "migrate", "sync", "recover", "clear-restore":
+			if servicelog.DatabaseError(err) {
+				return fmt.Errorf("%s failed during %s (%s)", args[0], step, servicelog.Cause(err))
+			}
+		case "serve", "worker", "probe", "check-isolation":
+			return fmt.Errorf("%s failed during %s (%s)", args[0], step, servicelog.Cause(err))
+		}
+	}
+	return err
+}
+
 func run(ctx context.Context, args []string) error {
 	return runWithListener(ctx, args, net.Listen)
 }
@@ -58,6 +79,11 @@ func run(ctx context.Context, args []string) error {
 // A rehearsal can bind a private loopback socket even when the reviewed
 // container listens on all interfaces in its own network namespace.
 func runWithListener(ctx context.Context, args []string, listen func(string, string) (net.Listener, error)) error {
+	return runCommand(ctx, args, listen, new(processStage))
+}
+
+func runCommand(ctx context.Context, args []string, listen func(string, string) (net.Listener, error), step *processStage) error {
+	*step = "startup"
 	path := env("ISA_CONFIG", ".local/config.json")
 	if len(args) == 0 || args[0] == "--help" || args[0] == "help" {
 		fmt.Print(help)
@@ -131,6 +157,7 @@ func runWithListener(ctx context.Context, args []string, listen func(string, str
 		return validateDeployment(path, args[1:], os.Stdout)
 	}
 	if args[0] == "probe" {
+		*step = "readiness probe"
 		cfg, err := config.Read(path)
 		if err != nil {
 			return err
@@ -166,6 +193,7 @@ func runWithListener(ctx context.Context, args []string, listen func(string, str
 		return client(ctx, path, args)
 	}
 	if restoring || args[0] == "sync" || args[0] == "init" || args[0] == "migrate" {
+		*step = "database migration"
 		admin := os.Getenv("ISA_ADMIN_URL")
 		if admin == "" {
 			return errors.New("set ISA_ADMIN_URL for migration")
@@ -182,10 +210,12 @@ func runWithListener(ctx context.Context, args []string, listen func(string, str
 			}
 		}
 	}
+	*step = "configuration"
 	cfg, err := config.Read(path)
 	if err != nil {
 		return err
 	}
+	*step = "deployment checks"
 	if err = checkStage(cfg, args[0]); err != nil {
 		return err
 	}
@@ -194,6 +224,7 @@ func runWithListener(ctx context.Context, args []string, listen func(string, str
 			return err
 		}
 	}
+	*step = "database connection"
 	conn := os.Getenv("ISA_DATABASE_URL")
 	if conn == "" {
 		return errors.New("ISA_DATABASE_URL is required")
@@ -206,6 +237,7 @@ func runWithListener(ctx context.Context, args []string, listen func(string, str
 		return err
 	}
 	defer store.Pool.Close()
+	*step = "database access checks"
 	deployments := cfg.Installation()
 	if err := store.CheckPool(ctx, os.Getenv("ISA_POOL_LOGIN"), deployments, args[0] == "serve" || args[0] == "worker"); err != nil {
 		return err
@@ -226,9 +258,10 @@ func runWithListener(ctx context.Context, args []string, listen func(string, str
 	if err != nil {
 		return err
 	}
-	return serve(ctx, cfg, bound, args[0] == "worker", listen)
+	*step = "process configuration"
+	return serve(ctx, cfg, bound, args[0] == "worker", listen, step)
 }
-func serve(ctx context.Context, cfg *config.Config, store *core.Store, workerOnly bool, listen func(string, string) (net.Listener, error)) error {
+func serve(ctx context.Context, cfg *config.Config, store *core.Store, workerOnly bool, listen func(string, string) (net.Listener, error), step *processStage) error {
 	appCtx, cancel := context.WithCancel(ctx)
 	var background sync.WaitGroup
 	var checks evaluators
@@ -258,6 +291,7 @@ func serve(ctx context.Context, cfg *config.Config, store *core.Store, workerOnl
 	if err != nil {
 		return err
 	}
+	*step = "checker setup"
 	evaluatorSlots := slots
 	if pool == core.OnDeviceTasks {
 		evaluatorSlots = 0
@@ -274,6 +308,7 @@ func serve(ctx context.Context, cfg *config.Config, store *core.Store, workerOnl
 		if !cfg.Demo || apiOnly || workerOnly || os.Getenv("ISA_NATS_URL") != "" {
 			return errors.New("the local model requires the combined loopback demo")
 		}
+		*step = "local model setup"
 		device, err = providers.OpenDevice(ctx, socket, os.Getenv("ISA_DEVICE_CHECKER"))
 		if err != nil {
 			return err
@@ -315,6 +350,7 @@ func serve(ctx context.Context, cfg *config.Config, store *core.Store, workerOnl
 	}
 	var bridge *dispatch.Bridge
 	if endpoint := os.Getenv("ISA_NATS_URL"); endpoint != "" {
+		*step = "queue setup"
 		replicas, err := strconv.Atoi(env("ISA_NATS_REPLICAS", "1"))
 		if err != nil {
 			return errors.New("invalid NATS replica count")
@@ -341,6 +377,7 @@ func serve(ctx context.Context, cfg *config.Config, store *core.Store, workerOnl
 		}
 	}
 	if workerOnly {
+		*step = "worker operation"
 		start()
 		slog.Info("isa worker ready", "slots", slots, "demo", cfg.Demo, "processRole", store.ProcessRole())
 		if os.Getenv("ISA_POOL_LOGIN") != "" {
@@ -368,6 +405,7 @@ func serve(ctx context.Context, cfg *config.Config, store *core.Store, workerOnl
 		<-ctx.Done()
 		return nil
 	}
+	*step = "API setup"
 	api := &httpapi.Server{Store: store, Config: cfg, Evaluators: checks.profiles, Console: ui.Console(), DeviceBinding: device.Binding()}
 	if bin, model := os.Getenv("ISA_VOICE_BIN"), os.Getenv("ISA_VOICE_MODEL"); bin != "" || model != "" {
 		transcribe, err := voice.LocalWhisper(bin, model)
@@ -385,11 +423,13 @@ func serve(ctx context.Context, cfg *config.Config, store *core.Store, workerOnl
 	if cfg.Demo {
 		addr = u.Host
 	}
+	*step = "listener setup"
 	listener, err := listen("tcp", addr)
 	if err != nil {
 		return err
 	}
-	srv := http.Server{Handler: handler, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, IdleTimeout: 45 * time.Second, WriteTimeout: 130 * time.Second, MaxHeaderBytes: 32768, BaseContext: func(net.Listener) context.Context { return appCtx }}
+	*step = "HTTP service"
+	srv := http.Server{Handler: handler, ErrorLog: servicelog.HTTPErrorLog(), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, IdleTimeout: 45 * time.Second, WriteTimeout: 130 * time.Second, MaxHeaderBytes: 32768, BaseContext: func(net.Listener) context.Context { return appCtx }}
 	start()
 	failed := make(chan error, 1)
 	go func() { failed <- srv.Serve(listener) }()

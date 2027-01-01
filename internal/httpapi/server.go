@@ -18,6 +18,7 @@ import (
 	"github.com/eoisa/isa-harness/internal/core"
 	"github.com/eoisa/isa-harness/internal/fixture"
 	"github.com/eoisa/isa-harness/internal/project"
+	"github.com/eoisa/isa-harness/internal/servicelog"
 	"github.com/eoisa/isa-harness/internal/strictjson"
 	"github.com/eoisa/isa-harness/internal/voice"
 	"github.com/eoisa/isa-harness/internal/workset"
@@ -78,7 +79,7 @@ func fail(w http.ResponseWriter, err error) {
 	case errors.Is(err, context.Canceled):
 		return
 	default:
-		slog.Error("request failed", "error", err)
+		slog.Error("request failed", "cause", servicelog.Cause(err))
 	}
 	send(w, code, map[string]string{"error": msg})
 }

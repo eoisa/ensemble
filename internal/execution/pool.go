@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/eoisa/isa-harness/internal/core"
+	"github.com/eoisa/isa-harness/internal/servicelog"
 )
 
 type picker func(context.Context, core.Scope, int) ([]func() error, error)
@@ -172,13 +173,13 @@ func runWithSamples(ctx context.Context, scopes []core.Scope, slots int, signal 
 			wg.Go(func() {
 				work, err := pick(ctx, l.scope, n)
 				if err != nil && !errors.Is(err, core.ErrIdle) && ctx.Err() == nil {
-					slog.Error("scheduler failed", "error", err)
+					slog.Error("scheduler failed", "cause", servicelog.Cause(err))
 				}
 				send(update{lane: l, free: n - len(work), start: len(work), picked: true, more: len(work) > 0})
 				for _, launch := range work {
 					wg.Go(func() {
 						if err := launch(); err != nil && !errors.Is(err, core.ErrStale) && ctx.Err() == nil {
-							slog.Error("turn failed", "error", err)
+							slog.Error("turn failed", "cause", servicelog.Cause(err))
 						}
 						send(update{lane: l, free: 1, more: true})
 					})
