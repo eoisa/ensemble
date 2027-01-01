@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16">
+  <title>Ensemble</title>
+  <style>
+    path { stroke: #775725 }
+    @media (prefers-color-scheme: dark) {
+      path { stroke: #e0c596 }
+    }
+  </style>
+  <g fill="none" stroke-width="1.5">
+    <path d="M1 1C1 11 15 5 15 15M15 1C15 11 1 5 1 15"/>
+    <path d="M4 1C4 11 12 5 12 15M12 1C12 11 4 5 4 15"/>
+    <path d="M7 1C7 11 9 5 9 15M9 1C9 11 7 5 7 15"/>
+  </g>
+</svg>

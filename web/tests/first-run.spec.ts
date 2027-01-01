@@ -34,6 +34,8 @@ for (const width of [320, 1366])
     expect(starts).toHaveLength(0)
     await page.getByRole('button', { name: 'Start practice run' }).click()
     await expect(page.getByText('Practice run complete')).toBeVisible({ timeout: 15000 })
+    await expect(page).toHaveTitle('Mission · Ensemble')
+    await expect(page.locator('.teamPanel')).toContainText('Lead · Practice team')
     expect(starts).toHaveLength(1)
     expect(starts[0]).toMatchObject({
       goal: 'Make onboarding better.',
@@ -54,6 +56,11 @@ for (const width of [320, 1366])
     await expect(page.getByRole('figure', { name: 'Verified edit' })).toBeVisible()
     await page.getByRole('button', { name: 'Review evidence' }).click()
     await expect(page.locator('.diff')).toContainText('returnedFromSignIn')
+    expect(
+      await page
+        .locator('.artifact summary')
+        .evaluateAll((rows) => rows.every((row) => row.scrollWidth <= row.clientWidth + 1)),
+    ).toBe(true)
     await page.reload()
     await page.getByRole('link', { name: 'Try another guided run' }).click()
     await page.getByRole('link', { name: 'Back to missions' }).click()

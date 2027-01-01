@@ -113,9 +113,9 @@ func (t *Tx) publicationAnswer(m Mission) (string, []string) {
 	}
 	if len(steps) == 0 {
 		if m.Publish {
-			return "No GitHub publication receipt is recorded for this revision. The harness cannot merge or deploy.", nil
+			return "No GitHub publication receipt is recorded for this revision. Ensemble cannot merge or deploy.", nil
 		}
-		return "This revision has no GitHub publication authority. The harness cannot merge or deploy.", nil
+		return "This revision has no GitHub publication authority. Ensemble cannot merge or deploy.", nil
 	}
 	summary := "GitHub publication · " + strings.Join(steps, ", ") + "."
 	if m.Mode == Local {
@@ -143,7 +143,7 @@ func (t *Tx) publicationAnswer(m Mission) (string, []string) {
 			}
 		}
 	}
-	notes = append(notes, "The harness cannot merge or deploy.")
+	notes = append(notes, "Ensemble cannot merge or deploy.")
 	return summary + " " + strings.Join(notes, " "), refs
 }
 

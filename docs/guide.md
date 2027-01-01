@@ -1,6 +1,8 @@
-# Running Isa Harness
+# Running Ensemble
 
 Start with the [local setup](../README.md#run-locally). Commands below run from the project root. For a quick comparison of working features and open release requirements, use [the evidence summary](status.md).
+
+The browser shows Ensemble. Repository paths, configuration and logs use the internal name Isa Harness, and commands use `isa`.
 
 [Local team](#prepare-a-mission) · [Verification](#choose-or-launch-a-verification-team) · [CLI](#try-the-cli) · [Patches](#export-a-patch) · [Forum](#review-the-forum-and-the-work-it-informs) · [Oversight](#audit-a-decision-or-pause-a-mission) · [Tests](#verify) · [Scale](#capacity)
 

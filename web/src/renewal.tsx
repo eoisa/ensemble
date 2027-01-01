@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react'
 import { ArrowUpRight, ShieldCheck } from 'lucide-react'
 import { api, post, errorText } from './api'
 import type { Overview } from './api'
-import { Dialog, Logo, Notice } from './shared'
+import { Dialog, Notice, SignInFrame } from './shared'
 
 type Session = {
   fresh: boolean
@@ -153,30 +153,21 @@ export function ConfirmedTab() {
       .catch((e) => warn(errorText(e)))
   }, [])
   return (
-    <div className="signin">
-      <header>
-        <Logo />
-      </header>
-      <main>
-        <div className="signinCard">
-          <h1>
-            {error || (checked && !checked.fresh)
-              ? 'Sign-in required'
-              : checked
-                ? 'Identity confirmed'
-                : 'Checking your session…'}
-          </h1>
-          {checked?.fresh && (
-            <p>
-              Return to the original tab to review and submit your request. You can close this tab.
-            </p>
-          )}
-          {error && <p role="alert">{error}</p>}
-          <a className="link" href="/">
-            Open workspace
-          </a>
-        </div>
-      </main>
-    </div>
+    <SignInFrame>
+      <h1>
+        {error || (checked && !checked.fresh)
+          ? 'Sign-in required'
+          : checked
+            ? 'Identity confirmed'
+            : 'Checking your session…'}
+      </h1>
+      {checked?.fresh && (
+        <p>Return to the original tab to review and submit your request. You can close this tab.</p>
+      )}
+      {error && <p role="alert">{error}</p>}
+      <a className="link" href="/">
+        Open workspace
+      </a>
+    </SignInFrame>
   )
 }

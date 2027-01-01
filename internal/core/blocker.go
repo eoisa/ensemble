@@ -74,7 +74,7 @@ func (t *Tx) pauseExplanation(m Mission) string {
 		rows = append(rows, m.Result, m.Blocker.Guidance)
 	} else if b := m.Blocker; b != nil && m.State == "blocked" {
 		if b.Role == "runtime" {
-			rows = append(rows, "Harness stop · "+b.Label+".", excerpt(m.Result, 720), b.Guidance)
+			rows = append(rows, "Stopped by Ensemble · "+b.Label+".", excerpt(m.Result, 720), b.Guidance)
 		} else {
 			author := "Lead"
 			if b.Role == "verifier" {
@@ -118,7 +118,7 @@ func actionStop(err error) (string, *Blocker) {
 	switch {
 	case errors.Is(err, ErrDenied):
 		stop.Category, stop.Label = "denied", "Action denied"
-		reason = "The harness refused an action and stopped the mission."
+		reason = "Ensemble refused an action and stopped the mission."
 		stop.Guidance = "Compare the assignment and its permissions with the goal. Resuming grants no additional access."
 	case errors.Is(err, errExistingPatch):
 		stop.Category, stop.Label = "duplicate_patch", "Repeated change"
@@ -134,7 +134,7 @@ func actionStop(err error) (string, *Blocker) {
 		stop.Guidance = "Check the permitted files and the statement to replace. The team must propose a complete, distinct edit."
 	default:
 		stop.Category, stop.Label = "rejected_action", "Rejected action"
-		reason = "The harness rejected the last action and the assignment reached its retry limit."
+		reason = "Ensemble rejected the last action and the assignment reached its retry limit."
 		stop.Guidance = "Review the denied attempts and current limits before resuming. No rejected action was approved."
 	}
 	return reason, stop

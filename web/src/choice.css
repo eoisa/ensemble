@@ -12,7 +12,7 @@
 }
 .choiceReview header small {
   font-weight: 560;
-  color: var(--purple);
+  color: var(--accent);
 }
 .choiceReview small {
   display: block;
@@ -34,7 +34,7 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  color: var(--purple);
+  color: var(--accent);
   font-weight: 550;
   cursor: pointer;
   min-height: 32px;
@@ -53,7 +53,7 @@
   padding: 4px 0 4px 6px;
   font-size: 12px;
   font-weight: 500;
-  color: var(--purple);
+  color: var(--accent);
   background: transparent;
   border: 0;
 }
@@ -103,8 +103,8 @@
   font-weight: 580;
 }
 .choiceTable .chosen {
-  background: var(--lav);
-  color: var(--purple);
+  background: var(--tint);
+  color: var(--accent);
 }
 .choiceTable .chosen small {
   color: inherit;

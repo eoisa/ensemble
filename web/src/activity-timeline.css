@@ -1,6 +1,6 @@
 .observations .inspectSeconds,
 .timingDetail .timeJump {
-  color: var(--purple);
+  color: var(--accent);
   font-size: 12px;
   min-height: 34px;
   margin: 10px 6px 0 0;
@@ -8,10 +8,13 @@
 }
 
 .observations .timingDetail {
+  --timing-active: #46463f;
+  --timing-idle: #c6b18a;
+  --timing-short: #ad4b2a;
   border-block: 1px solid var(--line);
   padding-block: 11px;
   margin-block: 12px;
-  color: #565c68;
+  color: var(--secondary);
   font-variant-numeric: tabular-nums;
 }
 .timingDetail > svg {
@@ -42,13 +45,13 @@
   border-radius: 2px;
   height: 8px;
   width: 8px;
-  background: #5943c3;
+  background: var(--timing-active);
 }
 .timingKey span:nth-child(2)::before {
-  background: #c6bdf6;
+  background: var(--timing-idle);
 }
 .timingKey span:nth-child(3)::before {
-  background: #b85d19;
+  background: var(--timing-short);
   height: 3px;
   width: 10px;
 }
@@ -65,10 +68,10 @@
 .timingControls button {
   flex: 0 0 34px;
   height: 34px;
-  color: var(--purple);
+  color: var(--accent);
 }
 .timingControls input[type='range'] {
-  accent-color: var(--purple);
+  accent-color: var(--accent);
   cursor: pointer;
   min-width: 0;
   height: 30px;
@@ -78,7 +81,7 @@
   background: transparent;
 }
 .timingControls input:focus-visible {
-  outline: 2px solid #8779e2;
+  outline: 2px solid var(--focus);
 }
 .timingReadout {
   display: grid;

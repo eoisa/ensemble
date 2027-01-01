@@ -8,7 +8,7 @@
   margin: 0;
 }
 .responseRecord a {
-  color: var(--purple);
+  color: var(--accent);
 }
 .responseRecord summary {
   cursor: pointer;

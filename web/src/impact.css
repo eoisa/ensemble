@@ -18,7 +18,7 @@ dialog:has(.impactTrace.active) {
   color: var(--muted);
 }
 .impactTrace .plain {
-  color: var(--purple);
+  color: var(--accent);
 }
 .impactTrace button {
   gap: 6px;
@@ -78,7 +78,7 @@ dialog:has(.impactTrace.active) {
 .traceMission {
   display: flex;
   align-items: center;
-  color: var(--purple);
+  color: var(--accent);
   gap: 6px;
   font-size: 12px;
   overflow-wrap: anywhere;

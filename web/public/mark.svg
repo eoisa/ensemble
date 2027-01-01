@@ -1,6 +1,9 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48" fill="none">
-<rect width="48" height="48" rx="14" fill="#222529"/>
-<g transform="translate(24 24)" stroke="white" stroke-width="3.3" stroke-linecap="round">
-<path d="M0 -14v28M-14 0h28M-9.9 -9.9l19.8 19.8M-9.9 9.9l19.8 -19.8"/>
-<circle r="5.6" stroke="#222529" stroke-width="2.4" fill="white"/>
-</g></svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100" viewBox="0 0 100 100">
+  <title>Ensemble</title>
+  <g fill="none" stroke="#a27e46" stroke-width="5.8">
+    <path d="M6 6C6 72 94 28 94 94M94 6C94 72 6 28 6 94"/>
+    <path d="M18 6C18 72 82 28 82 94M82 6C82 72 18 28 18 94"/>
+    <path d="M30 6C30 72 70 28 70 94M70 6C70 72 30 28 30 94"/>
+    <path d="M42 6C42 72 58 28 58 94M58 6C58 72 42 28 42 94"/>
+  </g>
+</svg>

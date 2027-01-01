@@ -32,13 +32,13 @@
   color: var(--dark);
 }
 .questionChoices .plain svg:first-child {
-  color: var(--purple);
+  color: var(--accent);
 }
 .questionChoices .plain svg:last-child {
   color: var(--muted);
 }
 .questionChoices .plain:hover,
 .questionChoices .plain:focus-visible {
-  background: #f3f1ff;
-  color: var(--purple);
+  background: var(--tint);
+  color: var(--accent);
 }

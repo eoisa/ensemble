@@ -134,7 +134,7 @@ func TestRuntimePermissionStop(t *testing.T) {
 		}
 	}
 	text := questionAnswer(t, s, p, id, Question{Revision: 1, Text: "Why are you stuck?"}).Text
-	if !strings.Contains(text, "Harness stop") || !strings.Contains(text, b.Guidance) || strings.Contains(text, "Lead reported") {
+	if !strings.Contains(text, "Stopped by Ensemble") || !strings.Contains(text, b.Guidance) || strings.Contains(text, "Lead reported") {
 		t.Fatal(text)
 	}
 	if after := inspect(t, s, p, id); after.Mission.State != "blocked" || d.Mission.Generation != after.Mission.Generation || len(after.Expenses) != 1 {

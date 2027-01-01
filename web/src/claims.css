@@ -65,7 +65,7 @@ dialog:has(.claimHistory) {
   justify-self: start;
 }
 .objection .resolution {
-  background: #f6f7fb;
+  background: var(--faint);
   border-radius: 10px;
   padding: 12px;
   display: grid;
@@ -105,7 +105,7 @@ dialog:has(.claimHistory) {
   font-weight: 400;
 }
 .citations button:hover {
-  color: var(--purple);
+  color: var(--accent);
 }
 .citations button span {
   white-space: nowrap;

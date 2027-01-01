@@ -92,6 +92,8 @@ func TestHistoryScopeAndContinuation(t *testing.T) {
 		{q, HistoryQuery{Source: "product_a"}, 0},
 		{p, HistoryQuery{Search: foreign}, 0},
 		{p, HistoryQuery{Running: true}, 3},
+		{p, HistoryQuery{State: "delivered", After: first.Next, Search: "Repeated start", Mine: true}, 2},
+		{p, HistoryQuery{State: "paused", Search: "Repeated start"}, 0},
 		{member, HistoryQuery{Mine: true}, 2},
 		{member, HistoryQuery{Running: true, Mine: true, Search: "Équipe"}, 1},
 		{q, HistoryQuery{Search: "Équipe"}, 0},

@@ -15,6 +15,7 @@ type HistoryQuery struct {
 	Search  string `json:"search,omitempty"`
 	After   string `json:"after,omitempty"`
 	Mine    bool   `json:"mine,omitempty"`
+	State   string `json:"state,omitempty"`
 	Running bool   `json:"running,omitempty"`
 }
 type HistoryRow struct {
@@ -63,6 +64,13 @@ func (t *Tx) History(q HistoryQuery) (HistoryPage, error) {
 	if q.Mine {
 		scope += ` AND a.owner_id=$5 `
 		args = append(args, t.Actor.ID)
+	}
+	if q.State != "" {
+		if q.Running || (q.State != "paused" && q.State != "delivered") {
+			return page, ErrInvalid
+		}
+		scope += " AND a.state=$" + strconv.Itoa(len(args)+1) + " "
+		args = append(args, q.State)
 	}
 	if q.Running {
 		scope += ` AND a.state IN ('running','publishing') `

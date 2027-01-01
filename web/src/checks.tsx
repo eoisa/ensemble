@@ -42,7 +42,7 @@ export function CheckedSummary({
     if (!header) return null
     return (
       <>
-        <span>Leased slots</span>
+        <span>Agents working</span>
         <strong>
           {active.toLocaleString()} <small>/ {m.slots.toLocaleString()} slots</small>
         </strong>

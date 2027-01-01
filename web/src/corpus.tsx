@@ -142,7 +142,7 @@ function LocalReplay({ mission, item }: { mission: Mission; item: Mismatch }) {
       </button>
       <p>
         To see which decisions differed, use this grade and your original policy file on a machine
-        with the same Isa build. The examples stay on that machine.
+        with the same build of the command-line tool. The examples stay on that machine.
       </p>
       <p>
         <code>

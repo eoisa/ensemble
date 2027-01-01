@@ -14,14 +14,30 @@ import {
 import { human, time } from './api'
 import type { Entry, Overview, Post } from './api'
 
+export function BrandMark({ size = 34 }: { size?: number }) {
+  return <img src="/mark.svg" alt="" width={size} height={size} />
+}
+
 export function Logo() {
   return (
     <span className="brand">
-      <img src="/mark.svg" alt="" width={28} height={28} />
-      Isa <span>Harness</span>
+      <BrandMark />
+      <img src="/wordmark.svg" width={121} height={23} alt="Ensemble" />
     </span>
   )
 }
+
+export function SignInFrame({ children }: { children: ReactNode }) {
+  return (
+    <main className="signin">
+      <div className="signinCard">
+        <Logo />
+        {children}
+      </div>
+    </main>
+  )
+}
+
 export function Mark({ state }: { state: string }) {
   const meta = [
     'accepted',

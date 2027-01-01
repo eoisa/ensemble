@@ -1,4 +1,4 @@
-# Isa Harness
+# Ensemble
 
 Give a lead agent a goal like **“Make onboarding better.”** The lead can ask other agents to investigate, assign a team to each change and send the result to an independent checker. You can follow the conversation, inspect decisions and stop the work.
 
@@ -6,11 +6,13 @@ Give a lead agent a goal like **“Make onboarding better.”** The lead can ask
 
 [Guided alpha](docs/alpha.md) · [Run locally](#run-locally) · [Use a local model](#use-a-local-model) · [Operator guide](docs/guide.md) · [Architecture](docs/design/architecture.md) · [Security](SECURITY.md)
 
-![A local onboarding mission with the lead conversation, four specialists and an independent checker](docs/screenshots/mission.png)
+![Ensemble’s mission dashboard with a goal field, team choices and a completed on-device mission](docs/screenshots/ensemble.png)
 
-In this [local model run](docs/on-device.md), the team traced a dropped invitation to a redirect after sign-in. The patch took the sample product from 78 to 84 passing checks out of 84. The pull request and issue update were simulated. The exercise did not measure customer activation.
+In this [completed mission](docs/screenshots/mission.png), a [local model](docs/on-device.md) traced a dropped invitation to a redirect after sign-in. The patch took the sample product from 78 to 84 passing checks out of 84. The pull request and issue update were simulated. The exercise did not measure customer activation.
 
 ## Run locally
+
+Ensemble is the app’s name. The project and runtime use **Isa Harness** internally. The command-line tool is `isa`.
 
 **Hosting a tester?** Follow the [supervised alpha walkthrough](docs/alpha.md). After setup, `make alpha` creates a fresh local session for one participant. Use `make alpha-device` for an optional on-device model. Both print a private browser address and discard that session’s database on normal exit. Use sample information only.
 

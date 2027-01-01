@@ -7,7 +7,7 @@
 .deliveryLookup > .plain {
   font-size: 13px;
   padding: 3px 0;
-  color: var(--purple);
+  color: var(--accent);
 }
 .deliveryLookup > .plain .expanded {
   transform: rotate(180deg);
@@ -76,7 +76,7 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  color: var(--purple);
+  color: var(--accent);
   font-weight: 550;
   font-size: 13px;
   width: fit-content;
@@ -104,7 +104,7 @@
   font-size: 14px;
 }
 .deliveryRecord h4 small {
-  color: var(--purple);
+  color: var(--accent);
   font-weight: 500;
 }
 .deliveryRecord article + article {
@@ -170,7 +170,7 @@
 .deliveryWork > .plain {
   width: fit-content;
   padding: 0;
-  color: var(--purple);
+  color: var(--accent);
   font-size: 12px;
 }
 .deliveryRecord details {
@@ -184,7 +184,7 @@
   font-weight: 500;
   font-size: 12px;
   cursor: pointer;
-  color: var(--purple);
+  color: var(--accent);
 }
 .deliveryRecord dl {
   margin: 10px 0;

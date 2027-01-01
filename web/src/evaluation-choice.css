@@ -2,7 +2,7 @@
 .choiceReceipt {
   min-width: 0;
   grid-column: 1/-1;
-  color: var(--ink, #302f42);
+  color: var(--ink, var(--dark));
 }
 .evaluationMenu {
   scroll-margin-top: 72px;
@@ -23,13 +23,13 @@
   grid-template-columns: minmax(0, 1fr);
   gap: 5px;
   padding: 12px;
-  border: 1px solid #e6e3f7;
+  border: 1px solid var(--line);
   border-radius: 10px;
   background: #fff;
   overflow-wrap: anywhere;
 }
 .evaluationMenu article:has(input:checked) {
-  border-color: #978ade;
+  border-color: var(--focus);
 }
 .evaluationMenu > label.check {
   align-items: flex-start;
@@ -54,7 +54,7 @@
 }
 .evaluationMenu summary,
 .choiceReceipt summary {
-  color: var(--purple);
+  color: var(--accent);
 }
 .evaluationMenu code,
 .choiceReceipt code {

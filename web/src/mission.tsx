@@ -48,7 +48,7 @@ import type {
   Overview,
   Task,
 } from './api'
-import { Dialog, Events, Mark, Notice, SafeLink } from './shared'
+import { BrandMark, Dialog, Events, Mark, Notice, SafeLink } from './shared'
 import { CheckedSummary } from './checks'
 import { InvitationResult, canTry } from './first-run'
 import { LeadQuestions } from './lead-questions'
@@ -73,7 +73,7 @@ import { useRecords } from './pages'
 // distinct from the evaluation of a particular patch.
 function taskResult(t: Task, d: Detail) {
   if (t.state === 'pending') return 'waiting'
-  if (t.state === 'running') return 'leased'
+  if (t.state === 'running') return 'running'
   if (t.state === 'accepted' && t.tally)
     return t.tally.cases === t.tally.passed ? 'passed' : 'failed'
   if (t.state !== 'accepted' || !t.artifact) return t.state
@@ -85,25 +85,44 @@ function taskResult(t: Task, d: Detail) {
   return 'completed'
 }
 
+// The assignment detail retains the exact route for inspection.
+function teamProvider(provider: string) {
+  switch (provider) {
+    case 'local/isa-qwen3-4b':
+      return 'Qwen3 4B'
+    case 'local/wasi-invite-checker':
+      return 'Invitation checks'
+    case 'local/wasi-function-checker':
+      return 'Function checks'
+    case 'local/sealed-js':
+      return 'Local checker'
+    case 'local/planner':
+    case 'local/inspector':
+    case 'local/patch':
+      return 'Practice team'
+    default:
+      return provider
+  }
+}
+
 function Teams({ d, inspect }: { d: Detail; inspect: boolean }) {
   const [selected, select] = useState('')
   const [state, filter] = useState('')
-  const page = useRecords(d, 'tasks', d.tasks, state)
-  const tasks = page.items
-  const task = tasks.find((t) => t.id === selected)
-  const flat = !!d.next.tasks
+  const paged = !!d.next.tasks
+  const page = useRecords(d, 'tasks', d.tasks, paged ? state : '')
+  const tasks = !paged && state ? page.items.filter((t) => t.state === state) : page.items
+  const task = page.items.find((t) => t.id === selected)
+  const flat = paged || !!state
   function branch(x: Task) {
     const nested = flat ? [] : tasks.filter((t) => t.parent === x.id)
     const Icon =
-      x.role === 'lead'
-        ? Workflow
-        : x.role === 'builder'
-          ? Code2
-          : x.role === 'verifier' || x.role === 'reviewer'
-            ? ShieldCheck
-            : x.role === 'coordinator'
-              ? GitBranch
-              : ScanSearch
+      x.role === 'builder'
+        ? Code2
+        : x.role === 'verifier' || x.role === 'reviewer'
+          ? ShieldCheck
+          : x.role === 'coordinator'
+            ? GitBranch
+            : ScanSearch
     return (
       <li key={x.id}>
         <button
@@ -111,13 +130,13 @@ function Teams({ d, inspect }: { d: Detail; inspect: boolean }) {
           onClick={() => select(x.id)}
         >
           <span className={'taskIcon ' + x.role}>
-            <Icon size={16} />
+            {x.role === 'lead' ? <BrandMark size={21} /> : <Icon size={16} />}
           </span>
           <span className="taskTitle">
             <b>{x.name}</b>
             <small>
               {human(x.role)}
-              {x.provider ? ' · ' + x.provider : ''}
+              {x.provider && ' · ' + teamProvider(x.provider)}
             </small>
           </span>
           <Mark state={taskResult(x, d)} />
@@ -133,7 +152,7 @@ function Teams({ d, inspect }: { d: Detail; inspect: boolean }) {
         <h3>{flat ? 'Assignments' : 'Team structure'}</h3>
         <span className="label">{d.counts.total.toLocaleString()} assignments</span>
       </div>
-      {flat && (
+      {(paged || state || !finished(d.mission)) && (
         <>
           <select
             className="taskFilter"
@@ -144,11 +163,11 @@ function Teams({ d, inspect }: { d: Detail; inspect: boolean }) {
               filter(e.target.value)
             }}
           >
-            <option value="">All states</option>
-            <option value="running">Leased</option>
+            <option value="">All assignments</option>
+            <option value="running">Working now</option>
             <option value="ready">Ready</option>
-            <option value="pending">Awaiting prerequisites</option>
-            <option value="waiting">Awaiting children</option>
+            <option value="pending">Waiting for earlier tasks</option>
+            <option value="waiting">Waiting for teammates</option>
             <option value="accepted">Accepted</option>
             <option value="cancelled">Cancelled</option>
           </select>
@@ -312,7 +331,7 @@ function DownloadPatch({ m }: { m: Mission }) {
       const link = document.createElement('a')
       const url = URL.createObjectURL(new Blob([data.diff], { type: 'text/x-patch;charset=utf-8' }))
       link.href = url
-      link.download = 'isa-' + data.candidate.slice(-12) + '.patch'
+      link.download = 'ensemble-' + data.candidate.slice(-12) + '.patch'
       link.click()
       setTimeout(() => URL.revokeObjectURL(url), 15000)
     } catch (e) {
@@ -891,7 +910,7 @@ export function MissionPage({ id, o, refresh }: { id: string; o: Overview; refre
                 aria-label="Adjust limits"
                 onClick={() => open('limits')}
               >
-                <SlidersHorizontal size={17} />
+                <SlidersHorizontal size={17} /> <span>Limits</span>
               </button>
             )}
           {!finished(m) && (canEdit || o.actor.role === 'security') && (
@@ -928,7 +947,7 @@ export function MissionPage({ id, o, refresh }: { id: string; o: Overview; refre
             aria-label="Mission information"
             onClick={() => open('info')}
           >
-            <ListIcon />
+            <ListIcon /> <span>Details</span>
           </button>
         </div>
       </div>
@@ -942,6 +961,14 @@ export function MissionPage({ id, o, refresh }: { id: string; o: Overview; refre
             {d.counts.accepted.toLocaleString()}{' '}
             <small>/ {d.counts.total.toLocaleString()} tasks</small>
           </strong>
+          {d.counts.total > 0 && (
+            <progress
+              className="taskProgress"
+              aria-label="Tasks completed"
+              value={d.counts.accepted}
+              max={d.counts.total}
+            />
+          )}
         </div>
         <div>
           <span>
@@ -1864,7 +1891,7 @@ function Conversation({
           >
             <div className="row">
               <span className="chatAvatar">
-                {entry.author === 'lead' ? <Workflow size={15} /> : entry.author[0].toUpperCase()}
+                {entry.author === 'lead' ? <BrandMark size={21} /> : entry.author[0].toUpperCase()}
               </span>
               <strong>
                 {entry.author === 'lead'
@@ -1964,9 +1991,9 @@ function Conversation({
           <div className="activityPulse">
             <i className="dot" />{' '}
             {active === 1
-              ? '1 leased slot'
+              ? '1 agent working'
               : active
-                ? active.toLocaleString() + ' leased slots'
+                ? active.toLocaleString() + ' agents working'
                 : m.state === 'publishing'
                   ? 'Confirming publication'
                   : 'Preparing next step'}
@@ -1976,8 +2003,8 @@ function Conversation({
           <>
             <Notice>{m.result}</Notice>
             {!page.after && m.state === 'blocked' && m.blocker?.role === 'runtime' && (
-              <aside className="blockGuide" aria-label="Harness stop">
-                <strong>Harness stop · {m.blocker.label}</strong>
+              <aside className="blockGuide" aria-label="Stopped by Ensemble">
+                <strong>Stopped by Ensemble · {m.blocker.label}</strong>
                 <p>{m.blocker.guidance}</p>
                 <button className="plain link" type="button" onClick={() => select('events')}>
                   Review activity <ArrowUpRight size={14} />

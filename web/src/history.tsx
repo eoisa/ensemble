@@ -1,5 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
-import { ChevronLeft, ChevronRight, GitBranch, ListFilter, Search } from 'lucide-react'
+import {
+  ChevronLeft,
+  ChevronRight,
+  Cpu,
+  Network,
+  Search,
+  Zap,
+  Inbox,
+  ArrowRight,
+} from 'lucide-react'
 import { api, date, errorText, money, running, viewFor } from './api'
 import type { Mission, Overview } from './api'
 import { Mark } from './shared'
@@ -43,7 +52,7 @@ export function historySource(o: Overview, m: Row) {
 
 export function ProjectList({ o }: { o: Overview }) {
   const [query, search] = useState('')
-  const [active, filter] = useState(false)
+  const [status, filter] = useState('')
   const [mine, own] = useState(false)
   const [source, pickSource] = useState('')
   const [browse, expand] = useState(false)
@@ -51,11 +60,12 @@ export function ProjectList({ o }: { o: Overview }) {
   const [result, display] = useState<Result>()
   const [retry, again] = useState(0)
   const heading = useRef<HTMLElement>(null)
-  const full = browse || !!query.trim() || active || mine || !!source
+  const full = browse || !!query.trim() || !!status || mine || !!source
   const body = JSON.stringify({
     search: query.trim(),
     source: source || undefined,
-    running: active,
+    running: status === 'running',
+    state: status && status !== 'running' ? status : undefined,
     mine,
     after: markers.at(-1),
   })
@@ -99,7 +109,7 @@ export function ProjectList({ o }: { o: Overview }) {
   }
   function reset() {
     search('')
-    filter(false)
+    filter('')
     own(false)
     pickSource('')
     expand(false)
@@ -124,25 +134,29 @@ export function ProjectList({ o }: { o: Overview }) {
               }}
             />
           </label>
-          <button
-            className={'icon ' + (active ? 'active' : '')}
-            aria-label="Only running missions"
-            aria-pressed={active}
-            onClick={() => {
-              move([])
-              filter(!active)
-            }}
-          >
-            <ListFilter size={17} />
-          </button>
         </div>
       </div>
-      {['admin', 'security'].includes(o.actor.role) && <DeliveryLookup key={viewFor(o)} o={o} />}
-      {full && o.actor.role === 'admin' && (
-        <ResponseLookup
-          key={[viewFor(o), o.openIncidents, o.closedIncidents, o.boardHead].join('/')}
-          o={o}
-        />
+      <div className="missionFilters" role="group" aria-label="Mission status">
+        {['', 'running', 'paused', 'delivered'].map((value) => (
+          <button
+            key={value}
+            aria-pressed={status === value}
+            aria-label={value === 'running' ? 'Only running missions' : undefined}
+            onClick={() => {
+              move([])
+              filter(status === value ? '' : value)
+              if (!value) expand(true)
+            }}
+          >
+            {value ? value[0].toUpperCase() + value.slice(1) : 'All'}
+          </button>
+        ))}
+      </div>
+      {o.attention && o.actor.role !== 'service' && (
+        <a className="reviewPrompt" href="#attention">
+          <Inbox size={17} />
+          Work needs your review <ArrowRight size={16} />
+        </a>
       )}
       {full && (
         <div className="historyFilters">
@@ -211,7 +225,13 @@ export function ProjectList({ o }: { o: Overview }) {
                 .join('\n')}
             >
               <div className={'missionGlyph ' + (running(m) ? 'on' : '')}>
-                <GitBranch size={17} />
+                {m.localModel ? (
+                  <Cpu size={18} />
+                ) : m.mode === 'local' ? (
+                  <Zap size={18} />
+                ) : (
+                  <Network size={18} />
+                )}
               </div>
               <div>
                 <b dir="auto">{goal}</b>
@@ -277,6 +297,13 @@ export function ProjectList({ o }: { o: Overview }) {
             </button>
           </span>
         </nav>
+      )}
+      {['admin', 'security'].includes(o.actor.role) && <DeliveryLookup key={viewFor(o)} o={o} />}
+      {full && o.actor.role === 'admin' && (
+        <ResponseLookup
+          key={[viewFor(o), o.openIncidents, o.closedIncidents, o.boardHead].join('/')}
+          o={o}
+        />
       )}
     </section>
   )

@@ -11,7 +11,7 @@
 }
 .paceActions > .plain {
   padding: 4px 0;
-  color: var(--purple);
+  color: var(--accent);
   font-size: 13px;
 }
 .paceActions > .plain:disabled {
@@ -112,7 +112,7 @@
 }
 
 .showPacePools {
-  color: var(--purple);
+  color: var(--accent);
   justify-self: start;
   text-align: left;
 }

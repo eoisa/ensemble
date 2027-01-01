@@ -1,4 +1,4 @@
-# Try your first mission
+# Try your first mission in Ensemble
 
 You run a sample app called Orbit. People who join by invitation are less likely to open a project than people who sign up directly. Find out what the team can fix and what you would still want to measure.
 

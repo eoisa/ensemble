@@ -19,7 +19,6 @@ import {
   CircleAlert,
   CircleX,
   FolderKanban,
-  GitBranch,
   Inbox,
   Layers,
   LogOut,
@@ -50,7 +49,7 @@ import {
   requestConfirmation,
 } from './api'
 import type { Overview, Options, Mission } from './api'
-import { Dialog, Logo, Notice } from './shared'
+import { Dialog, Logo, Notice, SignInFrame } from './shared'
 import { ProjectList, historySource, modeLabel } from './history'
 import { Forum, Workspace } from './workspace'
 import { Outcomes } from './outcomes'
@@ -63,6 +62,7 @@ import type { ActivityRequest } from './api'
 
 import { PairTerminal, terminalRequest } from './terminal'
 
+import './dashboard.css'
 import { ToolPicker } from './analysis-tools'
 
 // Keep investigation views off the initial path. An open tab may point
@@ -75,8 +75,8 @@ const Oversight = lazy(() =>
         return (
           <main className="page narrow">
             <h1>Oversight unavailable</h1>
-            <p role="alert">The review tools could not load. Reload the console to try again.</p>
-            <button onClick={() => location.reload()}>Reload console</button>
+            <p role="alert">The review tools could not load. Reload Ensemble to try again.</p>
+            <button onClick={() => location.reload()}>Reload Ensemble</button>
           </main>
         )
       },
@@ -120,64 +120,49 @@ function SignIn({ reload }: { reload: () => void }) {
     }
   }
   return (
-    <div className="signin">
-      <header>
-        <Logo />
-      </header>
-      <main>
-        <div className="signinCard">
-          <div className="loginGlyph">
-            <GitBranch size={25} />
-          </div>
-          <h1>Open your workspace</h1>
-          <p>
-            {opts?.demo
-              ? 'Explore a local mission as a team member, administrator or security reviewer.'
-              : 'Use your organization’s identity to continue.'}
-          </p>
-          <form
-            onSubmit={(e) => {
-              e.preventDefault()
-              void login()
-            }}
-          >
-            {opts?.demo ? (
-              <label>
-                Demo identity
-                <select value={choice} onChange={(e) => choose(Number(e.target.value))}>
-                  {opts.accounts?.map((a, i) => (
-                    <option key={i} value={i}>
-                      {a.workspace} · {a.name} · {a.role}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            ) : opts?.oidc ? (
-              <>
-                <label>
-                  Organization
-                  <input value={tenant} required onChange={(e) => setTenant(e.target.value)} />
-                </label>
-                <label>
-                  Workspace
-                  <input value={space} required onChange={(e) => setSpace(e.target.value)} />
-                </label>
-              </>
-            ) : null}
-            <button className="primary big" disabled={busy || !opts || (!opts.demo && !opts.oidc)}>
-              Continue <ArrowRight size={17} />
-            </button>
-            {error && <p role="alert">{error}</p>}
-          </form>
-          {opts?.demo && (
-            <Notice>Local demo. No provider keys, paid calls or external writes.</Notice>
-          )}
-        </div>
-      </main>
-      <footer>
-        Isa Harness &nbsp; / &nbsp; {opts?.demo ? 'Local environment' : 'Workspace sign-in'}
-      </footer>
-    </div>
+    <SignInFrame>
+      <h1>Open your workspace</h1>
+      <p>
+        {opts?.demo
+          ? 'Give your team a goal, follow their progress and review the result.'
+          : 'Use your organization’s identity to continue.'}
+      </p>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault()
+          void login()
+        }}
+      >
+        {opts?.demo ? (
+          <label>
+            Demo identity
+            <select value={choice} onChange={(e) => choose(Number(e.target.value))}>
+              {opts.accounts?.map((a, i) => (
+                <option key={i} value={i}>
+                  {a.workspace} · {a.name} · {a.role}
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : opts?.oidc ? (
+          <>
+            <label>
+              Organization
+              <input value={tenant} required onChange={(e) => setTenant(e.target.value)} />
+            </label>
+            <label>
+              Workspace
+              <input value={space} required onChange={(e) => setSpace(e.target.value)} />
+            </label>
+          </>
+        ) : null}
+        <button className="primary big" disabled={busy || !opts || (!opts.demo && !opts.oidc)}>
+          Continue <ArrowRight size={17} />
+        </button>
+        {error && <p role="alert">{error}</p>}
+      </form>
+      {opts?.demo && <Notice>Local demo. No provider keys, paid calls or external writes.</Notice>}
+    </SignInFrame>
   )
 }
 function Composer({
@@ -629,10 +614,13 @@ function Composer({
                     : 'Connected run'}
             <ChevronDown size={13} />
           </button>
+          {mode === 'local' && !evaluating && !text.trim() && !opts && (
+            <small className="modeHint">Scripted team · No model calls</small>
+          )}
           <div className="row">
             <Dictation enabled={!!o.voice} accept={(s) => update([text, s].join(' ').trim())} />
             <button
-              className="primary send"
+              className="primary send launchMission"
               disabled={disabled}
               onClick={() => void start()}
               aria-label={
@@ -645,7 +633,10 @@ function Composer({
                       : 'Start mission'
               }
             >
-              <ArrowUp size={19} />
+              <span>
+                {singlePilot || hostedChoice ? 'Review' : waitForOwner ? 'Save' : 'Start mission'}
+              </span>
+              <ArrowUp size={17} />
             </button>
           </div>
         </div>
@@ -1134,7 +1125,7 @@ function RecentMission({
       aria-label={[goal, source, label, m.id.slice(-6)].filter(Boolean).join(' · ')}
       title={[goal, source, label, m.id].filter(Boolean).join('\n')}
     >
-      <Icon aria-hidden size={14} className={running(m) ? 'purple' : ''} />
+      <Icon aria-hidden size={14} className={running(m) ? 'runningIcon' : ''} />
       <span>
         {goal}
         <small className={source ? 'recentSource' : undefined}>
@@ -1157,18 +1148,18 @@ function RecentMission({
 }
 function Home({ o, refresh }: { o: Overview; refresh: () => void }) {
   return (
-    <main className="home">
+    <main className="home dashboard">
       <div className="start">
-        <div className="eyebrow">
-          <span className="dot" /> Mission lead
+        <div className="missionIntro">
+          <h1>
+            {o.workspace.singlePilot
+              ? o.missions.length
+                ? 'Your pilot mission'
+                : 'Plan your pilot mission'
+              : 'What’s the mission?'}
+          </h1>
+          <p>Describe the goal. Your lead will divide the work and keep you updated.</p>
         </div>
-        <h1>
-          {o.workspace.singlePilot
-            ? o.missions.length
-              ? 'Your pilot mission'
-              : 'Plan your pilot mission'
-            : 'What should we take on?'}
-        </h1>
         <Composer o={o} refresh={refresh} />
         {canTry(o) && (
           <a href="#alpha" className="tryLink">
@@ -1188,6 +1179,24 @@ const destinations = [
   { id: 'oversight', name: 'Oversight', Icon: ShieldCheck },
   { id: 'workspace', name: 'Workspace', Icon: Settings2 },
 ]
+
+function visibleDestinations(o: Overview) {
+  return destinations.filter(({ id }) => {
+    if (id === 'attention' || id === 'outcomes') return o.actor.role !== 'service'
+    if (id === 'oversight') return ['admin', 'security'].includes(o.actor.role)
+    return true
+  })
+}
+
+// Keep mission goals, workspace names and terminal challenges out of tab history.
+function sectionName(o: Overview, route: string) {
+  const [page, id] = route.split('/')
+  if (page === 'mission' && id) return 'Mission'
+  if (page === 'terminal') return 'Connect terminal'
+  if (route === 'alpha' && canTry(o)) return 'Guided mission'
+  return visibleDestinations(o).find((d) => d.id === page)?.name ?? 'Missions'
+}
+
 function Side({
   o,
   page,
@@ -1205,9 +1214,9 @@ function Side({
 }) {
   const alerts = o.openIncidents
   return (
-    <aside className="side">
+    <aside className="side" id="workspace-menu">
       <div className="row spread sideTitle">
-        <a href="#home" onClick={close}>
+        <a href="#home" onClick={close} aria-label="Ensemble home">
           <Logo />
         </a>
         <button onClick={close} className="icon mobile" aria-label="Close menu">
@@ -1225,38 +1234,37 @@ function Side({
         {o.workspace.singlePilot ? 'Pilot mission' : 'New mission'}
         <kbd>⌘ K</kbd>
       </button>
-      <nav>
-        {destinations
-          .filter((d) => !['attention', 'outcomes'].includes(d.id) || o.actor.role !== 'service')
-          .filter((d) => d.id !== 'oversight' || ['admin', 'security'].includes(o.actor.role))
-          .map(({ id, name, Icon }) => (
-            <a
-              href={'#' + id}
-              key={id}
-              onClick={close}
-              className={page === id || (page === 'mission' && id === 'home') ? 'selected' : ''}
-            >
-              <Icon size={17} />
-              {name}
-              {id === 'attention' && o.attention && (
-                <span className="reviewDot" role="img" aria-label="Review needed" />
-              )}
-              {id === 'oversight' && alerts > 0 && <span className="alertCount">{alerts}</span>}
-            </a>
-          ))}
-      </nav>
-      <div className="recentLinks">
-        <div className="label">Recent</div>
-        {o.missions.slice(0, 12).map((m) => (
-          <RecentMission
-            key={m.id}
-            m={m}
-            active={m.id === selected}
-            close={close}
-            source={historySource(o, m)}
-          />
+      <nav aria-label="Workspace">
+        {visibleDestinations(o).map(({ id, name, Icon }) => (
+          <a
+            href={'#' + id}
+            key={id}
+            onClick={close}
+            aria-current={page === id || (page === 'mission' && id === 'home') ? 'page' : undefined}
+          >
+            <Icon size={17} />
+            {name}
+            {id === 'attention' && o.attention && (
+              <span className="reviewDot" role="img" aria-label="Review needed" />
+            )}
+            {id === 'oversight' && alerts > 0 && <span className="alertCount">{alerts}</span>}
+          </a>
         ))}
-      </div>
+      </nav>
+      {o.missions.length > 0 && (
+        <div className="recentLinks">
+          <div className="label">Recent</div>
+          {o.missions.slice(0, 12).map((m) => (
+            <RecentMission
+              key={m.id}
+              m={m}
+              active={m.id === selected}
+              close={close}
+              source={historySource(o, m)}
+            />
+          ))}
+        </div>
+      )}
       <div className="userBlock">
         <a href="#workspace" className="workspaceMini" onClick={close}>
           <div className="row spread">
@@ -1306,8 +1314,26 @@ function App() {
   const [o, set] = useState<Overview | null>()
   const [error, setError] = useState('')
   const [route, go] = useState(location.hash.slice(1) || 'home')
+  const [page, id] = route.split('/')
+  const section = o ? sectionName(o, route) : ''
+  useEffect(() => {
+    document.title = section ? section + ' · Ensemble' : 'Ensemble'
+  }, [section])
   const [modal, open] = useState(false)
   const [mobile, slide] = useState(false)
+  const menuButton = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    if (!mobile) return
+    const button = menuButton.current
+    document.querySelector<HTMLAnchorElement>('#workspace-menu a')?.focus()
+    const smallScreen = window.matchMedia('(max-width: 800px)')
+    const close = () => slide(false)
+    smallScreen.addEventListener('change', close)
+    return () => {
+      smallScreen.removeEventListener('change', close)
+      button?.focus({ preventScroll: true })
+    }
+  }, [mobile])
   const [online, connect] = useState(false)
   const [sessionVersion, rotate] = useState(0)
   const [expires, expire] = useState(0)
@@ -1354,6 +1380,7 @@ function App() {
     const changed = () => {
       serial.current++
       set(undefined)
+      slide(false)
       location.hash = 'home'
       void refresh()
     }
@@ -1372,6 +1399,7 @@ function App() {
     const keys = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key === 'k') {
         e.preventDefault()
+        slide(false)
         open(true)
       }
       if (e.key === 'Escape') slide(false)
@@ -1438,11 +1466,10 @@ function App() {
             <button onClick={refresh}>Retry</button>
           </>
         ) : (
-          <span>Opening workspace…</span>
+          <span role="status">Opening workspace…</span>
         )}
       </div>
     )
-  const [page, id] = route.split('/')
   const m: Mission | undefined = o.missions.find((v) => v.id === id)
   return (
     <div key={scope} className={'shell ' + (mobile ? 'drawer' : '')}>
@@ -1458,22 +1485,28 @@ function App() {
         start={() => open(true)}
         logout={logout}
       />
-      <div className="content">
+      <div className="content" inert={mobile}>
         <header className="top">
           <div className="row">
-            <button className="icon mobile" aria-label="Menu" onClick={() => slide(true)}>
+            <button
+              ref={menuButton}
+              className="icon mobile"
+              aria-label="Menu"
+              aria-controls="workspace-menu"
+              aria-expanded={mobile}
+              onClick={() => slide(true)}
+            >
               <Menu size={19} />
             </button>
-            <a href="#home" className="row">
-              <span className="workspaceSymbol">{o.workspace.name[0]}</span>
-              {o.workspace.name}
+            <a href="#home" className="workspaceHome">
+              <Logo />
+              <span className="workspaceSymbol" aria-hidden="true">
+                {o.workspace.name[0]}
+              </span>
+              <span className="workspaceName">{o.workspace.name}</span>
             </a>
             <ChevronRight size={14} />
-            <span className="crumb">
-              {route === 'alpha' && canTry(o)
-                ? 'Guided mission'
-                : (m?.goal ?? destinations.find((d) => d.id === page)?.name ?? 'Missions')}
-            </span>
+            <span className="crumb">{page === 'mission' && m ? m.goal : section}</span>
           </div>
           <span className="live">
             <i className={'dot ' + (online ? '' : 'offline')} />

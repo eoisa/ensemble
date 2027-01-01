@@ -62,7 +62,7 @@
 .toolCounts details summary {
   display: list-item;
   cursor: pointer;
-  color: var(--purple);
+  color: var(--accent);
   font-size: 0.88rem;
   padding: 5px 0;
   user-select: none;
@@ -175,7 +175,7 @@
 .comparison summary,
 .repeatForm summary {
   cursor: pointer;
-  color: var(--purple);
+  color: var(--accent);
   font-size: 0.87rem;
 }
 .repeatCard button,

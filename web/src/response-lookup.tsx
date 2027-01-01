@@ -118,7 +118,7 @@ export function ResponseLookup({ o }: { o: Overview }) {
             }}
           >
             <label htmlFor="response-id">
-              Enter the response or message ID. Only its digest goes to the harness.
+              Enter the response or message ID. Ensemble receives only its digest.
             </label>
             <div>
               <select

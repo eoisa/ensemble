@@ -65,7 +65,7 @@ test('mission from request to verified result, and a distinct tenant', async ({
     page.waitForEvent('download'),
     page.getByRole('button', { name: 'Download patch' }).click(),
   ])
-  expect(file.suggestedFilename()).toMatch(/^isa-[a-z0-9]+\.patch$/)
+  expect(file.suggestedFilename()).toMatch(/^ensemble-[a-z0-9]+\.patch$/)
   const stream = await file.createReadStream()
   let patch = ''
   for await (const chunk of stream) patch += chunk.toString()

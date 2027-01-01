@@ -1,17 +1,19 @@
 SHELL := /bin/bash
 export PATH := $(CURDIR)/.local/tools/go/bin:$(CURDIR)/.local/bin:$(PATH)
 export GOBIN := $(CURDIR)/.local/bin
+# macOS Make 3.81 looks up bare recipe commands on its original PATH.
+# Let env find the checkout's Go SDK on the exported PATH instead.
 .PHONY: dev start setup bootstrap build db stop test unit check web e2e voice start-voice
 bootstrap:
 	scripts/toolchain
-	go mod download
+	env go mod download
 	npm --prefix web ci --ignore-scripts --no-fund --no-audit
 db:
 	scripts/db start
 web:
 	npm --prefix web run build
 build: web
-	go build -trimpath -o .local/bin/isa ./cmd/isa
+	env go build -trimpath -o .local/bin/isa ./cmd/isa
 setup: db build
 	eval "$$(scripts/db env)" && isa init
 start: setup
@@ -29,7 +31,7 @@ alpha-device: db build device
 stop:
 	scripts/db stop
 unit:
-	go test -short ./...
+	env go test -short ./...
 test:
 	scripts/scale test
 check:
@@ -41,7 +43,7 @@ check:
 	python3 -B scripts/intent_reader.py
 	python3 -B scripts/sufficient_reader.py
 	python3 -B scripts/examples_reader.py
-	go vet ./...
+	env go vet ./...
 	set -o pipefail; go list -deps ./cmd/isa | awk '/^github[.]com\/eoisa\/isa-harness\/internal\/testkit(\/|$$)/ { exit 1 }'
 	test -z "$$(gofmt -l cmd internal examples)"
 	npm --prefix web run check

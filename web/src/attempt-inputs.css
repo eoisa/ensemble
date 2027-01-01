@@ -35,7 +35,7 @@
   color: var(--dark);
 }
 .inputFirst {
-  background: var(--lav);
+  background: var(--tint);
   border-radius: 12px;
   padding: 13px;
 }
@@ -43,11 +43,11 @@
   display: flex;
   gap: 8px;
   align-items: center;
-  color: var(--purple);
+  color: var(--accent);
 }
 .inputFirst p {
   margin-top: 6px;
-  color: #423964;
+  color: var(--accent);
   font-size: 13px;
 }
 .inputStats {

@@ -201,8 +201,8 @@ function Distribution({ group }: { group: Group }) {
           </p>
           <p>
             The follow-up count also requires a complete control history and no open charge on that
-            delivery. Forum advice, read-only questions and help outside the harness are outside the
-            count. Automatic edits and retries within the run are allowed.
+            delivery. This count excludes forum advice, read-only questions and help outside
+            Ensemble. Automatic edits and retries within the run are allowed.
           </p>
           <p>
             Limit decisions are separate from clarifications and goal edits. A team may block for a

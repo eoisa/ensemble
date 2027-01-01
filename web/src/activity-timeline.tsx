@@ -171,41 +171,47 @@ export function ActivityTimeline({
                 y={0}
                 width={width}
                 height={86}
-                fill={index >= start && index < end ? '#efeaff' : 'transparent'}
+                fill={index >= start && index < end ? 'var(--tint)' : 'transparent'}
               />
               <rect
                 x={x + gap / 2}
                 y={75 - scale(high)}
                 width={width - gap}
                 height={scale(high)}
-                fill="#c6bdf6"
+                fill="var(--timing-idle)"
               />
               <rect
                 x={x + gap / 2}
                 y={75 - scale(low)}
                 width={width - gap}
                 height={scale(low)}
-                fill="#5943c3"
+                fill="var(--timing-active)"
               />
               {planned && short && (
-                <rect x={x + gap / 2} y={80} width={width - gap} height={4} fill="#b85d19" />
+                <rect
+                  x={x + gap / 2}
+                  y={80}
+                  width={width - gap}
+                  height={4}
+                  fill="var(--timing-short)"
+                />
               )}
             </g>
           )
         })}
-        <path d="M0 75H360" stroke="#9692ae" strokeWidth="0.7" />
+        <path d="M0 75H360" stroke="#938f87" strokeWidth="0.7" />
         {planned && (
           <line
             x1={0}
             x2={360}
             y1={75 - scale(target)}
             y2={75 - scale(target)}
-            stroke="#7d451e"
+            stroke="var(--yellow)"
             strokeWidth="1.2"
             strokeDasharray="4 3"
           />
         )}
-        <line x1={cursor} x2={cursor} y1={1} y2={78} stroke="#29263d" strokeWidth="1.4" />
+        <line x1={cursor} x2={cursor} y1={1} y2={78} stroke="var(--dark)" strokeWidth="1.4" />
       </svg>
       <div className="timingAxis">
         <span>0 s</span>
