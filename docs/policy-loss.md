@@ -56,3 +56,58 @@ All final grades and both work intervals must reconcile before any capacity resu
 * Require 25,000 workers throughout the half hour beginning at second 150. Use the 500 ms progress rule. Exclude ordinary queued work, interrupted attempts, idle leases, coordinators and all offline replay. Report the full elapsed interval separately, even if the primary window passes.
 * Measure the [staff warnings](matrices.md#compare-worker-pools) independently. Request a reading four seconds before the earliest frozen expiry and a second six seconds after the last, or at the first opportunity if later. Check every count for both stopped pools against the deadlines at each database timestamp. Report whether both pools were flagged before expiry and the follow-up happened after all original deadlines. A missed warning cannot be repaired with a later sample or used as activity evidence.
 * Measure the second workspace on the same host during recovery and again at 600, 1,200 and 1,740 seconds into the window. Score that workspace separately against the existing 1.2× baseline and 100 ms read limits and two-second pause limit. Publish misses as well as passes.
+
+## Full attempts stopped before replacement
+
+The [interrupted starts](results/private-read-loss-stops.json.gz) hold the original plan, all 1,000 provisional attempts, process counts and the recorded interruption times. They also contain owner status readings. Those counters are observations and carry no activity credit. The [archive checker](../scripts/policy_audit.py) verifies the failed condition independently of successful deliveries.
+
+| Trial | All 27,600 leases | Stopped pools' earlier grades | Provisional checks at interruption | Outcome |
+| --- | ---: | ---: | ---: | --- |
+| First | 45.520 s | 0 and 2 | 386,283,074 | Stopped before replacement |
+
+At five minutes both interrupted processes had 500 unfinished assignments apiece. One process had also returned two *other* assignments before the signal, then accepted new work. This violated the original requirement of no grades on either stopped process. No recovery, replay result or active-worker count can be inferred from that attempt.
+
+## Full repetition with both pools replaced
+
+The second run used the same [code and original protocol](https://github.com/eoisa/isa-harness/tree/f410bcc). An on-device Qwen3 4B lead chose the same private-thread policy on both readings of the menu, covering 48,547,233,792 distinct access decisions. The fixture signed in to approve each increase under the single owner's authority. The team of 19 larger processes and two smaller ones reached 27,600 assigned slots after 63.918 seconds. The 30-minute measurement covered +150 to +1,950 seconds from creation on 1 January 2027 at 01:22:36.734 UTC.
+
+Signals to the first two 500-slot pools were 0.191 ms apart. Both processes had exited by +300.025 seconds. They had returned no grades and held 1,000 live assignments. **All 283,102,118 provisional checks on those attempts were discarded.** The test harness retired both identities and launched two fresh workers.
+
+### Staff warning
+
+The first ordinary staff reading landed 3.961 seconds before the earliest original lease deadline. Both lost identities were flagged. The 10-second horizon covered 448 of the 500 assignments on one and 384 of 500 on the other. The other 168 deadlines were further away. At the second reading, 6.041 seconds after the last original deadline, neither stopped identity held a live lease. The two replacement processes already had assignments but 752 of their 1,000 jobs had yet to report a first page. These observations measure warning and reassignment only.
+
+### Outcome
+
+**Blocked, zero activity credit.** The [redacted record](results/private-read-return-stop.json.gz) has 3,193 graded jobs out of 33,600. Every one of the 4,613,432,050 graded comparisons matched. The remaining jobs never supplied complete evidence. No complete trace, independent replay or confirmed count of successful replacements exists for this run.
+
+The lead used two model calls with 537 input and 104 output tokens. After all 1,000 permitted reassignments the service refused to admit another retry. It finished blocking the mission 3,759.588 seconds after creation with zero assignments leased, zero money reserved and zero charges in the synthetic workspace. A measured window ending before the first timeout cannot rescue an incomplete run.
+
+The first stop reports from 15 worker processes cited the caller deadline. Six cited a lease renewal timeout. The logs contained 25,860 turn errors mentioning a deadline and 158 missed process check-ins. Those are log counts. Several failures can follow one underlying problem. A database observation during the stop found 20 or more other connections waiting while an invalidation was running. The trial does not isolate a cause.
+
+The other workspace's 95th percentile was 1.712 ms at baseline. During the interruption and three follow-ups it measured 48.993, 28.251, 52.506 and 24.711 ms. The pause command took 57.289 ms. Every reading passed 100 ms and missed the 1.2× relative requirement. Both customers shared the same host.
+
+### What the operator could see
+
+Each staff observation below is a separate point in time. The median is the fraction reported on current, unexpired assignments. A new assignment can lower a group's median even when the previous job finished. The two replacement medians are shown from lower to higher within each row.
+
+| Seconds after creation | Graded | Unexpired | Assessed | Behind | Median reported | Replacement medians |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1,000 | 1 | 27,600 | 26,599 | 2,120 | 26.66% | 54.57% / 55.04% |
+| 1,301 | 1 | 27,600 | 27,599 | 4,623 | 34.97% | 78.22% / 78.50% |
+| 1,605 | 1,001 | 27,600 | 26,600 | 4,878 | 43.35% | 2.45% / 3.27% |
+| 1,909 | 1,001 | 27,600 | 26,600 | 7,964 | 51.64% | 25.40% / 26.37% |
+| 2,210 | 1,010 | 27,600 | 26,591 | 0 | 61.73% | 55.05% / 55.25% |
+| 2,510 | 1,010 | 27,600 | 27,591 | 0 | 71.21% | 81.75% / 81.99% |
+| 2,813 | 2,020 | 27,600 | 26,581 | 0 | 79.39% | 5.56% / 6.29% |
+| 3,114 | 2,051 | 27,600 | 26,559 | 0 | 87.31% | 27.91% / 28.94% |
+| 3,415 | 2,175 | 27,600 | 26,435 | 10,155 | 93.38% | 44.69% / 45.94% |
+| 3,716 | 3,193 | 0 | 0 | 0 | — | — / — |
+
+At the last staff observation **16,619 leases had expired** and 13,788 assignments were unassigned. The screen had no unexpired jobs to assess. Zero warnings in that row is not a recovery. Eleven seconds later a separate owner reading still showed 17,067,408,360 provisional examples from 12,346 jobs. Its newest progress report was over 100 seconds old. These counts cannot establish work in progress or give a reliable completion time.
+
+### What the record can establish
+
+The original failure reporter requested one page of executor records. The saved page contains 16 of 24 process identities and 2,904 of the 3,193 grades. An additional page existed when the disposable database was dropped. The pre-interruption snapshot, replacement launch records, aggregate outcome and per-process stop summaries survive. **The final eight process records cannot be reconstructed.**
+
+The [failure reporter](../scripts/matrix.py) now follows the returned cursor until the last page. A duplicate identity, revision change, inconsistent cursor or timeout preserves complete pages so far and marks the result incomplete. Separate reads can see a changing mission. This is diagnostic evidence. The successful-run verifier still requires the complete ledger and an independent replay. Run `make policy-audit` to check both failed attempts and the [pagination controls](../scripts/matrix_diagnostic_test.py).

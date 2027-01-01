@@ -336,6 +336,133 @@ ARCHIVES = {
 }
 
 
+def check_incomplete_returns(root):
+    """Inspect the loss receipts and stop without inferring any successful intervals."""
+    from collections import Counter
+    from loss_trial import FullLoss, check_pool_pace
+    from selection_receipt import check_selection
+    from recall import stamp
+    raw = (root / "private-read-return-stop.json.gz").read_bytes()
+    require(hashlib.sha256(raw).hexdigest() == "f3729a777fe1934a222d1d6917dc94443cc0a8505fc558c760f6090c9f312e3c", "changed return failure")
+    r = json.loads(gzip.decompress(raw))
+    source, plan, last = r["corpus"], r["plan"], r["last"]
+    require(r["source"] == "f410bcc" and source["retries"] == 1000 and source["jobs"] == 33600
+            and source["jobSeconds"] == FullLoss.seconds and source["cases"] == 64 * 912 ** 3
+            and (plan["target"], plan["afterSeconds"], plan["durationSeconds"]) == FullLoss.plan
+            and plan["maxGapNs"] == 500_000_000 and r["ramp"][-1]["leased"] == FullLoss.limit
+            and r["ramp"][-1]["after"] < plan["afterSeconds"] and not any(k in r for k in ("planned", "replay")),
+            "different return trial")
+    start, agreed = check_selection(r, r)
+    require(start == stamp(plan["created"]) and (agreed-start).total_seconds() < r["ramp"][-1]["after"],
+            "different model selection")
+    check_grants(dict(r, ramp=r["ramp"][-1]), r["mission"], FullLoss.limit)
+    require(not check_peer(r, plan), "changed peer finding")
+    loss = r["recovery"]
+    timing, restarted = loss["timing"], loss["starts"]
+    departed = set(restarted["retired"])
+    fresh = set(restarted["fresh"])
+    leases = loss["leases"]
+    before = {p["poolTag"]: p for p in loss["processes"]["items"]}
+    after = {p["poolTag"]: p for p in r["processes"]}
+    # This version saved only the first executor page. Preserve that
+    # limitation. The two new identities are known from the launch receipt.
+    known = (set(before) | fresh) - {"shared"}
+    require(r["processRevision"] == 1 and r["moreProcesses"] is True and len(r["processes"]) == 16
+            and len(known) == 23 and sum(p["graded"] for p in after.values()) == 2904,
+            "changed incomplete ledger")
+    require(len(before) == 22 and len(after) == 16 and len(departed) == len(fresh) == 2
+            and departed < before.keys() and set(after) < set(before) | fresh and not departed & fresh
+            and start.timestamp()+FullLoss.cut <= timing["before"]/1e9 <= timing["after"]/1e9
+            < start.timestamp()+FullLoss.cut+2 and 0 <= timing["span"] < 10**9
+            and {e["poolTag"] for e in restarted["retirements"] if e["retirement"] == "POOL-LOSS"
+                 and timing["after"]/1e9 <= stamp(e["retiredAt"]).timestamp() <= restarted["started"]/1e9}
+                == departed, "changed interrupted processes")
+    require(Counter(e["lost"] for e in leases) == {tag:500 for tag in departed}
+            and all(len({e[k] for e in leases}) == 1000 for k in ("first","task","number"))
+            and all(e["partial"] > 0 and stamp(e["until"]).timestamp() > timing["after"]/1e9 for e in leases)
+            and all(before[t]["outstanding"] == 500
+                    and before[t]["graded"] == 0 for t in departed)
+            and last["matrixRetries"] == 1000, "different loss or replacement")
+    require(check_pool_pace(loss["pace"], r, leases, known, source["jobs"]),
+            "expected timely staff warning")
+    sample = r["supplement"]
+    require(sample["revision"] == r["source"] and len(sample["status"]) == 33, "wrong reading series")
+    prior = start
+    for row in sample["status"]:
+        at = stamp(row["at"])
+        require(row["state"] == "running" and prior < at and row["revision"] == row["generation"] == 1
+                and stamp(row["created"]) == start and row["slots"] == FullLoss.limit and row["jobs"] == source["jobs"]
+                and row["total"] == source["cases"] and 0 <= row["retries"] <= 1000
+                and 0 <= row["provisional"] < row["total"] and 0 <= row["inProgress"] <= row["slots"],
+                "inconsistent owner reading")
+        prior = at
+    staff = sample["pace"]
+    require(len(staff) == 10 and [s["behind"] for s in staff] ==
+            [2120,4623,4878,7964,0,0,0,0,10155,0], "different pressure series")
+    for s in staff:
+        require(s["mission"] == r["mission"] and s["revision"] == s["generation"] == 1
+                and s["pools"]["count"] == len(s["pools"]["rows"]) == FullLoss.workers
+                and s["graded"] + s["unassigned"] + s["unexpired"] + s["expired"] == source["jobs"]
+                and {p["tag"] for p in s["pools"]["rows"]} == known-departed
+                and all(sum(p[k] for p in s["pools"]["rows"]) == s[k]
+                        for k in ("unexpired","expired","behind","assessed","noPage")), "invalid staff reading")
+    require(staff[-1]["unexpired"] == 0 and staff[-1]["expired"] == 16619
+            and last["id"] == r["mission"] and last["owner"] == r["owner"] == "alex"
+            and last["state"] == "blocked" and last["spent"] == last["held"] == 0
+            and last["result"].startswith("Matrix retry allowance reached.")
+            and last["counts"] == dict(accepted=3193, leased=0, ready=30452, total=34462)
+            and last["tally"] == dict(passing=3193, jobs=3193, passed=4613432050, cases=4613432050)
+            and stamp(last["updated"]) > max(prior, stamp(staff[-1]["at"])), "wrong stopped state")
+    workers = r["workers"]
+    stops = [w["stop"] for w in workers if "stop" in w]
+    require([w["ordinal"] for w in workers] == list(range(1,25))
+            and [w["slots"] for w in workers] == [2,500,500] + [1400]*19 + [500,500]
+            and Counter(s["reason"] for s in stops) == Counter({"the caller's deadline elapsed":15,
+                                                               "the lease renewal timed out":6})
+            and all(0 <= s["completed"] < s["count"] for s in stops)
+            and sum(w["missed"] for w in workers) == 158
+            and sum((Counter(w["turns"]) for w in workers),Counter()) == Counter(deadline=25860),
+            "changed worker diagnostics")
+    print("Blocked after two pool losses and 3,193 grades. 16 of 24 process rows retained. No activity credited.")
+
+
+def check_loss_stops(results):
+    """These trials failed before replacement. Never feed their counts to the activity verifier."""
+    from collections import Counter
+    from loss_trial import FullLoss
+    from recall import stamp
+    raw = (results / "private-read-loss-stops.json.gz").read_bytes()
+    require(hashlib.sha256(raw).hexdigest() == "31aa6547e7cc34c3797a955b4de26b4d038f9cb477d6ae4a76c8b2c6fb020df9",
+            "changed incomplete interruption results")
+    cases = json.loads(gzip.decompress(raw))
+    require(len(cases) == 1, "wrong incomplete trial count")
+    for item in cases:
+        plan, source = item["plan"], item["corpus"]
+        created = stamp(plan["created"]).timestamp()
+        timing = item["stop"]
+        require(item["source"] == "f410bcc" and source["retries"] == 1000 and source["jobs"] == 33600
+                and source["jobSeconds"] == FullLoss.seconds and source["cases"] == 64 * 912 ** 3
+                and (plan["target"], plan["afterSeconds"], plan["durationSeconds"]) == FullLoss.plan
+                and plan["maxGapNs"] == 500_000_000 and item["ramp"][-1]["leased"] == FullLoss.limit
+                and item["ramp"][-1]["after"] < plan["afterSeconds"]
+                and created+FullLoss.cut <= timing["before"]/1e9 <= timing["after"]/1e9 < created+FullLoss.cut+2
+                and 0 <= timing["span"] < 10**9, "inconsistent aborted loss trial")
+        leases = item["leases"]
+        lost = Counter(a["lost"] for a in leases)
+        pools = {p["poolTag"]: p for p in item["pools"]}
+        require(len(lost) == 2 and len(pools) == len(item["pools"]) == FullLoss.workers + 1
+                and len(leases) == 1000 and all(len({a[k] for a in leases}) == len(leases)
+                                                for k in ("first", "task", "number"))
+                and all(a["partial"] > 0 and stamp(a["until"]).timestamp() > timing["after"]/1e9 for a in leases)
+                and all(n == FullLoss.lost_slots == pools[t]["outstanding"] and pools[t]["expired"] == 0
+                        and pools[t]["recorded"] == pools[t]["graded"] for t, n in lost.items()),
+                "missing provisional work on stopped pools")
+        done = sum(pools[t]["graded"] for t in lost)
+        require(done > 0 and item["reason"] == "an interrupted pool had finished or lost a job before shutdown",
+                "missing cause of incomplete loss trial")
+        print(f"Stopped without replacement. {done} earlier grades on retired pools. No overlap credited.")
+
+
 def check_starts(file):
     first, second = load(file)
     require(first["corpus"]["digest"] == second["corpus"]["digest"]
@@ -526,6 +653,8 @@ if __name__ == "__main__":
         linux_receipt(args.linux)
         raise SystemExit(0)
     check_window_start(Path(__file__).resolve().parents[1] / "docs" / "results")
+    check_loss_stops(Path(__file__).resolve().parents[1] / "docs" / "results")
+    check_incomplete_returns(Path(__file__).resolve().parents[1] / "docs" / "results")
     check_capacity_stops(Path(__file__).resolve().parents[1] / "docs" / "results")
     check_starts(Path(__file__).resolve().parents[1] / "docs" / "results" / "private-read-attempts.json")
     require(ARCHIVES, "no reference trial")

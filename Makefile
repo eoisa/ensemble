@@ -394,6 +394,7 @@ policy-audit:
 	python3 -B scripts/peer_cell.py reference
 	python3 -B scripts/selection_receipt_test.py
 	python3 -B scripts/loss_trial_test.py
+	python3 -B scripts/matrix_diagnostic_test.py
 	python3 -B scripts/policy_audit.py
 	python3 -B scripts/policy_stop_test.py
 	python3 -B scripts/policy_stop.py

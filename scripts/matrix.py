@@ -98,6 +98,43 @@ def prepare(env, out, sustained, recovery=None):
     return path
 
 
+def process_diagnostic(run, mid, seconds=120):
+    """Follow executor cursors even after a failure. Never label a prefix complete."""
+    deadline = time.monotonic() + seconds
+    combined = dict(items=[], incomplete=True)
+    seen, after = set(), []
+    while True:
+        try:
+            budget = deadline - time.monotonic()
+            ensure(budget > 0, "executor capture deadline")
+            page = run("executors", mid, *after, seconds=budget)
+            current = page["revision"]
+            ensure(type(current) is int and current > 0 and
+                   combined.get("revision", current) == current, "different executor revision")
+            items = page["items"]
+            ensure(isinstance(items, list) and len(items) <= 16 and (items or not after),
+                   "wrong number of executors")
+            names = [entry["executor"] for entry in items]
+            cursor = page.get("next")
+            ensure(all(type(k) is str and k for k in names) and len(set(names)) == len(names)
+                   and seen.isdisjoint(names) and (cursor is None or
+                   len(names) == 16 and cursor == names[-1]), "invalid executor cursor or overlap")
+            seen.update(names)
+            combined.update(revision=current)
+            combined["items"].extend(items)
+            if cursor is None:
+                del combined["incomplete"]
+                combined.pop("next", None)
+                return combined
+            combined["next"] = cursor
+            after = [cursor]
+        except Exception:
+            # The original failure is more important than a later request
+            # or parsing error. Keep every independently valid page so far.
+            print("Incomplete executor diagnostic after", len(seen), "processes", flush=True)
+            return combined
+
+
 def save_failed_run(run, save, mid):
     # Private diagnostics only. Never feed an incomplete run to the
     # published archive reader or overwrite successful evidence.
@@ -107,7 +144,8 @@ def save_failed_run(run, save, mid):
             args.append("--planned")
         try:
             out = "failure-intervals.ndjson" if command == "intervals" else None
-            value = run(*args, mid, seconds=15, output=out)
+            value = (process_diagnostic(run, mid, seconds=15) if command == "executors"
+                     else run(*args, mid, seconds=15, output=out))
             if out is None:
                 save("failure-" + command + ".json", value)
         except Exception:
@@ -178,7 +216,7 @@ def exercise(path, sustained, run, save, require, fleet=None, *, stop_only=False
             approval = fleet.increase(run, initial)
         except Exception:
             save("stopped.json", run("status", mid))
-            save("ledger.json", run("executors", mid))
+            save("ledger.json", process_diagnostic(run, mid))
             raise
         save("scale.json", dict(decision=approval, after=time.monotonic() - started, source=initial["snapshot"]))
     observations = []
@@ -193,13 +231,13 @@ def exercise(path, sustained, run, save, require, fleet=None, *, stop_only=False
             break
         if latest["mission"]["state"] != "running":
             save("stopped.json", latest)
-            save("ledger.json", run("executors", mid))
+            save("ledger.json", process_diagnostic(run, mid))
             save("ramp.json", observations)
             raise RuntimeError(f"stopped before full admission after reaching {max(r['leased'] for r in observations)} leases")
         time.sleep(0.1)
     else:
         save("stopped.json", latest)
-        save("ledger.json", run("executors", mid))
+        save("ledger.json", process_diagnostic(run, mid))
         save("ramp.json", observations)
         raise RuntimeError("no concurrent reservations")
     if jobs > 40 or manifest.get("engine") == "cel-v1":
@@ -231,7 +269,7 @@ def exercise(path, sustained, run, save, require, fleet=None, *, stop_only=False
         run("watch", mid, output="run.log", seconds=limit+300)
     except Exception:
         save("stopped.json", run("status", mid))
-        save("ledger.json", run("executors", mid))
+        save("ledger.json", process_diagnostic(run, mid))
         raise
     wall = time.monotonic() - started
     detail = run("status", mid)
