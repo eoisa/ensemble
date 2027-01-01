@@ -460,6 +460,9 @@ function OwnerChecks({ d }: { d: Detail }) {
         {h && !d.mission.repairing && <small>{time(h.at)}</small>}
       </div>
       <p>{state}</p>
+      {d.mission.requireEachFile && (
+        <p>Each changed file must make a difference to at least one approved test.</p>
+      )}
       {h && !d.mission.repairing && (
         <small>
           Receipt <code>{h.checked.slice(0, 12)}</code> · Only this patch and verdict

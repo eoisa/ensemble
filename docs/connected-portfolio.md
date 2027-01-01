@@ -212,6 +212,25 @@ jq -n --arg file "$file" --arg digest "$(shasum -a 256 < "$file" | awk '{print $
 
 At launch, **Extra owner checks** appears with the publication destination. The regular verifier grades individual patches as before. After the lead selects an independently verified patch, the publisher takes a separate lease for local checking. It reopens the pinned artifacts, reconstructs the candidate against the approved snapshot and checks the original and modified program in fresh WASI instances for each group. It evaluates all groups even after an individual example misses. Each group can already pass on the original. Every additional example must pass on the candidate. This work earns no worker activity credit.
 
+### Require an observable contribution from every file
+
+A correct result can still include unrelated edits. In the [community development trial](community.md#offering-edits-on-the-first-review), an extra argument passed both test suites. A separate [media editor trial](community.md#what-the-passing-checks-missed) also produced an unnecessary edit.
+
+For a stricter publication policy set `requireEachFile` to `true` **inside** the existing `sandbox.function.holdout`. Keep the approved file and digest from the command above. For example, to prepare the configuration fragment on the trusted machine, run
+
+```sh
+jq -n --arg file "$file" --arg digest "$(shasum -a 256 < "$file" | awk '{print $1}')" \
+  '{holdout:{file:$file,sha256:$digest,requireEachFile:true}}'
+```
+
+Changing this option changes the workspace binding and launch preview. Synchronize the reviewed configuration before starting a new mission. This policy defaults to off. A user or model cannot toggle it on an individual run.
+
+The publisher checks the full, selected change as usual. For each of its one to four files, the publisher then restores **only that file** to its approved base version and reruns the protected suite and all owner groups. Omitting the only file tests the original snapshot. A release must pass in full and fail at least one approved example under **every** individual omission. A file that matters only to a private example can qualify.
+
+The checker never submits a smaller change. It runs the same groups for every omission even after a failure, within the original 45-second check deadline. An execution error or timeout makes the check unavailable. A redundant file yields the ordinary owner rejection, which requires a new mission. Both outcomes stop publication before any GitHub request for this candidate. Only the combined decision is recorded. Model inputs, the forum and the activity record receive no private examples or per-file results from the check.
+
+A passing result applies to this revision and these examples. It does not show that each line is necessary, that removing several files together would fail, or that all product behaviors are covered. Keep the policy off if unrelated refactors are part of the accepted work. Supply examples that capture the behavior being requested.
+
 ### Read the result
 
 | Observation | Outcome |
@@ -227,12 +246,18 @@ Find the receipt in **Evidence → GitHub publication**, ask the lead about publ
 
 The owner file is private to the operator and authorized worker. The separate [local check](owner-checks.md) is available when it must stay off the service entirely. An operator should rotate exclusive test sets after repeated trials, since even a binary accept or reject decision can reveal information over time.
 
+### File omission results
+
+On 1 January 2027, the [isolated omission test](../internal/sandbox/owner_omission_test.go) in `make checker` ran against the WebAssembly checker. Two necessary changes passed. A change needed only by the private examples also passed. A redundant argument passed with the default policy, failed with the stricter policy and remained withheld until a distinct, smaller candidate and its verification were supplied. A stale patch digest, policy mismatch or canceled check produced no approval.
+
+The local process exercise enabled the policy for the successful two-file case. The simulated product improved from 23/48 to 48/48. The local service used two synthetic customers and separate task and publisher identities. In a separate attempt the disposable publisher was stopped after writing the issue comment. Its replacement recovered the four publication receipts without repeating the comment. The GitHub service and model responses in these exercises are fixtures.
+
 ### Test the boundary without a GitHub account
 
 Run `make hosted-holdout`. Each of three trials uses a fresh database, two synthetic customers, signed logins, separate HTTPS API instances, a worker database identity, Git intake and a real WASI checker. Model and GitHub transports are simulated.
 
 - One private expectation rejects a change that passed the ordinary suite. A separate trial changes the file after the initial review. Both require zero GitHub requests, including installation token requests. Neither permits a selected-patch download.
-- The passing trial starts at 23/48 on the original suite, combines two incomplete changes into 48/48, checks 18 extra examples, and recovers a lost GitHub acknowledgement without repeating the write. It requires the four simulated delivery receipts and applies the exported patch with Git.
+- The passing trial starts at 23/48 on the original suite, combines two incomplete changes into 48/48, checks 18 extra examples, verifies both files are needed under the file omission policy, and recovers a lost GitHub acknowledgement without repeating the write. It requires the four simulated delivery receipts and applies the exported patch with Git.
 - The test searches model requests, browser receipts and simulated repository payloads for private markers. The [database tests](../internal/core/publication_holdout_test.go) cover lease expiry, interruption, a modified receipt, a denied resume and reuse after a CI failure.
 
 ### The same gate with local inference

@@ -9,43 +9,45 @@ import "time"
 // preview identifier binds the normalized goal, actor, limits and exact
 // deployment. It carries no authorization to submit the mission.
 type PilotLaunch struct {
-	Preview      string    `json:"previewId"`
-	At           time.Time `json:"at"`
-	Scope        Scope     `json:"scope"`
-	Snapshot     string    `json:"snapshot"`
-	Binding      string    `json:"binding"`
-	SourceReview string    `json:"sourceReview"`
-	Budget       int64     `json:"budget"`
-	OwnerChecks  bool      `json:"ownerChecksRequired"`
+	RequireEachFile bool      `json:"requireEachFile,omitempty"`
+	Preview         string    `json:"previewId"`
+	At              time.Time `json:"at"`
+	Scope           Scope     `json:"scope"`
+	Snapshot        string    `json:"snapshot"`
+	Binding         string    `json:"binding"`
+	SourceReview    string    `json:"sourceReview"`
+	Budget          int64     `json:"budget"`
+	OwnerChecks     bool      `json:"ownerChecksRequired"`
 }
 
 type LaunchPreview struct {
-	Pilot          *PilotLaunch    `json:"pilot,omitempty"`
-	Readings       []ReadingLabel  `json:"readings,omitempty"`
-	ReadingReserve int64           `json:"readingReserve,omitempty"`
-	RequireHoldout bool            `json:"requireHoldout,omitempty"`
-	AssignFiles    bool            `json:"assignFiles,omitempty"`
-	ID             string          `json:"id"`
-	At             time.Time       `json:"at"`
-	Mode           string          `json:"mode"`
-	Snapshot       string          `json:"snapshot"`
-	Source         string          `json:"source"`
-	Base           string          `json:"base"`
-	Files          int             `json:"files"`
-	Deliverable    string          `json:"deliverable"`
-	Budget         int64           `json:"budget"`
-	Remaining      int64           `json:"workspaceRemaining"`
-	Slots          int             `json:"slots"`
-	Available      int             `json:"availableSlots"`
-	RecentWorkers  int             `json:"recentProcesses"`
-	ReadySeconds   int             `json:"checkinSeconds"`
-	LeadStatus     string          `json:"leadStatus"`
-	LeadReserve    int64           `json:"leadReserve"`
-	LocalCalls     int             `json:"localCalls,omitempty"`
-	Routes         []RouteCapacity `json:"routes"`
-	Publish        bool            `json:"publish"`
-	Forum          bool            `json:"forum"`
-	WaitForOwner   bool            `json:"waitForOwner"`
+	RequireEachFile bool            `json:"requireEachFile,omitempty"`
+	Pilot           *PilotLaunch    `json:"pilot,omitempty"`
+	Readings        []ReadingLabel  `json:"readings,omitempty"`
+	ReadingReserve  int64           `json:"readingReserve,omitempty"`
+	RequireHoldout  bool            `json:"requireHoldout,omitempty"`
+	AssignFiles     bool            `json:"assignFiles,omitempty"`
+	ID              string          `json:"id"`
+	At              time.Time       `json:"at"`
+	Mode            string          `json:"mode"`
+	Snapshot        string          `json:"snapshot"`
+	Source          string          `json:"source"`
+	Base            string          `json:"base"`
+	Files           int             `json:"files"`
+	Deliverable     string          `json:"deliverable"`
+	Budget          int64           `json:"budget"`
+	Remaining       int64           `json:"workspaceRemaining"`
+	Slots           int             `json:"slots"`
+	Available       int             `json:"availableSlots"`
+	RecentWorkers   int             `json:"recentProcesses"`
+	ReadySeconds    int             `json:"checkinSeconds"`
+	LeadStatus      string          `json:"leadStatus"`
+	LeadReserve     int64           `json:"leadReserve"`
+	LocalCalls      int             `json:"localCalls,omitempty"`
+	Routes          []RouteCapacity `json:"routes"`
+	Publish         bool            `json:"publish"`
+	Forum           bool            `json:"forum"`
+	WaitForOwner    bool            `json:"waitForOwner"`
 }
 
 // Checking a draft never submits it. This path is also run inside a
@@ -94,6 +96,9 @@ func (t *Tx) checkLaunch(in NewMission, m *Mission, source storedSource, preview
 	if m.RequireHoldout {
 		id = fingerprint([]string{"owner-acceptance-v1", id})
 	}
+	if m.RequireEachFile {
+		id = fingerprint([]string{"owner-file-omission-v1", id})
+	}
 	if preview == nil {
 		if reviewed != id {
 			return invalid("the launch settings have changed. Check this request again")
@@ -113,11 +118,11 @@ func (t *Tx) checkLaunch(in NewMission, m *Mission, source storedSource, preview
 		ID: id, At: t.Now, Mode: m.Mode, Snapshot: m.Snapshot, Source: source.Name, Base: source.Base, Files: len(source.Files),
 		Deliverable: m.Deliverable, Budget: m.Budget, Remaining: f.WorkspaceRemaining, Slots: m.Slots, Available: f.Free,
 		RecentWorkers: workers.Recent, ReadySeconds: workers.WindowSeconds, Routes: f.Routes,
-		RequireHoldout: m.RequireHoldout, AssignFiles: m.AssignFiles, Publish: m.Publish, Forum: m.Forum, WaitForOwner: m.WaitForOwner,
+		RequireEachFile: m.RequireEachFile, RequireHoldout: m.RequireHoldout, AssignFiles: m.AssignFiles, Publish: m.Publish, Forum: m.Forum, WaitForOwner: m.WaitForOwner,
 	}
 	if m.Mode == Connected && m.Publish && m.Deliverable == "change" && !m.WaitForOwner && m.SourceReview != "" {
 		preview.Pilot = &PilotLaunch{Preview: id, At: t.Now.UTC(), Scope: t.Scope, Snapshot: m.Snapshot, Binding: m.Binding,
-			SourceReview: m.SourceReview, Budget: m.Budget, OwnerChecks: m.RequireHoldout}
+			SourceReview: m.SourceReview, Budget: m.Budget, OwnerChecks: m.RequireHoldout, RequireEachFile: m.RequireEachFile}
 	}
 	if m.ChoosingOnAccount() {
 		c := m.EvaluationChoice

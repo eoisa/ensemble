@@ -4,11 +4,13 @@ import (
 	"context"
 	"io"
 	"os"
+	"slices"
 	"time"
 
 	"github.com/eoisa/isa-harness/internal/acceptance"
 	"github.com/eoisa/isa-harness/internal/config"
 	"github.com/eoisa/isa-harness/internal/core"
+	"github.com/eoisa/isa-harness/internal/project"
 )
 
 // Owner examples are a separate mount. A valid detached contract cannot
@@ -52,7 +54,7 @@ func validateOwnerExamples(c config.Sandbox, contract *FunctionContract) error {
 // Never return scores, guest output, filenames or input-dependent errors.
 func CheckRelease(ctx context.Context, c config.Sandbox, d core.Dispatch) core.Result {
 	unavailable := core.Result{Failed: true, Detail: "Owner checks unavailable"}
-	if !d.CheckingHoldout() || c.Snapshot != d.Snapshot.ID || d.Candidate.Base != d.Snapshot.Hash() ||
+	if !d.CheckingHoldout() || c.Function == nil || c.Function.Holdout == nil || c.Function.Holdout.RequireEachFile != d.Mission.RequireEachFile || c.Snapshot != d.Snapshot.ID || d.Candidate.Base != d.Snapshot.Hash() ||
 		!d.Verdict.Passed || d.Verdict.Hash != d.Candidate.Hash || d.Verdict.Verifies != d.Candidate.ID ||
 		d.Verdict.Base != d.Candidate.Base || d.Candidate.Author == d.Verdict.Author {
 		return unavailable
@@ -97,8 +99,58 @@ func CheckRelease(ctx context.Context, c config.Sandbox, d core.Dispatch) core.R
 			passed = false
 		}
 	}
+	if d.Mission.RequireEachFile {
+		needed, err := checkEachFile(deadline, checker, d.Snapshot, d.Candidate.Edits, &contract.Tests, groups)
+		if err != nil {
+			return unavailable
+		}
+		passed = passed && needed
+	}
 	if deadline.Err() != nil {
 		return unavailable
 	}
 	return d.HoldoutDecision(passed)
+}
+
+// The contract accepts at most four distinct files, each represented by
+// one edit. Check every omission in isolation against the original base.
+// Do not stop on the first dispensable file or change the execution path
+// according to any private outcome. No reduced patch becomes a candidate.
+func checkEachFile(ctx context.Context, checker *Evaluator, base project.Snapshot, edits []project.Edit, tests *project.FunctionChecks, groups []acceptance.Group) (bool, error) {
+	if len(edits) == 0 || len(edits) > 4 || len(groups) == 0 || tests == nil {
+		return false, errContract
+	}
+	needed := true
+	for i := range edits {
+		if err := ctx.Err(); err != nil {
+			return false, err
+		}
+		reduced := base
+		if len(edits) > 1 {
+			var err error
+			reduced, _, err = base.Apply(slices.Concat(edits[:i], edits[i+1:]))
+			if err != nil {
+				return false, err
+			}
+		}
+		n, err := checker.Baseline(ctx, reduced, tests)
+		if err != nil {
+			return false, err
+		}
+		passes := n == len(tests.Cases)
+		for k := range groups {
+			other := &groups[k].Checks
+			n, err = checker.Baseline(ctx, reduced, other)
+			if err != nil {
+				return false, err
+			}
+			if n != len(other.Cases) {
+				passes = false
+			}
+		}
+		if passes {
+			needed = false
+		}
+	}
+	return needed, ctx.Err()
 }

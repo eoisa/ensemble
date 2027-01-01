@@ -397,6 +397,9 @@ func (t *Tx) prepareMission(in NewMission, preview *LaunchPreview) (Mission, err
 		(!in.Publish || in.Mode != Connected || len(in.Editable) == 0 || !slices.Contains(in.Roles, "lead") || !slices.Contains(in.Roles, "builder") || in.RepairLimit > 1 && !slices.Contains(in.Roles, "reviewer")) {
 		return Mission{}, ErrDenied
 	}
+	if in.RequireEachFile && !in.RequireHoldout {
+		return Mission{}, invalid("file omission checks require owner checks")
+	}
 	if in.RequireHoldout && (!in.Publish || in.Mode != Connected || in.SourceReview == "" || in.Binding == "" || in.Deliverable != "change") {
 		return Mission{}, ErrDenied
 	}
@@ -414,7 +417,7 @@ func (t *Tx) prepareMission(in NewMission, preview *LaunchPreview) (Mission, err
 		(in.Deliverable == "change" && !slices.Contains(in.Roles, "builder"))) {
 		return Mission{}, invalid("a verified change requires a builder route and an approved checker for this snapshot")
 	}
-	m := Mission{RequireHoldout: in.RequireHoldout, DetachedPair: in.DetachedPair, SourceReview: in.SourceReview, RepairLimit: in.RepairLimit, TeamOnly: in.TeamOnly, Follow: slices.Clone(in.Follow), Corpus: corpus, Checks: checks, Helpers: helpers, Roles: slices.Clone(in.Roles), Editable: slices.Clone(in.Editable), LocalModel: in.LocalModel, Deliverable: in.Deliverable, Providers: in.Providers, Binding: in.Binding, ID: ID("mission"), Owner: t.Actor.ID, Goal: in.Goal, Revision: 1, Generation: 1, Slots: slots, Mode: in.Mode, Snapshot: in.Snapshot, State: "running", Created: t.Now, Expires: t.Now.Add(24 * time.Hour), BaseBudget: in.Budget, Budget: in.Budget, Forum: in.Forum, Publish: in.Publish}
+	m := Mission{RequireEachFile: in.RequireEachFile, RequireHoldout: in.RequireHoldout, DetachedPair: in.DetachedPair, SourceReview: in.SourceReview, RepairLimit: in.RepairLimit, TeamOnly: in.TeamOnly, Follow: slices.Clone(in.Follow), Corpus: corpus, Checks: checks, Helpers: helpers, Roles: slices.Clone(in.Roles), Editable: slices.Clone(in.Editable), LocalModel: in.LocalModel, Deliverable: in.Deliverable, Providers: in.Providers, Binding: in.Binding, ID: ID("mission"), Owner: t.Actor.ID, Goal: in.Goal, Revision: 1, Generation: 1, Slots: slots, Mode: in.Mode, Snapshot: in.Snapshot, State: "running", Created: t.Now, Expires: t.Now.Add(24 * time.Hour), BaseBudget: in.Budget, Budget: in.Budget, Forum: in.Forum, Publish: in.Publish}
 	// Persist the assignment rule on the mission. An older in-flight
 	// grant must not silently change when a worker upgrades.
 	if m.Mode == Connected && m.Publish && m.SourceReview != "" && len(m.Editable) > 1 {

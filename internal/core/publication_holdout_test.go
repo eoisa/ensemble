@@ -48,8 +48,25 @@ func startHoldout(t *testing.T, s *Store, p Principal) string {
 		if !preview.RequireHoldout {
 			t.Fatal("owner checks hidden")
 		}
-		in.PreviewID = preview.ID
+		in.RequireEachFile = true
+		strict, err := tx.PreviewLaunch(in)
+		if err != nil || !strict.RequireHoldout || !strict.RequireEachFile || strict.ID == preview.ID {
+			t.Fatal("missing policy distinction", err)
+		}
+		in.PreviewID = strict.ID
+		weaker := in
+		weaker.RequireEachFile = false
+		if _, err := tx.Create(weaker); err == nil {
+			t.Fatal("dropping the file check reused consent")
+		}
+		impossible := in
+		impossible.RequireHoldout = false
+		impossible.PreviewID = ""
+		if _, err := tx.PreviewLaunch(impossible); err == nil {
+			t.Fatal("file checks without owner checks")
+		}
 		missing := in
+		missing.RequireEachFile = false
 		missing.RequireHoldout = false
 		if _, err := tx.Create(missing); err == nil {
 			t.Fatal("dropping the check reused launch consent")
@@ -86,6 +103,14 @@ func TestOwnerReleaseFence(t *testing.T) {
 		return d
 	}
 	first := issue()
+	if !first.Mission.RequireEachFile {
+		t.Fatal("file policy not conveyed to publisher")
+	}
+	weaker := first
+	weaker.Mission.RequireEachFile = false
+	if err := s.Confirm(ctx, first, weaker.HoldoutDecision(true)); !errors.Is(err, ErrDenied) {
+		t.Fatal("accepted weaker evidence", err)
+	}
 	forgery := first.HoldoutDecision(true)
 	forgery.Holdout.Checked = "other"
 	if err := s.Confirm(ctx, first, forgery); !errors.Is(err, ErrDenied) {
@@ -122,6 +147,11 @@ func TestOwnerReleaseFence(t *testing.T) {
 		d, err := s.NextEffect(ctx, p.Scope)
 		if err != nil || !d.ReleasePassed() || d.CheckingHoldout() || d.Reconcile || s.AuthorizeRelease(ctx, d) != nil {
 			t.Fatal("release denied", i, err, d.Effect)
+		}
+		weaker := d
+		weaker.Mission.RequireEachFile = false
+		if weaker.ReleasePassed() {
+			t.Fatal("changed policy reused prior proof")
 		}
 		proof = d.Steps[0].Holdout
 		if proof == nil || !proof.Passed || proof.Attempt != good.Effect.Attempt || proof.At.IsZero() {

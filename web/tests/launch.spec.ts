@@ -30,6 +30,7 @@ async function draft(page: Page, local: boolean) {
   const sends: { body: string; key: string }[] = []
   let stale = false
   let differentWorkspace = false
+  let omissionMismatch = false
   await page.route('**/v1/workspaces/product/mission-preview', (r) => {
     const q = r.request().postDataJSON()
     expect(r.request().headers()['x-isa-view']).toBe(
@@ -60,6 +61,7 @@ async function draft(page: Page, local: boolean) {
               snapshot,
               budget: q.budget,
               ownerChecksRequired: true,
+              requireEachFile: omissionMismatch ? undefined : true,
               binding: 'b'.repeat(64),
               sourceReview: 'd'.repeat(64),
               goal: 'Make onboarding better.',
@@ -93,6 +95,7 @@ async function draft(page: Page, local: boolean) {
         publish: q.publish,
         assignFiles: q.publish,
         requireHoldout: q.publish,
+        requireEachFile: q.publish || undefined,
         destination: q.publish
           ? {
               ...destination,
@@ -119,6 +122,9 @@ async function draft(page: Page, local: boolean) {
   return {
     previews,
     sends,
+    omitCheck: () => {
+      omissionMismatch = true
+    },
     wrongScope: () => {
       differentWorkspace = true
     },
@@ -172,6 +178,7 @@ for (const [width, local] of [
         'budget',
         'ownerChecksRequired',
         'previewId',
+        'requireEachFile',
         'scope',
         'snapshot',
         'sourceReview',
@@ -180,6 +187,7 @@ for (const [width, local] of [
       expect(saved.scope.space).toBe('product')
       expect(saved.previewId).toBe('a'.repeat(64))
       expect(saved.ownerChecksRequired).toBe(true)
+      expect(saved.requireEachFile).toBe(true)
       expect(data).not.toContain('private-actor')
       expect(data).not.toContain('Make onboarding better.')
       expect(goal.sends).toHaveLength(0)
@@ -190,6 +198,7 @@ for (const [width, local] of [
     ).toBeVisible()
     if (!local) {
       await expect(modal).toContainText('issue #47')
+      await expect(modal).toContainText('leaves out one changed file at a time')
       await expect(modal).toContainText('Extra owner checks must pass before GitHub')
       await expect(modal).toContainText('src/invite.js, src/continue.js')
       await expect(modal).toContainText('Each builder can read and edit one assigned source file.')
@@ -234,6 +243,15 @@ test('direct model launch still replays a lost request without a check', async (
 test('a different workspace cannot supply the checked publication receipt', async ({ page }) => {
   const goal = await draft(page, false)
   goal.wrongScope()
+  await page.getByRole('button', { name: 'Check limits' }).click()
+  await expect(page.getByRole('alert')).toContainText('launch receipt differs')
+  await expect(page.getByRole('dialog', { name: 'Mission check' })).toHaveCount(0)
+  expect(goal.sends).toHaveLength(0)
+})
+
+test('a receipt cannot silently drop the file check', async ({ page }) => {
+  const goal = await draft(page, false)
+  goal.omitCheck()
   await page.getByRole('button', { name: 'Check limits' }).click()
   await expect(page.getByRole('alert')).toContainText('launch receipt differs')
   await expect(page.getByRole('dialog', { name: 'Mission check' })).toHaveCount(0)

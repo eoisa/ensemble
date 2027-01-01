@@ -31,20 +31,21 @@ type pilotInputs struct {
 }
 
 type pilotPlan struct {
-	Preview      string     `json:"previewId"`
-	LaunchBudget int64      `json:"launchBudgetMicros"`
-	Scope        core.Scope `json:"scope"`
-	Snapshot     string     `json:"snapshot"`
-	Repository   string     `json:"repository"`
-	Issue        int        `json:"issue"`
-	Base         string     `json:"baseCommit"`
-	Files        string     `json:"filesDigest"`
-	PrivateTests bool       `json:"ownerChecksRequired"`
-	Baseline     int        `json:"baseline"`
-	Total        int        `json:"total"`
-	Unresolved   int        `json:"unresolvedModelAliases"`
-	Max          int64      `json:"maxMicros"`
-	Plan         string     `json:"planSHA256"`
+	Preview         string     `json:"previewId"`
+	LaunchBudget    int64      `json:"launchBudgetMicros"`
+	Scope           core.Scope `json:"scope"`
+	Snapshot        string     `json:"snapshot"`
+	Repository      string     `json:"repository"`
+	Issue           int        `json:"issue"`
+	Base            string     `json:"baseCommit"`
+	Files           string     `json:"filesDigest"`
+	RequireEachFile bool       `json:"requireEachFile,omitempty"`
+	PrivateTests    bool       `json:"ownerChecksRequired"`
+	Baseline        int        `json:"baseline"`
+	Total           int        `json:"total"`
+	Unresolved      int        `json:"unresolvedModelAliases"`
+	Max             int64      `json:"maxMicros"`
+	Plan            string     `json:"planSHA256"`
 }
 
 // Names are fixed by the command. No fields in any receipt are filenames.
@@ -87,7 +88,7 @@ func (p *pilotInputs) plan(ctx context.Context, cfg *config.Config, scope core.S
 	l := p.Launch
 	if len(l.Preview) != 64 || strings.Trim(l.Preview, "0123456789abcdef") != "" || l.At.IsZero() || l.At.After(at) ||
 		l.Scope != scope || l.Snapshot != w.Sandbox.Snapshot || l.Binding != w.Binding() || l.SourceReview != s.Review ||
-		l.OwnerChecks != (f.Holdout != nil) || l.Budget < 1 || l.Budget > max {
+		l.OwnerChecks != (f.Holdout != nil) || l.RequireEachFile != (f.Holdout != nil && f.Holdout.RequireEachFile) || l.Budget < 1 || l.Budget > max {
 		return zero, errors.New("expected a checked publication draft in this workspace with matching source, owner checks and budget")
 	}
 	if s.Input != c.SHA256 || s.Private != f.SHA256 || s.Review != f.Review || s.Checker != w.Sandbox.Digest ||
@@ -112,7 +113,7 @@ func (p *pilotInputs) plan(ctx context.Context, cfg *config.Config, scope core.S
 		return zero, err
 	}
 	r := pilotPlan{Scope: scope, Preview: l.Preview, LaunchBudget: l.Budget, Snapshot: d.Snapshot, Repository: d.Repository, Issue: d.Issue, Base: d.Commit,
-		Files: d.FilesDigest, PrivateTests: f.Holdout != nil, Baseline: s.Passed, Total: s.Total, Max: max, Plan: core.Digest(raw)}
+		Files: d.FilesDigest, PrivateTests: f.Holdout != nil, RequireEachFile: l.RequireEachFile, Baseline: s.Passed, Total: s.Total, Max: max, Plan: core.Digest(raw)}
 	for _, check := range p.Models.Checks {
 		if check.Metadata.ReceiptUnresolved {
 			r.Unresolved++

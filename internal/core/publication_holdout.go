@@ -13,7 +13,11 @@ type HoldoutReceipt struct {
 }
 
 func holdoutSubject(m Mission, e Effect) string {
-	return fingerprint([]any{"owner-examples-v1", m.Binding, m.SourceReview, m.Snapshot, m.ID, m.Revision, e.ID, e.Artifact, e.Verdict, e.Round})
+	kind := "owner-examples-v1"
+	if m.RequireEachFile {
+		kind = "owner-file-omission-v1"
+	}
+	return fingerprint([]any{kind, m.Binding, m.SourceReview, m.Snapshot, m.ID, m.Revision, e.ID, e.Artifact, e.Verdict, e.Round})
 }
 
 // The proof is shared by the four steps of exactly one publication
@@ -21,7 +25,7 @@ func holdoutSubject(m Mission, e Effect) string {
 // an already written branch retains the proof for its read-back.
 func releasePassed(m Mission, steps []Effect) bool {
 	if !m.RequireHoldout {
-		return true
+		return !m.RequireEachFile
 	}
 	if m.Mode != Connected || !m.Publish || m.Binding == "" || m.SourceReview == "" || len(steps) != len(publicationTargets) {
 		return false

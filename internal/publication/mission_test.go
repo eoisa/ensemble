@@ -522,7 +522,7 @@ func runConnectedMission(t *testing.T, scenario string) {
 		}
 	}
 	if ownerChecks {
-		if d.Mission.Candidate != peers.selected || peers.selected == "" || !d.Mission.RequireHoldout || d.Mission.Held != 0 ||
+		if d.Mission.Candidate != peers.selected || peers.selected == "" || !d.Mission.RequireHoldout || d.Mission.RequireEachFile != approved.Function.Holdout.RequireEachFile || d.Mission.Held != 0 ||
 			d.Mission.Spent != expectedCharge || len(d.Effects) != 4 || d.Counts.Accepted != d.Counts.Total {
 			t.Fatal("owner check lost selected candidate or ledger")
 		}

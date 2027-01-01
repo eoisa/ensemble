@@ -316,7 +316,7 @@ func hostedLaunch(t *testing.T, setup *core.Store, cfg *config.Config, src proje
 	}
 	// Clients cannot add, remove or otherwise override the operator pin.
 	if checker.Function != nil {
-		for _, field := range []string{"detachedPair", "pairStatements", "sourceReview", "requireHoldout", "holdout"} {
+		for _, field := range []string{"detachedPair", "pairStatements", "sourceReview", "requireHoldout", "requireEachFile", "holdout"} {
 			raw, err := json.Marshal(launch)
 			if err != nil {
 				t.Fatal(err)
@@ -345,6 +345,7 @@ func hostedLaunch(t *testing.T, setup *core.Store, cfg *config.Config, src proje
 		t.Fatal("wrong publication preview")
 	}
 	ownerChecks := checker.Function != nil && checker.Function.Holdout != nil
+	eachFile := ownerChecks && checker.Function.Holdout.RequireEachFile
 	if terms.RequireHoldout != ownerChecks {
 		t.Fatal("extra check missing from launch preview")
 	}
@@ -353,7 +354,7 @@ func hostedLaunch(t *testing.T, setup *core.Store, cfg *config.Config, src proje
 	}
 	if evidence != nil {
 		var checked core.LaunchPreview
-		if json.Unmarshal(data, &checked) != nil || checked.Pilot == nil || checked.Pilot.Preview != terms.ID {
+		if json.Unmarshal(data, &checked) != nil || checked.Pilot == nil || checked.Pilot.Preview != terms.ID || checked.RequireEachFile != eachFile || checked.Pilot.RequireEachFile != eachFile {
 			t.Fatal("missing pilot launch receipt")
 		}
 		evidence.save(t, "launch", checked.Pilot)
@@ -453,7 +454,7 @@ func hostedLaunch(t *testing.T, setup *core.Store, cfg *config.Config, src proje
 			checkOwnerBoundary(t, data, checker)
 			h := got.Effects[0].Holdout
 			expected := want.Effects[0].Holdout
-			if !got.Mission.RequireHoldout || (h == nil) != (expected == nil) || h != nil && (expected.Checked != h.Checked || expected.Attempt != h.Attempt || expected.Passed != h.Passed) {
+			if !got.Mission.RequireHoldout || got.Mission.RequireEachFile != eachFile || (h == nil) != (expected == nil) || h != nil && (expected.Checked != h.Checked || expected.Attempt != h.Attempt || expected.Passed != h.Passed) {
 				t.Fatal("HTTPS owner decision disagreed")
 			}
 		}
@@ -526,7 +527,7 @@ func hostedLaunch(t *testing.T, setup *core.Store, cfg *config.Config, src proje
 		var proof core.PilotRecord
 		raw = user.send(path+"/pilot-record", nil, "", 200)
 		if json.Unmarshal(raw, &proof) != nil || !proof.Consistent() || proof.GitHub.Record != record.Record ||
-			proof.Usage.Spent != got.Mission.Spent || proof.OwnerChecked != ownerChecks ||
+			proof.Usage.Spent != got.Mission.Spent || proof.OwnerChecked != ownerChecks || proof.EachFileChecked != eachFile ||
 			proof.Budget != got.Mission.Budget || proof.SourceReview != got.Mission.SourceReview {
 			t.Fatal("inconsistent pilot record")
 		}

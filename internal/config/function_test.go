@@ -71,10 +71,11 @@ func TestHoldoutPin(t *testing.T) {
 		t.Fatal(err)
 	}
 	binding, installation := w.Binding(), c.Installation()[0].Digest
-	fresh, relocated := h, h
+	fresh, relocated, strict := h, h, h
+	strict.RequireEachFile = true
 	fresh.SHA256 = strings.Repeat("7", 64)
 	relocated.File += "-new"
-	for _, copy := range []*HoldoutPin{nil, &fresh, &relocated} {
+	for _, copy := range []*HoldoutPin{nil, &fresh, &relocated, &strict} {
 		s.Function.Holdout = copy
 		if w.Binding() == binding || c.Installation()[0].Digest == installation {
 			t.Fatal("extra tests did not invalidate prior consent")

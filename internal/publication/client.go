@@ -203,7 +203,8 @@ func (p *Publisher) Publish(ctx context.Context, d core.Dispatch) core.Result {
 		return core.Result{Failed: true, Detail: "Follow-up publication authority or prior receipts changed"}
 	}
 	required := w.Sandbox != nil && w.Sandbox.Function != nil && w.Sandbox.Function.Holdout != nil
-	if required != d.Mission.RequireHoldout {
+	each := required && w.Sandbox.Function.Holdout.RequireEachFile
+	if required != d.Mission.RequireHoldout || each != d.Mission.RequireEachFile {
 		return core.Result{Failed: true, Detail: "Owner acceptance policy changed"}
 	}
 	if d.CheckingHoldout() {

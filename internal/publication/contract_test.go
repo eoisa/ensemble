@@ -208,7 +208,7 @@ func stageOwnerChecks(t *testing.T, scenario string) *config.HoldoutPin {
 	if err := os.WriteFile(f, raw, 0600); err != nil {
 		t.Fatal(err)
 	}
-	return &config.HoldoutPin{File: f, SHA256: core.Digest(raw)}
+	return &config.HoldoutPin{File: f, SHA256: core.Digest(raw), RequireEachFile: scenario == "owner-passed"}
 }
 func checkOwnerBoundary(t *testing.T, raw []byte, checker config.Sandbox) {
 	t.Helper()

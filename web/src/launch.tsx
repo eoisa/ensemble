@@ -34,6 +34,7 @@ type PilotLaunch = {
   sourceReview: string
   budget: number
   ownerChecksRequired: boolean
+  requireEachFile?: boolean
 }
 
 // Export only these receipt fields. Draft contents, actor information,
@@ -48,6 +49,7 @@ function savePilot(p: PilotLaunch) {
     sourceReview: p.sourceReview,
     budget: p.budget,
     ownerChecksRequired: p.ownerChecksRequired,
+    ...(p.requireEachFile ? { requireEachFile: true } : {}),
   }
   const link = document.createElement('a')
   const url = URL.createObjectURL(
@@ -82,6 +84,7 @@ export type LaunchPreview = {
   localCalls?: number
   routes: Forecast['routes'] | null
   requireHoldout?: boolean
+  requireEachFile?: boolean
   assignFiles?: boolean
   publish: boolean
   forum: boolean
@@ -128,6 +131,8 @@ export function checkTerms(
     v.publish !== draft.publish ||
     v.forum !== draft.forum ||
     (!v.publish && (v.destination || v.assignFiles || v.requireHoldout)) ||
+    (v.requireEachFile !== undefined && typeof v.requireEachFile !== 'boolean') ||
+    (v.requireEachFile && v.requireHoldout !== true) ||
     (v.assignFiles && (v.mode !== 'connected' || (v.destination?.files?.length ?? 0) < 2)) ||
     (v.mode !== 'local' ? v.budget !== draft.budget : v.localCalls !== 96)
   ) {
@@ -153,7 +158,8 @@ export function checkTerms(
       p.budget !== v.budget ||
       typeof p.at !== 'string' ||
       Date.parse(p.at) !== Date.parse(v.at) ||
-      p.ownerChecksRequired !== !!v.requireHoldout
+      p.ownerChecksRequired !== !!v.requireHoldout ||
+      p.requireEachFile !== v.requireEachFile
     ) {
       throw new Error('The launch receipt differs from this draft. Refresh and check again.')
     }
@@ -386,6 +392,12 @@ export function LaunchReview({
                 <p>
                   Extra owner checks must pass before GitHub receives each change, including any CI
                   correction.
+                </p>
+              )}
+              {v.requireEachFile && (
+                <p>
+                  Before publication, the checker leaves out one changed file at a time. If all
+                  tests still pass without any one file, the change is withheld.
                 </p>
               )}
               <p>CI corrections allowed · {d.repairLimit}. No merge or deployment.</p>

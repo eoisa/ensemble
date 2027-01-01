@@ -47,6 +47,7 @@ func (s *Server) missionSettings(t *core.Tx, in core.NewMission) (core.NewMissio
 			}
 			in.SourceReview = p.Function.Review
 			in.RequireHoldout = in.Publish && p.Function.Holdout != nil
+			in.RequireEachFile = in.RequireHoldout && p.Function.Holdout.RequireEachFile
 			in.DetachedPair = p.Function.PairStatements
 		}
 		for role, r := range c.Routes {

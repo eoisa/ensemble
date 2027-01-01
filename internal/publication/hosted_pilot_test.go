@@ -97,10 +97,12 @@ func (e *pilotEvidence) prepare(t *testing.T, cfg *config.Config, src project.Sn
 	}
 	e.save(t, "models", models)
 	raw := e.run(t, true, "pilot-plan", e.scope, e.dir, fmt.Sprint(limit))
+	expected := w.Sandbox.Function.Holdout != nil && w.Sandbox.Function.Holdout.RequireEachFile
 	var plan struct {
-		Plan string `json:"planSHA256"`
+		RequireEachFile bool
+		Plan            string `json:"planSHA256"`
 	}
-	if json.Unmarshal(raw, &plan) != nil || len(plan.Plan) != 64 {
+	if json.Unmarshal(raw, &plan) != nil || len(plan.Plan) != 64 || plan.RequireEachFile != expected {
 		t.Fatal("pilot preparation")
 	}
 	e.plan = plan.Plan
@@ -125,13 +127,14 @@ func (e *pilotEvidence) compare(t *testing.T, proof core.PilotRecord, audit Publ
 	args := []string{"pilot-review", e.scope, e.dir, proof.GitHub.Mission, e.plan, proof.Record}
 	raw := e.run(t, true, args...)
 	var got struct {
-		Comparison string
-		Spent      int64 `json:"spentMicros"`
-		Accounts   int   `json:"modelAccounts"`
-		Checks     core.CheckScores
-		Head       string
+		EachFileChecked bool
+		Comparison      string
+		Spent           int64 `json:"spentMicros"`
+		Accounts        int   `json:"modelAccounts"`
+		Checks          core.CheckScores
+		Head            string
 	}
-	if json.Unmarshal(raw, &got) != nil || got.Comparison != "matched" || got.Spent != proof.Usage.Spent || got.Accounts != len(rows) ||
+	if json.Unmarshal(raw, &got) != nil || got.Comparison != "matched" || got.EachFileChecked != proof.EachFileChecked || got.Spent != proof.Usage.Spent || got.Accounts != len(rows) ||
 		proof.Checks == nil || got.Checks != *proof.Checks || got.Head != audit.Head {
 		t.Fatal("wrong pilot comparison")
 	}

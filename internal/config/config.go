@@ -62,8 +62,9 @@ type GitHub struct {
 // HoldoutPin identifies extra owner examples on the publisher. They are
 // evaluated only for the final candidate of each publication round.
 type HoldoutPin struct {
-	File   string `json:"file"`
-	SHA256 string `json:"sha256"`
+	RequireEachFile bool   `json:"requireEachFile,omitempty"`
+	File            string `json:"file"`
+	SHA256          string `json:"sha256"`
 }
 
 // FunctionPin binds an operator's detached JS acceptance tests. The

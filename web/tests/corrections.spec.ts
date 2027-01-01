@@ -125,6 +125,7 @@ test('follow-up commits require explicit consent and retain earlier evidence', a
     mode: 'connected',
     repairLimit: 2,
     requireHoldout: true,
+    requireEachFile: true,
     repairs: [{ at: d.mission.created, branch: earlier[0], pull: earlier[1], check: earlier[2] }],
   }
   d.effects = d.effects.map((e) => ({ ...e, round: 1, detail: 'Verified', reference: link }))
@@ -140,6 +141,7 @@ test('follow-up commits require explicit consent and retain earlier evidence', a
   const history = page.getByRole('region', { name: 'CI corrections' })
   const owner = page.getByRole('region', { name: 'Extra owner checks' })
   await expect(owner).toContainText('Passed before publication')
+  await expect(owner).toContainText('Each changed file must make a difference')
   await expect(owner).toContainText('cccccccccccc')
   await expect(owner).not.toContainText('bbbbbbbbbbbb')
   await expect(history).toContainText('1 of 2 started')

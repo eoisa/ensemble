@@ -120,6 +120,7 @@ type Blocker = {
 }
 export type Mission = {
   requireHoldout?: boolean
+  requireEachFile?: boolean
   previewId?: string
   assumptionId?: string
   baseBudget?: number

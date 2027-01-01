@@ -15,29 +15,30 @@ import (
 )
 
 type pilotComparison struct {
-	Preview      string           `json:"previewId"`
-	Scope        core.Scope       `json:"scope"`
-	Mission      string           `json:"mission"`
-	Revision     int              `json:"revision"`
-	Plan         string           `json:"planSHA256"`
-	Record       string           `json:"pilotSHA256"`
-	Ledger       string           `json:"ledgerSHA256"`
-	Statement    string           `json:"statementSHA256"`
-	Checks       core.CheckScores `json:"checks"`
-	OwnerChecked bool             `json:"ownerChecksPassed"`
-	Base         string           `json:"baseCommit"`
-	Head         string           `json:"head"`
-	Commits      int              `json:"commits"`
-	Pull         string           `json:"pull"`
-	Comment      string           `json:"comment"`
-	CheckedAt    time.Time        `json:"githubCheckedAt"`
-	Accounts     int              `json:"modelAccounts"`
-	Unresolved   int              `json:"unresolvedModelAliases"`
-	Unpriced     int64            `json:"unpricedAttempts"`
-	Maximum      int64            `json:"approvedMaxMicros"`
-	Budget       int64            `json:"missionBudgetMicros"`
-	Spent        int64            `json:"spentMicros"`
-	Comparison   string           `json:"comparison"`
+	Preview         string           `json:"previewId"`
+	Scope           core.Scope       `json:"scope"`
+	Mission         string           `json:"mission"`
+	Revision        int              `json:"revision"`
+	Plan            string           `json:"planSHA256"`
+	Record          string           `json:"pilotSHA256"`
+	Ledger          string           `json:"ledgerSHA256"`
+	Statement       string           `json:"statementSHA256"`
+	Checks          core.CheckScores `json:"checks"`
+	EachFileChecked bool             `json:"eachFileChecked,omitempty"`
+	OwnerChecked    bool             `json:"ownerChecksPassed"`
+	Base            string           `json:"baseCommit"`
+	Head            string           `json:"head"`
+	Commits         int              `json:"commits"`
+	Pull            string           `json:"pull"`
+	Comment         string           `json:"comment"`
+	CheckedAt       time.Time        `json:"githubCheckedAt"`
+	Accounts        int              `json:"modelAccounts"`
+	Unresolved      int              `json:"unresolvedModelAliases"`
+	Unpriced        int64            `json:"unpricedAttempts"`
+	Maximum         int64            `json:"approvedMaxMicros"`
+	Budget          int64            `json:"missionBudgetMicros"`
+	Spent           int64            `json:"spentMicros"`
+	Comparison      string           `json:"comparison"`
 }
 
 // This consumes trusted exports. It does not authenticate their author,
@@ -64,7 +65,7 @@ func (p *pilotInputs) review(ctx context.Context, cfg *config.Config, scope core
 		return err
 	}
 	if plan != saved || plan.Plan != approval || plan.Preview != r.Preview || plan.LaunchBudget != r.Budget || g.Revision != 1 || plan.Snapshot != g.Snapshot || plan.Base != g.Base.Commit ||
-		plan.Files != g.Base.Files || plan.PrivateTests != r.OwnerChecked || p.Split.Review != r.SourceReview || r.Budget > plan.Max ||
+		plan.Files != g.Base.Files || plan.PrivateTests != r.OwnerChecked || plan.RequireEachFile != r.EachFileChecked || p.Split.Review != r.SourceReview || r.Budget > plan.Max ||
 		r.Checks == nil || r.Checks.Total != plan.Total || r.Checks.Baseline != plan.Baseline {
 		return errors.New("the approved plan, source checks or spending ceiling differ from the delivery")
 	}
@@ -112,7 +113,7 @@ func (p *pilotInputs) review(ctx context.Context, cfg *config.Config, scope core
 		return errors.New("statement differs from the pilot ledger. Inspect isa usage with the statement")
 	}
 	return json.NewEncoder(out).Encode(pilotComparison{Preview: r.Preview, Scope: scope, Mission: mission, Revision: g.Revision,
-		Plan: plan.Plan, Record: r.Record, Ledger: u.Ledger, Statement: bill.Statement, Checks: *r.Checks, OwnerChecked: r.OwnerChecked,
+		Plan: plan.Plan, Record: r.Record, Ledger: u.Ledger, Statement: bill.Statement, Checks: *r.Checks, OwnerChecked: r.OwnerChecked, EachFileChecked: r.EachFileChecked,
 		Base: g.Base.Commit, Head: observed.Head, Commits: observed.Commits, Pull: g.Pull, Comment: g.Comment, CheckedAt: *observed.CheckedAt,
 		Accounts: len(u.Accounts), Unresolved: plan.Unresolved, Unpriced: u.Unpriced, Maximum: plan.Max, Budget: r.Budget, Spent: u.Spent, Comparison: "matched"})
 }

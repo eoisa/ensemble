@@ -27,7 +27,7 @@ isa pilot-plan "$scope" "$work" 1000000 >"$work/plan.json"
 jq . "$work/plan.json"
 ```
 
-Read the result, including `ownerChecksRequired` and `unresolvedModelAliases`. The latter counts lookups where metadata only resolved a requested alias. Check the actual receipt IDs in that case. Record `planSHA256` before launch. The plan does not run a mission, make a budget reservation, change any enforcement or contact a provider. The budget shown in **Check limits** must be within this ceiling. Confirm which repository, issue, product measure, account limits and stop conditions are authorized separately.
+Read the result, including `ownerChecksRequired` and `unresolvedModelAliases`. The optional [file omission policy](connected-portfolio.md#require-an-observable-contribution-from-every-file) also sets `requireEachFile` in both the launch receipt and the plan. The latter counts lookups where metadata only resolved a requested alias. Check the actual receipt IDs in that case. Record `planSHA256` before launch. The plan does not run a mission, make a budget reservation, change any enforcement or contact a provider. The budget shown in **Check limits** must be within this ceiling. Confirm which repository, issue, product measure, account limits and stop conditions are authorized separately.
 
 Start with **Start checked mission** in that same dialog. Keep the returned mission ID separately. The service recomputes the preview ID before accepting a checked submission. The review requires that same ID, the first goal revision and the same exact mission budget on delivery. A different draft, direct submission, revised goal or later budget increase cannot earn a match. If the run changes, preserve it for investigation. The check does not stop another authorized administrator from starting work independently. Identical previews can share an ID, so check the intended mission ID and account history for additional launches.
 
@@ -55,6 +55,8 @@ isa pilot-review "$scope" "$work" "$mission" "$plan_sha" "$pilot_sha" \
 ```
 
 A successful report has `comparison` set to `matched`. It includes the preview ID, selected commit, final head, pull request, issue comment, protected scores, owner-check status, approved ceiling, mission budget, recorded spend and statement digest. The two earlier inspections must precede the mission. The GitHub audit must follow the delivery. Keep the service, worker, publisher and reviewer clocks synchronized. If an updated deployment, corrected ledger or new publication invalidates the original evidence, investigate and keep both versions.
+
+For a plan with `requireEachFile`, the delivery record and successful comparison must include `eachFileChecked` set to `true`. The receipt covers the selected change and the configured tests. It carries no per-file scores. The field is absent if the workspace did not require the test.
 
 A mismatch returns a nonzero exit status without a positive report. Inspect the [statement difference](statements.md#independent-comparison), the [publication trace](publication-trace.md) or the original approval before continuing. The command cannot repair a record, repeat publication, prove a report's origin or guarantee the current external state. A passing result says nothing about a live change in customer behavior. Measure that separately after normal review and release.
 
