@@ -124,6 +124,38 @@ At 20:15:15 UTC the mission blocked with no remaining leases, zero spend and zer
 
 All times in milliseconds. The [Linux observer](https://github.com/eoisa/isa-harness/actions/runs/53022313422/job/164178262575) stayed within its relative limit in all four samples. The shared service missed all four. Keep these as diagnostic readings. The primary lacked a completed replay and final clock check. Run `make policy-audit` to check the [stopped run](results/private-read-choice1024-stop.json) against its recorded identity and counts.
 
+## Letting the model choose shorter assignments
+
+At 21:34:08.075464 UTC on 31 December 2026 a single owner asked a local model team to choose an evaluation. The [declared profile](https://github.com/eoisa/isa-harness/tree/e83aac0) kept the original 48,547,233,792 examples and split them into 33,600 disjoint assignments. Each had a one-hour deadline. The 20 worker processes could take 1,400 assignments each. That left 5,600 assignments to start as workers became available.
+
+The [first attempt by the Linux observer](https://github.com/eoisa/isa-harness/actions/runs/53040903241/job/164239825110) stopped at 21:27:03 UTC before measuring. It could not obtain a fresh clock reading. The log does not distinguish an HTTP error from a cached response. We reran that job on the original schedule. The [second attempt](https://github.com/eoisa/isa-harness/actions/runs/53040903241/job/164240405277) returned all four samples.
+
+| Service | Idle p95 | Start | +10 min | +20 min | +29 min | Pause CLI | Fence | Return |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Shared Mac | 0.939 | 9.381 | 15.563 | 11.870 | 8.773 | 44.828 | 15.244 | 972.334 |
+| Separate Linux | 2.218 | 2.118 | 2.037 | 2.063 | 2.102 | 20.266 | 8.455 | 978.174 |
+
+All times in milliseconds. Each p95 comes from 1,000 reads. The largest slowdowns relative to the quiet measurements were 16.574× on the shared machine and 0.955× on the separate observer. Both pause requests returned within two seconds. Each fenced one worker and accounted for its return.
+
+**The primary job met the activity target.** The two model calls selected the program. The service leased 28,000 slots by +34.195 seconds. Neither selection call, the 862 supervisors, queued jobs nor later offline replay earned any activity credit. Only successful tool jobs making measured progress counted. Work was time-shared on one Mac.
+
+| Workers under a 500 ms progress limit | Fixed window from +150 s through +1,950 s | Full 3,172.593 s including ramp and drain |
+| --- | ---: | ---: |
+| Minimum active | 27,995 | 0 |
+| Time-weighted mean | 27,999.987 | 22,391.957 |
+| Peak | 28,000 | 28,000 |
+| Time below 25,000 | 0 s | 763.364 s |
+
+The longest accepted gap between completions was 496.572 ms. Recomputing the scheduled window with tighter limits shows how much the definition matters.
+
+| Maximum progress gap | 200 ms or less | 250 ms | 300 ms | 350 ms | 400 ms | 450 ms | 500 ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Minimum active | 0 | 1 | 6,757 | 20,094 | 26,839 | 27,988 | 27,995 |
+
+All 33,600 jobs received grades. The worker pools returned between 1,432 and 1,955 grades each, with zero reported expirations. Every one of the **48,547,233,792** outcomes agreed with the independent reference, covering 2,904,450,200 allows and 45,642,783,592 denials. After shutdown the offline replay repeated all checks successfully. The [smaller units](model-lead.md#shorter-assignments) also raised the aggregate job allowance by 12%. Host load differed between runs. This result cannot isolate a single cause or establish capacity for hosted customers or concurrent model inference.
+
+The [receipt](results/private-read-choice-window/receipt.json), [matrix](results/private-read-choice-window/matrix.ndjson), [activity intervals](results/private-read-choice-window/planned.ndjson.gz), [paired measurements](results/private-read-choice-window/pair.json.gz) and [lead observations](results/private-read-choice-window/checkpoints.json) are pinned. Run `make policy-audit` to validate the records. The audit checks the measurements and archived replay result. Running all the tool comparisons again is a separate, expensive operation. See also [how the lead estimated completion](questions.md#checking-time-estimates).
+
 ## Run the comparison
 
 For [shorter assignments](model-lead.md#shorter-assignments), use `choice33600` on both hosts and `make policy-led-ranges-rehearsal` for preflight. This profile requires a fresh authorization with a larger total work allowance. It keeps both the 912-step grid and the fixed 500 ms progress rule.

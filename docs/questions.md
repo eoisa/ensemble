@@ -125,6 +125,12 @@ These are conditional calculations, with no measured probability of finishing by
 
 The calculation uses the saved counters. It grants no activity credit and never alters scheduling. A fresh aggregate can still include stale individual workers. Use [Check job pace](matrices.md#follow-unfinished-jobs) for per-job time pressure. To measure concurrent work use the activity report.
 
+## Checking time estimates
+
+During the [33,600-job trial](two-hosts.md#letting-the-model-choose-shorter-assignments) we recorded progress counters as the workers ran. We replayed those readings with the estimator and compared its predictions with the last tool completion, 3,172.540 seconds after launch. This endpoint excludes the later offline replay.
+
+Across 22 comparable readings the mean absolute error was **3 min 42 s** using the longer history and **4 min 43 s** using the latest interval. Six readings flagged different rates. The rule suppressed two final countdowns as the team shrank. The counters were provisional when sampled. These observations all belong to one run and cannot establish the expected error on other projects. To reproduce the comparison run `go test -count=1 -v -run '^TestRemainingArchivedReadings$' ./internal/core`.
+
 ## Compare with an earlier answer
 
 Ask **What changed since we last spoke?** or **Catch me up**. The first question after this feature is installed establishes a checkpoint. Every later answer stores another. Choose **Update since here** beneath one of your earlier answers to compare from there. You can add a specific question before sending. **Clear** removes the selection and keeps any text you typed.

@@ -74,7 +74,7 @@ Use `make check` for static checks and `make test` for the concurrent database s
 
 The target is **25,000 workers simultaneously doing model or tool work for one owner**. Queued and idle workers earn no credit.
 
-A [30-minute tool trial](docs/two-hosts.md#a-complete-half-hour-on-two-hosts) measured at least **27,998** concurrent, time-shared jobs on one Mac under a 500 ms progress limit. Two passes agreed on 48.55 billion synthetic policy comparisons. The separate Linux workspace passed its latency test. The customer sharing the Mac missed it. This result cannot establish hosted capacity or simultaneous model inference. See the [measurement rules](docs/capacity.md) and [other attempts](docs/guide.md#capacity).
+A [30-minute model-led trial](docs/two-hosts.md#letting-the-model-choose-shorter-assignments) measured at least **27,995** concurrent, time-shared tool jobs on one Mac under a 500 ms progress limit. Two passes agreed on 48.55 billion synthetic policy comparisons. The separate Linux workspace passed its latency test. The customer sharing the Mac missed it. This result cannot establish hosted capacity or simultaneous model inference. See the [measurement rules](docs/capacity.md) and [other attempts](docs/guide.md#capacity).
 
 ## Design and scope
 
