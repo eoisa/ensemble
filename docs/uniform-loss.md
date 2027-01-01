@@ -84,3 +84,15 @@ At [1e86b47](https://github.com/eoisa/isa-harness/tree/1e86b47) the lead selecte
 Unlike the earlier stop on 54 processes, the [saved interruption](results/private-read-reserve-gap.json.gz) includes the grant times. All 32 missing reports were from the same process, on grants only **5.520 to 6.756 seconds old**. The first scheduled renewal was at ten seconds. These grants could have been doing work without reporting it yet. The evidence cannot establish that they were. Run `make policy-audit` to check both early stops.
 
 The next rehearsal uses the [earlier first report](lease-storage.md#when-a-replacement-first-reports-progress). Keep the 56-process profile, fixed signal time and all 1,000 positive reports as requirements. Missing one still stops the trial.
+
+## Recovery during a full minute
+
+On 1 January 2027 the model again chose private discussion access at [e3b0484](https://github.com/eoisa/isa-harness/tree/e3b0484). The trial filled 28,000 slots in 56.15 seconds. It interrupted two processes at +165.001 seconds, during the planned minute from +150 to +210. Independent replay agreed on all 5,159,780,352 decisions across 35,000 jobs. [Read the receipt](results/private-read-reserve-recovery/receipt.json) or [download the intervals](results/private-read-reserve-recovery/planned.ndjson.gz). Run `make policy-audit` for the recount.
+
+**At least 26,618 workers made qualifying tool progress throughout the minute** under the 500 ms rule. The mean was 27,240.6 and the peak was 28,000. This is time-shared work on synthetic access decisions. Tightening the limit reduces the minimum to 23,775 at 450 ms and 13,295 at 400 ms. Including startup and drain, the entire 334.61-second run spent 132.62 seconds below the target.
+
+The minimum occurred 5.765 seconds into the minute, before the interruption. The recount excludes the *entire* progress history of the attempts that were later lost. Of the 27,000 accepted grants in force then, 257 were between progress intervals and 125 were inside clock uncertainty margins. Neither group counted.
+
+All 1,000 interrupted assignments had reported progress. We discarded 86,373,795 provisional decisions. Other processes took the 1,000 retries between 04:01:28.071 and 04:01:40.235 UTC and every replacement matched the independent answer. The youngest affected grant was over 53 seconds old. This run could have succeeded on the old ten-second reporting schedule. The [controlled replacement test](lease-storage.md#when-a-replacement-first-reports-progress) exercises the shorter deadline.
+
+The first staff snapshot flagged 320 and 180 grants on the missing processes. Its answer returned 2.49 seconds before the first expiry. The second showed both processes gone and 28,000 live grants. The second customer sharing the machine missed the read target. Its 95th percentile rose from 1.99 to 107.43 ms, with a 61 ms pause request. This is a separate failure even though the primary recovered.
