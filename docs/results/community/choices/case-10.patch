@@ -1,0 +1,24 @@
+--- a/src/showcase/canSubmit.js
++++ b/src/showcase/canSubmit.js
+@@ -1,4 +1,4 @@
+ function canSubmit(author, editor) {
+-  if (!author || !editor) return false;
++  if (!author && !editor) return false;
+   return true;
+ }
+--- a/src/showcase/reviewReady.js
++++ b/src/showcase/reviewReady.js
+@@ -1,3 +1,3 @@
+ function reviewReady(hours) {
+-  return hours > 8;
++  return hours >= 8;
+ }
+--- a/src/showcase/showcase.js
++++ b/src/showcase/showcase.js
+@@ -1,5 +1,5 @@
+ function showcase(author, editor, hours, images, allowance, draft) {
+-  if (!canSubmit(author, editor)) return "role";
++  if (!canSubmit(author, editor, hours, images, allowance, draft)) return "role";
+   if (!reviewReady(hours)) return "pending";
+   if (!withinQuota(images, allowance)) return "oversize";
+   if (draft) return "draft";

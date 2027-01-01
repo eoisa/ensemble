@@ -34,3 +34,7 @@ Freeze each implementation before its first model request. The starting revision
 * **Try a smaller combination.** When several independently tested edits improve the score and others are neutral, first try the improving subset. Test the combination independently. An edit that helps only in combination might still be necessary.
 
 Begin each comparison with the community. An experiment that misses the community criteria needs no confirmation on the calendar. Treat any additional media experiments as development work. If combining changes, rerun the entire combined implementation on both development products. Never take the best answers from different versions as the result of a team.
+
+### Development decisions
+
+The [first-review choices](community.md#offering-edits-on-the-first-review) retained both original acceptance sets but changed an extra file. That candidate stops at the community comparison. The reserved calendar team has not run.

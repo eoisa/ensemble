@@ -148,3 +148,17 @@ The two full passes were the **same request** in the two media runs. The 1,077 t
 The [collector](../scripts/journey_diagnostics.py) reads the matching mission status for each active test case. It retains the case index, the number of builders at each failure count from zero to three, and scored pairs of baseline and proposed results. It binds those observations to the report digest and omits messages, paths and source. Run `python3 -B scripts/journey_diagnostics.py RUN_DIR new.json` on a local study to regenerate a file. `make community-audit` verifies the pins, case order, counts, limits and scores. The public checks cannot recover unpublished status snapshots.
 
 The next experiment asks a builder to report an unresolved file to the lead after two failed actions. The lead can review existing evidence and assign more work. This would give the lead a chance to finish without bypassing the independent checker or increasing the failure limit.
+
+## Offering edits on the first review
+
+We tried the [first development change](calendar.md#development-trials) on the same product. The [frozen patch](results/review-choices-frozen.patch) applies to [f7a9fa7](https://github.com/eoisa/isa-harness/tree/f7a9fa7). Workers could compare a small set of possible edits immediately or give a finding. The team kept every acceptance from both original runs, with four additional deliveries over the first run and five over the repeat. **One delivery included an unnecessary change.** The candidate misses the scope requirement and cannot advance to the calendar trial.
+
+| Setting | One fault | Two faults | Four faults | Stopped | All turns | Invalidated | Turns per acceptance |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| No thread | 3/3 | 1/3 | 1/3 | 4 | 199 | 0 | 39.80 |
+| Team thread | 3/3 | 2/3 | 1/3 | 3 | 216 | 1 | 36.00 |
+| Combined | 6/6 | 3/6 | 2/6 | 7 | 415 | 1 | 37.73 |
+
+The [report](results/community/choices/report.json) records 11 acceptances and both clean controls. All 11 Git trees matched the tested changes. The owner replay verified 792 protected and 792 private examples. Ten patches changed exactly the faulty files. In [one patch](results/community/choices/case-10.patch) the builder repaired a role condition and an hour boundary, then passed four unnecessary arguments to the role helper. Both suites still passed after removing just the edit to `src/showcase/showcase.js`. No delivery removed a detected direct helper call. The extra edit is visible only after checking the actual files.
+
+The [usage ledger](results/community/choices/usage.json) records 379,207 input and 29,029 output tokens across 414 metered calls. The one invalidated turn is included in the turn totals. The [seven stops](results/community-choices-diagnostics.json) consumed 159 turns. Six included a builder at the failure limit and a proposal improving the protected score. None reached 72/72. Results are on the development product, where the design was informed by previous failures.

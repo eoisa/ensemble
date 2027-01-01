@@ -16,6 +16,10 @@ from product_journeys import COMMUNITY, digest, prepare, require, summarize, val
 
 # SHA-256 of every named file and the independently retained trial report.
 ARCHIVES = {
+    "choices": (
+        "0f31c47d20b86423a910e8525d7014ccd7836180fd1bf827ef746b10f2353f8d",
+        "def400cfb577f5c7f84250b3d3b5868905932d532ea205386c205508f4499392",
+    ),
     "first": (
         "f1f7bb8044bb174c66fb9c377fc694819ea168f3971a1b9913a80cb0c0fbab42",
         "d14b51e1bfb660c16cb8e5ff8f3d223203410ff90f149d262134ed9c81d9ad41",
@@ -42,6 +46,7 @@ NAME = re.compile(r"(?:usage\.json|plan\.json|report\.json|case-(?:0[1-9]|1[0-8]
 
 
 DIAGNOSTICS = {
+    "choices": "85d7de3654288013fb67e671008b32d714d54d583d0845f8cc1108292d6aa324",
     "repeat": "8408465f0a89069c48612d604c89a854aa54222219877bb50031315299bf1470",
     "review": "b1f073b09d564888b8b7bd4ca45a474a5add4a6d2e3836b39af8eadfe74f0cff",
     "media": "5ba1937a97bb876775a4b0345f54a6388c81529d14818389e347f94405e24cec",
@@ -226,7 +231,7 @@ def compare(root, repo, suite, env, studies, left, right):
 
 
 def recheck_omissions(root, repo, suite, env, studies, name):
-    """Match the ordinary owner's view to the media review's extra edit."""
+    """Repeat the owner's check for edits or calls that may be redundant."""
     cmd = [Path(".local/bin/isa").resolve(), "trial-replay", "--check-files",
            "--repo", repo, "--suite", suite, "--results", root / name / "result",
            "--report-sha256", ARCHIVES[name][1]]
@@ -252,12 +257,10 @@ def recheck_omissions(root, repo, suite, env, studies, name):
                 calls.append((k, f["omitted"], f["removedDirectCall"]))
     require(seen == good.keys(), "not every acceptance was checked")
     print(f"{name} · both suites still pass without the edits to {removable}")
-    require(removable == [("ingest_3_alone", "src/ingest/spaceLeft.js")],
-            "changed result when leaving out a file")
-    require(sorted(calls) == [(k, "src/canvas/canvas.js", "fits")
-                              for k in ("canvas_1_alone", "canvas_1_team")],
-            "changed helper call review")
     print(f"{name} · removed calls {calls}")
+    expected_removals, expected_calls = FILE_CHECKS[name]
+    require(sorted(removable) == expected_removals, "changed result when leaving out a file")
+    require(sorted(calls) == expected_calls, "changed helper call review")
 
 
 def decision(before, after):
@@ -277,7 +280,10 @@ def decision(before, after):
     return [name for name, passed in rules.items() if not passed]
 
 
-def group(root, env, study, names, expected):
+def group(root, env, study, baselines, expected):
+    """Audit each distinct team once and apply the gate against every baseline."""
+    names = (*baselines, *expected)
+    require(expected and baselines and len(names) == len(set(names)), "overlapping studies")
     work = root / names[0]
     work.mkdir()
     repo, suite, truth = prepare(work, env, study)
@@ -285,15 +291,40 @@ def group(root, env, study, names, expected):
     missions = [r["mission"] for report, _ in studies.values()
                 for r in report["cases"] if r.get("mission")]
     require(len(missions) == len(set(missions)), "reused a mission across measurements")
-    for left, right in zip(names, names[1:]):
+    for left, right in zip(baselines, baselines[1:]):
         compare(root, repo, suite, env, studies, left, right)
-    if "media-review" in studies:
-        recheck_omissions(root, repo, suite, env, studies, "media-review")
-    for left, failed in zip(names[:-1], expected, strict=True):
-        reasons = decision(studies[left], studies[names[-1]])
-        print(f"{left} to {names[-1]} · unmet requirements {reasons}")
-        require(reasons == failed, "different experimental result")
-    return not any(expected)
+    for name, results in expected.items():
+        # Replay against a common anchor. Each additional comparison below
+        # uses the same pinned reports and exact sets of accepted requests.
+        compare(root, repo, suite, env, studies, baselines[-1], name)
+        if name in FILE_CHECKS:
+            recheck_omissions(root, repo, suite, env, studies, name)
+        for left, failed in zip(baselines, results, strict=True):
+            reasons = decision(studies[left], studies[name])
+            print(f"{left} to {name} · unmet requirements {reasons}")
+            require(reasons == failed, "different experimental result")
+        print(f"{name} · passes this product {not any(results)}")
+
+
+COMMUNITY_TRIALS = {
+    "choices": (["scope"], ["scope"]),
+    "review": ([], []),
+}
+MEDIA_TRIALS = {
+    "media-review": (["gain", "scope"],),
+}
+# Original names and function calls, sorted as (case ID, path[, function]).
+FILE_CHECKS = {
+    "choices": ([("showcase_2_team", "src/showcase/showcase.js")], []),
+    "media-review": (
+        [("ingest_3_alone", "src/ingest/spaceLeft.js")],
+        [(k, "src/canvas/canvas.js", "fits") for k in ("canvas_1_alone", "canvas_1_team")],
+    ),
+}
+PATCHES = {
+    "review-choices-frozen": "2facc2a1f37a1b05167c734bfe0c90d20d56d905e4852a42355769ff61cf4dcc",
+    "review-first": "9630bfe5c2248ebf117f2fbb4411f1e20d0c77cbee190ef7a6efa73eb2c277d7",
+}
 
 
 if __name__ == "__main__":
@@ -301,12 +332,14 @@ if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp).resolve()
         archive_checker(root)
-        community = ("first", "repeat", "review")
-        media = ("media", "media-review")
-        require(set(ARCHIVES) == set(community+media), "unexamined trials")
-        require(digest(Path("docs/results/review-first.patch")) ==
-                "9630bfe5c2248ebf117f2fbb4411f1e20d0c77cbee190ef7a6efa73eb2c277d7", "changed experiment")
-        passed = group(root, env, COMMUNITY, community, ([], []))
-        print(f"Community comparison passed · {passed}")
-        confirmed = group(root, env, MEDIA, media, (["gain", "scope"],))
-        print(f"Media comparison passed · {confirmed}")
+        community = ("first", "repeat")
+        media = ("media",)
+        candidates = [*COMMUNITY_TRIALS, *MEDIA_TRIALS]
+        names = [*community, *media, *candidates]
+        require(len(names) == len(set(names)) and set(ARCHIVES) == set(names)
+                and set(DIAGNOSTICS) == set(names) - {"first"}, "unexamined trials")
+        require(set(FILE_CHECKS) == set(candidates) - {"review"}, "unexamined changes")
+        for patch, sha in PATCHES.items():
+            require(digest(Path(f"docs/results/{patch}.patch")) == sha, "changed experiment")
+        group(root, env, COMMUNITY, community, COMMUNITY_TRIALS)
+        group(root, env, MEDIA, media, MEDIA_TRIALS)
