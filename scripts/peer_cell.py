@@ -73,8 +73,9 @@ PAIR_SPECS = {
     "choice33600": (150, 1800, 25000, 33600, 912),
     "loss35000": (150, 1800, 25000, 35000, 912),
     "loss992": (150, 1800, 25000, 35000, 992),
+    "loss30k": (150, 1800, 25000, 35000, 992),
 }
-LOSS_PROFILES = ("loss35000", "loss992")
+LOSS_PROFILES = ("loss35000", "loss992", "loss30k")
 LED_PROFILES = ("choice", "choice1024", "choice33600", *LOSS_PROFILES)
 
 
@@ -91,8 +92,11 @@ def pair_slot(raw):
     return profile, int(when)
 
 
-def align_primary(raw, manifest, target, offset, duration, *, led=False):
+def align_primary(raw, manifest, target, offset, duration, *, led=False, seats=None):
     profile, when = pair_slot(raw)
+    if seats is not None or profile == "loss30k":
+        expected = 30000 if profile == "loss30k" else 26000 if profile == "reserve" else 28000
+        require(seats == expected, "different primary slot count")
     require(led == (profile in LED_PROFILES), "different route to the evaluation")
     after, seconds, count, jobs, ticks = PAIR_SPECS[profile]
     require((offset, duration, target) == (after, seconds, count) and

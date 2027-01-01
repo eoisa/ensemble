@@ -304,6 +304,21 @@ class ExtendedReserveLoss(ReserveLoss):
     ticks = 992
 
 
+class ShortThirtyLoss(ShortReserveLoss):
+    # The 30,000-slot experiment changes only the reserve and resulting
+    # pool count. It still loses two complete 500-slot pools.
+    workers, slots, lost_slots = 60, 500, 500
+    limit = workers * slots
+    additional_jobs = 35000 - limit
+    supervisors = supervisors(limit + additional_jobs)
+
+
+class ThirtyLoss(ShortThirtyLoss):
+    plan = ExtendedReserveLoss.plan
+    cut = ExtendedReserveLoss.cut
+    ticks, seconds = ExtendedReserveLoss.ticks, ExtendedReserveLoss.seconds
+
+
 def check_earlier(entries, counts, lost, leases, accepted, cut_ns):
     """Earlier grades need distinct assignments and a recorded return before the signal."""
     from collections import Counter
@@ -326,7 +341,8 @@ def check_earlier(entries, counts, lost, leases, accepted, cut_ns):
 def check_recovery(receipt, header, rows, params):
     """Join expired and accepted receipts before counting any activity."""
     from collections import Counter
-    profiles = (ShortLoss, FullLoss, ShortUniformLoss, UniformLoss, ShortReserveLoss, ReserveLoss, ExtendedReserveLoss)
+    profiles = (ShortLoss, FullLoss, ShortUniformLoss, UniformLoss, ShortReserveLoss, ReserveLoss,
+                ExtendedReserveLoss, ShortThirtyLoss, ThirtyLoss)
     cls = next((profile for profile in profiles if params == profile.parameters()), None)
     require(cls is not None, "unrecognized recovery protocol")
     require(("earlier" in receipt["recovery"]) == cls.uniform, "wrong protocol for earlier grades")
@@ -433,7 +449,7 @@ def check_recovery(receipt, header, rows, params):
     require(not cls.uniform or "pace" in trial, "missing staff readings")
     if "pace" in trial:
         check_pool_pace(trial["pace"], header, trial["leases"], set(ledger)-{"shared"}, params["jobs"])
-    require(cls not in (UniformLoss, ShortReserveLoss, ReserveLoss, ExtendedReserveLoss) or "observer" in trial,
+    require(cls not in (UniformLoss, ShortReserveLoss, ReserveLoss, ExtendedReserveLoss, ShortThirtyLoss, ThirtyLoss) or "observer" in trial,
             "missing staff response times")
     if "observer" in trial:
         require(cls.uniform, "unexpected observer clock on earlier profile")

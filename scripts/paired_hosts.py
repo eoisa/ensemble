@@ -29,7 +29,8 @@ NS = 10**9
 MARGIN = 3*NS
 ACTIONS = {"reserve": "policy-reserve", "window": "policy-window-large", "choice": "policy-led-window",
            "choice1024": "policy-led-1024", "choice33600": "policy-led-ranges",
-           "loss35000": "policy-loss-reserve-window", "loss992": "policy-loss-992"}
+           "loss35000": "policy-loss-reserve-window", "loss992": "policy-loss-992",
+           "loss30k": "policy-loss-30k-window"}
 HEX = r"[0-9a-f]{64}"
 LOG_PREFIX = "ISA_PEER_SAMPLE "
 LIMIT = 128 << 10
@@ -138,8 +139,8 @@ def start_slot(slot):
 
 
 def loss_type(profile):
-    from loss_trial import ExtendedReserveLoss, ReserveLoss
-    return {"loss35000": ReserveLoss, "loss992": ExtendedReserveLoss}[profile]
+    from loss_trial import ExtendedReserveLoss, ReserveLoss, ThirtyLoss
+    return {"loss35000": ReserveLoss, "loss992": ExtendedReserveLoss, "loss30k": ThirtyLoss}[profile]
 
 
 def primary_parameters(spec):
@@ -424,7 +425,7 @@ def main():
     modes = parser.add_subparsers(dest="action", required=True)
     for action in ("primary", "observe"):
         mode = modes.add_parser(action)
-        mode.add_argument("slot", help="PROFILE/UTC_SECONDS with profile reserve, window, choice, choice1024, choice33600, loss35000 or loss992")
+        mode.add_argument("slot", help="PROFILE/UTC_SECONDS with profile reserve, window, choice, choice1024, choice33600, loss35000, loss992 or loss30k")
         mode.add_argument("out", type=Path)
         mode.add_argument("--github-clock", required=True, action="store_true",
                           help="compare host time against two public api.github.com HTTP Date headers")

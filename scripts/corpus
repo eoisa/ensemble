@@ -165,6 +165,8 @@ def main():
     commands.append(["--policy-led", "--loss", "--uniform", "--reserve"])
     commands.append(["--policy-led", "--loss", "--uniform", "--reserve", "--large"])
     commands.append(["--policy-led", "--loss", "--uniform", "--reserve", "--large", "--ticks-992"])
+    commands.append(["--policy-led", "--loss", "--uniform", "--reserve", "--slots-30000"])
+    commands.append(["--policy-led", "--loss", "--uniform", "--reserve", "--large", "--ticks-992", "--slots-30000"])
     commands.append(["--policy-led", "--large"])
     commands.append(["--policy-led", "--large", "--selection-only"])
     commands.append(["--policy-led", "--large", "--ticks-1024"])
@@ -195,6 +197,9 @@ def main():
                     if "--ticks-992" in sys.argv:
                         from loss_trial import ExtendedReserveLoss
                         recovery = ExtendedReserveLoss
+                    if "--slots-30000" in sys.argv:
+                        from loss_trial import ShortThirtyLoss, ThirtyLoss
+                        recovery = ThirtyLoss if "--large" in sys.argv else ShortThirtyLoss
         if "--ticks-1024" in sys.argv:
             recovery = LeadWindow1024
         if "--jobs-33600" in sys.argv:

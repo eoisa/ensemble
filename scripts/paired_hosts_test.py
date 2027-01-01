@@ -326,6 +326,30 @@ class Comparison(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             h.compare(main, peer, trial)
 
+    def test_larger_reserve_is_distinct_from_longer_grid(self):
+        from loss_trial import ExtendedReserveLoss, ShortReserveLoss, ShortThirtyLoss, ThirtyLoss
+        short = ShortThirtyLoss.parameters()
+        self.assertEqual(short, dict(ShortReserveLoss.parameters(), seats=30000, pools=60))
+        slot = "loss30k/"+str(EPOCH)
+        spec = h.start_slot(slot)
+        self.assertEqual(h.primary_parameters(spec),dict(ExtendedReserveLoss.parameters(), seats=30000, pools=60))
+        self.assertEqual(h.ACTIONS[spec.profile],"policy-loss-30k-window")
+        self.assertEqual(ThirtyLoss.limit-2*ThirtyLoss.lost_slots,29000)
+        self.assertEqual(ThirtyLoss.additional_jobs,5000)
+        offered = ThirtyLoss.queue(True)
+        self.assertEqual((offered["cases"], offered["jobs"]), (62_476_255_232,35000))
+        profile = dict(engine="cel-v1", cases=offered["cases"], jobs=offered["jobs"])
+        with patch("time.time", side_effect=[EPOCH-30,EPOCH+1]), patch("time.sleep"):
+            h.peer_cell.align_primary(slot, profile, *ThirtyLoss.plan, led=True, seats=30000)
+        for label, wrong in (("loss992",30000), ("loss30k",28000), ("loss30k",None)):
+            with self.assertRaisesRegex(RuntimeError, "different primary slot count"):
+                h.peer_cell.align_primary(label+"/"+str(EPOCH), profile, *ThirtyLoss.plan, led=True, seats=wrong)
+        main, peer, trial = setup("loss30k")
+        self.assertTrue(h.compare(main, peer, trial)["duringLoss"])
+        trial["parameters"] = ExtendedReserveLoss.parameters()
+        with self.assertRaises(RuntimeError):
+            h.compare(main, peer, trial)
+
     def test_compare_recovery(self):
         main, peer, trial = setup("loss35000")
         self.assertTrue(h.compare(main, peer, trial)["duringLoss"])

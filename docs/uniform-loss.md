@@ -118,3 +118,12 @@ The first staff response arrived 2.875 seconds before the earliest missed expiry
 The only shortfall began 1,703.028192 seconds into the observation window. It continued to the end. At the low point 7,993 accepted grants were in force. Thirteen fell inside the clock margin and two lacked qualifying progress. Across the shortfall, fewer than 25,000 jobs remained open for 96.368626 seconds. Another 0.603182 seconds had sufficient open jobs and live grants but too little verified progress. The limit was the supply of useful work at the end of the run. The extra 1,000 retries all finished.
 
 The [receipt](results/private-read-reserve-window/receipt.json), [matrix](results/private-read-reserve-window/matrix.ndjson) and [compressed progress trace](results/private-read-reserve-window/planned.ndjson.gz) support a local recount with `make policy-audit`. The [operator readings](results/private-read-reserve-window/checkpoints.json) are supplemental snapshots. See the [second workspace result](two-hosts.md#workspace-latency-during-the-912-step-loss-test). No separate machine is credited for that attempt.
+
+## What if the progress margin is too small?
+
+This experiment raises the approved ceiling from 56 to 60 processes of 500 slots each. At most 29,000 slots remain after losing two processes. We still require 25,000 distinct authorized workers showing verified progress continuously. Any approvals and resource limits must cover all 30,000 slots before dispatch. The extra slots may increase contention. Faster completion may also exhaust the supply of useful assignments before the window closes.
+
+- Rehearse locally with `make policy-loss-30k`. The lead selects the policy, covers 35,000 jobs with 432 ticks per clock, and loses two processes at +165 seconds. The minute begins at +150 seconds. Each job has 900 seconds.
+- Use `make policy-loss-30k-window` for a separate half-hour run. The same 35,000 jobs cover 62,476,255,232 combinations at 992 ticks per clock. Each has 3,600 seconds. The half hour starts at +150 seconds and two processes are stopped at +300 seconds. To compare customer latency, use the [paired protocol](two-hosts.md) with `loss30k` instead of starting the primary directly.
+
+The larger pool has no effect on the 500 ms progress limit, clock uncertainty, independent replay, exclusion of interrupted work, return checks, or second customer’s latency limits. Preserve a miss alongside any later success.

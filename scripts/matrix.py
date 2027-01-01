@@ -190,7 +190,7 @@ def exercise(path, sustained, run, save, require, fleet=None, *, stop_only=False
         fleet.baseline(run, save)
     if "ISA_TRIAL_EPOCH" in os.environ:
         from peer_cell import align_primary
-        align_primary(os.environ["ISA_TRIAL_EPOCH"], manifest, target, offset, duration, led=led)
+        align_primary(os.environ["ISA_TRIAL_EPOCH"], manifest, target, offset, duration, led=led, seats=slots)
     started = time.monotonic()
     if led:
         initial = fleet.select(run, save, src, params, alternate)

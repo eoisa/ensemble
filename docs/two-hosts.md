@@ -17,6 +17,7 @@ Both operators receive the same profile and UTC second before either test. A mis
 | `choice33600` | On-device selection, 33,600 jobs, 28,000 slots, 48,547,233,792 cases | 150 s | 1,800 s |
 | `loss35000` | Two 500-slot pools lost, 35,000 jobs, 28,000 slots, 48,547,233,792 cases | 150 s | 1,800 s |
 | `loss992` | Same interruption with 992 ticks, 35,000 jobs, 28,000 slots, 62,476,255,232 cases | 150 s | 1,800 s |
+| `loss30k` | Same 992 ticks and interruption, 35,000 jobs, 30,000 slots, 62,476,255,232 cases | 150 s | 1,800 s |
 
 - The observer finishes its baseline at least ten seconds before the planned launch. The primary finishes its own baseline before starting a mission. It must issue within four seconds of the specified second. No running tool is made to wait for an observer.
 - The separate peer starts its pause exercise 15 seconds into the scheduled window. It records all 1,000 latencies, including authentication and HTTP, for each sample group. Each p95 must be at most 100 ms and at most 1.2 times that peer's baseline. The pause command must succeed within two seconds. A missing return, new bill or unconfirmed effect fails the stop check.
@@ -193,6 +194,8 @@ The 912-tick recovery trial at [b593cc4](https://github.com/eoisa/isa-harness/tr
 Use `loss992` for a separate, longer queue of distinct comparisons. The three clock domains expand from 912 to 992 steps. The same 35,000 jobs each cover 1,785,035 or 1,785,036 decisions, about 28.7% more. A worker now needs about 496 decisions per second on average to meet the unchanged 3,600-second limit. Get authorization for that larger input before starting. Use `make policy-loss-992` for the local version. Use the same `loss992` slot on both machines for a paired test.
 
 The fixed window, cutoff, lost processes, retry count, staff checks, activity rule and latency targets all stay in place. No credit for queued work, expired attempts, waits or checks outside the selected grid. Each result refers to its own workload.
+
+For the [60-pool test](uniform-loss.md#what-if-the-progress-margin-is-too-small), schedule `loss30k` on both hosts. It has the same grid and clock as `loss992`. Pairing checks the primary's approved slot count as well as the schedule. An observer record from one trial cannot support the other.
 
 ## Run the comparison
 

@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       slot:
-        description: "cluster, cluster-calico, cluster-publisher, cluster-neighbors, or PROFILE/UTC_SECONDS (reserve, window, choice, choice1024, choice33600, loss35000, loss992)"
+        description: "cluster, cluster-calico, cluster-publisher, cluster-neighbors, or PROFILE/UTC_SECONDS (reserve, window, choice, choice1024, choice33600, loss35000, loss992, loss30k)"
         required: true
         type: string
 
