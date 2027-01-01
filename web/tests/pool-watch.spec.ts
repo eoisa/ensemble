@@ -63,6 +63,7 @@ async function open(page: Page, role = 'admin') {
   let grouped = 0
   let next: 'clear' | 'warning' | 'wrong' | 'repeat' | 'fail' | 'hold' = 'clear'
   let release: (() => void) | undefined
+  let firstDueMillis: number | undefined = 8500
   await page.route('**' + route + '/pace*', async (request) => {
     const params = new URL(request.request().url()).search
     const row = { unexpired: 2, expired: 0, noPage: 0, assessed: 2, behind: 0 }
@@ -103,7 +104,15 @@ async function open(page: Page, role = 'admin') {
           count: 1,
           expiring,
           seconds: 10,
-          rows: [{ ...row, tag: pool, p50: 5000, expiring }],
+          rows: [
+            {
+              ...row,
+              tag: pool,
+              p50: 5000,
+              expiring,
+              firstDueMillis: expiring ? firstDueMillis : undefined,
+            },
+          ],
         },
       },
     })
@@ -124,6 +133,9 @@ async function open(page: Page, role = 'admin') {
     set: (v: typeof next) => {
       next = v
     },
+    due: (ms?: number) => {
+      firstDueMillis = ms
+    },
     release: () => release?.(),
   }
 }
@@ -139,6 +151,8 @@ test('staff retain a five-second pool warning through recovery and can stop refr
   v.set('warning')
   await v.button('Watch pools').click()
   await expect(v.panel).toContainText('Lease warning')
+  await expect(v.panel).toContainText('when sampled. This reading took')
+  await expect(v.panel).not.toContainText('deadline may have passed')
   await v.panel.getByText('Which pools were affected?').click()
   await expect(v.panel.locator('.deadlineNotice')).toContainText(pool)
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375)
@@ -232,4 +246,42 @@ test('security review can watch pools for at most half an hour', async ({ page }
   const n = v.count()
   await page.clock.fastForward(6_000)
   expect(v.count()).toBe(n)
+})
+
+test('a late sample keeps the original lease timing through recovery', async ({ page }) => {
+  const v = await open(page)
+  await v.compare()
+  v.set('hold')
+  v.due(400)
+  await v.button('Watch pools').click()
+  await expect.poll(v.count).toBe(2)
+  await page.clock.fastForward(1100)
+  v.release()
+  const warning = v.panel.locator('.deadlineNotice')
+  await expect(warning).toContainText('first lease was due in 400 ms')
+  await expect(warning).toContainText('deadline may have passed')
+  const delivery = await warning.getByRole('status').textContent()
+  v.set('clear')
+  await page.clock.fastForward(5200)
+  await expect(warning).toContainText('Last lease warning')
+  expect(await warning.getByRole('status').textContent()).toEqual(delivery)
+  await v.button('Stop watching').click()
+})
+
+test('tiny, missing and out-of-range deadlines are distinguished', async ({ page }) => {
+  const v = await open(page)
+  await v.compare()
+  v.set('warning')
+  v.due(0)
+  await v.button('Watch pools').click()
+  await expect(v.panel).toContainText('first lease was due in under 1 ms')
+  await expect(v.panel).toContainText('deadline may have passed')
+  v.due()
+  await page.clock.fastForward(5200)
+  await expect(v.panel).toContainText('First expiry time unavailable')
+  await expect(v.panel).not.toContainText('deadline may have passed')
+  v.due(10001)
+  await page.clock.fastForward(5200)
+  await expect(v.panel).toContainText('A current sample is unavailable')
+  await expect(v.panel).not.toContainText(pool)
 })

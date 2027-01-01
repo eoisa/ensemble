@@ -17,14 +17,15 @@ type PoolTiming struct {
 	Other    *PoolReading  `json:"other,omitempty"`
 }
 type PoolReading struct {
-	Tag       string `json:"tag,omitempty"`
-	Unexpired int    `json:"unexpired"`
-	Expired   int    `json:"expired"`
-	Expiring  int    `json:"expiring"`
-	NoPage    int    `json:"noPage"`
-	Assessed  int    `json:"assessed"`
-	Behind    int    `json:"behind"`
-	Median    *int   `json:"p50,omitempty"`
+	Tag            string `json:"tag,omitempty"`
+	Unexpired      int    `json:"unexpired"`
+	Expired        int    `json:"expired"`
+	Expiring       int    `json:"expiring"`
+	FirstDueMillis *int64 `json:"firstDueMillis,omitempty"`
+	NoPage         int    `json:"noPage"`
+	Assessed       int    `json:"assessed"`
+	Behind         int    `json:"behind"`
+	Median         *int   `json:"p50,omitempty"`
 }
 
 const shownPools = 32
@@ -36,6 +37,7 @@ type poolSample struct {
 	paceSample
 	tag      string
 	expiring int
+	firstDue time.Duration
 }
 
 type poolSamples map[string]*poolSample
@@ -56,13 +58,26 @@ func (rows poolSamples) add(tag string, all MatrixPace, issued, expiry time.Time
 		return err
 	}
 	if left := expiry.Sub(all.At); left > 0 && left <= expiringIn {
-		p.expiring++
+		p.addDue(1, left)
 	}
 	return nil
 }
 
+// Keep the full interval until after combining the unnamed pools. Zero
+// milliseconds can mean a real sub-millisecond lead at the database snapshot.
+func (p *poolSample) addDue(count int, first time.Duration) {
+	p.expiring += count
+	if first > 0 && (p.firstDue == 0 || first < p.firstDue) {
+		p.firstDue = first
+	}
+}
+
 func (p *poolSample) reading() PoolReading {
 	r := PoolReading{Tag: p.tag, Unexpired: p.Unexpired, Expired: p.Expired, Expiring: p.expiring, NoPage: p.NoPage, Assessed: p.Assessed, Behind: p.Behind}
+	if p.firstDue > 0 {
+		ms := p.firstDue.Milliseconds()
+		r.FirstDueMillis = &ms
+	}
 	if n := len(p.fractions); n != 0 {
 		slices.Sort(p.fractions)
 		v := p.fractions[(n-1)/2]
@@ -89,7 +104,7 @@ func (rows poolSamples) finish() *PoolTiming {
 		}
 		rest.Unexpired += p.Unexpired
 		rest.Expired += p.Expired
-		rest.expiring += p.expiring
+		rest.addDue(p.expiring, p.firstDue)
 		rest.NoPage += p.NoPage
 		rest.Assessed += p.Assessed
 		rest.Behind += p.Behind

@@ -140,6 +140,22 @@ class TestPaceWarning(unittest.TestCase):
         at_deadline = self.sample(15, self.row("y", False, expired=True))
         self.assertFalse(self.verify([self.before, at_deadline]))
 
+    def test_first_expiry_needs_exact_clocks(self):
+        x, y = self.before["pools"]["rows"]
+        x["firstDueMillis"] = 5000
+        with self.assertRaisesRegex(RuntimeError, "invalid first expiry"):
+            self.verify(self.samples)
+        y["firstDueMillis"] = 10_000
+        self.assertTrue(self.verify(self.samples))
+        for bad in (-1, 0, False, 4999, 5000.0, 10_001):
+            x["firstDueMillis"] = bad
+            with self.assertRaisesRegex(RuntimeError, "first expiry"):
+                self.verify(self.samples)
+        x["firstDueMillis"] = 5000
+        self.after["pools"]["rows"][0]["firstDueMillis"] = 0
+        with self.assertRaisesRegex(RuntimeError, "invalid first expiry"):
+            self.verify(self.samples)
+
     def test_hidden_pools_are_aggregate_only(self):
         padding = [self.row("extra"+str(i), False) for i in range(31)]
         a = self.sample(5, self.row("x", True), self.row("y", True), *padding)

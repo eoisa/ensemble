@@ -29,6 +29,10 @@ func TestMatrixPoolBreakdown(t *testing.T) {
 	if r.Count != 3 || len(r.Rows) != 3 || r.Expiring != 1 || r.Seconds != 10 || r.Other != nil {
 		t.Fatal(r)
 	}
+	if r.Rows[0].FirstDueMillis != nil || r.Rows[2].FirstDueMillis != nil ||
+		r.Rows[1].FirstDueMillis == nil || *r.Rows[1].FirstDueMillis != 10000 {
+		t.Fatalf("first deadline is only present on expiring leases: %+v", r.Rows)
+	}
 	if p := r.Rows[0]; p.Tag != "shared" || p.Expired != 1 || p.NoPage != 0 || p.Unexpired != 0 || p.Median != nil || p.Expiring != 0 {
 		t.Fatal(p)
 	}
@@ -44,6 +48,38 @@ func TestMatrixPoolBreakdown(t *testing.T) {
 	r = groups.finish()
 	if len(r.Rows) != shownPools || r.Count != shownPools+3 || r.Rows[3].Tag != label(100) || r.Other == nil || r.Other.Tag != "" || r.Other.Unexpired != 3 || r.Other.Median == nil || *r.Other.Median != 9000 {
 		t.Fatal(r)
+	}
+}
+
+func TestMatrixPoolFirstDue(t *testing.T) {
+	now := time.Now()
+	m := MatrixPace{At: now, JobSeconds: 100}
+	groups := poolSamples{}
+	add := func(id int, remaining time.Duration) {
+		t.Helper()
+		tag := fmt.Sprintf("00000000-0000-4000-8000-%012d", id)
+		if err := groups.add(tag, m, now.Add(-80*time.Second), now.Add(remaining), 960, 96); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for i := range shownPools {
+		add(i, 8*time.Second)
+		add(i, 4999*time.Microsecond)
+		add(i, 9*time.Second)
+	}
+	// Single expiring jobs rank below three. Do not lose their first
+	// deadline when the individual tags are collapsed into one row.
+	add(shownPools, time.Second)
+	add(shownPools+1, 900*time.Microsecond)
+	add(shownPools+2, Lease)
+	r := groups.finish()
+	if r.Other == nil || r.Other.Expiring != 2 || r.Other.FirstDueMillis == nil || *r.Other.FirstDueMillis != 0 {
+		t.Fatal(r.Other)
+	}
+	for _, row := range r.Rows {
+		if row.Expiring != 3 || row.FirstDueMillis == nil || *row.FirstDueMillis != 4 {
+			t.Fatal(row)
+		}
 	}
 }
 

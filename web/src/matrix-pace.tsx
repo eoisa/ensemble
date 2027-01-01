@@ -30,6 +30,7 @@ type PoolRow = {
   unexpired: number
   expired: number
   expiring: number
+  firstDueMillis?: number
   noPage: number
   assessed: number
   behind: number
@@ -79,6 +80,11 @@ function consistentPools(p: Pace, grouped: boolean) {
         Number.isSafeInteger(row.expiring) &&
         row.expiring >= 0 &&
         row.expiring <= row.unexpired &&
+        (row.firstDueMillis === undefined ||
+          (row.expiring > 0 &&
+            Number.isSafeInteger(row.firstDueMillis) &&
+            row.firstDueMillis >= 0 &&
+            row.firstDueMillis <= d.seconds * 1000)) &&
         row.assessed <= row.unexpired &&
         row.noPage <= row.unexpired &&
         row.behind <= row.assessed &&
@@ -92,6 +98,10 @@ function consistentPools(p: Pace, grouped: boolean) {
     keys.every((k) => rows.reduce((n, r) => n + r[k], 0) === p[k]) &&
     rows.reduce((n, r) => n + r.expiring, 0) === d.expiring
   )
+}
+
+function millis(n: number) {
+  return n === 0 ? 'under 1 ms' : count(n) + ' ms'
 }
 
 function PoolRows({ data }: { data: Pools }) {
@@ -131,6 +141,9 @@ function PoolRows({ data }: { data: Pools }) {
                   : 'Too early to assess'}
               </span>
               <span data-risk={r.expiring > 0}>{count(r.expiring)} due soon</span>
+              {r.firstDueMillis !== undefined && (
+                <span>First due in {millis(r.firstDueMillis)} at sampling</span>
+              )}
               <span data-risk={r.expired > 0}>{count(r.expired)} expired</span>
             </div>
           </li>
@@ -145,6 +158,8 @@ function PoolRows({ data }: { data: Pools }) {
 }
 
 async function readPace(m: Mission, grouped: boolean, signal: AbortSignal) {
+  const began = performance.now()
+  const wall = Date.now()
   const r = await api<Pace>('/v1/missions/' + m.id + '/pace' + (grouped ? '?pools=1' : ''), {
     signal,
   })
@@ -165,17 +180,32 @@ async function readPace(m: Mission, grouped: boolean, signal: AbortSignal) {
     !consistentPools(r, grouped)
   )
     throw Error()
-  return r
+  // A local clock can pause during device sleep. Use the longer elapsed
+  // measurement. Never compare the server timestamp to a client wall clock.
+  const readMillis = Math.ceil(Math.max(0, performance.now() - began, Date.now() - wall))
+  return { ...r, readMillis }
 }
 
-type Warning = Pick<Pace, 'at' | 'expired'> & { expiring: number; affected: string[] }
+type Warning = Pick<Pace, 'at' | 'expired'> & {
+  expiring: number
+  affected: string[]
+  readMillis: number
+  firstDueMillis?: number
+}
 
-function deadlineSignal(p: Pace): Warning | undefined {
+function deadlineSignal(p: Pace & { readMillis: number }): Warning | undefined {
   const pools = p.pools
   if (!pools || (!p.expired && !pools.expiring)) return
   const rows = pools.other ? [...pools.rows, pools.other] : pools.rows
+  // Older services may omit the timing. A partial set of deadlines
+  // cannot establish which lease came first.
+  const due = rows.filter((row) => row.expiring > 0).map((row) => row.firstDueMillis)
+  const firstDueMillis =
+    due.length && due.every((v): v is number => v !== undefined) ? Math.min(...due) : undefined
   return {
     at: p.at,
+    readMillis: p.readMillis,
+    firstDueMillis,
     expired: p.expired,
     expiring: pools.expiring,
     affected: rows.filter((r) => r.expiring || r.expired).map((r) => r.tag ?? 'other pools'),
@@ -192,6 +222,19 @@ function DeadlineNotice({ signal, current }: { signal: Warning; current: boolean
       <p role="status">
         {count(signal.expiring)} due within 10 seconds · {count(signal.expired)} expired at this
         reading.
+        {signal.expiring > 0 &&
+          (signal.firstDueMillis === undefined ? (
+            ' First expiry time unavailable.'
+          ) : (
+            <>
+              {' '}
+              The first lease was due in {millis(signal.firstDueMillis)} when sampled. This reading
+              took {millis(signal.readMillis)}.
+              {signal.readMillis >= signal.firstDueMillis && (
+                <strong> The first deadline may have passed before this arrived.</strong>
+              )}
+            </>
+          ))}
       </p>
       <details>
         <summary>Which pools were affected?</summary>

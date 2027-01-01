@@ -473,7 +473,14 @@ def check_pool_pace(samples, header, leases, known, jobs):
                         for k in ("unexpired","expired","noPage","assessed","behind"))
                 and sum(p["expiring"] for p in totals) == data["expiring"],
                 "inconsistent pool totals")
+        # Rehearsals before per-pool timing have no such fields. If the
+        # service returns them require the complete set of affected rows.
+        timed = any("firstDueMillis" in p for p in totals)
         for p in totals:
+            if timed:
+                due = p.get("firstDueMillis")
+                require((type(due) is int and 0 <= due <= 10_000) if p["expiring"]
+                        else "firstDueMillis" not in p, "invalid first expiry")
             require(all(type(p[k]) is int and p[k] >= 0 for k in
                         ("unexpired","expired","noPage","assessed","behind","expiring"))
                     and p["unexpired"] + p["expired"] > 0 and p["behind"] <= p["assessed"] <= p["unexpired"]
@@ -487,6 +494,10 @@ def check_pool_pace(samples, header, leases, known, jobs):
             require(got["unexpired"] == current and got["expiring"] == soon and got["noPage"] == 0
                     and got["expired"] <= len(deadlines) - current,
                     "pool deadline differs from the original lease")
+            if soon and timed:
+                first = min(e for e in deadlines if at < e)
+                require(got["firstDueMillis"] == (first - at) // timedelta(milliseconds=1),
+                        "wrong first expiry for interrupted pool")
             if i == 0 and soon:
                 warned.add(tag)
     measured = len(warned) == len(by_tag) and previous > max(all_deadlines)
