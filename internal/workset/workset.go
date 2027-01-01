@@ -29,14 +29,15 @@ const (
 // upload even when the last visible job ends at a valid line boundary.
 type Definition struct {
 	project.Snapshot
-	Helpers    []project.FunctionTarget `json:"helpers,omitempty"`
-	Matrix     *Matrix                  `json:"matrix,omitempty"`
-	Path       string                   `json:"path"`
-	Function   string                   `json:"function"`
-	Provenance string                   `json:"provenance"`
-	Authorized bool                     `json:"authorized"`
-	Jobs       int                      `json:"jobs"`
-	Cases      int                      `json:"cases"`
+	ObjectFields project.ObjectFields     `json:"objectFields,omitempty"`
+	Helpers      []project.FunctionTarget `json:"helpers,omitempty"`
+	Matrix       *Matrix                  `json:"matrix,omitempty"`
+	Path         string                   `json:"path"`
+	Function     string                   `json:"function"`
+	Provenance   string                   `json:"provenance"`
+	Authorized   bool                     `json:"authorized"`
+	Jobs         int                      `json:"jobs"`
+	Cases        int                      `json:"cases"`
 }
 type Group struct {
 	Cases []project.FunctionCase `json:"cases"`
@@ -45,6 +46,7 @@ type Group struct {
 // Manifest is safe to show the workspace. Its digest commits the complete
 // definition (including the use grant) and every expected answer in order.
 type Manifest struct {
+	ObjectInput bool   `json:"objectInput,omitempty"`
 	HelperCount int    `json:"helperCount,omitempty"`
 	Engine      string `json:"engine,omitempty"`
 	Retries     int    `json:"retries,omitempty"`
@@ -146,6 +148,9 @@ func Parse(r io.Reader) (*Prepared, error) {
 		return nil, errors.New("supply one entry file, only its declared JavaScript helpers (up to three for explicit cases), a name and a brief of at most 4 KiB without a stored ID")
 	}
 	if d.Matrix != nil {
+		if d.ObjectFields != nil {
+			return nil, errors.New("use matrix.objectInput with axis names for an object argument")
+		}
 		if _, err := reader.ReadByte(); err != io.EOF || stream.N == 0 {
 			return nil, errors.New("a matrix is defined in one record, with no trailing groups")
 		}
@@ -154,7 +159,7 @@ func Parse(r io.Reader) (*Prepared, error) {
 	if d.Jobs < 1 || d.Jobs > MaxJobs || d.Cases < 2*d.Jobs || d.Cases > 96*d.Jobs || d.Cases > MaxCases {
 		return nil, errors.New("declare 1 to 35,000 jobs, with 2 to 96 cases per job and at most 1,000,000 cases")
 	}
-	p := &Prepared{source: d.Snapshot, manifest: Manifest{HelperCount: len(d.Helpers), Program: d.Hash(), Path: d.Path, Function: d.Function, Provenance: d.Provenance, Jobs: d.Jobs, Cases: d.Cases}}
+	p := &Prepared{source: d.Snapshot, manifest: Manifest{ObjectInput: d.ObjectFields != nil, HelperCount: len(d.Helpers), Program: d.Hash(), Path: d.Path, Function: d.Function, Provenance: d.Provenance, Jobs: d.Jobs, Cases: d.Cases}}
 	h := sha256.New()
 	enc := json.NewEncoder(h)
 	if err := enc.Encode([]any{"isa.function-corpus.v1", d}); err != nil {
@@ -166,7 +171,7 @@ func Parse(r io.Reader) (*Prepared, error) {
 		if err := line(&group); err != nil {
 			return nil, fmt.Errorf("expected a complete check group for job %d", n)
 		}
-		checks := project.FunctionChecks{Helpers: d.Helpers, Path: d.Path, Function: d.Function, Cases: group.Cases}
+		checks := project.FunctionChecks{ObjectFields: d.ObjectFields, Helpers: d.Helpers, Path: d.Path, Function: d.Function, Cases: group.Cases}
 		info, err := checks.Inspect(d.Snapshot)
 		if err != nil {
 			return nil, fmt.Errorf("job %d: %w", n, err)

@@ -33,6 +33,7 @@ type File struct {
 // aggregate counts. Source text, the input brief, raw rows, test arguments
 // and local checkout locations stay out of stdout.
 type Receipt struct {
+	ObjectInput    bool       `json:"objectInput,omitempty"`
 	PairStatements bool       `json:"pairStatements,omitempty"`
 	Selection      *Selection `json:"selection,omitempty"`
 	Base           string     `json:"base"`
@@ -121,6 +122,7 @@ func encode(sub project.Submission) (Receipt, []byte, error) {
 	}
 	if sub.Checks != nil {
 		r.Checks = len(sub.Checks.Cases)
+		r.ObjectInput = sub.Checks.ObjectFields != nil
 		r.PairStatements = sub.Checks.PairStatements
 	}
 	return r, data, nil

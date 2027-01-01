@@ -13,11 +13,28 @@ import (
 )
 
 // The host passes a validated, immutable suite through WASI stdin. There
-// are no JS host bindings. Each VM receives only the scalar arguments for
+// are no JS host bindings. Each VM receives only the input values for
 // its own example. Never serialize user output or exceptions into evidence.
 func functionChecks() bool {
-	var checks project.FunctionChecks
-	if json.NewDecoder(io.LimitReader(os.Stdin, 64<<10)).Decode(&checks) != nil || len(checks.Cases) < 2 || len(checks.Cases) > 96 || !project.Modifiable(checks.Path) {
+	var request struct {
+		project.FunctionChecks
+		Object *project.FunctionChecks `json:"objectSuite"`
+	}
+	// Keep the original suite bound, plus the small object envelope.
+	if json.NewDecoder(io.LimitReader(os.Stdin, (64<<10)+32)).Decode(&request) != nil {
+		return false
+	}
+	checks := request.FunctionChecks
+	if checks.ObjectFields != nil {
+		return false
+	}
+	if request.Object != nil {
+		if checks.Cases != nil || request.Object.ObjectFields == nil {
+			return false
+		}
+		checks = *request.Object
+	}
+	if checks.CheckObjectFields() != nil || len(checks.Cases) < 2 || len(checks.Cases) > 96 || !project.Modifiable(checks.Path) {
 		return false
 	}
 	if len(checks.Helpers) > 3 {
@@ -55,6 +72,22 @@ func runCases(programs []checkedProgram, checks project.FunctionChecks) bool {
 	for i, test := range checks.Cases {
 		vm := goja.New()
 		vm.SetMaxCallStackSize(100)
+		args := make([]goja.Value, len(test.Args))
+		if checks.ObjectFields != nil {
+			// Define ordinary own properties on a fresh native JS object.
+			// A Go map would expose a host-backed object to product code.
+			event := vm.NewObject()
+			for k, field := range checks.ObjectFields {
+				if err := event.DefineDataProperty(field, vm.ToValue(test.Args[k].Value), goja.FLAG_TRUE, goja.FLAG_TRUE, goja.FLAG_TRUE); err != nil {
+					return false
+				}
+			}
+			args = []goja.Value{event}
+		} else {
+			for k, arg := range test.Args {
+				args[k] = vm.ToValue(arg.Value)
+			}
+		}
 		var f goja.Callable
 		for _, program := range programs {
 			var ok bool
@@ -63,10 +96,6 @@ func runCases(programs []checkedProgram, checks project.FunctionChecks) bool {
 				return false
 			}
 		}
-		args := make([]goja.Value, len(test.Args))
-		for k, arg := range test.Args {
-			args[k] = vm.ToValue(arg.Value)
-		}
 		got, err := f(goja.Undefined(), args...)
 		if err == nil && got != nil && vm.ToValue(test.Expect.Value).StrictEquals(got) {
 			passed++
@@ -74,5 +103,9 @@ func runCases(programs []checkedProgram, checks project.FunctionChecks) bool {
 		completed(uint32(i + 1))
 	}
 	message := fmt.Sprintf("%s passed %d of %d protected examples", checks.Function, passed, len(checks.Cases))
-	return json.NewEncoder(os.Stdout).Encode(map[string]any{"checks": len(checks.Cases), "passed": passed, "summary": message}) == nil
+	grade := map[string]any{"checks": len(checks.Cases), "passed": passed, "summary": message}
+	if checks.ObjectFields != nil {
+		grade["objectInput"] = true
+	}
+	return json.NewEncoder(os.Stdout).Encode(grade) == nil
 }

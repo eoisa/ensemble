@@ -24,6 +24,9 @@ func SampleFunction(ctx context.Context, c config.Sandbox, j core.Job, path stri
 		!c.TestProgress || path != info.Path || !project.Modifiable(path) || j.Snapshot.Validate() != nil {
 		return ""
 	}
+	if info.ObjectInput {
+		return "The entry takes one object. Numeric and text probes were skipped. Use the source and product brief to review the fields."
+	}
 	src, ok := j.Snapshot.Files[path]
 	if !ok || len(src) > 3200 {
 		return ""

@@ -15,6 +15,7 @@ import (
 // Only digests and baseline totals go to stdout. Return absolute paths
 // to neither CI logs nor the deployment configuration.
 type splitReceipt struct {
+	ObjectInput    bool   `json:"objectInput,omitempty"`
 	PairStatements bool   `json:"pairStatements,omitempty"`
 	Input          string `json:"inputSHA256"`
 	Source         string `json:"sourceSHA256"`
@@ -67,6 +68,6 @@ func splitSnapshot(ctx context.Context, args []string, out io.Writer) error {
 		_ = os.Remove(dir)
 		return err
 	}
-	return json.NewEncoder(out).Encode(splitReceipt{PairStatements: contract.Tests.PairStatements, Input: core.Digest(data), Source: core.Digest(source),
+	return json.NewEncoder(out).Encode(splitReceipt{ObjectInput: contract.Tests.ObjectFields != nil, PairStatements: contract.Tests.PairStatements, Input: core.Digest(data), Source: core.Digest(source),
 		Private: core.Digest(private), Review: contract.Review, Checker: contract.Checker, Passed: contract.Baseline, Total: len(contract.Tests.Cases)})
 }

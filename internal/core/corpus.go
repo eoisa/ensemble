@@ -289,7 +289,7 @@ func (t *Tx) corpusPacks(m Mission, src storedSource, selected []Task) (map[int]
 			return nil, err
 		}
 		e, ok := wanted[n]
-		if !ok || c.Path != m.Corpus.Path || c.Function != m.Corpus.Function || len(c.Helpers) != m.Corpus.HelperCount || len(c.Cases) != e.Count || fingerprint(c) != e.Digest {
+		if !ok || c.Path != m.Corpus.Path || c.Function != m.Corpus.Function || (c.ObjectFields != nil) != m.Corpus.ObjectInput || len(c.Helpers) != m.Corpus.HelperCount || len(c.Cases) != e.Count || fingerprint(c) != e.Digest {
 			return nil, ErrDenied
 		}
 		packs[n] = &c

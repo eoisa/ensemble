@@ -67,9 +67,39 @@ The report includes `inputSHA256` over the exact file bytes, the `verified` coun
 ```
 
 * Give the model the expected behavior in `brief`. Keep the tests under `checks`. The source must have one named entry function in an editable `.js` file of at most 3,200 UTF-8 bytes and 100 line breaks. It should be self-contained and deterministic. No imports, packages, browser or Node APIs are supplied. Other files can provide context. Optional [measurements](measurements.md) remain separate from tests.
-* Supply 2–96 distinct input tuples with one to eight scalar arguments and at least two different expected outputs. Use booleans, integers from −9,007,199,254,740,991 to 9,007,199,254,740,991 or strings of up to 256 UTF-8 bytes. The suite can use up to 64 KiB after encoding. Objects, arrays as arguments, missing values, nulls and fractions are rejected. Include ordinary cases, guardrails and boundaries. Use a new snapshot when changing tests.
+* Supply 2–96 distinct input tuples with one to eight scalar values and at least two different expected outputs. Use booleans, integers from −9,007,199,254,740,991 to 9,007,199,254,740,991 or strings of up to 256 UTF-8 bytes. The suite can use up to 64 KiB after encoding. Objects, arrays as arguments, missing values, nulls and fractions are rejected. Include ordinary cases, guardrails and boundaries. Use a new snapshot when changing tests.
 * An edit can replace or delete a single unique line. The line must be a short `if`, `return`, `const`, `let` or `var` statement with a single trailing semicolon. Before grading, the adapter preserves indentation, line endings and the original quotes on an unchanged simple return literal. The adapter can also add a missing final semicolon to an eligible replacement. The exact candidate is checked after formatting. No formatter or fixer changes it after the verdict.
 * The builder has to read the target file. On that read the [isolated guest](../examples/invitecheck/sample.go) can show current outputs for a fixed set of generated inputs. Its request contains only the approved path and function name. It derives the number of arguments from the source. These probes can be outside the intended domain or happen to match test inputs. They provide no target values, verdict or timing credit. A generated note that quotes a file cannot substitute for the read receipt. If a change to a simple guard fails, one available retry can flip its Boolean condition or include or exclude equality at the numeric boundary. It can only try the same line and skips already submitted variants. If an action is invalid, a [repair tool](../internal/providers/repair.go) can offer up to eight untried edits. It can change a simple comparison or flag, scale an expression by a constant already returned in the file, or add or subtract a missing argument. The model selects a proposed edit, including when there is only one available. Every candidate goes through the full checker. These helpers limit the problem to a small set of possible repairs.
+
+## Test an event object
+
+Import [signup.json](../examples/signup.json) through **Workspace → Import JSON snapshot**. The function receives a single object representing a checklist update. A verified visitor who finishes exactly the required number of steps should be allowed to continue. Test that boundary with these two rows, among others.
+
+```json
+{
+  "objectFields": ["verified", "completed", "required"],
+  "path": "examples/intake/finish.js",
+  "function": "canFinish",
+  "cases": [
+    {"args": [true, 2, 2], "expect": true},
+    {"args": [false, 2, 2], "expect": false}
+  ]
+}
+```
+
+With `objectFields` present, the first case calls `canFinish({verified: true, completed: 2, required: 2})`. Without that field the usual positional call is `canFinish(true, 2, 2)`. Use one to eight distinct ASCII JavaScript names of up to 64 characters. Omit `__proto__`, `constructor` and `prototype`. Keep the same number and order of values in every row, including private examples. Every property and the return value must be one of the supported primitives. Nested data and optional or missing fields are outside this contract.
+
+The checker builds a fresh ordinary JavaScript object using [NewObject](https://pkg.go.dev/github.com/dop251/goja#Runtime.NewObject) and [DefineDataProperty](https://pkg.go.dev/github.com/dop251/goja#Object.DefineDataProperty). Each field is an own, writable, enumerable and configurable property. Neither a host map nor the expected result enters the object. Local builders skip positional probes for this input. The ordered names and all values enter the suite digest. An object request uses a separate envelope, and the host requires an affirmative `objectInput` grade before counting it. Rebuild and pin the checker when upgrading. A positional-only checker cannot certify an object call.
+
+For an end-to-end rehearsal, run `make pilot-delivery-event` in the [on-device environment](on-device.md). It uses the signup example in an isolated copy of the demo product. An independent team tests the same event shape across [all supplied field combinations](check-delivery.md#test-a-delivered-event-handler).
+
+### First delivery with a signup event
+
+On 1 January 2027 the on-device lead chose the checklist in [this two-area survey](results/check-event/events.json). A builder corrected `event.completed > event.required` to `event.completed >= event.required`. The protected score rose from 30 of 36 to 36 of 36. All 12 withheld cases passed after the repair.
+
+We deliberately supplied one wrong expectation. The [first review](results/check-event/rejected.json) stopped at 32,767 of 32,768 and released no bundle. With that expectation corrected, the [second review](results/check-event/accepted.json) passed all 64 jobs. A retry produced identical Git bundle and JSON receipt bytes. A separate [Node reference](../web/scripts/check-named-module.mjs) checked 65,536 results using only the two fixed test programs. The developer's checkout and its caller stayed unchanged.
+
+Run `make delivery-audit` to reconstruct the signup input, verify the recorded digests, check the field order in each page of cases, and replay both results. The example uses one flat object and primitive fields. Nested event objects, framework components and arbitrary dependency graphs remain outside this checker.
 
 ## A standalone named export
 
@@ -104,7 +134,7 @@ Only the demo administrator can import suites or start on-device work. A hosted 
 
 The original snapshot stores the examples separately from product files. The browser overview returns the case count. A change request fixes the target, entry function, optional helper list, count and digest. The lead, builder, reviewers and forum do not receive the suite. Only the appointed verifier gets the original cases. Their digest is included in its immutable input record. Edited or incomplete inputs cannot settle a different job. The examples are excluded from file exports and patches.
 
-The [host](../internal/sandbox/check.go) passes the immutable suite through [WASI standard input](https://pkg.go.dev/github.com/tetratelabs/wazero#ModuleConfig) and mounts only the declared files, read-only. The [guest](../examples/invitecheck/function.go) creates a fresh ECMAScript VM per case and calls the function with just that example’s scalar arguments. Expected values stay in the guest’s Go code. It compares primitives by type and value without stringifying a model-controlled object. [Goja values](https://pkg.go.dev/github.com/dop251/goja#Value) and [recursion limit](https://pkg.go.dev/github.com/dop251/goja#Runtime.SetMaxCallStackSize) describe those runtime boundaries. The guest has a 128 MiB memory ceiling and a six-second deadline per invocation. Neither the file nor the model chooses the runner or test code.
+The [host](../internal/sandbox/check.go) passes the immutable suite through [WASI standard input](https://pkg.go.dev/github.com/tetratelabs/wazero#ModuleConfig) and mounts only the declared files, read-only. The [guest](../examples/invitecheck/function.go) creates a fresh ECMAScript VM per case and calls the function with only the input values for that example, either separately or as a single event. Expected values stay in the guest’s Go code. It compares primitives by type and value without stringifying a model-controlled object. [Goja values](https://pkg.go.dev/github.com/dop251/goja#Value) and [recursion limit](https://pkg.go.dev/github.com/dop251/goja#Runtime.SetMaxCallStackSize) describe those runtime boundaries. The guest has a 128 MiB memory ceiling and a six-second deadline per invocation. Neither the file nor the model chooses the runner or test code.
 
 During verification the guest reports aggregate counts and completion ordinals. Individual grading outputs, expected values and JavaScript exceptions stay out of generated evidence. Counts are feedback and can reveal information across retries. A proposed function can depend on its inputs and an inadequate test suite can approve an incorrect solution. Keep a separate evaluation sample, inspect the patch, and avoid using secrets as tests. The interpreter boundary has not received an independent security review.
 

@@ -159,7 +159,7 @@ func (e *Evaluator) Run(ctx context.Context, j core.Job, approve core.DispatchGa
 	}
 	info, err := j.Checks.Inspect(j.Snapshot)
 	if err != nil || j.Snapshot.ID != m.Snapshot || j.Snapshot.Hash() != m.Corpus.Program || info.Count != x.Pack.Count ||
-		info.Digest != x.Pack.Digest || info.Function != m.Corpus.Function || len(j.Checks.Helpers) != m.Corpus.HelperCount || len(j.Snapshot.Files) != 1+m.Corpus.HelperCount || info.Path != m.Corpus.Path || approve(nil) != nil {
+		info.Digest != x.Pack.Digest || info.Function != m.Corpus.Function || (j.Checks.ObjectFields != nil) != m.Corpus.ObjectInput || len(j.Checks.Helpers) != m.Corpus.HelperCount || len(j.Snapshot.Files) != 1+m.Corpus.HelperCount || info.Path != m.Corpus.Path || approve(nil) != nil {
 		return deny
 	}
 	passed, progress, err := e.check(ctx, j.Snapshot, j.Checks)

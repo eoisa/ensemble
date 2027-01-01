@@ -6,6 +6,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"github.com/eoisa/isa-harness/internal/capacity"
@@ -59,6 +60,21 @@ func finishArchive(t *testing.T, name string) []byte {
 	return archivedDeliveryFile(t, "check-finish", name, digest[name])
 }
 
+func eventArchive(t *testing.T, name string) []byte {
+	t.Helper()
+	digest := map[string]string{
+		"accepted-trace.ndjson": "3278d8085eda46cdc87b4efdadeb04d2a9c85a33f06c608c3e50dc811a54d310",
+		"accepted.json":         "febb1c52aa30b1cd1cd818e5e58ec0498ada5b83b3879f768af4d04e5212479e",
+		"accepted.ndjson":       "b5b8cbfced92204fa10225dd3f514c87b475ddfec21006f4a7c424ec16186a2f",
+		"additional.ndjson":     "38bcffae043fe89d084126a8a942b1496eb20fc5dabee8b630893e1ed98d09f8",
+		"events.json":           "b508718db33ce1a317281093929fce9bc700e7d59694eceb1df0c62370d67297",
+		"rejected-trace.ndjson": "085a5a95f1d19ded98ce471f313e347f28b380583e7872da2ea81fae2d46d374",
+		"rejected.json":         "9fda500fc38b26d96433c30ea8807e2d74b76958a02dc5b7a06f87382b882086",
+		"rejected.ndjson":       "e0f9d6339e5a11250be934d23acfeb1c6381005d060c6f3cb90d27e108431857",
+	}
+	return archivedDeliveryFile(t, "check-event", name, digest[name])
+}
+
 func moduleArchive(t *testing.T, name string) []byte {
 	t.Helper()
 	digest := map[string]string{
@@ -86,6 +102,7 @@ func archivedDeliveryFile(t *testing.T, folder, name, pin string) []byte {
 }
 
 func TestDeliveryArchive(t *testing.T) {
+	t.Run("event", func(t *testing.T) { checkDeliveryArchive(t, eventArchive, "event") })
 	t.Run("module", func(t *testing.T) { checkDeliveryArchive(t, moduleArchive, "module") })
 	t.Run("finish", func(t *testing.T) { checkDeliveryArchive(t, finishArchive, "finish") })
 	t.Run("setup", func(t *testing.T) { checkDeliveryArchive(t, deliveryArchive, "setup") })
@@ -93,7 +110,7 @@ func TestDeliveryArchive(t *testing.T) {
 }
 
 func checkDeliveryArchive(t *testing.T, archive func(*testing.T, string) []byte, sample string) {
-	joint, matrix := sample == "invitation", sample == "finish" || sample == "module"
+	joint, matrix := sample == "invitation", sample == "finish" || sample == "module" || sample == "event"
 	expected, baseline, private, jobs, perJob, correction := 54, 46, 12, 48, 6, 5
 	wrong, right := "ready", "invalid"
 	holdoutFile := "examples/holdouts/setup.json"
@@ -137,6 +154,9 @@ func checkDeliveryArchive(t *testing.T, archive func(*testing.T, string) []byte,
 	if matrix {
 		var portfolio intake.Portfolio
 		raw := read("examples/intake/finish-portfolio.json")
+		if sample == "event" {
+			raw = archive(t, "events.json")
+		}
 		choice := completed.Selection
 		if json.Unmarshal(raw, &portfolio) != nil || choice == nil || choice.Input != core.Digest(raw) || choice.Selected != "Getting started" || choice.Checker != completed.Checker || len(portfolio.Areas) != 2 {
 			t.Fatal("checklist portfolio")
@@ -151,6 +171,19 @@ func checkDeliveryArchive(t *testing.T, archive func(*testing.T, string) []byte,
 			}
 		}
 		edits = []project.Edit{{Path: path, Before: "completed > required", After: "completed >= required"}}
+		if sample == "event" {
+			var original project.Submission
+			if err := json.Unmarshal(read("examples/signup.json"), &original); err != nil || original.Checks == nil || original.Brief != area.Brief || completed.VerdictUnix <= 0 {
+				t.Fatal("missing signup fixture or delivery timestamp", err)
+			}
+			wanted, _ := json.Marshal(original.Checks)
+			actual, _ := json.Marshal(base.Checks)
+			if !bytes.Equal(wanted, actual) || !slices.Equal(base.Checks.ObjectFields, []string{"verified", "completed", "required"}) {
+				t.Fatal("changed signup examples or field order")
+			}
+			base.Files[path] = original.Files[path]
+			edits = []project.Edit{{Path: path, Before: "event.completed > event.required", After: "event.completed >= event.required"}}
+		}
 	} else if !joint {
 		var plan intake.Plan
 		if json.Unmarshal(read("examples/intake/setup-plan.json"), &plan) != nil || completed.Selection != nil {
@@ -243,7 +276,7 @@ func checkDeliveryArchive(t *testing.T, archive func(*testing.T, string) []byte,
 			t.Fatal(err)
 		}
 		if matrix {
-			verifyChecklistTable(t, set, i == 0)
+			verifyChecklistTable(t, set, i == 0, base.Checks.ObjectFields)
 		}
 		if first == nil {
 			first = set
@@ -297,10 +330,10 @@ func checkDeliveryArchive(t *testing.T, archive func(*testing.T, string) []byte,
 // Check every expected Boolean independently of the table's rule.
 // Permitting exactly one injected disagreement in the first run also
 // fixes its job number for comparison to the service receipts.
-func verifyChecklistTable(t *testing.T, set *workset.Prepared, rejected bool) {
+func verifyChecklistTable(t *testing.T, set *workset.Prepared, rejected bool, fields project.ObjectFields) {
 	t.Helper()
 	m := set.Manifest()
-	if m.Jobs != 64 || m.Cases != 32768 || m.JobSeconds != 45 || m.Retries != 1 || set.Matrix() == nil || m.Engine != "" {
+	if m.ObjectInput != (fields != nil) || m.Jobs != 64 || m.Cases != 32768 || m.JobSeconds != 45 || m.Retries != 1 || set.Matrix() == nil || m.Engine != "" {
 		t.Fatal("wrong matrix bounds")
 	}
 	table, err := set.Matrix().Compile(m)
@@ -315,6 +348,9 @@ func verifyChecklistTable(t *testing.T, set *workset.Prepared, rejected bool) {
 			t.Fatal("missing or uneven job", n)
 		}
 		err := table.Walk(entry, func(page *project.FunctionChecks) error {
+			if !slices.Equal(fields, page.ObjectFields) {
+				t.Fatal("wrong field order in delivery table")
+			}
 			for _, c := range page.Cases {
 				if len(c.Args) != 3 {
 					t.Fatal("unexpected argument count")

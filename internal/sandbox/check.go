@@ -24,10 +24,28 @@ import (
 )
 
 type result struct {
-	Checks  int    `json:"checks"`
-	Passed  int    `json:"passed"`
-	Summary string `json:"summary"`
+	ObjectInput bool   `json:"objectInput,omitempty"`
+	Checks      int    `json:"checks"`
+	Passed      int    `json:"passed"`
+	Summary     string `json:"summary"`
 }
+
+func functionRequest(checks *project.FunctionChecks) ([]byte, error) {
+	if checks.ObjectFields == nil {
+		return json.Marshal(checks)
+	}
+	// A positional-only guest must see no top-level cases. Do not
+	// let an older module silently grade the wrong call shape.
+	return json.Marshal(struct {
+		Object *project.FunctionChecks `json:"objectSuite"`
+	}{checks})
+}
+
+func (r result) validFor(objectInput bool) bool {
+	return r.ObjectInput == objectInput && r.Checks >= 1 && r.Checks <= 100000 &&
+		r.Passed >= 0 && r.Passed <= r.Checks && project.SafeText(r.Summary, 1500)
+}
+
 type limited struct{ bytes.Buffer }
 
 func (w *limited) Write(p []byte) (int, error) {
@@ -91,8 +109,9 @@ func invoke(ctx context.Context, r wazero.Runtime, m wazero.CompiledModule, s pr
 	}
 	var out limited
 	config := wazero.NewModuleConfig().WithName("").WithArgs("verify").WithFS(fs).WithStdout(&out)
+	objectInput := checks != nil && checks.ObjectFields != nil
 	if checks != nil {
-		data, err := json.Marshal(checks)
+		data, err := functionRequest(checks)
 		if err != nil {
 			return grade, err
 		}
@@ -116,7 +135,7 @@ func invoke(ctx context.Context, r wazero.Runtime, m wazero.CompiledModule, s pr
 		}
 		return grade, err
 	}
-	if err = strictjson.Decode(bytes.NewReader(out.Bytes()), &grade, 8192); err != nil || grade.Checks < 1 || grade.Checks > 100000 || grade.Passed < 0 || grade.Passed > grade.Checks || !project.SafeText(grade.Summary, 1500) {
+	if err = strictjson.Decode(bytes.NewReader(out.Bytes()), &grade, 8192); err != nil || !grade.validFor(objectInput) {
 		return result{}, errors.New("checker returned invalid result")
 	}
 	return grade, deadline.Err()

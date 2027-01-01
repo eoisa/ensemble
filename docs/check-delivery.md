@@ -122,6 +122,12 @@ Read the input ranges and rules. Compare `fleet.template.digest` to the original
 
 The CLI checks workspace limits before launch. The API independently checks those limits, the original matrix digest and the digest of the substituted program and tests. The complete matrix must be disjoint from development and private inputs. The reviewer can test each input for membership by checking its arguments against the corresponding ranges. The additional checker only needs one page of cases at a time. This trial measures whether a real edit passed 32,768 examples. It makes no claim about concurrent workers or customer behavior.
 
+## Test a delivered event handler
+
+For [an object argument](function-checks.md#test-an-event-object), supply the same `objectFields` list on the definition line of an explicit workset. For a JavaScript decision matrix, use `matrix.objectInput` and give each axis the matching property name. The approval preview shows the names in order. A different order, missing field or change from object to positional arguments stops the submission. The replacement program must keep the original calling convention and all test inputs.
+
+Run `make pilot-delivery-event` to exercise this path with a checklist. The original cases and private checks use smaller checklist sizes. The additional matrix covers verified and unverified users, 0 to 127 completed steps and 32 to 159 required steps. The first run deliberately marks an unverified visitor with no completed steps as ready. It must withhold the bundle. After correcting that expectation, the rehearsal requires all 32,768 cases in 64 jobs to pass and replay. A separate Node comparison executes only the two fixed reference functions.
+
 ## Data and authority
 
 * The [original plan](intake.md) or [portfolio](portfolio.md) fixes the approved source and development tests. The fleet cannot change the priority selection. It supports one JavaScript entry file and up to three declared helpers. The change can affect just a helper, both the entry point and a helper, or two approved statements in one file.

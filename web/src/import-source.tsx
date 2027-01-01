@@ -25,7 +25,8 @@ async function review(file: File, o: Overview) {
     Object.keys(value).some((k) => !allowed.includes(k)) ||
     (value.checks &&
       Object.keys(value.checks).some(
-        (k) => !['path', 'function', 'cases', 'helpers', 'pairStatements'].includes(k),
+        (k) =>
+          !['path', 'function', 'cases', 'helpers', 'pairStatements', 'objectFields'].includes(k),
       ))
   )
     throw new Error('Use the exact field names from the JSON snapshot format.')
@@ -38,6 +39,26 @@ async function review(file: File, o: Overview) {
     throw new Error('Check the file list and select 1 to 500 supported paths.')
   const targets = new Map<string, string>()
   if (value.checks) {
+    const fields = value.checks.objectFields
+    if (
+      fields !== undefined &&
+      (!Array.isArray(fields) ||
+        fields.length < 1 ||
+        fields.length > 8 ||
+        fields.some(
+          (s: unknown) =>
+            typeof s !== 'string' ||
+            !/^[A-Za-z_$][0-9A-Za-z_$]{0,63}$/.test(s) ||
+            ['constructor', 'prototype', '__proto__'].includes(s),
+        ) ||
+        new Set(fields).size !== fields.length ||
+        !Array.isArray(value.checks.cases) ||
+        value.checks.cases.some(
+          (row: { args?: unknown } | null) =>
+            !Array.isArray(row?.args) || row.args.length !== fields.length,
+        ))
+    )
+      throw new Error('Use 1 to 8 distinct object fields and one value per field in every example.')
     const helpers = value.checks.helpers === undefined ? [] : value.checks.helpers
     if (!Array.isArray(helpers) || helpers.length > 3)
       throw new Error('Use up to three helper functions.')
@@ -79,6 +100,7 @@ async function review(file: File, o: Overview) {
     base:
       typeof value.base === 'string' && /^[a-f0-9]{40}$/.test(value.base) ? value.base : undefined,
     measurements: Array.isArray(value.measurements) ? value.measurements.length : 0,
+    objectFields: (value.checks?.objectFields ?? []) as string[],
     pairStatements: value.checks?.pairStatements === true,
     checks: Array.isArray(value.checks?.cases) ? value.checks.cases.length : 0,
   }
@@ -260,6 +282,16 @@ export function ImportSource({ o, refresh }: { o: Overview; refresh: () => void 
             <span>{file.measurements}</span>
             <span>Protected checks</span>
             <span>{file.checks}</span>
+            {file.objectFields.length > 0 && (
+              <>
+                <span>Function input</span>
+                <span>
+                  One object with {file.objectFields.length}{' '}
+                  {file.objectFields.length === 1 ? 'field' : 'fields'} in order
+                  <code>{file.objectFields.join(', ')}</code>
+                </span>
+              </>
+            )}
             {file.pairStatements && (
               <>
                 <span>Edit scope</span>

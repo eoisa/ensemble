@@ -15,11 +15,25 @@ import (
 // Only the protected checker receives these records. The test guest does not
 // expose an expected value or any other test case to the JavaScript VM.
 type FunctionChecks struct {
+	ObjectFields   ObjectFields     `json:"objectFields,omitempty"`
 	PairStatements bool             `json:"pairStatements,omitempty"`
 	Helpers        []FunctionTarget `json:"helpers,omitempty"`
 	Path           string           `json:"path"`
 	Function       string           `json:"function"`
 	Cases          []FunctionCase   `json:"cases"`
+}
+
+// ObjectFields distinguishes omission (positional arguments) from an
+// explicitly malformed or empty field list.
+type ObjectFields []string
+
+func (f *ObjectFields) UnmarshalJSON(data []byte) error {
+	var v []string
+	if err := json.Unmarshal(data, &v); err != nil || len(v) < 1 || len(v) > 8 {
+		return errors.New("expected an ordered list of 1 to 8 object fields")
+	}
+	*f = v
+	return nil
 }
 
 type FunctionCase struct {
@@ -75,6 +89,7 @@ func (s *Scalar) UnmarshalJSON(b []byte) error {
 // CheckInfo is safe to show a worker. It fixes one editable target and the
 // exact suite independently of the model, assignment, or proposed patch.
 type CheckInfo struct {
+	ObjectInput    bool   `json:"objectInput,omitempty"`
 	PairStatements bool   `json:"pairStatements,omitempty"`
 	Path           string `json:"path"`
 	Function       string `json:"function"`
@@ -108,7 +123,7 @@ func (checks *FunctionChecks) Inspect(s Snapshot) (CheckInfo, error) {
 		return ret, err
 	}
 	hash := sha256.Sum256(data)
-	return CheckInfo{PairStatements: checks.PairStatements, Path: checks.Path, Function: checks.Function, Count: len(checks.Cases), Digest: hex.EncodeToString(hash[:])}, nil
+	return CheckInfo{ObjectInput: checks.ObjectFields != nil, PairStatements: checks.PairStatements, Path: checks.Path, Function: checks.Function, Count: len(checks.Cases), Digest: hex.EncodeToString(hash[:])}, nil
 }
 
 // ValidateExamples checks the case format without a checkout. For
@@ -118,12 +133,40 @@ func (checks *FunctionChecks) ValidateExamples() error {
 	return err
 }
 
+// CheckObjectFields binds positional test values to one ordered set of
+// property names. Every case is a complete, flat object or the entire
+// suite uses the original positional calling convention.
+func (checks *FunctionChecks) CheckObjectFields() error {
+	if checks.ObjectFields == nil {
+		return nil
+	}
+	if len(checks.ObjectFields) < 1 || len(checks.ObjectFields) > 8 {
+		return errors.New("choose 1 to 8 fields for a single object argument")
+	}
+	seen := map[string]bool{}
+	for _, key := range checks.ObjectFields {
+		if !jsName.MatchString(key) || seen[key] || key == "__proto__" || key == "prototype" || key == "constructor" {
+			return errors.New("choose distinct, ordinary JavaScript field names")
+		}
+		seen[key] = true
+	}
+	for _, c := range checks.Cases {
+		if len(c.Args) != len(checks.ObjectFields) {
+			return errors.New("supply one scalar value per object field in every example")
+		}
+	}
+	return nil
+}
+
 func (checks *FunctionChecks) exampleData() ([]byte, error) {
 	if checks == nil {
 		return nil, errors.New("missing example suite")
 	}
 	if len(checks.Cases) < 2 || len(checks.Cases) > 96 {
 		return nil, errors.New("supply 2 to 96 distinct function checks")
+	}
+	if err := checks.CheckObjectFields(); err != nil {
+		return nil, err
 	}
 	seen := map[string]bool{}
 	answers := map[string]bool{}

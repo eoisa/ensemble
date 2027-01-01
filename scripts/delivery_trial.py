@@ -52,7 +52,7 @@ def cases(src, jobs, disagreement=False):
         yield dict(cases=group)
 
 
-def finish_matrix(files, jobs, disagreement=False):
+def finish_matrix(files, jobs, disagreement=False, event=False):
     """Cover both verification states and all pairs of progress and size."""
     require(1 <= jobs <= 16384, "use 1 to 16384 groups")
     rules = [[dict(left="verified", op="eq", value=True),
@@ -66,13 +66,16 @@ def finish_matrix(files, jobs, disagreement=False):
                files={FINISH: files[FINISH]}, path=FINISH, function="canFinish",
                provenance="Synthetic checklist sizes above the original and private ranges",
                authorized=True, jobs=jobs, cases=32768, matrix=dict(
+                   **({"objectInput": True} if event else {}),
                    axes=[dict(name="verified", values=[False, True]),
                          dict(name="completed", range=[0, 127]),
                          dict(name="required", range=[32, 159])],
                    anyOf=rules, allow=[True, 40, 40], deny=[True, 39, 40], jobSeconds=45, retries=1))
 
 
-def run(env, root, out, *, browser=False, portfolio=False, matrix=False, module=False):
+def run(env, root, out, *, browser=False, portfolio=False, matrix=False, module=False, event=False):
+    if event:
+        module = True
     if module:
         matrix = True
     if matrix:
@@ -94,9 +97,20 @@ def run(env, root, out, *, browser=False, portfolio=False, matrix=False, module=
     source = {path: (root / path).read_text() for path in inputs}
     if module:
         source[FINISH] = "export " + source[FINISH]
+        call = 'canFinish(true, 2, 2)'
+        if event:
+            fixture = json.loads((root / "examples/signup.json").read_text())
+            source[FINISH] = fixture["files"][FINISH]
+            survey = json.loads((root / choice[1]).read_text())
+            selected = next(a for a in survey["areas"] if a["checks"]["path"] == FINISH)
+            require(selected["checks"]["cases"] == fixture["checks"]["cases"], "different original examples")
+            selected.update(checks=fixture["checks"], brief=fixture["brief"])
+            choice[1] = str(work / "events.json")
+            Path(choice[1]).write_text(json.dumps(survey) + "\n")
+            call = 'canFinish({verified: true, completed: 2, required: 2})'
         (repo / "package.json").write_text('{"type":"module"}\n')
         (repo / "main.js").write_text('import { canFinish } from "./examples/intake/finish.js"\n'
-                                      'export const ready = canFinish(true, 2, 2)\n')
+                                      f'export const ready = {call}\n')
     for path, code in source.items():
         (repo / path).write_text(code)
     (repo / "unselected.txt").write_text("Local-only control\n")
@@ -111,7 +125,7 @@ def run(env, root, out, *, browser=False, portfolio=False, matrix=False, module=
 
     def packages(files, bad):
         if matrix:
-            return finish_matrix(files, jobs, bad)
+            return finish_matrix(files, jobs, bad, event)
         return return_cases(files, jobs, bad) if portfolio else cases(files[PATH], jobs, bad)
 
     def request(label, approve=None, allowed=True):
@@ -137,7 +151,7 @@ def run(env, root, out, *, browser=False, portfolio=False, matrix=False, module=
 
     if matrix:
         # An over-limit request must stop before model work.
-        raw = next(finish_matrix(source, jobs))
+        raw = next(finish_matrix(source, jobs, event=event))
         raw["matrix"]["jobSeconds"] = 60
         suite.write_text(json.dumps(raw) + "\n")
         require(request("over-budget", allowed=False) is None, "previewed a matrix over the worker allowance")
@@ -190,7 +204,10 @@ def run(env, root, out, *, browser=False, portfolio=False, matrix=False, module=
     if module:
         # Never pass a proposed patch to a host interpreter. The separate
         # engine test accepts only its own two exact, repository-authored fixtures.
-        sp.run(["node", "web/scripts/check-named-module.mjs"], cwd=root, env={"PATH": env["PATH"]},
+        if event:
+            require(first["profile"]["objectInput"] and second["profile"]["objectInput"] and
+                    preview["fleet"]["objectFields"] == ["verified", "completed", "required"], "lost the input layout")
+        sp.run(["node", "web/scripts/check-named-module.mjs", *(["--event"] if event else [])], cwd=root, env={"PATH": env["PATH"]},
                input=json.dumps([source[FINISH], checked[FINISH]]).encode(), timeout=30, check=True)
     for label, record in [("rejected", first), ("accepted", second)]:
         copied = work / (label + ".ndjson")

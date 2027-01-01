@@ -17,6 +17,7 @@ import (
 )
 
 type deliveryApproval struct {
+	ObjectFields  []string                 `json:"objectFields,omitempty"`
 	WorkerSeconds int                      `json:"maximumWorkerSeconds,omitempty"`
 	Helpers       []project.FunctionTarget `json:"helpers,omitempty"`
 	Manifest      workset.Manifest         `json:"template"`
@@ -70,7 +71,10 @@ func prepareDelivery(path string, data []byte, h *ownerHoldout, diagnostics io.W
 	if template.Manifest().Matrix != "" {
 		rule = "After local checks, upload this finite JavaScript decision matrix to the same demo workspace. Approve its complete input ranges, rule, job count, retry allowance and time limits. Run the verified replacement on every combination and replay each job locally. Export only if all pass. No scale increase or publication."
 	}
-	approval := deliveryApproval{Helpers: sub.Checks.Helpers, Manifest: template.Manifest(), SHA256: core.Digest(raw), Rule: rule}
+	if sub.Checks.ObjectFields != nil {
+		rule += " Call the function with one object using the listed fields in order."
+	}
+	approval := deliveryApproval{ObjectFields: sub.Checks.ObjectFields, Helpers: sub.Checks.Helpers, Manifest: template.Manifest(), SHA256: core.Digest(raw), Rule: rule}
 	return &deliveryRun{raw, template, approval, diagnostics}, nil
 }
 

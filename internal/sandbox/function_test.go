@@ -124,6 +124,47 @@ func TestIsolatedFunctionChecker(t *testing.T) {
 			t.Fatal(result)
 		}
 	})
+	t.Run("signup-event", func(t *testing.T) {
+		raw, err := os.ReadFile("../../examples/signup.json")
+		if err != nil {
+			t.Fatal(err)
+		}
+		var fixture project.Submission
+		if err = json.Unmarshal(raw, &fixture); err != nil {
+			t.Fatal(err)
+		}
+		file := fixture.Checks.Path
+		from := "  return event.completed > event.required;\n"
+		to := strings.Replace(from, ">", ">=", 1)
+		check := func(raw []byte) core.Job {
+			j := build(raw, from, to)
+			r := Verify(t.Context(), profile, j)
+			if !r.Verified || !strings.Contains(r.Action.Text, "Baseline 30/36 · Candidate 36/36") {
+				t.Fatal(r)
+			}
+			return j
+		}
+		j := check(raw)
+		j.Checks = nil
+		j.Artifacts = nil
+		j.Task = core.Task{Role: "builder", Grant: core.Grant{Read: true, Edit: true}, Provider: "local/" + core.DeviceModel}
+		if result := SampleFunction(t.Context(), profile, j, file); !strings.Contains(result, "one object") {
+			t.Fatalf("unhelpful probes %q", result)
+		}
+		// Product code may mutate this argument. Mutations must never be
+		// visible to subsequent calls, the host or expectation matching.
+		fixture.Files[file] = strings.Replace(fixture.Files[file], "{\n", "{\n  if (arguments.length !== 1 || Object.getPrototypeOf(event) !== Object.prototype || Object.keys(event).join() !== 'verified,completed,required') return false;\n  if (!Object.getOwnPropertyDescriptor(event, 'required').writable) return false;\n  event.dirty = true;\n  globalThis.lastSeen = event;\n", 1)
+		updated, err := json.Marshal(fixture)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = check(updated)
+		bad := build(raw, from, to)
+		bad.Checks.ObjectFields[0], bad.Checks.ObjectFields[1] = bad.Checks.ObjectFields[1], bad.Checks.ObjectFields[0]
+		if Verify(t.Context(), profile, bad).Verified {
+			t.Fatal("accepted different object layout")
+		}
+	})
 	t.Run("samples", func(t *testing.T) {
 		job := func(src string) core.Job {
 			v := build(sample, before, after)
@@ -188,5 +229,46 @@ func TestIsolatedFunctionChecker(t *testing.T) {
 	r := Verify(t.Context(), profile, j)
 	if !r.Verified || !strings.Contains(r.Action.Text, "Baseline 2/5 · Candidate 5/5") || strings.Contains(r.Action.Text, "private-fixture-marker") {
 		t.Fatal(r)
+	}
+}
+
+func TestObjectGradeProtocol(t *testing.T) {
+	raw, err := os.ReadFile("../../examples/signup.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var fixture project.Submission
+	if err = json.Unmarshal(raw, &fixture); err != nil {
+		t.Fatal(err)
+	}
+	encoded, err := functionRequest(fixture.Checks)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var positional struct {
+		Path  string                 `json:"path"`
+		Cases []project.FunctionCase `json:"cases"`
+	}
+	if err = json.Unmarshal(encoded, &positional); err != nil || len(positional.Cases) != 0 || positional.Path != "" {
+		t.Fatal("old checker could see object examples")
+	}
+	var wrapped struct {
+		Object project.FunctionChecks `json:"objectSuite"`
+	}
+	if err = json.Unmarshal(encoded, &wrapped); err != nil || len(wrapped.Object.Cases) != 36 || len(wrapped.Object.ObjectFields) != 3 {
+		t.Fatal("missing object examples")
+	}
+	fixture.Checks.ObjectFields = nil
+	encoded, err = functionRequest(fixture.Checks)
+	if err != nil || json.Unmarshal(encoded, &positional) != nil || len(positional.Cases) != 36 || positional.Path != fixture.Checks.Path {
+		t.Fatal("legacy call changed")
+	}
+	grade := result{Checks: 36, Passed: 36, Summary: "all passed"}
+	if grade.validFor(true) || !grade.validFor(false) {
+		t.Fatal("unmarked grade accepted for object")
+	}
+	grade.ObjectInput = true
+	if grade.validFor(false) || !grade.validFor(true) {
+		t.Fatal("marked grade accepted for positional")
 	}
 }

@@ -310,3 +310,42 @@ test('a local comparison starts only the selected source and retries with the sa
   expect(sent.join('')).not.toContain(hidden)
   expect(sent.join('')).not.toContain(survey.selection.portfolioSHA256)
 })
+
+test('review the ordered fields of a signup event before sending its examples', async ({
+  page,
+}) => {
+  await login(page)
+  const fixture = JSON.parse(readFileSync('../examples/signup.json', 'utf8'))
+  const name = 'Signup event ' + randomUUID()
+  const upload = (objectFields: unknown) =>
+    page.getByLabel('Import JSON snapshot').setInputFiles({
+      name: 'signup.json',
+      mimeType: 'application/json',
+      buffer: Buffer.from(
+        JSON.stringify({ ...fixture, name, checks: { ...fixture.checks, objectFields } }),
+      ),
+    })
+  for (const fields of [
+    true,
+    [],
+    ['verified', 'completed'],
+    ['a', 'b', 'b'],
+    ['a', 'b', '__proto__'],
+    ['a', 1, 'c'],
+  ]) {
+    await upload(fields)
+    await expect(page.getByRole('alert')).toContainText('distinct object fields')
+  }
+  await upload(fixture.checks.objectFields)
+  const dialog = page.getByRole('dialog', { name: 'Review product source' })
+  await expect(dialog).toContainText('One object with 3 fields in order')
+  await expect(dialog.getByText('verified, completed, required', { exact: true })).toBeVisible()
+  await expect(dialog).not.toContainText('"expect"')
+  await dialog.getByRole('button', { name: 'Import to workspace' }).click()
+  await expect(page.locator('.memberLine').filter({ hasText: name })).toBeVisible()
+  const overview = await (await page.request.get('/v1/overview')).json()
+  const saved = overview.sources.find((s: { name: string }) => s.name === name)
+  expect(saved).toBeTruthy()
+  expect(JSON.stringify(saved)).not.toContain('objectFields')
+  expect(JSON.stringify(saved)).not.toContain('"args"')
+})

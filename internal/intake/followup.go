@@ -43,7 +43,7 @@ func (s *Selection) CompareSurvey(raw []byte, next, period string) (project.Base
 		found := s.Areas[i]
 		c := a.Checks
 		examples, err := json.Marshal(c)
-		check := project.CheckInfo{Path: c.Path, Function: c.Function, PairStatements: c.PairStatements, Count: len(c.Cases), Digest: digest(examples)}
+		check := project.CheckInfo{ObjectInput: c.ObjectFields != nil, Path: c.Path, Function: c.Function, PairStatements: c.PairStatements, Count: len(c.Cases), Digest: digest(examples)}
 		if err != nil || c.ValidateExamples() != nil || found.Checks != check ||
 			found.Passed < 0 || found.Passed > check.Count || a.Group != found.Group || len(found.Files) != len(a.paths()) {
 			return zero, empty, invalid

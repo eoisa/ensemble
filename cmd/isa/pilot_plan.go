@@ -92,7 +92,7 @@ func (p *pilotInputs) plan(ctx context.Context, cfg *config.Config, scope core.S
 		l.OwnerChecks != (f.Holdout != nil) || l.RequireEachFile != (f.Holdout != nil && f.Holdout.RequireEachFile) || l.Budget < 1 || l.Budget > max {
 		return zero, errors.New("expected a checked publication draft in this workspace with matching source, owner checks and budget")
 	}
-	if s.Input != c.SHA256 || s.Private != f.SHA256 || s.Review != f.Review || s.Checker != w.Sandbox.Digest ||
+	if s.ObjectInput != c.ObjectInput || s.Input != c.SHA256 || s.Private != f.SHA256 || s.Review != f.Review || s.Checker != w.Sandbox.Digest ||
 		s.PairStatements != f.PairStatements || len(s.Source) != 64 || strings.Trim(s.Source, "0123456789abcdef") != "" ||
 		c.Checks != s.Total || !(core.CheckScores{Baseline: s.Passed, Candidate: s.Total, Total: s.Total}).Valid(true) {
 		return zero, errors.New("the selected source, private checker and recorded baseline must match the configured review")
@@ -131,7 +131,7 @@ func pilotSelection(c intake.Receipt, s splitReceipt) bool {
 	n := 0
 	for _, area := range a.Areas {
 		if area.Group == a.Selected || area.Decision == "selected" {
-			if area.Group != a.Selected || area.Decision != "selected" || area.Passed != s.Passed || area.Checks.Count != s.Total ||
+			if area.Group != a.Selected || area.Decision != "selected" || area.Passed != s.Passed || area.Checks.ObjectInput != s.ObjectInput || area.Checks.Count != s.Total ||
 				area.Missing == 0 || area.Missing > area.Trials || !reflect.DeepEqual(area.Files, c.Files) {
 				return false
 			}

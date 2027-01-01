@@ -19,13 +19,14 @@ import (
 const PolicyEngine = "cel-v1"
 
 type Matrix struct {
-	Engine     string           `json:"engine,omitempty"`
-	Retries    int              `json:"retries,omitempty"`
-	Axes       []Axis           `json:"axes"`
-	AnyOf      [][]Condition    `json:"anyOf"`
-	Allow      []project.Scalar `json:"allow"`
-	Deny       []project.Scalar `json:"deny"`
-	JobSeconds int              `json:"jobSeconds"`
+	ObjectInput bool             `json:"objectInput,omitempty"`
+	Engine      string           `json:"engine,omitempty"`
+	Retries     int              `json:"retries,omitempty"`
+	Axes        []Axis           `json:"axes"`
+	AnyOf       [][]Condition    `json:"anyOf"`
+	Allow       []project.Scalar `json:"allow"`
+	Deny        []project.Scalar `json:"deny"`
+	JobSeconds  int              `json:"jobSeconds"`
 }
 type Axis struct {
 	Name   string           `json:"name"`
@@ -70,7 +71,7 @@ func (m Manifest) ValidSize() bool {
 	if m.HelperCount < 0 || m.HelperCount > 3 || m.Matrix != "" && m.HelperCount != 0 {
 		return false
 	}
-	if m.Engine != "" && (m.Engine != PolicyEngine || m.Matrix == "" || !strings.HasSuffix(m.Path, ".cel") || m.Function != "allow") {
+	if m.Engine != "" && (m.ObjectInput || m.Engine != PolicyEngine || m.Matrix == "" || !strings.HasSuffix(m.Path, ".cel") || m.Function != "allow") {
 		return false
 	}
 	if m.Jobs < 1 || m.Jobs > MaxJobs || m.Cases < 2*m.Jobs {
@@ -224,15 +225,31 @@ func (t *Table) answer(args []project.Scalar) bool {
 	return false
 }
 
+// Each JavaScript object argument has one own property per axis,
+// in the exact order used to enumerate the finite input space.
+func (m *Matrix) objectFields() []string {
+	if m == nil || !m.ObjectInput {
+		return nil
+	}
+	fields := make([]string, len(m.Axes))
+	for i, axis := range m.Axes {
+		fields[i] = axis.Name
+	}
+	return fields
+}
+
 func (m *Matrix) Compile(manifest Manifest) (*Table, error) {
 	raw, err := json.Marshal(m)
 	var spec Matrix
-	if m == nil || err != nil || len(raw) > 32<<10 || !manifest.ValidSize() || checksum(raw) != manifest.Matrix || json.Unmarshal(raw, &spec) != nil || spec.Engine != manifest.Engine || spec.JobSeconds != manifest.JobSeconds || spec.Retries != manifest.Retries {
+	if m == nil || err != nil || len(raw) > 32<<10 || !manifest.ValidSize() || checksum(raw) != manifest.Matrix || json.Unmarshal(raw, &spec) != nil || spec.ObjectInput != manifest.ObjectInput || spec.Engine != manifest.Engine || spec.JobSeconds != manifest.JobSeconds || spec.Retries != manifest.Retries {
 		return nil, errors.New("invalid or unbound decision matrix, time limit or declared case count")
 	}
 	axes := spec.Axes
 	if len(axes) < 1 || len(axes) > 8 || len(spec.Allow) != len(axes) || len(spec.Deny) != len(axes) || len(spec.AnyOf) == 0 || len(spec.AnyOf) > 16 {
 		return nil, errors.New("supply 1 to 8 axes, one positive and one negative example and 1 to 16 rules")
+	}
+	if err := (&project.FunctionChecks{ObjectFields: spec.objectFields()}).CheckObjectFields(); err != nil {
+		return nil, err
 	}
 	indices := map[string]int{}
 	size := 1
@@ -344,7 +361,7 @@ func (t *Table) combination(index int, args []project.Scalar) bool {
 func (t *Table) Walk(entry Entry, visit func(*project.FunctionChecks) error) error {
 	m := t.manifest
 	return t.walkPages(entry, func(first, end int) error {
-		c := &project.FunctionChecks{Path: m.Path, Function: m.Function, Cases: make([]project.FunctionCase, 0, end-first)}
+		c := &project.FunctionChecks{ObjectFields: t.spec.objectFields(), Path: m.Path, Function: m.Function, Cases: make([]project.FunctionCase, 0, end-first)}
 		for index := first; index < end; index++ {
 			args := make([]project.Scalar, len(t.spec.Axes))
 			expected := t.combination(index, args)
@@ -426,12 +443,12 @@ func prepareMatrix(d Definition) (*Prepared, error) {
 	if err != nil {
 		return nil, err
 	}
-	p := &Prepared{source: d.Snapshot, matrix: data, manifest: Manifest{Engine: d.Matrix.Engine, Matrix: checksum(data), JobSeconds: d.Matrix.JobSeconds, Retries: d.Matrix.Retries, Program: d.Hash(), Path: d.Path, Function: d.Function, Provenance: d.Provenance, Jobs: d.Jobs, Cases: d.Cases}}
+	p := &Prepared{source: d.Snapshot, matrix: data, manifest: Manifest{ObjectInput: d.Matrix.ObjectInput, Engine: d.Matrix.Engine, Matrix: checksum(data), JobSeconds: d.Matrix.JobSeconds, Retries: d.Matrix.Retries, Program: d.Hash(), Path: d.Path, Function: d.Function, Provenance: d.Provenance, Jobs: d.Jobs, Cases: d.Cases}}
 	table, err := d.Matrix.Compile(p.manifest)
 	if err != nil {
 		return nil, err
 	}
-	witness := project.FunctionChecks{Path: d.Path, Function: d.Function, Cases: []project.FunctionCase{
+	witness := project.FunctionChecks{ObjectFields: d.Matrix.objectFields(), Path: d.Path, Function: d.Function, Cases: []project.FunctionCase{
 		{Args: d.Matrix.Allow, Expect: project.Scalar{Value: true}}, {Args: d.Matrix.Deny, Expect: project.Scalar{Value: false}},
 	}}
 	if p.manifest.Engine == PolicyEngine {

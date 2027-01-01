@@ -502,7 +502,9 @@ fleet fleet-scale: .local/inference/invitecheck.wasm
 	go build -trimpath -o .local/bin/isa ./cmd/isa
 	scripts/scale corpus --fleet $(if $(filter fleet-scale,$@),--large,)
 
-.PHONY: delivery-audit pilot-delivery-checks pilot-delivery-browser pilot-delivery-portfolio pilot-delivery-matrix pilot-delivery-module
+.PHONY: delivery-audit pilot-delivery-checks pilot-delivery-browser pilot-delivery-portfolio pilot-delivery-matrix pilot-delivery-module pilot-delivery-event
+pilot-delivery-event: db build device
+	scripts/with-device scripts/pilot --delivery-event
 pilot-delivery-module: db build device
 	scripts/with-device scripts/pilot --delivery-module
 pilot-delivery-matrix: db build device

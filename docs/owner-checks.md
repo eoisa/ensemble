@@ -40,6 +40,8 @@ Each approval binds the raw acceptance file digest, group names, baseline scores
 
 ## Supply examples
 
+If the original declares [`objectFields`](function-checks.md#test-an-event-object), keep using `args` arrays in each group. The checker copies the ordered field names from the original suite and passes one object to the function. Every private group must use that layout.
+
 See [invitation return](../examples/holdouts/return.json) and [setup](../examples/holdouts/setup.json). These fixtures are public. Put **your own file outside the repository and outside all uploaded files**. The private command option does not remove data also present in a brief, another input or the source history.
 
 * Use one JSON file up to 128 KiB. Specify the selected `path` and `function`. The original source fixes the approved helpers and edit scope.

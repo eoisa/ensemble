@@ -36,6 +36,8 @@ For several competing hypotheses, [run a local portfolio survey](portfolio.md#co
 
 For a small JavaScript module, select the [standalone named export](function-checks.md#a-standalone-named-export) and set the exact function name in the suite. Keep the importing app out of the selected paths unless the worker needs the source and you have approved it. No import graph is followed.
 
+For a product function that expects a single signup event, declare [`objectFields`](function-checks.md#test-an-event-object) on its protected checks. The selection receipt records `objectInput`, and a different order changes the approval digest.
+
 ## Import and use
 
 In the browser, sign in as the workspace administrator. Choose **Workspace → Import JSON snapshot** and select the file. **Review product source** displays the destination, exact Git base when present, file list, counts and SHA-256 computed [in the browser](https://www.w3.org/TR/webcrypto/). Paste the receipt's `sha256` in **Expected SHA-256**. If it differs, the import button stays disabled. Selecting or cancelling a file sends no source bytes. **Import to workspace** [submits](https://fetch.spec.whatwg.org/) the same reviewed buffer. The service checks the complete document, including ambiguous fields and forbidden paths, before storing a new source. A hosted workspace requires a recent administrator sign-in. [Terminal credentials](terminal.md) cannot import.

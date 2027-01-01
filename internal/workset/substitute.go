@@ -15,22 +15,22 @@ var errRepeated = errors.New("additional examples must be distinct from the orig
 // The only allowed replacement is a checked JavaScript program. Matrices
 // have one entry point and no helpers. Keep both paths behind the same
 // guard even if callers use Substitute independently.
-func (p *Prepared) substitutionSpec() (*Matrix, []project.FunctionTarget, error) {
+func (p *Prepared) substitutionSpec() (*Matrix, []project.FunctionTarget, []string, error) {
 	if p == nil || p.manifest.Engine != "" || len(p.source.Files) != 1+p.manifest.HelperCount {
-		return nil, nil, errTrial
+		return nil, nil, nil, errTrial
 	}
 	if p.manifest.Matrix != "" {
 		matrix := p.Matrix()
-		if matrix == nil || p.manifest.HelperCount != 0 {
-			return nil, nil, errTrial
+		if matrix == nil || p.manifest.HelperCount != 0 || matrix.ObjectInput != p.manifest.ObjectInput {
+			return nil, nil, nil, errTrial
 		}
-		return matrix, nil, nil
+		return matrix, nil, matrix.objectFields(), nil
 	}
 	entry, err := p.Checks(1)
-	if err != nil || len(entry.Helpers) != p.manifest.HelperCount {
-		return nil, nil, errTrial
+	if err != nil || len(entry.Helpers) != p.manifest.HelperCount || (entry.ObjectFields != nil) != p.manifest.ObjectInput {
+		return nil, nil, nil, errTrial
 	}
-	return nil, entry.Helpers, nil
+	return nil, entry.Helpers, entry.ObjectFields, nil
 }
 
 // CheckTemplate authorizes one program substitution. The supplied corpus
@@ -38,8 +38,8 @@ func (p *Prepared) substitutionSpec() (*Matrix, []project.FunctionTarget, error)
 // new set of examples from a model. Parse has already proved that the
 // template itself has no repeated inputs.
 func (p *Prepared) CheckTemplate(base project.Snapshot, suite *project.FunctionChecks, private []project.FunctionCase) error {
-	matrix, helpers, err := p.substitutionSpec()
-	if err != nil || suite == nil ||
+	matrix, helpers, fields, err := p.substitutionSpec()
+	if err != nil || suite == nil || !slices.Equal(fields, suite.ObjectFields) ||
 		p.manifest.Path != suite.Path || p.manifest.Function != suite.Function {
 		return errTrial
 	}
@@ -109,7 +109,7 @@ func (p *Prepared) CheckTemplate(base project.Snapshot, suite *project.FunctionC
 // choose the replacement. Re-run the ordinary bounded parser so that
 // the result can be checked with all existing corpus tools.
 func (p *Prepared) Substitute(delivered project.Snapshot) (*Prepared, error) {
-	matrix, helpers, err := p.substitutionSpec()
+	matrix, helpers, fields, err := p.substitutionSpec()
 	if err != nil {
 		return nil, errTrial
 	}
@@ -128,6 +128,9 @@ func (p *Prepared) Substitute(delivered project.Snapshot) (*Prepared, error) {
 		return nil, errTrial
 	}
 	d := Definition{Snapshot: s, Matrix: matrix, Helpers: helpers, Path: m.Path, Function: m.Function, Provenance: m.Provenance, Authorized: true, Jobs: m.Jobs, Cases: m.Cases}
+	if matrix == nil {
+		d.ObjectFields = fields
+	}
 	var buf bytes.Buffer
 	enc := json.NewEncoder(&buf)
 	if err := enc.Encode(d); err != nil {

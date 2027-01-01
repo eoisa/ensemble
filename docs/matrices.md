@@ -56,6 +56,10 @@ The host computes expected answers in Go. A worker generates at most 96 examples
 
 **Distinct tuples can still be redundant.** A rule author could introduce an irrelevant comparison, or a program could ignore an argument. Separately review the relevance of the dimensions, expected results, ownership of the supplied material and resource consumption before authorizing a large run.
 
+### Test one object per combination
+
+For JavaScript, set `"objectInput": true` inside `matrix` to pass a single flat object. Every axis name becomes a property in the declared order. Rules, positive and negative witnesses and input ranges use the same axis order as positional checks. Follow the [field name and input rules](function-checks.md#test-an-event-object). Keep `objectFields` off the outer definition for generated matrices. CEL policy inputs keep their own format.
+
 ## Follow unfinished jobs
 
 The console, `isa watch MISSION_ID` and questions such as “How many cases are in progress?” show provisional counts during longer jobs. The worker reports the most recent complete page at lease renewal, ordinarily every ten seconds. These are counts of attempts at checking cases. They disclose no grades or inputs. They can lag, especially around a crash. The browser combines this provisional figure with already graded cases in the **Cases checked** bar.
