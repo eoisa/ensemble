@@ -672,7 +672,7 @@ sdk-generate:
 sdk-test: sdk build
 	env go test ./cmd/sdkgen
 	test -x "$(ENSEMBLE_TEST_POSTGRES)/pg_ctl"
-	ENSEMBLE_TEST_BINARY="$(CURDIR)/.local/bin/ensemble" ENSEMBLE_TEST_POSTGRES="$(ENSEMBLE_TEST_POSTGRES)" npm --prefix sdk/typescript test
+	GOROOT="$$(go env GOROOT)" ENSEMBLE_TEST_BINARY="$(CURDIR)/.local/bin/ensemble" ENSEMBLE_TEST_POSTGRES="$(ENSEMBLE_TEST_POSTGRES)" npm --prefix sdk/typescript test
 desktop:
 	scripts/toolchain
 	env go build -tags ensemble_desktop -trimpath -o .local/bin/ensemble-desktop ./cmd/ensemble

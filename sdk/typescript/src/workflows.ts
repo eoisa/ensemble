@@ -137,6 +137,7 @@ export interface RunOptions {
 }
 function canonical(plan: WorkflowPlan) {
   return JSON.stringify([
+    plan.task ? [plan.task.phase, plan.task.parent ?? '', plan.task.subject ?? ''] : null,
     plan.kind,
     plan.goal,
     plan.deliverable,
@@ -157,6 +158,11 @@ function canonical(plan: WorkflowPlan) {
       s.timeout,
     ]),
   ])
+}
+
+/** Compare the full local grant including role, tool and task binding, ignoring wire defaults. */
+export function sameWorkflowPlan(a: WorkflowPlan, b: WorkflowPlan) {
+  return canonical(a) === canonical(b)
 }
 
 export class Workflows {
@@ -275,7 +281,7 @@ export class WorkflowHandle {
         await send({ action: 'claim', lease }, active)
         break
       } catch (e) {
-        if (e instanceof EnsembleError && e.status === 409) return
+        if (e instanceof EnsembleError && e.status === 409 && e.code !== 'task_dispatched') return
         if (!(e instanceof EnsembleError && e.code === 'workflow_busy')) throw e
         await delay(1000, signal)
       }

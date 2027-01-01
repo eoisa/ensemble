@@ -8,10 +8,80 @@ This is a preview release built from the Ensemble repository. Build with Node 22
 make sdk
 npm pack ./sdk/typescript
 # In the consuming project
-npm install /path/to/eoisa-ensemble-0.2.0.tgz
+npm install /path/to/eoisa-ensemble-0.3.0.tgz
 ```
 
 The tarball includes TypeScript declarations, [a working desktop example](examples/meeting-brief.mjs) and the OpenAPI 3.1 contract at `@eoisa/ensemble/openapi.json`. The [application guide](https://github.com/eoisa/ensemble/blob/main/docs/applications.md) covers deployment and authorization.
+
+## General-purpose tasks
+
+Start with a natural-language instruction. The SDK infers the output when `output` is omitted and offers no source access unless the application supplies it. A host can opt into a clarification by listing permitted suggestions in `canAskFor`. For example, `canAskFor: ['repository', 'notes']` lets the planner ask the user to select a project or meeting. A suggestion grants no access. Show `proposal.strategy.question` to the user and create a fresh plan from their response. An unanswered question cannot run.
+
+For a simple interface, the user can choose to request a draft and review up front. `simpleTask(proposal)` checks that the result is an answer or email, the application offered no sources, there are no specialists, and the workspace price is zero. This uses at most three model calls including planning. Only accept that scope in the approval callback if the user requested it. Otherwise show the plan before starting.
+
+The [runnable task example](examples/task.mjs) uses a synthetic provider, checks the reviewer's override and declines a send. Run it against a runtime built from this version of Ensemble.
+
+```ts
+import { memoryTaskVault, taskEstimate } from '@eoisa/ensemble'
+
+// One vault per task. Use encrypted persistence to support reopening later.
+const session = { vault: memoryTaskVault(), signal: controller.signal }
+if (!client.tasks.supported) throw new Error('Connect a registered application to a task-capable runtime')
+const proposal = await client.tasks.plan({
+  id: crypto.randomUUID(),
+  instruction: 'Draft a note about the revised deadline.',
+  output: 'auto',
+  sources: [{ id: 'notes', description: 'Project notes' }],
+  models: { defaultModel, overrides: { 'Independent-reviewer': reviewerModel } },
+  price: 0,
+}, { ...session, invoke })
+const result = await client.tasks.run(proposal, {
+  ...session, invoke,
+  readers: { notes: (query, signal) => searchApprovedNotes(query, signal) },
+  approve: plan => showPlan(plan.strategy, taskEstimate(plan)),
+  onChange: showProgress,
+})
+```
+
+The host supplies `invoke({role, model, system, input, maxTokens, signal})` and returns the model's text. Planning costs one coordinator call and receives the instruction, desired output and descriptions of up to eight read grants. The user can choose `auto`, `answer`, `email` or `change`. The strategy can select only offered readers. Treat its queries as untrusted and constrain each reader to the selected resources. Require separate consent before sending a query outside the host.
+
+The run asks for approval before opening sources. Each reader returns `TaskEvidence[]` with a title, plain text and optional HTTPS link. Only the repository reader can mark an item with a file path. Up to four specialists work independently. The lead or builder drafts the result. A separate reviewer sees the instruction, evidence and draft. A rejection raises `TaskReviewError` and prevents actions. `price` is the allowance in microdollars per invocation. Zero records no workspace charge and the configured provider can still bill the application.
+
+The service links the planning, execution and action workflows to the same owner, application, task ID and parent result. It stores opaque references, step names, timing, approvals and costs. The application retains the request, proposal, reviewed result and vault. Return a fresh random UUID from each vault save. Use `tasks.all()` for the phase list, `tasks.history(request.id)` to select one task, `tasks.get(workflowId)` for workflow controls and `tasks.result(proposal, workflowId, session)` for recovery. Task goals are immutable. Revisions require a new UUID and plan. Existing workflows and workspace missions keep their original interfaces.
+
+### Effects and connectors
+
+```ts
+import { checkTaskEmail, sendTaskEmail } from '@eoisa/ensemble/node'
+
+if (result.draft.kind === 'email') {
+  const id = crypto.randomUUID()
+  const payload = checkTaskEmail({ to: userSelectedRecipients, subject: result.draft.subject, text: result.draft.text })
+  await client.tasks.perform(result, {
+    ...session, id, action: 'email.send', payload,
+    approve: message => confirmExactMessage(message, mailer.provider),
+    execute: (message, signal) => sendTaskEmail(message, id, mailer, { signal }),
+  })
+}
+```
+
+Use the Node entry point only in a trusted process. Its low-level adapters perform the requested operation directly. Bind them to `tasks.perform` and show the actual destination and content. Register host-specific writes with a `custom.` action name. The host chooses the action, credentials, recipient and exact JSON payload. The SDK clones the payload before approval. The service records one dispatch per reviewed result for a send, local branch, pull request or named custom write. Exports and tests may be repeated with fresh approval. An identical operation ID and payload can recover a saved receipt. A competing operation can receive `task_dispatched`. Reconcile lost receipts at the destination before starting any replacement task.
+
+| Purpose | Host API |
+| --- | --- |
+| Answers | `taskAnswerText` includes the cited source titles and URLs when copying an answer outside the task UI. |
+| Attachments | `taskFileTypes`, `inspectTaskFiles` and `readTaskFiles` pin up to four selected text files by metadata, then read at most 32 KiB after approval. Keep the selection and paths private. |
+| Export | `exportTaskFile` atomically creates a new file at an approved destination. It refuses to overwrite an existing entry and requires a filesystem with hard links. |
+| Repository | `inspectTaskRepository`, `checkTaskRepository`, `readTaskRepository` read a user-selected local Git checkout at a pinned commit. |
+| Patch | `applyTaskEdits` validates exact replacements and new files. `prepareTaskPatch` computes the Git diff in a private index. |
+| Verification | `withTaskWorktree` materializes eligible committed text in a temporary directory. `testTaskPatch` runs an approved `taskTestProfiles` preset in the OS sandbox. |
+| Delivery | `createTaskBranch` creates a new local ref without switching checkouts. `readTaskIssue` and `openTaskPullRequest` use the GitHub REST API. Publication requires a matching GitHub origin and branch head. |
+| Research | `searchTaskWeb` sends the exact approved query to Wikipedia or Brave Search. Results are snippets. The connector never follows the links. |
+| Email | `checkTaskEmail` validates plain addresses and content. `sendTaskEmail` accepts Apple Mail or a Resend sender and token. |
+
+Repository input is limited to regular UTF-8 files up to 1 MiB. The reader searches at most 6,500 candidate files and 20 MiB and selects up to 12 passages. Secret patterns, links, submodules, binaries, uncommitted changes and installed Node dependencies are excluded. Pattern checks cannot identify every secret. Choose trusted repositories suitable for the model provider.
+
+A sandboxed test uses an offline, disposable tree and a 60-second deadline. macOS requires sandbox-exec. Linux requires usable Bubblewrap with user namespaces. Missing dependencies or sandbox permissions can prevent a test from running. There is no unsandboxed fallback. Use `taskTestAvailable(profile)` before offering Node, npm, Python or Go. For a Go distribution outside standard locations, the trusted host may set `GOROOT` to a dedicated SDK installation. Go tests have read access to that directory. Never accept a tool location from a model or repository.
 
 ## Use an existing workspace
 

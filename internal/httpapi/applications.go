@@ -19,6 +19,7 @@ type Capabilities struct {
 	Access            string `json:"access"`
 	Desktop           bool   `json:"desktop"`
 	ApplicationModels bool   `json:"applicationModels,omitempty"`
+	Tasks             bool   `json:"tasks,omitempty"`
 	Demo              bool   `json:"demo"`
 	Voice             bool   `json:"voice"`
 	Device            bool   `json:"device"`
@@ -46,6 +47,7 @@ func (s *Server) capabilities(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		c := Capabilities{Version: "1.0", Tenant: t.Tenant, Space: t.Space, User: t.Actor.ID, Role: t.Actor.Role, Application: v.application, Access: access, Desktop: s.Config.Desktop, Demo: s.Config.Demo}
+		c.Tasks = v.application != "" && (access == "full" || access == "workflows") && !t.Workspace.SinglePilot && t.Actor.Role != "service"
 		if access != "workflows" {
 			c.ApplicationModels = s.Config.Desktop && s.AppModel != nil && v.application != "" && access == "full" && t.Actor.Admin()
 			c.Voice = s.Voice != nil && (s.Config.Demo || cfg.Voice) && (v.session != "" || v.native != "")

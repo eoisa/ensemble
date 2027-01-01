@@ -1,6 +1,6 @@
 {
   "name": "@eoisa/ensemble",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Typed Ensemble client, native tool bridge and local runtime",
   "type": "module",
   "files": [

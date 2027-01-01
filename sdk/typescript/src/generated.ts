@@ -1072,6 +1072,7 @@ export type HttpapiCapabilities = {
   "access": string
   "desktop": boolean
   "applicationModels"?: boolean
+  "tasks"?: boolean
   "demo": boolean
   "voice": boolean
   "device": boolean
@@ -2036,6 +2037,11 @@ export type TaskPage = {
   "next"?: string
   "revision": number
 }
+export type TaskStage = {
+  "phase": string
+  "parent"?: string
+  "subject"?: string
+}
 export type Terminal = {
   "application"?: string
   "access"?: string
@@ -2210,6 +2216,7 @@ export type WorkerCheckin = {
   "recent": boolean
 }
 export type Workflow = {
+  "effects"?: Record<string, string> | null
   "id": string
   "application": string
   "owner": string
@@ -2240,6 +2247,7 @@ export type WorkflowEvent = {
   "spent": number
 }
 export type WorkflowPlan = {
+  "task"?: TaskStage | null
   "kind": string
   "goal": string
   "deliverable": string
@@ -2267,6 +2275,7 @@ export type WorkflowStep = {
   "timeout": number
 }
 export type WorkflowSummary = {
+  "taskId"?: string
   "id": string
   "kind": string
   "state": string

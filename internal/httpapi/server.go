@@ -68,6 +68,9 @@ func fail(w http.ResponseWriter, err error) {
 	case errors.Is(err, core.ErrMissing):
 		code = 404
 		msg = "Not found"
+	case errors.Is(err, core.ErrTaskDispatched):
+		send(w, http.StatusConflict, map[string]string{"code": "task_dispatched", "error": "This action was already dispatched. Check the destination before starting a new task."})
+		return
 	case errors.Is(err, core.ErrConflict), errors.Is(err, core.ErrStale):
 		code = 409
 		msg = "State changed. Refresh and retry."
