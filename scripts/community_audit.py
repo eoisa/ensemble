@@ -16,6 +16,10 @@ from product_journeys import COMMUNITY, digest, prepare, require, summarize, val
 
 # SHA-256 of every named file and the independently retained trial report.
 ARCHIVES = {
+    "handback": (
+        "15dffd2368db556ad9871e85549c9ed5d20f7277adbfaeb994474ca9a61bb7e6",
+        "272519c94ace3a00cae0fe106b9e98ab687fe1e15241c51f8767cb5e8a91665c",
+    ),
     "choices": (
         "0f31c47d20b86423a910e8525d7014ccd7836180fd1bf827ef746b10f2353f8d",
         "def400cfb577f5c7f84250b3d3b5868905932d532ea205386c205508f4499392",
@@ -45,7 +49,17 @@ ARCHIVES = {
 NAME = re.compile(r"(?:usage\.json|plan\.json|report\.json|case-(?:0[1-9]|1[0-8])\.(?:bundle|patch|json))")
 
 
+ASSIGNMENTS = {
+    "handback": "4dc0141e9ba209a62457899c36247122c6d7e0fc823ef4170fb867ccf52a8c7f",
+    "choices": "708fc4ff9ea0440bebedf6d5695faf097687b93649c30077978d5b421eb3cce2",
+    "repeat": "d7f07b9be5a09fc1629699a2bfb9c5c00a87a4bce65cf8790d8ab075e110de7b",
+    "review": "7021889e713ea64bb59d966825df8ea015770dc0bf77baf207a9f634c1d0a2bb",
+    "media": "b437bab50ed167fb0228decf262698e5b3848b96f302f6e2df9f1f51c5df254a",
+    "media-review": "49abaaac993d7d51fe1f544ce8bd2d96fc73777890f45acf35324fb89678e8f5",
+}
+
 DIAGNOSTICS = {
+    "handback": "0b7c7b0a840ef2454a75fc703ceba5533d43f583fedb1b29e955a5aef3f2e21a",
     "choices": "85d7de3654288013fb67e671008b32d714d54d583d0845f8cc1108292d6aa324",
     "repeat": "8408465f0a89069c48612d604c89a854aa54222219877bb50031315299bf1470",
     "review": "b1f073b09d564888b8b7bd4ca45a474a5add4a6d2e3836b39af8eadfe74f0cff",
@@ -168,7 +182,12 @@ def audit(name, root, repo, suite, truth, study):
         from journey_diagnostics import check
         notes = Path(f"docs/results/community-{name}-diagnostics.json")
         require(digest(notes) == DIAGNOSTICS[name], "unrecognized diagnostic archive")
-        print("Builder stop review", check(target / "report.json", json.loads(notes.read_bytes())))
+        from journey_returns import check as check_history
+        history = Path(f"docs/results/community-{name}-assignments.json")
+        require(digest(history) == ASSIGNMENTS[name], "unrecognized assignment history")
+        observed = json.loads(notes.read_bytes())
+        print("Builder stop review", check(target / "report.json", observed))
+        print("File reassignments", check_history(target / "report.json", observed, json.loads(history.read_bytes())))
     return report, totals
 
 
@@ -307,6 +326,7 @@ def group(root, env, study, baselines, expected):
 
 
 COMMUNITY_TRIALS = {
+    "handback": (["gain", "retention", "turns"], ["gain", "retention", "turns"]),
     "choices": (["scope"], ["scope"]),
     "review": ([], []),
 }
@@ -315,6 +335,7 @@ MEDIA_TRIALS = {
 }
 # Original names and function calls, sorted as (case ID, path[, function]).
 FILE_CHECKS = {
+    "handback": ([], []),
     "choices": ([("showcase_2_team", "src/showcase/showcase.js")], []),
     "media-review": (
         [("ingest_3_alone", "src/ingest/spaceLeft.js")],
@@ -322,6 +343,7 @@ FILE_CHECKS = {
     ),
 }
 PATCHES = {
+    "handback": "3014072d209900a74deedc90f307ebddc0c7e8ed92cce433cf87f43241334a51",
     "review-choices-frozen": "2facc2a1f37a1b05167c734bfe0c90d20d56d905e4852a42355769ff61cf4dcc",
     "review-first": "9630bfe5c2248ebf117f2fbb4411f1e20d0c77cbee190ef7a6efa73eb2c277d7",
 }
@@ -337,7 +359,7 @@ if __name__ == "__main__":
         candidates = [*COMMUNITY_TRIALS, *MEDIA_TRIALS]
         names = [*community, *media, *candidates]
         require(len(names) == len(set(names)) and set(ARCHIVES) == set(names)
-                and set(DIAGNOSTICS) == set(names) - {"first"}, "unexamined trials")
+                and set(DIAGNOSTICS) == set(ASSIGNMENTS) == set(names) - {"first"}, "unexamined trials")
         require(set(FILE_CHECKS) == set(candidates) - {"review"}, "unexamined changes")
         for patch, sha in PATCHES.items():
             require(digest(Path(f"docs/results/{patch}.patch")) == sha, "changed experiment")

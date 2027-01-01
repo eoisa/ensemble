@@ -1,0 +1,95 @@
+--- a/internal/providers/coordination.go
++++ b/internal/providers/coordination.go
+@@ -288,6 +288,19 @@
+ 	return []handoff{{Option: 1, Work: work, Files: []string{c.Path}, action: core.Action{Kind: "fork", Team: []core.Assignment{a}}}}
+ }
+
++// A file owner who has read the source may hand an unresolved obstacle
++// back to the planner on the final allowed attempt. This does not inspect
++// a sibling's work or claim a grade. Keep any independent first reading,
++// required check or downstream dependency intact.
++func stalledFileOwner(j core.Job) bool {
++	m, x := j.Mission, j.Task
++	return m.Mode == core.Local && m.LocalModel == core.DeviceModel && !m.Publish &&
++		m.Deliverable == "change" && !m.RequireCheck && len(m.Helpers) == 3 && m.Checks != nil &&
++		j.Checks == nil && x.Role == "builder" && x.Parent != "" && x.Failures == 2 &&
++		x.Grant.Read && x.Grant.Edit && x.Grant.Target != "" && x.Grant.Target == m.Checks.Path &&
++		len(x.Enables) == 0 && !x.FirstObservation(m) && hasRead(x, x.Grant.Target)
++}
++
+ // A scoped builder can return evidence after running out of distinct
+ // proposals. It cannot satisfy a prerequisite, speak for another file,
+ // or turn a report into a patch or a passing verdict.
+--- a/internal/providers/coordination_test.go
++++ b/internal/providers/coordination_test.go
+@@ -424,3 +424,56 @@
+ 		t.Fatal("continued after passing")
+ 	}
+ }
++
++func TestStalledOwnerReturnsEvidence(t *testing.T) {
++	j := jointJob(t)
++	j.Mission.ID, j.Mission.Revision = "mission", 2
++	for _, name := range []string{"tier", "active"} {
++		f := project.FunctionTarget{Path: "src/" + name + ".js", Function: name}
++		j.Snapshot.Files[f.Path] = "function " + name + "(n) {\n  return n > 0;\n}\n"
++		j.Mission.Helpers = append(j.Mission.Helpers, f)
++		j.Mission.Editable = append(j.Mission.Editable, f.Path)
++	}
++	path := j.Mission.Helpers[1].Path
++	j.Task = core.Task{ID: "builder", Parent: "lead", Role: "builder", Grant: core.Grant{Read: true, Edit: true, Target: path}}
++	const report = `{"kind":"report","text":"I read tier.js. The comparison at zero remains unresolved."}`
++	const patch = `{"kind":"patch","text":"Try zero","path":"src/tier.js","line":2,"replacement":"  return n >= 0;"}`
++	supplyRead(&j, path, j.Snapshot.Files[path])
++	_, menu, err := devicePrompt(j)
++	if err != nil || allowedAction(menu, report) || !allowedAction(menu, patch) {
++		t.Fatal("first attempt changed", err, menu)
++	}
++	j.Task.Failures = 2
++	j.Task.Turn += 2
++	body, menu, err := devicePrompt(j)
++	if err != nil || !allowedAction(menu, report) || allowedAction(menu, patch) || !strings.Contains(string(body), "concrete unresolved obstacle") {
++		t.Fatal("no way to return evidence", err, menu)
++	}
++	scoped, ok := builderView(j)
++	if !ok || !stalledFileOwner(scoped) {
++		t.Fatal("missing assigned file")
++	}
++	for i, change := range []func(*core.Job){
++		func(x *core.Job) { x.Task.Parent = "" },
++		func(x *core.Job) { x.Task.Role = "lead" },
++		func(x *core.Job) { x.Task.Failures = 0 },
++		func(x *core.Job) { x.Task.Failures = 1 },
++		func(x *core.Job) { x.Task.Failures = 3 },
++		func(x *core.Job) { x.Task.Grant.Read = false },
++		func(x *core.Job) { x.Task.Grant.Edit = false },
++		func(x *core.Job) { x.Task.Grant.Target = j.Mission.Checks.Path },
++		func(x *core.Job) { x.Task.Reads = nil },
++		func(x *core.Job) { x.Task.Enables = []string{"next"} },
++		func(x *core.Job) { x.Mission.Publish = true },
++		func(x *core.Job) { x.Mission.Helpers = x.Mission.Helpers[:2] },
++		func(x *core.Job) { x.Mission.RequireCheck = true },
++		func(x *core.Job) { x.Mission.LocalModel = "" },
++		func(x *core.Job) { x.Mission.Mode = core.Connected },
++	} {
++		other := scoped
++		change(&other)
++		if stalledFileOwner(other) {
++			t.Fatalf("unqualified owner %d", i)
++		}
++	}
++}
+--- a/internal/providers/device_prompt.go
++++ b/internal/providers/device_prompt.go
+@@ -336,7 +336,10 @@
+ 			add("fork", "Assign non-overlapping tasks. Give each a distinct short name describing the work and a concrete goal. "+scope+" Allowed roles: "+strings.Join(roles, ", ")+". "+purpose+" Do not repeat completed tasks.", fields, props)
+ 		}
+ 	}
+-	if x.Role == "builder" && len(editable) > 0 && len(candidates) > 0 {
++	if !share && stalledFileOwner(j) {
++		guidance = append(guidance, "Two attempts did not produce an accepted action. Hand this file back to the lead. Report only what you read, what you could not resolve and which check could distinguish the possibilities. Never claim a change or a test result.")
++		simple("report", "Name the assigned file and one concrete unresolved obstacle. The lead can assign another review.")
++	} else if x.Role == "builder" && len(editable) > 0 && len(candidates) > 0 {
+ 		guidance = append(guidance, "Address the observed failing journey. Edit one complete executable statement. Use an empty replacement if removing a statement allows the intended behavior. Preserve all passing paths, validation and consent. Do not copy failed edits.")
+ 		replacement := schema{"type": "string", "maxLength": 380}
+ 		// If a proposal failed, try a simpler change. Remove previously

@@ -162,3 +162,21 @@ We tried the [first development change](calendar.md#development-trials) on the s
 The [report](results/community/choices/report.json) records 11 acceptances and both clean controls. All 11 Git trees matched the tested changes. The owner replay verified 792 protected and 792 private examples. Ten patches changed exactly the faulty files. In [one patch](results/community/choices/case-10.patch) the builder repaired a role condition and an hour boundary, then passed four unnecessary arguments to the role helper. Both suites still passed after removing just the edit to `src/showcase/showcase.js`. No delivery removed a detected direct helper call. The extra edit is visible only after checking the actual files.
 
 The [usage ledger](results/community/choices/usage.json) records 379,207 input and 29,029 output tokens across 414 metered calls. The one invalidated turn is included in the turn totals. The seven stopped missions consumed 179 turns. The [six that reached the builder failure limit](results/community-choices-diagnostics.json) accounted for 159 of those turns. Each of the six included a proposal improving the protected score. None reached 72/72. Results are on the development product, where the design was informed by previous failures.
+
+## Giving the lead a stalled file
+
+The [handback experiment](results/handback.patch) gave a builder one way to explain a specific obstacle on its final chance after two failed actions. The supervisor could still assign that file again. This did not improve delivery on the community product. Keep this option out of the default team.
+
+| Run | Accepted of 18 | All model turns | Turns per acceptance |
+| --- | ---: | ---: | ---: |
+| Original | 7 | 411 | 58.7 |
+| Original repeat | 6 | 424 | 70.7 |
+| Return stalled files | 7 | 681 | 97.3 |
+
+The [report](results/community/handback/report.json) records both clean controls and seven exact file sets. One previously successful enrollment variant failed and the two-file orientation with a team thread passed. The independent replays matched all seven full Git trees. Every file omission broke at least one check. The checker identified no removed direct calls. The [ledger](results/community/handback/usage.json) records 801,186 input and 40,831 output tokens. We matched all 681 turns to the saved request and expense records to add the metered and invalidated counts to the original ledger. None was invalidated.
+
+Eleven stopped missions used 515 turns. The [assignment history](results/community-handback-assignments.json) shows 139 individual assignments, including 60 accepted findings after two failures. Eight missions had at least one repeat. In total, **42 later assignments used 168 turns** and all 42 returned another such finding. In one mission the lead reassigned the same file eight times. The recorded repeat of the original team had 86 assignments, two such reports and no repeats. The oldest trial lacks the required ledger. The figures describe work observed in this run. They cannot establish that all 168 turns could have been saved or that different instructions would have helped.
+
+### Recounting file assignments
+
+Run `make community-audit`. The [counter](../scripts/journey_returns.py) groups tasks by the same parent and file within a mission revision. Each row gives the start order, anonymous group, builder turns, recorded failures and report order (zero when absent). Times are replaced with ranks and simultaneous events share a rank. A report has to come from the accepted attempt after at least two failures. Count each assignment once if its start strictly follows any such report for that group. The replay checks the report digest, complete set of 18 cases, failure histogram and turn bounds. It cannot authenticate the original private events from these reduced records. The [lead question](questions.md#are-builders-repeating-themselves) uses the same rule directly on a visible mission.

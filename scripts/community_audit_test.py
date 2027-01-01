@@ -111,6 +111,53 @@ class DiagnosticTest(unittest.TestCase):
             observe(row, detail)
 
 
+class ReassignmentTest(unittest.TestCase):
+    def test_returned_file_attempts(self):
+        import json
+        from journey_returns import check
+        root = Path("docs/results")
+        src = root / "community/handback/report.json"
+        notes = json.loads((root / "community-handback-diagnostics.json").read_bytes())
+        receipt = json.loads((root / "community-handback-assignments.json").read_bytes())
+        self.assertEqual(check(src, notes, receipt),
+                         dict(assignments=139, reports=60, repeats=42, turns=168, reportedAgain=42, affected=8))
+        receipt["rows"][0]["message"] = "private"
+        with self.assertRaises(RuntimeError):
+            check(src, notes, receipt)
+
+    def test_strict_order_same_parent_and_target(self):
+        from journey_returns import count
+        rows = [[1, 1, 4, 2, 2], [2, 1, 2, 0, 0], [3, 2, 1, 0, 0], [4, 1, 3, 2, 5], [6, 1, 1, 0, 0]]
+        self.assertEqual(count(rows, [3, 0, 2, 0], 11),
+                         dict(assignments=5, reports=2, repeats=2, turns=4, reportedAgain=1, affected=1))
+        for bad in ([2, 1, 3, 2, 1], [1, 1, 3, 1, 2], [1, 1, True, 2, 2],
+                    [1, 1, 4, 2, 3], [1, 0, 2, 2, 1], [1, 1, 13, 2, 2]):
+            with self.assertRaises(RuntimeError):
+                count([bad], [0, 0, 1, 0], 12)
+
+    def test_capture_is_minimal_and_checks_provenance(self):
+        import copy
+        from journey_returns import project
+        row = dict(mission="one", modelTurns=4, missionState="blocked")
+        detail = dict(mission=dict(id="one", mode="local", revision=1, localModel="isa-qwen3-4b",
+                                   deviceTurns=4, state="blocked", goal="private"),
+                      next=dict(tasks="", artifacts=""),
+                      tasks=[dict(id="one", parent="ab", grant=dict(target="private.js"), state="accepted",
+                                  created="2027-01-01T10:00:00Z", role="builder", revision=1, failures=2,
+                                  mission="one", attempt="first", output="private", turn=4)],
+                      artifacts=[dict(task="one", mission="one", author="first", revision=1, kind="finding",
+                                      created="2027-01-01T10:00:01Z", text="private")])
+        self.assertEqual(project(row, detail), [[1, 1, 4, 2, 2]])
+        for mutate in (lambda d: d["next"].update(tasks="more"), lambda d: d["next"].update(artifacts="more"),
+                       lambda d: d["artifacts"][0].update(author="another"),
+                       lambda d: d["tasks"][0].update(state="failed"),
+                       lambda d: d["tasks"][0].update(parent="")):
+            changed = copy.deepcopy(detail)
+            mutate(changed)
+            with self.assertRaises(RuntimeError):
+                project(row, changed)
+
+
 class AuditTest(unittest.TestCase):
     def setUp(self):
         work = tempfile.TemporaryDirectory()
