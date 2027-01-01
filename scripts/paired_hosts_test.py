@@ -135,6 +135,93 @@ class TimeChecks(unittest.TestCase):
         self.sleep.assert_not_called()
 
 
+    def test_https_job_header_and_only_numeric_error_hints(self):
+        self.conn.getresponse.return_value = self.reply(403, **{
+            "Retry-After": "hold data", "X-RateLimit-Reset": "1800000222", "X-RateLimit-Remaining": "0"})
+        with self.assertRaises(RuntimeError) as err:
+            h.utc_check("test-value")
+        self.assertIn("X-RateLimit-Reset=1800000222", str(err.exception))
+        self.assertIn("X-RateLimit-Remaining=0", str(err.exception))
+        self.assertNotIn("hold data", str(err.exception))
+        self.assertNotIn("test-value", str(err.exception))
+        self.http.assert_called_once_with("api.github.com", timeout=5)
+        self.assertEqual(self.conn.request.call_args.args,
+                         ("HEAD", f"/repos/eoisa/isa-harness?check={EPOCH*NS}"))
+        self.assertEqual(self.conn.request.call_args.kwargs["headers"]["Authorization"], "Bearer test-value")
+        self.sleep.assert_not_called()
+
+    def test_local_clock_has_no_implicit_authorization(self):
+        self.conn.getresponse.return_value = self.reply()
+        with patch.dict(h.os.environ, {"GITHUB_TOKEN": "unused", "ISA_CLOCK_TOKEN": "unused"}):
+            h.utc_check()
+        self.assertNotIn("Authorization", self.conn.request.call_args.kwargs["headers"])
+
+
+class JobObservation(unittest.TestCase):
+    def setUp(self):
+        _, self.peer, _ = setup("loss35000")
+        self.slot = self.peer["slot"]
+        stack = contextlib.ExitStack()
+        self.addCleanup(stack.close)
+        self.dest = Path(stack.enter_context(tempfile.TemporaryDirectory())) / "timing"
+        stack.enter_context(patch.dict(h.os.environ, {
+            "GITHUB_ACTIONS": "true", "GITHUB_REPOSITORY": "eoisa/isa-harness",
+            "GITHUB_REF": "refs/heads/main", "GITHUB_EVENT_NAME": "workflow_dispatch"
+        }, clear=True))
+        stack.enter_context(patch.object(h.time, "time", return_value=EPOCH-100))
+        self.clock = stack.enter_context(patch.object(h, "utc_check", side_effect=self.peer["clocks"]))
+        self.src = stack.enter_context(patch.object(h, "sources", return_value=self.peer["sourceSHA256"]))
+        raw = {k:v for k,v in self.peer.items() if k not in ("sourceSHA256", "clocks")}
+        self.work = stack.enter_context(patch.object(h, "peer_work", return_value=raw))
+
+    def job(self, stage, clock=False):
+        if clock:
+            h.os.environ["ISA_CLOCK_TOKEN"] = "clock-only-test"
+        h.job_observation(stage, self.slot, self.dest)
+
+    def test_only_clock_steps_get_the_token(self):
+        self.job("before", True)
+        with self.assertRaisesRegex(RuntimeError, "keep job tokens"):
+            self.job("measure", True)
+        self.work.assert_not_called()
+        self.job("measure")
+        self.work.assert_called_once_with(self.slot, self.dest)
+        self.job("after", True)
+        stream = StringIO()
+        with contextlib.redirect_stdout(stream):
+            self.job("export")
+        self.assertEqual(h.read_evidence(stream.getvalue().splitlines(True)), self.peer)
+        self.assertEqual([x.args for x in self.clock.call_args_list], [("clock-only-test",)]*2)
+        for f in self.dest.iterdir():
+            self.assertNotIn("clock-only-test", f.read_text())
+
+    def test_other_repository_or_event_cannot_use_this_mode(self):
+        for key in ("GITHUB_ACTIONS", "GITHUB_REPOSITORY", "GITHUB_REF", "GITHUB_EVENT_NAME"):
+            with patch.dict(h.os.environ, {key:"other"}), self.assertRaisesRegex(RuntimeError, "manual main"):
+                self.job("before", True)
+        self.clock.assert_not_called()
+
+    def test_no_backup_to_anonymous(self):
+        with self.assertRaisesRegex(RuntimeError, "missing job token"):
+            self.job("before")
+        self.clock.assert_not_called()
+
+    def test_changed_input_or_source(self):
+        self.job("before", True)
+        self.src.return_value = "9"*64
+        with self.assertRaisesRegex(RuntimeError, "slot or source"):
+            self.job("measure")
+        self.work.assert_not_called()
+
+    def test_missing_closing_sample_and_reused_directory(self):
+        self.job("before", True)
+        self.job("measure")
+        with self.assertRaises(FileNotFoundError):
+            self.job("export")
+        with self.assertRaises(FileExistsError):
+            self.job("before", True)
+
+
 class Comparison(unittest.TestCase):
     def setUp(self):
         sink = contextlib.redirect_stdout(StringIO())

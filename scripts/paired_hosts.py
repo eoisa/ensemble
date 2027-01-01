@@ -59,31 +59,37 @@ class ClockUnavailable(RuntimeError):
     """No response or an explicit temporary outage. No clock reading to choose from."""
 
 
-def utc_check():
+def utc_check(token=None):
     # Allow one recovery from a connection failure or a gateway outage.
     # Never re-sample a clock that failed the uncertainty or freshness rules.
     try:
-        return clock_request()
+        return clock_request(token)
     except ClockUnavailable as exc:
         print(f"Clock sample unavailable ({exc}). One new attempt in 10 s.", file=sys.stderr, flush=True)
         time.sleep(10)
-    return clock_request()
+    return clock_request(token)
 
 
-def clock_request():
-    # The only off-host check. No cookies, netrc, redirects or credentials.
+def clock_request(token=None):
+    # No cookies, netrc, redirects or configurable destination.
+    headers = {"Cache-Control": "no-cache", "User-Agent": "isa-harness-isolation-test"}
+    if token is not None:
+        headers["Authorization"] = "Bearer " + token
     conn = http.client.HTTPSConnection("api.github.com", timeout=5)
     try:
         conn.connect()
         begin, mono = time.time_ns(), time.monotonic_ns()
-        conn.request("HEAD", f"/repos/eoisa/isa-harness?check={begin}",
-                     headers={"Cache-Control": "no-cache", "User-Agent": "isa-harness-isolation-test"})
+        conn.request("HEAD", f"/repos/eoisa/isa-harness?check={begin}", headers=headers)
         reply = conn.getresponse()
         end = time.time_ns()
         if reply.status != 200:
             reason = f"HTTP {reply.status}"
             if (reply.status in (403, 429) or reply.getheader("Retry-After") is not None
                     or reply.getheader("X-RateLimit-Remaining", "").strip() == "0"):
+                for name in ("X-RateLimit-Remaining", "X-RateLimit-Reset", "Retry-After"):
+                    value = reply.getheader(name, "").strip()
+                    if re.fullmatch(r"[0-9]{1,12}", value):
+                        reason += f" {name}={value}"
                 raise RuntimeError(f"No clock sample ({reason}). Check access and GitHub rate limits before rerunning.")
             if reply.status in (502, 503, 504):
                 raise ClockUnavailable(reason)
@@ -171,12 +177,64 @@ def primary(slot, dest):
                 binarySHA256=digest(Path(".local/bin/isa").read_bytes()), clocks=[clock, utc_check()])
 
 
+def peer_work(slot, dest):
+    args = SimpleNamespace(out=dest / "cell", binary=Path(".local/bin/isa"), cpus=None)
+    return peer_cell.exercise(args, slot=slot)
+
+
 def observe(slot, dest):
     clock = utc_check()
-    args = SimpleNamespace(out=dest / "cell", binary=Path(".local/bin/isa"), cpus=None)
-    data = peer_cell.exercise(args, slot=slot)
+    data = peer_work(slot, dest)
     data["clocks"] = [clock, utc_check()]
     return data
+
+
+def job_observation(stage, slot, dest):
+    """Run the two clock steps apart from the synthetic service and log exporter."""
+    spec = start_slot(slot)
+    if stage in ("before", "measure"):
+        require(10 < spec.epoch-time.time() <= 900, "choose a start within 15 minutes")
+    require(os.environ.get("GITHUB_ACTIONS") == "true"
+            and os.environ.get("GITHUB_REPOSITORY") == "eoisa/isa-harness"
+            and os.environ.get("GITHUB_REF") == "refs/heads/main"
+            and os.environ.get("GITHUB_EVENT_NAME") == "workflow_dispatch", "expected the manual main workflow")
+    token = os.environ.pop("ISA_CLOCK_TOKEN", None)
+    if stage == "before":
+        dest.mkdir(mode=0o700, parents=True)
+    source = sources()
+
+    def save(name, value):
+        with (dest / (name + ".json")).open("x") as f:
+            print(compact(dict(slot=slot, source=source, value=value)), file=f)
+
+    def read(name):
+        record = json.loads((dest / (name + ".json")).read_bytes())
+        keys(record, "slot source value")
+        require(record["slot"] == slot and record["source"] == source, "observation slot or source changed")
+        return record["value"]
+
+    if stage in ("before", "after"):
+        # The token is only available to these two steps, each making
+        # a fixed HTTPS request. Never pass it to the measured process.
+        require(isinstance(token, str) and re.fullmatch(r"[!-~]{1,4096}", token), "missing job token")
+        save(stage, utc_check(token))
+        return
+    require(token is None and "GITHUB_TOKEN" not in os.environ and "GH_TOKEN" not in os.environ,
+            "keep job tokens out of the measured service and log exporter")
+    first = read("before")
+    screen(first)
+    if stage == "measure":
+        raw = peer_work(slot, dest)
+        require(source == sources(), "source changed during measurement")
+        save(stage, raw)
+        return
+    require(stage == "export", "unknown job stage")
+    data = read("measure")
+    require(data.get("slot") == slot and "clocks" not in data and "sourceSHA256" not in data,
+            "unexpected observation")
+    data.update(clocks=[first, read("after")], sourceSHA256=source)
+    checked_peer(data)
+    log_evidence(data)
 
 
 def keys(obj, names):
@@ -367,6 +425,10 @@ def main():
                           help="compare host time against two public api.github.com HTTP Date headers")
         if action == "observe":
             mode.add_argument("--export-log", action="store_true", help="print the synthetic timing series")
+    job = modes.add_parser("job-observe", help="split a manual GitHub Actions observation across four steps")
+    job.add_argument("stage", choices=("before", "measure", "after", "export"))
+    job.add_argument("slot")
+    job.add_argument("out", type=Path)
     unpack = modes.add_parser("extract")
     unpack.add_argument("out", type=Path)
     pack = modes.add_parser("combine")
@@ -377,6 +439,8 @@ def main():
     check.add_argument("trial", type=Path)
 
     args = parser.parse_args()
+    if args.action == "job-observe":
+        return job_observation(args.stage, args.slot, args.out)
     if args.action == "combine":
         combine(args.out, json.loads(args.main.read_bytes()), json.loads(args.peer.read_bytes()), args.trial)
         return
