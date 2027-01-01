@@ -90,6 +90,34 @@ The invitation rate rose from 62.47% to 70.00%. The profile rate fell. Investiga
 
 Add [`--holdout examples/holdouts/return.json`](owner-checks.md) before the goal in both commands. The local export then requires every extra case to pass. The selected area and the service verdict stay the same. To have a second team check both files together after that, see [the additional delivery checks](check-delivery.md#check-a-change-across-two-files).
 
+## Find the files for known product behavior
+
+Before the [protected comparison](#compare-without-starting-a-mission), an operator can supply the owner’s expected outcomes and the names of the entry points without looking up every file. This local command does not launch a mission. You can skip it when you already know the paths.
+
+In a trusted checkout, start with the regular portfolio format. In each area and helper, supply a function name, a path or both. Omit the field you need to find. The operator must approve one specific folder for reading and a full Git commit. All entries must be inside that folder. This example removes all four file paths from the sample. It uses `jq` only to prepare the example and compare the results.
+
+```sh
+set -eu
+umask 077
+private_dir=$(mktemp -d)
+revision=$(git rev-parse HEAD)
+jq 'del(.areas[].checks.path,.areas[].checks.helpers[]?.path)' \
+  examples/intake/portfolio.json >"$private_dir/goals.json"
+
+isa snapshot locate --repo . --commit "$revision" --under examples/intake \
+  --out "$private_dir/portfolio.json" "$private_dir/goals.json" \
+  >"$private_dir/paths.json"
+jq '.matches' "$private_dir/paths.json"
+jq -e --slurpfile original examples/intake/portfolio.json \
+  '. == $original[0]' "$private_dir/portfolio.json"
+```
+
+Omit `--out` for a preview. The receipt gives the commit, folder, count of files inspected and skipped, input and resolved portfolio digests, and one match per requested function in plan order. Areas and helpers start at one. `located` is `path`, `function` or `confirmed`. Treat the receipt as private because it identifies files. The full resolved portfolio contains the original data and protected answers. Review it locally and run `snapshot prepare --portfolio` on it **at the same commit**. Compare `selection.portfolioSHA256` with `portfolioSHA256` on the receipt. Use the same portfolio for any later outcome comparison.
+
+* The reader uses [literal path arguments](https://git-scm.com/docs/git), a [recursive tree listing](https://git-scm.com/docs/git-ls-tree) and [local object reads](https://git-scm.com/docs/git-cat-file). Uncommitted files, symlinks, executable files, disallowed paths and non-JavaScript files cannot be selected. Directory metadata is limited to 512 KiB. Choose a smaller directory if it has more than 256 eligible nonempty `.js` files of at most 3,200 bytes. The local reader rejects disallowed content even in another candidate. Approve only a directory you can inspect.
+* Only the first `function name(` or `export function name(` after whitespace is recognized. Files with more than 100 line breaks are ineligible. This is a conservative name lookup. It never evaluates JavaScript, discovers dependencies, writes expected answers or changes an existing file. An ambiguous name needs an explicit path. For files with introductory comments use the normal exact-path workflow.
+* An entry or helper mismatch, duplicate file, missing group or invalid set of examples stops the lookup. The next comparison still checks each area independently before any data is submitted.
+
 ## Compare without starting a mission
 
 After bootstrap, `make checker` builds the local checker. No database, credentials, inference or running service are needed to prepare or verify this input. Use a private fresh output directory.

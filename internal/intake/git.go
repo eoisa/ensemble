@@ -139,6 +139,18 @@ func readBlobs(raw []byte, entries []entry) (map[string]string, error) {
 // after runs while the private read repository exists. The original object
 // directory is for reads only. All writes require a separate scratch reader.
 func loadWith(ctx context.Context, dir, commit string, paths []string, after func(context.Context, reader, map[string]string) error) (string, map[string]string, error) {
+	return loadCommit(ctx, dir, commit, func(ctx context.Context, r reader, base string) (map[string]string, error) {
+		files, err := r.selected(ctx, base, paths)
+		if err == nil && after != nil {
+			err = after(ctx, r, files)
+		}
+		return files, err
+	})
+}
+
+// Operate on committed objects in the same disposable reader for both
+// pinned paths and a locally authorized directory search.
+func loadCommit(ctx context.Context, dir, commit string, read func(context.Context, reader, string) (map[string]string, error)) (string, map[string]string, error) {
 	if commit != "" && !objectID.MatchString(commit) {
 		return "", nil, errors.New("use a full lowercase 40-character commit ID")
 	}
@@ -197,10 +209,7 @@ func loadWith(ctx context.Context, dir, commit string, paths []string, after fun
 	if string(kind) != "commit\n" {
 		return "", nil, errors.New("the selected Git object is not a commit")
 	}
-	files, err := r.selected(ctx, commit, paths)
-	if err == nil && after != nil {
-		err = after(ctx, r, files)
-	}
+	files, err := read(ctx, r, commit)
 	if err != nil {
 		return "", nil, err
 	}
@@ -208,6 +217,9 @@ func loadWith(ctx context.Context, dir, commit string, paths []string, after fun
 }
 
 func (r reader) selected(ctx context.Context, commit string, paths []string) (map[string]string, error) {
+	if len(paths) == 0 {
+		return nil, errSelection
+	}
 	tmp := r.tmp
 	raw, err := r.run(ctx, tmp, nil, 192<<10, append([]string{"ls-tree", "-l", "-z", "--full-tree", commit, "--"}, paths...)...)
 	if err != nil {

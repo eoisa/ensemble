@@ -159,38 +159,11 @@ func PreparePortfolio(ctx context.Context, dir, commit string, raw []byte, dest 
 	if err != nil {
 		return Receipt{}, nil, err
 	}
-	study := project.Submission{Snapshot: project.Snapshot{Base: base, Name: p.Name, Files: files}, Measurements: []project.Measurement{p.Outcome}}
-	values, err := study.Prepare()
+	s, candidates, err := p.validate(base, files)
 	if err != nil {
 		return Receipt{}, nil, err
 	}
-	s := &Selection{Input: digest(raw), Checker: e.Digest(), Outcome: values[0], Rule: selectionRule}
-	if len(values[0].Rates) != len(p.Areas) {
-		return Receipt{}, nil, errors.New("one area is required for every measured group")
-	}
-	var candidates []project.Submission
-	for i := range p.Areas {
-		a := &p.Areas[i]
-		n := slices.IndexFunc(s.Outcome.Rates, func(r project.Rate) bool { return r.Group == a.Group })
-		if n < 0 {
-			return Receipt{}, nil, errors.New("each product area must exactly match a measured group")
-		}
-		r := s.Outcome.Rates[n]
-		sub := project.Submission{Snapshot: project.Snapshot{Base: base, Name: p.Name, Brief: a.Brief, Files: map[string]string{}}, Checks: &a.Checks}
-		for _, name := range a.paths() {
-			sub.Files[name] = files[name]
-		}
-		info, err := a.Checks.Inspect(sub.Snapshot)
-		if err != nil {
-			return Receipt{}, nil, fmt.Errorf("area %d: %w", i+1, err)
-		}
-		receipt, _, err := encode(sub)
-		if err != nil {
-			return Receipt{}, nil, err
-		}
-		candidates = append(candidates, sub)
-		s.Areas = append(s.Areas, Finding{Group: a.Group, Files: receipt.Files, Checks: info, Missing: r.Trials - r.Successes, Trials: r.Trials})
-	}
+	s.Input, s.Checker = digest(raw), e.Digest()
 	for i, c := range candidates {
 		if err := ctx.Err(); err != nil {
 			return Receipt{}, nil, err
@@ -216,4 +189,42 @@ func PreparePortfolio(ctx context.Context, dir, commit string, raw []byte, dest 
 	}
 	result.Selection = s
 	return result, data, nil
+}
+
+// Validate all areas and measurements before any protected check. File
+// discovery reuses these checks without scoring the candidates.
+func (p Portfolio) validate(base string, files map[string]string) (*Selection, []project.Submission, error) {
+	study := project.Submission{Snapshot: project.Snapshot{Base: base, Name: p.Name, Files: files}, Measurements: []project.Measurement{p.Outcome}}
+	values, err := study.Prepare()
+	if err != nil {
+		return nil, nil, err
+	}
+	s := &Selection{Outcome: values[0], Rule: selectionRule}
+	if len(values[0].Rates) != len(p.Areas) {
+		return nil, nil, errors.New("one area is required for every measured group")
+	}
+	var candidates []project.Submission
+	for i := range p.Areas {
+		a := &p.Areas[i]
+		n := slices.IndexFunc(s.Outcome.Rates, func(r project.Rate) bool { return r.Group == a.Group })
+		if n < 0 {
+			return nil, nil, errors.New("each product area must exactly match a measured group")
+		}
+		r := s.Outcome.Rates[n]
+		sub := project.Submission{Snapshot: project.Snapshot{Base: base, Name: p.Name, Brief: a.Brief, Files: map[string]string{}}, Checks: &a.Checks}
+		for _, name := range a.paths() {
+			sub.Files[name] = files[name]
+		}
+		info, err := a.Checks.Inspect(sub.Snapshot)
+		if err != nil {
+			return nil, nil, fmt.Errorf("area %d: %w", i+1, err)
+		}
+		receipt, _, err := encode(sub)
+		if err != nil {
+			return nil, nil, err
+		}
+		candidates = append(candidates, sub)
+		s.Areas = append(s.Areas, Finding{Group: a.Group, Files: receipt.Files, Checks: info, Missing: r.Trials - r.Successes, Trials: r.Trials})
+	}
+	return s, candidates, nil
 }

@@ -18,9 +18,12 @@ import (
 	"github.com/eoisa/isa-harness/internal/strictjson"
 )
 
-var errSnapshotUsage = errors.New("use isa snapshot split [--pair-statements] --out NEW_DIR PROTECTED.json, isa snapshot prepare [--portfolio] [--repo DIR] [--commit FULL_ID] [--out NEW] PLAN.json or isa snapshot check [--portfolio] [--repo DIR] [--commit FULL_ID] PLAN.json SNAPSHOT.json")
+var errSnapshotUsage = errors.New("use isa snapshot locate --under SUBDIRECTORY --commit FULL_ID [--repo DIR] [--out NEW] PORTFOLIO.json, isa snapshot split [--pair-statements] --out NEW_DIR PROTECTED.json, isa snapshot prepare [--portfolio] [--repo DIR] [--commit FULL_ID] [--out NEW] PLAN.json or isa snapshot check [--portfolio] [--repo DIR] [--commit FULL_ID] PLAN.json SNAPSHOT.json")
 
 func snapshotCommand(ctx context.Context, args []string, out io.Writer) error {
+	if len(args) > 0 && args[0] == "locate" {
+		return locateCommand(ctx, args[1:], out)
+	}
 	if len(args) > 0 && args[0] == "split" {
 		return splitSnapshot(ctx, args[1:], out)
 	}
@@ -156,6 +159,47 @@ func (c apiClient) importSnapshot(ctx context.Context, path string, args []strin
 	var receipt core.Receipt
 	if err = json.NewDecoder(io.LimitReader(response.Body, 4096)).Decode(&receipt); err != nil || !core.ValidID(receipt.ID) {
 		return errors.New("missing import receipt, check the workspace before retrying")
+	}
+	return json.NewEncoder(out).Encode(receipt)
+}
+
+var errLocateUsage = errors.New("use isa snapshot locate --under SUBDIRECTORY --commit FULL_ID [--repo DIR] [--out NEW] PORTFOLIO.json")
+
+func locateCommand(ctx context.Context, args []string, out io.Writer) error {
+	flags := flag.NewFlagSet("locate", flag.ContinueOnError)
+	flags.SetOutput(io.Discard)
+	// Do not accept a later scope or destination that silently replaces the first.
+	once := func(name, initial, usage string) *string {
+		seen := false
+		flags.Func(name, usage, func(value string) error {
+			if seen || value == "" {
+				return errLocateUsage
+			}
+			seen = true
+			initial = value
+			return nil
+		})
+		return &initial
+	}
+	dir := once("repo", ".", "local checkout root")
+	commit := once("commit", "", "full commit")
+	under := once("under", "", "authorized repository subdirectory")
+	dest := once("out", "", "new private portfolio")
+	if flags.Parse(args) != nil || *dir == "" || *commit == "" || *under == "" || flags.NArg() != 1 || *dest == "-" {
+		return errLocateUsage
+	}
+	raw, err := snapshotInput(flags.Arg(0))
+	if err != nil {
+		return err
+	}
+	receipt, data, err := intake.LocatePortfolio(ctx, *dir, *commit, *under, raw)
+	if err != nil {
+		return err
+	}
+	if *dest != "" {
+		if err = writeSubmission(*dest, data); err != nil {
+			return err
+		}
 	}
 	return json.NewEncoder(out).Encode(receipt)
 }
