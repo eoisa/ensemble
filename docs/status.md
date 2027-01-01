@@ -2,7 +2,7 @@
 
 The [design review](design/README.md) records the original proposal. This page separates repeatable implementation results from the remaining [release requirements](design/validation.md#release-gates-after-implementation-is-authorized). A passing test run is evidence for its own workload and environment.
 
-**Use today** for a local development trial with synthetic inputs. Start at the [quick start](../README.md#run-locally). Try the on-device team for real local inference. Inspect the independent verdict, download the patch and compare the files. A separate [connected deployment](connected.md) is available for controlled integration testing.
+**Use today** for a [supervised alpha](alpha.md) with synthetic inputs. A clean-session browser walkthrough reached 28/28 checks with the scripted team and 84/84 with the on-device model. Both allowed a follow-up question and a verified patch download. These were automated walkthroughs on a local Mac. Independent tester feedback is pending. Start at the [quick start](../README.md#run-locally). Try the on-device team for real local inference. Inspect the independent verdict, download the patch and compare the files. A separate [connected deployment](connected.md) is available for controlled integration testing.
 
 **Keep customer launch on hold.** No public SaaS instance, hosted model quota, live GitHub installation, production data or 25,000-worker hosted capacity is established by this repository. No equivalence to another company's private system has been measured.
 

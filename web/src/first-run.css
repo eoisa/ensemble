@@ -1,0 +1,269 @@
+.tryLink,
+.tryResult a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--purple);
+  font-size: 13px;
+  font-weight: 550;
+  text-decoration: none;
+}
+.tryLink {
+  margin-top: 19px;
+}
+.tryLink:hover,
+.tryResult a:hover,
+.tryActions a:hover {
+  text-decoration: underline;
+}
+.home.firstRun {
+  max-width: 710px;
+  padding-top: clamp(34px, 6vh, 80px);
+  padding-bottom: 64px;
+}
+.firstRun .start h1 {
+  margin-bottom: 10px;
+}
+.trySummary {
+  font-size: 15px;
+  line-height: 1.55;
+  max-width: 64ch;
+  color: #494f5b;
+}
+.tryChart {
+  margin: 24px 0;
+  padding: 20px 24px;
+  border: 1px solid #e8e4fa;
+  background: linear-gradient(110deg, #f8f6ff, #f8faff);
+  border-radius: 16px;
+}
+.tryChart h2 {
+  margin-bottom: 14px;
+  font-size: 15px;
+}
+.tryChart > div {
+  display: grid;
+  grid-template-columns: 104px 1fr 46px 89px;
+  gap: 13px;
+  align-items: center;
+  margin-top: 8px;
+  font-variant-numeric: tabular-nums;
+  font-size: 13px;
+}
+.tryChart > div > span:last-child,
+.tryChart strong {
+  text-align: right;
+}
+.tryChart > div > span:last-child,
+.tryChart p,
+.tryLaunch p,
+.tryTip {
+  color: #5d6472;
+  font-size: 13px;
+}
+.tryChart p {
+  margin-top: 13px;
+}
+.rateBar {
+  display: block;
+  height: 11px;
+  background: #e8e6f4;
+  border-radius: 4px;
+  overflow: hidden;
+}
+.rateBar > span {
+  display: block;
+  height: 100%;
+  background: #7261d4;
+  border-radius: 4px;
+}
+.tryChart > div:nth-of-type(2) .rateBar > span {
+  background: #403587;
+}
+.tryGoal {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.tryGoal small,
+.tryLaunch legend {
+  color: #535965;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.5;
+}
+.tryGoal strong {
+  font-size: 22px;
+  letter-spacing: -0.03em;
+}
+.tryLaunch fieldset {
+  margin: 17px 0 14px;
+  padding: 0;
+  min-width: 0;
+  border: none;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.tryLaunch legend {
+  padding: 0 0 6px;
+}
+.tryLaunch label {
+  display: flex;
+  flex-direction: row;
+  align-items: flex-start;
+  gap: 10px;
+  cursor: pointer;
+  padding: 15px;
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  line-height: 1.48;
+}
+.tryLaunch label:has(input:checked) {
+  border-color: #9c8cf9;
+  box-shadow: 0 0 0 1px #cec7ff;
+  background: #fbfaff;
+}
+.tryLaunch label:focus-within {
+  outline: 2px solid var(--purple);
+  outline-offset: 3px;
+}
+.tryLaunch input[type='radio'] {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 2px 0;
+  accent-color: var(--primary);
+}
+.tryLaunch label span {
+  font-size: 13px;
+  color: #555c68;
+  font-weight: 400;
+}
+.tryLaunch label strong {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--dark);
+  font-size: 14px;
+  font-weight: 600;
+  margin-bottom: 4px;
+}
+.tryLaunch label strong svg {
+  color: var(--purple);
+}
+.tryLaunch .tryLocal {
+  font-size: 14px;
+  margin: 15px 0 5px;
+  color: var(--dark);
+}
+.tryLaunch [role='alert'] {
+  color: #a73531;
+  margin-top: 10px;
+}
+.tryActions {
+  display: flex;
+  gap: 19px;
+  flex-wrap: wrap;
+  align-items: center;
+  margin-top: 20px;
+}
+.tryActions a {
+  font-size: 13px;
+  color: var(--purple);
+  text-decoration: none;
+}
+.tryTip {
+  display: flex;
+  gap: 10px;
+  padding-top: 18px;
+  border-top: 1px solid var(--line);
+  margin-top: 24px;
+}
+.tryTip svg,
+.tryResult h3 svg {
+  flex: none;
+  color: var(--green);
+  margin-top: 1px;
+}
+.tryResult {
+  margin: 14px 0 8px;
+  padding: 14px 16px;
+  border: 1px solid #cde7db;
+  border-radius: 12px;
+  background: #f6fcf9;
+  color: #344a43;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.tryResult h3 {
+  display: flex;
+  gap: 8px;
+  font-size: 15px;
+  line-height: 1.38;
+  color: #155d47;
+}
+.tryScore {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  margin: 12px 0 8px;
+  font-variant-numeric: tabular-nums;
+}
+.tryScore b {
+  font-size: 15px;
+  color: #103d2e;
+}
+.tryResult p {
+  margin: 6px 0;
+}
+.tryResult a {
+  margin-top: 5px;
+}
+@media (max-width: 600px) {
+  .home.firstRun {
+    padding-top: 21px;
+  }
+  .tryChart {
+    padding: 13px 14px;
+    margin: 15px 0;
+  }
+  .tryChart > div {
+    grid-template-columns: minmax(83px, 97px) minmax(27px, 1fr) 35px 69px;
+    gap: 4px;
+    font-size: 12px;
+  }
+  .tryChart > div > span:last-child {
+    font-size: 12px;
+  }
+  .trySummary {
+    font-size: 14px;
+  }
+  .tryGoal strong {
+    font-size: 19px;
+  }
+  .tryLaunch fieldset {
+    grid-template-columns: 1fr;
+    margin: 10px 0;
+    gap: 7px;
+  }
+  .tryLaunch label {
+    padding: 10px 12px;
+  }
+  .tryActions {
+    margin-top: 14px;
+    gap: 12px;
+  }
+  .tryResult {
+    padding: 12px;
+  }
+}
+@media (max-width: 370px) {
+  .tryChart > div {
+    grid-template-columns: 1fr 36px 69px;
+  }
+  .rateBar {
+    display: none;
+  }
+}

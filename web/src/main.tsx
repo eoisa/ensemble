@@ -1,3 +1,4 @@
+import { canTry, FirstRun, sampleGoal } from './first-run'
 import { chooseSource, EvaluationMenu, useEvaluationMenu } from './evaluation-choice'
 import { LaunchReview, checkTerms, type LaunchPreview } from './launch'
 import { TopicInputs } from './topic-inputs'
@@ -179,12 +180,24 @@ function SignIn({ reload }: { reload: () => void }) {
     </div>
   )
 }
-function Composer({ o, refresh, close }: { o: Overview; refresh: () => void; close?: () => void }) {
-  const [text, set] = useState('')
+function Composer({
+  o,
+  refresh,
+  close,
+  guided = false,
+}: {
+  o: Overview
+  refresh: () => void
+  close?: () => void
+  guided?: boolean
+}) {
+  const [text, set] = useState(guided ? sampleGoal : '')
   const singlePilot = !!o.workspace.singlePilot
   const [opts, toggle] = useState(singlePilot)
   const [mode, select] = useState(singlePilot ? 'connected' : 'local')
-  const [source, pick] = useState(singlePilot ? (o.destination?.snapshot ?? '') : o.sources[0].id)
+  const [source, pick] = useState(
+    guided ? 'studio-demo' : singlePilot ? (o.destination?.snapshot ?? '') : o.sources[0].id,
+  )
   const [delivery, setDelivery] = useState('change')
   const [measurement, measure] = useState<ActivityRequest>()
   const [release, setRelease] = useState<{ destination: string; limit: number }>()
@@ -247,8 +260,10 @@ function Composer({ o, refresh, close }: { o: Overview; refresh: () => void; clo
       : reviews.slots > 1000 && !reviews.large
         ? 'Confirm requests above 1,000 slots.'
         : '')
-  const [forum, opt] = useState(false)
-  const [feed, setFeed] = useState<Feed>({ kind: 'recent', selected: [] })
+  const [forum, opt] = useState(guided)
+  const [feed, setFeed] = useState<Feed>(
+    guided ? { kind: 'team', selected: [] } : { kind: 'recent', selected: [] },
+  )
   const [requireCheck, requireDraft] = useState(false)
   const canRequire =
     forum &&
@@ -358,6 +373,18 @@ function Composer({ o, refresh, close }: { o: Overview; refresh: () => void; clo
         : 'Team thread and recent workspace posts'
   async function start(intent: 'direct' | 'check' | 'apply' = 'direct') {
     if (!text.trim() || busy || o.workspace.frozen) return
+    if (
+      guided &&
+      (!canTry(o) ||
+        text !== sampleGoal ||
+        source !== 'studio-demo' ||
+        connected ||
+        publish ||
+        !forum ||
+        feed.kind !== 'team' ||
+        (onDevice && (!o.device || o.actor.role !== 'admin')))
+    )
+      return
     if (singlePilot && !publish) {
       toggle(true)
       setError(
@@ -461,6 +488,24 @@ function Composer({ o, refresh, close }: { o: Overview; refresh: () => void; clo
       setBusy(false)
     }
   }
+  if (guided && canTry(o))
+    return (
+      <FirstRun
+        o={o}
+        device={onDevice}
+        choose={(local) => {
+          if (busy || retry) return
+          select(local ? 'device' : 'local')
+          setError('')
+          request.current = crypto.randomUUID()
+        }}
+        start={() => void start()}
+        busy={busy}
+        disabled={disabled}
+        error={error}
+        retry={!!retry}
+      />
+    )
   if (singlePilot && o.missions.length && !retry) {
     const original = o.missions[0]
     return (
@@ -1125,6 +1170,11 @@ function Home({ o, refresh }: { o: Overview; refresh: () => void }) {
             : 'What should we take on?'}
         </h1>
         <Composer o={o} refresh={refresh} />
+        {canTry(o) && (
+          <a href="#alpha" className="tryLink">
+            New here? Try a guided mission <ArrowRight size={14} />
+          </a>
+        )}
       </div>
       <ProjectList o={o} />
     </main>
@@ -1420,7 +1470,9 @@ function App() {
             </a>
             <ChevronRight size={14} />
             <span className="crumb">
-              {m?.goal ?? destinations.find((d) => d.id === page)?.name ?? 'Missions'}
+              {route === 'alpha' && canTry(o)
+                ? 'Guided mission'
+                : (m?.goal ?? destinations.find((d) => d.id === page)?.name ?? 'Missions')}
             </span>
           </div>
           <span className="live">
@@ -1437,6 +1489,8 @@ function App() {
         {error && <p role="alert">{error}</p>}
         {page === 'terminal' ? (
           <PairTerminal o={o} route={route} key={route} />
+        ) : route === 'alpha' && canTry(o) ? (
+          <Composer key={'alpha/' + viewFor(o)} o={o} refresh={refresh} guided />
         ) : page === 'mission' && id ? (
           <MissionPage key={id} id={id} o={o} refresh={refresh} />
         ) : stale && (page === 'forum' || page === 'oversight') ? (

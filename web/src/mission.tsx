@@ -50,6 +50,7 @@ import type {
 } from './api'
 import { Dialog, Events, Mark, Notice, SafeLink } from './shared'
 import { CheckedSummary } from './checks'
+import { InvitationResult, canTry } from './first-run'
 import { LeadQuestions } from './lead-questions'
 import { StopReceipt } from './recall'
 import { Clarification } from './clarify'
@@ -1492,49 +1493,50 @@ function summaryLines(patch: Artifact) {
   return groups
 }
 
-function SelectedChange({ d }: { d: Detail }) {
+function SelectedChange({ d, demo }: { d: Detail; demo: boolean }) {
   const m = d.mission
   if (!m.candidate || m.state !== 'delivered' || (m.withheldThrough ?? 0) >= m.revision) return null
   const patch = d.artifacts.find(
     (a) =>
       a.kind === 'patch' && a.id === m.candidate && a.revision === m.revision && a.mission === m.id,
   )
-  if (
-    !patch ||
-    !d.artifacts.some(
-      (a) =>
-        a.kind === 'verdict' &&
-        a.passed &&
-        a.verifies === patch.id &&
-        a.hash === patch.hash &&
-        a.base === patch.base &&
-        a.mission === m.id &&
-        a.revision === m.revision,
-    )
+  if (!patch) return null
+  const verdict = d.artifacts.find(
+    (a) =>
+      a.kind === 'verdict' &&
+      a.passed &&
+      a.verifies === patch.id &&
+      a.hash === patch.hash &&
+      a.base === patch.base &&
+      a.mission === m.id &&
+      a.revision === m.revision,
   )
-    return null
+  if (!verdict) return null
   const groups = summaryLines(patch)
   if (!groups) return null
   return (
-    <figure className="selectedChange" aria-label="Verified edit">
-      <figcaption>
-        <ShieldCheck size={14} />
-        {groups.length === 1 ? 'Verified edit' : `Verified edits in ${groups.length} files`}
-      </figcaption>
-      {groups.map((g) => (
-        <div key={g.path}>
-          {groups.length > 1 && <code className="editPath">{g.path}</code>}
-          <pre>
-            {g.lines.map((line, i) => (
-              <span key={i} className={line.startsWith('-') ? 'minus' : 'plus'}>
-                {line}
-                {'\n'}
-              </span>
-            ))}
-          </pre>
-        </div>
-      ))}
-    </figure>
+    <>
+      {demo && <InvitationResult mission={m} verdict={verdict} />}
+      <figure className="selectedChange" aria-label="Verified edit">
+        <figcaption>
+          <ShieldCheck size={14} />
+          {groups.length === 1 ? 'Verified edit' : `Verified edits in ${groups.length} files`}
+        </figcaption>
+        {groups.map((g) => (
+          <div key={g.path}>
+            {groups.length > 1 && <code className="editPath">{g.path}</code>}
+            <pre>
+              {g.lines.map((line, i) => (
+                <span key={i} className={line.startsWith('-') ? 'minus' : 'plus'}>
+                  {line}
+                  {'\n'}
+                </span>
+              ))}
+            </pre>
+          </div>
+        ))}
+      </figure>
+    </>
   )
 }
 
@@ -1901,7 +1903,9 @@ function Conversation({
                 Open investigation <ArrowUpRight size={14} />
               </a>
             )}
-            {entry.kind === 'result' && entry.revision === m.revision && <SelectedChange d={d} />}
+            {entry.kind === 'result' && entry.revision === m.revision && (
+              <SelectedChange d={d} demo={canTry(o)} />
+            )}
             {entry.id === currentStop && m.blocker && (
               <aside className="blockGuide" aria-label="Review this decision">
                 <strong>Before continuing</strong>

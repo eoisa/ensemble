@@ -21,6 +21,11 @@ voice:
 start-voice: setup voice
 	eval "$$(scripts/db env)" && unset ISA_ADMIN_URL && ISA_VOICE_BIN="$(CURDIR)/.local/voice/build/bin/whisper-cli" ISA_VOICE_MODEL="$(CURDIR)/.local/voice/ggml-tiny.en.bin" isa serve
 dev: bootstrap start
+.PHONY: alpha alpha-device
+alpha: db build
+	python3 -B scripts/alpha.py
+alpha-device: db build device
+	python3 -B scripts/alpha.py --device
 stop:
 	scripts/db stop
 unit:

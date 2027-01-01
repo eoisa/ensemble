@@ -4,13 +4,15 @@ Give a lead agent a goal like **“Make onboarding better.”** The lead can ask
 
 **Experimental.** You can run a complete local mission today. A hosted customer rollout still needs live provider, GitHub, isolation and capacity trials. [See the evidence and open requirements](docs/status.md) or [plan a first customer pilot](docs/first-pilot.md).
 
-[Run locally](#run-locally) · [Use a local model](#use-a-local-model) · [Operator guide](docs/guide.md) · [Architecture](docs/design/architecture.md) · [Security](SECURITY.md)
+[Guided alpha](docs/alpha.md) · [Run locally](#run-locally) · [Use a local model](#use-a-local-model) · [Operator guide](docs/guide.md) · [Architecture](docs/design/architecture.md) · [Security](SECURITY.md)
 
 ![A local onboarding mission with the lead conversation, four specialists and an independent checker](docs/screenshots/mission.png)
 
 In this [local model run](docs/on-device.md), the team traced a dropped invitation to a redirect after sign-in. The patch took the sample product from 78 to 84 passing checks out of 84. The pull request and issue update were simulated. The exercise did not measure customer activation.
 
 ## Run locally
+
+**Hosting a tester?** Follow the [supervised alpha walkthrough](docs/alpha.md). After setup, `make alpha` creates a fresh local session for one participant. Use `make alpha-device` for an optional on-device model. Both print a private browser address and discard that session’s database on normal exit. Use sample information only.
 
 Use macOS or Linux with Git, PostgreSQL 17 or newer including server binaries on your PATH, Node 22.12 or newer, npm, Make and Python 3.12 or newer. The bootstrap script uses Go 1.26+ or fetches a verified SDK into the checkout. Run as a regular user.
 
