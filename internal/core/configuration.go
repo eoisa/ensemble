@@ -118,6 +118,12 @@ func (s *Store) Configure(ctx context.Context, d Deployment, sync bool) error {
 		if !sync && (pin.Version > 0 || legacy && !d.Demo) {
 			return fmt.Errorf("%w. Verify the complete member list and run isa sync", ErrConfiguration)
 		}
+		if d.Policy.SinglePilot && !t.Workspace.SinglePilot {
+			var used bool
+			if !t.read("SELECT EXISTS(SELECT 1 FROM isa.missions WHERE tenant=$1 AND space=$2)", &used, t.Tenant, t.Space) || used || t.Workspace.Held != 0 || t.Workspace.Spent != 0 {
+				return fmt.Errorf("%w: singlePilot needs a fresh workspace without prior missions or charges", ErrConfiguration)
+			}
+		}
 		if d.Policy.Budget < t.Workspace.Held+t.Workspace.Spent {
 			return fmt.Errorf("%w: budget below spent and reserved charges", ErrLimit)
 		}

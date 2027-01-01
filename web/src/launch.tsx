@@ -62,6 +62,7 @@ function savePilot(p: PilotLaunch) {
 }
 
 export type LaunchPreview = {
+  singlePilot?: boolean
   pilot?: PilotLaunch
   readings?: ReadingLabel[]
   readingReserve?: number
@@ -117,6 +118,8 @@ export function checkTerms(
 ) {
   if (
     !v ||
+    !!v.singlePilot !== !!workspace.workspace.singlePilot ||
+    (v.singlePilot && !v.pilot) ||
     typeof v.id !== 'string' ||
     !/^[a-f0-9]{64}$/.test(v.id) ||
     !Object.hasOwn(leadState, v.leadStatus) ||
@@ -260,6 +263,12 @@ export function LaunchReview({
   return (
     <Dialog title="Mission check" close={close}>
       <div className="launchReview">
+        {v.singlePilot && (
+          <p>
+            <strong>One pilot mission.</strong> Starting uses this workspace’s only launch, even if
+            the change is cancelled or fails. You can reopen the same mission.
+          </p>
+        )}
         <div className={fits ? 'leadFit' : 'leadWait'}>
           <Icon size={18} />
           <div>

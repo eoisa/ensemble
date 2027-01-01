@@ -4,6 +4,22 @@ Use these commands for a [first pilot](first-pilot.md) with detached JavaScript 
 
 **Keep the evidence private.** Use a trusted directory outside the source checkout. Give the reviewer the reviewed deployment configuration via `ISA_CONFIG` and access to the named reports. Keep credentials, private examples, raw invoices and the publisher's key on their respective systems. A digest helps detect a mix-up. It cannot prove who created a report. Retain the original reports and the two expected digests through an independent, trusted channel.
 
+## Limit a workspace to one pilot
+
+For a fresh, dedicated customer trial, the operator can set `"singlePilot": true` inside that workspace's `policy` object before provisioning. The default is off. Leave the existing identity, spending, source and destination checks in place. The setting requires a connected lead and builder, a pinned detached function verifier and an isolated GitHub check environment for the same snapshot. Use a separate rehearsal workspace for practice.
+
+1. Choose a workspace budget that already bounds the full pilot. Add the approved source and verify the customer, worker and publication settings.
+2. Enter the goal and select the pull request and issue update. **Check limits** creates a preview. Review the launch receipt and the [offline evidence](#before-launch) before starting.
+3. **Start checked mission** uses the one start. The browser keeps the request ID for a retry of the same draft. If the result is uncertain, first look for the mission in this workspace. Keep its ID. Do not start another workspace to repeat an uncertain external write.
+
+Previewing and rejected submissions do not spend a start. The first accepted mission uses it even if cancelled, stopped immediately or archived. A second request with a different key fails, including one sent to another API replica by another administrator. The original actor can replay the original request with its original key to recover the same receipt, subject to current authentication and access. A standalone evaluation, scripted example or unchecked start cannot consume the launch.
+
+The service checks the existing mission rows while holding the workspace writer lock. The mission and command receipt commit in the same transaction. An operator cannot enable the setting on an already used workspace. Reapplying the same deployment preserves the limit. Deliberately changing the deployment to remove it requires the [normal change procedure](connected.md#change-an-existing-deployment).
+
+This limits **mission starts in one database**. It does not validate the contents of an offline plan, freeze the goal after launch, change existing control permissions, cap an individual external charge or deduplicate work in another workspace. Pausing, resuming, approved corrections and normal steering of that mission remain available. A revised goal or changed budget can still fail the original pilot review. Preserve the recovery fence on a restored database and compare with the external accounts before admitting work.
+
+The two-server test uses separate database pools, a local identity provider and two administrator sessions in one configured workspace. On 1 January 2027, 24 consecutive races with Go's race detector each allowed one start. The other administrator could neither reuse the winner's preview nor launch a second mission. Replaying the winning command returned the original mission before and after a stop. The test runs no task workers and contacts no model or GitHub account.
+
 ## Before launch
 
 Use `umask 077`. The following files have fixed names. Each must be a regular file of at most 4 MiB. Keep an unmodified copy of the exact JSON used for each inspection.

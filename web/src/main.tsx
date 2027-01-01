@@ -181,9 +181,10 @@ function SignIn({ reload }: { reload: () => void }) {
 }
 function Composer({ o, refresh, close }: { o: Overview; refresh: () => void; close?: () => void }) {
   const [text, set] = useState('')
-  const [opts, toggle] = useState(false)
-  const [mode, select] = useState('local')
-  const [source, pick] = useState(o.sources[0].id)
+  const singlePilot = !!o.workspace.singlePilot
+  const [opts, toggle] = useState(singlePilot)
+  const [mode, select] = useState(singlePilot ? 'connected' : 'local')
+  const [source, pick] = useState(singlePilot ? (o.destination?.snapshot ?? '') : o.sources[0].id)
   const [delivery, setDelivery] = useState('change')
   const [measurement, measure] = useState<ActivityRequest>()
   const [release, setRelease] = useState<{ destination: string; limit: number }>()
@@ -357,6 +358,13 @@ function Composer({ o, refresh, close }: { o: Overview; refresh: () => void; clo
         : 'Team thread and recent workspace posts'
   async function start(intent: 'direct' | 'check' | 'apply' = 'direct') {
     if (!text.trim() || busy || o.workspace.frozen) return
+    if (singlePilot && !publish) {
+      toggle(true)
+      setError(
+        'Review the repository and issue, then select the pull request option to check this draft.',
+      )
+      return
+    }
     if (needsConsent) {
       toggle(true)
       setError(menu.invalid || 'Confirm that the lead may run one of these checks.')
@@ -403,7 +411,7 @@ function Composer({ o, refresh, close }: { o: Overview; refresh: () => void; clo
         showReview(true)
         return
       }
-      if (intent === 'check' || (intent === 'direct' && hostedChoice)) {
+      if (intent === 'check' || (intent === 'direct' && (hostedChoice || singlePilot))) {
         if (!canCheck || retry) return
         const value = await post<LaunchPreview>(root + 'mission-preview', draft)
         checkTerms(value, draft, target, o, expectedReadings)
@@ -453,9 +461,35 @@ function Composer({ o, refresh, close }: { o: Overview; refresh: () => void; clo
       setBusy(false)
     }
   }
+  if (singlePilot && o.missions.length && !retry) {
+    const original = o.missions[0]
+    return (
+      <Notice>
+        This workspace has used its one pilot launch.{' '}
+        <a href={'#mission/' + original.id} onClick={close}>
+          Open the original mission
+        </a>
+      </Notice>
+    )
+  }
+  if (singlePilot && o.actor.role !== 'admin')
+    return <Notice>An administrator can start this workspace’s one pilot mission.</Notice>
+  if (singlePilot && !target)
+    return (
+      <Notice>
+        Import the approved GitHub snapshot in Workspace before starting the pilot. Check that the
+        source and verifier match the configured destination.
+      </Notice>
+    )
   return (
     <>
       <div className="composer">
+        {singlePilot && (
+          <Notice>
+            One pilot mission is available. Write the goal, confirm the repository and issue, then
+            check limits. A preview uses no model calls.
+          </Notice>
+        )}
         <textarea
           ref={field}
           rows={3}
@@ -524,7 +558,7 @@ function Composer({ o, refresh, close }: { o: Overview; refresh: () => void; clo
             <button
               type="button"
               className="plain"
-              disabled={disabled || (!!retry && !retry.previewId)}
+              disabled={disabled || (singlePilot && !publish) || (!!retry && !retry.previewId)}
               onClick={() => void start('check')}
             >
               {retry?.previewId
@@ -557,11 +591,13 @@ function Composer({ o, refresh, close }: { o: Overview; refresh: () => void; clo
               disabled={disabled}
               onClick={() => void start()}
               aria-label={
-                hostedChoice
-                  ? 'Review model charges'
-                  : waitForOwner
-                    ? 'Save and wait for input'
-                    : 'Start mission'
+                singlePilot
+                  ? 'Review pilot launch'
+                  : hostedChoice
+                    ? 'Review model charges'
+                    : waitForOwner
+                      ? 'Save and wait for input'
+                      : 'Start mission'
               }
             >
               <ArrowUp size={19} />
@@ -578,6 +614,7 @@ function Composer({ o, refresh, close }: { o: Overview; refresh: () => void; clo
             <label>
               Product source
               <select
+                disabled={singlePilot}
                 value={source}
                 onChange={(e) => {
                   const chosen = o.sources.find((s) => s.id === e.target.value)
@@ -713,6 +750,7 @@ function Composer({ o, refresh, close }: { o: Overview; refresh: () => void; clo
                 <label>
                   Execution
                   <select
+                    disabled={singlePilot}
                     value={mode}
                     onChange={(e) => {
                       select(e.target.value)
@@ -733,6 +771,7 @@ function Composer({ o, refresh, close }: { o: Overview; refresh: () => void; clo
                   <label>
                     Deliverable
                     <select
+                      disabled={singlePilot}
                       value={outcome}
                       onChange={(e) => {
                         setDelivery(e.target.value)
@@ -845,7 +884,7 @@ function Composer({ o, refresh, close }: { o: Overview; refresh: () => void; clo
                 </span>
               </label>
             )}
-            {o.actor.role !== 'service' && (!evaluating || waitForOwner) && (
+            {!singlePilot && o.actor.role !== 'service' && (!evaluating || waitForOwner) && (
               <label className="check">
                 <input
                   type="checkbox"
@@ -951,7 +990,7 @@ function Composer({ o, refresh, close }: { o: Overview; refresh: () => void; clo
       ) : (
         error && <p role="alert">{error}</p>
       )}
-      {!evaluating && (
+      {!singlePilot && !evaluating && (
         <div className="row examples">
           {teamPreset && (
             <button
@@ -1078,7 +1117,13 @@ function Home({ o, refresh }: { o: Overview; refresh: () => void }) {
         <div className="eyebrow">
           <span className="dot" /> Mission lead
         </div>
-        <h1>What should we take on?</h1>
+        <h1>
+          {o.workspace.singlePilot
+            ? o.missions.length
+              ? 'Your pilot mission'
+              : 'Plan your pilot mission'
+            : 'What should we take on?'}
+        </h1>
         <Composer o={o} refresh={refresh} />
       </div>
       <ProjectList o={o} />
@@ -1127,7 +1172,8 @@ function Side({
         }}
       >
         <Plus size={16} />
-        New mission<kbd>⌘ K</kbd>
+        {o.workspace.singlePilot ? 'Pilot mission' : 'New mission'}
+        <kbd>⌘ K</kbd>
       </button>
       <nav>
         {destinations
@@ -1422,7 +1468,10 @@ function App() {
         )}
       </div>
       {modal && (
-        <Dialog close={() => open(false)} title="New mission">
+        <Dialog
+          close={() => open(false)}
+          title={o.workspace.singlePilot ? 'Pilot mission' : 'New mission'}
+        >
           <Composer o={o} refresh={refresh} close={() => open(false)} />
         </Dialog>
       )}

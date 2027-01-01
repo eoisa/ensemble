@@ -1083,6 +1083,16 @@ export function Workspace({ o, refresh }: Props) {
           <strong>{o.workspace.maxWorkers.toLocaleString()}</strong>
           <span>Large runs</span>
           <strong>{o.workspace.allowLarge ? 'Opt-in required' : 'Off'}</strong>
+          {o.workspace.singlePilot && (
+            <>
+              <span>One pilot mission</span>
+              {o.missions.length ? (
+                <a href={'#mission/' + o.missions[0].id}>View the existing pilot</a>
+              ) : (
+                <strong>One checked start available</strong>
+              )}
+            </>
+          )}
         </div>
         {!o.workspace.frozen && ['admin', 'security'].includes(o.actor.role) && (
           <div className="safety">

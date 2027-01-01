@@ -21,6 +21,7 @@ type PilotLaunch struct {
 }
 
 type LaunchPreview struct {
+	SinglePilot     bool            `json:"singlePilot,omitempty"`
 	RequireEachFile bool            `json:"requireEachFile,omitempty"`
 	Pilot           *PilotLaunch    `json:"pilot,omitempty"`
 	Readings        []ReadingLabel  `json:"readings,omitempty"`
@@ -65,7 +66,35 @@ func (t *Tx) PreviewLaunch(in NewMission) (LaunchPreview, error) {
 	return v, t.failure
 }
 
+func (m Mission) pilotEligible() bool {
+	return m.Mode == Connected && m.Publish && m.Deliverable == "change" && !m.WaitForOwner && m.SourceReview != ""
+}
+
+// Only Create consumes a start. Its ordinary workspace writer lock
+// serializes this existence check and the inserted mission. Command has
+// already handled a retry with the same actor, key and body. A preview
+// can become stale, so always repeat the check on the write path.
+func (t *Tx) checkSinglePilot(in NewMission, preview *LaunchPreview) error {
+	if !t.Actor.Admin() || !t.Actor.human() {
+		return ErrDenied
+	}
+	if in.Mode != Connected || !in.Publish || in.SourceReview == "" || (preview == nil && in.PreviewID == "") {
+		return invalid("this workspace allows one checked GitHub change. Review the approved source and check limits before starting")
+	}
+	var used bool
+	if !t.read("SELECT EXISTS(SELECT 1 FROM isa.missions WHERE tenant=$1 AND space=$2)", &used, t.Tenant, t.Space) {
+		return ErrConflict
+	}
+	if used {
+		return invalid("this workspace has already started its pilot. Open the original mission")
+	}
+	return nil
+}
+
 func (t *Tx) checkLaunch(in NewMission, m *Mission, source storedSource, preview *LaunchPreview) error {
+	if t.Workspace.SinglePilot && !m.pilotEligible() {
+		return invalid("choose a verified change and resolve the owner question before this pilot")
+	}
 	if preview == nil && in.PreviewID == "" {
 		return nil
 	}
@@ -115,12 +144,13 @@ func (t *Tx) checkLaunch(in NewMission, m *Mission, source storedSource, preview
 		return err
 	}
 	*preview = LaunchPreview{
-		ID: id, At: t.Now, Mode: m.Mode, Snapshot: m.Snapshot, Source: source.Name, Base: source.Base, Files: len(source.Files),
+		SinglePilot: t.Workspace.SinglePilot,
+		ID:          id, At: t.Now, Mode: m.Mode, Snapshot: m.Snapshot, Source: source.Name, Base: source.Base, Files: len(source.Files),
 		Deliverable: m.Deliverable, Budget: m.Budget, Remaining: f.WorkspaceRemaining, Slots: m.Slots, Available: f.Free,
 		RecentWorkers: workers.Recent, ReadySeconds: workers.WindowSeconds, Routes: f.Routes,
 		RequireEachFile: m.RequireEachFile, RequireHoldout: m.RequireHoldout, AssignFiles: m.AssignFiles, Publish: m.Publish, Forum: m.Forum, WaitForOwner: m.WaitForOwner,
 	}
-	if m.Mode == Connected && m.Publish && m.Deliverable == "change" && !m.WaitForOwner && m.SourceReview != "" {
+	if m.pilotEligible() {
 		preview.Pilot = &PilotLaunch{Preview: id, At: t.Now.UTC(), Scope: t.Scope, Snapshot: m.Snapshot, Binding: m.Binding,
 			SourceReview: m.SourceReview, Budget: m.Budget, OwnerChecks: m.RequireHoldout, RequireEachFile: m.RequireEachFile}
 	}

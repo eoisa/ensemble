@@ -23,6 +23,7 @@ export type Workspace = {
   held: number
   maxWorkers: number
   allowLarge: boolean
+  singlePilot?: boolean
 }
 export type ActivityRequest = {
   target: number

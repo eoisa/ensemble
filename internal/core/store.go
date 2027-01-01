@@ -90,15 +90,16 @@ func (m Member) Admin() bool    { return m.Role == "admin" }
 func (m Member) Security() bool { return m.Admin() || m.Role == "security" }
 
 type Workspace struct {
-	Frozen     bool   `json:"frozen"`
-	Revision   int    `json:"revision"`
-	ID         string `json:"id"`
-	Name       string `json:"name"`
-	Budget     int64  `json:"budget"`
-	Spent      int64  `json:"spent"`
-	Held       int64  `json:"held"`
-	MaxWorkers int    `json:"maxWorkers"`
-	AllowLarge bool   `json:"allowLarge"`
+	Frozen      bool   `json:"frozen"`
+	Revision    int    `json:"revision"`
+	ID          string `json:"id"`
+	Name        string `json:"name"`
+	Budget      int64  `json:"budget"`
+	Spent       int64  `json:"spent"`
+	Held        int64  `json:"held"`
+	MaxWorkers  int    `json:"maxWorkers"`
+	AllowLarge  bool   `json:"allowLarge"`
+	SinglePilot bool   `json:"singlePilot,omitempty"`
 }
 type Event struct {
 	Seq        int64       `json:"seq"`

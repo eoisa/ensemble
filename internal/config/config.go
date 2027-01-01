@@ -237,6 +237,11 @@ func (c Config) Validate() error {
 			!project.SafeText(w.Policy.Name, 160) || strings.TrimSpace(w.Policy.Name) == "" || len(w.Accounts) == 0 {
 			return errors.New("invalid or duplicate workspace")
 		}
+		if w.Policy.SinglePilot && (c.Demo || w.GitHub == nil || !w.GitHub.TrustedCI || len(w.GitHub.Files) == 0 ||
+			w.Sandbox == nil || w.Sandbox.Function == nil || w.Sandbox.Snapshot != w.GitHub.Snapshot ||
+			w.Routes["lead"].Provider == "" || w.Routes["builder"].Provider == "") {
+			return errors.New("singlePilot requires connected lead and builder routes, a detached function suite and its GitHub destination with isolated CI")
+		}
 		if w.ProcessLogins != nil && (c.Demo || len(c.Workspaces) != 1 || w.GitHub == nil || !w.ProcessLogins.Valid()) {
 			return errors.New("processLogins requires a single connected workspace, GitHub and three distinct dedicated logins")
 		}

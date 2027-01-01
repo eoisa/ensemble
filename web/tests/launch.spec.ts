@@ -4,12 +4,16 @@ import type { Overview } from '../src/api'
 
 // Exercise the browser without giving the demo server credentials. The same
 // requests go through the two authenticated servers in TestHostedDelivery.
-async function draft(page: Page, local: boolean) {
+async function draft(page: Page, local: boolean, singlePilot = false) {
   await page.goto('/')
   await page.getByLabel('Demo identity').selectOption('0')
   await page.getByRole('button', { name: 'Continue' }).click()
   await expect(page.getByText('Recent missions')).toBeVisible()
   const o: Overview = await (await page.request.get('/v1/overview')).json()
+  if (singlePilot) {
+    o.workspace.singlePilot = true
+    o.missions = []
+  }
   const snapshot = o.sources[0].id
   const destination = {
     repository: 'orbit/entry',
@@ -48,6 +52,7 @@ async function draft(page: Page, local: boolean) {
     return r.fulfill({
       json: {
         id: 'a'.repeat(64),
+        singlePilot,
         at,
         pilot: q.publish
           ? {
@@ -113,8 +118,17 @@ async function draft(page: Page, local: boolean) {
   })
   await page.reload()
   await page.getByLabel('Mission goal').fill('Make onboarding better.')
-  await page.getByRole('button', { name: 'Practice run' }).click()
-  await page.getByLabel('Execution').selectOption(local ? 'device' : 'connected')
+  if (!singlePilot) {
+    await page.getByRole('button', { name: 'Practice run' }).click()
+    await page.getByLabel('Execution').selectOption(local ? 'device' : 'connected')
+  } else {
+    await expect(page.getByRole('button', { name: 'Check limits' })).toBeDisabled()
+    await expect(page.getByLabel('Open a pull request against')).not.toBeChecked()
+    await expect(page.getByLabel('Execution')).toHaveValue('connected')
+    await expect(page.getByLabel('Execution')).toBeDisabled()
+    await expect(page.getByLabel('Product source')).toBeDisabled()
+    await expect(page.getByLabel('Wait for my answer')).toHaveCount(0)
+  }
   if (!local) {
     await page.getByLabel('Open a pull request against').check()
     await page.getByLabel('Follow-up commits').selectOption('1')
@@ -256,4 +270,61 @@ test('a receipt cannot silently drop the file check', async ({ page }) => {
   await expect(page.getByRole('alert')).toContainText('launch receipt differs')
   await expect(page.getByRole('dialog', { name: 'Mission check' })).toHaveCount(0)
   expect(goal.sends).toHaveLength(0)
+})
+
+for (const width of [375, 1440])
+  test('single pilot checks first and recovers a lost reply at ' + width, async ({ page }) => {
+    await page.setViewportSize({ width, height: 820 })
+    const goal = await draft(page, false, true)
+    const modal = page.getByRole('dialog', { name: 'Mission check' })
+    await expect(page.getByRole('button', { name: 'Start mission', exact: true })).toHaveCount(0)
+    await page.getByLabel('Mission goal').press('Enter')
+    await expect(modal).toContainText('One pilot mission.')
+    expect(goal.previews).toHaveLength(1)
+    expect(goal.sends).toHaveLength(0)
+    expect(await modal.evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThan(2)
+    await modal.getByRole('button', { name: 'Start checked mission' }).click()
+    await expect(modal.getByRole('alert')).toContainText('could not be confirmed')
+    await modal.getByRole('button', { name: 'Back to draft' }).click()
+    await page.getByRole('button', { name: 'Review pilot launch' }).click()
+    await modal.getByRole('button', { name: 'Retry submission' }).click()
+    await expect(page).toHaveURL(/#mission\/mission_checked$/)
+    expect(goal.sends).toHaveLength(2)
+    expect(goal.sends[0]).toEqual(goal.sends[1])
+    expect(JSON.parse(goal.sends[0].body).previewId).toBe('a'.repeat(64))
+    expect(goal.previews).toHaveLength(1)
+  })
+
+test('a used pilot points to the original mission on each start surface', async ({ page }) => {
+  await page.goto('/')
+  await page.getByLabel('Demo identity').selectOption('0')
+  await page.getByRole('button', { name: 'Continue' }).click()
+  await expect(page.getByText('Recent missions')).toBeVisible()
+  const created = await page.request.post('/v1/workspaces/product/missions', {
+    data: { goal: 'Pilot navigation example' },
+    headers: { 'Idempotency-Key': crypto.randomUUID(), Origin: new URL(page.url()).origin },
+  })
+  expect(created.status()).toBe(200)
+  const { id } = await created.json()
+  const overview: Overview = await (await page.request.get('/v1/overview')).json()
+  overview.missions = overview.missions.filter((m) => m.id === id)
+  expect(overview.missions).toHaveLength(1)
+  overview.workspace.singlePilot = true
+  await page.route('**/v1/overview', (r) => r.fulfill({ json: overview }))
+  await page.reload()
+  const original = page.getByRole('link', { name: 'Open the original mission' })
+  await expect(original).toHaveAttribute('href', '#mission/' + id)
+  await expect(page.getByLabel('Mission goal')).toHaveCount(0)
+  await page.getByRole('button', { name: /Pilot mission/ }).click()
+  const dlg = page.getByRole('dialog', { name: 'Pilot mission' })
+  await expect(dlg.getByRole('link', { name: 'Open the original mission' })).toHaveAttribute(
+    'href',
+    '#mission/' + id,
+  )
+  await dlg.getByRole('button', { name: 'Close dialog' }).click()
+  await page.getByRole('link', { name: 'Workspace', exact: true }).click()
+  await expect(page.getByRole('link', { name: 'View the existing pilot' })).toHaveAttribute(
+    'href',
+    '#mission/' + id,
+  )
 })

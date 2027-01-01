@@ -265,6 +265,11 @@ func (t *Tx) insertTeam(m Mission, tasks []Task, events []Event) error {
 }
 
 func (t *Tx) prepareMission(in NewMission, preview *LaunchPreview) (Mission, error) {
+	if t.Workspace.SinglePilot {
+		if err := t.checkSinglePilot(in, preview); err != nil {
+			return Mission{}, err
+		}
+	}
 	if in.AccountReadings || in.EvaluationOffers != nil || in.ChoiceBinding != "" {
 		return t.prepareChoice(in, preview)
 	}

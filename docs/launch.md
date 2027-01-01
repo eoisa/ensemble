@@ -43,6 +43,8 @@ A paired hosted terminal cannot create a model-backed mission or preview one. Us
 
 The server recomputes a digest from normalized input, workspace and owner, safety revision, configuration version and incarnation, source content, model and checker bindings, role choices, tool permissions and publication terms. Worker counts, reservations and current rate limits can change without altering this digest. A successful checked start records `mission.preview_matched`. The ID is a consistency check. It conveys no permission, does not reserve funds, does not deduplicate separate intentional starts and cannot replace the idempotency key.
 
+For one controlled customer trial, the operator can [limit the workspace to one checked start](pilot-review.md#limit-a-workspace-to-one-pilot). In this mode a second independent request cannot use the same launch, even on a different API replica. Repeating the original submission still uses its idempotency key.
+
 ## Verification
 
 The [core tests](../internal/core/launch_test.go) compare changing account use and check-ins, test a freeze and reopen, reject edited terms, and verify that a read leaves the event head unchanged. [Two API handlers](../internal/httpapi/launch_test.go) check session, view, binding, replay and private response handling. [Browser tests](../web/tests/launch.spec.ts) change the destination, drop responses and retry both submission paths. `make hosted` exercises two authenticated API replicas, a separate worker, private publication settings and a later read-only investigation. Its provider and GitHub responses are simulated.
