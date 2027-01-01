@@ -24,7 +24,7 @@ const framingAllowance = 1024
 func advertised(j core.Job, w *config.Workspace) core.Grant {
 	g := j.Task.Grant
 	g.Delegate = slices.DeleteFunc(slices.Clone(g.Delegate), func(role string) bool {
-		if _, ok := w.Routes[role]; !ok {
+		if _, ok := w.Routes[role]; !ok && j.Mission.ApplicationModel == nil {
 			return true
 		}
 		if j.Task.Depth >= core.MaxDepth || (len(j.Mission.Roles) > 0 && !slices.Contains(j.Mission.Roles, role)) {

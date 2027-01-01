@@ -26,6 +26,35 @@ export interface Tool<T> {
   parse: (input: string) => T
   execute: (input: T, context: ToolContext) => Promise<ToolResult>
 }
+
+/** The host supplies model IDs locally. They never enter a workflow plan,
+ * discussion, server receipt or approval. Role names match WorkflowStep.role. */
+export interface ModelRouting {
+  defaultModel: string
+  overrides?: Readonly<Record<string, string>>
+}
+export interface ReasoningContext extends ToolContext {
+  readonly model: string
+}
+export interface ReasoningTool<T> extends Omit<Tool<T>, 'write' | 'execute'> {
+  write?: false
+  execute: (input: T, context: ReasoningContext) => Promise<ToolResult>
+}
+
+export function modelForRole(models: ModelRouting, role: string): string {
+  const valid = (value: unknown): value is string =>
+    typeof value === 'string' && value.length > 0 && value.length <= 512 && !/[\s\x00-\x1f\x7f]/.test(value)
+  if (!valid(models?.defaultModel)) throw new TypeError('A default model is required for reasoning tools')
+  if (!role) throw new TypeError('A reasoning role is required')
+  const map = models.overrides
+  const model = map && Object.hasOwn(map, role) ? map[role] : models.defaultModel
+  if (!valid(model)) throw new TypeError('Invalid model override for ' + role)
+  return model
+}
+
+type Registration =
+  { reasoning: false; tool: Tool<unknown> } | { reasoning: true; tool: ReasoningTool<unknown> }
+
 export interface MCPClient {
   callTool(
     request: { name: string; arguments: Record<string, unknown> },
@@ -34,14 +63,25 @@ export interface MCPClient {
   ): Promise<{ content: unknown; isError?: boolean }>
 }
 export class Tools {
-  readonly #tools = new Map<string, Tool<unknown>>()
-  register<T>(definition: Tool<T>) {
-    if (this.#tools.has(definition.name)) throw new Error('Duplicate tool registration')
-    const registered = Object.freeze({ ...definition }) as Tool<unknown>
-    this.#tools.set(registered.name, registered)
+  readonly #tools = new Map<string, Registration>()
+  #install(entry: Registration) {
+    const name = entry.tool.name
+    if (this.#tools.has(name)) throw new Error('Duplicate tool registration')
+    this.#tools.set(name, entry)
     return () => {
-      if (this.#tools.get(registered.name) === registered) this.#tools.delete(registered.name)
+      if (this.#tools.get(name) === entry) this.#tools.delete(name)
     }
+  }
+  register<T>(definition: Tool<T>) {
+    return this.#install({ reasoning: false, tool: Object.freeze({ ...definition }) as Tool<unknown> })
+  }
+  /** Reasoners can propose changes. Put effects in separate approved write tools. */
+  registerReasoner<T>(definition: ReasoningTool<T>) {
+    if (definition.write) throw new TypeError('A reasoning tool cannot be a write tool')
+    return this.#install({
+      reasoning: true,
+      tool: Object.freeze({ ...definition }) as ReasoningTool<unknown>,
+    })
   }
   /** Only explicitly imported tools are visible. A model cannot choose the
    * server, grant, write classification or argument validator. */
@@ -59,22 +99,30 @@ export class Tools {
       },
     })
   }
-  resolve(step: WorkflowStep) {
-    const tool = this.#tools.get(step.tool)
-    if (!tool || step.permission !== tool.permission || !!step.write !== !!tool.write) {
+  resolve(step: WorkflowStep, models?: ModelRouting) {
+    const entry = this.#tools.get(step.tool)
+    if (!entry || step.permission !== entry.tool.permission || !!step.write !== !!entry.tool.write) {
       throw new Error('Tool is outside the local grant: ' + step.tool)
     }
-    const input = tool.parse(step.input)
+    // Resolve from the trusted local grant at preflight, before any work is
+    // claimed. A settings edit during a run cannot change later steps.
+    if (entry.reasoning && !models) throw new Error('Missing local model routing for ' + step.role)
+    const model = entry.reasoning ? modelForRole(models!, step.role) : undefined
+    const input = entry.tool.parse(step.input)
     return (ctx: ToolContext) => {
-      if (this.#tools.get(step.tool) !== tool) throw new Error('Tool grant was revoked')
+      if (this.#tools.get(step.tool) !== entry) throw new Error('Tool grant was revoked')
       ctx.signal.throwIfAborted()
-      return tool.execute(input, ctx)
+      return entry.reasoning
+        ? entry.tool.execute(input, { ...ctx, model: model! })
+        : entry.tool.execute(input, ctx)
     }
   }
 }
 export interface RunOptions {
   /** A trusted local plan. Never derive this from an unverified server response. */
   plan: WorkflowPlan
+  /** Required when any step uses a registered reasoning tool. */
+  models?: ModelRouting
   signal?: AbortSignal
   concurrency?: number
   pollMs?: number
@@ -264,7 +312,7 @@ export class WorkflowHandle {
     for (const step of structuredClone(options.plan.steps)) {
       if (step.write && !options.approve) throw new Error('A local approval handler is required for writes')
       if (grants.has(step.id)) throw new Error('Duplicate workflow step')
-      grants.set(step.id, { step, invoke: this.tools.resolve(step) })
+      grants.set(step.id, { step, invoke: this.tools.resolve(step, options.models) })
     }
     const controller = new AbortController()
     const signal = options.signal ? AbortSignal.any([controller.signal, options.signal]) : controller.signal

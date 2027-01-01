@@ -72,6 +72,8 @@ export const operations = {
   previewMission: ["POST", "/v1/workspaces/{space}/mission-preview", "application/json"],
   createMission: ["POST", "/v1/workspaces/{space}/missions", "application/json"],
   ask: ["POST", "/v1/missions/{id}/questions", "application/json"],
+  claimApplicationTurn: ["POST", "/v1/missions/{id}/application/claim", "application/json"],
+  completeApplicationTurn: ["POST", "/v1/missions/{id}/application/result", "application/json"],
   command: ["POST", "/v1/missions/{id}/commands", "application/json"],
   respond: ["POST", "/v1/decisions/{id}/responses", "application/json"],
   createThread: ["POST", "/v1/workspaces/{space}/threads", "application/json"],
@@ -172,6 +174,8 @@ export interface Operations {
   previewMission: { args: { space: string | number; body: NewMission }; result: Preview }
   createMission: { args: { space: string | number; body: NewMission }; result: Receipt }
   ask: { args: { id: string | number; body: Question }; result: Receipt }
+  claimApplicationTurn: { args: { id: string | number; body: AppmodelClaimApplicationTurn }; result: AppmodelApplicationPoll }
+  completeApplicationTurn: { args: { id: string | number; body: AppmodelApplicationResult }; result: Health }
   command: { args: { id: string | number; body: Control }; result: Receipt }
   respond: { args: { id: string | number; body: Response }; result: Receipt }
   createThread: { args: { space: string | number; body: NewThread }; result: Receipt }
@@ -234,6 +238,34 @@ export type Analysis = {
   "mission": string
   "revision": number
   "items": Array<ToolAudit> | null
+}
+export type ApplicationModel = {
+  "grant": string
+  "maxCalls": number
+}
+export type AppmodelApplicationPoll = {
+  "state": string
+  "revision": number
+  "generation": number
+  "turn"?: AppmodelApplicationTurn | null
+}
+export type AppmodelApplicationResult = {
+  "grant": string
+  "turn": string
+  "text"?: string
+  "failed"?: boolean
+}
+export type AppmodelApplicationTurn = {
+  "id": string
+  "role": string
+  "system": string
+  "input": string
+  "maxTokens": number
+}
+export type AppmodelClaimApplicationTurn = {
+  "grant": string
+  "revision": number
+  "generation": number
 }
 export type Artifact = {
   "tool"?: ToolProof | null
@@ -1039,6 +1071,7 @@ export type HttpapiCapabilities = {
   "application"?: string
   "access": string
   "desktop": boolean
+  "applicationModels"?: boolean
   "demo": boolean
   "voice": boolean
   "device": boolean
@@ -1297,6 +1330,8 @@ export type Mismatches = {
   "next"?: string
 }
 export type Mission = {
+  "applicationModel"?: ApplicationModel | null
+  "applicationCalls"?: number
   "singlePilot"?: boolean
   "verifies"?: DeliveryLink | null
   "evaluationChoice"?: EvaluationChoice | null
@@ -1380,6 +1415,7 @@ export type ModelRequest = {
   "forum": Array<PostRange> | null
 }
 export type NewMission = {
+  "applicationModel"?: ApplicationModel | null
   "accountReadings"?: boolean
   "evaluationOffers"?: Array<EvaluationOffer> | null
   "previewId"?: string

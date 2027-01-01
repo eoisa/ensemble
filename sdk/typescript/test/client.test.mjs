@@ -265,6 +265,36 @@ test('MCP imports pin remote name, validate arguments and honor revocation and c
   assert.equal(calls, 1)
 })
 
+test('reasoning grants pin exact role models, disallow writes and respect revocation', async () => {
+  const { Tools, modelForRole } = await import('../dist/index.js')
+  const tools = new Tools()
+  const step = { tool: 'reason', permission: 'model', role: 'reader', input: 'ref' }
+  const definition = {
+    name: step.tool,
+    permission: step.permission,
+    parse: String,
+    execute: async (_, c) => ({ output: c.model }),
+  }
+  assert.throws(() => tools.registerReasoner({ ...definition, write: true }), /write/)
+  const revoke = tools.registerReasoner(definition)
+  assert.throws(() => tools.register(definition), /Duplicate/)
+  assert.throws(() => tools.resolve(step), /Missing local model/)
+  for (const bad of ['', null, 123, 'bad\nmodel', ' ', 'a'.repeat(513)]) {
+    assert.throws(() => tools.resolve(step, { defaultModel: bad }), /default model/)
+    assert.throws(() => tools.resolve(step, { defaultModel: 'base', overrides: { reader: bad } }), /override/)
+  }
+  const models = { defaultModel: 'base', overrides: { reader: 'small' } }
+  assert.equal(modelForRole(models, 'Reader'), 'base')
+  assert.equal(modelForRole(models, 'constructor'), 'base')
+  assert.throws(() => tools.resolve({ ...step, write: true }, models), /local grant/)
+  const run = tools.resolve(step, models)
+  models.overrides.reader = 'swapped'
+  const ctx = { signal: new AbortController().signal, model: 'remote' }
+  assert.equal((await run(ctx)).output, 'small')
+  revoke()
+  assert.throws(() => run(ctx), /revoked/)
+})
+
 test('workflow preflight checks the entire plan, binds the submitted tool and rejects changed grants', async () => {
   const { Tools, WorkflowHandle } = await import('../dist/index.js')
   const tools = new Tools()

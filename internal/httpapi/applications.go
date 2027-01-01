@@ -3,26 +3,28 @@ package httpapi
 import (
 	"net/http"
 
+	"github.com/eoisa/ensemble/internal/appmodel"
 	"github.com/eoisa/ensemble/internal/core"
 )
 
 // Capabilities is the minimal handshake. A workflows-only credential cannot
 // read another application's data, the workspace roster or ordinary missions.
 type Capabilities struct {
-	Version     string `json:"version"`
-	Tenant      string `json:"tenant"`
-	Space       string `json:"space"`
-	User        string `json:"user"`
-	Role        string `json:"role"`
-	Application string `json:"application,omitempty"`
-	Access      string `json:"access"`
-	Desktop     bool   `json:"desktop"`
-	Demo        bool   `json:"demo"`
-	Voice       bool   `json:"voice"`
-	Device      bool   `json:"device"`
-	Evaluations bool   `json:"evaluations"`
-	Connected   bool   `json:"connected"`
-	Publishing  bool   `json:"publishing"`
+	Version           string `json:"version"`
+	Tenant            string `json:"tenant"`
+	Space             string `json:"space"`
+	User              string `json:"user"`
+	Role              string `json:"role"`
+	Application       string `json:"application,omitempty"`
+	Access            string `json:"access"`
+	Desktop           bool   `json:"desktop"`
+	ApplicationModels bool   `json:"applicationModels,omitempty"`
+	Demo              bool   `json:"demo"`
+	Voice             bool   `json:"voice"`
+	Device            bool   `json:"device"`
+	Evaluations       bool   `json:"evaluations"`
+	Connected         bool   `json:"connected"`
+	Publishing        bool   `json:"publishing"`
 }
 
 func (s *Server) capabilities(w http.ResponseWriter, r *http.Request) {
@@ -45,6 +47,7 @@ func (s *Server) capabilities(w http.ResponseWriter, r *http.Request) {
 		}
 		c := Capabilities{Version: "1.0", Tenant: t.Tenant, Space: t.Space, User: t.Actor.ID, Role: t.Actor.Role, Application: v.application, Access: access, Desktop: s.Config.Desktop, Demo: s.Config.Demo}
 		if access != "workflows" {
+			c.ApplicationModels = s.Config.Desktop && s.AppModel != nil && v.application != "" && access == "full" && t.Actor.Admin()
 			c.Voice = s.Voice != nil && (s.Config.Demo || cfg.Voice) && (v.session != "" || v.native != "")
 			c.Device = s.Config.Demo && s.DeviceBinding != "" && t.Actor.Admin()
 			c.Evaluations = s.Evaluators[t.Scope] != "" && t.Actor.Admin()
@@ -54,6 +57,42 @@ func (s *Server) capabilities(w http.ResponseWriter, r *http.Request) {
 		}
 		return c, nil
 	})
+}
+
+// Model turns are transient, single-use deliveries. Do not persist the
+// response in command receipts or allow browser / hosted credentials.
+func (s *Server) applicationTurn(complete bool) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		v, ok := s.principal(w, r)
+		if !ok {
+			return
+		}
+		if !s.Config.Desktop || s.AppModel == nil || v.application == "" || v.access != "full" {
+			fail(w, core.ErrDenied)
+			return
+		}
+		var claim appmodel.ClaimApplicationTurn
+		var result appmodel.ApplicationResult
+		if complete {
+			if !decode(w, r, &result) {
+				return
+			}
+			claim.Grant = result.Grant
+		} else if !decode(w, r, &claim) {
+			return
+		}
+		w.Header().Set("Cache-Control", "no-store")
+		s.read(w, r, v, s.Store.View, func(t *core.Tx, _ *http.Request) (any, error) {
+			m, err := t.ApplicationMission(r.PathValue("id"), claim.Grant)
+			if err != nil {
+				return nil, err
+			}
+			if complete {
+				return map[string]bool{"ok": true}, s.AppModel.Complete(t.Scope, m, result)
+			}
+			return s.AppModel.Claim(t.Scope, m, claim), nil
+		})
+	}
 }
 
 func (v viewer) applicationRoute(r *http.Request) bool {

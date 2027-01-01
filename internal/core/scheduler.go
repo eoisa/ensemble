@@ -38,6 +38,9 @@ func (t *Tx) live(m Mission, x Task) bool {
 }
 
 func (j Job) matches(m Mission, x Task) bool {
+	if !sameValue(j.Mission.ApplicationModel, m.ApplicationModel) {
+		return false
+	}
 	if m.ChoosingEvaluation() || j.Mission.EvaluationChoice != nil {
 		if !m.ChoosingEvaluation() || !j.Mission.ChoosingEvaluation() || fingerprint(j.Mission.EvaluationChoice) != fingerprint(m.EvaluationChoice) {
 			return false

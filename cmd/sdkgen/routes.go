@@ -3,6 +3,7 @@
 package main
 
 import (
+	"github.com/eoisa/ensemble/internal/appmodel"
 	"github.com/eoisa/ensemble/internal/core"
 	"github.com/eoisa/ensemble/internal/httpapi"
 	"github.com/eoisa/ensemble/internal/project"
@@ -211,6 +212,8 @@ var routes = []Route{
 	{"previewMission", w + "mission-preview", core.NewMission{}, Preview{}, ""},
 	{"createMission", w + "missions", core.NewMission{}, receipt, ""},
 	{"ask", m + "questions", core.Question{}, receipt, ""},
+	{"claimApplicationTurn", m + "application/claim", appmodel.ClaimApplicationTurn{}, appmodel.ApplicationPoll{}, ""},
+	{"completeApplicationTurn", m + "application/result", appmodel.ApplicationResult{}, Health{}, ""},
 	{"command", m + "commands", core.Control{}, receipt, ""},
 	{"respond", "/v1/decisions/{id}/responses", core.Response{}, receipt, ""},
 	{"createThread", w + "threads", core.NewThread{}, receipt, ""},

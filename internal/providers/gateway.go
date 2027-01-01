@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/eoisa/ensemble/internal/appmodel"
 	"github.com/eoisa/ensemble/internal/config"
 	"github.com/eoisa/ensemble/internal/core"
 	"github.com/eoisa/ensemble/internal/execution"
@@ -25,6 +26,7 @@ import (
 )
 
 type Gateway struct {
+	AppModel   *appmodel.Broker
 	Evaluators map[core.Scope]*sandbox.Evaluator
 	Verifiers  map[core.Scope]*sandbox.Evaluator
 	// A separated device lead validates the operator's policy digest.
@@ -164,6 +166,12 @@ func (g *Gateway) Price(scope core.Scope, m core.Mission, x core.Task) (core.Quo
 		}
 		return core.Quote{}, core.ErrDenied
 	}
+	if m.ApplicationModel != nil {
+		if !g.Config.Desktop || g.AppModel == nil || len(w.Applications) != 1 || !w.Applications[0].Full {
+			return core.Quote{}, core.ErrDenied
+		}
+		return m.ApplicationQuote(x.Role)
+	}
 	r, ok := w.Routes[x.Role]
 	if !ok || !r.Matches(os.Getenv(r.Secret)) {
 		return core.Quote{}, core.ErrDenied
@@ -249,13 +257,39 @@ func (g *Gateway) Dispatch(ctx context.Context, j core.Job, approve core.Dispatc
 		return g.Device.perform(ctx, j, approve)
 	}
 	r := w.Routes[j.Task.Role]
+	if j.Mission.ApplicationModel != nil {
+		r = config.Route{Provider: "application", Model: j.Task.Role, MaxInput: 65536, MaxOutput: 4096}
+	}
 	var choices []statement
 	var offered core.Action
 	b, err := connectedWithPlan(j, w, r, &choices, &offered)
 	if err != nil {
 		return core.Outcome{Failure: "The objective and required inputs exceed the approved input envelope. Split the work or narrow the request."}
 	}
+	if j.Mission.ApplicationModel != nil {
+		return resolveAssignment(g.applicationRequest(ctx, j, b, choices, approve), offered)
+	}
 	return resolveAssignment(g.request(ctx, j, r, b, choices, approve), offered)
+}
+
+func (g *Gateway) applicationRequest(ctx context.Context, j core.Job, body []byte, choices []statement, approve core.DispatchGate) core.Outcome {
+	var frame struct {
+		System    string `json:"instructions"`
+		Input     string `json:"input"`
+		MaxTokens int    `json:"max_output_tokens"`
+	}
+	if json.Unmarshal(body, &frame) != nil || frame.System == "" || frame.Input == "" || !approveBody(j, body, approve) {
+		return core.Outcome{Failure: "Application model dispatch declined"}
+	}
+	turn := appmodel.ApplicationTurn{ID: j.Task.Attempt, Role: j.Task.Role, System: frame.System, Input: frame.Input, MaxTokens: frame.MaxTokens}
+	result, err := g.AppModel.Invoke(ctx, j.Scope, j.Mission, turn)
+	if err != nil {
+		return core.Outcome{Failure: "The desktop application disconnected or timed out. Check the application before resuming."}
+	}
+	if result.Failed {
+		return core.Outcome{Failure: "The application could not run the " + turn.Role + " model. Check the account and role settings."}
+	}
+	return interpretAction(core.Outcome{Reference: turn.ID}, result.Text, choices)
 }
 
 func (g *Gateway) request(ctx context.Context, j core.Job, r config.Route, b []byte, choices []statement, approve core.DispatchGate) core.Outcome {
@@ -364,16 +398,21 @@ func interpretReply(r config.Route, v reply, choices []statement) core.Outcome {
 			}
 		}
 	}
-	if !project.SafeText(text.String(), 128<<10) {
-		return invalid()
+	return interpretAction(o, text.String(), choices)
+}
+
+func interpretAction(o core.Outcome, text string, choices []statement) core.Outcome {
+	if project.SafeText(text, 128<<10) {
+		if a, ok := replaceStatement(text, choices); ok {
+			o.Action = a
+			return o
+		}
+		if strictjson.Decode(strings.NewReader(text), &o.Action, 128<<10) == nil && o.Action.Kind != "" {
+			return o
+		}
 	}
-	if a, ok := replaceStatement(text.String(), choices); ok {
-		o.Action = a
-		return o
-	}
-	if strictjson.Decode(strings.NewReader(text.String()), &o.Action, 128<<10) != nil || o.Action.Kind == "" {
-		return invalid()
-	}
+	o.Failure = "Provider did not produce one valid action"
+	o.Retryable = true
 	return o
 }
 

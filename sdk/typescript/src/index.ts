@@ -10,6 +10,8 @@ import type {
 } from './generated.js'
 import { createAPI, type Connection, type RequestOptions, type API } from './transport.js'
 import { Tools, Workflows } from './workflows.js'
+import { runApplicationModels, type ApplicationModelOptions } from './application-models.js'
+export * from './application-models.js'
 import { resource, paginate, type ResourceAPI } from './resources.js'
 import { transcribe, type VoiceOptions } from './voice.js'
 export * from './voice.js'
@@ -32,6 +34,8 @@ export class MissionHandle {
     this.api = resource(client.api, 'mission', id)
   }
   detail = (options?: RequestOptions) => this.client.api.mission({ ...options, id: this.id })
+  /** Respond only to this desktop mission's approved revision and generation. */
+  runModels = (options: ApplicationModelOptions) => runApplicationModels(this, options)
   async *watch(options: WatchOptions = {}) {
     // Capture a cursor BEFORE reading. A change during the read can only
     // cause a duplicate refresh, never a missed final state.

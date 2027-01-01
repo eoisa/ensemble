@@ -193,6 +193,18 @@ test(
     const client = await login('full')
     assert.equal(client.identity.role, 'admin')
     assert.equal(client.identity.access, 'full')
+    assert.ok(!client.identity.applicationModels)
+    const applicationModel = { grant: crypto.randomUUID(), maxCalls: 4 }
+    await assert.rejects(
+      client.missions.preview({
+        goal: 'Reject host model',
+        mode: 'connected',
+        budget: 1,
+        deliverable: 'report',
+        applicationModel,
+      }),
+      (e) => e.status === 403,
+    )
     const api = client.api,
       space = client.space
     await api.overview()
@@ -200,6 +212,20 @@ test(
     const create = () => client.missions.create(draft, { idempotencyKey: 'one-mission' })
     const mission = await create()
     const id = mission.id
+    await assert.rejects(
+      mission.api.claimApplicationTurn({
+        body: { grant: applicationModel.grant, revision: 1, generation: 1 },
+      }),
+      (e) => e.status === 403,
+    )
+    await assert.rejects(
+      mission.runModels({
+        authorization: applicationModel,
+        models: { defaultModel: 'unavailable' },
+        invoke: async () => '',
+      }),
+      /desktop connection/,
+    )
     assert.equal((await create()).id, id)
     assert.ok((await client.missions.list()).items.some((m) => m.id === id))
     const result = await mission.result({ signal: AbortSignal.timeout(30000) })

@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/eoisa/ensemble/internal/appmodel"
 	"github.com/eoisa/ensemble/internal/config"
 	"github.com/eoisa/ensemble/internal/core"
 	"github.com/eoisa/ensemble/internal/execution"
@@ -69,6 +70,39 @@ func TestReceipts(t *testing.T) {
 		}
 	}
 }
+func TestApplicationRoutesAreOptInAndDesktopOnly(t *testing.T) {
+	cfg := configs(t)
+	w := &cfg.Workspaces[0]
+	w.Applications = []config.Application{{ID: "owlfred", Full: true}}
+	g := &Gateway{Config: cfg, AppModel: &appmodel.Broker{}}
+	m := core.Mission{Mode: core.Connected, Binding: w.Binding(), Roles: core.ApplicationRoles("change")}
+	for role, r := range w.Routes {
+		if q, err := g.Price(w.Scope, m, core.Task{Role: role}); err != nil || q != r.Quote() {
+			t.Fatalf("hosted %s route changed", role)
+		}
+	}
+	m.ApplicationModel = &core.ApplicationModel{Grant: core.ID("grant"), MaxCalls: 5}
+	x := core.Task{Role: "lead"}
+	if _, err := g.Price(w.Scope, m, x); err != core.ErrDenied {
+		t.Fatal("desktop role on a hosted server")
+	}
+	cfg.Desktop = true
+	w.Routes = nil
+	m.Binding = w.Binding()
+	w.Applications[0].Full = false
+	if _, err := g.Price(w.Scope, m, x); err != core.ErrDenied {
+		t.Fatal("workflow-only application authorized")
+	}
+	w.Applications[0].Full = true
+	if q, err := g.Price(w.Scope, m, x); err != nil || q.Provider != "application/lead" {
+		t.Fatal("desktop owner denied")
+	}
+	m.ApplicationModel = nil
+	if _, err := g.Price(w.Scope, m, x); err != core.ErrDenied {
+		t.Fatal("desktop mission without an application grant")
+	}
+}
+
 func TestGatewayBoundaries(t *testing.T) {
 	cfg := configs(t)
 	w := cfg.Workspaces[0]

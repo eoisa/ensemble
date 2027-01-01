@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/eoisa/ensemble/internal/appmodel"
 	"github.com/eoisa/ensemble/internal/config"
 	"github.com/eoisa/ensemble/internal/core"
 	"github.com/eoisa/ensemble/internal/fixture"
@@ -25,6 +26,7 @@ import (
 )
 
 type Server struct {
+	AppModel      *appmodel.Broker
 	Evaluators    map[core.Scope]string
 	DeviceBinding string
 	Store         *core.Store
@@ -432,6 +434,8 @@ func (s *Server) Handler(ctx context.Context) (http.Handler, error) {
 		return t.Create(in)
 	}))
 	mux.HandleFunc("POST /v1/missions/{id}/questions", command(s, false, func(t *core.Tx, id string, in core.Question) (core.Receipt, error) { return t.Ask(id, in) }))
+	mux.HandleFunc("POST /v1/missions/{id}/application/claim", s.applicationTurn(false))
+	mux.HandleFunc("POST /v1/missions/{id}/application/result", s.applicationTurn(true))
 	mux.HandleFunc("POST /v1/missions/{id}/commands", command(s, false, func(t *core.Tx, id string, in core.Control) (core.Receipt, error) { return t.CommandMission(id, in) }))
 	mux.HandleFunc("POST /v1/decisions/{id}/responses", command(s, true, func(t *core.Tx, id string, in core.Response) (core.Receipt, error) { return t.Respond(id, in) }))
 	mux.HandleFunc("POST /v1/workspaces/{space}/threads", command(s, false, func(t *core.Tx, _ string, in core.NewThread) (core.Receipt, error) { return t.CreateThread(in) }))

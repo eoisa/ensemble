@@ -7,7 +7,7 @@ There are two ways to start work.
 * **Workspace missions** use the existing server team. Create, preview, steer and inspect them with `client.missions`, `mission.api` and `client.workspace`. These support local practice, connected work and evaluation under the workspace's actual configuration.
 * **Application workflows** use a plan and tools defined by the host. The server checks dependencies, admission, claims, costs, review decisions and command ordering. The client runs the tools and can keep their data on the device. A workflow needs a registered application identity. It has its own record, steps, discussion and audit trail.
 
-Neither interface changes a member's role. A connected provider, evaluation engine, publisher or voice service still needs its own operator configuration. The SDK cannot make an unavailable service appear.
+Neither interface changes a member's role. Hosted providers, evaluation engines, publishers and voice services still need operator configuration. A full desktop application can also supply its own model on a mission it explicitly approves.
 
 ## Try it locally
 
@@ -118,6 +118,18 @@ Keep the credential, SDK, local tool implementations, provider clients and pairi
 
 The server debits each maximum at claim and refunds the unused amount on valid settlement. Expired, interrupted and ambiguous calls keep the conservative debit. A new attempt still needs room within the original budget. These amounts come from the trusted app and do not independently meter a third-party provider's invoice. Workflows share the workspace and owner worker limits with ordinary missions. A freeze or relevant access change suspends work. Restoring a backup permanently stops unfinished workflows, including paused ones, to prevent replay of writes made after the backup.
 
+### Use the user's configured AI
+
+Use the [SDK's reasoning tools](../sdk/typescript/README.md#let-agents-use-the-applications-ai) to run each reasoning role through the application's provider. Pass `models: { defaultModel, overrides }` with the trusted plan to `workflow.run`. Before any claim, the SDK resolves each exact role and supplies the selected model to that handler. Owlfred uses this to keep credentials and account-specific model IDs in its main process. Application model choices are separate from an operator's workspace provider routes.
+
+### Desktop workspace agents
+
+Owlfred uses [`mission.runModels`](../sdk/typescript/README.md#bring-the-same-ai-to-desktop-workspace-missions) for its own desktop workspace agents. This option requires a full application on a combined desktop runtime and a launch preview. The application stores a fresh grant, the model selection, the approved account and the mission ID locally. Only the opaque grant and a call limit of 1–64 enter the mission. Models for the six supported roles can differ. The server still constructs the bounded prompt, checks the role grant, records its source manifest, validates the answer and executes approved actions and deterministic checks.
+
+Each claim requires the desktop owner's authenticated connection, mission, grant, revision and generation. An in-memory broker offers a live attempt once. An answer must match the attempt and its active mission. A pause, stop or revision fences stale results. A missing application or failed model blocks further progress. After a disconnect, inspect the current state and obtain the user's consent before resuming the saved grant. Interrupted reservations still count. Provider billing stays with the application.
+
+This option supports workspace reports and independently verified changes to the onboarding example. Publishing, hosted model routes and hosted workspace data remain outside the desktop grant. Workflows-only applications can continue to supply their own reasoning tools.
+
 ### Data boundary
 
 Without a vault, tool outputs are stored as supplied. A vault replaces each output with an opaque reference and resolves dependencies locally. Also substitute opaque references for sensitive goals, inputs, steering and owner posts. Even with that design, the service sees the application and owner, workflow type, role and tool identifiers, dependency structure, timing, costs, states and references. Keep private text out of those fields. Verify references against the workflow and producing step. Deleting a local vault record does not erase the server's control and accounting history.
@@ -143,6 +155,7 @@ The names below are methods on `client.api`. For example, call `client.api.artif
 | Workspace status, live updates and results | `overview`, `events`, `attention`, `fleet`, `outcomes`, `workspaceOutcomes`, `tools` |
 | Application workflows | `createWorkflow`, `workflows`, `workflow`, `workflowCommand` |
 | Mission planning and controls | `history`, `previewMission`, `createMission`, `mission`, `command`, `ask`, `messages`, `respond` |
+| Desktop model turns | `claimApplicationTurn`, `completeApplicationTurn` |
 | Agents, evidence and artifacts | `tasks`, `executors`, `attemptInputs`, `recall`, `artifacts`, `artifact`, `patch`, `analysis` |
 | Progress, throughput and usage | `activity`, `intervals`, `pace`, `forecast`, `accountUsage` |
 | Expenses and settlement | `expenses`, `expenseReview`, `acceptExpenses`, `reconcileExpense`, `reconcileEffect` |

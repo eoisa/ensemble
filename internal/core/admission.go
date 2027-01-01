@@ -209,14 +209,20 @@ func (t *Tx) admit(m Mission, ready []Task, pricing Pricing) ([]Job, error) {
 			t.invalidate(&m, "blocked", "This reading was already reserved. Start a newly reviewed mission to try again.")
 			return nil, t.failure
 		}
-		if m.ChoosingEvaluation() && !m.ChoosingOnAccount() && m.DeviceTurns+turns >= 3 || m.LocalModel != "" && x.Role != "tool" && x.Role != "verifier" && m.DeviceTurns+turns >= DeviceCalls {
+		reasoning := x.Role != "tool" && x.Role != "verifier"
+		appLimit := m.ApplicationModel != nil && reasoning && m.ApplicationCalls+turns >= m.ApplicationModel.MaxCalls
+		if appLimit || m.ChoosingEvaluation() && !m.ChoosingOnAccount() && m.DeviceTurns+turns >= 3 || m.LocalModel != "" && reasoning && m.DeviceTurns+turns >= DeviceCalls {
 			if len(selected) > 0 {
 				break
 			}
 			if t.counts(m).Leased > 0 {
 				return nil, t.failure
 			}
-			t.invalidate(&m, "blocked", "Local model turn limit reached")
+			if appLimit {
+				t.invalidate(&m, "blocked", "Application call limit reached. Review a new mission to continue.")
+			} else {
+				t.invalidate(&m, "blocked", "Local model turn limit reached")
+			}
 			return nil, t.failure
 		}
 		if !t.inChain(m, x, chain) {
@@ -283,7 +289,7 @@ func (t *Tx) admit(m Mission, ready []Task, pricing Pricing) ([]Job, error) {
 			use.Tokens += int64(q.Tokens)
 			balances[q.Account] = use
 		}
-		if m.ChoosingEvaluation() && !m.ChoosingOnAccount() || m.LocalModel != "" && x.Role != "tool" && x.Role != "verifier" {
+		if m.ChoosingEvaluation() && !m.ChoosingOnAccount() || (m.ApplicationModel != nil || m.LocalModel != "") && reasoning {
 			turns++
 		}
 		if m.Corpus != nil && m.Corpus.Matrix != "" && x.Pack != nil && x.Attempt != "" {
@@ -356,7 +362,11 @@ func (t *Tx) admit(m Mission, ready []Task, pricing Pricing) ([]Job, error) {
 	if m.ChoosingOnAccount() {
 		m.EvaluationChoice.Allocated++
 	}
-	m.DeviceTurns += turns
+	if m.ApplicationModel != nil {
+		m.ApplicationCalls += turns
+	} else {
+		m.DeviceTurns += turns
+	}
 	m.MatrixRetries += matrixRetries
 	m.Held += reserved
 	t.Workspace.Held += reserved
@@ -549,6 +559,13 @@ func (t *Tx) batchEvents(mission string, events []Event) {
 }
 
 func executionQuoteAllowed(m Mission, x Task, q Quote) bool {
+	if m.ApplicationModel != nil && x.Role != "verifier" {
+		want, err := m.ApplicationQuote(x.Role)
+		return err == nil && want == q
+	}
+	if strings.HasPrefix(q.Provider, "application/") {
+		return false
+	}
 	if m.ChoosingOnAccount() {
 		return m.AcceptReaderQuote(x, q)
 	}

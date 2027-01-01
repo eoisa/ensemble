@@ -8,7 +8,7 @@ This is a preview release built from the Ensemble repository. Build with Node 22
 make sdk
 npm pack ./sdk/typescript
 # In the consuming project
-npm install /path/to/eoisa-ensemble-0.1.0.tgz
+npm install /path/to/eoisa-ensemble-0.2.0.tgz
 ```
 
 The tarball includes TypeScript declarations, [a working desktop example](examples/meeting-brief.mjs) and the OpenAPI 3.1 contract at `@eoisa/ensemble/openapi.json`. The [application guide](https://github.com/eoisa/ensemble/blob/main/docs/applications.md) covers deployment and authorization.
@@ -43,6 +43,7 @@ The scripted team understands a source inventory, a comparison of measured rates
 | --- | --- |
 | `client.missions` | Preview, create, search, iterate history, get a handle |
 | `mission` | Detail, watch, result, pause, resume, stop, ask, steer, clarify, request budget or workers |
+| `mission.runModels` | Respond to approved desktop role prompts using the application's model client |
 | `mission.agents`, `mission.artifacts`, `mission.decisions` | List tasks, read results and respond to a decision with its original digest |
 | `mission.forum`, `client.forum` | Follow mission discussions, read prior posts, open threads and post |
 | `mission.costs()`, `mission.audit()` | Expenses and authorized audit records |
@@ -92,6 +93,60 @@ removeGrant()
 ```
 
 The app chooses the MCP client and remote name. Only registered tools are dispatched. Enforce the local data selection and check the supplied signal before any effect. Send an explicit pause or stop command to change durable state. An AbortSignal alone cancels this client.
+
+## Let agents use the application's AI
+
+Register each model-backed tool with `registerReasoner`. Pass the current user's model to `run` and supply only the roles that should differ. Override keys match `WorkflowStep.role` exactly, including case. The host still owns its provider connection, account, redaction and credentials.
+
+```ts
+client.tools.registerReasoner({
+  name: 'reports.analyze',
+  permission: 'reports.analyze',
+  parse: validateLocalSelection,
+  async execute(selection, { model, step, signal }) {
+    const output = await host.analyze({ selection, role: step.role, model, signal })
+    return { output }
+  },
+})
+await workflow.run({
+  plan, vault, signal,
+  models: {
+    defaultModel: settings.model,
+    overrides: settings.reviewModel ? { reviewer: settings.reviewModel } : {},
+  },
+})
+```
+
+Omit unset overrides. The SDK resolves every reasoning step before claiming work. A missing default or invalid selection fails preflight. The approved local plan fixes the role, and the resolved model stays fixed for that run. Preserve these settings alongside a saved plan when resuming. `modelForRole(models, role)` gives the same selection for a prelaunch preview. Model IDs stay local unless the host explicitly includes them in data it sends. Keep writes in separate approval-gated tools. Account for each invocation in its step maximum and return `charge: 0` for skipped work.
+
+## Bring the same AI to desktop workspace missions
+
+This is an opt-in feature for full desktop applications that advertise `client.identity.applicationModels`. Hosted workspaces keep their operator routes. A desktop app can supply models for `lead`, `coordinator`, `analyst`, `researcher`, `reviewer` and, on a verified change, `builder`. The checker runs independently. The following example assumes a connected desktop client and your usual model client.
+
+```ts
+const applicationModel = { grant: crypto.randomUUID(), maxCalls: 12 }
+const draft = {
+  mode: 'connected', deliverable: 'report', applicationModel,
+  goal: 'Inspect the invitation flow and cite the source.',
+  snapshot: 'studio-demo',
+}
+const preview = await client.missions.preview(draft)
+const models = { defaultModel: settings.model, overrides: { reviewer: 'my-review-model' } }
+if (await host.confirm({ preview, models, maxCalls: applicationModel.maxCalls })) {
+  const mission = await client.missions.create({ ...draft, previewId: preview.id })
+  await host.saveGrant(mission.id, { applicationModel, models })
+  const state = await mission.runModels({
+    authorization: applicationModel, models, signal,
+    invoke: ({ model, system, input, maxTokens, signal }) =>
+      host.completeText({ model, system, input, maxTokens, signal }),
+  })
+  console.log(state)
+}
+```
+
+Keep the grant, approved model IDs, provider identity and mission ID together in protected local storage. Generate a fresh grant for each mission. Accept 1–64 calls. The service counts reserved attempts across pauses, retries and revisions. The host pays the provider directly and the service records these turns as unpriced. Tell the user what data leaves the workspace. Return one text response to the supplied system and user prompts with no provider-side tools. Ensemble validates each proposed action.
+
+The runner stops when the state leaves `running`, the revision or generation changes, or the signal is aborted. Use `mission.pause()` for a durable pause. To resume, check the original account and authorization locally, resume through the normal controls, and pass the new `revision` and `generation` from `mission.detail()` to `runModels`. A dropped claim is never offered again. A new attempt consumes another call.
 
 ## Failure handling
 

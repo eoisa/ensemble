@@ -172,6 +172,117 @@
         ],
         "type": "object"
       },
+      "ApplicationModel": {
+        "properties": {
+          "grant": {
+            "type": "string"
+          },
+          "maxCalls": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "grant",
+          "maxCalls"
+        ],
+        "type": "object"
+      },
+      "AppmodelApplicationPoll": {
+        "properties": {
+          "generation": {
+            "type": "integer"
+          },
+          "revision": {
+            "type": "integer"
+          },
+          "state": {
+            "type": "string"
+          },
+          "turn": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AppmodelApplicationTurn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "state",
+          "revision",
+          "generation"
+        ],
+        "type": "object"
+      },
+      "AppmodelApplicationResult": {
+        "properties": {
+          "failed": {
+            "type": "boolean"
+          },
+          "grant": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "turn": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "grant",
+          "turn"
+        ],
+        "type": "object"
+      },
+      "AppmodelApplicationTurn": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "input": {
+            "type": "string"
+          },
+          "maxTokens": {
+            "type": "integer"
+          },
+          "role": {
+            "type": "string"
+          },
+          "system": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "role",
+          "system",
+          "input",
+          "maxTokens"
+        ],
+        "type": "object"
+      },
+      "AppmodelClaimApplicationTurn": {
+        "properties": {
+          "generation": {
+            "type": "integer"
+          },
+          "grant": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "grant",
+          "revision",
+          "generation"
+        ],
+        "type": "object"
+      },
       "Artifact": {
         "properties": {
           "author": {
@@ -3984,6 +4095,9 @@
           "application": {
             "type": "string"
           },
+          "applicationModels": {
+            "type": "boolean"
+          },
           "connected": {
             "type": "boolean"
           },
@@ -5165,6 +5279,19 @@
       },
       "Mission": {
         "properties": {
+          "applicationCalls": {
+            "type": "integer"
+          },
+          "applicationModel": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ApplicationModel"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "assignFiles": {
             "type": "boolean"
           },
@@ -5675,6 +5802,16 @@
         "properties": {
           "accountReadings": {
             "type": "boolean"
+          },
+          "applicationModel": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ApplicationModel"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "budget": {
             "type": "integer"
@@ -11635,6 +11772,118 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Analysis"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/v1/missions/{id}/application/claim": {
+      "post": {
+        "operationId": "claimApplicationTurn",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Ensemble-View",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AppmodelClaimApplicationTurn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppmodelApplicationPoll"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/v1/missions/{id}/application/result": {
+      "post": {
+        "operationId": "completeApplicationTurn",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Ensemble-View",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AppmodelApplicationResult"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Health"
                 }
               }
             },

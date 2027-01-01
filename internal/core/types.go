@@ -31,6 +31,8 @@ func RecordedDeviceModel(model string) bool {
 func DeviceBinding(checker string) string { return Digest([]byte(DeviceModel + "\n" + checker)) }
 
 type Mission struct {
+	ApplicationModel *ApplicationModel `json:"applicationModel,omitempty"`
+	ApplicationCalls int               `json:"applicationCalls,omitempty"`
 	// Capture the admission rule at creation. Later configuration changes
 	// must not change the history of the original launch.
 	SinglePilot      bool              `json:"singlePilot,omitempty"`
@@ -287,6 +289,7 @@ type Detail struct {
 	Events            []Event           `json:"events"`
 }
 type NewMission struct {
+	ApplicationModel *ApplicationModel `json:"applicationModel,omitempty"`
 	trial            *DeliveryLink
 	AccountReadings  bool                 `json:"accountReadings,omitempty"`
 	EvaluationOffers []EvaluationOffer    `json:"evaluationOffers,omitempty"`

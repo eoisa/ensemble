@@ -13,6 +13,14 @@ import (
 // authenticated server context.
 func (s *Server) missionSettings(t *core.Tx, in core.NewMission) (core.NewMission, error) {
 	c := s.Config.Workspace(t.Scope)
+	if in.ApplicationModel != nil {
+		if !s.Config.Desktop || s.AppModel == nil || c == nil || len(c.Applications) != 1 || !c.Applications[0].Full ||
+			!t.Actor.Admin() || in.Mode != core.Connected || in.Publish || len(in.ToolIDs) != 0 {
+			return core.NewMission{}, core.ErrDenied
+		}
+		in.Roles = core.ApplicationRoles(in.Deliverable)
+		in.Providers = []string{"application"}
+	}
 	if in.AccountReadings {
 		if in.Mode != core.Evaluation || in.EvaluationOffers == nil || s.Config.Demo || !t.Actor.Admin() || c == nil || c.Evaluator == nil || !c.Evaluator.AccountReadings {
 			return core.NewMission{}, core.ErrDenied
@@ -64,7 +72,7 @@ func (s *Server) missionSettings(t *core.Tx, in core.NewMission) (core.NewMissio
 		}
 		slices.Sort(in.Providers)
 		slices.Sort(in.Roles)
-		if !slices.Contains(in.Roles, "lead") || in.Budget <= 0 {
+		if !slices.Contains(in.Roles, "lead") || in.Budget <= 0 && in.ApplicationModel == nil {
 			return core.NewMission{}, core.ErrDenied
 		}
 		if in.Publish {
