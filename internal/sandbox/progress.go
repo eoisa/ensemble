@@ -41,8 +41,14 @@ func (s *suite) finish(expected int) observed.Capture {
 
 // No guest memory, source data, clocks, files or other host capabilities
 // cross this boundary. The import receives a single ordinal and returns void.
-func registerProgress(ctx context.Context, r wazero.Runtime) error {
-	_, err := r.NewHostModuleBuilder("ensemble_checker").NewFunctionBuilder().WithFunc(func(call context.Context, ordinal uint32) {
+func registerProgress(ctx context.Context, r wazero.Runtime, digest string) error {
+	module := "ensemble_checker"
+	// The pinned four-file study guest imports the original module name.
+	// Its bytecode and recorded digest must stay identical on replay.
+	if digest == "768d04466ba2eaa598b427986319aa5a6b505f0776cc48bb25e7daaefe6e5046" {
+		module = "isa_checker"
+	}
+	_, err := r.NewHostModuleBuilder(module).NewFunctionBuilder().WithFunc(func(call context.Context, ordinal uint32) {
 		if s, ok := call.Value(progressKey{}).(*suite); ok {
 			s.mark(ordinal, time.Now())
 		}

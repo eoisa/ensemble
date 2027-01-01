@@ -49,7 +49,7 @@ func OpenEvaluator(ctx context.Context, c config.Evaluator) (*Evaluator, error) 
 	if err != nil {
 		return nil, errors.New("unable to authenticate evaluation module")
 	}
-	r, m, err := compileChecker(ctx, b, wazero.NewRuntimeConfig())
+	r, m, err := compileChecker(ctx, b, c.Digest, wazero.NewRuntimeConfig())
 	if err != nil {
 		return nil, err
 	}
@@ -79,7 +79,7 @@ func OpenMatrixWorker(ctx context.Context, c config.Evaluator, parallelism, slot
 		return nil, err
 	}
 	e.lazy = sync.OnceValue(func() error {
-		r, m, err := compileChecker(ctx, b, wazero.NewRuntimeConfig())
+		r, m, err := compileChecker(ctx, b, c.Digest, wazero.NewRuntimeConfig())
 		if err == nil {
 			e.runtime = r
 			e.module = m

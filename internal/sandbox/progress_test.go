@@ -3,7 +3,27 @@ package sandbox
 import (
 	"testing"
 	"time"
+
+	"github.com/tetratelabs/wazero"
 )
+
+func TestProgressImportName(t *testing.T) {
+	const archived = "768d04466ba2eaa598b427986319aa5a6b505f0776cc48bb25e7daaefe6e5046"
+	for _, test := range []struct{ digest, want, absent string }{
+		{archived, "isa_checker", "ensemble_checker"},
+		{"0" + archived[1:], "ensemble_checker", "isa_checker"},
+	} {
+		r := wazero.NewRuntime(t.Context())
+		defer r.Close(t.Context())
+		if err := registerProgress(t.Context(), r, test.digest); err != nil {
+			t.Fatal(err)
+		}
+		m := r.Module(test.want)
+		if m == nil || m.ExportedFunctionDefinitions()["completed"] == nil || r.Module(test.absent) != nil {
+			t.Fatalf("expected only the %s progress import", test.want)
+		}
+	}
+}
 
 func TestProgressMustExactlyCoverSuite(t *testing.T) {
 	for _, test := range []struct {

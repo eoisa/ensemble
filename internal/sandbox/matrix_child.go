@@ -44,7 +44,7 @@ func MatrixChild() error {
 		// Only share execution when a WASI process admits more jobs than
 		// scheduling threads. The policy checker has a separate scheduler.
 		engine.share = runtime.GOMAXPROCS(0) < start.Slots
-		engine.runtime, engine.module, err = compileChecker(ctx, wasm, wazero.NewRuntimeConfig())
+		engine.runtime, engine.module, err = compileChecker(ctx, wasm, start.Digest, wazero.NewRuntimeConfig())
 		if err != nil {
 			return errEngine
 		}
