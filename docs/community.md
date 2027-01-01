@@ -116,7 +116,7 @@ On Canvas, both the [team patch](results/community/media-review/case-07.patch) a
 
 In two other Canvas missions, a builder reported that `totalErrors.js` was correct when it ignored missing references. These immediate findings occurred on questions 9 and 12. Both missions stopped. The report could inform the parent but could never satisfy a required grade. Across both products we have too little evidence to attribute a gain to the new action. Repeat variability, the small set of business rules and a single local model limit the result.
 
-Run `make community-audit` to recheck the archived evidence. It verifies all 31 accepted deliveries across the five reports, including patch-to-tree comparisons and 72 protected plus 72 owner examples per acceptance. It also repeats the media file review and checks the failed admission criteria. The source change is preserved as an experiment against [f7a9fa7](https://github.com/eoisa/isa-harness/tree/f7a9fa7). It is outside the running builder.
+Run `make community-audit` to recheck the archived evidence. It verifies every accepted delivery, including the 31 in these first five reports. The audit includes patch-to-tree comparisons and 72 protected plus 72 owner examples per acceptance. It also repeats the media file review and checks the failed admission criteria. The source change is preserved as an experiment against [f7a9fa7](https://github.com/eoisa/isa-harness/tree/f7a9fa7). It is outside the running builder.
 
 ## Recorded mission time
 
@@ -180,3 +180,84 @@ Eleven stopped missions used 515 turns. The [assignment history](results/communi
 ### Recounting file assignments
 
 Run `make community-audit`. The [counter](../scripts/journey_returns.py) groups tasks by the same parent and file within a mission revision. Each row gives the start order, anonymous group, builder turns, recorded failures and report order (zero when absent). Times are replaced with ranks and simultaneous events share a rank. A report has to come from the accepted attempt after at least two failures. Count each assignment once if its start strictly follows any such report for that group. The replay checks the report digest, complete set of 18 cases, failure histogram and turn bounds. It cannot authenticate the original private events from these reduced records. The [lead question](questions.md#are-builders-repeating-themselves) uses the same rule directly on a visible mission.
+
+## Trying a smaller set of changes first
+
+When a four-file mission has several tested edits, the [smaller-assembly candidate](results/smaller-assembly.patch) can test just the edits that improved the score on their own before it tries adding a neutral one. The full assembly is still available. Keep the current team. This candidate gained one acceptance over the first run, short of the required two.
+
+The [trial](results/community/lean/report.json) delivered **8 of 18** using 414 model turns and left both controls alone. It retained every acceptance from both original runs and added the two-file orientation with a team thread. Against the repeat it also gained the two-file orientation without a thread. Independent review matched the eight Git trees. Every file omission broke a check and the checker reported no removed direct calls.
+
+All eight accepted changes had the expected file set. The result averages 51.75 model turns per delivered change, including the ten stopped missions. A [partial export](calendar.md#exporting-incomplete-attempts) rules out a claim about total token usage, assignments or repeated work. We did not proceed to the media editor or calendar.
+
+## Combining first-review choices with a smaller assembly
+
+The [combined patch](results/narrow-choices.patch) joins the two earlier changes. A builder sees plausible edits at the first review and can still supply an alternative. The team can then test a smaller set of changes before combining everything. Neither decision can unlock delivery. The ordinary independent checker and the owner's private examples still have to pass.
+
+| Community test | Delivered | Turns including stops | Turns per delivery |
+| --- | ---: | ---: | ---: |
+| Original | 7 of 18 | 411 | 58.7 |
+| Original repeat | 6 of 18 | 424 | 70.7 |
+| Combined | 11 of 18 | 403 | 36.6 |
+
+The [combined report](results/community/narrow/report.json) retained every earlier acceptance from both original runs. It gained the two-file enrollment without a thread, both one-file showcase variants and the two-file showcase with a thread against the first run. Against the repeat it also gained the two-file orientation without a thread. Both clean controls stopped before model work.
+
+All 11 accepted changes touched exactly the faulty files. The full Git trees matched the tested changes. Independent replay passed 792 protected and 792 private examples. Every omission of a changed file broke at least one check and the checker reported no removed direct calls. The [ledger](results/community/narrow/usage.json) matches all 403 attempted turns, including one invalidated turn. The other 402 recorded 367,303 input and 28,342 output tokens. Seven stops used 170 turns. Of 78 [file assignments](results/community-narrow-assignments.json), two returned findings after repeated failures and neither led to a repeat.
+
+The combined change passed the first development gate. The equal headline result of 11 from the earlier edit menu hid a difference in scope. That version included a removable file. The two versions also succeeded on different tasks. Their results cannot be pooled. This product alone is insufficient to adopt the change.
+
+### Applying the same change to the media editor
+
+The [unchanged candidate](results/narrow-choices.patch) improved the [media baseline](results/community/media/report.json) by **one** accepted request. The [new report](results/community/media-narrow/report.json) retained all four previous successes and added the three-fault import without a thread. Both healthy products still stopped before any model calls.
+
+| Team | Delivered | Turns on all missions | Turns per delivery |
+| --- | ---: | ---: | ---: |
+| Original | 4 of 18 | 531 | 132.75 |
+| Combined | 5 of 18 | 473 | 94.60 |
+
+One additional delivery falls short of the predeclared requirement of two. Keep the current default. Do not use the [calendar product](calendar.md) to tune this approach.
+
+The [stopped cases](results/community-media-narrow-diagnostics.json) accounted for 359 turns. All 13 had a builder at the failure limit. Nine included an improved candidate. Questions 13 and 14 each had a candidate passing all 72 protected examples. A successful check alone cannot deliver a change while a required assignment is still open. Neither case has an accepted Git tree or owner result.
+
+All five accepted Git trees matched the changes the owner tested. Replay matched 360 protected examples and 360 separate private examples. Every changed file was necessary on at least one of the two suites. No direct helper call was removed. The [ledger](results/community/media-narrow/usage.json) records 488,673 input and 33,645 output tokens, plus one invalidated turn included in the turn count. There were 99 individual builder assignments and nine reports after two failures. None of those reports led to another assignment of the same file.
+
+## Letting a builder report an obstacle once
+
+The [one-report change](results/one-report.patch) starts with the smaller assembly and the first-review edit menu. After two failed actions on a file it has read, a builder can use its last opportunity to report a concrete obstacle. The team still needs independent verification of the full change. We froze the approach and the [decision rule](calendar.md#one-report-after-two-failed-actions) before the run.
+
+### A missing usage export
+
+The [first attempt](results/community/once-partial/report.json) delivered **13 of 18** requests in 501 turns and left both healthy cases alone. Independent replay reproduced all 13 Git trees. Every file omission broke a check and the call review found no removed helper call. The trial retained all earlier deliveries from both community baselines.
+
+The old usage collector rejected an argument from the newer exporter. The temporary service shut down before we could recover the missing token counts or a complete assignment history. Do not treat those counts as zero. We kept the results, checked both export signatures and committed to [one complete rerun](calendar.md#correcting-the-usage-export-for-the-one-report-run) for the decision. The trial runner now checks these call signatures before sending a task to a model.
+
+### The complete rerun
+
+The [complete report](results/community/once/report.json) records **12 of 18 deliveries** in 494 turns. All 12 changed only the intended files. Replay matched 864 protected examples and 864 private examples. Every accepted Git tree matched the tested patch. Removing any one changed file failed at least one check. No direct helper call was removed. Neither healthy control dispatched a model.
+
+| Community run | Delivered | Turns on all requests | Turns per delivery |
+| --- | ---: | ---: | ---: |
+| Original | 7 of 18 | 411 | 58.7 |
+| Original repeat | 6 of 18 | 424 | 70.7 |
+| One report, incomplete export | 13 of 18 | 501 | 38.5 |
+| One report, complete export | 12 of 18 | 494 | 41.2 |
+
+The complete rerun retained all previously accepted baseline questions. It added five against the first run and six against the second. It passed both registered cost comparisons. Compared with [the earlier combination](#combining-first-review-choices-with-a-smaller-assembly) on the community, it accepted one additional request and used 91 more turns. Results varied across two attempts with identical agent code. These observations cannot isolate the effect of any one instruction.
+
+The [usage report](results/community/once/usage.json) shows 523,153 input tokens and 33,404 output tokens. The [assignment history](results/community-once-assignments.json) records 97 builder assignments and 23 reports after two failures. No file was assigned again after that report. Twenty reports came from five of the six stopped requests. The [six stops](results/community-once-diagnostics.json) used 230 turns. Two reached 71 of 72 on the visible checks. None reached 72. The team still needed a better repair for the incomplete changes.
+
+We kept the same code for [the next media trial](calendar.md#applying-one-report-to-the-media-editor).
+
+### The unchanged team on a media editor
+
+The [media result](results/community/media-once/report.json) retained all four earlier deliveries and added three. It repaired the three-file ingest without a discussion and both one-file rendering requests. All seven deliveries changed exactly the faulty files. Both healthy controls stopped before model dispatch.
+
+| Media run | Delivered | Turns on all requests | Turns per delivery |
+| --- | ---: | ---: | ---: |
+| Original | 4 of 18 | 531 | 132.8 |
+| One report | 7 of 18 | 629 | 89.9 |
+
+The seven Git trees matched the tested changes. Independent replay checked 504 original examples and 504 private examples. Omitting any changed file broke at least one check. The call review found no removed direct helper calls.
+
+The [usage report](results/community/media-once/usage.json) records 812,436 input tokens and 44,015 output tokens. The [assignment history](results/community-media-once-assignments.json) shows 132 builder assignments and 35 reports. No file was assigned again after such a report. [Eleven requests stopped](results/community-media-once-diagnostics.json) after 471 turns in total. The lower average cost per delivery still means 98 more model calls across the same questions. A report can stop repeated work. It does not show the team how to repair the remaining files.
+
+The candidate passed all three development comparisons. Keep the existing default pending [confirmation on a separate calendar product](calendar.md#frozen-calendar-comparison).

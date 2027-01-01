@@ -37,7 +37,7 @@ Begin each comparison with the community. An experiment that misses the communit
 
 ### Development decisions
 
-The [first-review choices](community.md#offering-edits-on-the-first-review) retained both original acceptance sets but changed an extra file. That candidate stops at the community comparison. [Returning stalled files](community.md#giving-the-lead-a-stalled-file) missed the improvement, retention and turn requirements. The reserved calendar team has not run.
+The [first-review choices](community.md#offering-edits-on-the-first-review) retained both original acceptance sets but changed an extra file. That candidate stops at the community comparison. [Returning stalled files](community.md#giving-the-lead-a-stalled-file) missed the improvement, retention and turn requirements. [Trying a smaller set first](community.md#trying-a-smaller-set-of-changes-first) missed the gain requirement against the original team. The [combined change](community.md#combining-first-review-choices-with-a-smaller-assembly) cleared the community comparison. The reserved calendar team has not run.
 
 ### Commitments for the next comparisons
 
@@ -45,3 +45,33 @@ On 1 January 2027, before sending either version to a model, we fixed the next t
 
 * **Try the smallest improving combination on its own.** The patch SHA-256 is `efd4772367e771eba90b0472f029f9757209ebde2506a1e52f467a4610beec0e` before blank-line normalization and `1656e33a19f2165094a067a3529954c996f8bb7cd2e1940df4c1ee4c88965283` after it.
 * **Try the same assembly strategy with the first-review edit menu.** The patch SHA-256 is `9364de2e435ad9ab7d3a6cbb30131cf8f52a6ae8352f2e97a0b85d6434f2744f` before blank-line normalization and `7d240a58a22267a5d60eceed687ce4a521b2c73717674a1d4a8c950211dceda5` after it.
+
+### Exporting incomplete attempts
+
+The smaller-assembly study ran with the original exporter. A stopped mission included an invalidated local request without token counts. The trial had finished, but the exporter stopped at case eight and the disposable database was removed. Compare all 18 mission outcomes and all recorded turns. No complete token total or reassignment history is available for that run.
+
+For the combined study we replaced only the post-run measurement code before dispatch. Start at the same revision, apply the registered combined patch, and take `measure_all` from [product_journeys.py at 3df6783](https://github.com/eoisa/isa-harness/blob/3df6783/scripts/product_journeys.py). In `scripts/mission_bench.py` replace `measure` with `local_usage` and `measure` from [the same revision](https://github.com/eoisa/isa-harness/blob/3df6783/scripts/mission_bench.py). Keep the original data generator, model, tools and checks. The measurement change accepts only settled, zero-cost invalidated attempts without token counts on stopped missions and continues collecting evidence for the remaining cases. The resulting script hashes are `79ac157726495d2f3c96179d8122eabce28d09ba92ee6739302062da5e92bd96` and `3aa0af0926e8da58326b6eea278a159894921d16c6604a4cf085d825a8484b11`, respectively.
+
+### One report after two failed actions
+
+Before the next community run on 1 January 2027, freeze the [one-report change](results/one-report.patch) at SHA-256 `fbbc4b3ff740214abbba7363258ebd66cdd86432763fe05ddc958c68052a1e20` after blank-line normalization. Use the same base and accounting exporter as the combined trial. A builder in the four-file local study that has already read its file and failed twice can spend its final opportunity on a concrete finding. No new edit is offered on that turn. A lead should avoid reassigning that file when the same revision has both the qualifying completed child and its finding. The child cannot inspect sibling edits or waive a check.
+
+Measure how often stopped missions contain passing verdicts and how many assignments repeat after those findings. The [earlier handback](community.md#giving-the-lead-a-stalled-file) repeated assignments without improving delivery. Keep all existing delivery, retention, cost, scope and healthy-control rules. Compare to the original baselines, then apply the same gates on the media editor before opening the calendar study. There is no change to the default or the three-failure limit.
+
+### Correcting the usage export for the one-report run
+
+The first run produced [13 accepted changes in 501 turns](results/community/once-partial/report.json), retained both baselines and left both healthy versions alone. The collector called `measure` with `count_invalidated=True`, but the installed function was from the older revision. The trial process had already saved the plan, report and deliveries. Its disposable database was removed on exit. Keep all 18 outcomes. No complete assignment history, request ledger or token total is available.
+
+Repeat this run once using the identical agent code and product. For the repeat, check the collector entry point before launch. The two exporter files are `scripts/product_journeys.py` at `79ac157726495d2f3c96179d8122eabce28d09ba92ee6739302062da5e92bd96` and `scripts/mission_bench.py` at `3aa0af0926e8da58326b6eea278a159894921d16c6604a4cf085d825a8484b11`. Use the complete rerun for the decision even if it delivers fewer cases. Keep both archives in the independent replay.
+
+### Applying one report to the media editor
+
+On 1 January 2027 the complete community rerun delivered 12/18, retained both original acceptance sets and passed both cost comparisons. Each of the 12 tested trees matched and all file omissions failed at least one check. No removed helper calls were found. Before dispatch on the media editor, keep the same [patch](results/one-report.patch) and the original media harness used with the smaller edit menu, starting from [f7a9fa7](https://github.com/eoisa/isa-harness/tree/f7a9fa7). Use one complete run. The media baseline delivered four requests in 531 turns. Require at least six, keep all four, apply the same scope and cost conditions, and leave the calendar untouched unless this comparison also passes.
+
+### Frozen calendar comparison
+
+The [media result](community.md#the-unchanged-team-on-a-media-editor) delivered seven, retained all four original successes and passed the scope, cost, control and file checks. Both calendar teams then passed the 20 selection rehearsals without a model decision. Keep this comparison separate from development.
+
+- Run the original team first at [f7a9fa7](https://github.com/eoisa/isa-harness/tree/f7a9fa7), then the same revision plus [one report](results/one-report.patch) with SHA-256 `fbbc4b3ff740214abbba7363258ebd66cdd86432763fe05ddc958c68052a1e20`. Keep the first completed run in each arm. Do not edit the implementation or test between runs.
+- Use the common calendar inputs, pilot script, export and usage collectors from [8f089cf](https://github.com/eoisa/isa-harness/tree/8f089cf/scripts). Both arms use the local 4B model with the same settings. The input fixture has the original digest above. We checked the collector signature and both provider test suites before dispatch.
+- The two local executables have SHA-256 `cea6bcaf1fe2706887f56453e5043c83840370577a64736dc014cd3371477a57` and `4e33366fcc50d43299f52519fba5d9dbb0329a6b4e643b421568e8799386524b` respectively. Both use the same local checker, `768d04466ba2eaa598b427986319aa5a6b505f0776cc48bb25e7daaefe6e5046`. These identify this build on this machine.

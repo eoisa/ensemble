@@ -1,0 +1,7 @@
+--- a/src/showcase/reviewReady.js
++++ b/src/showcase/reviewReady.js
+@@ -1,3 +1,3 @@
+ function reviewReady(hours) {
+-  return hours > 8;
++  return hours >= 8;
+ }

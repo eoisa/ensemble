@@ -1,0 +1,15 @@
+--- a/src/showcase/canSubmit.js
++++ b/src/showcase/canSubmit.js
+@@ -1,4 +1,4 @@
+ function canSubmit(author, editor) {
+-  if (!author || !editor) return false;
++  if (!author && !editor) return false;
+   return true;
+ }
+--- a/src/showcase/reviewReady.js
++++ b/src/showcase/reviewReady.js
+@@ -1,3 +1,3 @@
+ function reviewReady(hours) {
+-  return hours > 8;
++  return hours >= 8;
+ }

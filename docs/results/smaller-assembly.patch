@@ -1,0 +1,130 @@
+--- a/internal/providers/coordination.go
++++ b/internal/providers/coordination.go
+@@ -133,6 +133,11 @@
+ 		edits = append(edits, a.Edits[0])
+ 	}
+ 	if len(parts) > 1 {
++		if len(functions) == 4 && len(parts) >= 3 {
++			if focused, ok := smallerAssembly(j, files, parts, edits, gain, existing); ok {
++				return []handoff{focused}
++			}
++		}
+ 		next, _, err := j.Snapshot.Apply(edits)
+ 		if err == nil && !existing[next.Hash()] {
+ 			options = append(options, handoff{Option: 1, Work: "Test these existing changes together", Files: files, Patches: parts, action: core.Action{Kind: "integrate", Parts: parts}})
+@@ -207,6 +212,58 @@
+ 	return options
+ }
+
++// A change with no individual gain may still matter in combination.
++// When two or more files improve the score, try those first, then add
++// one neutral edit at a time. The ordinary full assembly remains the
++// fallback. The parent chooses a new test and cannot deliver on a hint.
++func smallerAssembly(j core.Job, files, parts []string, edits []project.Edit, gain map[string]int, existing map[string]bool) (handoff, bool) {
++	if len(files) < 3 || len(files) > 4 || len(parts) != len(files) || len(edits) != len(files) {
++		return handoff{}, false
++	}
++	var neutral []int
++	for i, path := range files {
++		score, ok := gain[path]
++		if !ok || score < 0 || edits[i].Path != path {
++			return handoff{}, false
++		}
++		if score == 0 {
++			neutral = append(neutral, i)
++		}
++	}
++	if len(neutral) == 0 || len(files)-len(neutral) < 2 {
++		return handoff{}, false
++	}
++	test := func(extra int) (handoff, bool) {
++		h := handoff{Option: 1, Work: "Test the smaller combination first. A change with no gain alone may still be necessary."}
++		var proposed []project.Edit
++		for i, path := range files {
++			if gain[path] == 0 && i != extra {
++				continue
++			}
++			h.Files = append(h.Files, path)
++			h.Patches = append(h.Patches, parts[i])
++			proposed = append(proposed, edits[i])
++		}
++		next, _, err := j.Snapshot.Apply(proposed)
++		if err != nil || existing[next.Hash()] {
++			return handoff{}, false
++		}
++		h.action = core.Action{Kind: "integrate", Parts: h.Patches}
++		return h, true
++	}
++	if h, ok := test(-1); ok {
++		return h, true
++	}
++	if len(neutral) == 2 {
++		for _, i := range neutral {
++			if h, ok := test(i); ok {
++				return h, true
++			}
++		}
++	}
++	return handoff{}, false
++}
++
+ func handoffAction(j core.Job, option int, text string) (core.Action, bool) {
+ 	list := handoffs(j)
+ 	if option < 1 || option > len(list) || strings.TrimSpace(text) == "" {
+--- a/internal/providers/coordination_test.go
++++ b/internal/providers/coordination_test.go
+@@ -424,3 +424,54 @@
+ 		t.Fatal("continued after passing")
+ 	}
+ }
++
++func TestSmallerAssemblyRequiresNewTests(t *testing.T) {
++	j := jointJob(t)
++	var paths, ids []string
++	var changes []project.Edit
++	gains := map[string]int{}
++	for i, score := range []int{8, 0, 9, 0} {
++		path := fmt.Sprintf("src/part%d.js", i)
++		j.Snapshot.Files[path] = "function allowed(n) {\n  return n > 0;\n}\n"
++		paths = append(paths, path)
++		ids = append(ids, fmt.Sprintf("candidate_%d", i))
++		changes = append(changes, project.Edit{Path: path, Before: "  return n > 0;\n", After: "  return n >= 0;\n"})
++		gains[path] = score
++	}
++	known := map[string]bool{}
++	for _, indices := range [][]int{{0, 2}, {0, 1, 2}, {0, 2, 3}} {
++		h, ok := smallerAssembly(j, paths, ids, changes, gains, known)
++		var want []string
++		var attempt []project.Edit
++		for _, i := range indices {
++			want = append(want, ids[i])
++			attempt = append(attempt, changes[i])
++		}
++		if !ok || h.action.Kind != "integrate" || !slices.Equal(h.action.Parts, want) || !slices.Equal(h.Patches, want) {
++			t.Fatal("wanted a separate independent check", want, h)
++		}
++		next, _, err := j.Snapshot.Apply(attempt)
++		if err != nil {
++			t.Fatal(err)
++		}
++		known[next.Hash()] = true
++	}
++	if _, ok := smallerAssembly(j, paths, ids, changes, gains, known); ok {
++		t.Fatal("did not return to full combination")
++	}
++	if h, ok := smallerAssembly(j, paths[:3], ids[:3], changes[:3], gains, nil); !ok || !slices.Equal(h.Patches, []string{ids[0], ids[2]}) {
++		t.Fatal("missing fourth proposal should not include a neutral edit", h)
++	}
++	if _, ok := smallerAssembly(j, paths[:3], ids[:3], changes[:3], gains, known); ok {
++		t.Fatal("repeated a smaller proposal")
++	}
++	if _, ok := smallerAssembly(j, paths[:2], ids[:2], changes[:2], gains, nil); ok {
++		t.Fatal("not enough tested components")
++	}
++	for _, bad := range []int{0, -1} {
++		gains[paths[0]] = bad
++		if _, ok := smallerAssembly(j, paths, ids, changes, gains, nil); ok {
++			t.Fatal("ineligible assembly", bad)
++		}
++	}
++}

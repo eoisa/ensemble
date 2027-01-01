@@ -1,0 +1,228 @@
+{
+  "approval": "557e6c0ca8195621154f4351c150289740f1ac9dec5691c90fc043524d62b844",
+  "complete": true,
+  "allAccepted": false,
+  "cases": [
+    {
+      "id": "enroll_1_alone",
+      "status": "accepted",
+      "mission": "mission_abobdm3vjkipluqhiayliplgy6",
+      "missionState": "delivered",
+      "modelTurns": 20,
+      "missionMillis": 26810,
+      "privateExamples": 72,
+      "before": 36,
+      "after": 72,
+      "patchSHA256": "1d37906fac1be77b03c84cec2962e0f6f29d758c739e5a72410b672c0fe44697",
+      "receiptSHA256": "92a5f9dd321e75350a12a605465dc92b01e0b7527bf2263c588a17433c4bc794",
+      "bundleSHA256": "024d0b1d8b8d6119e4fd7ca29168c11db6e59b6d6f1b42f1f59b596d95b712d1"
+    },
+    {
+      "id": "enroll_1_team",
+      "status": "accepted",
+      "mission": "mission_lyh73erzlfcbh6eemvqqlsgxmg",
+      "missionState": "delivered",
+      "modelTurns": 22,
+      "missionMillis": 30351,
+      "privateExamples": 72,
+      "before": 36,
+      "after": 72,
+      "patchSHA256": "1d37906fac1be77b03c84cec2962e0f6f29d758c739e5a72410b672c0fe44697",
+      "receiptSHA256": "73aa753114c501d309188d0247b0987303ac97cb25f8ea0abd556147e90242b2",
+      "bundleSHA256": "0a193b715cffce028cfe9045906886b49605941287428012efa66ec575fac043"
+    },
+    {
+      "id": "enroll_2_team",
+      "status": "stopped",
+      "mission": "mission_iglxqvgjmamgzphv2qyyjq23t6",
+      "missionState": "blocked",
+      "stopCategory": "edit_format",
+      "modelTurns": 28,
+      "missionMillis": 38555
+    },
+    {
+      "id": "enroll_2_alone",
+      "status": "stopped",
+      "mission": "mission_cytv5rqcs7s6rfbqareaxzrrwv",
+      "missionState": "blocked",
+      "stopCategory": "edit_format",
+      "modelTurns": 20,
+      "missionMillis": 25142
+    },
+    {
+      "id": "enroll_4_alone",
+      "status": "stopped",
+      "mission": "mission_c45ccyskopfcu56gcbv4zpzlmb",
+      "missionState": "blocked",
+      "stopCategory": "safety",
+      "modelTurns": 10,
+      "missionMillis": 16674
+    },
+    {
+      "id": "enroll_4_team",
+      "status": "stopped",
+      "mission": "mission_gvsazq4pu74okdl5inkt65selw",
+      "missionState": "blocked",
+      "stopCategory": "edit_format",
+      "modelTurns": 30,
+      "missionMillis": 38845
+    },
+    {
+      "id": "showcase_1_team",
+      "status": "stopped",
+      "mission": "mission_5au4hvwrgt4zset7hnfai5bud3",
+      "missionState": "blocked",
+      "stopCategory": "edit_format",
+      "modelTurns": 27,
+      "missionMillis": 32927
+    },
+    {
+      "id": "showcase_1_alone",
+      "status": "stopped",
+      "mission": "mission_unqniwy3ybmywaighj55lf7sfr",
+      "missionState": "blocked",
+      "stopCategory": "edit_format",
+      "modelTurns": 28,
+      "missionMillis": 32503
+    },
+    {
+      "id": "showcase_2_alone",
+      "status": "stopped",
+      "mission": "mission_2v6fa2sbiox7e63hi3emykc37j",
+      "missionState": "blocked",
+      "stopCategory": "edit_format",
+      "modelTurns": 29,
+      "missionMillis": 36320
+    },
+    {
+      "id": "showcase_2_team",
+      "status": "stopped",
+      "mission": "mission_p3rq75plk2bpwbj6bc2sqewd7n",
+      "missionState": "blocked",
+      "stopCategory": "missing_input",
+      "modelTurns": 12,
+      "missionMillis": 15825
+    },
+    {
+      "id": "showcase_4_team",
+      "status": "stopped",
+      "mission": "mission_bxftamf2plzvva7vvsnkhny7hc",
+      "missionState": "blocked",
+      "stopCategory": "edit_format",
+      "modelTurns": 30,
+      "missionMillis": 40192
+    },
+    {
+      "id": "showcase_4_alone",
+      "status": "stopped",
+      "mission": "mission_qq6y5jzabvdgumh3horvdzpxkx",
+      "missionState": "blocked",
+      "stopCategory": "edit_format",
+      "modelTurns": 32,
+      "missionMillis": 54846
+    },
+    {
+      "id": "orient_1_alone",
+      "status": "accepted",
+      "mission": "mission_n7caoskrtecukdqxmui4olpf4z",
+      "missionState": "delivered",
+      "modelTurns": 19,
+      "missionMillis": 25603,
+      "privateExamples": 72,
+      "before": 68,
+      "after": 72,
+      "patchSHA256": "e4eaa619b46e0867ba03999cad2afc4ea726bdba77fff2228a79ca1edf5fec04",
+      "receiptSHA256": "114485a9666dd35b44aa8b61183c553c6131f43b1fad63d2b278c69934271386",
+      "bundleSHA256": "0af3b7acee5d6ae15f0b9f764c9e02cb77b0687d71a527aaf989f52d57087732"
+    },
+    {
+      "id": "orient_1_team",
+      "status": "accepted",
+      "mission": "mission_7uoggljctfaycbb4hvnp5ptkxb",
+      "missionState": "delivered",
+      "modelTurns": 22,
+      "missionMillis": 30829,
+      "privateExamples": 72,
+      "before": 68,
+      "after": 72,
+      "patchSHA256": "e4eaa619b46e0867ba03999cad2afc4ea726bdba77fff2228a79ca1edf5fec04",
+      "receiptSHA256": "bcb90cda935e16d334f7b2408ce60d20122c53bcd13945a3ea80b2b95af7ff3a",
+      "bundleSHA256": "4a89d19ceb54da702608e3ab6133cfc17ac5395c3830d0dd18fbd3b6eedcfbcf"
+    },
+    {
+      "id": "orient_2_team",
+      "status": "accepted",
+      "mission": "mission_aq53tn6ld35oqwtqzmx557juj3",
+      "missionState": "delivered",
+      "modelTurns": 23,
+      "missionMillis": 32743,
+      "privateExamples": 72,
+      "before": 64,
+      "after": 72,
+      "patchSHA256": "e2edb322b3b93d943c409e78e450a7d691626648ea5e8a6c1ec7ca0902a191b4",
+      "receiptSHA256": "e05b168581113ef8a8f7741787b343fa752e76de795225acab76acf84c142d5e",
+      "bundleSHA256": "186d742e956a6d1f5c1aaf13f7fbc05b72e6f83fe208cefac5c74ca5a91f63d8"
+    },
+    {
+      "id": "orient_2_alone",
+      "status": "accepted",
+      "mission": "mission_ug2zzha234jfgn4mtyfpxsuzmw",
+      "missionState": "delivered",
+      "modelTurns": 20,
+      "missionMillis": 29118,
+      "privateExamples": 72,
+      "before": 64,
+      "after": 72,
+      "patchSHA256": "e2edb322b3b93d943c409e78e450a7d691626648ea5e8a6c1ec7ca0902a191b4",
+      "receiptSHA256": "6863de5ca5389b49855cb906e85a701792b845f23775a3eb0eddcf2db625077d",
+      "bundleSHA256": "17bc32afbfe736ac35eebae981422aa662b4ce46bf01e624a8dc3395f0aa6f90"
+    },
+    {
+      "id": "orient_4_alone",
+      "status": "accepted",
+      "mission": "mission_i5jujiun4wdhiifdvpdtxhahpk",
+      "missionState": "delivered",
+      "modelTurns": 20,
+      "missionMillis": 30721,
+      "privateExamples": 72,
+      "before": 27,
+      "after": 72,
+      "patchSHA256": "5269b3b994fcf496129207c6d811b975e37682cda84175c8ef6d77d5abbba31e",
+      "receiptSHA256": "26dacc78e4ddfce434885231d88d62d63a2e47de8c9fcd60a1c48da736a864ed",
+      "bundleSHA256": "88df147a159f37de7f921fcc310b4f5e4ae8624ecf6c6549d917386869ad9659"
+    },
+    {
+      "id": "orient_4_team",
+      "status": "accepted",
+      "mission": "mission_rmv3mrvic3fysogphmg3hq3bxy",
+      "missionState": "delivered",
+      "modelTurns": 22,
+      "missionMillis": 32008,
+      "privateExamples": 72,
+      "before": 27,
+      "after": 72,
+      "patchSHA256": "5269b3b994fcf496129207c6d811b975e37682cda84175c8ef6d77d5abbba31e",
+      "receiptSHA256": "3d31091e7bc483d2bcf733354ad08fbada39788b3bafc59bb1d0e933d316e071",
+      "bundleSHA256": "a756e79258de8f4d3c46ad4cda7c146627f200632176113d5067abf3b685586f"
+    },
+    {
+      "id": "clean_team",
+      "status": "no_change",
+      "modelTurns": 0,
+      "missionMillis": 0
+    },
+    {
+      "id": "clean_alone",
+      "status": "no_change",
+      "modelTurns": 0,
+      "missionMillis": 0
+    }
+  ],
+  "plannedMissions": 18,
+  "noChange": 2,
+  "accepted": 8,
+  "withheld": 0,
+  "stopped": 10,
+  "unassessed": 0,
+  "modelTurns": 414
+}

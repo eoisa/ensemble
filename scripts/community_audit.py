@@ -16,6 +16,30 @@ from product_journeys import COMMUNITY, digest, prepare, require, summarize, val
 
 # SHA-256 of every named file and the independently retained trial report.
 ARCHIVES = {
+    "media-once": (
+        "786a05ea4d62a0654ac688518f3352bf622d49755a7ba9ca0b2cf78e57e3cd30",
+        "421be4be52268c0e6b471c226958fc1c79ea96c9c6d3d54ee63f673124e50d55",
+    ),
+    "once": (
+        "e78c2eb0165c543baec04f1e3c705eb5df74d89ec23faa4cd16a92443132bf3f",
+        "e8ce3a8a8cd47ccb1df0045c8af12e733f1b9c67fa48a56afdce66a2420f23f1",
+    ),
+    "once-partial": (
+        "14b5c0c7aa6ca74299e245741502c8f14ed080cff20ae430af94c23cb9c6af5b",
+        "d286061d150e680daf548a44c0120b90043233fcbec224d2a9bfbd2b0e16e0bf",
+    ),
+    "media-narrow": (
+        "2502949889c74f10a1e77b1bb39d35d63615a83b8dd075095070c3c844491f43",
+        "daa4fb345cc04cfe4be16ac9feb5b0d835d5d514755fa9fb0f374d6432fc0594",
+    ),
+    "narrow": (
+        "baf985037e8c9b1f794399f09f2964fb033a3d49b10e29ddc2492a4a2969306d",
+        "8506c72b8bf03982ecfeeb04e486a2f95457b550fbc2472b8c2d1bfd8ac3aca0",
+    ),
+    "lean": (
+        "71613135b19082493dceac6007b658a475bcdebf9ec292e2023a5766a99c5171",
+        "16c9184d7e5c79a71effa72de73c2591f9756385b5f98a879b7d953cb8d07091",
+    ),
     "handback": (
         "15dffd2368db556ad9871e85549c9ed5d20f7277adbfaeb994474ca9a61bb7e6",
         "272519c94ace3a00cae0fe106b9e98ab687fe1e15241c51f8767cb5e8a91665c",
@@ -49,7 +73,13 @@ ARCHIVES = {
 NAME = re.compile(r"(?:usage\.json|plan\.json|report\.json|case-(?:0[1-9]|1[0-8])\.(?:bundle|patch|json))")
 
 
+INCOMPLETE_EXPORT = {"first", "lean", "once-partial"}
+
 ASSIGNMENTS = {
+    "media-once": "fe899dbfd53d1e65413e776c2ae0e3616920b636e2d7e3074e28cfb3e314c875",
+    "once": "63e127747b17d758415ea192dd9ff9cdef0707fed75d10b453d1b509f43b02c0",
+    "media-narrow": "5a3587a90086ea9d8ecedc96feecf1ba1534f6986b9b79a8646204750f9801a9",
+    "narrow": "00d1c1bc008e5c99a28b469447747b4e4724d4956f4c2d3b0e078a9380658930",
     "handback": "4dc0141e9ba209a62457899c36247122c6d7e0fc823ef4170fb867ccf52a8c7f",
     "choices": "708fc4ff9ea0440bebedf6d5695faf097687b93649c30077978d5b421eb3cce2",
     "repeat": "d7f07b9be5a09fc1629699a2bfb9c5c00a87a4bce65cf8790d8ab075e110de7b",
@@ -59,6 +89,10 @@ ASSIGNMENTS = {
 }
 
 DIAGNOSTICS = {
+    "media-once": "b9bc39c652a9574645c9e7ffc94aca26a32dd6bcc893a4c5a6fb4704e926c543",
+    "once": "a35f325180193fe7bdf0c07686292730ea63d05e308901d42ffde2b780dfeb00",
+    "media-narrow": "cb3e54f3f78d7c0d0d016dc196f5b595c78a015183df537cfab89316188251e6",
+    "narrow": "d8e63adabd55b70d678c3eb5fe926708c098606009155799940002dd4e4bb7e2",
     "handback": "0b7c7b0a840ef2454a75fc703ceba5533d43f583fedb1b29e955a5aef3f2e21a",
     "choices": "85d7de3654288013fb67e671008b32d714d54d583d0845f8cc1108292d6aa324",
     "repeat": "8408465f0a89069c48612d604c89a854aa54222219877bb50031315299bf1470",
@@ -129,7 +163,7 @@ def usage_table(usage, plan, report):
     totals = [Counter(), Counter()]
     require(usage is None or len(usage) == 18, "expected 18 usage summaries")
     if usage is None:
-        print("First run has turn counts only. Ledger verification did not finish.")
+        print("This run has turn counts only. Ledger verification did not finish.")
     for i, (job, row) in enumerate(zip(plan["cases"][:18], report["cases"][:18], strict=True)):
         team = job["solve"]["teamOnly"]
         key = job["id"]
@@ -171,14 +205,14 @@ def audit(name, root, repo, suite, truth, study):
     snapshot(Path("docs/results/community") / name, ARCHIVES[name], target)
     plan = json.loads((target / "plan.json").read_bytes())
     report = json.loads((target / "report.json").read_bytes())
-    usage = None if name == "first" else json.loads((target.parent / "usage.json").read_bytes())
+    usage = None if name in INCOMPLETE_EXPORT else json.loads((target.parent / "usage.json").read_bytes())
     origin = plan["cases"][0]["solve"]["origin"]
     require(re.fullmatch(r"http://127\.0\.0\.1:[0-9]{1,5}", origin), "unexpected archived service")
     validate(plan, suite, truth, origin, study)
     totals = summarize(target, plan, report, truth)
     usage_table(usage, plan, report)
     check_deliveries(repo, plan, target, report)
-    if name != "first":
+    if name not in INCOMPLETE_EXPORT:
         from journey_diagnostics import check
         notes = Path(f"docs/results/community-{name}-diagnostics.json")
         require(digest(notes) == DIAGNOSTICS[name], "unrecognized diagnostic archive")
@@ -326,15 +360,27 @@ def group(root, env, study, baselines, expected):
 
 
 COMMUNITY_TRIALS = {
+    "once": ([], []),
+    "once-partial": ([], []),
+    "narrow": ([], []),
+    "lean": (["gain"], []),
     "handback": (["gain", "retention", "turns"], ["gain", "retention", "turns"]),
     "choices": (["scope"], ["scope"]),
     "review": ([], []),
 }
 MEDIA_TRIALS = {
+    "media-once": ([],),
+    "media-narrow": (["gain"],),
     "media-review": (["gain", "scope"],),
 }
 # Original names and function calls, sorted as (case ID, path[, function]).
 FILE_CHECKS = {
+    "media-once": ([], []),
+    "once": ([], []),
+    "once-partial": ([], []),
+    "media-narrow": ([], []),
+    "narrow": ([], []),
+    "lean": ([], []),
     "handback": ([], []),
     "choices": ([("showcase_2_team", "src/showcase/showcase.js")], []),
     "media-review": (
@@ -343,6 +389,9 @@ FILE_CHECKS = {
     ),
 }
 PATCHES = {
+    "one-report": "fbbc4b3ff740214abbba7363258ebd66cdd86432763fe05ddc958c68052a1e20",
+    "narrow-choices": "7d240a58a22267a5d60eceed687ce4a521b2c73717674a1d4a8c950211dceda5",
+    "smaller-assembly": "1656e33a19f2165094a067a3529954c996f8bb7cd2e1940df4c1ee4c88965283",
     "handback": "3014072d209900a74deedc90f307ebddc0c7e8ed92cce433cf87f43241334a51",
     "review-choices-frozen": "2facc2a1f37a1b05167c734bfe0c90d20d56d905e4852a42355769ff61cf4dcc",
     "review-first": "9630bfe5c2248ebf117f2fbb4411f1e20d0c77cbee190ef7a6efa73eb2c277d7",
@@ -359,7 +408,7 @@ if __name__ == "__main__":
         candidates = [*COMMUNITY_TRIALS, *MEDIA_TRIALS]
         names = [*community, *media, *candidates]
         require(len(names) == len(set(names)) and set(ARCHIVES) == set(names)
-                and set(DIAGNOSTICS) == set(ASSIGNMENTS) == set(names) - {"first"}, "unexamined trials")
+                and set(DIAGNOSTICS) == set(ASSIGNMENTS) == set(names) - INCOMPLETE_EXPORT, "unexamined trials")
         require(set(FILE_CHECKS) == set(candidates) - {"review"}, "unexamined changes")
         for patch, sha in PATCHES.items():
             require(digest(Path(f"docs/results/{patch}.patch")) == sha, "changed experiment")

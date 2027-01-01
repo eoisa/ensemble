@@ -1,0 +1,7 @@
+--- a/src/ingest/spaceLeft.js
++++ b/src/ingest/spaceLeft.js
+@@ -1,3 +1,3 @@
+ function spaceLeft(limit, used, pending) {
+-  return limit - used;
++  return limit - used - pending;
+ }
