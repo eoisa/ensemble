@@ -6,9 +6,67 @@ import json
 from pathlib import Path
 import unittest
 
-from loss_trial import ShortLoss, FullLoss, check_recovery
+from loss_trial import ShortLoss, FullLoss, check_pool_pace, check_recovery
 
 FIXTURE = Path(__file__).resolve().parents[1] / "docs" / "results" / "private-read-recovery"
+
+
+class TestPaceWarning(unittest.TestCase):
+    def setUp(self):
+        self.header = dict(mission="mission_1", plan=dict(revision=1, generation=2))
+        self.leases = [dict(lost="x", until=self.stamp(10)), dict(lost="y", until=self.stamp(15))]
+        self.before = self.sample(5, self.row("x", True), self.row("y", True))
+        self.after = self.sample(16, self.row("x", False, expired=True), self.row("z", False))
+        self.samples = [self.before, self.after]
+
+    @staticmethod
+    def stamp(second):
+        return f"2027-01-01T00:00:{second:02d}+00:00"
+
+    @staticmethod
+    def row(tag, soon, *, expired=False):
+        row = dict(tag=tag, unexpired=int(not expired), expired=int(expired),
+                   expiring=int(soon), noPage=0, assessed=int(not expired), behind=0)
+        if not expired:
+            row["p50"] = 100
+        return row
+
+    def sample(self, second, *rows):
+        totals = {k: sum(row[k] for row in rows) for k in ("unexpired", "expired", "noPage",
+                                                          "assessed", "behind")}
+        pools = dict(rows=list(rows), seconds=10, count=len(rows),
+                     expiring=sum(r["expiring"] for r in rows))
+        return dict(mission="mission_1", revision=1, generation=2, jobs=3, unassigned=0,
+                    graded=3-len(rows), at=self.stamp(second), pools=pools, **totals)
+
+    def verify(self, samples):
+        with contextlib.redirect_stdout(io.StringIO()):
+            return check_pool_pace(samples, self.header, self.leases, {"x","y","z"}, 3)
+
+    def test_expiry_and_reassignment(self):
+        self.assertTrue(self.verify(self.samples))
+        # Neither dead lease needs to remain in a second sample after reissue.
+        self.assertTrue(self.verify([self.before, self.sample(20, self.row("z", False))]))
+        # Missing one warning is a real measurement, separate from recovery.
+        earlier = self.sample(4, self.row("x", True), self.row("y", False))
+        self.assertFalse(self.verify([earlier, self.after]))
+        at_deadline = self.sample(15, self.row("y", False, expired=True))
+        self.assertFalse(self.verify([self.before, at_deadline]))
+
+    def test_wrong_window_or_counts(self):
+        for changed in (dict(self.before, revision=2), dict(self.before, generation=3),
+                        dict(self.before, jobs=4), dict(self.before, mission="mission_2"),
+                        dict(self.before, at=self.stamp(4)), dict(self.before, noPage=1),
+                        self.sample(5, self.row("x", False), self.row("y", True)),
+                        self.sample(5, self.row("z", True), self.row("y", True)),
+                        self.sample(5, self.row("x", True), self.row("x", True)),
+                        self.sample(5, self.row("x", True), self.row("foreign", False))):
+            with self.subTest(sample=changed), self.assertRaises(RuntimeError):
+                self.verify([changed, self.after])
+        for bad in ([self.before], [self.before, self.before], self.samples[::-1],
+                    [self.before, self.sample(20, self.row("x", True))]):
+            with self.assertRaises(RuntimeError):
+                self.verify(bad)
 
 
 class TestReassignment(unittest.TestCase):

@@ -10,23 +10,24 @@ import (
 // MatrixPace is an on-demand warning for a single read snapshot. The
 // scheduler, the verifier and the activity ledger never consume the result.
 type MatrixPace struct {
-	Mission       string    `json:"mission"`
-	Revision      int       `json:"revision"`
-	Generation    int       `json:"generation"`
-	At            time.Time `json:"at"`
-	JobSeconds    int       `json:"jobSeconds"`
-	Jobs          int       `json:"jobs"`
-	Graded        int       `json:"graded"`
-	Unassigned    int       `json:"unassigned"`
-	Expired       int       `json:"expired"`
-	Unexpired     int       `json:"unexpired"`
-	NoPage        int       `json:"noPage"`
-	Reported      int       `json:"reportedCases"`
-	AssignedCases int       `json:"assignedCases"`
-	OldestMS      int64     `json:"oldestMillis"`
-	Assessed      int       `json:"assessed"`
-	Behind        int       `json:"behind"`
-	PastBudget    int       `json:"pastBudget"`
+	Pools         *PoolTiming `json:"pools,omitempty"`
+	Mission       string      `json:"mission"`
+	Revision      int         `json:"revision"`
+	Generation    int         `json:"generation"`
+	At            time.Time   `json:"at"`
+	JobSeconds    int         `json:"jobSeconds"`
+	Jobs          int         `json:"jobs"`
+	Graded        int         `json:"graded"`
+	Unassigned    int         `json:"unassigned"`
+	Expired       int         `json:"expired"`
+	Unexpired     int         `json:"unexpired"`
+	NoPage        int         `json:"noPage"`
+	Reported      int         `json:"reportedCases"`
+	AssignedCases int         `json:"assignedCases"`
+	OldestMS      int64       `json:"oldestMillis"`
+	Assessed      int         `json:"assessed"`
+	Behind        int         `json:"behind"`
+	PastBudget    int         `json:"pastBudget"`
 	// Nearest-rank fractions of assigned cases, in basis points. Include
 	// unexpired attempts with no completed page, and omit the grade totals.
 	Progress *PageFractions `json:"progress,omitempty"`
@@ -95,7 +96,7 @@ func (s *paceSample) finish() (MatrixPace, error) {
 // mission and revision in the projection prevents an early, low-cardinality
 // plan from walking an entire mission's receipts for every lease.
 const matrixPaceSQL = `SELECT l.partial,l.lease_end,coalesce(e.data->>'at',''),e.data->'pack',
- coalesce(e.data->>'provider',''),coalesce(e.for_mission=l.mission AND e.for_revision=$4 AND e.data->>'task'=l.id AND e.data->>'attempt'=l.attempt,false)
+ coalesce(e.data->>'provider',''), CASE WHEN $5 THEN coalesce(e.data->>'poolTag','') ELSE '' END, coalesce(e.for_mission=l.mission AND e.for_revision=$4 AND e.data->>'task'=l.id AND e.data->>'attempt'=l.attempt,false)
  FROM isa.live_leases l LEFT JOIN LATERAL (
     SELECT data,for_mission,for_revision FROM isa.exposures
     WHERE tenant=l.tenant AND space=l.space AND id=l.attempt LIMIT 1
@@ -103,6 +104,17 @@ const matrixPaceSQL = `SELECT l.partial,l.lease_end,coalesce(e.data->>'at',''),e
  WHERE l.tenant=$1 AND l.space=$2 AND l.mission=$3`
 
 func (t *Tx) MatrixPace(m Mission) (MatrixPace, error) {
+	return t.readPace(m, false)
+}
+
+func (t *Tx) PoolPace(m Mission) (MatrixPace, error) {
+	if !t.Actor.Security() {
+		return MatrixPace{}, ErrDenied
+	}
+	return t.readPace(m, true)
+}
+
+func (t *Tx) readPace(m Mission, grouped bool) (MatrixPace, error) {
 	var zero MatrixPace
 	if !t.Actor.Security() && !(t.Actor.human() && t.Actor.ID == m.Owner) {
 		return zero, ErrDenied
@@ -116,7 +128,8 @@ func (t *Tx) MatrixPace(m Mission) (MatrixPace, error) {
 		s.Graded = m.Tally.Jobs
 	}
 	defer t.preferRange()()
-	rows, err := t.db.Query(t.ctx, matrixPaceSQL, t.Tenant, t.Space, m.ID, m.Revision)
+	pools := poolSamples{}
+	rows, err := t.db.Query(t.ctx, matrixPaceSQL, t.Tenant, t.Space, m.ID, m.Revision, grouped)
 	if err != nil {
 		return zero, err
 	}
@@ -126,10 +139,10 @@ func (t *Tx) MatrixPace(m Mission) (MatrixPace, error) {
 	for rows.Next() {
 		var partial int
 		var expiry time.Time
-		var stamp, provider string
+		var stamp, provider, tag string
 		var entry *workset.Entry
 		var linked bool
-		if err := rows.Scan(&partial, &expiry, &stamp, &entry, &provider, &linked); err != nil {
+		if err := rows.Scan(&partial, &expiry, &stamp, &entry, &provider, &tag, &linked); err != nil {
 			return zero, err
 		}
 		if !linked {
@@ -149,6 +162,9 @@ func (t *Tx) MatrixPace(m Mission) (MatrixPace, error) {
 		if err != nil || s.add(issued, expiry, entry.Count, partial) != nil {
 			return zero, ErrConflict
 		}
+		if grouped && pools.add(tag, s.MatrixPace, issued, expiry, entry.Count, partial) != nil {
+			return zero, ErrConflict
+		}
 		if partial > 0 {
 			reported += partial
 			jobs++
@@ -161,6 +177,9 @@ func (t *Tx) MatrixPace(m Mission) (MatrixPace, error) {
 	// attempt. The display itself excludes expired work from all fractions.
 	if (m.Partial == nil && jobs > 0) || m.Partial != nil && (m.Partial.Cases != reported || m.Partial.Jobs != jobs) {
 		return zero, ErrConflict
+	}
+	if grouped {
+		s.Pools = pools.finish()
 	}
 	return s.finish()
 }

@@ -227,6 +227,9 @@ func (s *Server) Handler(ctx context.Context) (http.Handler, error) {
 			}
 			return t.GitHubRecord(m)
 		case "pace":
+			if r.URL.RawQuery == "pools=1" {
+				return t.PoolPace(m)
+			}
 			if r.URL.RawQuery != "" {
 				return nil, core.ErrInvalid
 			}

@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"reflect"
 	"testing"
 	"time"
 
@@ -46,7 +47,7 @@ func seedPaceWave(tx *Tx, id string, n int, firstChange string) (Mission, error)
    'task','worker_'||(b->>'number'),'pack',b)||
    CASE WHEN b->>'number'='1' THEN $5::jsonb ELSE '{}'::jsonb END
  FROM jsonb_array_elements($4::jsonb) b WHERE NOT $6::boolean OR b->>'number'<>'1'`, tx.Tenant, tx.Space,
-			Exposure{Mission: id, Revision: m.Revision, At: tx.Now.Add(-25 * time.Minute), Provider: m.CheckProvider(), Executor: "process"}, entries, firstChange, missing)
+			Exposure{Mission: id, Revision: m.Revision, At: tx.Now.Add(-25 * time.Minute), Provider: m.CheckProvider(), Executor: "process", PoolTag: tx.poolTag}, entries, firstChange, missing)
 		tx.exec(`INSERT INTO isa.tasks(tenant,space,id,mission,data)
  SELECT $1,$2,'worker_'||n,$3,$4::jsonb||jsonb_build_object(
    'id','worker_'||n,'attempt','attempt_'||n,'epoch',1)
@@ -103,6 +104,27 @@ func TestMatrixPaceBurst(t *testing.T) {
 				return fmt.Errorf("incorrect sample %+v", r)
 			}
 			calls = append(calls, fmt.Sprintf("%s · %v · %d lease and receipt rows read", mode, elapsed, delta))
+			if r.Pools != nil {
+				return errors.New("ordinary pace includes pool attribution")
+			}
+			old = reads()
+			start = time.Now()
+			g, err := tx.PoolPace(m)
+			elapsed = time.Since(start)
+			delta = reads() - old
+			if err != nil || delta < 2*n || delta > 6*n || getPrefs() != prefs || g.Pools == nil || g.Pools.Count != 1 || len(g.Pools.Rows) != 1 || g.Pools.Other != nil || g.Pools.Expiring != 0 || g.Pools.Seconds != 10 {
+				return fmt.Errorf("invalid grouped sample %v rows %d error %v", g.Pools, delta, err)
+			}
+			for _, p := range g.Pools.Rows {
+				if p.Tag != tx.poolTag || p.Unexpired != n || p.Assessed != n || p.Expired+p.Behind+p.NoPage != 0 || p.Median == nil || *p.Median != 5000 {
+					return fmt.Errorf("invalid pool %+v", p)
+				}
+			}
+			g.Pools = nil
+			if !reflect.DeepEqual(g, r) {
+				return errors.New("grouping changed the overall result")
+			}
+			calls = append(calls, fmt.Sprintf("%s grouped · %v · %d lease and receipt rows read", mode, elapsed, delta))
 		}
 		t.Log(calls)
 		return tx.failure

@@ -93,6 +93,16 @@ With the [old query](https://github.com/eoisa/isa-harness/blob/e83aac0/internal/
 
 The deadline query looks up the unique attempted assignment [for each lease](https://www.postgresql.org/docs/17/queries-table-expressions.html#QUERIES-LATERAL). It verifies the receipt's mission, revision, task, attempt, checker and range before including progress. A missing or mismatched receipt rejects the reading. No new grants, time extensions or partial successes result from this check.
 
+### Compare worker pools
+
+An administrator or security reviewer can select **Check job pace** then **Compare worker pools**. Each click reads the active workspace once. **Refresh job pace** keeps the breakdown visible. The same view is available via `isa pace --pools MISSION` or `GET /v1/missions/MISSION/pace?pools=1`. A mission owner without one of those roles can still see aggregate pace. The extra view exposes executor pool tags, so the server checks the role on every request.
+
+Each row covers one pool with unfinished assignments. **Due soon** counts unexpired leases that will end within ten seconds of the database reading unless renewed. An expired lease no longer contributes to the median. A reassigned job appears under the new pool. A pool without unfinished work disappears entirely, so keep the timestamp if investigating a failure. The list shows up to 32 individual tags ordered by expired count, then due soon, then behind pace. Remaining pools share one row, with the median calculated over their jobs. The shared executor and older untagged receipts have separate labels.
+
+High counts in one pool can help locate a stopped process. Check service health and the [replacement receipts](policy-loss.md) before concluding that work was lost. This view cannot renew a lease, assign credit, expose job inputs or approve another attempt.
+
+The local burst drill with 28,000 leases and 28,000 matching receipts took 137 ms with grouping using a custom query plan and 124 ms using a generic plan. Both used the shared executor. These single measurements check the cost of the query. They do not measure warning delivery under load.
+
 ## Bound the cost
 
 Hosted workspaces default to matrix execution disabled. Set the following `matrix` object inside a workspace’s pinned `evaluator` configuration to enable a small run.

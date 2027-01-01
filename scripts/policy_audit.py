@@ -34,6 +34,8 @@ def read_session(directory):
     if (directory / "loss-timing.json").exists():
         extra["recovery"] = {k: load(directory / f"loss-{k}.json") for k in ("timing", "starts", "processes", "pairs")}
         extra["recovery"]["leases"] = load(directory / "lost-leases.json")
+        if (directory / "loss-pace.json").exists():
+            extra["recovery"]["pace"] = load(directory / "loss-pace.json")
     if (directory / "placement.json").exists():
         extra["placement"] = load(directory / "placement.json")
     if (directory / "consent.json").exists():
@@ -319,6 +321,7 @@ def read_archive(path, digest):
 
 
 ARCHIVES = {
+    "private-read-warning": "4493782084fc1ef7c12a324c71fec78dccc46f3ee0568b4d3b49e7a2ca609798",
     "private-read-recovery": "21e65671dc08d4a4ce6441bc553d9d45515802a3ade2629375fab32f20d30fe1",
     "private-read-model-lead": "a148f1afc5f53601bb6ac2f0c0707af3bc4f841522048568d06bcadceaba7471",
     "private-read-half-second-window": "d1b3922a45c34a658342054bb5b108c6b20b0c259efcab6f8fc43737cfc92f70",

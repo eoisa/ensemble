@@ -115,6 +115,14 @@ class ShortLoss(Selection, PolicyCapacity):
         fresh = [self.launch(0) for _ in dead]
         save("loss-starts.json", dict(retired=tags, retirements=retirements, fresh=fresh, started=time.time_ns()))
         elapsed = self.interrupt_peer(run, save, time.time(), mid)
+        # Observe both disappearing pools using the ordinary staff CLI.
+        # Neither reading grants work, renews a lease or changes the clock.
+        deadlines = [stamp(a["until"]).timestamp() for a in active]
+        readings = []
+        for when in (min(deadlines)-4, max(deadlines)+6):
+            time.sleep(max(0, when-time.time()))
+            readings.append(run("pace", "--pools", mid))
+            save("loss-pace.json", readings)
         if self.plan[2] == 1800:
             at = created + plan["afterSeconds"]
             peer = json.loads((self.out / "peer.json").read_bytes())
@@ -250,7 +258,57 @@ def check_recovery(receipt, header, rows, params):
                 and successor in set(ledger)-lost-{"shared"}, "mismatched assignment after interruption")
     counts = Counter(p["successor"] for p in trial["pairs"])
     require(all(v <= ledger[k]["graded"] for k, v in counts.items()), "replacement grade outside process totals")
+    if "pace" in trial:
+        check_pool_pace(trial["pace"], header, trial["leases"], set(ledger)-{"shared"}, params["jobs"])
     discarded = sum(a["partial"] for a in leases.values())
     print(f"Two lost pools at +{cut-created:.3f}s · {discarded:,} provisional checks discarded · "
           f"{n:,} recovered jobs, no lost attempts counted")
     return switched
+
+def check_pool_pace(samples, header, leases, known, jobs):
+    """Match staff observations to the exact expiry clocks, without assigning activity."""
+    require(isinstance(samples, list) and len(samples) == 2, "expected two pool readings")
+    by_tag = {}
+    for entry in leases:
+        by_tag.setdefault(entry["lost"], []).append(stamp(entry["until"]))
+    all_deadlines = [e for times in by_tag.values() for e in times]
+    previous = None
+    warned = set()
+    for i, reading in enumerate(samples):
+        at = stamp(reading["at"])
+        require(reading["mission"] == header["mission"]
+                and reading["revision"] == header["plan"]["revision"]
+                and reading["generation"] == header["plan"]["generation"]
+                and reading["jobs"] == jobs and (previous is None or previous < at),
+                "different mission or ordering in pool sample")
+        previous = at
+        data = reading["pools"]
+        rows = {r["tag"]: r for r in data["rows"]}
+        require(data["seconds"] == 10 and data["count"] == len(rows) == len(data["rows"])
+                and len(rows) <= 32 and "other" not in data and set(rows) <= known,
+                "unexpected pool in pace reading")
+        require(sum(reading[k] for k in ("graded","unassigned","unexpired","expired")) == jobs
+                and all(sum(p[k] for p in rows.values()) == reading[k]
+                        for k in ("unexpired","expired","noPage","assessed","behind"))
+                and sum(p["expiring"] for p in rows.values()) == data["expiring"],
+                "inconsistent pool totals")
+        for p in rows.values():
+            require(all(type(p[k]) is int and p[k] >= 0 for k in
+                        ("unexpired","expired","noPage","assessed","behind","expiring"))
+                    and p["unexpired"] + p["expired"] > 0 and p["behind"] <= p["assessed"] <= p["unexpired"]
+                    and max(p["expiring"], p["noPage"]) <= p["unexpired"]
+                    and (0 <= p["p50"] < 10000 if p["unexpired"] else "p50" not in p),
+                    "invalid pool counts")
+        for tag, deadlines in by_tag.items():
+            current = sum(at < e for e in deadlines)
+            soon = sum(at < e <= at + timedelta(seconds=10) for e in deadlines)
+            got = rows.get(tag, dict(unexpired=0, expiring=0, expired=0, noPage=0))
+            require(got["unexpired"] == current and got["expiring"] == soon and got["noPage"] == 0
+                    and got["expired"] <= len(deadlines) - current,
+                    "pool deadline differs from the original lease")
+            if i == 0 and soon:
+                warned.add(tag)
+    measured = len(warned) == len(by_tag) and previous > max(all_deadlines)
+    print(f"Deadline warning in {len(warned)} of {len(by_tag)} lost pools · "
+          f"follow-up after expiry {previous > max(all_deadlines)} · no activity credit")
+    return measured

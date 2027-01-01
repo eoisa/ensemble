@@ -112,7 +112,7 @@ const help = `isa · mission control
   isa recall MISSION [GENERATION [AFTER]]  Inspect a stop, local returns and outstanding liabilities
   isa recall MISSION GENERATION --all      Export one stop once every local worker has returned
   isa executors MISSION [AFTER]             Inspect process, pool, lease and settlement totals
-  isa pace MISSION                          Check unfinished matrix jobs against their time limits
+  isa pace [--pools] MISSION                Check unfinished matrix jobs against their time limits
   isa forecast MISSION                      Inspect slot, account and spending headroom
   isa activity [--planned] [--timeline] MISSION
                                             Count work and inspect each second
@@ -272,7 +272,11 @@ func client(ctx context.Context, file string, args []string) error {
 	path := "/v1/overview"
 	var payload any
 	ws := "/v1/workspaces/" + c.space
-	planned, timeline := false, false
+	planned, timeline, pools := false, false, false
+	if args[0] == "pace" && len(args) == 3 && args[1] == "--pools" {
+		pools = true
+		args = []string{args[0], args[2]}
+	}
 	for (args[0] == "activity" || args[0] == "intervals") && len(args) > 1 && strings.HasPrefix(args[1], "--") {
 		switch {
 		case args[1] == "--planned" && !planned:
@@ -340,6 +344,9 @@ func client(ctx context.Context, file string, args []string) error {
 			}
 			path += "/" + args[0]
 			query := url.Values{}
+			if pools {
+				query.Set("pools", "1")
+			}
 			if planned {
 				query.Set("window", "planned")
 			}

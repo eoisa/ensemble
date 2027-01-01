@@ -4,6 +4,7 @@ import { api, type Mission } from './api'
 import './matrix-pace.css'
 
 type Pace = {
+  pools?: Pools
   mission: string
   revision: number
   generation: number
@@ -24,13 +25,132 @@ type Pace = {
 const percent = (n: number) => (n / 100).toFixed(2) + '%'
 const count = (n: number) => n.toLocaleString()
 
-export function MatrixPace({ m }: { m: Mission }) {
+type PoolRow = {
+  tag?: string
+  unexpired: number
+  expired: number
+  expiring: number
+  noPage: number
+  assessed: number
+  behind: number
+  p50?: number
+}
+type Pools = {
+  count: number
+  expiring: number
+  seconds: number
+  rows: PoolRow[]
+  other?: PoolRow
+}
+
+function consistentPools(p: Pace, grouped: boolean) {
+  const d = p.pools
+  if (!grouped) return d === undefined
+  if (
+    !d ||
+    !Number.isSafeInteger(d.count) ||
+    d.count < 0 ||
+    d.seconds !== 10 ||
+    d.expiring < 0 ||
+    d.rows.length !== Math.min(d.count, 32) ||
+    Boolean(d.other) !== d.count > 32 ||
+    d.other?.tag !== undefined
+  )
+    return false
+  const keys = ['unexpired', 'expired', 'noPage', 'assessed', 'behind'] as const
+  const tags = new Set<string>()
+  for (const row of d.rows) {
+    if (
+      !row.tag ||
+      !/^(?:shared|legacy|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/.test(
+        row.tag,
+      ) ||
+      tags.has(row.tag)
+    )
+      return false
+    tags.add(row.tag)
+  }
+  const rows = d.other ? [...d.rows, d.other] : d.rows
+  return (
+    rows.every(
+      (row) =>
+        keys.every((k) => Number.isSafeInteger(row[k]) && row[k] >= 0) &&
+        row.unexpired + row.expired > 0 &&
+        Number.isSafeInteger(row.expiring) &&
+        row.expiring >= 0 &&
+        row.expiring <= row.unexpired &&
+        row.assessed <= row.unexpired &&
+        row.noPage <= row.unexpired &&
+        row.behind <= row.assessed &&
+        (row.unexpired === 0
+          ? row.p50 === undefined
+          : row.p50 !== undefined &&
+            Number.isSafeInteger(row.p50) &&
+            row.p50 >= 0 &&
+            row.p50 <= 10000),
+    ) &&
+    keys.every((k) => rows.reduce((n, r) => n + r[k], 0) === p[k]) &&
+    rows.reduce((n, r) => n + r.expiring, 0) === d.expiring
+  )
+}
+
+function PoolRows({ data }: { data: Pools }) {
+  if (!data.count) return <p>No assignments currently have a lease.</p>
+  const visible = data.other ? [...data.rows, data.other] : data.rows
+  return (
+    <section className="poolReadings" aria-label="Pace by pool">
+      <strong>
+        {count(data.count)} {data.count === 1 ? 'pool' : 'pools'} · {count(data.expiring)} leases
+        due within {data.seconds}s
+      </strong>
+      <p>
+        A renewal can still arrive. The median includes jobs with no progress and excludes expired
+        leases.
+      </p>
+      <ul>
+        {visible.map((r) => (
+          <li key={r.tag ?? 'other'}>
+            <div className="row spread">
+              <code>
+                {r.tag === 'shared'
+                  ? 'Shared pool'
+                  : r.tag === 'legacy'
+                    ? 'No recorded pool'
+                    : (r.tag ?? 'Other pools (' + count(data.count - data.rows.length) + ')')}
+              </code>
+              <strong>
+                {r.p50 === undefined ? 'No current median' : percent(r.p50) + ' median'}
+              </strong>
+            </div>
+            <div className="poolMarks">
+              <span>{count(r.unexpired)} unexpired</span>
+              <span>{count(r.noPage)} without a page</span>
+              <span data-risk={r.behind > 0}>
+                {r.assessed
+                  ? count(r.behind) + ' of ' + count(r.assessed) + ' behind'
+                  : 'Too early to assess'}
+              </span>
+              <span data-risk={r.expiring > 0}>{count(r.expiring)} due soon</span>
+              <span data-risk={r.expired > 0}>{count(r.expired)} expired</span>
+            </div>
+          </li>
+        ))}
+      </ul>
+      <p>
+        Expired leases come first, followed by those due soon and jobs behind pace. A pool may run
+        several processes. Lease counts alone do not measure active workers.
+      </p>
+    </section>
+  )
+}
+
+export function MatrixPace({ m, canAudit }: { m: Mission; canAudit: boolean }) {
   const [result, display] = useState<Pace>()
   const [error, warn] = useState('')
   const [loading, busy] = useState(false)
   const request = useRef<AbortController | undefined>(undefined)
   useEffect(() => () => request.current?.abort(), [])
-  async function check() {
+  async function check(grouped: boolean) {
     request.current?.abort()
     const controller = new AbortController()
     request.current = controller
@@ -38,7 +158,9 @@ export function MatrixPace({ m }: { m: Mission }) {
     warn('')
     display(undefined)
     try {
-      const r = await api<Pace>('/v1/missions/' + m.id + '/pace', { signal: controller.signal })
+      const r = await api<Pace>('/v1/missions/' + m.id + '/pace' + (grouped ? '?pools=1' : ''), {
+        signal: controller.signal,
+      })
       if (controller.signal.aborted) return
       if (
         r.mission !== m.id ||
@@ -48,7 +170,8 @@ export function MatrixPace({ m }: { m: Mission }) {
         r.jobSeconds !== m.corpus?.jobSeconds ||
         r.graded + r.unassigned + r.expired + r.unexpired !== r.jobs ||
         r.behind > r.assessed ||
-        r.assessed > r.unexpired
+        r.assessed > r.unexpired ||
+        !consistentPools(r, grouped)
       )
         throw Error()
       display(r)
@@ -61,7 +184,12 @@ export function MatrixPace({ m }: { m: Mission }) {
   }
   return (
     <section className="matrixPace" aria-label="Job pace">
-      <button type="button" className="plain" disabled={loading} onClick={check}>
+      <button
+        type="button"
+        className="plain"
+        disabled={loading}
+        onClick={() => void check(canAudit && !!result?.pools)}
+      >
         <Activity size={15} />
         {loading ? 'Checking…' : result ? 'Refresh job pace' : 'Check job pace'}
       </button>
@@ -114,6 +242,18 @@ export function MatrixPace({ m }: { m: Mission }) {
               The worker starts its own clock later.
             </p>
           )}
+          {canAudit &&
+            (result.pools ? (
+              <PoolRows data={result.pools} />
+            ) : (
+              <button
+                className="plain showPacePools"
+                type="button"
+                onClick={() => void check(true)}
+              >
+                Compare worker pools
+              </button>
+            ))}
           <details>
             <summary>How to read this estimate</summary>
             {result.progress && (

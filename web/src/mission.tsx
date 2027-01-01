@@ -1024,7 +1024,11 @@ export function MissionPage({ id, o, refresh }: { id: string; o: Overview; refre
         m.state === 'running' &&
         (canEdit || o.actor.role === 'security') &&
         (m.withheldThrough ?? 0) < m.revision && (
-          <MatrixPace key={[scope, m.generation, o.actor.id, o.actor.role].join('/')} m={m} />
+          <MatrixPace
+            key={[scope, m.generation, o.actor.id, o.actor.role].join('/')}
+            m={m}
+            canAudit={['admin', 'security'].includes(o.actor.role)}
+          />
         )}
       {error && <p role="alert">{error}</p>}
       {m.scaleReview && o.actor.id === m.owner && (

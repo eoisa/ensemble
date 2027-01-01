@@ -139,6 +139,18 @@ test('provisional cases are visible before grading and vanish when paused', asyn
   })
   expect(sample.reportedCases).toBeGreaterThanOrEqual(before.mission.partial.cases)
   expect(sample.progress.p50).toBeLessThan(10000)
+  expect(sample.pools).toBeUndefined()
+  await pace.getByRole('button', { name: 'Compare worker pools' }).click()
+  const byPool = pace.getByRole('region', { name: 'Pace by pool' })
+  await expect(byPool).toContainText('Shared pool')
+  await expect(byPool).toContainText('1 unexpired')
+  await expect(byPool).toContainText('0 expired')
+  await expect(byPool).toContainText('0 without a page')
+  await pace.getByRole('button', { name: 'Refresh job pace' }).click()
+  await expect(byPool).toContainText('Shared pool')
+  expect((await page.request.get('/v1/missions/' + mid + '/pace?pools=1&pools=0')).status()).toBe(
+    400,
+  )
   const live = await (await page.request.get('/v1/missions/' + mid + '/activity')).json()
   expect(live.summary.peakActive).toBe(0)
   await page.setViewportSize({ width: 375, height: 812 })
