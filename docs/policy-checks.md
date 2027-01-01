@@ -104,7 +104,7 @@ The [measured trials](policy-trials.md) extend the same expression across larger
 
 ### What limited the worker count?
 
-On a planned policy run or `make policy-audit`, look for the first shortfall and a breakdown of the time below target. The recount divides that time into three groups, in this order.
+Open [Inspect by second](capacity.md#find-a-shortfall) on a completed, measured policy run, use `isa capacity recount --timeline` on its export, or run `make policy-audit`. Look for the first shortfall and a breakdown of the time below target. The recount divides that time into three groups, in this order.
 
 1. **Too few jobs left.** Once enough jobs have passed the end of their final accepted grants, even assigning all remaining jobs cannot hit the target.
 2. **Too few grants.** Enough jobs remain, but too few of their final accepted grants overlap. This can happen during startup or replacement. Earlier interrupted work earns no credit.

@@ -50,11 +50,41 @@ func TestCorpusRecount(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		return RecountAgainst(&stream, true, docs, plan)
+		plain, err := RecountAgainst(bytes.NewReader(stream.Bytes()), true, docs, plan)
+		if err != nil {
+			return Summary{}, err
+		}
+		if plain.Limits != nil {
+			t.Fatal("ordinary trace includes optional timeline analysis")
+		}
+		timed, err := RecountTimeline(&stream, docs, plan)
+		if err == nil && (timed.Minimum != plain.Minimum || timed.BelowNS != plain.BelowNS || timed.Average != plain.Average) {
+			t.Fatal("timeline changed the result")
+		}
+		return timed, err
 	}
 	result, err := run(w, nil, set, w.Plan.ID)
 	if err != nil || !result.MeetsOverlap || result.Population != 2 || result.Coverage == nil || !result.Coverage.Complete || result.Coverage.Finished != w.Final {
 		t.Fatal(err, result)
+	}
+	if result.Limits != nil {
+		t.Fatal("no shortfall")
+	}
+	result, err = run(w, func(a []Assignment) {
+		v := &a[1].Attempts[0]
+		v.GrantedNS = 30
+		v.UntilNS = second - 110
+		v.Spans[0].StartNS = 65
+		v.Spans[0].EndNS = second - 140
+		margin := int64(5)
+		v.Spans[0].UncertaintyNS = &margin
+	}, set, w.Plan.ID)
+	if err != nil || result.Limits == nil || *result.Limits != (ShortfallLimits{JobsNS: 110, GrantsNS: 30, ProgressNS: 75}) || result.BelowNS != 215 {
+		t.Fatal(result, err)
+	}
+	result, err = run(w, func(a []Assignment) { a[0].Attempts = nil }, set, w.Plan.ID)
+	if err != nil || !result.Coverage.Complete || result.Limits != nil {
+		t.Fatal("explained missing grant", result, err)
 	}
 	for _, change := range []func([]Assignment){
 		func(a []Assignment) { a[0].Job.Number = 2 },
@@ -84,7 +114,7 @@ func TestCorpusRecount(t *testing.T) {
 	partial := w
 	partial.Final = workset.Tally{}
 	result, err = run(partial, func(a []Assignment) { a[0].Attempts = nil; a[1].Job = nil; a[1].Attempts = nil }, set, w.Plan.ID)
-	if err != nil || result.Population != 0 || result.Coverage.Complete || result.Coverage.Finished.Jobs != 1 || result.Coverage.Assigned != 1 {
+	if err != nil || result.Population != 0 || result.Limits != nil || result.Coverage.Complete || result.Coverage.Finished.Jobs != 1 || result.Coverage.Assigned != 1 {
 		t.Fatal(result, err)
 	}
 }

@@ -288,6 +288,7 @@ test('one nanosecond below target survives grouping, navigation and refresh', as
   await expect(page.getByText('Practice run complete')).toBeVisible({ timeout: 15000 })
   let traces = 0
   let invalid = false
+  let limitCase = 'valid'
   await page.route('**/activity*', async (route) => {
     const response = await route.fetch()
     const json = await response.json()
@@ -307,6 +308,19 @@ test('one nanosecond below target survives grouping, navigation and refresh', as
     })
     if (detail) {
       traces++
+      s.window.corpus = { jobs: 35000 }
+      s.coverage = {
+        complete: limitCase !== 'unfinished',
+        assigned: 35000,
+        finished: { jobs: 35000, cases: 70000, passed: 70000 },
+      }
+      if (limitCase !== 'absent')
+        s.shortfallLimits = {
+          tooFewJobsNs: 450000000,
+          tooFewGrantsNs: limitCase === 'negative' ? -1 : 1,
+          tooLittleProgressNs:
+            limitCase === 'sum' ? 50000001 : limitCase === 'negative' ? 50000002 : 50000000,
+        }
       s.perSecondMinima = Array(120).fill(25000)
       s.perSecondPeaks = Array.from({ length: 120 }, (_, i) =>
         i === 58 ? 26100 : 25200 + ((i * 97) % 700),
@@ -335,6 +349,10 @@ test('one nanosecond below target survives grouping, navigation and refresh', as
   expect(await timeline.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(
     true,
   )
+  const limits = timeline.getByRole('region', {
+    name: 'Time below target across the planned window',
+  })
+  await expect(limits.locator('dd')).toHaveText(['450 ms', '1 ns', '50 ms'])
   await timeline.getByRole('button', { name: 'Next second below target' }).click()
   await expect(reading).toContainText('118 s to 119 s')
   await expect(reading).toContainText('500 ms below target')
@@ -358,6 +376,19 @@ test('one nanosecond below target survives grouping, navigation and refresh', as
   await activity.getByRole('button', { name: 'Update activity measurement' }).click()
   await expect(activity.locator('.timingReadout')).toContainText('1 ns below target')
   expect(traces).toBe(3)
+  for (const bad of ['negative', 'sum', 'unfinished']) {
+    await activity.getByRole('button', { name: 'Whole mission' }).click()
+    await expect(timeline).toHaveCount(0)
+    limitCase = bad
+    await activity.getByRole('button', { name: 'Planned window' }).click()
+    await expect(activity.getByRole('alert')).toContainText('disagree with the summary')
+    await expect(timeline).toHaveCount(0)
+    limitCase = 'absent'
+    await activity.getByRole('button', { name: 'Update activity measurement' }).click()
+    await expect(reading).toContainText('1 ns below target')
+    await expect(limits).toHaveCount(0)
+  }
+  expect(traces).toBe(9)
 })
 
 test('workspace pause, suspension, explicit restoration and reopen', async ({ page, browser }) => {

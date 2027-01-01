@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { ActivityTimeline, elapsed, groupSeconds } from './activity-timeline'
+import { ActivityTimeline, elapsed, groupSeconds, type ShortfallLimits } from './activity-timeline'
 import { Activity, RefreshCw } from 'lucide-react'
 import { api, errorText, finished } from './api'
 import type { Mission, ActivityRequest, ActivityPlan } from './api'
@@ -16,8 +16,10 @@ type Count = {
       durationNs: number
       maxGapNs: number
       target: number
+      corpus?: { jobs: number }
       plan?: ActivityPlan
     }
+    shortfallLimits?: ShortfallLimits
     coverage?: {
       assigned: number
       finished: { jobs: number; cases: number; passed: number }

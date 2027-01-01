@@ -96,3 +96,33 @@
 .timingReadout .short {
   color: #984810;
 }
+
+.timingDetail .timingLimits {
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+  margin-top: 14px;
+}
+.timingLimits > strong {
+  color: var(--dark);
+  font-weight: 610;
+}
+.timingLimits dl {
+  margin: 4px 0;
+}
+.timingLimits dl > div {
+  display: flex;
+  gap: 5px 14px;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  padding-block: 4px;
+}
+.timingLimits dd {
+  margin: 0 0 0 auto;
+  color: var(--dark);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.timingLimits p {
+  margin: 6px 0 0;
+}

@@ -2,8 +2,16 @@ import { useState } from 'react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import './activity-timeline.css'
 
+export type ShortfallLimits = {
+  tooFewJobsNs: number
+  tooFewGrantsNs: number
+  tooLittleProgressNs: number
+}
+
 type Data = {
-  window: { durationNs: number; target: number; plan?: unknown }
+  shortfallLimits?: ShortfallLimits
+  coverage?: { complete: boolean; assigned: number; finished: { jobs: number } }
+  window: { durationNs: number; target: number; plan?: unknown; corpus?: { jobs: number } }
   perSecondMinima?: number[]
   perSecondPeaks?: number[]
   perSecondBelowTargetNs?: number[]
@@ -96,6 +104,28 @@ export function groupSeconds(data: Data) {
     first + below[firstDip] > Math.min((firstDip + 1) * second, durationNs)
   )
     return
+  const limits = data.shortfallLimits
+  if (limits !== undefined) {
+    const coverage = data.coverage
+    const jobs = data.window.corpus?.jobs
+    if (
+      !limits ||
+      !sum ||
+      coverage?.complete !== true ||
+      !jobs ||
+      !Number.isSafeInteger(jobs) ||
+      jobs < 1 ||
+      coverage.assigned !== jobs ||
+      coverage.finished?.jobs !== jobs
+    )
+      return
+    const parts = [limits.tooFewJobsNs, limits.tooFewGrantsNs, limits.tooLittleProgressNs]
+    if (
+      parts.some((n) => !Number.isSafeInteger(n) || n < 0 || n > sum) ||
+      parts.reduce((a, b) => a + b, 0) !== sum
+    )
+      return
+  }
   return { bars, min, max, below, step, firstDip }
 }
 
@@ -234,6 +264,29 @@ export function ActivityTimeline({
         <button className="timeJump" type="button" onClick={() => select(next)}>
           Next second below target
         </button>
+      )}
+      {planned && data.shortfallLimits && (
+        <section className="timingLimits" aria-label="Time below target across the planned window">
+          <strong>What limited the count?</strong>
+          <dl>
+            <div>
+              <dt>Too few jobs left</dt>
+              <dd>{elapsed(data.shortfallLimits.tooFewJobsNs)}</dd>
+            </div>
+            <div>
+              <dt>Enough jobs, too few active assignments</dt>
+              <dd>{elapsed(data.shortfallLimits.tooFewGrantsNs)}</dd>
+            </div>
+            <div>
+              <dt>Enough assignments, too little verified progress</dt>
+              <dd>{elapsed(data.shortfallLimits.tooLittleProgressNs)}</dd>
+            </div>
+          </dl>
+          <p>
+            These times cover the full planned window. Only the final accepted assignment for each
+            job counts. The records can’t tell us why progress stopped.
+          </p>
+        </section>
       )}
       <p>
         Bars show the lowest and highest counts over each interval.

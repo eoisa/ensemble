@@ -95,9 +95,13 @@ The plan fixes the clock and original input. In ordinary missions, the lead can 
 
 Open **Activity → Planned window → Inspect by second** after a complete or early finish. The view starts at the first second with a shortfall, or at the first second containing the peak. Step forward, use the slider or jump to the next affected second. The readout shows the minimum and peak count and how long the count was below the target, down to one nanosecond. On a long run each bar combines seconds and keeps both extremes. Even one shortfall in that group marks the whole bar. Each readout still covers just the selected second.
 
+If a completed policy run misses its target, **What limited the count?** reports times for the full planned window. First it counts when too few jobs were left to hit the target. Then it counts when enough jobs remained but too few of their final assignments overlapped. Any remaining shortfall had enough overlapping assignments and insufficient verified progress. The three times cover the entire shortfall exactly once. Moving the slider changes only the single-second readout.
+
 Choose **Whole mission** to inspect observed work outside the planned window. This view needs at least one eligible interval and has no agreed target. A partial last second covers just the observed duration. While a mission is running, refresh for newly settled work.
 
 `isa activity --planned --timeline MISSION_ID` requests the same series. Drop `--planned` for whole-mission timing. Use `GET /v1/missions/MISSION_ID/activity?window=planned&trace=seconds` with the same authorization as the summary. Without `trace=seconds` the summary stays compact. No per-worker identifiers are added.
+
+To inspect a saved export offline, use `isa capacity recount --timeline --corpus INPUT.ndjson --plan-id DIGEST PLANNED.ndjson` with the independent input and original plan ID. The output under `result` includes the same timing fields. Keep using `--trace` for minima alone. For completed policy evaluations with a miss and one recorded final assignment per job, `shortfallLimits` holds `tooFewJobsNs`, `tooFewGrantsNs` and `tooLittleProgressNs`. An absent breakdown means unavailable or inapplicable. See [policy checks](policy-checks.md) for what the evidence establishes.
 
 Each array in `summary` starts at the beginning of that window. Index `i` covers times from `i` seconds inclusive to `i + 1` seconds exclusive, clipped at the window end.
 

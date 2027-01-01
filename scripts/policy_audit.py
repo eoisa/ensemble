@@ -259,9 +259,15 @@ def analyze(header, rows, activity, directory, source, mode, *, led=False, recov
             "incomplete measurement")
     args = ["capacity", "recount", "--trace", "--corpus", str(source)]
     if mode == "planned":
-        args += ["--plan-id", plan["id"]]
+        args += ["--timeline","--plan-id", plan["id"]]
     result = cmd(*args, str(directory / (mode + ".ndjson")))["result"]
     seconds = result.pop("perSecondMinima")
+    if mode == "planned":
+        peaks = result.pop("perSecondPeaks")
+        missed = result.pop("perSecondBelowTargetNs")
+        limits = result.pop("shortfallLimits", None)
+        require(len(peaks) == len(missed) == len(seconds) and sum(missed) == stats["belowTargetNs"]
+                and max(peaks) == stats["peakActive"], "inconsistent timeline")
     require(result == stats and min(seconds) == result["minimumActive"]
             and len(seconds) == (header["durationNs"]+10**9-1)//10**9,
             "service result changed during recount")
@@ -275,6 +281,9 @@ def analyze(header, rows, activity, directory, source, mode, *, led=False, recov
     if mode == "planned":
         at_minimum(rows, minimum_at[0], stats["minimumActive"])
         split = explain_shortfall(rows, header["durationNs"], header["target"], gaps, stats["belowTargetNs"])
+        expected_limits = dict(tooFewJobsNs=split["ended"], tooFewGrantsNs=split["grants"],
+                               tooLittleProgressNs=split["progress"]) if gaps else None
+        require(limits == expected_limits, "independent shortfall analysis differs")
         if gaps:
             print(f"{len(gaps)} shortfalls · first at +{gaps[0][0]/1e9:.9f} s · "
                   f"not enough remaining jobs {split['ended']/1e9:.9f} s · "

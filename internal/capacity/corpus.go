@@ -104,6 +104,10 @@ func (l *Ledger) credit(a Assignment) error {
 				}
 			}
 		}
+		if len(a.Attempts) == 1 {
+			v := a.Attempts[0]
+			l.grants = append(l.grants, jobGrant{v.GrantedNS, v.UntilNS})
+		}
 		l.receipts["attempt/"+job.Attempt] = true
 		g := workset.Grade{Entry: job.Entry, Passed: *job.Passed}
 		l.coverage.Finished.Add(g.Tally())

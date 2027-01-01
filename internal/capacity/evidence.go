@@ -69,22 +69,23 @@ type Span struct {
 }
 
 type Summary struct {
-	Coverage     *Coverage `json:"coverage,omitempty"`
-	Window       Window    `json:"window"`
-	Population   int       `json:"distinctWorkersWithEvidence"`
-	Accepted     int       `json:"eligibleIntervals"`
-	Excluded     int       `json:"excludedIntervals"`
-	Minimum      int       `json:"minimumActive"`
-	Peak         int       `json:"peakActive"`
-	Average      float64   `json:"averageActive"`
-	ModelMean    float64   `json:"meanWorkersOnModels"`
-	ToolMean     float64   `json:"meanWorkersOnTools"`
-	BelowNS      int64     `json:"belowTargetNs"`
-	FirstDip     *int64    `json:"firstDipNs,omitempty"`
-	MeetsOverlap bool      `json:"meetsOverlap"`
-	Trace        []int     `json:"perSecondMinima,omitempty"`
-	Peaks        []int     `json:"perSecondPeaks,omitempty"`
-	Shortfall    []int64   `json:"perSecondBelowTargetNs,omitempty"`
+	Limits       *ShortfallLimits `json:"shortfallLimits,omitempty"`
+	Coverage     *Coverage        `json:"coverage,omitempty"`
+	Window       Window           `json:"window"`
+	Population   int              `json:"distinctWorkersWithEvidence"`
+	Accepted     int              `json:"eligibleIntervals"`
+	Excluded     int              `json:"excludedIntervals"`
+	Minimum      int              `json:"minimumActive"`
+	Peak         int              `json:"peakActive"`
+	Average      float64          `json:"averageActive"`
+	ModelMean    float64          `json:"meanWorkersOnModels"`
+	ToolMean     float64          `json:"meanWorkersOnTools"`
+	BelowNS      int64            `json:"belowTargetNs"`
+	FirstDip     *int64           `json:"firstDipNs,omitempty"`
+	MeetsOverlap bool             `json:"meetsOverlap"`
+	Trace        []int            `json:"perSecondMinima,omitempty"`
+	Peaks        []int            `json:"perSecondPeaks,omitempty"`
+	Shortfall    []int64          `json:"perSecondBelowTargetNs,omitempty"`
 }
 
 // A worker can be observed through more than one tool and in overlapping
@@ -94,6 +95,7 @@ type edge struct {
 	models, tools int32
 }
 type Ledger struct {
+	grants             []jobGrant
 	verified           *workset.Prepared
 	jobs               map[int]bool
 	receipts           map[string]bool
@@ -288,6 +290,13 @@ func (l *Ledger) summarize(trace, timeline bool) (Summary, error) {
 		tools += delta.tools
 		last = at
 	}
+	if timeline && result.BelowNS > 0 && result.Coverage != nil && result.Coverage.Complete && len(l.grants) == w.Corpus.Jobs {
+		limits, err := splitShortfall(l.grants, w.DurationNS, w.Target, result.BelowNS)
+		if err != nil {
+			return Summary{}, err
+		}
+		result.Limits = limits
+	}
 	result.MeetsOverlap = result.BelowNS == 0
 	result.Average = (modelTime + toolTime) / float64(w.DurationNS)
 	result.ModelMean = modelTime / float64(w.DurationNS)
@@ -305,7 +314,13 @@ func Recount(r io.Reader, trace bool) (Summary, error) {
 // RecountAgainst additionally compares protected job digests with a
 // separately supplied corpus and optionally a previously saved plan ID.
 func RecountAgainst(r io.Reader, trace bool, corpus *workset.Prepared, planID string) (Summary, error) {
-	return recount(r, trace, corpus, planID, nil)
+	return recount(r, trace, false, corpus, planID, nil)
+}
+
+// RecountTimeline uses the same validation as RecountAgainst and includes
+// per-second peaks, time below target and, when possible, the limiting counts.
+func RecountTimeline(r io.Reader, corpus *workset.Prepared, planID string) (Summary, error) {
+	return recount(r, true, true, corpus, planID, nil)
 }
 
 // Grades requires a delivered evaluation and a complete independently
@@ -315,7 +330,7 @@ func Grades(r io.Reader, corpus *workset.Prepared, planID string) (Summary, map[
 		return Summary{}, nil, errors.New("supply the original corpus")
 	}
 	grades := map[int]int{}
-	result, err := recount(r, false, corpus, planID, grades)
+	result, err := recount(r, false, false, corpus, planID, grades)
 	if err != nil {
 		return Summary{}, nil, err
 	}
@@ -324,7 +339,7 @@ func Grades(r io.Reader, corpus *workset.Prepared, planID string) (Summary, map[
 	}
 	return result, grades, nil
 }
-func recount(r io.Reader, trace bool, corpus *workset.Prepared, planID string, grades map[int]int) (Summary, error) {
+func recount(r io.Reader, trace, timeline bool, corpus *workset.Prepared, planID string, grades map[int]int) (Summary, error) {
 	sc := bufio.NewScanner(r)
 	sc.Buffer(make([]byte, 4096), 8<<20)
 	line := 0
@@ -367,5 +382,5 @@ func recount(r io.Reader, trace bool, corpus *workset.Prepared, planID string, g
 	if l == nil {
 		return Summary{}, errors.New("missing manifest")
 	}
-	return l.Summarize(trace)
+	return l.summarize(trace, timeline)
 }

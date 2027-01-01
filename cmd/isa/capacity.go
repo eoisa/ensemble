@@ -24,7 +24,7 @@ type measurement struct {
 }
 
 func measure(args []string, out io.Writer) error {
-	usage := "usage: isa capacity plan [--config FILE] LOAD.json | simulate [--scenario all] [--residents 35000] [--target 25000] [--seconds 1800] [--trace] | recount [--trace] [--corpus INPUT.ndjson] [--plan-id DIGEST] [--offer-id DIGEST --choice MISSION.json] FILE.ndjson"
+	usage := "usage: isa capacity plan [--config FILE] LOAD.json | simulate [--scenario all] [--residents 35000] [--target 25000] [--seconds 1800] [--trace] | recount [--trace|--timeline] [--corpus INPUT.ndjson] [--plan-id DIGEST] [--offer-id DIGEST --choice MISSION.json] FILE.ndjson"
 	if len(args) == 0 || args[0] == "--help" {
 		fmt.Fprintln(out, usage)
 		fmt.Fprintln(out, "Scenarios: "+strings.Join(capacity.Faults, ", "))
@@ -99,6 +99,7 @@ func measure(args []string, out io.Writer) error {
 		}
 		return nil
 	case "recount":
+		timeline := f.Bool("timeline", false, "include per-second minima, peaks, missed time and available job limits")
 		source := f.String("corpus", "", "compare job numbers and check digests against this original corpus")
 		planID := f.String("plan-id", "", "require this original measurement plan")
 		offerID := f.String("offer-id", "", "original offer digest from the launch receipt")
@@ -137,9 +138,15 @@ func measure(args []string, out io.Writer) error {
 				return err
 			}
 		}
-		result, err := capacity.RecountAgainst(input, *trace, set, *planID)
-		if err != nil {
-			return err
+		var result capacity.Summary
+		var checkErr error
+		if *timeline {
+			result, checkErr = capacity.RecountTimeline(input, set, *planID)
+		} else {
+			result, checkErr = capacity.RecountAgainst(input, *trace, set, *planID)
+		}
+		if checkErr != nil {
+			return checkErr
 		}
 		label := "supplied_records_unverified"
 		if set != nil {
