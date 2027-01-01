@@ -18,6 +18,7 @@ import (
 	"github.com/eoisa/isa-harness/internal/intake"
 	"github.com/eoisa/isa-harness/internal/project"
 	"github.com/eoisa/isa-harness/internal/strictjson"
+	"github.com/eoisa/isa-harness/internal/workset"
 )
 
 var solveUsage = errors.New("use isa solve --repo DIR [--commit FULL_SHA] (--plan PLAN.json | --portfolio FILE.json) --out NEW.bundle [--team-only] [--holdout FILE.json] [--fleet FILE.ndjson] [--run-id NAME] [--approve DIGEST] GOAL")
@@ -27,6 +28,7 @@ var solveUsage = errors.New("use isa solve --repo DIR [--commit FULL_SHA] (--pla
 // participates in its encoding. The source receipt binds the exact bytes.
 type solvePreview struct {
 	deliveryChecks bool
+	deliveryLimits workset.MatrixLimits
 	Fleet          *deliveryApproval `json:"fleet,omitempty"`
 	Version        int               `json:"version"`
 	Source         intake.Receipt    `json:"source"`
@@ -104,13 +106,14 @@ func (c apiClient) previewSolve(ctx context.Context, source intake.Receipt, goal
 		return p, errors.New("the local checker or priority selection changed")
 	}
 	var account struct {
-		Tenant         string         `json:"tenant"`
-		Workspace      core.Workspace `json:"workspace"`
-		Actor          core.Member    `json:"actor"`
-		Demo           bool           `json:"demo"`
-		Device         bool           `json:"device"`
-		DeviceBinding  string         `json:"deviceBinding"`
-		DeliveryChecks bool           `json:"deliveryChecks"`
+		Tenant         string               `json:"tenant"`
+		Workspace      core.Workspace       `json:"workspace"`
+		Actor          core.Member          `json:"actor"`
+		Demo           bool                 `json:"demo"`
+		Device         bool                 `json:"device"`
+		DeviceBinding  string               `json:"deviceBinding"`
+		DeliveryChecks bool                 `json:"deliveryChecks"`
+		DeliveryLimits workset.MatrixLimits `json:"deliveryMatrixLimits"`
 	}
 	if err = c.call(ctx, "/v1/overview", nil, &account); err != nil {
 		return p, err
@@ -124,7 +127,7 @@ func (c apiClient) previewSolve(ctx context.Context, source intake.Receipt, goal
 	if account.Workspace.Frozen {
 		return p, errors.New("this workspace is frozen")
 	}
-	p = solvePreview{deliveryChecks: account.DeliveryChecks, Version: 1, Source: source, Origin: c.origin, Tenant: account.Tenant, Workspace: c.space, Actor: account.Actor.ID,
+	p = solvePreview{deliveryChecks: account.DeliveryChecks, deliveryLimits: account.DeliveryLimits, Version: 1, Source: source, Origin: c.origin, Tenant: account.Tenant, Workspace: c.space, Actor: account.Actor.ID,
 		Goal: goal, RunID: runID, Profile: core.DeviceModel, Checker: checker, CallLimit: core.DeviceCalls, TeamOnly: team,
 		Visibility: "The workspace can see the supplied source and mission. No forum thread.",
 		Delivery:   "One local Git review bundle. No remote writes."}
@@ -273,6 +276,13 @@ func (c apiClient) solve(ctx context.Context, args []string, out, diagnostics io
 		fleet, err = prepareDelivery(extra, data, h, diagnostics)
 		if err != nil {
 			return err
+		}
+		m := fleet.approval.Manifest
+		if m.Matrix != "" {
+			if !p.deliveryLimits.Permits(m) {
+				return errors.New("the local workspace does not allow this delivery matrix, job length or total worker time")
+			}
+			fleet.approval.WorkerSeconds = (m.Jobs + m.Retries) * m.JobSeconds
 		}
 		p.Fleet = &fleet.approval
 	}

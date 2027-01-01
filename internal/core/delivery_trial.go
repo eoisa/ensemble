@@ -100,6 +100,18 @@ func (t *Tx) StartTrial(key, operation string, p PreparedTrial, settings NewMiss
 	if p.set == nil || settings.Mode != Evaluation || settings.Evaluator != p.checker || settings.EvaluationEngine != "" {
 		return Receipt{}, ErrDenied
 	}
+	// Confirm the caller's original template before translating it to the
+	// delivered program. Recheck even if a command receipt already exists.
+	var matrixID string
+	m := p.Manifest()
+	if m.Matrix != "" {
+		if settings.MatrixID != p.link.Template || !settings.MatrixLimits.Permits(m) {
+			return Receipt{}, ErrDenied
+		}
+		matrixID = m.Digest
+	} else if settings.MatrixID != "" {
+		return Receipt{}, ErrDenied
+	}
 	current, err := t.checkDelivery(p.link.Mission, p.link.Pin, p.checker)
 	if err != nil {
 		return Receipt{}, err
@@ -116,7 +128,7 @@ func (t *Tx) StartTrial(key, operation string, p PreparedTrial, settings NewMiss
 		if err != nil {
 			return Receipt{}, err
 		}
-		in := NewMission{Mode: Evaluation, Binding: settings.Binding, Evaluator: p.checker, MatrixLimits: settings.MatrixLimits,
+		in := NewMission{Mode: Evaluation, Binding: settings.Binding, Evaluator: p.checker, MatrixLimits: settings.MatrixLimits, MatrixID: matrixID,
 			Goal: fmt.Sprintf("Check the verified change from %s revision %d against additional examples.", p.link.Mission, p.link.Revision), Snapshot: src.ID, trial: &p.link}
 		run, err := t.Create(in)
 		if err != nil {

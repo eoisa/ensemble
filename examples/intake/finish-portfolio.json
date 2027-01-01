@@ -1,0 +1,80 @@
+{
+  "name": "Joining a workspace",
+  "outcome": {
+    "name": "First workbook opened within one day",
+    "group": "step",
+    "successes": "opened",
+    "trials": "started",
+    "csv": "step,period,opened,started\nProfile,week1,530,600\nProfile,week2,660,800\nGetting started,week1,202,610\nGetting started,week2,315,750\n"
+  },
+  "areas": [
+    {
+      "group": "Profile",
+      "brief": "A verified person with a profile title and an age of 18 or older can continue. A missing requirement must prevent continuation.",
+      "checks": {
+        "path": "examples/intake/profile.js",
+        "function": "profileReady",
+        "cases": [
+          {"args": [true, true, 17], "expect": false},
+          {"args": [true, true, 18], "expect": true},
+          {"args": [true, true, 19], "expect": true},
+          {"args": [true, false, 17], "expect": false},
+          {"args": [true, false, 18], "expect": false},
+          {"args": [true, false, 19], "expect": false},
+          {"args": [false, true, 17], "expect": false},
+          {"args": [false, true, 18], "expect": false},
+          {"args": [false, true, 19], "expect": false},
+          {"args": [false, false, 17], "expect": false},
+          {"args": [false, false, 18], "expect": false},
+          {"args": [false, false, 19], "expect": false}
+        ]
+      }
+    },
+    {
+      "group": "Getting started",
+      "brief": "People can finish setup once their email is verified and the number of completed steps is at least the number of required steps. Keep unverified people and those still missing steps on the checklist. The inputs are a verified flag, the completed step count and the required step count.",
+      "checks": {
+        "path": "examples/intake/finish.js",
+        "function": "canFinish",
+        "cases": [
+          {"args": [false, 0, 1], "expect": false},
+          {"args": [false, 1, 1], "expect": false},
+          {"args": [false, 2, 1], "expect": false},
+          {"args": [true, 0, 1], "expect": false},
+          {"args": [true, 1, 1], "expect": true},
+          {"args": [true, 2, 1], "expect": true},
+          {"args": [false, 2, 3], "expect": false},
+          {"args": [false, 3, 3], "expect": false},
+          {"args": [false, 4, 3], "expect": false},
+          {"args": [true, 2, 3], "expect": false},
+          {"args": [true, 3, 3], "expect": true},
+          {"args": [true, 4, 3], "expect": true},
+          {"args": [false, 6, 7], "expect": false},
+          {"args": [false, 7, 7], "expect": false},
+          {"args": [false, 8, 7], "expect": false},
+          {"args": [true, 6, 7], "expect": false},
+          {"args": [true, 7, 7], "expect": true},
+          {"args": [true, 8, 7], "expect": true},
+          {"args": [false, 8, 9], "expect": false},
+          {"args": [false, 9, 9], "expect": false},
+          {"args": [false, 10, 9], "expect": false},
+          {"args": [true, 8, 9], "expect": false},
+          {"args": [true, 9, 9], "expect": true},
+          {"args": [true, 10, 9], "expect": true},
+          {"args": [false, 9, 10], "expect": false},
+          {"args": [false, 10, 10], "expect": false},
+          {"args": [false, 11, 10], "expect": false},
+          {"args": [true, 9, 10], "expect": false},
+          {"args": [true, 10, 10], "expect": true},
+          {"args": [true, 11, 10], "expect": true},
+          {"args": [false, 11, 12], "expect": false},
+          {"args": [false, 12, 12], "expect": false},
+          {"args": [false, 13, 12], "expect": false},
+          {"args": [true, 11, 12], "expect": false},
+          {"args": [true, 12, 12], "expect": true},
+          {"args": [true, 13, 12], "expect": true}
+        ]
+      }
+    }
+  ]
+}

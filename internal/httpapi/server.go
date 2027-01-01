@@ -20,6 +20,7 @@ import (
 	"github.com/eoisa/isa-harness/internal/project"
 	"github.com/eoisa/isa-harness/internal/strictjson"
 	"github.com/eoisa/isa-harness/internal/voice"
+	"github.com/eoisa/isa-harness/internal/workset"
 )
 
 type Server struct {
@@ -163,19 +164,26 @@ func (s *Server) Handler(ctx context.Context) (http.Handler, error) {
 			}
 		}
 		var deviceBinding string
+		var matrixLimits *workset.MatrixLimits
 		if s.Config.Demo && t.Actor.Admin() {
 			deviceBinding = s.DeviceBinding
+		}
+		delivery := deviceBinding != "" && engine == "" && s.Evaluators[t.Scope] != "" && core.DeviceBinding(s.Evaluators[t.Scope]) == deviceBinding
+		if delivery {
+			limits := s.Config.MatrixLimits(t.Scope)
+			matrixLimits = &limits
 		}
 		inbox, _ := t.Cases("open", "")
 		reviews, _ := t.ReviewAccess("")
 		return map[string]any{
 			"openIncidents": inbox.Open, "closedIncidents": inbox.Closed, "incidentNext": inbox.Next,
 			"now": t.Now, "activeReviews": reviews.Active, "reviewNext": reviews.Next,
-			"evaluator":        s.Evaluators[t.Scope] != "" && t.Actor.Admin(),
-			"evaluationEngine": engine,
-			"deliveryChecks":   deviceBinding != "" && engine == "" && s.Evaluators[t.Scope] != "" && core.DeviceBinding(s.Evaluators[t.Scope]) == deviceBinding,
-			"accountReadings":  !s.Config.Demo && t.Actor.Admin() && s.Evaluators[t.Scope] != "" && c.Evaluator != nil && c.Evaluator.AccountReadings,
-			"demo":             s.Config.Demo, "device": deviceBinding != "", "deviceBinding": deviceBinding,
+			"evaluator":            s.Evaluators[t.Scope] != "" && t.Actor.Admin(),
+			"evaluationEngine":     engine,
+			"deliveryChecks":       delivery,
+			"deliveryMatrixLimits": matrixLimits,
+			"accountReadings":      !s.Config.Demo && t.Actor.Admin() && s.Evaluators[t.Scope] != "" && c.Evaluator != nil && c.Evaluator.AccountReadings,
+			"demo":                 s.Config.Demo, "device": deviceBinding != "", "deviceBinding": deviceBinding,
 			"tenant": t.Tenant, "workspace": t.Workspace, "actor": t.Actor, "members": t.Members(),
 			"tools": tools, "attention": t.NeedsAttention(), "missions": t.Missions(), "sources": t.Sources(), "cursor": t.Head(), "routes": routes,
 			"voice":      s.Voice != nil && (s.Config.Demo || c.Voice) && t.Actor.Role != "service",

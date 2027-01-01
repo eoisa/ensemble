@@ -4,6 +4,8 @@ A short file can describe millions of JavaScript calls. The same matrix format c
 
 Use an input matrix when every combination is valid and an independent rule can predict a Boolean answer. For irregular input sets or a result such as a seat count, use [listed cases](evaluations.md#how-to-supply-cases).
 
+For a second team to test an actual code change, see [Check every combination after a repair](check-delivery.md#check-every-combination-after-a-repair). This local flow uses the unmodified source to approve a matrix and independently replays the changed function before exporting the review bundle.
+
 ## Try a seat limit
 
 With `make start-checks` running, go to **Workspace → Protected evaluations**. Download **Input matrix**, choose the [file](../web/public/invitation-matrix.ndjson) and register it. In a new mission, open **Practice run → Product source** and choose **Invitation eligibility**. Inspect the manifest and confirm the combined worker time. Starting the mission hands the lead four jobs.

@@ -8,6 +8,7 @@ import subprocess as sp
 from handoff import git, require, GOAL
 
 PATH = "examples/intake/setup.js"
+FINISH = "examples/intake/finish.js"
 HANDLER = "examples/intake/destination.js"
 INVITATION = "examples/intake/invitation.js"
 HELPERS = [dict(path=INVITATION, function="currentInvitation")]
@@ -51,13 +52,44 @@ def cases(src, jobs, disagreement=False):
         yield dict(cases=group)
 
 
-def run(env, root, out, *, browser=False, portfolio=False):
-    work = out / ("return" if portfolio else "setup")
+def finish_matrix(files, jobs, disagreement=False):
+    """Cover both verification states and all pairs of progress and size."""
+    require(1 <= jobs <= 16384, "use 1 to 16384 groups")
+    rules = [[dict(left="verified", op="eq", value=True),
+              dict(left="completed", op="ge", right="required")]]
+    if disagreement:
+        # Change only (false, 0, 32). Neither witness changes.
+        rules.append([dict(left="verified", op="eq", value=False),
+                      dict(left="completed", op="eq", value=0),
+                      dict(left="required", op="eq", value=32)])
+    yield dict(name="Checklist completion", base="local", brief="Test readiness across checklist sizes.",
+               files={FINISH: files[FINISH]}, path=FINISH, function="canFinish",
+               provenance="Synthetic checklist sizes above the original and private ranges",
+               authorized=True, jobs=jobs, cases=32768, matrix=dict(
+                   axes=[dict(name="verified", values=[False, True]),
+                         dict(name="completed", range=[0, 127]),
+                         dict(name="required", range=[32, 159])],
+                   anyOf=rules, allow=[True, 40, 40], deny=[True, 39, 40], jobSeconds=45, retries=1))
+
+
+def run(env, root, out, *, browser=False, portfolio=False, matrix=False):
+    if matrix:
+        name, jobs, count, paths = "finish", 64, 32768, [FINISH]
+        choice = ["--portfolio", "examples/intake/finish-portfolio.json"]
+        inputs = [*paths, "examples/intake/profile.js"]
+    elif portfolio:
+        name, jobs, count, paths = "return", 36, 288, [HANDLER, INVITATION]
+        choice = ["--portfolio", "examples/intake/portfolio.json"]
+        inputs = [*paths, PATH, "examples/intake/profile.js"]
+    else:
+        name, jobs, count, paths = "setup", 48, 288, [PATH]
+        choice = ["--plan", "examples/intake/setup-plan.json"]
+        inputs = paths
+    holdout = f"examples/holdouts/{name}.json"
+    work = out / name
     repo = work / "repo"
-    (repo / PATH).parent.mkdir(parents=True)
-    paths = [HANDLER, INVITATION] if portfolio else [PATH]
-    inputs = [*paths, PATH, "examples/intake/profile.js"] if portfolio else paths
-    source = {name: (root / name).read_text() for name in inputs}
+    (repo / paths[0]).parent.mkdir(parents=True)
+    source = {path: (root / path).read_text() for path in inputs}
     for path, code in source.items():
         (repo / path).write_text(code)
     (repo / "unselected.txt").write_text("Local-only control\n")
@@ -67,14 +99,12 @@ def run(env, root, out, *, browser=False, portfolio=False):
         "commit", "-qm", "Example before onboarding repair", stamp="1700000000 +0000")
     base = git(repo, "rev-parse", "HEAD")
     suite = work / "additional.ndjson"
-    choice = ["--portfolio", "examples/intake/portfolio.json"] if portfolio else ["--plan", "examples/intake/setup-plan.json"]
-    holdout = "examples/holdouts/return.json" if portfolio else "examples/holdouts/setup.json"
     command = ["isa", "solve", "--repo", repo, "--commit", base, *choice,
                "--team-only", "--holdout", holdout, "--fleet", suite]
-    jobs = 36 if portfolio else 48
-    count = jobs * (8 if portfolio else 6)
 
     def packages(files, bad):
+        if matrix:
+            return finish_matrix(files, jobs, bad)
         return return_cases(files, jobs, bad) if portfolio else cases(files[PATH], jobs, bad)
 
     def request(label, approve=None, allowed=True):
@@ -84,6 +114,8 @@ def run(env, root, out, *, browser=False, portfolio=False):
             args += ["--approve", approve]
         ret = sp.run([*args, GOAL], env=env, stdout=sp.PIPE, stderr=sp.PIPE, timeout=600)
         print(ret.stderr.decode().strip(), flush=True)
+        if label == "over-budget":
+            require(b"workspace does not allow this delivery matrix" in ret.stderr, "unexpected reason for refusal")
         require((ret.returncode == 0) == allowed, label+" unexpected command status")
         require(bundle.exists() == (approve is not None and allowed), "review export gate failed")
         if ret.stdout:
@@ -96,9 +128,18 @@ def run(env, root, out, *, browser=False, portfolio=False):
             for row in packages(source, bad):
                 print(json.dumps(row), file=f)
 
+    if matrix:
+        # An over-limit request must stop before model work.
+        raw = next(finish_matrix(source, jobs))
+        raw["matrix"]["jobSeconds"] = 60
+        suite.write_text(json.dumps(raw) + "\n")
+        require(request("over-budget", allowed=False) is None, "previewed a matrix over the worker allowance")
     write(True)
     refused = request("first-preview")
     require(refused["fleet"]["fileSHA256"] == sha256(suite.read_bytes()).hexdigest(), "wrong input pin")
+    if matrix:
+        require(refused["fleet"]["maximumWorkerSeconds"] == 2925 and
+                refused["fleet"]["template"]["matrix"], "missing matrix or worker ceiling")
     if portfolio:
         require(refused["fleet"]["helpers"] == HELPERS and refused["fleet"]["template"]["helperCount"] == 1,
                 "approval did not identify helper order")
@@ -159,12 +200,18 @@ def run(env, root, out, *, browser=False, portfolio=False):
 
 if __name__ == "__main__":
     import argparse
-    parser = argparse.ArgumentParser(description="Generate extra synthetic checks for the original setup.js.")
+    parser = argparse.ArgumentParser(description="Generate extra synthetic checks for a sample onboarding change.")
     parser.add_argument("--jobs", type=int, default=48)
-    parser.add_argument("--return-flow", action="store_true", help="use destination.js with invitation.js")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--finish-matrix", action="store_true", help="use a Boolean matrix for finish.js")
+    mode.add_argument("--return-flow", action="store_true", help="use destination.js with invitation.js")
     args = parser.parse_args()
     root = Path(__file__).resolve().parents[1]
-    suite = (return_cases({name: (root/name).read_text() for name in (HANDLER, INVITATION)}, args.jobs)
-             if args.return_flow else cases((root/PATH).read_text(), args.jobs))
+    if args.finish_matrix:
+        suite = finish_matrix({FINISH: (root/FINISH).read_text()}, args.jobs)
+    elif args.return_flow:
+        suite = return_cases({name: (root/name).read_text() for name in (HANDLER, INVITATION)}, args.jobs)
+    else:
+        suite = cases((root/PATH).read_text(), args.jobs)
     for row in suite:
         print(json.dumps(row, separators=(",", ":")))

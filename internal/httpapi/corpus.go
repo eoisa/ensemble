@@ -32,13 +32,17 @@ func (s *Server) corpusImporter() http.HandlerFunc {
 		id := r.PathValue("id")
 		checksum := s.Evaluators[v.p.Scope]
 		var selection core.TrialSource
-		var pin, manifest string
+		var pin, manifest, template string
 		if id != "" {
 			// Pin the original reviewer identity, local guest and candidate
 			// before reading any examples. Each digest only narrows authority.
 			var ok bool
 			pin, manifest, ok = strings.Cut(r.Header.Get("X-Isa-Delivery"), "/")
-			if !s.Config.Demo || v.terminal != "" || !ok || !workset.Fingerprint(pin) || !workset.Fingerprint(manifest) ||
+			// A matrix additionally requires the original, approved manifest.
+			// The second component still pins the post-change program.
+			var matrix bool
+			manifest, template, matrix = strings.Cut(manifest, "/")
+			if !s.Config.Demo || v.terminal != "" || !ok || matrix && !workset.Fingerprint(template) || !workset.Fingerprint(pin) || !workset.Fingerprint(manifest) ||
 				len(r.Header.Values("X-Isa-View")) != 1 || len(r.Header.Values("X-Isa-Delivery")) != 1 ||
 				len(r.Header.Values("X-Isa-Device")) != 1 || s.DeviceBinding != core.DeviceBinding(checksum) ||
 				r.Header.Get("X-Isa-Device") != s.DeviceBinding || s.Config.Workspace(v.p.Scope).EvaluationEngine() != "" {
@@ -88,6 +92,10 @@ func (s *Server) corpusImporter() http.HandlerFunc {
 		response := set.Manifest()
 		var trial core.PreparedTrial
 		if id != "" {
+			if (set.Manifest().Matrix != "") != (template != "") || template != "" && set.Manifest().Digest != template {
+				fail(w, core.ErrDenied)
+				return
+			}
 			trial, err = selection.Prepare(set, manifest)
 			if err != nil {
 				fail(w, err)
@@ -105,6 +113,7 @@ func (s *Server) corpusImporter() http.HandlerFunc {
 				if err != nil {
 					return err
 				}
+				settings.MatrixID = template
 				result, err = t.StartTrial(r.Header.Get("Idempotency-Key"), r.URL.Path, trial, settings)
 				return err
 			}

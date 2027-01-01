@@ -196,3 +196,87 @@ func TestDeliveryTrial(t *testing.T) {
 	}
 	count(1)
 }
+
+func TestDeliveryMatrixConfirmation(t *testing.T) {
+	s, p, _, base, id := protectedFunctionDelivery(t)
+	ctx := t.Context()
+	checker := Digest([]byte("checker"))
+	var view TrialSource
+	if err := s.View(ctx, p, func(tx *Tx) error {
+		parent, err := tx.SelectedPatch(id)
+		if err != nil {
+			return err
+		}
+		view, err = tx.TrialSource(id, parent.Pin(), checker)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	// This fixture verifies dispatch authority only. It never credits a
+	// grade or assumes the return value matches the Boolean rule.
+	args := func(x, y int64) []project.Scalar { return []project.Scalar{{Value: x}, {Value: y}} }
+	d := workset.Definition{Snapshot: base.Snapshot, Path: base.Checks.Path, Function: base.Checks.Function, Provenance: "test comparisons", Authorized: true, Jobs: 2, Cases: 16,
+		Matrix: &workset.Matrix{Axes: []workset.Axis{{Name: "done", Range: []int64{101, 104}}, {Name: "total", Range: []int64{101, 104}}},
+			AnyOf: [][]workset.Condition{{{Left: "done", Op: "eq", Right: "total"}}}, Allow: args(102, 102), Deny: args(102, 103), JobSeconds: 10, Retries: 1}}
+	raw, err := json.Marshal(d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	template, err := workset.Parse(bytes.NewReader(raw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	next, err := template.Substitute(view.next)
+	if err != nil {
+		t.Fatal(err)
+	}
+	trial, err := view.Prepare(template, next.Manifest().Digest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	actual := NewMission{Mode: Evaluation, Binding: "test-profile", Evaluator: checker, MatrixID: template.Manifest().Digest,
+		MatrixLimits: workset.MatrixLimits{Cases: 16, JobSeconds: 10, WorkerSeconds: 30}}
+	key := ID("test")
+	start := func(settings NewMission) (Receipt, error) {
+		var receipt Receipt
+		err := s.Write(ctx, p, func(tx *Tx) error {
+			var err error
+			receipt, err = tx.StartTrial(key, "delivery-checks", trial, settings)
+			return err
+		})
+		return receipt, err
+	}
+	checkDenied := func() {
+		t.Helper()
+		for _, change := range []func(*NewMission){
+			func(n *NewMission) { n.MatrixID = "" },
+			func(n *NewMission) { n.MatrixID = next.Manifest().Digest },
+			func(n *NewMission) { n.MatrixID = next.Manifest().Matrix },
+			func(n *NewMission) { n.MatrixLimits.Cases-- },
+			func(n *NewMission) { n.MatrixLimits.WorkerSeconds-- },
+			func(n *NewMission) { n.MatrixLimits.JobSeconds-- },
+		} {
+			n := actual
+			change(&n)
+			if _, err := start(n); !errors.Is(err, ErrDenied) {
+				t.Fatal("unconfirmed or over limit", err)
+			}
+		}
+	}
+	checkDenied()
+	if len(inspect(t, s, p, id).DeliveryChecks) != 0 {
+		t.Fatal("unconfirmed matrix started")
+	}
+	ok, err := start(actual)
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkDenied()
+	if again, err := start(actual); err != nil || again.ID != ok.ID {
+		t.Fatal("retry", err)
+	}
+	child := inspect(t, s, p, ok.ID).Mission
+	if child.Verifies == nil || *child.Verifies != trial.link || child.Corpus == nil || child.Corpus.Manifest != next.Manifest() || child.Publish || child.Forum || child.LocalModel != "" || child.Mode != Evaluation || len(inspect(t, s, p, id).DeliveryChecks) != 1 {
+		t.Fatal("incorrect matrix delivery link or authority")
+	}
+}

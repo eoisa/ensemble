@@ -45,6 +45,20 @@ func jointArchive(t *testing.T, name string) []byte {
 	return archivedDeliveryFile(t, "check-invitation", name, digest[name])
 }
 
+func finishArchive(t *testing.T, name string) []byte {
+	t.Helper()
+	digest := map[string]string{
+		"accepted.json":         "6c848d152d2be73729ffeabffc35862722371068b9d7ca0c352b9d12bfa04815",
+		"rejected.json":         "e4a711897c8ece976345c9e61de6137fb80cd5ebb0486d3bddffd5c99e7d1964",
+		"accepted-trace.ndjson": "e41a34a1b3cec5e9144302bc0582052ba2a845fcc731adfa07511f1914e26ff7",
+		"accepted.ndjson":       "1d4ea0d3591cad945f3c7872c6dc1016e44ad5af544b4d723d27953f132a7b94",
+		"additional.ndjson":     "ec41819e90713f4942efd5409da00d12fa21978ac52b052ad983f1fb082280a7",
+		"rejected-trace.ndjson": "f1ddfe8eae6763bca49f14c4c1a29631afb35ffa51c3d4d4e578c0ff5282ebf0",
+		"rejected.ndjson":       "e0035845ea7e576a54054d7c1c229d21540ec62403fb4d33697b6be447368a49",
+	}
+	return archivedDeliveryFile(t, "check-finish", name, digest[name])
+}
+
 func archivedDeliveryFile(t *testing.T, folder, name, pin string) []byte {
 	t.Helper()
 	if pin == "" {
@@ -58,11 +72,13 @@ func archivedDeliveryFile(t *testing.T, folder, name, pin string) []byte {
 }
 
 func TestDeliveryArchive(t *testing.T) {
-	t.Run("setup", func(t *testing.T) { checkDeliveryArchive(t, deliveryArchive, false) })
-	t.Run("invitation", func(t *testing.T) { checkDeliveryArchive(t, jointArchive, true) })
+	t.Run("finish", func(t *testing.T) { checkDeliveryArchive(t, finishArchive, "finish") })
+	t.Run("setup", func(t *testing.T) { checkDeliveryArchive(t, deliveryArchive, "setup") })
+	t.Run("invitation", func(t *testing.T) { checkDeliveryArchive(t, jointArchive, "invitation") })
 }
 
-func checkDeliveryArchive(t *testing.T, archive func(*testing.T, string) []byte, joint bool) {
+func checkDeliveryArchive(t *testing.T, archive func(*testing.T, string) []byte, sample string) {
+	joint, matrix := sample == "invitation", sample == "finish"
 	expected, baseline, private, jobs, perJob, correction := 54, 46, 12, 48, 6, 5
 	wrong, right := "ready", "invalid"
 	holdoutFile := "examples/holdouts/setup.json"
@@ -71,6 +87,15 @@ func checkDeliveryArchive(t *testing.T, archive func(*testing.T, string) []byte,
 		wrong, right = "workspace", "denied"
 		holdoutFile = "examples/holdouts/return.json"
 	}
+	if matrix {
+		expected, baseline, private, jobs, perJob = 36, 30, 12, 64, 512
+		holdoutFile = "examples/holdouts/finish.json"
+	}
+	correctedJob := jobs
+	if matrix {
+		correctedJob = 1
+	}
+	total := jobs * perJob
 	var completed reviewReceipt
 	var refused struct {
 		Action  string          `json:"action"`
@@ -94,7 +119,18 @@ func checkDeliveryArchive(t *testing.T, archive func(*testing.T, string) []byte,
 	}
 	var base project.Submission
 	var edits []project.Edit
-	if !joint {
+	if matrix {
+		var portfolio intake.Portfolio
+		raw := read("examples/intake/finish-portfolio.json")
+		choice := completed.Selection
+		if json.Unmarshal(raw, &portfolio) != nil || choice == nil || choice.Input != core.Digest(raw) || choice.Selected != "Getting started" || choice.Checker != completed.Checker || len(portfolio.Areas) != 2 {
+			t.Fatal("checklist portfolio")
+		}
+		area := portfolio.Areas[1]
+		path := "examples/intake/finish.js"
+		base = project.Submission{Snapshot: project.Snapshot{Base: completed.Parent, Name: portfolio.Name, Brief: area.Brief + "\n\n" + choice.Rationale, Files: map[string]string{path: string(read(path))}}, Checks: &area.Checks}
+		edits = []project.Edit{{Path: path, Before: "completed > required", After: "completed >= required"}}
+	} else if !joint {
 		var plan intake.Plan
 		if json.Unmarshal(read("examples/intake/setup-plan.json"), &plan) != nil || completed.Selection != nil {
 			t.Fatal("plan")
@@ -131,7 +167,7 @@ func checkDeliveryArchive(t *testing.T, archive func(*testing.T, string) []byte,
 	patch := core.PatchExport{Mission: completed.Mission, Revision: completed.Revision, Candidate: completed.Candidate, Verdict: completed.Verdict, Snapshot: completed.Snapshot,
 		BaseHash: base.Hash(), CandidateHash: next.Hash(), ReviewHash: completed.ReviewHash, Digest: completed.PatchSHA256, Diff: diff}
 
-	if joint && !completed.Selection.MatchesBaseline(baseline, protected) {
+	if (joint || matrix) && !completed.Selection.MatchesBaseline(baseline, protected) {
 		t.Fatal("wrong portfolio selection")
 	}
 	owner, err := prepareHoldout(read(holdoutFile), base)
@@ -185,13 +221,16 @@ func checkDeliveryArchive(t *testing.T, archive func(*testing.T, string) []byte,
 		if err != nil {
 			t.Fatal(err)
 		}
+		if matrix {
+			verifyChecklistTable(t, set, i == 0)
+		}
 		if first == nil {
 			first = set
 		} else {
 			if set.Manifest().Program != first.Manifest().Program || set.Manifest().Digest == first.Manifest().Digest {
 				t.Fatal("expected same program with different examples")
 			}
-			for n := 1; n <= jobs; n++ {
+			for n := 1; !matrix && n <= jobs; n++ {
 				a, _ := first.Checks(n)
 				b, _ := set.Checks(n)
 				if n == jobs {
@@ -216,8 +255,8 @@ func checkDeliveryArchive(t *testing.T, archive func(*testing.T, string) []byte,
 		trace := archive(t, label+"-trace.ndjson")
 		summary, grades, err := capacity.Grades(bytes.NewReader(trace), set, "")
 		if err != nil || summary.Window.Corpus != result.Profile || summary.Window.Mission != result.Mission ||
-			summary.Window.Final != result.Grades || result.Grades != (workset.Tally{Jobs: jobs, Passing: jobs - 1 + i, Cases: 288, Passed: 287 + i}) ||
-			len(grades) != jobs || grades[jobs] != perJob-1+i {
+			summary.Window.Final != result.Grades || result.Grades != (workset.Tally{Jobs: jobs, Passing: jobs - 1 + i, Cases: total, Passed: total - 1 + i}) ||
+			len(grades) != jobs || grades[correctedJob] != perJob-1+i {
 			t.Fatal("inconsistent receipt", label, err)
 		}
 		if _, _, err := capacity.Grades(bytes.NewReader(trace), template, ""); err == nil {
@@ -231,5 +270,67 @@ func checkDeliveryArchive(t *testing.T, archive func(*testing.T, string) []byte,
 			}
 			t.Logf("%s · %d/%d matched · %d jobs re-executed · same checker bytes %t", label, result.Grades.Passed, result.Grades.Cases, jobs, checker.Digest == completed.Checker)
 		}
+	}
+}
+
+// Check every expected Boolean independently of the table's rule.
+// Permitting exactly one injected disagreement in the first run also
+// fixes its job number for comparison to the service receipts.
+func verifyChecklistTable(t *testing.T, set *workset.Prepared, rejected bool) {
+	t.Helper()
+	m := set.Manifest()
+	if m.Jobs != 64 || m.Cases != 32768 || m.JobSeconds != 45 || m.Retries != 1 || set.Matrix() == nil || m.Engine != "" {
+		t.Fatal("wrong matrix bounds")
+	}
+	table, err := set.Matrix().Compile(m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var seen [2][128][128]bool
+	count := 0
+	for n := 1; n <= m.Jobs; n++ {
+		entry, ok := set.Entry(n)
+		if !ok || entry.Count != 512 {
+			t.Fatal("missing or uneven job", n)
+		}
+		err := table.Walk(entry, func(page *project.FunctionChecks) error {
+			for _, c := range page.Cases {
+				if len(c.Args) != 3 {
+					t.Fatal("unexpected argument count")
+				}
+				verified, a := c.Args[0].Value.(bool)
+				done, b := c.Args[1].Value.(int64)
+				need, d := c.Args[2].Value.(int64)
+				if !a || !b || !d || done < 0 || done >= 128 || need < 32 || need >= 160 {
+					t.Fatal("outside reviewed range")
+				}
+				row := 0
+				if verified {
+					row = 1
+				}
+				if seen[row][done][need-32] {
+					t.Fatal("repeated tuple")
+				}
+				seen[row][done][need-32] = true
+				want := verified && done >= need
+				if rejected && !verified && done == 0 && need == 32 {
+					if n != 1 {
+						t.Fatal("incorrect job for the injected disagreement")
+					}
+					want = true
+				}
+				if c.Expect.Value != want {
+					t.Fatal("unexpected decision", n, verified, done, need)
+				}
+				count++
+			}
+			return nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	if count != m.Cases {
+		t.Fatal("incomplete coverage")
 	}
 }

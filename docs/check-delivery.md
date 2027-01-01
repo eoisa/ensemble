@@ -86,10 +86,44 @@ jq '{source,actor,workspace,goal,checker,fleet,holdout,approval}' "$work/preview
 
 Review the selected product area, exact sources, checks and recipients. Verify `fleet.helpers` names `examples/intake/invitation.js` and `currentInvitation`. Approve using the [same steps as the checklist](#try-it-on-a-fresh-delivery), substituting `invitation.bundle` for `setup.bundle`. Keep the approved source unchanged.
 
+## Check every combination after a repair
+
+On 1 January 2027 the on-device team received “Make onboarding better.” The [portfolio](../examples/intake/finish-portfolio.json) supplied a profile step and a getting-started checklist, each with examples and two weeks of synthetic counts. The intake policy selected **Getting started**. A verified user who completed exactly the required number of steps could not finish.
+
+The team changed `completed > required` to `completed >= required` in [one function](../examples/intake/finish.js). The original score went from 30 to 36 of 36. A [separate local suite](../examples/holdouts/finish.json) went from 10 to 12 of 12. Each of the following two checks used that same change and verifier decision.
+
+| Owner's rule | Examples matched | Replayed jobs | Local bundle |
+| --- | ---: | ---: | --- |
+| [One intentional disagreement](results/check-finish/rejected.json) | 32,767 of 32,768 | 64 | Withheld |
+| [Corrected rule](results/check-finish/accepted.json) | 32,768 of 32,768 | 64 | Exported |
+
+The [approved matrix](results/check-finish/additional.ndjson) checks both verification states, 0 to 127 completed steps and 32 to 159 required steps. The first version changes one expected answer. It lets an unverified person who completed none of 32 steps finish. This is a deliberately incorrect expectation. The rehearsal fixes the expectation after inspecting the disagreement. The service never revises an owner's rule. Changing the rule needs a new approval.
+
+Run `make delivery-audit` to reconstruct the selected change and check the recorded results without using a model. The replay derives the expected answer separately for each tuple, requires exactly the one injected difference, and checks traces and grades against a freshly built checker. The recorded bundles from repeated exports had identical trees and different commit times. The recorded approval and manifest identify this historical run.
+
+On a prepared Mac, `make pilot-delivery-matrix` starts a fresh local trial. For an interactive run with `make start-device` and the demo administrator, use Bash.
+
+```sh
+export PATH="$PWD/.local/bin:$PATH"
+umask 077
+work=$(mktemp -d)
+python3 -B scripts/delivery_trial.py --finish-matrix --jobs 64 > "$work/additional.ndjson"
+isa corpus check "$work/additional.ndjson"
+args=(--repo . --commit "$(git rev-parse HEAD)" --portfolio examples/intake/finish-portfolio.json
+      --team-only --holdout examples/holdouts/finish.json
+      --fleet "$work/additional.ndjson" --out "$work/checklist.bundle")
+isa solve "${args[@]}" "Make onboarding better." > "$work/preview.json"
+jq '{source,actor,workspace,goal,checker,fleet,holdout,approval}' "$work/preview.json"
+```
+
+Read the input ranges and rules. Compare `fleet.template.digest` to the original manifest and `fleet.fileSHA256` to the file. The 64 jobs cover 512 cases each. With one retry at 45 seconds, `fleet.maximumWorkerSeconds` is 2,925. The demo allows 3,600. The rehearsal also confirms that changing the duration to 60 seconds would exceed this allowance before asking a model to start. Local verification and replay take additional computer time. To authorize the reviewed preview, use the [same steps as the checklist](#try-it-on-a-fresh-delivery) with `checklist.bundle`.
+
+The CLI checks workspace limits before launch. The API independently checks those limits, the original matrix digest and the digest of the substituted program and tests. The complete matrix must be disjoint from development and private inputs. The reviewer can test each input for membership by checking its arguments against the corresponding ranges. The additional checker only needs one page of cases at a time. This trial measures whether a real edit passed 32,768 examples. It makes no claim about concurrent workers or customer behavior.
+
 ## Data and authority
 
 * The [original plan](intake.md) or [portfolio](portfolio.md) fixes the approved source and development tests. The fleet cannot change the priority selection. It supports one JavaScript entry file and up to three declared helpers. The change can affect just a helper, both the entry point and a helper, or two approved statements in one file.
-* `--holdout` stays on the reviewing computer. `--fleet` **uploads its additional cases and expected answers to the local workspace** only after the selected change passes the original suite and any private holdout. Use [the regular corpus format](evaluations.md#how-to-supply-cases) with the original code, explicit use permission and provenance. Use explicit groups. Matrices and CEL policies are excluded. Both the reviewer and the API check the original file bytes, entry point and ordered helper list. The service substitutes the matching files from the selected delivery. Extra files, missing helpers, changes to their order or names, and repeated example inputs are rejected. Inputs must be distinct across jobs, development examples and private checks. Only the reviewer knows the private checks.
+* `--holdout` stays on the reviewing computer. `--fleet` **uploads its additional cases and expected answers to the local workspace** only after the selected change passes the original suite and any private holdout. Use [the regular corpus format](evaluations.md#how-to-supply-cases) with the original code, explicit use permission and provenance. Use explicit groups for one or more files, or a [decision matrix](matrices.md) for a single JavaScript file with a Boolean result. CEL policies cannot replace a delivered JavaScript program. Both the reviewer and the API check the original file bytes, entry point and ordered helper list. The service substitutes the matching files from the selected delivery. Extra files, missing helpers, changes to their order or names, and repeated example inputs are rejected. Inputs must be distinct across jobs, development examples and private checks. Only the reviewer knows the private checks.
 * The [server](../internal/httpapi/corpus.go) accepts this route only in a local demo with the same owner, workspace, device and evaluator. It derives the replacement from the recorded patch. Registration and dispatch happen in one transaction. The new source is reserved for that verification. It cannot be offered to another lead or launched independently.
 * No model chooses tests, answers, extra permissions or worker limits. Checkers receive the changed program and assigned cases. They cannot see the development conversation or other workers' inputs. Dispatch, lease renewal, result recording and command retries depend on the original release still being valid. A withdrawn release prevents acceptance. The local reviewer also rechecks the delivery after replay.
 * The original mission's **Evidence** tab shows up to six recent runs for that revision. Each evaluation links back to the original. Counts describe the service's grades. Only the local receipt confirms replay and export. The check controls this `solve` command. It does not remove existing workspace access to the original patch or impose a universal publication rule.

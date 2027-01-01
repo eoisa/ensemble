@@ -17,10 +17,11 @@ import (
 )
 
 type deliveryApproval struct {
-	Helpers  []project.FunctionTarget `json:"helpers,omitempty"`
-	Manifest workset.Manifest         `json:"template"`
-	SHA256   string                   `json:"fileSHA256"`
-	Rule     string                   `json:"rule"`
+	WorkerSeconds int                      `json:"maximumWorkerSeconds,omitempty"`
+	Helpers       []project.FunctionTarget `json:"helpers,omitempty"`
+	Manifest      workset.Manifest         `json:"template"`
+	SHA256        string                   `json:"fileSHA256"`
+	Rule          string                   `json:"rule"`
 }
 type deliveryRun struct {
 	raw         []byte
@@ -66,6 +67,9 @@ func prepareDelivery(path string, data []byte, h *ownerHoldout, diagnostics io.W
 	if len(sub.Checks.Helpers) > 0 {
 		rule = strings.Replace(rule, "replacement file", "entry point and its listed helper files in order", 1)
 	}
+	if template.Manifest().Matrix != "" {
+		rule = "After local checks, upload this finite JavaScript decision matrix to the same demo workspace. Approve its complete input ranges, rule, job count, retry allowance and time limits. Run the verified replacement on every combination and replay each job locally. Export only if all pass. No scale increase or publication."
+	}
 	approval := deliveryApproval{Helpers: sub.Checks.Helpers, Manifest: template.Manifest(), SHA256: core.Digest(raw), Rule: rule}
 	return &deliveryRun{raw, template, approval, diagnostics}, nil
 }
@@ -78,7 +82,11 @@ func (c apiClient) startDelivery(ctx context.Context, scope solvePreview, patch 
 	view := strings.Join([]string{scope.Tenant, scope.Workspace, scope.Actor, "admin"}, "/")
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
-	res, err := c.sendDelivery(ctx, http.MethodPost, "/v1/missions/"+patch.Mission+"/delivery-checks", "application/x-ndjson", run.raw, key, view, core.DeviceBinding(scope.Checker), pin+"/"+expected.Digest)
+	confirmation := pin + "/" + expected.Digest
+	if run.approval.Manifest.Matrix != "" {
+		confirmation += "/" + run.approval.Manifest.Digest
+	}
+	res, err := c.sendDelivery(ctx, http.MethodPost, "/v1/missions/"+patch.Mission+"/delivery-checks", "application/x-ndjson", run.raw, key, view, core.DeviceBinding(scope.Checker), confirmation)
 	if err != nil {
 		return "", err
 	}

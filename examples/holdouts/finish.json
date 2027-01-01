@@ -1,0 +1,23 @@
+{
+  "path": "examples/intake/finish.js",
+  "function": "canFinish",
+  "groups": [
+    {
+      "name": "longer-checklists",
+      "cases": [
+        {"args": [false, 15, 16], "expect": false},
+        {"args": [false, 16, 16], "expect": false},
+        {"args": [false, 17, 16], "expect": false},
+        {"args": [true, 15, 16], "expect": false},
+        {"args": [true, 16, 16], "expect": true},
+        {"args": [true, 17, 16], "expect": true},
+        {"args": [false, 24, 25], "expect": false},
+        {"args": [false, 25, 25], "expect": false},
+        {"args": [false, 26, 25], "expect": false},
+        {"args": [true, 24, 25], "expect": false},
+        {"args": [true, 25, 25], "expect": true},
+        {"args": [true, 26, 25], "expect": true}
+      ]
+    }
+  ]
+}

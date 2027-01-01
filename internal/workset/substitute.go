@@ -9,23 +9,44 @@ import (
 	"github.com/eoisa/isa-harness/internal/project"
 )
 
-var errTrial = errors.New("provide explicit JavaScript examples with the original entry point and the exact declared helpers in order")
+var errTrial = errors.New("provide JavaScript examples with the original entry point and the exact declared helpers in order, or a single-file JavaScript matrix")
 var errRepeated = errors.New("additional examples must be distinct from the original suite and any private owner checks")
+
+// The only allowed replacement is a checked JavaScript program. Matrices
+// have one entry point and no helpers. Keep both paths behind the same
+// guard even if callers use Substitute independently.
+func (p *Prepared) substitutionSpec() (*Matrix, []project.FunctionTarget, error) {
+	if p == nil || p.manifest.Engine != "" || len(p.source.Files) != 1+p.manifest.HelperCount {
+		return nil, nil, errTrial
+	}
+	if p.manifest.Matrix != "" {
+		matrix := p.Matrix()
+		if matrix == nil || p.manifest.HelperCount != 0 {
+			return nil, nil, errTrial
+		}
+		return matrix, nil, nil
+	}
+	entry, err := p.Checks(1)
+	if err != nil || len(entry.Helpers) != p.manifest.HelperCount {
+		return nil, nil, errTrial
+	}
+	return nil, entry.Helpers, nil
+}
 
 // CheckTemplate authorizes one program substitution. The supplied corpus
 // describes the original program. Never accept a replacement file or a
 // new set of examples from a model. Parse has already proved that the
 // template itself has no repeated inputs.
 func (p *Prepared) CheckTemplate(base project.Snapshot, suite *project.FunctionChecks, private []project.FunctionCase) error {
-	if p == nil || p.manifest.Matrix != "" || p.manifest.Engine != "" || suite == nil ||
+	matrix, helpers, err := p.substitutionSpec()
+	if err != nil || suite == nil ||
 		p.manifest.Path != suite.Path || p.manifest.Function != suite.Function {
 		return errTrial
 	}
 	if _, err := suite.Inspect(base); err != nil {
 		return errTrial
 	}
-	entry, err := p.Checks(1)
-	if err != nil || !slices.Equal(entry.Helpers, suite.Helpers) {
+	if !slices.Equal(helpers, suite.Helpers) {
 		return errTrial
 	}
 	// A snapshot may also carry product data. Only the exact declared
@@ -46,7 +67,27 @@ func (p *Prepared) CheckTemplate(base project.Snapshot, suite *project.FunctionC
 				return errRepeated
 			}
 			used[string(key)] = true
+			if matrix != nil {
+				// Every possible tuple in the Cartesian product occurs exactly
+				// once. Test membership without materializing the product.
+				if len(c.Args) != len(matrix.Axes) {
+					return errTrial
+				}
+				inside := true
+				for i, axis := range matrix.Axes {
+					if !axis.contains(c.Args[i]) {
+						inside = false
+						break
+					}
+				}
+				if inside {
+					return errRepeated
+				}
+			}
 		}
+	}
+	if matrix != nil {
+		return nil
 	}
 	for n := 1; n <= p.manifest.Jobs; n++ {
 		checks, err := p.Checks(n)
@@ -68,15 +109,12 @@ func (p *Prepared) CheckTemplate(base project.Snapshot, suite *project.FunctionC
 // choose the replacement. Re-run the ordinary bounded parser so that
 // the result can be checked with all existing corpus tools.
 func (p *Prepared) Substitute(delivered project.Snapshot) (*Prepared, error) {
-	if p == nil || p.manifest.Matrix != "" || p.manifest.Engine != "" {
+	matrix, helpers, err := p.substitutionSpec()
+	if err != nil {
 		return nil, errTrial
 	}
 	m := p.manifest
 	s := p.Source()
-	entry, err := p.Checks(1)
-	if err != nil || len(s.Files) != 1+m.HelperCount || len(entry.Helpers) != m.HelperCount {
-		return nil, errTrial
-	}
 	changed := false
 	for path, original := range s.Files {
 		code := delivered.Files[path]
@@ -89,13 +127,13 @@ func (p *Prepared) Substitute(delivered project.Snapshot) (*Prepared, error) {
 	if !changed {
 		return nil, errTrial
 	}
-	d := Definition{Snapshot: s, Helpers: entry.Helpers, Path: m.Path, Function: m.Function, Provenance: m.Provenance, Authorized: true, Jobs: m.Jobs, Cases: m.Cases}
+	d := Definition{Snapshot: s, Matrix: matrix, Helpers: helpers, Path: m.Path, Function: m.Function, Provenance: m.Provenance, Authorized: true, Jobs: m.Jobs, Cases: m.Cases}
 	var buf bytes.Buffer
 	enc := json.NewEncoder(&buf)
 	if err := enc.Encode(d); err != nil {
 		return nil, errTrial
 	}
-	for n := 1; n <= m.Jobs; n++ {
+	for n := 1; matrix == nil && n <= m.Jobs; n++ {
 		checks, err := p.Checks(n)
 		if err != nil || enc.Encode(Group{Cases: checks.Cases}) != nil || buf.Len() > MaxBytes {
 			return nil, errTrial
@@ -103,6 +141,12 @@ func (p *Prepared) Substitute(delivered project.Snapshot) (*Prepared, error) {
 	}
 	next, err := Parse(&buf)
 	if err != nil || next.manifest.Digest == m.Digest || next.manifest.Program == m.Program {
+		return nil, errTrial
+	}
+	// Apart from the replacement program and its new manifest digest,
+	// every field, including the rule, limits and job boundaries, is fixed.
+	m.Program, m.Digest = next.manifest.Program, next.manifest.Digest
+	if next.manifest != m {
 		return nil, errTrial
 	}
 	for n := 1; n <= m.Jobs; n++ {

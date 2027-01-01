@@ -33,8 +33,11 @@ func TestDeliveryCheckAuthorization(t *testing.T) {
 		d := request(test.h, test.user, "GET", "/v1/overview", "")
 		var got struct {
 			Allowed bool `json:"deliveryChecks"`
+			Limits  *struct {
+				Cases int `json:"cases"`
+			} `json:"deliveryMatrixLimits"`
 		}
-		if d.Code != 200 || json.Unmarshal(d.Body.Bytes(), &got) != nil || got.Allowed != test.allowed {
+		if d.Code != 200 || json.Unmarshal(d.Body.Bytes(), &got) != nil || got.Allowed != test.allowed || (got.Limits != nil) != test.allowed || got.Limits != nil && got.Limits.Cases != 2000000 {
 			t.Fatal("incorrect offer", d.Code, got)
 		}
 	}
@@ -53,6 +56,10 @@ func TestDeliveryCheckAuthorization(t *testing.T) {
 		}
 	}
 	send(h, a.admin, 404, headers...)
+	send(h, a.admin, 404, append(headers[:6:6], "X-Isa-Delivery", pin+"/"+strings.Repeat("d", 64))...)
+	for _, suffix := range []string{"/", "/bad", "/" + pin} {
+		send(h, a.admin, 403, append(headers[:6:6], "X-Isa-Delivery", pin+suffix)...)
+	}
 	send(h, a.admin, 403, headers[:2]...)
 	send(h, a.admin, 403, headers[:4]...)
 	send(h, a.admin, 403, headers[:6]...)

@@ -79,3 +79,65 @@ func TestTrialSubstitution(t *testing.T) {
 		}
 	}
 }
+
+func TestMatrixReplacement(t *testing.T) {
+	d := matrixSample(t)
+	d.Matrix.Retries = 1
+	set, err := parseTable(d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := set.Manifest()
+	check := func(args []project.Scalar, value bool) project.FunctionCase {
+		return project.FunctionCase{Args: append([]project.Scalar(nil), args...), Expect: project.Scalar{Value: value}}
+	}
+	first, second := check(d.Matrix.Allow, true), check(d.Matrix.Deny, false)
+	first.Args[2].Value = int64(-1)
+	second.Args[0].Value = "unknown"
+	suite := &project.FunctionChecks{Path: d.Path, Function: d.Function, Cases: []project.FunctionCase{first, second}}
+	if err = set.CheckTemplate(set.Source(), suite, nil); err != nil {
+		t.Fatal(err)
+	}
+
+	// The overlap is at an interior tuple, neither supplied witness. Even
+	// an owner who expects the opposite result must not reuse the tuple.
+	private := check(d.Matrix.Allow, false)
+	private.Args[2].Value = int64(3)
+	private.Args[5].Value = int64(4)
+	if err := set.CheckTemplate(set.Source(), suite, []project.FunctionCase{private}); !errors.Is(err, errRepeated) {
+		t.Fatal("owner overlap", err)
+	}
+	partial := check(private.Args[:4], false)
+	if set.CheckTemplate(set.Source(), suite, []project.FunctionCase{partial}) == nil {
+		t.Fatal("inconsistent arity")
+	}
+	suite.Cases[1] = private
+	if err := set.CheckTemplate(set.Source(), suite, nil); !errors.Is(err, errRepeated) {
+		t.Fatal("original overlap", err)
+	}
+	delivered := set.Source()
+	if _, err := set.Substitute(delivered); err == nil {
+		t.Fatal("no change")
+	}
+	delivered.Files[m.Path] = strings.Replace(delivered.Files[m.Path], "used <= limit", "used < limit", 1)
+	delivered.Files["ignored.js"] = "unused"
+	next, err := set.Substitute(delivered)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if next.Manifest().Program == m.Program || next.Manifest().Digest == m.Digest || len(next.Source().Files) != 1 || set.Manifest() != m || set.Source().Hash() != m.Program {
+		t.Fatal("replacement scope")
+	}
+	want := m
+	want.Program, want.Digest = next.Manifest().Program, next.Manifest().Digest
+	if next.Manifest() != want || next.Matrix() == nil {
+		t.Fatal("rule, limits or inputs changed")
+	}
+	for n := 1; n <= m.Jobs; n++ {
+		a, _ := set.Entry(n)
+		b, ok := next.Entry(n)
+		if !ok || a != b {
+			t.Fatal("shard drift", n)
+		}
+	}
+}
