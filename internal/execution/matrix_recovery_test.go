@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"reflect"
 	"testing"
 	"time"
 
@@ -85,7 +86,13 @@ func TestMatrixHostRecovery(t *testing.T) {
 					}
 					restart = j
 					if !tc.exhaust {
-						return runner.Run(call, j, approve)
+						began := time.Now()
+						out := runner.Run(call, j, approve)
+						if out.Grade == nil {
+							t.Fatalf("replacement failed: %s", out.Failure)
+						}
+						observeReplacement(t, call, s, p, j, began)
+						return out
 					}
 				} else {
 					first = j
@@ -246,4 +253,63 @@ func stallHeartbeat(t *testing.T, ctx, call context.Context, s *core.Store, p co
 			return errors.New("scheduled renewal did not interrupt the checker")
 		}
 	})
+}
+
+// Withhold the replacement's completed grade from the engine. A real
+// checker page should be visible before the ordinary ten-second renewal.
+// The rest of the test verifies settlement clears this provisional count.
+func observeReplacement(t *testing.T, call context.Context, s *core.Store, p core.Principal, j core.Job, start time.Time) {
+	t.Helper()
+	until := start.Add(core.Lease / 3)
+	ctx, cancel := context.WithDeadline(call, until)
+	defer cancel()
+	poll := time.NewTicker(100 * time.Millisecond)
+	defer poll.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			t.Fatal("no early progress for replacement", ctx.Err())
+		case <-poll.C:
+			var found bool
+			if err := s.View(ctx, p, func(tx *core.Tx) error {
+				m, err := tx.Mission(j.Mission.ID)
+				if err != nil || m.Partial == nil {
+					return err
+				}
+				pace, err := tx.MatrixPace(m)
+				if err != nil {
+					return err
+				}
+				prior := 0
+				if j.Mission.Tally != nil {
+					prior = j.Mission.Tally.Jobs
+				}
+				if m.Partial.Jobs != 1 || !j.Task.Pack.PageBoundary(m.Partial.Cases) ||
+					pace.Reported != m.Partial.Cases || pace.Unexpired != 1 || pace.NoPage != 0 ||
+					pace.Graded != prior || !reflect.DeepEqual(m.Tally, j.Mission.Tally) {
+					return errors.New("replacement progress or grading mismatch")
+				}
+				current, err := tx.Tasks(m, "", "running")
+				if err != nil {
+					return err
+				}
+				if len(current.Items) != 1 {
+					return errors.New("expected only the replacement to be running")
+				}
+				x := current.Items[0]
+				if x.ID != j.Task.ID || x.Attempt != j.Task.Attempt || x.Epoch != j.Task.Epoch ||
+					x.Partial != m.Partial.Cases || x.Tally != nil {
+					return errors.New("replacement task or checkpoint mismatch")
+				}
+				found = true
+				return nil
+			}); err != nil {
+				t.Fatal(err)
+			}
+			if found {
+				t.Logf("replacement progress visible after %v, accepted grades unchanged", time.Since(start))
+				return
+			}
+		}
+	}
 }

@@ -165,26 +165,14 @@ func (e *Engine) turn(ctx context.Context, j core.Job) error {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		ticker := time.NewTicker(core.Lease / 3)
-		defer ticker.Stop()
-		for {
-			select {
-			case <-call.Done():
-				return
-			case <-ticker.C:
-				renewal := j
-				if progress != nil {
-					renewal.PageCases = progress()
-				}
-				if err := e.persist(call, renewal, nil, nil); err != nil {
-					reason := observed.ErrRenewal
-					if err == observed.ErrRenewalTimeout && call.Err() == nil {
-						reason = observed.ErrRenewalTimeout
-					}
-					cancel(reason)
-					return
-				}
+		if err := renewWhileRunning(call, j, progress, func(renewal core.Job) error {
+			return e.persist(call, renewal, nil, nil)
+		}); err != nil {
+			reason := observed.ErrRenewal
+			if err == observed.ErrRenewalTimeout && call.Err() == nil {
+				reason = observed.ErrRenewalTimeout
 			}
+			cancel(reason)
 		}
 	}()
 	var out core.Outcome

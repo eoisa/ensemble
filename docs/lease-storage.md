@@ -170,6 +170,12 @@ A large checker pool groups initial permission checks for up to 20 ms, or until 
 
 The [tests](../internal/core/parallel_clocks_test.go) hold one transaction open while a second pool renews, check exclusion of a workspace writer, reject an impersonating process, issue a pause, race four independent reporters and replay the same four assignments in reverse order. A duplicate may be stale or may repeat a checkpoint without adding to the total. Run them with a private test database using `make test`.
 
+### When a replacement first reports progress
+
+A [28,000-slot trial](uniform-loss.md#first-reserve-rehearsal-on-1-january-2027) stopped when 32 young grants had no report. A worker now samples the completed page count once at two seconds on a local matrix job with no model request or reservation. If a positive count is available it requests an [early renewal](../internal/execution/renewal.go) through the same bounded queue and transaction. The usual ten-second cadence continues from that request. If no page is available, nothing is written and the first regular renewal stays due at ten seconds. Jobs that finish promptly have no new scheduled write.
+
+These are requested times. Scheduling, batching and database work can delay visibility. The earlier request can add a renewal per job. It creates no certificate of activity or correctness and does not change progress credit. The [operator view](worker-pools.md) reads provisional and graded totals separately. The [recovery test](../internal/execution/matrix_recovery_test.go) checks visibility while withholding a replacement's grade, then checks that the grade removes the provisional work.
+
 ## Measuring another customer's read latency
 
 [The comparison](peer-latency.md) pairs two dedicated clusters with the same interruption on a third. It exercises API authentication, current permissions and a complete mission read, including the return of a worker in the other workspace. A large stop's own timing cannot establish whether a second customer stayed responsive.
