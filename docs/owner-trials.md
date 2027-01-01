@@ -103,6 +103,8 @@ jq -r '.fileChecks[] | .id as $case | .files[] |
 - A true `protectedPassed` followed by a false `privatePassed` means the additional owner examples caught a difference.
 - A true `stillPasses` means **both suites still passed without this edit**. Ask what requirement it serves and whether a further example is needed. Passing one omission at a time cannot establish that two edits are safe to remove together.
 
+A reported `removedDirectCall` is a separate reason to inspect the design. For example, an edit can replace a call to a shared helper with a second implementation of its rule. That change can be necessary for a particular patch to pass even if repairing the helper would be preferable. The hint looks for a call to a declared helper directly after `if (`, `if (!` or `return` in the old statement, with no remaining mention of the name in the edited entry file. Aliases, other expressions, repeated names and comments can hide a removal. The hint neither establishes runtime behavior nor changes the verdict.
+
 This costs up to four additional local reviews per accepted case. The result contains case IDs, hashes, paths and pass flags. It adds no new patch, changes no historical acceptance and makes no service call. Missing evidence, a checker error or a changed input prevents a complete report. A successful command can find edits that deserve review.
 
 ## What a real local trial returned
@@ -154,6 +156,14 @@ Omit `--after-suite` for identical suite files, for example when running the sam
 - `gained` and `lost` identify changes in acceptance. An unchanged total can mask a lost result.
 - `unresolved` includes stopped or withheld requests in both runs. `noChange` counts controls that required no mission.
 - `turnsPerAcceptance` includes all recorded model turns, including unsuccessful work. It is `null` when the run accepted nothing. A zero exit means the comparison ran successfully. Review the outcomes before promoting a change.
+
+### How much mission time went into each acceptance?
+
+Read `before.recordedTime` and `after.recordedTime`. Each includes the number of missions, the sum of their recorded durations in milliseconds, subtotals by outcome and the median duration. The nearest-rank 95th percentile is available with at least 20 launched missions. The median is null for an empty sample. A control that needs no change contributes no duration sample. Each case includes `beforeMillis` and `afterMillis`, with zero for these controls.
+
+For `millisPerAcceptance` divide the full sum, including stopped and withheld work, by the number of accepted changes. It is null if there are no acceptances. For example, 90 seconds across two accepted changes and another 60 seconds on a stopped mission cost 75 seconds of mission time per acceptance.
+
+Each timer runs from service creation of the mission to the recorded mission update used by the trial. It can include queueing, pauses and waiting for teammates. Detached owner checks, bundle export, offline replay and preparation fall outside that timer. The durations come from the pinned reports. Replaying a patch does not independently verify them. Concurrent durations can overlap. Compare like hardware, load, account limits and stop policies before drawing a conclusion about speed.
 
 The comparison rechecks selection and owner baselines for stopped or withheld requests. Withheld results have a receipt and no exported patch. It checks the stored group totals against the approved owner tests but cannot rerun that missing patch. Stopped statuses and turn counts come from the retained reports. This does not independently verify service billing, run identity beyond the stored IDs, elapsed time or the effects of deploying a change.
 

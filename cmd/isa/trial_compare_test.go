@@ -137,3 +137,56 @@ func TestCompareSyntax(t *testing.T) {
 		}
 	}
 }
+
+func TestMissionDurations(t *testing.T) {
+	empty := missionDurations([]trialResult{{Status: "no_change"}})
+	if empty.Missions != 0 || empty.Median != nil || empty.PerAcceptance != nil || empty.P95 != nil {
+		t.Fatal(empty)
+	}
+	three := []trialResult{{Status: "stopped", Millis: 400}, {Status: "withheld", Millis: 0}, {Status: "stopped", Millis: 321}}
+	d := missionDurations(three)
+	if d.Missions != 3 || d.Sum != 721 || *d.Median != 321 || d.PerAcceptance != nil || d.P95 != nil {
+		t.Fatal(d)
+	}
+	four := append(three, trialResult{Status: "accepted", Millis: 10}, trialResult{Status: "no_change"})
+	d = missionDurations(four)
+	if d.Missions != 4 || d.Sum != 731 || d.Accepted != 10 || d.Stopped != 721 || d.Withheld != 0 ||
+		*d.Median != 165.5 || *d.PerAcceptance != 731 || d.P95 != nil {
+		t.Fatal(d)
+	}
+	var sample []trialResult
+	for i := 1; i <= 32; i++ {
+		sample = append(sample, trialResult{Status: "withheld", Millis: int64(i)})
+		e := missionDurations(sample)
+		if i < 20 && e.P95 != nil || i >= 20 && (e.P95 == nil || *e.P95 != int64(i-1)) {
+			t.Fatalf("unexpected rank for %d samples", i)
+		}
+	}
+	for i := range sample {
+		sample[i].Millis = maxMissionMillis
+	}
+	g := missionDurations(sample)
+	if g.Sum != 32*maxMissionMillis || g.Sum <= 0 || *g.P95 != maxMissionMillis || *g.Median != float64(maxMissionMillis) || g.Withheld != g.Sum {
+		t.Fatal(g)
+	}
+}
+
+func TestCompareDurationsBoundToEachRun(t *testing.T) {
+	a := comparisonFixture(t, "one", "a", "http://127.0.0.1:8001")
+	b := comparisonFixture(t, "two", "b", "http://127.0.0.1:8002")
+	a.report.Cases[0].Millis = 450
+	b.report.Cases[0].Millis = 870
+	if err := matchTrials(a, b); err != nil {
+		t.Fatal(err)
+	}
+	c := compareResults(a, b)
+	if c.Cases[0].BeforeMillis != 450 || c.Cases[0].AfterMillis != 870 || c.Before.Time.Sum != 450 || c.After.Time.Sum != 870 {
+		t.Fatal(c)
+	}
+	for _, bad := range []int64{-1, maxMissionMillis + 1} {
+		b.report.Cases[0].Millis = bad
+		if !errors.Is(matchTrials(a, b), errTrialPair) {
+			t.Fatalf("invalid duration %d", bad)
+		}
+	}
+}

@@ -310,6 +310,12 @@ func TestRedirectAfterJointLossOfHelper(t *testing.T) {
 	if len(choices) != 1 || choices[0].action.Kind != "fork" || !slices.Equal(choices[0].Files, []string{path}) {
 		t.Fatal("retried the unused helper", choices)
 	}
+	if call := RemovedDirectCall(j.Snapshot, path, j.Mission.Helpers, wrong); call != "currentInvitation" {
+		t.Fatal("wrong helper reported", call)
+	}
+	if RemovedDirectCall(j.Snapshot, path, nil, wrong) != "" || RemovedDirectCall(j.Snapshot, helper, j.Mission.Helpers, wrong) != "" {
+		t.Fatal("reported a call outside the helper list or wrong target")
+	}
 	// Route on a missing direct call only. A second possible reference,
 	// another target or an undeclared name is not enough.
 	other := j

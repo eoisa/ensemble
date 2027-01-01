@@ -38,28 +38,30 @@ func builderView(j core.Job) (core.Job, bool) {
 // remains the sole judge of the resulting code.
 var directCall = regexp.MustCompile(`^(?:if[ \t]*\([ \t]*!?|return[ \t]+)(` + ident + `)[ \t]*\(`)
 
-func removedHelper(j core.Job, edit project.Edit) bool {
-	m := j.Mission
-	if m.Checks == nil || m.Checks.Path != edit.Path || len(m.Helpers) == 0 {
-		return false
+// RemovedDirectCall identifies a review cue in one approved statement.
+// This recognizes only a direct simple call in an if guard or return.
+// A remaining occurrence anywhere, even in a comment, suppresses the cue.
+// No check or permission depends on this textual heuristic.
+func RemovedDirectCall(source project.Snapshot, path string, helpers []project.FunctionTarget, edit project.Edit) string {
+	if path == "" || path != edit.Path || len(helpers) == 0 {
+		return ""
 	}
 	call := directCall.FindStringSubmatch(strings.TrimSpace(edit.Before))
-	if len(call) != 2 {
-		return false
-	}
-	if !slices.ContainsFunc(m.Helpers, func(h project.FunctionTarget) bool {
+	if len(call) != 2 || !slices.ContainsFunc(helpers, func(h project.FunctionTarget) bool {
 		return h.Function == call[1] && h.Path != edit.Path
 	}) {
-		return false
+		return ""
 	}
-	// Look for any remaining use of this identifier. Count a string or
-	// comment as a possible use rather than trying to parse untrusted JS.
-	code := j.Snapshot.Files[edit.Path]
-	if strings.Count(code, edit.Before) != 1 {
-		return false
+	code := source.Files[edit.Path]
+	if strings.Count(code, edit.Before) != 1 || strings.Contains(strings.Replace(code, edit.Before, edit.After, 1), call[1]) {
+		return ""
 	}
-	other := strings.Replace(code, edit.Before, edit.After, 1)
-	return !strings.Contains(other, call[1])
+	return call[1]
+}
+
+func removedHelper(j core.Job, edit project.Edit) bool {
+	m := j.Mission
+	return m.Checks != nil && RemovedDirectCall(j.Snapshot, m.Checks.Path, m.Helpers, edit) != ""
 }
 
 type handoff struct {

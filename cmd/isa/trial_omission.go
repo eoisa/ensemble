@@ -7,6 +7,7 @@ import (
 
 	"github.com/eoisa/isa-harness/internal/core"
 	"github.com/eoisa/isa-harness/internal/project"
+	"github.com/eoisa/isa-harness/internal/providers"
 )
 
 var errFileChecks = errors.New("could not completely recheck the files of the accepted patch")
@@ -21,6 +22,7 @@ type omissionReview struct {
 }
 
 type fileCheck struct {
+	RemovedCall string `json:"removedDirectCall,omitempty"`
 	Omitted     string `json:"omitted"`
 	Protected   bool   `json:"protectedPassed"`
 	Private     *bool  `json:"privatePassed,omitempty"`
@@ -45,7 +47,8 @@ func checkOmissions(ctx context.Context, id string, src project.Submission, full
 		if ctx.Err() != nil {
 			return zero, ctx.Err()
 		}
-		test := fileCheck{Omitted: edit.Path}
+		test := fileCheck{Omitted: edit.Path,
+			RemovedCall: providers.RemovedDirectCall(src.Snapshot, src.Checks.Path, src.Checks.Helpers, edit)}
 		// With only one edit, the already rechecked, failing protected
 		// baseline is exactly the snapshot without that file's change.
 		if len(edits) > 1 {

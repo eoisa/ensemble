@@ -7,8 +7,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"path/filepath"
 	"reflect"
+	"slices"
+	"time"
 
 	"github.com/eoisa/isa-harness/internal/core"
 	"github.com/eoisa/isa-harness/internal/intake"
@@ -19,26 +22,83 @@ var (
 	errTrialReuse = errors.New("the runs share a mission. A recovered result is not a new trial")
 )
 
+// These durations come from the mission record on the pinned report.
+// They exclude no-change controls, local export and detached verification.
+// The trial reader limits suites to 32 cases, each created with time.Sub.
+const maxMissionMillis = int64(math.MaxInt64 / int64(time.Millisecond))
+
+type trialDurations struct {
+	Missions      int      `json:"missions"`
+	Sum           int64    `json:"sumMillis"`
+	Accepted      int64    `json:"acceptedMillis"`
+	Stopped       int64    `json:"stoppedMillis"`
+	Withheld      int64    `json:"withheldMillis"`
+	Median        *float64 `json:"medianMillis"`
+	P95           *int64   `json:"p95Millis"`
+	PerAcceptance *float64 `json:"millisPerAcceptance"`
+}
+
+func missionDurations(rows []trialResult) trialDurations {
+	var d trialDurations
+	var samples []int64
+	accepted := 0
+	for _, r := range rows {
+		switch r.Status {
+		case "accepted":
+			d.Accepted += r.Millis
+			accepted++
+		case "stopped":
+			d.Stopped += r.Millis
+		case "withheld":
+			d.Withheld += r.Millis
+		default:
+			continue
+		}
+		samples = append(samples, r.Millis)
+	}
+	d.Sum = d.Accepted + d.Stopped + d.Withheld
+	d.Missions = len(samples)
+	if n := len(samples); n > 0 {
+		slices.Sort(samples)
+		v := float64(samples[(n-1)/2]+samples[n/2]) / 2
+		d.Median = &v
+		if n >= 20 {
+			// Nearest rank. Below 20 even one observation is over 5%.
+			p := samples[(95*n+99)/100-1]
+			d.P95 = &p
+		}
+	}
+	if accepted > 0 {
+		// Retain the time spent on all unsuccessful attempts.
+		v := float64(d.Sum) / float64(accepted)
+		d.PerAcceptance = &v
+	}
+	return d
+}
+
 type comparedRun struct {
-	Report      string   `json:"reportSHA256"`
-	Accepted    int      `json:"accepted"`
-	Stopped     int      `json:"stopped"`
-	Withheld    int      `json:"withheld"`
-	Replayed    int      `json:"replayed"`
-	Protected   int      `json:"protectedExamples"`
-	Private     int      `json:"privateExamples"`
-	Turns       int      `json:"modelTurns"`
-	PerDelivery *float64 `json:"turnsPerAcceptance"`
+	Time        trialDurations `json:"recordedTime"`
+	Report      string         `json:"reportSHA256"`
+	Accepted    int            `json:"accepted"`
+	Stopped     int            `json:"stopped"`
+	Withheld    int            `json:"withheld"`
+	Replayed    int            `json:"replayed"`
+	Protected   int            `json:"protectedExamples"`
+	Private     int            `json:"privateExamples"`
+	Turns       int            `json:"modelTurns"`
+	PerDelivery *float64       `json:"turnsPerAcceptance"`
 }
 
 type comparedCase struct {
-	ID          string `json:"id"`
-	Before      string `json:"before"`
-	After       string `json:"after"`
-	Change      string `json:"change"`
-	BeforeTurns int    `json:"beforeTurns"`
-	AfterTurns  int    `json:"afterTurns"`
-	SamePatch   *bool  `json:"samePatch,omitempty"`
+	ID           string `json:"id"`
+	Before       string `json:"before"`
+	After        string `json:"after"`
+	Change       string `json:"change"`
+	BeforeTurns  int    `json:"beforeTurns"`
+	AfterTurns   int    `json:"afterTurns"`
+	BeforeMillis int64  `json:"beforeMillis"`
+	AfterMillis  int64  `json:"afterMillis"`
+	SamePatch    *bool  `json:"samePatch,omitempty"`
 }
 
 type trialComparison struct {
@@ -110,7 +170,7 @@ func matchTrials(a, b savedTrial) error {
 		var before trialJob
 		for k, trial := range []savedTrial{a, b} {
 			row, job := trial.report.Cases[i], trial.plan.Cases[i]
-			if row.ID != test.ID || job.ID != row.ID || row.Millis < 0 || row.Turns < 0 || row.Turns > core.DeviceCalls {
+			if row.ID != test.ID || job.ID != row.ID || row.Millis < 0 || row.Millis > maxMissionMillis || row.Turns < 0 || row.Turns > core.DeviceCalls {
 				return errTrialPair
 			}
 			if job.NoChange != nil {
@@ -259,7 +319,7 @@ func matchesWithheld(dir string, i int, row trialResult, want holdoutReport) boo
 func compareResults(a, b savedTrial) trialComparison {
 	summary := func(t savedTrial) comparedRun {
 		r := t.report
-		s := comparedRun{Report: t.digest, Accepted: r.Accepted, Stopped: r.Stopped, Withheld: r.Withheld, Turns: r.Turns}
+		s := comparedRun{Time: missionDurations(r.Cases), Report: t.digest, Accepted: r.Accepted, Stopped: r.Stopped, Withheld: r.Withheld, Turns: r.Turns}
 		if r.Accepted > 0 {
 			v := float64(r.Turns) / float64(r.Accepted)
 			s.PerDelivery = &v
@@ -269,7 +329,7 @@ func compareResults(a, b savedTrial) trialComparison {
 	d := trialComparison{Before: summary(a), After: summary(b)}
 	for i, x := range a.report.Cases {
 		y := b.report.Cases[i]
-		c := comparedCase{ID: x.ID, Before: x.Status, After: y.Status, BeforeTurns: x.Turns, AfterTurns: y.Turns}
+		c := comparedCase{ID: x.ID, Before: x.Status, After: y.Status, BeforeTurns: x.Turns, AfterTurns: y.Turns, BeforeMillis: x.Millis, AfterMillis: y.Millis}
 		switch {
 		case x.Status == "no_change":
 			d.NoChange++

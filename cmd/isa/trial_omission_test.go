@@ -31,7 +31,7 @@ func TestTrialOmissions(t *testing.T) {
 	src.Files[src.Checks.Path] = strings.Replace(src.Files[src.Checks.Path], "!member &&", "!memberAllowed(member) &&", 1)
 	src.Checks.Cases = slices.DeleteFunc(src.Checks.Cases, func(x project.FunctionCase) bool { return x.Args[0].Value == int64(30) })
 	changes := []project.Edit{
-		{Path: src.Checks.Path, Before: "  if (!memberAllowed(member) && !consent) return \"denied\";\n", After: "  if (!memberAllowed(member) || !consent) return \"denied\";\n"},
+		{Path: src.Checks.Path, Before: "  if (!memberAllowed(member) && !consent) return \"denied\";\n", After: "  if (!member || !consent) return \"denied\";\n"},
 		{Path: "src/invitation.js", Before: "  return ageMinutes <= 30;\n", After: "  return ageMinutes < 30;\n"},
 		{Path: member, Before: "  return member;\n", After: "  return !!member;\n"},
 	}
@@ -63,7 +63,7 @@ func TestTrialOmissions(t *testing.T) {
 	result, err := checkOmissions(ctx, "invite", src, r, edits, owner)
 	failed := false
 	want := omissionReview{ID: "invite", Patch: r.Patch, Owner: r.Holdout.SHA256, Files: []fileCheck{
-		{Omitted: changes[0].Path},
+		{Omitted: changes[0].Path, RemovedCall: "memberAllowed"},
 		{Omitted: changes[1].Path, Protected: true, Private: &failed},
 		{Omitted: member, Protected: true, Private: &accepted, StillPasses: true},
 	}}
