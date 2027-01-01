@@ -2,5 +2,6 @@
 *.pdf binary
 *.png binary
 
-# Unified diffs prefix unchanged tab-indented lines with a space.
-docs/results/*.patch whitespace=-space-before-tab
+# Unified diffs prefix unchanged lines, including blank lines, with a space.
+# The archive test checks trailing whitespace on every other line.
+docs/results/*.patch whitespace=-space-before-tab,-blank-at-eol

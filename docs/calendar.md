@@ -106,3 +106,15 @@ After scoring, we added [boundary checks](../scripts/calendar_edges.py) for all 
 All 15 deliveries passed 96 additional checks each, including the negative-duration decision. Every corresponding broken snapshot failed at least one of the new checks. Run `make community-audit` to reconstruct both comparisons and the extra checks without an account.
 
 The frozen change cleared all four comparisons. Use the [one-report revision](results/one-report.patch) for the local four-file workflow. Keep its file boundaries and independent acceptance checks. The result does not authorize unattended customer work.
+
+## A second experiment with two Boolean inputs
+
+The next [candidate](results/return-flags.patch) offered a local builder one extra option on its first review. A helper had to be the builder's exact target, take two arguments and return a single conjunction or disjunction in a three-line file. The builder had to read the whole file. The alternative exchanged `&&` and `||` while retaining both inputs and any negations. A model could reject it. This applied only to the local four-file task. All 120 Community file instances were checked, including the second faulty area in each survey. None contained a compound direct return.
+
+The frozen implementation used [1c7c459](https://github.com/eoisa/isa-harness/tree/1c7c459), the same local 4B model and the same checker as the previous team. The test required at least two additional calendar deliveries, no reduction on the media editor, every earlier success retained, exact file scope and no more than 110% of the earlier calls per delivery on each product. A changed file had to matter to the checks and preserve calls to supporting functions. Both healthy cases had to avoid launch. Only a passing candidate could advance to a new product.
+
+**Keep the current team.** On the [calendar trial](results/community/calendar-flags/report.json) the candidate added one delivery, a two-file booking repair without discussion. It retained every other success, with eight identical patches. Total calls fell from 613 to 558, including 294 on stopped requests. Total input and output tokens fell from 775,594 to 703,399. The 11 deliveries passed 792 protected and 792 private cases. Each also passed the 96 [additional examples](../scripts/calendar_edges.py) developed earlier. These examples were already known before this experiment.
+
+The [media editor run](results/community/media-flags/report.json) retained all seven original patches byte for byte and added a three-file import repair with discussion. All eight deliveries passed independent replay on 576 original and 576 private examples. Calls fell from 629 to 585 and tokens from 856,451 to 774,617. In both products, omitting any changed file broke at least one test suite. No changed line dropped a direct call to a helper. All four healthy controls remained untouched.
+
+The calendar total missed the two-delivery requirement by one. The new product remained unused. Run `make community-audit` to replay both comparisons and the extra calendar checks.

@@ -17,6 +17,14 @@ from product_journeys import COMMUNITY, digest, prepare, require, summarize, val
 
 # SHA-256 of every named file and the independently retained trial report.
 ARCHIVES = {
+    "media-flags": (
+        "d8842a71f25f524124d02c599193be9454e87bb9d5da760599ace43632fce2b6",
+        "b93f95c79433cc09b99f13af6bba88f34e896c81530402dc0aae80124420e3a8",
+    ),
+    "calendar-flags": (
+        "def21dd1ead5138b1813a08a8507c66a8798cbefd7b61bb61913b529ac420f82",
+        "7c2c6bb8fef2c4301ac8f5ac22e326658da755169f4b2288abf2b0961b233daa",
+    ),
     "calendar-once": (
         "b27439a5f98f9264cb6183eb588926fc83c23ce773e7af26d0aa16a612f6a36d",
         "6f0a58b99ff824a28e92016516e0a64dc807083c2e4fa55da5d948f557750427",
@@ -85,6 +93,8 @@ NAME = re.compile(r"(?:usage\.json|plan\.json|report\.json|case-(?:0[1-9]|1[0-8]
 INCOMPLETE_EXPORT = {"first", "lean", "once-partial"}
 
 ASSIGNMENTS = {
+    "media-flags": "2f941b34ec91e458e754d477cc4be81cb29031bb657bf34dbe366a601b6efcba",
+    "calendar-flags": "0c86ed87b655f6dd01183c2cdf96c52146ea0e576f9bf42e080852e8d63e61c1",
     "calendar-once": "cc9916fb1d972bf06ae9b466c1c9d62dcc2bb707c6499b3154950fba76dcc301",
     "calendar": "dc5a2b2742cd060f1434b67691b09427d5aa467e0cef7c25ba58a43f8ed82de0",
     "media-once": "fe899dbfd53d1e65413e776c2ae0e3616920b636e2d7e3074e28cfb3e314c875",
@@ -100,6 +110,8 @@ ASSIGNMENTS = {
 }
 
 DIAGNOSTICS = {
+    "media-flags": "3fb00e33b7c5a32746b1d628a954f2cabe30b4645ab18148bda15fde1bcdae12",
+    "calendar-flags": "43f342aa2ae1a1173c2852c9c2b93f3d5bad56d75acd7470d830d920f5013d24",
     "calendar-once": "3fecdd74f3f8b6a9e6c376e6a7cbc6cd5b9cf409d507349679a9a6671ccd404f",
     "calendar": "c6e9f5ecaa902e2e9aa3d32c1564a4ed9cd6835b4c29ce4591e048026642861e",
     "media-once": "b9bc39c652a9574645c9e7ffc94aca26a32dd6bcc893a4c5a6fb4704e926c543",
@@ -113,6 +125,22 @@ DIAGNOSTICS = {
     "media": "5ba1937a97bb876775a4b0345f54a6388c81529d14818389e347f94405e24cec",
     "media-review": "7b3e953821437d2746e862414e9ad12fa375ec6a3aee3e946c6683a4f7c9db5b"
 }
+
+
+def unchanged_community():
+    """Confirm the four-file suggestion has no matching return on this product."""
+    from product_journeys import schedule
+    checked = 0
+    for _, index, defects, _ in schedule(COMMUNITY):
+        for i, area in enumerate(COMMUNITY.areas):
+            order = (i - index) % len(COMMUNITY.areas)
+            faults = [defects, [2] if defects else [], []][order]
+            for _, _, text in area.files(faults):
+                checked += 1
+                require(not any(line.lstrip().startswith("return") and ("&&" in line or "||" in line)
+                                for line in text.splitlines()), "possible two-flag return, rerun on Community")
+    require(checked == 120, "unexpected community shape")
+    print(f"{checked} community file instances checked, no compound direct return.")
 
 
 def snapshot(path, expected, target):
@@ -350,9 +378,25 @@ def decision(before, after):
     return [name for name, passed in rules.items() if not passed]
 
 
-def group(root, env, study, baselines, expected):
+def followup(root, repo, suite, env, studies, previous, current, expected, gain):
+    """Apply the registered rule against the last accepted team."""
+    require(gain in (0, 2), "unknown delivery gate")
+    compare(root, repo, suite, env, studies, previous, current)
+    recheck_omissions(root, repo, suite, env, studies, current)
+    before, after = studies[previous], studies[current]
+    failed = decision(before, after)
+    if gain == 0 and after[0]["accepted"] >= before[0]["accepted"]:
+        failed = [f for f in failed if f != "gain"]
+    a, b = [sum(x["inputs"] + x["outputs"] for x in
+                json.loads((root / n / "usage.json").read_bytes())) for n in (previous, current)]
+    print(f"{previous} to {current} · {a} to {b} tokens · unmet requirements {failed}")
+    require(failed == expected, "different experimental result")
+
+
+def group(root, env, study, baselines, expected, later=None):
     """Audit each distinct team once and apply the gate against every baseline."""
-    names = (*baselines, *expected)
+    later = later or {}
+    names = (*baselines, *expected, *later)
     require(expected and baselines and len(names) == len(set(names)), "overlapping studies")
     work = root / names[0]
     work.mkdir()
@@ -379,6 +423,17 @@ def group(root, env, study, baselines, expected):
             require(reasons == failed, "different experimental result")
         print(f"{name} · passes this product {not any(results)}")
 
+    for current, (previous, required, errors) in later.items():
+        followup(root, repo, suite, env, studies, previous, current, errors, required)
+
+
+LATER_CALENDAR = {
+    "calendar-flags": ("calendar-once", 2, ["gain"]),
+}
+LATER_MEDIA = {
+    "media-flags": ("media-once", 0, []),
+}
+
 
 COMMUNITY_TRIALS = {
     "once": ([], []),
@@ -399,6 +454,8 @@ MEDIA_TRIALS = {
 }
 # Original names and function calls, sorted as (case ID, path[, function]).
 FILE_CHECKS = {
+    "media-flags": ([], []),
+    "calendar-flags": ([], []),
     "calendar-once": ([], []),
     "calendar": ([], []),
     "media-once": ([], []),
@@ -415,6 +472,7 @@ FILE_CHECKS = {
     ),
 }
 PATCHES = {
+    "return-flags": "1d3e2542ccd36c622548bdff979bb5ada407108db4039b1e50a0f6d8c00be11a",
     "one-report": "fbbc4b3ff740214abbba7363258ebd66cdd86432763fe05ddc958c68052a1e20",
     "narrow-choices": "7d240a58a22267a5d60eceed687ce4a521b2c73717674a1d4a8c950211dceda5",
     "smaller-assembly": "1656e33a19f2165094a067a3529954c996f8bb7cd2e1940df4c1ee4c88965283",
@@ -429,10 +487,12 @@ if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp).resolve()
         archive_checker(root)
+        unchanged_community()
         community = ("first", "repeat")
         media = ("media",)
         calendar = ("calendar",)
-        candidates = [*COMMUNITY_TRIALS, *MEDIA_TRIALS, *CALENDAR_TRIALS]
+        candidates = [*COMMUNITY_TRIALS, *MEDIA_TRIALS, *CALENDAR_TRIALS,
+                      *LATER_CALENDAR, *LATER_MEDIA]
         names = [*community, *media, *calendar, *candidates]
         require(len(names) == len(set(names)) and set(ARCHIVES) == set(names)
                 and set(DIAGNOSTICS) == set(ASSIGNMENTS) == set(names) - INCOMPLETE_EXPORT, "unexamined trials")
@@ -440,5 +500,5 @@ if __name__ == "__main__":
         for patch, sha in PATCHES.items():
             require(digest(Path(f"docs/results/{patch}.patch")) == sha, "changed experiment")
         group(root, env, COMMUNITY, community, COMMUNITY_TRIALS)
-        group(root, env, MEDIA, media, MEDIA_TRIALS)
-        group(root, env, CALENDAR, calendar, CALENDAR_TRIALS)
+        group(root, env, MEDIA, media, MEDIA_TRIALS, LATER_MEDIA)
+        group(root, env, CALENDAR, calendar, CALENDAR_TRIALS, LATER_CALENDAR)

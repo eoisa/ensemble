@@ -204,6 +204,12 @@ class ReassignmentTest(unittest.TestCase):
 
 
 class AuditTest(unittest.TestCase):
+    def test_patch_whitespace(self):
+        for path in Path("docs/results").glob("*.patch"):
+            for number, line in enumerate(path.read_bytes().splitlines(), 1):
+                if line != b" ":
+                    self.assertEqual(line.rstrip(), line, f"{path}:{number}")
+
     def setUp(self):
         work = tempfile.TemporaryDirectory()
         self.addCleanup(work.cleanup)

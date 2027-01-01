@@ -1,0 +1,7 @@
+--- a/src/book/overlap.js
++++ b/src/book/overlap.js
+@@ -1,3 +1,3 @@
+ function overlap(start, lastEnd) {
+-  return start <= lastEnd;
++  return start < lastEnd;
+ }

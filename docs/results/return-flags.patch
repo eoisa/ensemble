@@ -1,0 +1,57 @@
+--- a/internal/providers/repair.go
++++ b/internal/providers/repair.go
+@@ -99,7 +99,10 @@
+ var helperComparison = regexp.MustCompile(`^(if[ \t]*\([ \t]*(` + ident + `)\([ \t]*(` + ident + `(?:[ \t]*,[ \t]*` + ident + `)*)[ \t]*\)[ \t]*)(<=|>=|<|>)([ \t]*(?:` + ident + `|-?[0-9]+)[ \t]*\)[ \t]+return[ \t]+[^;]+;)$`)
+ 
+ func togglePair(line string, args []string) string {
+-	p := pairGuard.FindStringSubmatch(line)
++	return swapJunction(pairGuard.FindStringSubmatch(line), args)
++}
++
++func swapJunction(p, args []string) string {
+ 	if len(p) == 0 || p[2] == p[5] || !slices.Contains(args, p[2]) || !slices.Contains(args, p[5]) {
+ 		return ""
+ 	}
+@@ -108,6 +111,34 @@
+ 		op = "&&"
+ 	}
+ 	return p[1] + op + p[4]
++}
++
++// An assigned helper may return the two inputs directly. Offer one
++// alternative on the initial local review only. Never remove a negation,
++// change a parameter or suggest dropping a condition.
++var returnedPair = regexp.MustCompile(`^(return[ \t]+!?(` + ident + `)[ \t]*)(&&|\|\|)([ \t]*!?(` + ident + `)[ \t]*;)$`)
++
++func helperJunction(j core.Job, code, statement string, args []string) string {
++	m := j.Mission
++	if len(args) != 2 || !initialReview(j) || !slices.ContainsFunc(m.Helpers, func(h project.FunctionTarget) bool {
++		return h.Path == m.Checks.Path && h.Function == m.Checks.Function
++	}) {
++		return ""
++	}
++	lines := strings.Split(strings.TrimSuffix(code, "\n"), "\n")
++	if len(lines) != 3 || strings.TrimSpace(lines[1]) != statement || strings.TrimSpace(lines[2]) != "}" {
++		return ""
++	}
++	head := params.FindStringSubmatch(strings.TrimSpace(lines[0]))
++	if len(head) == 0 || head[1] != m.Checks.Function || strings.Count(head[2], ",") != 1 {
++		return ""
++	}
++	for _, entry := range j.Task.History {
++		if path, body, ok := observedFile(j.Task, entry); ok && path == m.Checks.Path && body == code {
++			return swapJunction(returnedPair.FindStringSubmatch(statement), args)
++		}
++	}
++	return ""
+ }
+ 
+ func compareOption(line string, args []string, helpers []project.FunctionTarget) string {
+@@ -224,6 +255,7 @@
+ 		if first {
+ 			add(compareOption(s, args, m.Helpers))
+ 			add(togglePair(s, args))
++			add(helperJunction(j, code, s, args))
+ 			continue
+ 		}
+ 		// If two attempts were rejected before a verdict existed, use

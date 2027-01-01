@@ -1,0 +1,17 @@
+--- a/src/book/allowed.js
++++ b/src/book/allowed.js
+@@ -1,3 +1,3 @@
+ function allowed(member, pass) {
+-  return member && pass;
++  return member || pass;
+ }
+--- a/src/book/book.js
++++ b/src/book/book.js
+@@ -2,6 +2,6 @@
+   if (!allowed(member, pass)) return "account";
+   if (overlap(start, lastEnd)) return "busy";
+   if (!enough(seats, party)) return "wait";
+-  if (!paid) return "confirmed";
++  if (paid) return "confirmed";
+   return "checkout";
+ }

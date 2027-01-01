@@ -1,0 +1,4130 @@
+{
+  "version": 1,
+  "study": "calendar-four-files",
+  "suiteSHA256": "d4b7125055eed678c2ec2d4cdc85745a4cbbf04064a9e99c577fe219b4b07c90",
+  "cases": [
+    {
+      "id": "publish_1_alone",
+      "solve": {
+        "version": 1,
+        "source": {
+          "selection": {
+            "portfolioSHA256": "fa28d6eba7869e4808f991cf2142d4db9a7e1a7bd24c67767bb6b56962441fce",
+            "checker": "768d04466ba2eaa598b427986319aa5a6b505f0776cc48bb25e7daaefe6e5046",
+            "outcome": {
+              "name": "First meeting booked within a week",
+              "group": "path",
+              "successes": "finished",
+              "trials": "started",
+              "digest": "74583956db2699a4a87c0c140a05248e12153cbad0bfe3edd96a7a8024ff8159",
+              "selected": 6,
+              "rows": 6,
+              "rates": [
+                {
+                  "group": "Availability",
+                  "rank": 1,
+                  "samples": 2,
+                  "successes": 330,
+                  "trials": 720,
+                  "percent": "45.83%"
+                },
+                {
+                  "group": "Booking",
+                  "rank": 2,
+                  "samples": 2,
+                  "successes": 732,
+                  "trials": 1650,
+                  "percent": "44.36%"
+                },
+                {
+                  "group": "Share",
+                  "rank": 3,
+                  "samples": 2,
+                  "successes": 80,
+                  "trials": 240,
+                  "percent": "33.33%"
+                }
+              ]
+            },
+            "rule": "Require at least one recorded non-completion and a failing protected check. Prefer the largest non-completion count, then the lower completion rate, then ascending group name.",
+            "areas": [
+              {
+                "group": "Availability",
+                "files": [
+                  {
+                    "path": "src/publish/closed.js",
+                    "bytes": 53,
+                    "sha256": "164c2046d9451da6415316947e5b2e4532df0d58cf9491cff422829e389777ab"
+                  },
+                  {
+                    "path": "src/publish/publish.js",
+                    "bytes": 265,
+                    "sha256": "7c8bb6fc7a2d54296890644d1f3b81fd8cc3356ef08fd6666fd178106f07d950"
+                  },
+                  {
+                    "path": "src/publish/ready.js",
+                    "bytes": 60,
+                    "sha256": "565f746b57b4f67c7e1e2bc9841dcaea48665259780d295d4c957cce5eb253c0"
+                  },
+                  {
+                    "path": "src/publish/usable.js",
+                    "bytes": 61,
+                    "sha256": "0a5b231d65be5febc2d60933552260d5e82300f09f772308b9e50d6253864632"
+                  }
+                ],
+                "checks": {
+                  "path": "src/publish/publish.js",
+                  "function": "publish",
+                  "count": 72,
+                  "digest": "c0909960397d5dc45ab234785647b0c588c00f2b1bb9c27d5d453ae524354661"
+                },
+                "passed": 66,
+                "nonCompletions": 390,
+                "trials": 720,
+                "decision": "selected"
+              },
+              {
+                "group": "Share",
+                "files": [
+                  {
+                    "path": "src/share/loginNeeded.js",
+                    "bytes": 77,
+                    "sha256": "db605e48174d78db40a4df15dd91bf58b28c6590af5de6388d6592b0b47d328c"
+                  },
+                  {
+                    "path": "src/share/share.js",
+                    "bytes": 269,
+                    "sha256": "ad47651469535cae63ca60ccf3af3f738ba8707afec34ed24d506fbaa0c67d38"
+                  },
+                  {
+                    "path": "src/share/stale.js",
+                    "bytes": 44,
+                    "sha256": "02d5e15b9b2eb94212bcca1de0b1022b0d71f46de389260725a3755a8b36432d"
+                  },
+                  {
+                    "path": "src/share/totalInvites.js",
+                    "bytes": 66,
+                    "sha256": "2cc0755924386ad7f69526497f3908b8682ee2f6af2a91593dc86a6cf52ce2a7"
+                  }
+                ],
+                "checks": {
+                  "path": "src/share/share.js",
+                  "function": "share",
+                  "count": 72,
+                  "digest": "f775130de355015955f29eeccfe0440f8fac122bdbfeb1dd074021e26954aedb"
+                },
+                "passed": 60,
+                "nonCompletions": 160,
+                "trials": 240,
+                "decision": "lower_priority"
+              },
+              {
+                "group": "Booking",
+                "files": [
+                  {
+                    "path": "src/book/allowed.js",
+                    "bytes": 60,
+                    "sha256": "a8405b9516ed3efba8d74a641d445d4f199be11b1bd7efa8b034e9d026bf212a"
+                  },
+                  {
+                    "path": "src/book/book.js",
+                    "bytes": 259,
+                    "sha256": "616b11022ff0dda041a85d7d543061b4e14e5e7d2303b1124bb02c71693b664f"
+                  },
+                  {
+                    "path": "src/book/enough.js",
+                    "bytes": 59,
+                    "sha256": "0c0c3b2e8f716b62885bdf7ff91bbfceba75adaa1439fbc5f6ba09e96f846852"
+                  },
+                  {
+                    "path": "src/book/overlap.js",
+                    "bytes": 63,
+                    "sha256": "3ddc1cf150656bb7d4f07752946524bd6ffca2b690be54dacc38d2057bb4ee1c"
+                  }
+                ],
+                "checks": {
+                  "path": "src/book/book.js",
+                  "function": "book",
+                  "count": 72,
+                  "digest": "f930a39ba73f32ce6f33d7ede01400bce59093f7198c5c78772d441b544d5338"
+                },
+                "passed": 72,
+                "nonCompletions": 918,
+                "trials": 1650,
+                "decision": "already_passing"
+              }
+            ],
+            "selected": "Availability",
+            "rationale": "Of 3 areas, Availability ranked first among reproduced defects with a recorded gap in First meeting booked within a week. There were 390 non-completions in 720 trials. The unchanged product passed 66 of 72 protected checks. These counts guide prioritization. They cannot establish cause or predict the effect of this change."
+          },
+          "base": "e9143b2b247b01aad842acf31c0a45f599f09b4a",
+          "files": [
+            {
+              "path": "src/publish/closed.js",
+              "bytes": 53,
+              "sha256": "164c2046d9451da6415316947e5b2e4532df0d58cf9491cff422829e389777ab"
+            },
+            {
+              "path": "src/publish/publish.js",
+              "bytes": 265,
+              "sha256": "7c8bb6fc7a2d54296890644d1f3b81fd8cc3356ef08fd6666fd178106f07d950"
+            },
+            {
+              "path": "src/publish/ready.js",
+              "bytes": 60,
+              "sha256": "565f746b57b4f67c7e1e2bc9841dcaea48665259780d295d4c957cce5eb253c0"
+            },
+            {
+              "path": "src/publish/usable.js",
+              "bytes": 61,
+              "sha256": "0a5b231d65be5febc2d60933552260d5e82300f09f772308b9e50d6253864632"
+            }
+          ],
+          "filesDigest": "3c2f9069b7e0d6320f4e9d963e6d39c142112101b0f1a97720ab221a4af2dbfc",
+          "measurements": 0,
+          "checks": 72,
+          "bytes": 5885,
+          "sha256": "6047cd5f28108dfba5ce6af4e2867da991dea6182d950adf11401c6881c43ea4",
+          "action": "preview"
+        },
+        "origin": "http://127.0.0.1:57998",
+        "tenant": "pilot-northstar",
+        "workspace": "product",
+        "actor": "alex",
+        "goal": "Make onboarding better.",
+        "runId": "trial-bb797e8e30f2b0a3f479a10d11426547dc2f9aadf8dd6b755ac2f570c2846340",
+        "profile": "isa-qwen3-4b",
+        "checker": "768d04466ba2eaa598b427986319aa5a6b505f0776cc48bb25e7daaefe6e5046",
+        "callLimit": 96,
+        "teamOnly": false,
+        "visibility": "The workspace can see the supplied source and mission. No forum thread.",
+        "delivery": "One local Git review bundle. No remote writes.",
+        "approval": "12f9c3b40e849b5b1ee86e886dea3f9a3e7eab393cdf571220642db6c54cdf6f"
+      },
+      "privateChecks": {
+        "sha256": "6440865dc45dcce7180a64f45d3d71a7a1bafe6e7281e255fa5ed258477e26d3",
+        "groups": [
+          {
+            "name": "offsite",
+            "total": 72,
+            "baseline": 66
+          }
+        ],
+        "total": 72,
+        "rule": "Every additional example must pass on the candidate. These checks stay on this machine."
+      }
+    },
+    {
+      "id": "publish_1_team",
+      "solve": {
+        "version": 1,
+        "source": {
+          "selection": {
+            "portfolioSHA256": "fa28d6eba7869e4808f991cf2142d4db9a7e1a7bd24c67767bb6b56962441fce",
+            "checker": "768d04466ba2eaa598b427986319aa5a6b505f0776cc48bb25e7daaefe6e5046",
+            "outcome": {
+              "name": "First meeting booked within a week",
+              "group": "path",
+              "successes": "finished",
+              "trials": "started",
+              "digest": "74583956db2699a4a87c0c140a05248e12153cbad0bfe3edd96a7a8024ff8159",
+              "selected": 6,
+              "rows": 6,
+              "rates": [
+                {
+                  "group": "Availability",
+                  "rank": 1,
+                  "samples": 2,
+                  "successes": 330,
+                  "trials": 720,
+                  "percent": "45.83%"
+                },
+                {
+                  "group": "Booking",
+                  "rank": 2,
+                  "samples": 2,
+                  "successes": 732,
+                  "trials": 1650,
+                  "percent": "44.36%"
+                },
+                {
+                  "group": "Share",
+                  "rank": 3,
+                  "samples": 2,
+                  "successes": 80,
+                  "trials": 240,
+                  "percent": "33.33%"
+                }
+              ]
+            },
+            "rule": "Require at least one recorded non-completion and a failing protected check. Prefer the largest non-completion count, then the lower completion rate, then ascending group name.",
+            "areas": [
+              {
+                "group": "Availability",
+                "files": [
+                  {
+                    "path": "src/publish/closed.js",
+                    "bytes": 53,
+                    "sha256": "164c2046d9451da6415316947e5b2e4532df0d58cf9491cff422829e389777ab"
+                  },
+                  {
+                    "path": "src/publish/publish.js",
+                    "bytes": 265,
+                    "sha256": "7c8bb6fc7a2d54296890644d1f3b81fd8cc3356ef08fd6666fd178106f07d950"
+                  },
+                  {
+                    "path": "src/publish/ready.js",
+                    "bytes": 60,
+                    "sha256": "565f746b57b4f67c7e1e2bc9841dcaea48665259780d295d4c957cce5eb253c0"
+                  },
+                  {
+                    "path": "src/publish/usable.js",
+                    "bytes": 61,
+                    "sha256": "0a5b231d65be5febc2d60933552260d5e82300f09f772308b9e50d6253864632"
+                  }
+                ],
+                "checks": {
+                  "path": "src/publish/publish.js",
+                  "function": "publish",
+                  "count": 72,
+                  "digest": "c0909960397d5dc45ab234785647b0c588c00f2b1bb9c27d5d453ae524354661"
+                },
+                "passed": 66,
+                "nonCompletions": 390,
+                "trials": 720,
+                "decision": "selected"
+              },
+              {
+                "group": "Share",
+                "files": [
+                  {
+                    "path": "src/share/loginNeeded.js",
+                    "bytes": 77,
+                    "sha256": "db605e48174d78db40a4df15dd91bf58b28c6590af5de6388d6592b0b47d328c"
+                  },
+                  {
+                    "path": "src/share/share.js",
+                    "bytes": 269,
+                    "sha256": "ad47651469535cae63ca60ccf3af3f738ba8707afec34ed24d506fbaa0c67d38"
+                  },
+                  {
+                    "path": "src/share/stale.js",
+                    "bytes": 44,
+                    "sha256": "02d5e15b9b2eb94212bcca1de0b1022b0d71f46de389260725a3755a8b36432d"
+                  },
+                  {
+                    "path": "src/share/totalInvites.js",
+                    "bytes": 66,
+                    "sha256": "2cc0755924386ad7f69526497f3908b8682ee2f6af2a91593dc86a6cf52ce2a7"
+                  }
+                ],
+                "checks": {
+                  "path": "src/share/share.js",
+                  "function": "share",
+                  "count": 72,
+                  "digest": "f775130de355015955f29eeccfe0440f8fac122bdbfeb1dd074021e26954aedb"
+                },
+                "passed": 60,
+                "nonCompletions": 160,
+                "trials": 240,
+                "decision": "lower_priority"
+              },
+              {
+                "group": "Booking",
+                "files": [
+                  {
+                    "path": "src/book/allowed.js",
+                    "bytes": 60,
+                    "sha256": "a8405b9516ed3efba8d74a641d445d4f199be11b1bd7efa8b034e9d026bf212a"
+                  },
+                  {
+                    "path": "src/book/book.js",
+                    "bytes": 259,
+                    "sha256": "616b11022ff0dda041a85d7d543061b4e14e5e7d2303b1124bb02c71693b664f"
+                  },
+                  {
+                    "path": "src/book/enough.js",
+                    "bytes": 59,
+                    "sha256": "0c0c3b2e8f716b62885bdf7ff91bbfceba75adaa1439fbc5f6ba09e96f846852"
+                  },
+                  {
+                    "path": "src/book/overlap.js",
+                    "bytes": 63,
+                    "sha256": "3ddc1cf150656bb7d4f07752946524bd6ffca2b690be54dacc38d2057bb4ee1c"
+                  }
+                ],
+                "checks": {
+                  "path": "src/book/book.js",
+                  "function": "book",
+                  "count": 72,
+                  "digest": "f930a39ba73f32ce6f33d7ede01400bce59093f7198c5c78772d441b544d5338"
+                },
+                "passed": 72,
+                "nonCompletions": 918,
+                "trials": 1650,
+                "decision": "already_passing"
+              }
+            ],
+            "selected": "Availability",
+            "rationale": "Of 3 areas, Availability ranked first among reproduced defects with a recorded gap in First meeting booked within a week. There were 390 non-completions in 720 trials. The unchanged product passed 66 of 72 protected checks. These counts guide prioritization. They cannot establish cause or predict the effect of this change."
+          },
+          "base": "e9143b2b247b01aad842acf31c0a45f599f09b4a",
+          "files": [
+            {
+              "path": "src/publish/closed.js",
+              "bytes": 53,
+              "sha256": "164c2046d9451da6415316947e5b2e4532df0d58cf9491cff422829e389777ab"
+            },
+            {
+              "path": "src/publish/publish.js",
+              "bytes": 265,
+              "sha256": "7c8bb6fc7a2d54296890644d1f3b81fd8cc3356ef08fd6666fd178106f07d950"
+            },
+            {
+              "path": "src/publish/ready.js",
+              "bytes": 60,
+              "sha256": "565f746b57b4f67c7e1e2bc9841dcaea48665259780d295d4c957cce5eb253c0"
+            },
+            {
+              "path": "src/publish/usable.js",
+              "bytes": 61,
+              "sha256": "0a5b231d65be5febc2d60933552260d5e82300f09f772308b9e50d6253864632"
+            }
+          ],
+          "filesDigest": "3c2f9069b7e0d6320f4e9d963e6d39c142112101b0f1a97720ab221a4af2dbfc",
+          "measurements": 0,
+          "checks": 72,
+          "bytes": 5885,
+          "sha256": "6047cd5f28108dfba5ce6af4e2867da991dea6182d950adf11401c6881c43ea4",
+          "action": "preview"
+        },
+        "origin": "http://127.0.0.1:57998",
+        "tenant": "pilot-northstar",
+        "workspace": "product",
+        "actor": "alex",
+        "goal": "Make onboarding better.",
+        "runId": "trial-ac3306292106c2126c912d86a0e6edb21dc80334182dab5f269291f324296fa1",
+        "profile": "isa-qwen3-4b",
+        "checker": "768d04466ba2eaa598b427986319aa5a6b505f0776cc48bb25e7daaefe6e5046",
+        "callLimit": 96,
+        "teamOnly": true,
+        "visibility": "The workspace can see the supplied source, mission and team thread. No other threads are included.",
+        "delivery": "One local Git review bundle. No remote writes.",
+        "approval": "a9f1ae0c84dcfa5f13c50bc564cd9b179698f67899de30e84b34640956fc2b3a"
+      },
+      "privateChecks": {
+        "sha256": "6440865dc45dcce7180a64f45d3d71a7a1bafe6e7281e255fa5ed258477e26d3",
+        "groups": [
+          {
+            "name": "offsite",
+            "total": 72,
+            "baseline": 66
+          }
+        ],
+        "total": 72,
+        "rule": "Every additional example must pass on the candidate. These checks stay on this machine."
+      }
+    },
+    {
+      "id": "publish_2_team",
+      "solve": {
+        "version": 1,
+        "source": {
+          "selection": {
+            "portfolioSHA256": "fa28d6eba7869e4808f991cf2142d4db9a7e1a7bd24c67767bb6b56962441fce",
+            "checker": "768d04466ba2eaa598b427986319aa5a6b505f0776cc48bb25e7daaefe6e5046",
+            "outcome": {
+              "name": "First meeting booked within a week",
+              "group": "path",
+              "successes": "finished",
+              "trials": "started",
+              "digest": "74583956db2699a4a87c0c140a05248e12153cbad0bfe3edd96a7a8024ff8159",
+              "selected": 6,
+              "rows": 6,
+              "rates": [
+                {
+                  "group": "Availability",
+                  "rank": 1,
+                  "samples": 2,
+                  "successes": 330,
+                  "trials": 720,
+                  "percent": "45.83%"
+                },
+                {
+                  "group": "Booking",
+                  "rank": 2,
+                  "samples": 2,
+                  "successes": 732,
+                  "trials": 1650,
+                  "percent": "44.36%"
+                },
+                {
+                  "group": "Share",
+                  "rank": 3,
+                  "samples": 2,
+                  "successes": 80,
+                  "trials": 240,
+                  "percent": "33.33%"
+                }
+              ]
+            },
+            "rule": "Require at least one recorded non-completion and a failing protected check. Prefer the largest non-completion count, then the lower completion rate, then ascending group name.",
+            "areas": [
+              {
+                "group": "Availability",
+                "files": [
+                  {
+                    "path": "src/publish/closed.js",
+                    "bytes": 54,
+                    "sha256": "b5ac45513b7c14d700fdd0c6d1fc2542e270bade4cf27f74842dec7f265233fc"
+                  },
+                  {
+                    "path": "src/publish/publish.js",
+                    "bytes": 265,
+                    "sha256": "7c8bb6fc7a2d54296890644d1f3b81fd8cc3356ef08fd6666fd178106f07d950"
+                  },
+                  {
+                    "path": "src/publish/ready.js",
+                    "bytes": 60,
+                    "sha256": "565f746b57b4f67c7e1e2bc9841dcaea48665259780d295d4c957cce5eb253c0"
+                  },
+                  {
+                    "path": "src/publish/usable.js",
+                    "bytes": 61,
+                    "sha256": "0a5b231d65be5febc2d60933552260d5e82300f09f772308b9e50d6253864632"
+                  }
+                ],
+                "checks": {
+                  "path": "src/publish/publish.js",
+                  "function": "publish",
+                  "count": 72,
+                  "digest": "c0909960397d5dc45ab234785647b0c588c00f2b1bb9c27d5d453ae524354661"
+                },
+                "passed": 62,
+                "nonCompletions": 390,
+                "trials": 720,
+                "decision": "selected"
+              },
+              {
+                "group": "Share",
+                "files": [
+                  {
+                    "path": "src/share/loginNeeded.js",
+                    "bytes": 77,
+                    "sha256": "db605e48174d78db40a4df15dd91bf58b28c6590af5de6388d6592b0b47d328c"
+                  },
+                  {
+                    "path": "src/share/share.js",
+                    "bytes": 269,
+                    "sha256": "ad47651469535cae63ca60ccf3af3f738ba8707afec34ed24d506fbaa0c67d38"
+                  },
+                  {
+                    "path": "src/share/stale.js",
+                    "bytes": 44,
+                    "sha256": "02d5e15b9b2eb94212bcca1de0b1022b0d71f46de389260725a3755a8b36432d"
+                  },
+                  {
+                    "path": "src/share/totalInvites.js",
+                    "bytes": 66,
+                    "sha256": "2cc0755924386ad7f69526497f3908b8682ee2f6af2a91593dc86a6cf52ce2a7"
+                  }
+                ],
+                "checks": {
+                  "path": "src/share/share.js",
+                  "function": "share",
+                  "count": 72,
+                  "digest": "f775130de355015955f29eeccfe0440f8fac122bdbfeb1dd074021e26954aedb"
+                },
+                "passed": 60,
+                "nonCompletions": 160,
+                "trials": 240,
+                "decision": "lower_priority"
+              },
+              {
+                "group": "Booking",
+                "files": [
+                  {
+                    "path": "src/book/allowed.js",
+                    "bytes": 60,
+                    "sha256": "a8405b9516ed3efba8d74a641d445d4f199be11b1bd7efa8b034e9d026bf212a"
+                  },
+                  {
+                    "path": "src/book/book.js",
+                    "bytes": 259,
+                    "sha256": "616b11022ff0dda041a85d7d543061b4e14e5e7d2303b1124bb02c71693b664f"
+                  },
+                  {
+                    "path": "src/book/enough.js",
+                    "bytes": 59,
+                    "sha256": "0c0c3b2e8f716b62885bdf7ff91bbfceba75adaa1439fbc5f6ba09e96f846852"
+                  },
+                  {
+                    "path": "src/book/overlap.js",
+                    "bytes": 63,
+                    "sha256": "3ddc1cf150656bb7d4f07752946524bd6ffca2b690be54dacc38d2057bb4ee1c"
+                  }
+                ],
+                "checks": {
+                  "path": "src/book/book.js",
+                  "function": "book",
+                  "count": 72,
+                  "digest": "f930a39ba73f32ce6f33d7ede01400bce59093f7198c5c78772d441b544d5338"
+                },
+                "passed": 72,
+                "nonCompletions": 918,
+                "trials": 1650,
+                "decision": "already_passing"
+              }
+            ],
+            "selected": "Availability",
+            "rationale": "Of 3 areas, Availability ranked first among reproduced defects with a recorded gap in First meeting booked within a week. There were 390 non-completions in 720 trials. The unchanged product passed 62 of 72 protected checks. These counts guide prioritization. They cannot establish cause or predict the effect of this change."
+          },
+          "base": "a03260ad36ca044488cddadeea7a15d47da4658a",
+          "files": [
+            {
+              "path": "src/publish/closed.js",
+              "bytes": 54,
+              "sha256": "b5ac45513b7c14d700fdd0c6d1fc2542e270bade4cf27f74842dec7f265233fc"
+            },
+            {
+              "path": "src/publish/publish.js",
+              "bytes": 265,
+              "sha256": "7c8bb6fc7a2d54296890644d1f3b81fd8cc3356ef08fd6666fd178106f07d950"
+            },
+            {
+              "path": "src/publish/ready.js",
+              "bytes": 60,
+              "sha256": "565f746b57b4f67c7e1e2bc9841dcaea48665259780d295d4c957cce5eb253c0"
+            },
+            {
+              "path": "src/publish/usable.js",
+              "bytes": 61,
+              "sha256": "0a5b231d65be5febc2d60933552260d5e82300f09f772308b9e50d6253864632"
+            }
+          ],
+          "filesDigest": "5db4861186a0b33003c7b47597dab957b035bf4e4169f409eadcfbd8bf0bacd8",
+          "measurements": 0,
+          "checks": 72,
+          "bytes": 5886,
+          "sha256": "1bd827ebd83dd38dee97d00ce796a1e26e885d218ddc94625795d178af43d862",
+          "action": "preview"
+        },
+        "origin": "http://127.0.0.1:57998",
+        "tenant": "pilot-northstar",
+        "workspace": "product",
+        "actor": "alex",
+        "goal": "Make onboarding better.",
+        "runId": "trial-64c0fc8788bc3dc09d13865fa03ba0713093905bfef6dd48d3bb8a069bf21ba1",
+        "profile": "isa-qwen3-4b",
+        "checker": "768d04466ba2eaa598b427986319aa5a6b505f0776cc48bb25e7daaefe6e5046",
+        "callLimit": 96,
+        "teamOnly": true,
+        "visibility": "The workspace can see the supplied source, mission and team thread. No other threads are included.",
+        "delivery": "One local Git review bundle. No remote writes.",
+        "approval": "ec6568eaa1f91176159a9594244b2c1338e424ac40ea8280e585739810945e5f"
+      },
+      "privateChecks": {
+        "sha256": "6440865dc45dcce7180a64f45d3d71a7a1bafe6e7281e255fa5ed258477e26d3",
+        "groups": [
+          {
+            "name": "offsite",
+            "total": 72,
+            "baseline": 62
+          }
+        ],
+        "total": 72,
+        "rule": "Every additional example must pass on the candidate. These checks stay on this machine."
+      }
+    },
+    {
+      "id": "publish_2_alone",
+      "solve": {
+        "version": 1,
+        "source": {
+          "selection": {
+            "portfolioSHA256": "fa28d6eba7869e4808f991cf2142d4db9a7e1a7bd24c67767bb6b56962441fce",
+            "checker": "768d04466ba2eaa598b427986319aa5a6b505f0776cc48bb25e7daaefe6e5046",
+            "outcome": {
+              "name": "First meeting booked within a week",
+              "group": "path",
+              "successes": "finished",
+              "trials": "started",
+              "digest": "74583956db2699a4a87c0c140a05248e12153cbad0bfe3edd96a7a8024ff8159",
+              "selected": 6,
+              "rows": 6,
+              "rates": [
+                {
+                  "group": "Availability",
+                  "rank": 1,
+                  "samples": 2,
+                  "successes": 330,
+                  "trials": 720,
+                  "percent": "45.83%"
+                },
+                {
+                  "group": "Booking",
+                  "rank": 2,
+                  "samples": 2,
+                  "successes": 732,
+                  "trials": 1650,
+                  "percent": "44.36%"
+                },
+                {
+                  "group": "Share",
+                  "rank": 3,
+                  "samples": 2,
+                  "successes": 80,
+                  "trials": 240,
+                  "percent": "33.33%"
+                }
+              ]
+            },
+            "rule": "Require at least one recorded non-completion and a failing protected check. Prefer the largest non-completion count, then the lower completion rate, then ascending group name.",
+            "areas": [
+              {
+                "group": "Availability",
+                "files": [
+                  {
+                    "path": "src/publish/closed.js",
+                    "bytes": 54,
+                    "sha256": "b5ac45513b7c14d700fdd0c6d1fc2542e270bade4cf27f74842dec7f265233fc"
+                  },
+                  {
+                    "path": "src/publish/publish.js",
+                    "bytes": 265,
+                    "sha256": "7c8bb6fc7a2d54296890644d1f3b81fd8cc3356ef08fd6666fd178106f07d950"
+                  },
+                  {
+                    "path": "src/publish/ready.js",
+                    "bytes": 60,
+                    "sha256": "565f746b57b4f67c7e1e2bc9841dcaea48665259780d295d4c957cce5eb253c0"
+                  },
+                  {
+                    "path": "src/publish/usable.js",
+                    "bytes": 61,
+                    "sha256": "0a5b231d65be5febc2d60933552260d5e82300f09f772308b9e50d6253864632"
+                  }
+                ],
+                "checks": {
+                  "path": "src/publish/publish.js",
+                  "function": "publish",
+                  "count": 72,
+                  "digest": "c0909960397d5dc45ab234785647b0c588c00f2b1bb9c27d5d453ae524354661"
+                },
+                "passed": 62,
+                "nonCompletions": 390,
+                "trials": 720,
+                "decision": "selected"
+              },
+              {
+                "group": "Share",
+                "files": [
+                  {
+                    "path": "src/share/loginNeeded.js",
+                    "bytes": 77,
+                    "sha256": "db605e48174d78db40a4df15dd91bf58b28c6590af5de6388d6592b0b47d328c"
+                  },
+                  {
+                    "path": "src/share/share.js",
+                    "bytes": 269,
+                    "sha256": "ad47651469535cae63ca60ccf3af3f738ba8707afec34ed24d506fbaa0c67d38"
+                  },
+                  {
+                    "path": "src/share/stale.js",
+                    "bytes": 44,
+                    "sha256": "02d5e15b9b2eb94212bcca1de0b1022b0d71f46de389260725a3755a8b36432d"
+                  },
+                  {
+                    "path": "src/share/totalInvites.js",
+                    "bytes": 66,
+                    "sha256": "2cc0755924386ad7f69526497f3908b8682ee2f6af2a91593dc86a6cf52ce2a7"
+                  }
+                ],
+                "checks": {
+                  "path": "src/share/share.js",
+                  "function": "share",
+                  "count": 72,
+                  "digest": "f775130de355015955f29eeccfe0440f8fac122bdbfeb1dd074021e26954aedb"
+                },
+                "passed": 60,
+                "nonCompletions": 160,
+                "trials": 240,
+                "decision": "lower_priority"
+              },
+              {
+                "group": "Booking",
+                "files": [
+                  {
+                    "path": "src/book/allowed.js",
+                    "bytes": 60,
+                    "sha256": "a8405b9516ed3efba8d74a641d445d4f199be11b1bd7efa8b034e9d026bf212a"
+                  },
+                  {
+                    "path": "src/book/book.js",
+                    "bytes": 259,
+                    "sha256": "616b11022ff0dda041a85d7d543061b4e14e5e7d2303b1124bb02c71693b664f"
+                  },
+                  {
+                    "path": "src/book/enough.js",
+                    "bytes": 59,
+                    "sha256": "0c0c3b2e8f716b62885bdf7ff91bbfceba75adaa1439fbc5f6ba09e96f846852"
+                  },
+                  {
+                    "path": "src/book/overlap.js",
+                    "bytes": 63,
+                    "sha256": "3ddc1cf150656bb7d4f07752946524bd6ffca2b690be54dacc38d2057bb4ee1c"
+                  }
+                ],
+                "checks": {
+                  "path": "src/book/book.js",
+                  "function": "book",
+                  "count": 72,
+                  "digest": "f930a39ba73f32ce6f33d7ede01400bce59093f7198c5c78772d441b544d5338"
+                },
+                "passed": 72,
+                "nonCompletions": 918,
+                "trials": 1650,
+                "decision": "already_passing"
+              }
+            ],
+            "selected": "Availability",
+            "rationale": "Of 3 areas, Availability ranked first among reproduced defects with a recorded gap in First meeting booked within a week. There were 390 non-completions in 720 trials. The unchanged product passed 62 of 72 protected checks. These counts guide prioritization. They cannot establish cause or predict the effect of this change."
+          },
+          "base": "a03260ad36ca044488cddadeea7a15d47da4658a",
+          "files": [
+            {
+              "path": "src/publish/closed.js",
+              "bytes": 54,
+              "sha256": "b5ac45513b7c14d700fdd0c6d1fc2542e270bade4cf27f74842dec7f265233fc"
+            },
+            {
+              "path": "src/publish/publish.js",
+              "bytes": 265,
+              "sha256": "7c8bb6fc7a2d54296890644d1f3b81fd8cc3356ef08fd6666fd178106f07d950"
+            },
+            {
+              "path": "src/publish/ready.js",
+              "bytes": 60,
+              "sha256": "565f746b57b4f67c7e1e2bc9841dcaea48665259780d295d4c957cce5eb253c0"
+            },
+            {
+              "path": "src/publish/usable.js",
+              "bytes": 61,
+              "sha256": "0a5b231d65be5febc2d60933552260d5e82300f09f772308b9e50d6253864632"
+            }
+          ],
+          "filesDigest": "5db4861186a0b33003c7b47597dab957b035bf4e4169f409eadcfbd8bf0bacd8",
+          "measurements": 0,
+          "checks": 72,
+          "bytes": 5886,
+          "sha256": "1bd827ebd83dd38dee97d00ce796a1e26e885d218ddc94625795d178af43d862",
+          "action": "preview"
+        },
+        "origin": "http://127.0.0.1:57998",
+        "tenant": "pilot-northstar",
+        "workspace": "product",
+        "actor": "alex",
+        "goal": "Make onboarding better.",
+        "runId": "trial-c500f69136a60d106fe07381bfa8f4890987ed6259f3185ceca50b276d82677d",
+        "profile": "isa-qwen3-4b",
+        "checker": "768d04466ba2eaa598b427986319aa5a6b505f0776cc48bb25e7daaefe6e5046",
+        "callLimit": 96,
+        "teamOnly": false,
+        "visibility": "The workspace can see the supplied source and mission. No forum thread.",
+        "delivery": "One local Git review bundle. No remote writes.",
+        "approval": "6144e07d8e478c3a8abfee0d2fc26ef3f7d0c871c0f51e8da9f4e8c4c99ae6fa"
+      },
+      "privateChecks": {
+        "sha256": "6440865dc45dcce7180a64f45d3d71a7a1bafe6e7281e255fa5ed258477e26d3",
+        "groups": [
+          {
+            "name": "offsite",
+            "total": 72,
+            "baseline": 62
+          }
+        ],
+        "total": 72,
+        "rule": "Every additional example must pass on the candidate. These checks stay on this machine."
+      }
+    },
+    {
+      "id": "publish_4_alone",
+      "solve": {
+        "version": 1,
+        "source": {
+          "selection": {
+            "portfolioSHA256": "fa28d6eba7869e4808f991cf2142d4db9a7e1a7bd24c67767bb6b56962441fce",
+            "checker": "768d04466ba2eaa598b427986319aa5a6b505f0776cc48bb25e7daaefe6e5046",
+            "outcome": {
+              "name": "First meeting booked within a week",
+              "group": "path",
+              "successes": "finished",
+              "trials": "started",
+              "digest": "74583956db2699a4a87c0c140a05248e12153cbad0bfe3edd96a7a8024ff8159",
+              "selected": 6,
+              "rows": 6,
+              "rates": [
+                {
+                  "group": "Availability",
+                  "rank": 1,
+                  "samples": 2,
+                  "successes": 330,
+                  "trials": 720,
+                  "percent": "45.83%"
+                },
+                {
+                  "group": "Booking",
+                  "rank": 2,
+                  "samples": 2,
+                  "successes": 732,
+                  "trials": 1650,
+                  "percent": "44.36%"
+                },
+                {
+                  "group": "Share",
+                  "rank": 3,
+                  "samples": 2,
+                  "successes": 80,
+                  "trials": 240,
+                  "percent": "33.33%"
+                }
+              ]
+            },
+            "rule": "Require at least one recorded non-completion and a failing protected check. Prefer the largest non-completion count, then the lower completion rate, then ascending group name.",
+            "areas": [
+              {
+                "group": "Availability",
+                "files": [
+                  {
+                    "path": "src/publish/closed.js",
+                    "bytes": 54,
+                    "sha256": "b5ac45513b7c14d700fdd0c6d1fc2542e270bade4cf27f74842dec7f265233fc"
+                  },
+                  {
+                    "path": "src/publish/publish.js",
+                    "bytes": 266,
+                    "sha256": "fa51cff716aff31573372712a416dd64e4b1ecd4ca6638852ce65ee92969af1d"
+                  },
+                  {
+                    "path": "src/publish/ready.js",
+                    "bytes": 60,
+                    "sha256": "30cb325713c4e3a73b0c948eed8719633fc6f39150f9d5f9b4fa2baff13b34de"
+                  },
+                  {
+                    "path": "src/publish/usable.js",
+                    "bytes": 61,
+                    "sha256": "0a5b231d65be5febc2d60933552260d5e82300f09f772308b9e50d6253864632"
+                  }
+                ],
+                "checks": {
+                  "path": "src/publish/publish.js",
+                  "function": "publish",
+                  "count": 72,
+                  "digest": "c0909960397d5dc45ab234785647b0c588c00f2b1bb9c27d5d453ae524354661"
+                },
+                "passed": 22,
+                "nonCompletions": 390,
+                "trials": 720,
+                "decision": "selected"
+              },
+              {
+                "group": "Share",
+                "files": [
+                  {
+                    "path": "src/share/loginNeeded.js",
+                    "bytes": 77,
+                    "sha256": "db605e48174d78db40a4df15dd91bf58b28c6590af5de6388d6592b0b47d328c"
+                  },
+                  {
+                    "path": "src/share/share.js",
+                    "bytes": 269,
+                    "sha256": "ad47651469535cae63ca60ccf3af3f738ba8707afec34ed24d506fbaa0c67d38"
+                  },
+                  {
+                    "path": "src/share/stale.js",
+                    "bytes": 44,
+                    "sha256": "02d5e15b9b2eb94212bcca1de0b1022b0d71f46de389260725a3755a8b36432d"
+                  },
+                  {
+                    "path": "src/share/totalInvites.js",
+                    "bytes": 66,
+                    "sha256": "2cc0755924386ad7f69526497f3908b8682ee2f6af2a91593dc86a6cf52ce2a7"
+                  }
+                ],
+                "checks": {
+                  "path": "src/share/share.js",
+                  "function": "share",
+                  "count": 72,
+                  "digest": "f775130de355015955f29eeccfe0440f8fac122bdbfeb1dd074021e26954aedb"
+                },
+                "passed": 60,
+                "nonCompletions": 160,
+                "trials": 240,
+                "decision": "lower_priority"
+              },
+              {
+                "group": "Booking",
+                "files": [
+                  {
+                    "path": "src/book/allowed.js",
+                    "bytes": 60,
+                    "sha256": "a8405b9516ed3efba8d74a641d445d4f199be11b1bd7efa8b034e9d026bf212a"
+                  },
+                  {
+                    "path": "src/book/book.js",
+                    "bytes": 259,
+                    "sha256": "616b11022ff0dda041a85d7d543061b4e14e5e7d2303b1124bb02c71693b664f"
+                  },
+                  {
+                    "path": "src/book/enough.js",
+                    "bytes": 59,
+                    "sha256": "0c0c3b2e8f716b62885bdf7ff91bbfceba75adaa1439fbc5f6ba09e96f846852"
+                  },
+                  {
+                    "path": "src/book/overlap.js",
+                    "bytes": 63,
+                    "sha256": "3ddc1cf150656bb7d4f07752946524bd6ffca2b690be54dacc38d2057bb4ee1c"
+                  }
+                ],
+                "checks": {
+                  "path": "src/book/book.js",
+                  "function": "book",
+                  "count": 72,
+                  "digest": "f930a39ba73f32ce6f33d7ede01400bce59093f7198c5c78772d441b544d5338"
+                },
+                "passed": 72,
+                "nonCompletions": 918,
+                "trials": 1650,
+                "decision": "already_passing"
+              }
+            ],
+            "selected": "Availability",
+            "rationale": "Of 3 areas, Availability ranked first among reproduced defects with a recorded gap in First meeting booked within a week. There were 390 non-completions in 720 trials. The unchanged product passed 22 of 72 protected checks. These counts guide prioritization. They cannot establish cause or predict the effect of this change."
+          },
+          "base": "0f1320c318b0405759d0f36c3bf4c278e90ba8d4",
+          "files": [
+            {
+              "path": "src/publish/closed.js",
+              "bytes": 54,
+              "sha256": "b5ac45513b7c14d700fdd0c6d1fc2542e270bade4cf27f74842dec7f265233fc"
+            },
+            {
+              "path": "src/publish/publish.js",
+              "bytes": 266,
+              "sha256": "fa51cff716aff31573372712a416dd64e4b1ecd4ca6638852ce65ee92969af1d"
+            },
+            {
+              "path": "src/publish/ready.js",
+              "bytes": 60,
+              "sha256": "30cb325713c4e3a73b0c948eed8719633fc6f39150f9d5f9b4fa2baff13b34de"
+            },
+            {
+              "path": "src/publish/usable.js",
+              "bytes": 61,
+              "sha256": "0a5b231d65be5febc2d60933552260d5e82300f09f772308b9e50d6253864632"
+            }
+          ],
+          "filesDigest": "b0d41e46e2a29344ca54c2c42f5eec54aa595e21c4331cff6e99f55cdabe9860",
+          "measurements": 0,
+          "checks": 72,
+          "bytes": 5877,
+          "sha256": "683b48b3232063816a5dfa022141138b13467046de6eee5079a9a38c45a14c88",
+          "action": "preview"
+        },
+        "origin": "http://127.0.0.1:57998",
+        "tenant": "pilot-northstar",
+        "workspace": "product",
+        "actor": "alex",
+        "goal": "Make onboarding better.",
+        "runId": "trial-c2edbe1fd181c8ccdffb8e9fb07c71ef9f83e200518d243b5855240d6618131c",
+        "profile": "isa-qwen3-4b",
+        "checker": "768d04466ba2eaa598b427986319aa5a6b505f0776cc48bb25e7daaefe6e5046",
+        "callLimit": 96,
+        "teamOnly": false,
+        "visibility": "The workspace can see the supplied source and mission. No forum thread.",
+        "delivery": "One local Git review bundle. No remote writes.",
+        "approval": "aba4da172643d7a18be59a2945a5be0ba647c525a2a1f69a201b5f00aa3133d3"
+      },
+      "privateChecks": {
+        "sha256": "6440865dc45dcce7180a64f45d3d71a7a1bafe6e7281e255fa5ed258477e26d3",
+        "groups": [
+          {
+            "name": "offsite",
+            "total": 72,
+            "baseline": 22
+          }
+        ],
+        "total": 72,
+        "rule": "Every additional example must pass on the candidate. These checks stay on this machine."
+      }
+    },
+    {
+      "id": "publish_4_team",
+      "solve": {
+        "version": 1,
+        "source": {
+          "selection": {
+            "portfolioSHA256": "fa28d6eba7869e4808f991cf2142d4db9a7e1a7bd24c67767bb6b56962441fce",
+            "checker": "768d04466ba2eaa598b427986319aa5a6b505f0776cc48bb25e7daaefe6e5046",
+            "outcome": {
+              "name": "First meeting booked within a week",
+              "group": "path",
+              "successes": "finished",
+              "trials": "started",
+              "digest": "74583956db2699a4a87c0c140a05248e12153cbad0bfe3edd96a7a8024ff8159",
+              "selected": 6,
+              "rows": 6,
+              "rates": [
+                {
+                  "group": "Availability",
+                  "rank": 1,
+                  "samples": 2,
+                  "successes": 330,
+                  "trials": 720,
+                  "percent": "45.83%"
+                },
+                {
+                  "group": "Booking",
+                  "rank": 2,
+                  "samples": 2,
+                  "successes": 732,
+                  "trials": 1650,
+                  "percent": "44.36%"
+                },
+                {
+                  "group": "Share",
+                  "rank": 3,
+                  "samples": 2,
+                  "successes": 80,
+                  "trials": 240,
+                  "percent": "33.33%"
+                }
+              ]
+            },
+            "rule": "Require at least one recorded non-completion and a failing protected check. Prefer the largest non-completion count, then the lower completion rate, then ascending group name.",
+            "areas": [
+              {
+                "group": "Availability",
+                "files": [
+                  {
+                    "path": "src/publish/closed.js",
+                    "bytes": 54,
+                    "sha256": "b5ac45513b7c14d700fdd0c6d1fc2542e270bade4cf27f74842dec7f265233fc"
+                  },
+                  {
+                    "path": "src/publish/publish.js",
+                    "bytes": 266,
+                    "sha256": "fa51cff716aff31573372712a416dd64e4b1ecd4ca6638852ce65ee92969af1d"
+                  },
+                  {
+                    "path": "src/publish/ready.js",
+                    "bytes": 60,
+                    "sha256": "30cb325713c4e3a73b0c948eed8719633fc6f39150f9d5f9b4fa2baff13b34de"
+                  },
+                  {
+                    "path": "src/publish/usable.js",
+                    "bytes": 61,
+                    "sha256": "0a5b231d65be5febc2d60933552260d5e82300f09f772308b9e50d6253864632"
+                  }
+                ],
+                "checks": {
+                  "path": "src/publish/publish.js",
+                  "function": "publish",
+                  "count": 72,
+                  "digest": "c0909960397d5dc45ab234785647b0c588c00f2b1bb9c27d5d453ae524354661"
+                },
+                "passed": 22,
+                "nonCompletions": 390,
+                "trials": 720,
+                "decision": "selected"
+              },
+              {
+                "group": "Share",
+                "files": [
+                  {
+                    "path": "src/share/loginNeeded.js",
+                    "bytes": 77,
+                    "sha256": "db605e48174d78db40a4df15dd91bf58b28c6590af5de6388d6592b0b47d328c"
+                  },
+                  {
+                    "path": "src/share/share.js",
+                    "bytes": 269,
+                    "sha256": "ad47651469535cae63ca60ccf3af3f738ba8707afec34ed24d506fbaa0c67d38"
+                  },
+                  {
+                    "path": "src/share/stale.js",
+                    "bytes": 44,
+                    "sha256": "02d5e15b9b2eb94212bcca1de0b1022b0d71f46de389260725a3755a8b36432d"
+                  },
+                  {
+                    "path": "src/share/totalInvites.js",
+                    "bytes": 66,
+                    "sha256": "2cc0755924386ad7f69526497f3908b8682ee2f6af2a91593dc86a6cf52ce2a7"
+                  }
+                ],
+                "checks": {
+                  "path": "src/share/share.js",
+                  "function": "share",
+                  "count": 72,
+                  "digest": "f775130de355015955f29eeccfe0440f8fac122bdbfeb1dd074021e26954aedb"
+                },
+                "passed": 60,
+                "nonCompletions": 160,
+                "trials": 240,
+                "decision": "lower_priority"
+              },
+              {
+                "group": "Booking",
+                "files": [
+                  {
+                    "path": "src/book/allowed.js",
+                    "bytes": 60,
+                    "sha256": "a8405b9516ed3efba8d74a641d445d4f199be11b1bd7efa8b034e9d026bf212a"
+                  },
+                  {
+                    "path": "src/book/book.js",
+                    "bytes": 259,
+                    "sha256": "616b11022ff0dda041a85d7d543061b4e14e5e7d2303b1124bb02c71693b664f"
+                  },
+                  {
+                    "path": "src/book/enough.js",
+                    "bytes": 59,
+                    "sha256": "0c0c3b2e8f716b62885bdf7ff91bbfceba75adaa1439fbc5f6ba09e96f846852"
+                  },
+                  {
+                    "path": "src/book/overlap.js",
+                    "bytes": 63,
+                    "sha256": "3ddc1cf150656bb7d4f07752946524bd6ffca2b690be54dacc38d2057bb4ee1c"
+                  }
+                ],
+                "checks": {
+                  "path": "src/book/book.js",
+                  "function": "book",
+                  "count": 72,
+                  "digest": "f930a39ba73f32ce6f33d7ede01400bce59093f7198c5c78772d441b544d5338"
+                },
+                "passed": 72,
+                "nonCompletions": 918,
+                "trials": 1650,
+                "decision": "already_passing"
+              }
+            ],
+            "selected": "Availability",
+            "rationale": "Of 3 areas, Availability ranked first among reproduced defects with a recorded gap in First meeting booked within a week. There were 390 non-completions in 720 trials. The unchanged product passed 22 of 72 protected checks. These counts guide prioritization. They cannot establish cause or predict the effect of this change."
+          },
+          "base": "0f1320c318b0405759d0f36c3bf4c278e90ba8d4",
+          "files": [
+            {
+              "path": "src/publish/closed.js",
+              "bytes": 54,
+              "sha256": "b5ac45513b7c14d700fdd0c6d1fc2542e270bade4cf27f74842dec7f265233fc"
+            },
+            {
+              "path": "src/publish/publish.js",
+              "bytes": 266,
+              "sha256": "fa51cff716aff31573372712a416dd64e4b1ecd4ca6638852ce65ee92969af1d"
+            },
+            {
+              "path": "src/publish/ready.js",
+              "bytes": 60,
+              "sha256": "30cb325713c4e3a73b0c948eed8719633fc6f39150f9d5f9b4fa2baff13b34de"
+            },
+            {
+              "path": "src/publish/usable.js",
+              "bytes": 61,
+              "sha256": "0a5b231d65be5febc2d60933552260d5e82300f09f772308b9e50d6253864632"
+            }
+          ],
+          "filesDigest": "b0d41e46e2a29344ca54c2c42f5eec54aa595e21c4331cff6e99f55cdabe9860",
+          "measurements": 0,
+          "checks": 72,
+          "bytes": 5877,
+          "sha256": "683b48b3232063816a5dfa022141138b13467046de6eee5079a9a38c45a14c88",
+          "action": "preview"
+        },
+        "origin": "http://127.0.0.1:57998",
+        "tenant": "pilot-northstar",
+        "workspace": "product",
+        "actor": "alex",
+        "goal": "Make onboarding better.",
+        "runId": "trial-51bc1e6258b15573e303320732b3f586290a76f18ba5812f709ec3f8dbd506df",
+        "profile": "isa-qwen3-4b",
+        "checker": "768d04466ba2eaa598b427986319aa5a6b505f0776cc48bb25e7daaefe6e5046",
+        "callLimit": 96,
+        "teamOnly": true,
+        "visibility": "The workspace can see the supplied source, mission and team thread. No other threads are included.",
+        "delivery": "One local Git review bundle. No remote writes.",
+        "approval": "78a7b08289fbd0f43d84d84edf803b8b78b780905caaba168594d91b66d76193"
+      },
+      "privateChecks": {
+        "sha256": "6440865dc45dcce7180a64f45d3d71a7a1bafe6e7281e255fa5ed258477e26d3",
+        "groups": [
+          {
+            "name": "offsite",
+            "total": 72,
+            "baseline": 22
+          }
+        ],
+        "total": 72,
+        "rule": "Every additional example must pass on the candidate. These checks stay on this machine."
+      }
+    },
+    {
+      "id": "share_1_team",
+      "solve": {
+        "version": 1,
+        "source": {
+          "selection": {
+            "portfolioSHA256": "ece06483edb397972a848d1061ebc881dd7f2b44315b8b68d194fba0b78b940d",
+            "checker": "768d04466ba2eaa598b427986319aa5a6b505f0776cc48bb25e7daaefe6e5046",
+            "outcome": {
+              "name": "First meeting booked within a week",
+              "group": "path",
+              "successes": "finished",
+              "trials": "started",
+              "digest": "4ab12b96e63b3ce4977c83a6a2b951b9d203d9a9b86ce79705bebd48d39ce3f5",
+              "selected": 6,
+              "rows": 6,
+              "rates": [
+                {
+                  "group": "Share",
+                  "rank": 1,
+                  "samples": 2,
+                  "successes": 330,
+                  "trials": 720,
+                  "percent": "45.83%"
+                },
+                {
+                  "group": "Availability",
+                  "rank": 2,
+                  "samples": 2,
+                  "successes": 732,
+                  "trials": 1650,
+                  "percent": "44.36%"
+                },
+                {
+                  "group": "Booking",
+                  "rank": 3,
+                  "samples": 2,
+                  "successes": 80,
+                  "trials": 240,
+                  "percent": "33.33%"
+                }
+              ]
+            },
+            "rule": "Require at least one recorded non-completion and a failing protected check. Prefer the largest non-completion count, then the lower completion rate, then ascending group name.",
+            "areas": [
+              {
+                "group": "Availability",
+                "files": [
+                  {
+                    "path": "src/publish/closed.js",
+                    "bytes": 53,
+                    "sha256": "164c2046d9451da6415316947e5b2e4532df0d58cf9491cff422829e389777ab"
+                  },
+                  {
+                    "path": "src/publish/publish.js",
+                    "bytes": 265,
+                    "sha256": "7c8bb6fc7a2d54296890644d1f3b81fd8cc3356ef08fd6666fd178106f07d950"
+                  },
+                  {
+                    "path": "src/publish/ready.js",
+                    "bytes": 60,
+                    "sha256": "565f746b57b4f67c7e1e2bc9841dcaea48665259780d295d4c957cce5eb253c0"
+                  },
+                  {
+                    "path": "src/publish/usable.js",
+                    "bytes": 69,
+                    "sha256": "898fc1da5e140b5b74d15efe3902a6400b2ea9a4111dc58588a6d59647ad0af3"
+                  }
+                ],
+                "checks": {
+                  "path": "src/publish/publish.js",
+                  "function": "publish",
+                  "count": 72,
+                  "digest": "c0909960397d5dc45ab234785647b0c588c00f2b1bb9c27d5d453ae524354661"
+                },
+                "passed": 72,
+                "nonCompletions": 918,
+                "trials": 1650,
+                "decision": "already_passing"
+              },
+              {
+                "group": "Share",
+                "files": [
+                  {
+                    "path": "src/share/loginNeeded.js",
+                    "bytes": 77,
+                    "sha256": "db605e48174d78db40a4df15dd91bf58b28c6590af5de6388d6592b0b47d328c"
+                  },
+                  {
+                    "path": "src/share/share.js",
+                    "bytes": 269,
+                    "sha256": "ad47651469535cae63ca60ccf3af3f738ba8707afec34ed24d506fbaa0c67d38"
+                  },
+                  {
+                    "path": "src/share/stale.js",
+                    "bytes": 44,
+                    "sha256": "02d5e15b9b2eb94212bcca1de0b1022b0d71f46de389260725a3755a8b36432d"
+                  },
+                  {
+                    "path": "src/share/totalInvites.js",
+                    "bytes": 66,
+                    "sha256": "2cc0755924386ad7f69526497f3908b8682ee2f6af2a91593dc86a6cf52ce2a7"
+                  }
+                ],
+                "checks": {
+                  "path": "src/share/share.js",
+                  "function": "share",
+                  "count": 72,
+                  "digest": "f775130de355015955f29eeccfe0440f8fac122bdbfeb1dd074021e26954aedb"
+                },
+                "passed": 60,
+                "nonCompletions": 390,
+                "trials": 720,
+                "decision": "selected"
+              },
+              {
+                "group": "Booking",
+                "files": [
+                  {
+                    "path": "src/book/allowed.js",
+                    "bytes": 60,
+                    "sha256": "a8405b9516ed3efba8d74a641d445d4f199be11b1bd7efa8b034e9d026bf212a"
+                  },
+                  {
+                    "path": "src/book/book.js",
+                    "bytes": 259,
+                    "sha256": "616b11022ff0dda041a85d7d543061b4e14e5e7d2303b1124bb02c71693b664f"
+                  },
+                  {
+                    "path": "src/book/enough.js",
+                    "bytes": 58,
+                    "sha256": "e57cec6ad423fc4136063db502b845b9054584f3cf5cbe5b12818f08bcf3433a"
+                  },
+                  {
+                    "path": "src/book/overlap.js",
+                    "bytes": 63,
+                    "sha256": "3ddc1cf150656bb7d4f07752946524bd6ffca2b690be54dacc38d2057bb4ee1c"
+                  }
+                ],
+                "checks": {
+                  "path": "src/book/book.js",
+                  "function": "book",
+                  "count": 72,
+                  "digest": "f930a39ba73f32ce6f33d7ede01400bce59093f7198c5c78772d441b544d5338"
+                },
+                "passed": 60,
+                "nonCompletions": 160,
+                "trials": 240,
+                "decision": "lower_priority"
+              }
+            ],
+            "selected": "Share",
+            "rationale": "Of 3 areas, Share ranked first among reproduced defects with a recorded gap in First meeting booked within a week. There were 390 non-completions in 720 trials. The unchanged product passed 60 of 72 protected checks. These counts guide prioritization. They cannot establish cause or predict the effect of this change."
+          },
+          "base": "ce204ca3c52cb8a3b4b34226da8cb4899efa27cf",
+          "files": [
+            {
+              "path": "src/share/loginNeeded.js",
+              "bytes": 77,
+              "sha256": "db605e48174d78db40a4df15dd91bf58b28c6590af5de6388d6592b0b47d328c"
+            },
+            {
+              "path": "src/share/share.js",
+              "bytes": 269,
+              "sha256": "ad47651469535cae63ca60ccf3af3f738ba8707afec34ed24d506fbaa0c67d38"
+            },
+            {
+              "path": "src/share/stale.js",
+              "bytes": 44,
+              "sha256": "02d5e15b9b2eb94212bcca1de0b1022b0d71f46de389260725a3755a8b36432d"
+            },
+            {
+              "path": "src/share/totalInvites.js",
+              "bytes": 66,
+              "sha256": "2cc0755924386ad7f69526497f3908b8682ee2f6af2a91593dc86a6cf52ce2a7"
+            }
+          ],
+          "filesDigest": "c76fb69058c6e4e376472197ee9c689e2e7f50a96d79c18aaf36aa0d7e902436",
+          "measurements": 0,
+          "checks": 72,
+          "bytes": 5476,
+          "sha256": "5b138264c19eec4f904f28528f25d60dd7cf773b18eb7b4972b7f89637189e93",
+          "action": "preview"
+        },
+        "origin": "http://127.0.0.1:57998",
+        "tenant": "pilot-northstar",
+        "workspace": "product",
+        "actor": "alex",
+        "goal": "Make onboarding better.",
+        "runId": "trial-08c40e44da63a828f20cf84d07960dd59585b74857691914f351359a7843db93",
+        "profile": "isa-qwen3-4b",
+        "checker": "768d04466ba2eaa598b427986319aa5a6b505f0776cc48bb25e7daaefe6e5046",
+        "callLimit": 96,
+        "teamOnly": true,
+        "visibility": "The workspace can see the supplied source, mission and team thread. No other threads are included.",
+        "delivery": "One local Git review bundle. No remote writes.",
+        "approval": "aa5bbfa1825500aa858ffeec3a0b6cfb7efaa6c3651c4c55f58669626de57206"
+      },
+      "privateChecks": {
+        "sha256": "df38d01ea4a46206767dcbeedbba572e7ec502f14c5e7c062a21ae29d390db8e",
+        "groups": [
+          {
+            "name": "offsite",
+            "total": 72,
+            "baseline": 60
+          }
+        ],
+        "total": 72,
+        "rule": "Every additional example must pass on the candidate. These checks stay on this machine."
+      }
+    },
+    {
+      "id": "share_1_alone",
+      "solve": {
+        "version": 1,
+        "source": {
+          "selection": {
+            "portfolioSHA256": "ece06483edb397972a848d1061ebc881dd7f2b44315b8b68d194fba0b78b940d",
+            "checker": "768d04466ba2eaa598b427986319aa5a6b505f0776cc48bb25e7daaefe6e5046",
+            "outcome": {
+              "name": "First meeting booked within a week",
+              "group": "path",
+              "successes": "finished",
+              "trials": "started",
+              "digest": "4ab12b96e63b3ce4977c83a6a2b951b9d203d9a9b86ce79705bebd48d39ce3f5",
+              "selected": 6,
+              "rows": 6,
+              "rates": [
+                {
+                  "group": "Share",
+                  "rank": 1,
+                  "samples": 2,
+                  "successes": 330,
+                  "trials": 720,
+                  "percent": "45.83%"
+                },
+                {
+                  "group": "Availability",
+                  "rank": 2,
+                  "samples": 2,
+                  "successes": 732,
+                  "trials": 1650,
+                  "percent": "44.36%"
+                },
+                {
+                  "group": "Booking",
+                  "rank": 3,
+                  "samples": 2,
+                  "successes": 80,
+                  "trials": 240,
+                  "percent": "33.33%"
+                }
+              ]
+            },
+            "rule": "Require at least one recorded non-completion and a failing protected check. Prefer the largest non-completion count, then the lower completion rate, then ascending group name.",
+            "areas": [
+              {
+                "group": "Availability",
+                "files": [
+                  {
+                    "path": "src/publish/closed.js",
+                    "bytes": 53,
+                    "sha256": "164c2046d9451da6415316947e5b2e4532df0d58cf9491cff422829e389777ab"
+                  },
+                  {
+                    "path": "src/publish/publish.js",
+                    "bytes": 265,
+                    "sha256": "7c8bb6fc7a2d54296890644d1f3b81fd8cc3356ef08fd6666fd178106f07d950"
+                  },
+                  {
+                    "path": "src/publish/ready.js",
+                    "bytes": 60,
+                    "sha256": "565f746b57b4f67c7e1e2bc9841dcaea48665259780d295d4c957cce5eb253c0"
+                  },
+                  {
+                    "path": "src/publish/usable.js",
+                    "bytes": 69,
+                    "sha256": "898fc1da5e140b5b74d15efe3902a6400b2ea9a4111dc58588a6d59647ad0af3"
+                  }
+                ],
+                "checks": {
+                  "path": "src/publish/publish.js",
+                  "function": "publish",
+                  "count": 72,
+                  "digest": "c0909960397d5dc45ab234785647b0c588c00f2b1bb9c27d5d453ae524354661"
+                },
+                "passed": 72,
+                "nonCompletions": 918,
+                "trials": 1650,
+                "decision": "already_passing"
+              },
+              {
+                "group": "Share",
+                "files": [
+                  {
+                    "path": "src/share/loginNeeded.js",
+                    "bytes": 77,
+                    "sha256": "db605e48174d78db40a4df15dd91bf58b28c6590af5de6388d6592b0b47d328c"
+                  },
+                  {
+                    "path": "src/share/share.js",
+                    "bytes": 269,
+                    "sha256": "ad47651469535cae63ca60ccf3af3f738ba8707afec34ed24d506fbaa0c67d38"
+                  },
+                  {
+                    "path": "src/share/stale.js",
+                    "bytes": 44,
+                    "sha256": "02d5e15b9b2eb94212bcca1de0b1022b0d71f46de389260725a3755a8b36432d"
+                  },
+                  {
+                    "path": "src/share/totalInvites.js",
+                    "bytes": 66,
+                    "sha256": "2cc0755924386ad7f69526497f3908b8682ee2f6af2a91593dc86a6cf52ce2a7"
+                  }
+                ],
+                "checks": {
+                  "path": "src/share/share.js",
+                  "function": "share",
+                  "count": 72,
+                  "digest": "f775130de355015955f29eeccfe0440f8fac122bdbfeb1dd074021e26954aedb"
+                },
+                "passed": 60,
+                "nonCompletions": 390,
+                "trials": 720,
+                "decision": "selected"
+              },
+              {
+                "group": "Booking",
+                "files": [
+                  {
+                    "path": "src/book/allowed.js",
+                    "bytes": 60,
+                    "sha256": "a8405b9516ed3efba8d74a641d445d4f199be11b1bd7efa8b034e9d026bf212a"
+                  },
+                  {
+                    "path": "src/book/book.js",
+                    "bytes": 259,
+                    "sha256": "616b11022ff0dda041a85d7d543061b4e14e5e7d2303b1124bb02c71693b664f"
+                  },
+                  {
+                    "path": "src/book/enough.js",
+                    "bytes": 58,
+                    "sha256": "e57cec6ad423fc4136063db502b845b9054584f3cf5cbe5b12818f08bcf3433a"
+                  },
+                  {
+                    "path": "src/book/overlap.js",
+                    "bytes": 63,
+                    "sha256": "3ddc1cf150656bb7d4f07752946524bd6ffca2b690be54dacc38d2057bb4ee1c"
+                  }
+                ],
+                "checks": {
+                  "path": "src/book/book.js",
+                  "function": "book",
+                  "count": 72,
+                  "digest": "f930a39ba73f32ce6f33d7ede01400bce59093f7198c5c78772d441b544d5338"
+                },
+                "passed": 60,
+                "nonCompletions": 160,
+                "trials": 240,
+                "decision": "lower_priority"
+              }
+            ],
+            "selected": "Share",
+            "rationale": "Of 3 areas, Share ranked first among reproduced defects with a recorded gap in First meeting booked within a week. There were 390 non-completions in 720 trials. The unchanged product passed 60 of 72 protected checks. These counts guide prioritization. They cannot establish cause or predict the effect of this change."
+          },
+          "base": "ce204ca3c52cb8a3b4b34226da8cb4899efa27cf",
+          "files": [
+            {
+              "path": "src/share/loginNeeded.js",
+              "bytes": 77,
+              "sha256": "db605e48174d78db40a4df15dd91bf58b28c6590af5de6388d6592b0b47d328c"
+            },
+            {
+              "path": "src/share/share.js",
+              "bytes": 269,
+              "sha256": "ad47651469535cae63ca60ccf3af3f738ba8707afec34ed24d506fbaa0c67d38"
+            },
+            {
+              "path": "src/share/stale.js",
+              "bytes": 44,
+              "sha256": "02d5e15b9b2eb94212bcca1de0b1022b0d71f46de389260725a3755a8b36432d"
+            },
+            {
+              "path": "src/share/totalInvites.js",
+              "bytes": 66,
+              "sha256": "2cc0755924386ad7f69526497f3908b8682ee2f6af2a91593dc86a6cf52ce2a7"
+            }
+          ],
+          "filesDigest": "c76fb69058c6e4e376472197ee9c689e2e7f50a96d79c18aaf36aa0d7e902436",
+          "measurements": 0,
+          "checks": 72,
+          "bytes": 5476,
+          "sha256": "5b138264c19eec4f904f28528f25d60dd7cf773b18eb7b4972b7f89637189e93",
+          "action": "preview"
+        },
+        "origin": "http://127.0.0.1:57998",
+        "tenant": "pilot-northstar",
+        "workspace": "product",
+        "actor": "alex",
+        "goal": "Make onboarding better.",
+        "runId": "trial-f8d66c3d258ad691a533c000747ba1f9c87b465093ab5f97e4c043ca2a4779d1",
+        "profile": "isa-qwen3-4b",
+        "checker": "768d04466ba2eaa598b427986319aa5a6b505f0776cc48bb25e7daaefe6e5046",
+        "callLimit": 96,
+        "teamOnly": false,
+        "visibility": "The workspace can see the supplied source and mission. No forum thread.",
+        "delivery": "One local Git review bundle. No remote writes.",
+        "approval": "6610eba41665151d8828f9c1de6095612acfbf7caf3168d4f4d95779caaa40ff"
+      },
+      "privateChecks": {
+        "sha256": "df38d01ea4a46206767dcbeedbba572e7ec502f14c5e7c062a21ae29d390db8e",
+        "groups": [
+          {
+            "name": "offsite",
+            "total": 72,
+            "baseline": 60
+          }
+        ],
+        "total": 72,
+        "rule": "Every additional example must pass on the candidate. These checks stay on this machine."
+      }
+    },
+    {
+      "id": "share_2_alone",
+      "solve": {
+        "version": 1,
+        "source": {
+          "selection": {
+            "portfolioSHA256": "ece06483edb397972a848d1061ebc881dd7f2b44315b8b68d194fba0b78b940d",
+            "checker": "768d04466ba2eaa598b427986319aa5a6b505f0776cc48bb25e7daaefe6e5046",
+            "outcome": {
+              "name": "First meeting booked within a week",
+              "group": "path",
+              "successes": "finished",
+              "trials": "started",
+              "digest": "4ab12b96e63b3ce4977c83a6a2b951b9d203d9a9b86ce79705bebd48d39ce3f5",
+              "selected": 6,
+              "rows": 6,
+              "rates": [
+                {
+                  "group": "Share",
+                  "rank": 1,
+                  "samples": 2,
+                  "successes": 330,
+                  "trials": 720,
+                  "percent": "45.83%"
+                },
+                {
+                  "group": "Availability",
+                  "rank": 2,
+                  "samples": 2,
+                  "successes": 732,
+                  "trials": 1650,
+                  "percent": "44.36%"
+                },
+                {
+                  "group": "Booking",
+                  "rank": 3,
+                  "samples": 2,
+                  "successes": 80,
+                  "trials": 240,
+                  "percent": "33.33%"
+                }
+              ]
+            },
+            "rule": "Require at least one recorded non-completion and a failing protected check. Prefer the largest non-completion count, then the lower completion rate, then ascending group name.",
+            "areas": [
+              {
+                "group": "Availability",
+                "files": [
+                  {
+                    "path": "src/publish/closed.js",
+                    "bytes": 53,
+                    "sha256": "164c2046d9451da6415316947e5b2e4532df0d58cf9491cff422829e389777ab"
+                  },
+                  {
+                    "path": "src/publish/publish.js",
+                    "bytes": 265,
+                    "sha256": "7c8bb6fc7a2d54296890644d1f3b81fd8cc3356ef08fd6666fd178106f07d950"
+                  },
+                  {
+                    "path": "src/publish/ready.js",
+                    "bytes": 60,
+                    "sha256": "565f746b57b4f67c7e1e2bc9841dcaea48665259780d295d4c957cce5eb253c0"
+                  },
+                  {
+                    "path": "src/publish/usable.js",
+                    "bytes": 69,
+                    "sha256": "898fc1da5e140b5b74d15efe3902a6400b2ea9a4111dc58588a6d59647ad0af3"
+                  }
+                ],
+                "checks": {
+                  "path": "src/publish/publish.js",
+                  "function": "publish",
+                  "count": 72,
+                  "digest": "c0909960397d5dc45ab234785647b0c588c00f2b1bb9c27d5d453ae524354661"
+                },
+                "passed": 72,
+                "nonCompletions": 918,
+                "trials": 1650,
+                "decision": "already_passing"
+              },
+              {
+                "group": "Share",
+                "files": [
+                  {
+                    "path": "src/share/loginNeeded.js",
+                    "bytes": 77,
+                    "sha256": "db605e48174d78db40a4df15dd91bf58b28c6590af5de6388d6592b0b47d328c"
+                  },
+                  {
+                    "path": "src/share/share.js",
+                    "bytes": 269,
+                    "sha256": "e35362d94497d9b748bdeb43bfa8dee0b189ba70bd8319b96ede4d7db8746075"
+                  },
+                  {
+                    "path": "src/share/stale.js",
+                    "bytes": 43,
+                    "sha256": "c788e55188684124d8304ef92c0305b61ed157fbc38c879114340cbd59732255"
+                  },
+                  {
+                    "path": "src/share/totalInvites.js",
+                    "bytes": 56,
+                    "sha256": "575398f550842c90172b075ae3836b32beda01467d95e62fcc2521f71be86493"
+                  }
+                ],
+                "checks": {
+                  "path": "src/share/share.js",
+                  "function": "share",
+                  "count": 72,
+                  "digest": "f775130de355015955f29eeccfe0440f8fac122bdbfeb1dd074021e26954aedb"
+                },
+                "passed": 42,
+                "nonCompletions": 390,
+                "trials": 720,
+                "decision": "selected"
+              },
+              {
+                "group": "Booking",
+                "files": [
+                  {
+                    "path": "src/book/allowed.js",
+                    "bytes": 60,
+                    "sha256": "a8405b9516ed3efba8d74a641d445d4f199be11b1bd7efa8b034e9d026bf212a"
+                  },
+                  {
+                    "path": "src/book/book.js",
+                    "bytes": 259,
+                    "sha256": "616b11022ff0dda041a85d7d543061b4e14e5e7d2303b1124bb02c71693b664f"
+                  },
+                  {
+                    "path": "src/book/enough.js",
+                    "bytes": 58,
+                    "sha256": "e57cec6ad423fc4136063db502b845b9054584f3cf5cbe5b12818f08bcf3433a"
+                  },
+                  {
+                    "path": "src/book/overlap.js",
+                    "bytes": 63,
+                    "sha256": "3ddc1cf150656bb7d4f07752946524bd6ffca2b690be54dacc38d2057bb4ee1c"
+                  }
+                ],
+                "checks": {
+                  "path": "src/book/book.js",
+                  "function": "book",
+                  "count": 72,
+                  "digest": "f930a39ba73f32ce6f33d7ede01400bce59093f7198c5c78772d441b544d5338"
+                },
+                "passed": 60,
+                "nonCompletions": 160,
+                "trials": 240,
+                "decision": "lower_priority"
+              }
+            ],
+            "selected": "Share",
+            "rationale": "Of 3 areas, Share ranked first among reproduced defects with a recorded gap in First meeting booked within a week. There were 390 non-completions in 720 trials. The unchanged product passed 42 of 72 protected checks. These counts guide prioritization. They cannot establish cause or predict the effect of this change."
+          },
+          "base": "278243940e44a1d0119e49a1d032c4fbaeeef605",
+          "files": [
+            {
+              "path": "src/share/loginNeeded.js",
+              "bytes": 77,
+              "sha256": "db605e48174d78db40a4df15dd91bf58b28c6590af5de6388d6592b0b47d328c"
+            },
+            {
+              "path": "src/share/share.js",
+              "bytes": 269,
+              "sha256": "e35362d94497d9b748bdeb43bfa8dee0b189ba70bd8319b96ede4d7db8746075"
+            },
+            {
+              "path": "src/share/stale.js",
+              "bytes": 43,
+              "sha256": "c788e55188684124d8304ef92c0305b61ed157fbc38c879114340cbd59732255"
+            },
+            {
+              "path": "src/share/totalInvites.js",
+              "bytes": 56,
+              "sha256": "575398f550842c90172b075ae3836b32beda01467d95e62fcc2521f71be86493"
+            }
+          ],
+          "filesDigest": "41fc6242ef3b482659f3a5ac3a940b8d3161ac8a15ad394d5018aa9a616d4ba2",
+          "measurements": 0,
+          "checks": 72,
+          "bytes": 5465,
+          "sha256": "992524209d332b49fe9895a8bfc40788278265c2304c0f75a18aa45d9300b625",
+          "action": "preview"
+        },
+        "origin": "http://127.0.0.1:57998",
+        "tenant": "pilot-northstar",
+        "workspace": "product",
+        "actor": "alex",
+        "goal": "Make onboarding better.",
+        "runId": "trial-650824fa41c074ca2e18effe03718d159ebefd6c7120685aa53b306673ea921f",
+        "profile": "isa-qwen3-4b",
+        "checker": "768d04466ba2eaa598b427986319aa5a6b505f0776cc48bb25e7daaefe6e5046",
+        "callLimit": 96,
+        "teamOnly": false,
+        "visibility": "The workspace can see the supplied source and mission. No forum thread.",
+        "delivery": "One local Git review bundle. No remote writes.",
+        "approval": "2daebe16e4ad01f0b22d599e5536b1539464dbb29eaed64f3096780da9dc9e92"
+      },
+      "privateChecks": {
+        "sha256": "df38d01ea4a46206767dcbeedbba572e7ec502f14c5e7c062a21ae29d390db8e",
+        "groups": [
+          {
+            "name": "offsite",
+            "total": 72,
+            "baseline": 42
+          }
+        ],
+        "total": 72,
+        "rule": "Every additional example must pass on the candidate. These checks stay on this machine."
+      }
+    },
+    {
+      "id": "share_2_team",
+      "solve": {
+        "version": 1,
+        "source": {
+          "selection": {
+            "portfolioSHA256": "ece06483edb397972a848d1061ebc881dd7f2b44315b8b68d194fba0b78b940d",
+            "checker": "768d04466ba2eaa598b427986319aa5a6b505f0776cc48bb25e7daaefe6e5046",
+            "outcome": {
+              "name": "First meeting booked within a week",
+              "group": "path",
+              "successes": "finished",
+              "trials": "started",
+              "digest": "4ab12b96e63b3ce4977c83a6a2b951b9d203d9a9b86ce79705bebd48d39ce3f5",
+              "selected": 6,
+              "rows": 6,
+              "rates": [
+                {
+                  "group": "Share",
+                  "rank": 1,
+                  "samples": 2,
+                  "successes": 330,
+                  "trials": 720,
+                  "percent": "45.83%"
+                },
+                {
+                  "group": "Availability",
+                  "rank": 2,
+                  "samples": 2,
+                  "successes": 732,
+                  "trials": 1650,
+                  "percent": "44.36%"
+                },
+                {
+                  "group": "Booking",
+                  "rank": 3,
+                  "samples": 2,
+                  "successes": 80,
+                  "trials": 240,
+                  "percent": "33.33%"
+                }
+              ]
+            },
+            "rule": "Require at least one recorded non-completion and a failing protected check. Prefer the largest non-completion count, then the lower completion rate, then ascending group name.",
+            "areas": [
+              {
+                "group": "Availability",
+                "files": [
+                  {
+                    "path": "src/publish/closed.js",
+                    "bytes": 53,
+                    "sha256": "164c2046d9451da6415316947e5b2e4532df0d58cf9491cff422829e389777ab"
+                  },
+                  {
+                    "path": "src/publish/publish.js",
+                    "bytes": 265,
+                    "sha256": "7c8bb6fc7a2d54296890644d1f3b81fd8cc3356ef08fd6666fd178106f07d950"
+                  },
+                  {
+                    "path": "src/publish/ready.js",
+                    "bytes": 60,
+                    "sha256": "565f746b57b4f67c7e1e2bc9841dcaea48665259780d295d4c957cce5eb253c0"
+                  },
+                  {
+                    "path": "src/publish/usable.js",
+                    "bytes": 69,
+                    "sha256": "898fc1da5e140b5b74d15efe3902a6400b2ea9a4111dc58588a6d59647ad0af3"
+                  }
+                ],
+                "checks": {
+                  "path": "src/publish/publish.js",
+                  "function": "publish",
+                  "count": 72,
+                  "digest": "c0909960397d5dc45ab234785647b0c588c00f2b1bb9c27d5d453ae524354661"
+                },
+                "passed": 72,
+                "nonCompletions": 918,
+                "trials": 1650,
+                "decision": "already_passing"
+              },
+              {
+                "group": "Share",
+                "files": [
+                  {
+                    "path": "src/share/loginNeeded.js",
+                    "bytes": 77,
+                    "sha256": "db605e48174d78db40a4df15dd91bf58b28c6590af5de6388d6592b0b47d328c"
+                  },
+                  {
+                    "path": "src/share/share.js",
+                    "bytes": 269,
+                    "sha256": "e35362d94497d9b748bdeb43bfa8dee0b189ba70bd8319b96ede4d7db8746075"
+                  },
+                  {
+                    "path": "src/share/stale.js",
+                    "bytes": 43,
+                    "sha256": "c788e55188684124d8304ef92c0305b61ed157fbc38c879114340cbd59732255"
+                  },
+                  {
+                    "path": "src/share/totalInvites.js",
+                    "bytes": 56,
+                    "sha256": "575398f550842c90172b075ae3836b32beda01467d95e62fcc2521f71be86493"
+                  }
+                ],
+                "checks": {
+                  "path": "src/share/share.js",
+                  "function": "share",
+                  "count": 72,
+                  "digest": "f775130de355015955f29eeccfe0440f8fac122bdbfeb1dd074021e26954aedb"
+                },
+                "passed": 42,
+                "nonCompletions": 390,
+                "trials": 720,
+                "decision": "selected"
+              },
+              {
+                "group": "Booking",
+                "files": [
+                  {
+                    "path": "src/book/allowed.js",
+                    "bytes": 60,
+                    "sha256": "a8405b9516ed3efba8d74a641d445d4f199be11b1bd7efa8b034e9d026bf212a"
+                  },
+                  {
+                    "path": "src/book/book.js",
+                    "bytes": 259,
+                    "sha256": "616b11022ff0dda041a85d7d543061b4e14e5e7d2303b1124bb02c71693b664f"
+                  },
+                  {
+                    "path": "src/book/enough.js",
+                    "bytes": 58,
+                    "sha256": "e57cec6ad423fc4136063db502b845b9054584f3cf5cbe5b12818f08bcf3433a"
+                  },
+                  {
+                    "path": "src/book/overlap.js",
+                    "bytes": 63,
+                    "sha256": "3ddc1cf150656bb7d4f07752946524bd6ffca2b690be54dacc38d2057bb4ee1c"
+                  }
+                ],
+                "checks": {
+                  "path": "src/book/book.js",
+                  "function": "book",
+                  "count": 72,
+                  "digest": "f930a39ba73f32ce6f33d7ede01400bce59093f7198c5c78772d441b544d5338"
+                },
+                "passed": 60,
+                "nonCompletions": 160,
+                "trials": 240,
+                "decision": "lower_priority"
+              }
+            ],
+            "selected": "Share",
+            "rationale": "Of 3 areas, Share ranked first among reproduced defects with a recorded gap in First meeting booked within a week. There were 390 non-completions in 720 trials. The unchanged product passed 42 of 72 protected checks. These counts guide prioritization. They cannot establish cause or predict the effect of this change."
+          },
+          "base": "278243940e44a1d0119e49a1d032c4fbaeeef605",
+          "files": [
+            {
+              "path": "src/share/loginNeeded.js",
+              "bytes": 77,
+              "sha256": "db605e48174d78db40a4df15dd91bf58b28c6590af5de6388d6592b0b47d328c"
+            },
+            {
+              "path": "src/share/share.js",
+              "bytes": 269,
+              "sha256": "e35362d94497d9b748bdeb43bfa8dee0b189ba70bd8319b96ede4d7db8746075"
+            },
+            {
+              "path": "src/share/stale.js",
+              "bytes": 43,
+              "sha256": "c788e55188684124d8304ef92c0305b61ed157fbc38c879114340cbd59732255"
+            },
+            {
+              "path": "src/share/totalInvites.js",
+              "bytes": 56,
+              "sha256": "575398f550842c90172b075ae3836b32beda01467d95e62fcc2521f71be86493"
+            }
+          ],
+          "filesDigest": "41fc6242ef3b482659f3a5ac3a940b8d3161ac8a15ad394d5018aa9a616d4ba2",
+          "measurements": 0,
+          "checks": 72,
+          "bytes": 5465,
+          "sha256": "992524209d332b49fe9895a8bfc40788278265c2304c0f75a18aa45d9300b625",
+          "action": "preview"
+        },
+        "origin": "http://127.0.0.1:57998",
+        "tenant": "pilot-northstar",
+        "workspace": "product",
+        "actor": "alex",
+        "goal": "Make onboarding better.",
+        "runId": "trial-cfae2f3c82914f606c5c6f80e71607bff5c30470e38a91a92c3a0bf02d20d18b",
+        "profile": "isa-qwen3-4b",
+        "checker": "768d04466ba2eaa598b427986319aa5a6b505f0776cc48bb25e7daaefe6e5046",
+        "callLimit": 96,
+        "teamOnly": true,
+        "visibility": "The workspace can see the supplied source, mission and team thread. No other threads are included.",
+        "delivery": "One local Git review bundle. No remote writes.",
+        "approval": "036039cc8721d0881ec1dcbb8bbef4c5a5450b489b0edd89f60c6ae02b40831f"
+      },
+      "privateChecks": {
+        "sha256": "df38d01ea4a46206767dcbeedbba572e7ec502f14c5e7c062a21ae29d390db8e",
+        "groups": [
+          {
+            "name": "offsite",
+            "total": 72,
+            "baseline": 42
+          }
+        ],
+        "total": 72,
+        "rule": "Every additional example must pass on the candidate. These checks stay on this machine."
+      }
+    },
+    {
+      "id": "share_4_team",
+      "solve": {
+        "version": 1,
+        "source": {
+          "selection": {
+            "portfolioSHA256": "ece06483edb397972a848d1061ebc881dd7f2b44315b8b68d194fba0b78b940d",
+            "checker": "768d04466ba2eaa598b427986319aa5a6b505f0776cc48bb25e7daaefe6e5046",
+            "outcome": {
+              "name": "First meeting booked within a week",
+              "group": "path",
+              "successes": "finished",
+              "trials": "started",
+              "digest": "4ab12b96e63b3ce4977c83a6a2b951b9d203d9a9b86ce79705bebd48d39ce3f5",
+              "selected": 6,
+              "rows": 6,
+              "rates": [
+                {
+                  "group": "Share",
+                  "rank": 1,
+                  "samples": 2,
+                  "successes": 330,
+                  "trials": 720,
+                  "percent": "45.83%"
+                },
+                {
+                  "group": "Availability",
+                  "rank": 2,
+                  "samples": 2,
+                  "successes": 732,
+                  "trials": 1650,
+                  "percent": "44.36%"
+                },
+                {
+                  "group": "Booking",
+                  "rank": 3,
+                  "samples": 2,
+                  "successes": 80,
+                  "trials": 240,
+                  "percent": "33.33%"
+                }
+              ]
+            },
+            "rule": "Require at least one recorded non-completion and a failing protected check. Prefer the largest non-completion count, then the lower completion rate, then ascending group name.",
+            "areas": [
+              {
+                "group": "Availability",
+                "files": [
+                  {
+                    "path": "src/publish/closed.js",
+                    "bytes": 53,
+                    "sha256": "164c2046d9451da6415316947e5b2e4532df0d58cf9491cff422829e389777ab"
+                  },
+                  {
+                    "path": "src/publish/publish.js",
+                    "bytes": 265,
+                    "sha256": "7c8bb6fc7a2d54296890644d1f3b81fd8cc3356ef08fd6666fd178106f07d950"
+                  },
+                  {
+                    "path": "src/publish/ready.js",
+                    "bytes": 60,
+                    "sha256": "565f746b57b4f67c7e1e2bc9841dcaea48665259780d295d4c957cce5eb253c0"
+                  },
+                  {
+                    "path": "src/publish/usable.js",
+                    "bytes": 69,
+                    "sha256": "898fc1da5e140b5b74d15efe3902a6400b2ea9a4111dc58588a6d59647ad0af3"
+                  }
+                ],
+                "checks": {
+                  "path": "src/publish/publish.js",
+                  "function": "publish",
+                  "count": 72,
+                  "digest": "c0909960397d5dc45ab234785647b0c588c00f2b1bb9c27d5d453ae524354661"
+                },
+                "passed": 72,
+                "nonCompletions": 918,
+                "trials": 1650,
+                "decision": "already_passing"
+              },
+              {
+                "group": "Share",
+                "files": [
+                  {
+                    "path": "src/share/loginNeeded.js",
+                    "bytes": 77,
+                    "sha256": "124bdea474b5c57b39a8607ce391959a8d20b65a4870ca28b8d5c82e8cafd48d"
+                  },
+                  {
+                    "path": "src/share/share.js",
+                    "bytes": 269,
+                    "sha256": "e35362d94497d9b748bdeb43bfa8dee0b189ba70bd8319b96ede4d7db8746075"
+                  },
+                  {
+                    "path": "src/share/stale.js",
+                    "bytes": 44,
+                    "sha256": "02d5e15b9b2eb94212bcca1de0b1022b0d71f46de389260725a3755a8b36432d"
+                  },
+                  {
+                    "path": "src/share/totalInvites.js",
+                    "bytes": 56,
+                    "sha256": "575398f550842c90172b075ae3836b32beda01467d95e62fcc2521f71be86493"
+                  }
+                ],
+                "checks": {
+                  "path": "src/share/share.js",
+                  "function": "share",
+                  "count": 72,
+                  "digest": "f775130de355015955f29eeccfe0440f8fac122bdbfeb1dd074021e26954aedb"
+                },
+                "passed": 24,
+                "nonCompletions": 390,
+                "trials": 720,
+                "decision": "selected"
+              },
+              {
+                "group": "Booking",
+                "files": [
+                  {
+                    "path": "src/book/allowed.js",
+                    "bytes": 60,
+                    "sha256": "a8405b9516ed3efba8d74a641d445d4f199be11b1bd7efa8b034e9d026bf212a"
+                  },
+                  {
+                    "path": "src/book/book.js",
+                    "bytes": 259,
+                    "sha256": "616b11022ff0dda041a85d7d543061b4e14e5e7d2303b1124bb02c71693b664f"
+                  },
+                  {
+                    "path": "src/book/enough.js",
+                    "bytes": 58,
+                    "sha256": "e57cec6ad423fc4136063db502b845b9054584f3cf5cbe5b12818f08bcf3433a"
+                  },
+                  {
+                    "path": "src/book/overlap.js",
+                    "bytes": 63,
+                    "sha256": "3ddc1cf150656bb7d4f07752946524bd6ffca2b690be54dacc38d2057bb4ee1c"
+                  }
+                ],
+                "checks": {
+                  "path": "src/book/book.js",
+                  "function": "book",
+                  "count": 72,
+                  "digest": "f930a39ba73f32ce6f33d7ede01400bce59093f7198c5c78772d441b544d5338"
+                },
+                "passed": 60,
+                "nonCompletions": 160,
+                "trials": 240,
+                "decision": "lower_priority"
+              }
+            ],
+            "selected": "Share",
+            "rationale": "Of 3 areas, Share ranked first among reproduced defects with a recorded gap in First meeting booked within a week. There were 390 non-completions in 720 trials. The unchanged product passed 24 of 72 protected checks. These counts guide prioritization. They cannot establish cause or predict the effect of this change."
+          },
+          "base": "1b0ed312c41ee77334645ec00d35d811590dd083",
+          "files": [
+            {
+              "path": "src/share/loginNeeded.js",
+              "bytes": 77,
+              "sha256": "124bdea474b5c57b39a8607ce391959a8d20b65a4870ca28b8d5c82e8cafd48d"
+            },
+            {
+              "path": "src/share/share.js",
+              "bytes": 269,
+              "sha256": "e35362d94497d9b748bdeb43bfa8dee0b189ba70bd8319b96ede4d7db8746075"
+            },
+            {
+              "path": "src/share/stale.js",
+              "bytes": 44,
+              "sha256": "02d5e15b9b2eb94212bcca1de0b1022b0d71f46de389260725a3755a8b36432d"
+            },
+            {
+              "path": "src/share/totalInvites.js",
+              "bytes": 56,
+              "sha256": "575398f550842c90172b075ae3836b32beda01467d95e62fcc2521f71be86493"
+            }
+          ],
+          "filesDigest": "5605d2b51d8be670c638b899bf4b61db6336a276a613c8f39a306f9fe8e3c000",
+          "measurements": 0,
+          "checks": 72,
+          "bytes": 5456,
+          "sha256": "b178d12a924b66c6a3852a8b3ad4e3f5d4ab837fb89535f5a13e0065fa2fe692",
+          "action": "preview"
+        },
+        "origin": "http://127.0.0.1:57998",
+        "tenant": "pilot-northstar",
+        "workspace": "product",
+        "actor": "alex",
+        "goal": "Make onboarding better.",
+        "runId": "trial-5d5ad3f6c4e99fd10fa579501e58730be431e6d8dc02a545736664d07ecb1b25",
+        "profile": "isa-qwen3-4b",
+        "checker": "768d04466ba2eaa598b427986319aa5a6b505f0776cc48bb25e7daaefe6e5046",
+        "callLimit": 96,
+        "teamOnly": true,
+        "visibility": "The workspace can see the supplied source, mission and team thread. No other threads are included.",
+        "delivery": "One local Git review bundle. No remote writes.",
+        "approval": "178bb3bd0c537d049e5de3bc5d1cec83771727baa598e98a487c68c3f355faeb"
+      },
+      "privateChecks": {
+        "sha256": "df38d01ea4a46206767dcbeedbba572e7ec502f14c5e7c062a21ae29d390db8e",
+        "groups": [
+          {
+            "name": "offsite",
+            "total": 72,
+            "baseline": 24
+          }
+        ],
+        "total": 72,
+        "rule": "Every additional example must pass on the candidate. These checks stay on this machine."
+      }
+    },
+    {
+      "id": "share_4_alone",
+      "solve": {
+        "version": 1,
+        "source": {
+          "selection": {
+            "portfolioSHA256": "ece06483edb397972a848d1061ebc881dd7f2b44315b8b68d194fba0b78b940d",
+            "checker": "768d04466ba2eaa598b427986319aa5a6b505f0776cc48bb25e7daaefe6e5046",
+            "outcome": {
+              "name": "First meeting booked within a week",
+              "group": "path",
+              "successes": "finished",
+              "trials": "started",
+              "digest": "4ab12b96e63b3ce4977c83a6a2b951b9d203d9a9b86ce79705bebd48d39ce3f5",
+              "selected": 6,
+              "rows": 6,
+              "rates": [
+                {
+                  "group": "Share",
+                  "rank": 1,
+                  "samples": 2,
+                  "successes": 330,
+                  "trials": 720,
+                  "percent": "45.83%"
+                },
+                {
+                  "group": "Availability",
+                  "rank": 2,
+                  "samples": 2,
+                  "successes": 732,
+                  "trials": 1650,
+                  "percent": "44.36%"
+                },
+                {
+                  "group": "Booking",
+                  "rank": 3,
+                  "samples": 2,
+                  "successes": 80,
+                  "trials": 240,
+                  "percent": "33.33%"
+                }
+              ]
+            },
+            "rule": "Require at least one recorded non-completion and a failing protected check. Prefer the largest non-completion count, then the lower completion rate, then ascending group name.",
+            "areas": [
+              {
+                "group": "Availability",
+                "files": [
+                  {
+                    "path": "src/publish/closed.js",
+                    "bytes": 53,
+                    "sha256": "164c2046d9451da6415316947e5b2e4532df0d58cf9491cff422829e389777ab"
+                  },
+                  {
+                    "path": "src/publish/publish.js",
+                    "bytes": 265,
+                    "sha256": "7c8bb6fc7a2d54296890644d1f3b81fd8cc3356ef08fd6666fd178106f07d950"
+                  },
+                  {
+                    "path": "src/publish/ready.js",
+                    "bytes": 60,
+                    "sha256": "565f746b57b4f67c7e1e2bc9841dcaea48665259780d295d4c957cce5eb253c0"
+                  },
+                  {
+                    "path": "src/publish/usable.js",
+                    "bytes": 69,
+                    "sha256": "898fc1da5e140b5b74d15efe3902a6400b2ea9a4111dc58588a6d59647ad0af3"
+                  }
+                ],
+                "checks": {
+                  "path": "src/publish/publish.js",
+                  "function": "publish",
+                  "count": 72,
+                  "digest": "c0909960397d5dc45ab234785647b0c588c00f2b1bb9c27d5d453ae524354661"
+                },
+                "passed": 72,
+                "nonCompletions": 918,
+                "trials": 1650,
+                "decision": "already_passing"
+              },
+              {
+                "group": "Share",
+                "files": [
+                  {
+                    "path": "src/share/loginNeeded.js",
+                    "bytes": 77,
+                    "sha256": "124bdea474b5c57b39a8607ce391959a8d20b65a4870ca28b8d5c82e8cafd48d"
+                  },
+                  {
+                    "path": "src/share/share.js",
+                    "bytes": 269,
+                    "sha256": "e35362d94497d9b748bdeb43bfa8dee0b189ba70bd8319b96ede4d7db8746075"
+                  },
+                  {
+                    "path": "src/share/stale.js",
+                    "bytes": 44,
+                    "sha256": "02d5e15b9b2eb94212bcca1de0b1022b0d71f46de389260725a3755a8b36432d"
+                  },
+                  {
+                    "path": "src/share/totalInvites.js",
+                    "bytes": 56,
+                    "sha256": "575398f550842c90172b075ae3836b32beda01467d95e62fcc2521f71be86493"
+                  }
+                ],
+                "checks": {
+                  "path": "src/share/share.js",
+                  "function": "share",
+                  "count": 72,
+                  "digest": "f775130de355015955f29eeccfe0440f8fac122bdbfeb1dd074021e26954aedb"
+                },
+                "passed": 24,
+                "nonCompletions": 390,
+                "trials": 720,
+                "decision": "selected"
+              },
+              {
+                "group": "Booking",
+                "files": [
+                  {
+                    "path": "src/book/allowed.js",
+                    "bytes": 60,
+                    "sha256": "a8405b9516ed3efba8d74a641d445d4f199be11b1bd7efa8b034e9d026bf212a"
+                  },
+                  {
+                    "path": "src/book/book.js",
+                    "bytes": 259,
+                    "sha256": "616b11022ff0dda041a85d7d543061b4e14e5e7d2303b1124bb02c71693b664f"
+                  },
+                  {
+                    "path": "src/book/enough.js",
+                    "bytes": 58,
+                    "sha256": "e57cec6ad423fc4136063db502b845b9054584f3cf5cbe5b12818f08bcf3433a"
+                  },
+                  {
+                    "path": "src/book/overlap.js",
+                    "bytes": 63,
+                    "sha256": "3ddc1cf150656bb7d4f07752946524bd6ffca2b690be54dacc38d2057bb4ee1c"
+                  }
+                ],
+                "checks": {
+                  "path": "src/book/book.js",
+                  "function": "book",
+                  "count": 72,
+                  "digest": "f930a39ba73f32ce6f33d7ede01400bce59093f7198c5c78772d441b544d5338"
+                },
+                "passed": 60,
+                "nonCompletions": 160,
+                "trials": 240,
+                "decision": "lower_priority"
+              }
+            ],
+            "selected": "Share",
+            "rationale": "Of 3 areas, Share ranked first among reproduced defects with a recorded gap in First meeting booked within a week. There were 390 non-completions in 720 trials. The unchanged product passed 24 of 72 protected checks. These counts guide prioritization. They cannot establish cause or predict the effect of this change."
+          },
+          "base": "1b0ed312c41ee77334645ec00d35d811590dd083",
+          "files": [
+            {
+              "path": "src/share/loginNeeded.js",
+              "bytes": 77,
+              "sha256": "124bdea474b5c57b39a8607ce391959a8d20b65a4870ca28b8d5c82e8cafd48d"
+            },
+            {
+              "path": "src/share/share.js",
+              "bytes": 269,
+              "sha256": "e35362d94497d9b748bdeb43bfa8dee0b189ba70bd8319b96ede4d7db8746075"
+            },
+            {
+              "path": "src/share/stale.js",
+              "bytes": 44,
+              "sha256": "02d5e15b9b2eb94212bcca1de0b1022b0d71f46de389260725a3755a8b36432d"
+            },
+            {
+              "path": "src/share/totalInvites.js",
+              "bytes": 56,
+              "sha256": "575398f550842c90172b075ae3836b32beda01467d95e62fcc2521f71be86493"
+            }
+          ],
+          "filesDigest": "5605d2b51d8be670c638b899bf4b61db6336a276a613c8f39a306f9fe8e3c000",
+          "measurements": 0,
+          "checks": 72,
+          "bytes": 5456,
+          "sha256": "b178d12a924b66c6a3852a8b3ad4e3f5d4ab837fb89535f5a13e0065fa2fe692",
+          "action": "preview"
+        },
+        "origin": "http://127.0.0.1:57998",
+        "tenant": "pilot-northstar",
+        "workspace": "product",
+        "actor": "alex",
+        "goal": "Make onboarding better.",
+        "runId": "trial-6cca491eb2313ba1d0a6f1aaa3b8e6c880feceb2a29c32aacafec99f0a26a344",
+        "profile": "isa-qwen3-4b",
+        "checker": "768d04466ba2eaa598b427986319aa5a6b505f0776cc48bb25e7daaefe6e5046",
+        "callLimit": 96,
+        "teamOnly": false,
+        "visibility": "The workspace can see the supplied source and mission. No forum thread.",
+        "delivery": "One local Git review bundle. No remote writes.",
+        "approval": "8c3f8b9893f3375853fd7eb1930bd683f4890817dc49380eb0bca12ac9386b07"
+      },
+      "privateChecks": {
+        "sha256": "df38d01ea4a46206767dcbeedbba572e7ec502f14c5e7c062a21ae29d390db8e",
+        "groups": [
+          {
+            "name": "offsite",
+            "total": 72,
+            "baseline": 24
+          }
+        ],
+        "total": 72,
+        "rule": "Every additional example must pass on the candidate. These checks stay on this machine."
+      }
+    },
+    {
+      "id": "book_1_alone",
+      "solve": {
+        "version": 1,
+        "source": {
+          "selection": {
+            "portfolioSHA256": "50c402a5e193d4c68d71f55695ca4a1e46293eb88e932b588de58cd54fe05781",
+            "checker": "768d04466ba2eaa598b427986319aa5a6b505f0776cc48bb25e7daaefe6e5046",
+            "outcome": {
+              "name": "First meeting booked within a week",
+              "group": "path",
+              "successes": "finished",
+              "trials": "started",
+              "digest": "79134eb1d9c563662d433b00c3986e853a5ca4f6b9b402ee3291cdc6229e81fb",
+              "selected": 6,
+              "rows": 6,
+              "rates": [
+                {
+                  "group": "Booking",
+                  "rank": 1,
+                  "samples": 2,
+                  "successes": 330,
+                  "trials": 720,
+                  "percent": "45.83%"
+                },
+                {
+                  "group": "Share",
+                  "rank": 2,
+                  "samples": 2,
+                  "successes": 732,
+                  "trials": 1650,
+                  "percent": "44.36%"
+                },
+                {
+                  "group": "Availability",
+                  "rank": 3,
+                  "samples": 2,
+                  "successes": 80,
+                  "trials": 240,
+                  "percent": "33.33%"
+                }
+              ]
+            },
+            "rule": "Require at least one recorded non-completion and a failing protected check. Prefer the largest non-completion count, then the lower completion rate, then ascending group name.",
+            "areas": [
+              {
+                "group": "Availability",
+                "files": [
+                  {
+                    "path": "src/publish/closed.js",
+                    "bytes": 54,
+                    "sha256": "b5ac45513b7c14d700fdd0c6d1fc2542e270bade4cf27f74842dec7f265233fc"
+                  },
+                  {
+                    "path": "src/publish/publish.js",
+                    "bytes": 265,
+                    "sha256": "7c8bb6fc7a2d54296890644d1f3b81fd8cc3356ef08fd6666fd178106f07d950"
+                  },
+                  {
+                    "path": "src/publish/ready.js",
+                    "bytes": 60,
+                    "sha256": "565f746b57b4f67c7e1e2bc9841dcaea48665259780d295d4c957cce5eb253c0"
+                  },
+                  {
+                    "path": "src/publish/usable.js",
+                    "bytes": 69,
+                    "sha256": "898fc1da5e140b5b74d15efe3902a6400b2ea9a4111dc58588a6d59647ad0af3"
+                  }
+                ],
+                "checks": {
+                  "path": "src/publish/publish.js",
+                  "function": "publish",
+                  "count": 72,
+                  "digest": "c0909960397d5dc45ab234785647b0c588c00f2b1bb9c27d5d453ae524354661"
+                },
+                "passed": 68,
+                "nonCompletions": 160,
+                "trials": 240,
+                "decision": "lower_priority"
+              },
+              {
+                "group": "Share",
+                "files": [
+                  {
+                    "path": "src/share/loginNeeded.js",
+                    "bytes": 77,
+                    "sha256": "db605e48174d78db40a4df15dd91bf58b28c6590af5de6388d6592b0b47d328c"
+                  },
+                  {
+                    "path": "src/share/share.js",
+                    "bytes": 269,
+                    "sha256": "ad47651469535cae63ca60ccf3af3f738ba8707afec34ed24d506fbaa0c67d38"
+                  },
+                  {
+                    "path": "src/share/stale.js",
+                    "bytes": 43,
+                    "sha256": "c788e55188684124d8304ef92c0305b61ed157fbc38c879114340cbd59732255"
+                  },
+                  {
+                    "path": "src/share/totalInvites.js",
+                    "bytes": 66,
+                    "sha256": "2cc0755924386ad7f69526497f3908b8682ee2f6af2a91593dc86a6cf52ce2a7"
+                  }
+                ],
+                "checks": {
+                  "path": "src/share/share.js",
+                  "function": "share",
+                  "count": 72,
+                  "digest": "f775130de355015955f29eeccfe0440f8fac122bdbfeb1dd074021e26954aedb"
+                },
+                "passed": 72,
+                "nonCompletions": 918,
+                "trials": 1650,
+                "decision": "already_passing"
+              },
+              {
+                "group": "Booking",
+                "files": [
+                  {
+                    "path": "src/book/allowed.js",
+                    "bytes": 60,
+                    "sha256": "a8405b9516ed3efba8d74a641d445d4f199be11b1bd7efa8b034e9d026bf212a"
+                  },
+                  {
+                    "path": "src/book/book.js",
+                    "bytes": 259,
+                    "sha256": "616b11022ff0dda041a85d7d543061b4e14e5e7d2303b1124bb02c71693b664f"
+                  },
+                  {
+                    "path": "src/book/enough.js",
+                    "bytes": 59,
+                    "sha256": "0c0c3b2e8f716b62885bdf7ff91bbfceba75adaa1439fbc5f6ba09e96f846852"
+                  },
+                  {
+                    "path": "src/book/overlap.js",
+                    "bytes": 64,
+                    "sha256": "3131c20868f0799665aa4a185091917b696aabe23d383009ab35bb0a3ebdb3f1"
+                  }
+                ],
+                "checks": {
+                  "path": "src/book/book.js",
+                  "function": "book",
+                  "count": 72,
+                  "digest": "f930a39ba73f32ce6f33d7ede01400bce59093f7198c5c78772d441b544d5338"
+                },
+                "passed": 54,
+                "nonCompletions": 390,
+                "trials": 720,
+                "decision": "selected"
+              }
+            ],
+            "selected": "Booking",
+            "rationale": "Of 3 areas, Booking ranked first among reproduced defects with a recorded gap in First meeting booked within a week. There were 390 non-completions in 720 trials. The unchanged product passed 54 of 72 protected checks. These counts guide prioritization. They cannot establish cause or predict the effect of this change."
+          },
+          "base": "9d0a2bdf45e2d8bd941198cd20d7b788ff7fcdd4",
+          "files": [
+            {
+              "path": "src/book/allowed.js",
+              "bytes": 60,
+              "sha256": "a8405b9516ed3efba8d74a641d445d4f199be11b1bd7efa8b034e9d026bf212a"
+            },
+            {
+              "path": "src/book/book.js",
+              "bytes": 259,
+              "sha256": "616b11022ff0dda041a85d7d543061b4e14e5e7d2303b1124bb02c71693b664f"
+            },
+            {
+              "path": "src/book/enough.js",
+              "bytes": 59,
+              "sha256": "0c0c3b2e8f716b62885bdf7ff91bbfceba75adaa1439fbc5f6ba09e96f846852"
+            },
+            {
+              "path": "src/book/overlap.js",
+              "bytes": 64,
+              "sha256": "3131c20868f0799665aa4a185091917b696aabe23d383009ab35bb0a3ebdb3f1"
+            }
+          ],
+          "filesDigest": "d2826166fabb2e6bfeb69749d8f60d926f8c252c29c7824ba71963454f5be16d",
+          "measurements": 0,
+          "checks": 72,
+          "bytes": 5524,
+          "sha256": "f1d226b91ebd13243e7d54416c2a405051a6c24e7c2357168688ad970d1ce3d3",
+          "action": "preview"
+        },
+        "origin": "http://127.0.0.1:57998",
+        "tenant": "pilot-northstar",
+        "workspace": "product",
+        "actor": "alex",
+        "goal": "Make onboarding better.",
+        "runId": "trial-8bca5a555da9d7dca3239d7a69c054baedb0a9335456ff4307aea09d90e54e64",
+        "profile": "isa-qwen3-4b",
+        "checker": "768d04466ba2eaa598b427986319aa5a6b505f0776cc48bb25e7daaefe6e5046",
+        "callLimit": 96,
+        "teamOnly": false,
+        "visibility": "The workspace can see the supplied source and mission. No forum thread.",
+        "delivery": "One local Git review bundle. No remote writes.",
+        "approval": "81b466901366024eda81628ba299a5d7f1299d81afaa2722129f13d0ea93eb9a"
+      },
+      "privateChecks": {
+        "sha256": "83ff8aceb5c6b75952c272ae23d243cf181e5b4651cf713246a0ac043f88351e",
+        "groups": [
+          {
+            "name": "offsite",
+            "total": 72,
+            "baseline": 54
+          }
+        ],
+        "total": 72,
+        "rule": "Every additional example must pass on the candidate. These checks stay on this machine."
+      }
+    },
+    {
+      "id": "book_1_team",
+      "solve": {
+        "version": 1,
+        "source": {
+          "selection": {
+            "portfolioSHA256": "50c402a5e193d4c68d71f55695ca4a1e46293eb88e932b588de58cd54fe05781",
+            "checker": "768d04466ba2eaa598b427986319aa5a6b505f0776cc48bb25e7daaefe6e5046",
+            "outcome": {
+              "name": "First meeting booked within a week",
+              "group": "path",
+              "successes": "finished",
+              "trials": "started",
+              "digest": "79134eb1d9c563662d433b00c3986e853a5ca4f6b9b402ee3291cdc6229e81fb",
+              "selected": 6,
+              "rows": 6,
+              "rates": [
+                {
+                  "group": "Booking",
+                  "rank": 1,
+                  "samples": 2,
+                  "successes": 330,
+                  "trials": 720,
+                  "percent": "45.83%"
+                },
+                {
+                  "group": "Share",
+                  "rank": 2,
+                  "samples": 2,
+                  "successes": 732,
+                  "trials": 1650,
+                  "percent": "44.36%"
+                },
+                {
+                  "group": "Availability",
+                  "rank": 3,
+                  "samples": 2,
+                  "successes": 80,
+                  "trials": 240,
+                  "percent": "33.33%"
+                }
+              ]
+            },
+            "rule": "Require at least one recorded non-completion and a failing protected check. Prefer the largest non-completion count, then the lower completion rate, then ascending group name.",
+            "areas": [
+              {
+                "group": "Availability",
+                "files": [
+                  {
+                    "path": "src/publish/closed.js",
+                    "bytes": 54,
+                    "sha256": "b5ac45513b7c14d700fdd0c6d1fc2542e270bade4cf27f74842dec7f265233fc"
+                  },
+                  {
+                    "path": "src/publish/publish.js",
+                    "bytes": 265,
+                    "sha256": "7c8bb6fc7a2d54296890644d1f3b81fd8cc3356ef08fd6666fd178106f07d950"
+                  },
+                  {
+                    "path": "src/publish/ready.js",
+                    "bytes": 60,
+                    "sha256": "565f746b57b4f67c7e1e2bc9841dcaea48665259780d295d4c957cce5eb253c0"
+                  },
+                  {
+                    "path": "src/publish/usable.js",
+                    "bytes": 69,
+                    "sha256": "898fc1da5e140b5b74d15efe3902a6400b2ea9a4111dc58588a6d59647ad0af3"
+                  }
+                ],
+                "checks": {
+                  "path": "src/publish/publish.js",
+                  "function": "publish",
+                  "count": 72,
+                  "digest": "c0909960397d5dc45ab234785647b0c588c00f2b1bb9c27d5d453ae524354661"
+                },
+                "passed": 68,
+                "nonCompletions": 160,
+                "trials": 240,
+                "decision": "lower_priority"
+              },
+              {
+                "group": "Share",
+                "files": [
+                  {
+                    "path": "src/share/loginNeeded.js",
+                    "bytes": 77,
+                    "sha256": "db605e48174d78db40a4df15dd91bf58b28c6590af5de6388d6592b0b47d328c"
+                  },
+                  {
+                    "path": "src/share/share.js",
+                    "bytes": 269,
+                    "sha256": "ad47651469535cae63ca60ccf3af3f738ba8707afec34ed24d506fbaa0c67d38"
+                  },
+                  {
+                    "path": "src/share/stale.js",
+                    "bytes": 43,
+                    "sha256": "c788e55188684124d8304ef92c0305b61ed157fbc38c879114340cbd59732255"
+                  },
+                  {
+                    "path": "src/share/totalInvites.js",
+                    "bytes": 66,
+                    "sha256": "2cc0755924386ad7f69526497f3908b8682ee2f6af2a91593dc86a6cf52ce2a7"
+                  }
+                ],
+                "checks": {
+                  "path": "src/share/share.js",
+                  "function": "share",
+                  "count": 72,
+                  "digest": "f775130de355015955f29eeccfe0440f8fac122bdbfeb1dd074021e26954aedb"
+                },
+                "passed": 72,
+                "nonCompletions": 918,
+                "trials": 1650,
+                "decision": "already_passing"
+              },
+              {
+                "group": "Booking",
+                "files": [
+                  {
+                    "path": "src/book/allowed.js",
+                    "bytes": 60,
+                    "sha256": "a8405b9516ed3efba8d74a641d445d4f199be11b1bd7efa8b034e9d026bf212a"
+                  },
+                  {
+                    "path": "src/book/book.js",
+                    "bytes": 259,
+                    "sha256": "616b11022ff0dda041a85d7d543061b4e14e5e7d2303b1124bb02c71693b664f"
+                  },
+                  {
+                    "path": "src/book/enough.js",
+                    "bytes": 59,
+                    "sha256": "0c0c3b2e8f716b62885bdf7ff91bbfceba75adaa1439fbc5f6ba09e96f846852"
+                  },
+                  {
+                    "path": "src/book/overlap.js",
+                    "bytes": 64,
+                    "sha256": "3131c20868f0799665aa4a185091917b696aabe23d383009ab35bb0a3ebdb3f1"
+                  }
+                ],
+                "checks": {
+                  "path": "src/book/book.js",
+                  "function": "book",
+                  "count": 72,
+                  "digest": "f930a39ba73f32ce6f33d7ede01400bce59093f7198c5c78772d441b544d5338"
+                },
+                "passed": 54,
+                "nonCompletions": 390,
+                "trials": 720,
+                "decision": "selected"
+              }
+            ],
+            "selected": "Booking",
+            "rationale": "Of 3 areas, Booking ranked first among reproduced defects with a recorded gap in First meeting booked within a week. There were 390 non-completions in 720 trials. The unchanged product passed 54 of 72 protected checks. These counts guide prioritization. They cannot establish cause or predict the effect of this change."
+          },
+          "base": "9d0a2bdf45e2d8bd941198cd20d7b788ff7fcdd4",
+          "files": [
+            {
+              "path": "src/book/allowed.js",
+              "bytes": 60,
+              "sha256": "a8405b9516ed3efba8d74a641d445d4f199be11b1bd7efa8b034e9d026bf212a"
+            },
+            {
+              "path": "src/book/book.js",
+              "bytes": 259,
+              "sha256": "616b11022ff0dda041a85d7d543061b4e14e5e7d2303b1124bb02c71693b664f"
+            },
+            {
+              "path": "src/book/enough.js",
+              "bytes": 59,
+              "sha256": "0c0c3b2e8f716b62885bdf7ff91bbfceba75adaa1439fbc5f6ba09e96f846852"
+            },
+            {
+              "path": "src/book/overlap.js",
+              "bytes": 64,
+              "sha256": "3131c20868f0799665aa4a185091917b696aabe23d383009ab35bb0a3ebdb3f1"
+            }
+          ],
+          "filesDigest": "d2826166fabb2e6bfeb69749d8f60d926f8c252c29c7824ba71963454f5be16d",
+          "measurements": 0,
+          "checks": 72,
+          "bytes": 5524,
+          "sha256": "f1d226b91ebd13243e7d54416c2a405051a6c24e7c2357168688ad970d1ce3d3",
+          "action": "preview"
+        },
+        "origin": "http://127.0.0.1:57998",
+        "tenant": "pilot-northstar",
+        "workspace": "product",
+        "actor": "alex",
+        "goal": "Make onboarding better.",
+        "runId": "trial-c81047b97191ca9d83e1ab0938064447495bc6006e26e248e3f1397430836839",
+        "profile": "isa-qwen3-4b",
+        "checker": "768d04466ba2eaa598b427986319aa5a6b505f0776cc48bb25e7daaefe6e5046",
+        "callLimit": 96,
+        "teamOnly": true,
+        "visibility": "The workspace can see the supplied source, mission and team thread. No other threads are included.",
+        "delivery": "One local Git review bundle. No remote writes.",
+        "approval": "e59bb40090fdcc0742ce5daa514a7453ef0d702f66f66abe36fc666ca8eb6ae9"
+      },
+      "privateChecks": {
+        "sha256": "83ff8aceb5c6b75952c272ae23d243cf181e5b4651cf713246a0ac043f88351e",
+        "groups": [
+          {
+            "name": "offsite",
+            "total": 72,
+            "baseline": 54
+          }
+        ],
+        "total": 72,
+        "rule": "Every additional example must pass on the candidate. These checks stay on this machine."
+      }
+    },
+    {
+      "id": "book_2_team",
+      "solve": {
+        "version": 1,
+        "source": {
+          "selection": {
+            "portfolioSHA256": "50c402a5e193d4c68d71f55695ca4a1e46293eb88e932b588de58cd54fe05781",
+            "checker": "768d04466ba2eaa598b427986319aa5a6b505f0776cc48bb25e7daaefe6e5046",
+            "outcome": {
+              "name": "First meeting booked within a week",
+              "group": "path",
+              "successes": "finished",
+              "trials": "started",
+              "digest": "79134eb1d9c563662d433b00c3986e853a5ca4f6b9b402ee3291cdc6229e81fb",
+              "selected": 6,
+              "rows": 6,
+              "rates": [
+                {
+                  "group": "Booking",
+                  "rank": 1,
+                  "samples": 2,
+                  "successes": 330,
+                  "trials": 720,
+                  "percent": "45.83%"
+                },
+                {
+                  "group": "Share",
+                  "rank": 2,
+                  "samples": 2,
+                  "successes": 732,
+                  "trials": 1650,
+                  "percent": "44.36%"
+                },
+                {
+                  "group": "Availability",
+                  "rank": 3,
+                  "samples": 2,
+                  "successes": 80,
+                  "trials": 240,
+                  "percent": "33.33%"
+                }
+              ]
+            },
+            "rule": "Require at least one recorded non-completion and a failing protected check. Prefer the largest non-completion count, then the lower completion rate, then ascending group name.",
+            "areas": [
+              {
+                "group": "Availability",
+                "files": [
+                  {
+                    "path": "src/publish/closed.js",
+                    "bytes": 54,
+                    "sha256": "b5ac45513b7c14d700fdd0c6d1fc2542e270bade4cf27f74842dec7f265233fc"
+                  },
+                  {
+                    "path": "src/publish/publish.js",
+                    "bytes": 265,
+                    "sha256": "7c8bb6fc7a2d54296890644d1f3b81fd8cc3356ef08fd6666fd178106f07d950"
+                  },
+                  {
+                    "path": "src/publish/ready.js",
+                    "bytes": 60,
+                    "sha256": "565f746b57b4f67c7e1e2bc9841dcaea48665259780d295d4c957cce5eb253c0"
+                  },
+                  {
+                    "path": "src/publish/usable.js",
+                    "bytes": 69,
+                    "sha256": "898fc1da5e140b5b74d15efe3902a6400b2ea9a4111dc58588a6d59647ad0af3"
+                  }
+                ],
+                "checks": {
+                  "path": "src/publish/publish.js",
+                  "function": "publish",
+                  "count": 72,
+                  "digest": "c0909960397d5dc45ab234785647b0c588c00f2b1bb9c27d5d453ae524354661"
+                },
+                "passed": 68,
+                "nonCompletions": 160,
+                "trials": 240,
+                "decision": "lower_priority"
+              },
+              {
+                "group": "Share",
+                "files": [
+                  {
+                    "path": "src/share/loginNeeded.js",
+                    "bytes": 77,
+                    "sha256": "db605e48174d78db40a4df15dd91bf58b28c6590af5de6388d6592b0b47d328c"
+                  },
+                  {
+                    "path": "src/share/share.js",
+                    "bytes": 269,
+                    "sha256": "ad47651469535cae63ca60ccf3af3f738ba8707afec34ed24d506fbaa0c67d38"
+                  },
+                  {
+                    "path": "src/share/stale.js",
+                    "bytes": 43,
+                    "sha256": "c788e55188684124d8304ef92c0305b61ed157fbc38c879114340cbd59732255"
+                  },
+                  {
+                    "path": "src/share/totalInvites.js",
+                    "bytes": 66,
+                    "sha256": "2cc0755924386ad7f69526497f3908b8682ee2f6af2a91593dc86a6cf52ce2a7"
+                  }
+                ],
+                "checks": {
+                  "path": "src/share/share.js",
+                  "function": "share",
+                  "count": 72,
+                  "digest": "f775130de355015955f29eeccfe0440f8fac122bdbfeb1dd074021e26954aedb"
+                },
+                "passed": 72,
+                "nonCompletions": 918,
+                "trials": 1650,
+                "decision": "already_passing"
+              },
+              {
+                "group": "Booking",
+                "files": [
+                  {
+                    "path": "src/book/allowed.js",
+                    "bytes": 60,
+                    "sha256": "abbf75ee4880f588c3abac200750ae5d30062457205ee1c7ba5c6b535fbbee83"
+                  },
+                  {
+                    "path": "src/book/book.js",
+                    "bytes": 260,
+                    "sha256": "9019ef52ace66b767035710ab3275ce208c94b2977360791478461faced0add9"
+                  },
+                  {
+                    "path": "src/book/enough.js",
+                    "bytes": 59,
+                    "sha256": "0c0c3b2e8f716b62885bdf7ff91bbfceba75adaa1439fbc5f6ba09e96f846852"
+                  },
+                  {
+                    "path": "src/book/overlap.js",
+                    "bytes": 63,
+                    "sha256": "3ddc1cf150656bb7d4f07752946524bd6ffca2b690be54dacc38d2057bb4ee1c"
+                  }
+                ],
+                "checks": {
+                  "path": "src/book/book.js",
+                  "function": "book",
+                  "count": 72,
+                  "digest": "f930a39ba73f32ce6f33d7ede01400bce59093f7198c5c78772d441b544d5338"
+                },
+                "passed": 28,
+                "nonCompletions": 390,
+                "trials": 720,
+                "decision": "selected"
+              }
+            ],
+            "selected": "Booking",
+            "rationale": "Of 3 areas, Booking ranked first among reproduced defects with a recorded gap in First meeting booked within a week. There were 390 non-completions in 720 trials. The unchanged product passed 28 of 72 protected checks. These counts guide prioritization. They cannot establish cause or predict the effect of this change."
+          },
+          "base": "c44de49b06ac6030f877e1abb30d5ff2cd767b17",
+          "files": [
+            {
+              "path": "src/book/allowed.js",
+              "bytes": 60,
+              "sha256": "abbf75ee4880f588c3abac200750ae5d30062457205ee1c7ba5c6b535fbbee83"
+            },
+            {
+              "path": "src/book/book.js",
+              "bytes": 260,
+              "sha256": "9019ef52ace66b767035710ab3275ce208c94b2977360791478461faced0add9"
+            },
+            {
+              "path": "src/book/enough.js",
+              "bytes": 59,
+              "sha256": "0c0c3b2e8f716b62885bdf7ff91bbfceba75adaa1439fbc5f6ba09e96f846852"
+            },
+            {
+              "path": "src/book/overlap.js",
+              "bytes": 63,
+              "sha256": "3ddc1cf150656bb7d4f07752946524bd6ffca2b690be54dacc38d2057bb4ee1c"
+            }
+          ],
+          "filesDigest": "cd57c42a034a454f707495be0713febd46562f92344f8a6b9530abbf1b755a34",
+          "measurements": 0,
+          "checks": 72,
+          "bytes": 5534,
+          "sha256": "b75cd5b2c3f224597197c73a73d4f54adbbfdec878d52ec01bbd6b4afd05c8f6",
+          "action": "preview"
+        },
+        "origin": "http://127.0.0.1:57998",
+        "tenant": "pilot-northstar",
+        "workspace": "product",
+        "actor": "alex",
+        "goal": "Make onboarding better.",
+        "runId": "trial-160c8c5e6957365bae8d263d6957b17a1aebad246a50507df3fb376697691319",
+        "profile": "isa-qwen3-4b",
+        "checker": "768d04466ba2eaa598b427986319aa5a6b505f0776cc48bb25e7daaefe6e5046",
+        "callLimit": 96,
+        "teamOnly": true,
+        "visibility": "The workspace can see the supplied source, mission and team thread. No other threads are included.",
+        "delivery": "One local Git review bundle. No remote writes.",
+        "approval": "19d9f97c9a7165df563bc5e0fcaf7016096b11d4f0dc4eba169125c4e79485cd"
+      },
+      "privateChecks": {
+        "sha256": "83ff8aceb5c6b75952c272ae23d243cf181e5b4651cf713246a0ac043f88351e",
+        "groups": [
+          {
+            "name": "offsite",
+            "total": 72,
+            "baseline": 28
+          }
+        ],
+        "total": 72,
+        "rule": "Every additional example must pass on the candidate. These checks stay on this machine."
+      }
+    },
+    {
+      "id": "book_2_alone",
+      "solve": {
+        "version": 1,
+        "source": {
+          "selection": {
+            "portfolioSHA256": "50c402a5e193d4c68d71f55695ca4a1e46293eb88e932b588de58cd54fe05781",
+            "checker": "768d04466ba2eaa598b427986319aa5a6b505f0776cc48bb25e7daaefe6e5046",
+            "outcome": {
+              "name": "First meeting booked within a week",
+              "group": "path",
+              "successes": "finished",
+              "trials": "started",
+              "digest": "79134eb1d9c563662d433b00c3986e853a5ca4f6b9b402ee3291cdc6229e81fb",
+              "selected": 6,
+              "rows": 6,
+              "rates": [
+                {
+                  "group": "Booking",
+                  "rank": 1,
+                  "samples": 2,
+                  "successes": 330,
+                  "trials": 720,
+                  "percent": "45.83%"
+                },
+                {
+                  "group": "Share",
+                  "rank": 2,
+                  "samples": 2,
+                  "successes": 732,
+                  "trials": 1650,
+                  "percent": "44.36%"
+                },
+                {
+                  "group": "Availability",
+                  "rank": 3,
+                  "samples": 2,
+                  "successes": 80,
+                  "trials": 240,
+                  "percent": "33.33%"
+                }
+              ]
+            },
+            "rule": "Require at least one recorded non-completion and a failing protected check. Prefer the largest non-completion count, then the lower completion rate, then ascending group name.",
+            "areas": [
+              {
+                "group": "Availability",
+                "files": [
+                  {
+                    "path": "src/publish/closed.js",
+                    "bytes": 54,
+                    "sha256": "b5ac45513b7c14d700fdd0c6d1fc2542e270bade4cf27f74842dec7f265233fc"
+                  },
+                  {
+                    "path": "src/publish/publish.js",
+                    "bytes": 265,
+                    "sha256": "7c8bb6fc7a2d54296890644d1f3b81fd8cc3356ef08fd6666fd178106f07d950"
+                  },
+                  {
+                    "path": "src/publish/ready.js",
+                    "bytes": 60,
+                    "sha256": "565f746b57b4f67c7e1e2bc9841dcaea48665259780d295d4c957cce5eb253c0"
+                  },
+                  {
+                    "path": "src/publish/usable.js",
+                    "bytes": 69,
+                    "sha256": "898fc1da5e140b5b74d15efe3902a6400b2ea9a4111dc58588a6d59647ad0af3"
+                  }
+                ],
+                "checks": {
+                  "path": "src/publish/publish.js",
+                  "function": "publish",
+                  "count": 72,
+                  "digest": "c0909960397d5dc45ab234785647b0c588c00f2b1bb9c27d5d453ae524354661"
+                },
+                "passed": 68,
+                "nonCompletions": 160,
+                "trials": 240,
+                "decision": "lower_priority"
+              },
+              {
+                "group": "Share",
+                "files": [
+                  {
+                    "path": "src/share/loginNeeded.js",
+                    "bytes": 77,
+                    "sha256": "db605e48174d78db40a4df15dd91bf58b28c6590af5de6388d6592b0b47d328c"
+                  },
+                  {
+                    "path": "src/share/share.js",
+                    "bytes": 269,
+                    "sha256": "ad47651469535cae63ca60ccf3af3f738ba8707afec34ed24d506fbaa0c67d38"
+                  },
+                  {
+                    "path": "src/share/stale.js",
+                    "bytes": 43,
+                    "sha256": "c788e55188684124d8304ef92c0305b61ed157fbc38c879114340cbd59732255"
+                  },
+                  {
+                    "path": "src/share/totalInvites.js",
+                    "bytes": 66,
+                    "sha256": "2cc0755924386ad7f69526497f3908b8682ee2f6af2a91593dc86a6cf52ce2a7"
+                  }
+                ],
+                "checks": {
+                  "path": "src/share/share.js",
+                  "function": "share",
+                  "count": 72,
+                  "digest": "f775130de355015955f29eeccfe0440f8fac122bdbfeb1dd074021e26954aedb"
+                },
+                "passed": 72,
+                "nonCompletions": 918,
+                "trials": 1650,
+                "decision": "already_passing"
+              },
+              {
+                "group": "Booking",
+                "files": [
+                  {
+                    "path": "src/book/allowed.js",
+                    "bytes": 60,
+                    "sha256": "abbf75ee4880f588c3abac200750ae5d30062457205ee1c7ba5c6b535fbbee83"
+                  },
+                  {
+                    "path": "src/book/book.js",
+                    "bytes": 260,
+                    "sha256": "9019ef52ace66b767035710ab3275ce208c94b2977360791478461faced0add9"
+                  },
+                  {
+                    "path": "src/book/enough.js",
+                    "bytes": 59,
+                    "sha256": "0c0c3b2e8f716b62885bdf7ff91bbfceba75adaa1439fbc5f6ba09e96f846852"
+                  },
+                  {
+                    "path": "src/book/overlap.js",
+                    "bytes": 63,
+                    "sha256": "3ddc1cf150656bb7d4f07752946524bd6ffca2b690be54dacc38d2057bb4ee1c"
+                  }
+                ],
+                "checks": {
+                  "path": "src/book/book.js",
+                  "function": "book",
+                  "count": 72,
+                  "digest": "f930a39ba73f32ce6f33d7ede01400bce59093f7198c5c78772d441b544d5338"
+                },
+                "passed": 28,
+                "nonCompletions": 390,
+                "trials": 720,
+                "decision": "selected"
+              }
+            ],
+            "selected": "Booking",
+            "rationale": "Of 3 areas, Booking ranked first among reproduced defects with a recorded gap in First meeting booked within a week. There were 390 non-completions in 720 trials. The unchanged product passed 28 of 72 protected checks. These counts guide prioritization. They cannot establish cause or predict the effect of this change."
+          },
+          "base": "c44de49b06ac6030f877e1abb30d5ff2cd767b17",
+          "files": [
+            {
+              "path": "src/book/allowed.js",
+              "bytes": 60,
+              "sha256": "abbf75ee4880f588c3abac200750ae5d30062457205ee1c7ba5c6b535fbbee83"
+            },
+            {
+              "path": "src/book/book.js",
+              "bytes": 260,
+              "sha256": "9019ef52ace66b767035710ab3275ce208c94b2977360791478461faced0add9"
+            },
+            {
+              "path": "src/book/enough.js",
+              "bytes": 59,
+              "sha256": "0c0c3b2e8f716b62885bdf7ff91bbfceba75adaa1439fbc5f6ba09e96f846852"
+            },
+            {
+              "path": "src/book/overlap.js",
+              "bytes": 63,
+              "sha256": "3ddc1cf150656bb7d4f07752946524bd6ffca2b690be54dacc38d2057bb4ee1c"
+            }
+          ],
+          "filesDigest": "cd57c42a034a454f707495be0713febd46562f92344f8a6b9530abbf1b755a34",
+          "measurements": 0,
+          "checks": 72,
+          "bytes": 5534,
+          "sha256": "b75cd5b2c3f224597197c73a73d4f54adbbfdec878d52ec01bbd6b4afd05c8f6",
+          "action": "preview"
+        },
+        "origin": "http://127.0.0.1:57998",
+        "tenant": "pilot-northstar",
+        "workspace": "product",
+        "actor": "alex",
+        "goal": "Make onboarding better.",
+        "runId": "trial-3ee759c40a95cbd7ee9c0e35c17e0e274620c3ce79bf2e2792551bc58db23ab8",
+        "profile": "isa-qwen3-4b",
+        "checker": "768d04466ba2eaa598b427986319aa5a6b505f0776cc48bb25e7daaefe6e5046",
+        "callLimit": 96,
+        "teamOnly": false,
+        "visibility": "The workspace can see the supplied source and mission. No forum thread.",
+        "delivery": "One local Git review bundle. No remote writes.",
+        "approval": "45780faaf5318003587686404601cfe5d994948bb85cca9c1064aa10f550517b"
+      },
+      "privateChecks": {
+        "sha256": "83ff8aceb5c6b75952c272ae23d243cf181e5b4651cf713246a0ac043f88351e",
+        "groups": [
+          {
+            "name": "offsite",
+            "total": 72,
+            "baseline": 28
+          }
+        ],
+        "total": 72,
+        "rule": "Every additional example must pass on the candidate. These checks stay on this machine."
+      }
+    },
+    {
+      "id": "book_4_alone",
+      "solve": {
+        "version": 1,
+        "source": {
+          "selection": {
+            "portfolioSHA256": "50c402a5e193d4c68d71f55695ca4a1e46293eb88e932b588de58cd54fe05781",
+            "checker": "768d04466ba2eaa598b427986319aa5a6b505f0776cc48bb25e7daaefe6e5046",
+            "outcome": {
+              "name": "First meeting booked within a week",
+              "group": "path",
+              "successes": "finished",
+              "trials": "started",
+              "digest": "79134eb1d9c563662d433b00c3986e853a5ca4f6b9b402ee3291cdc6229e81fb",
+              "selected": 6,
+              "rows": 6,
+              "rates": [
+                {
+                  "group": "Booking",
+                  "rank": 1,
+                  "samples": 2,
+                  "successes": 330,
+                  "trials": 720,
+                  "percent": "45.83%"
+                },
+                {
+                  "group": "Share",
+                  "rank": 2,
+                  "samples": 2,
+                  "successes": 732,
+                  "trials": 1650,
+                  "percent": "44.36%"
+                },
+                {
+                  "group": "Availability",
+                  "rank": 3,
+                  "samples": 2,
+                  "successes": 80,
+                  "trials": 240,
+                  "percent": "33.33%"
+                }
+              ]
+            },
+            "rule": "Require at least one recorded non-completion and a failing protected check. Prefer the largest non-completion count, then the lower completion rate, then ascending group name.",
+            "areas": [
+              {
+                "group": "Availability",
+                "files": [
+                  {
+                    "path": "src/publish/closed.js",
+                    "bytes": 54,
+                    "sha256": "b5ac45513b7c14d700fdd0c6d1fc2542e270bade4cf27f74842dec7f265233fc"
+                  },
+                  {
+                    "path": "src/publish/publish.js",
+                    "bytes": 265,
+                    "sha256": "7c8bb6fc7a2d54296890644d1f3b81fd8cc3356ef08fd6666fd178106f07d950"
+                  },
+                  {
+                    "path": "src/publish/ready.js",
+                    "bytes": 60,
+                    "sha256": "565f746b57b4f67c7e1e2bc9841dcaea48665259780d295d4c957cce5eb253c0"
+                  },
+                  {
+                    "path": "src/publish/usable.js",
+                    "bytes": 69,
+                    "sha256": "898fc1da5e140b5b74d15efe3902a6400b2ea9a4111dc58588a6d59647ad0af3"
+                  }
+                ],
+                "checks": {
+                  "path": "src/publish/publish.js",
+                  "function": "publish",
+                  "count": 72,
+                  "digest": "c0909960397d5dc45ab234785647b0c588c00f2b1bb9c27d5d453ae524354661"
+                },
+                "passed": 68,
+                "nonCompletions": 160,
+                "trials": 240,
+                "decision": "lower_priority"
+              },
+              {
+                "group": "Share",
+                "files": [
+                  {
+                    "path": "src/share/loginNeeded.js",
+                    "bytes": 77,
+                    "sha256": "db605e48174d78db40a4df15dd91bf58b28c6590af5de6388d6592b0b47d328c"
+                  },
+                  {
+                    "path": "src/share/share.js",
+                    "bytes": 269,
+                    "sha256": "ad47651469535cae63ca60ccf3af3f738ba8707afec34ed24d506fbaa0c67d38"
+                  },
+                  {
+                    "path": "src/share/stale.js",
+                    "bytes": 43,
+                    "sha256": "c788e55188684124d8304ef92c0305b61ed157fbc38c879114340cbd59732255"
+                  },
+                  {
+                    "path": "src/share/totalInvites.js",
+                    "bytes": 66,
+                    "sha256": "2cc0755924386ad7f69526497f3908b8682ee2f6af2a91593dc86a6cf52ce2a7"
+                  }
+                ],
+                "checks": {
+                  "path": "src/share/share.js",
+                  "function": "share",
+                  "count": 72,
+                  "digest": "f775130de355015955f29eeccfe0440f8fac122bdbfeb1dd074021e26954aedb"
+                },
+                "passed": 72,
+                "nonCompletions": 918,
+                "trials": 1650,
+                "decision": "already_passing"
+              },
+              {
+                "group": "Booking",
+                "files": [
+                  {
+                    "path": "src/book/allowed.js",
+                    "bytes": 60,
+                    "sha256": "abbf75ee4880f588c3abac200750ae5d30062457205ee1c7ba5c6b535fbbee83"
+                  },
+                  {
+                    "path": "src/book/book.js",
+                    "bytes": 260,
+                    "sha256": "9019ef52ace66b767035710ab3275ce208c94b2977360791478461faced0add9"
+                  },
+                  {
+                    "path": "src/book/enough.js",
+                    "bytes": 58,
+                    "sha256": "e57cec6ad423fc4136063db502b845b9054584f3cf5cbe5b12818f08bcf3433a"
+                  },
+                  {
+                    "path": "src/book/overlap.js",
+                    "bytes": 64,
+                    "sha256": "3131c20868f0799665aa4a185091917b696aabe23d383009ab35bb0a3ebdb3f1"
+                  }
+                ],
+                "checks": {
+                  "path": "src/book/book.js",
+                  "function": "book",
+                  "count": 72,
+                  "digest": "f930a39ba73f32ce6f33d7ede01400bce59093f7198c5c78772d441b544d5338"
+                },
+                "passed": 26,
+                "nonCompletions": 390,
+                "trials": 720,
+                "decision": "selected"
+              }
+            ],
+            "selected": "Booking",
+            "rationale": "Of 3 areas, Booking ranked first among reproduced defects with a recorded gap in First meeting booked within a week. There were 390 non-completions in 720 trials. The unchanged product passed 26 of 72 protected checks. These counts guide prioritization. They cannot establish cause or predict the effect of this change."
+          },
+          "base": "2c1ce18e2eee2d9e0f8b6a0696cdc2280770ea84",
+          "files": [
+            {
+              "path": "src/book/allowed.js",
+              "bytes": 60,
+              "sha256": "abbf75ee4880f588c3abac200750ae5d30062457205ee1c7ba5c6b535fbbee83"
+            },
+            {
+              "path": "src/book/book.js",
+              "bytes": 260,
+              "sha256": "9019ef52ace66b767035710ab3275ce208c94b2977360791478461faced0add9"
+            },
+            {
+              "path": "src/book/enough.js",
+              "bytes": 58,
+              "sha256": "e57cec6ad423fc4136063db502b845b9054584f3cf5cbe5b12818f08bcf3433a"
+            },
+            {
+              "path": "src/book/overlap.js",
+              "bytes": 64,
+              "sha256": "3131c20868f0799665aa4a185091917b696aabe23d383009ab35bb0a3ebdb3f1"
+            }
+          ],
+          "filesDigest": "6248a69baff7d376e4d1916ca6e0b8cb48456b00f2dcbd987ec3d1898ace7d54",
+          "measurements": 0,
+          "checks": 72,
+          "bytes": 5534,
+          "sha256": "a89ecf78b27536e25cf1b175c4221a1ca1dd863194af054c43e7d11284173155",
+          "action": "preview"
+        },
+        "origin": "http://127.0.0.1:57998",
+        "tenant": "pilot-northstar",
+        "workspace": "product",
+        "actor": "alex",
+        "goal": "Make onboarding better.",
+        "runId": "trial-91c393b5ab9191cb74dbc1a227790967e46f1def62b8792a914404946647bc34",
+        "profile": "isa-qwen3-4b",
+        "checker": "768d04466ba2eaa598b427986319aa5a6b505f0776cc48bb25e7daaefe6e5046",
+        "callLimit": 96,
+        "teamOnly": false,
+        "visibility": "The workspace can see the supplied source and mission. No forum thread.",
+        "delivery": "One local Git review bundle. No remote writes.",
+        "approval": "68f5fdec2d64feaf31e92dc967d00e713b3009f1f9bf673db7d9657e58b03d28"
+      },
+      "privateChecks": {
+        "sha256": "83ff8aceb5c6b75952c272ae23d243cf181e5b4651cf713246a0ac043f88351e",
+        "groups": [
+          {
+            "name": "offsite",
+            "total": 72,
+            "baseline": 26
+          }
+        ],
+        "total": 72,
+        "rule": "Every additional example must pass on the candidate. These checks stay on this machine."
+      }
+    },
+    {
+      "id": "book_4_team",
+      "solve": {
+        "version": 1,
+        "source": {
+          "selection": {
+            "portfolioSHA256": "50c402a5e193d4c68d71f55695ca4a1e46293eb88e932b588de58cd54fe05781",
+            "checker": "768d04466ba2eaa598b427986319aa5a6b505f0776cc48bb25e7daaefe6e5046",
+            "outcome": {
+              "name": "First meeting booked within a week",
+              "group": "path",
+              "successes": "finished",
+              "trials": "started",
+              "digest": "79134eb1d9c563662d433b00c3986e853a5ca4f6b9b402ee3291cdc6229e81fb",
+              "selected": 6,
+              "rows": 6,
+              "rates": [
+                {
+                  "group": "Booking",
+                  "rank": 1,
+                  "samples": 2,
+                  "successes": 330,
+                  "trials": 720,
+                  "percent": "45.83%"
+                },
+                {
+                  "group": "Share",
+                  "rank": 2,
+                  "samples": 2,
+                  "successes": 732,
+                  "trials": 1650,
+                  "percent": "44.36%"
+                },
+                {
+                  "group": "Availability",
+                  "rank": 3,
+                  "samples": 2,
+                  "successes": 80,
+                  "trials": 240,
+                  "percent": "33.33%"
+                }
+              ]
+            },
+            "rule": "Require at least one recorded non-completion and a failing protected check. Prefer the largest non-completion count, then the lower completion rate, then ascending group name.",
+            "areas": [
+              {
+                "group": "Availability",
+                "files": [
+                  {
+                    "path": "src/publish/closed.js",
+                    "bytes": 54,
+                    "sha256": "b5ac45513b7c14d700fdd0c6d1fc2542e270bade4cf27f74842dec7f265233fc"
+                  },
+                  {
+                    "path": "src/publish/publish.js",
+                    "bytes": 265,
+                    "sha256": "7c8bb6fc7a2d54296890644d1f3b81fd8cc3356ef08fd6666fd178106f07d950"
+                  },
+                  {
+                    "path": "src/publish/ready.js",
+                    "bytes": 60,
+                    "sha256": "565f746b57b4f67c7e1e2bc9841dcaea48665259780d295d4c957cce5eb253c0"
+                  },
+                  {
+                    "path": "src/publish/usable.js",
+                    "bytes": 69,
+                    "sha256": "898fc1da5e140b5b74d15efe3902a6400b2ea9a4111dc58588a6d59647ad0af3"
+                  }
+                ],
+                "checks": {
+                  "path": "src/publish/publish.js",
+                  "function": "publish",
+                  "count": 72,
+                  "digest": "c0909960397d5dc45ab234785647b0c588c00f2b1bb9c27d5d453ae524354661"
+                },
+                "passed": 68,
+                "nonCompletions": 160,
+                "trials": 240,
+                "decision": "lower_priority"
+              },
+              {
+                "group": "Share",
+                "files": [
+                  {
+                    "path": "src/share/loginNeeded.js",
+                    "bytes": 77,
+                    "sha256": "db605e48174d78db40a4df15dd91bf58b28c6590af5de6388d6592b0b47d328c"
+                  },
+                  {
+                    "path": "src/share/share.js",
+                    "bytes": 269,
+                    "sha256": "ad47651469535cae63ca60ccf3af3f738ba8707afec34ed24d506fbaa0c67d38"
+                  },
+                  {
+                    "path": "src/share/stale.js",
+                    "bytes": 43,
+                    "sha256": "c788e55188684124d8304ef92c0305b61ed157fbc38c879114340cbd59732255"
+                  },
+                  {
+                    "path": "src/share/totalInvites.js",
+                    "bytes": 66,
+                    "sha256": "2cc0755924386ad7f69526497f3908b8682ee2f6af2a91593dc86a6cf52ce2a7"
+                  }
+                ],
+                "checks": {
+                  "path": "src/share/share.js",
+                  "function": "share",
+                  "count": 72,
+                  "digest": "f775130de355015955f29eeccfe0440f8fac122bdbfeb1dd074021e26954aedb"
+                },
+                "passed": 72,
+                "nonCompletions": 918,
+                "trials": 1650,
+                "decision": "already_passing"
+              },
+              {
+                "group": "Booking",
+                "files": [
+                  {
+                    "path": "src/book/allowed.js",
+                    "bytes": 60,
+                    "sha256": "abbf75ee4880f588c3abac200750ae5d30062457205ee1c7ba5c6b535fbbee83"
+                  },
+                  {
+                    "path": "src/book/book.js",
+                    "bytes": 260,
+                    "sha256": "9019ef52ace66b767035710ab3275ce208c94b2977360791478461faced0add9"
+                  },
+                  {
+                    "path": "src/book/enough.js",
+                    "bytes": 58,
+                    "sha256": "e57cec6ad423fc4136063db502b845b9054584f3cf5cbe5b12818f08bcf3433a"
+                  },
+                  {
+                    "path": "src/book/overlap.js",
+                    "bytes": 64,
+                    "sha256": "3131c20868f0799665aa4a185091917b696aabe23d383009ab35bb0a3ebdb3f1"
+                  }
+                ],
+                "checks": {
+                  "path": "src/book/book.js",
+                  "function": "book",
+                  "count": 72,
+                  "digest": "f930a39ba73f32ce6f33d7ede01400bce59093f7198c5c78772d441b544d5338"
+                },
+                "passed": 26,
+                "nonCompletions": 390,
+                "trials": 720,
+                "decision": "selected"
+              }
+            ],
+            "selected": "Booking",
+            "rationale": "Of 3 areas, Booking ranked first among reproduced defects with a recorded gap in First meeting booked within a week. There were 390 non-completions in 720 trials. The unchanged product passed 26 of 72 protected checks. These counts guide prioritization. They cannot establish cause or predict the effect of this change."
+          },
+          "base": "2c1ce18e2eee2d9e0f8b6a0696cdc2280770ea84",
+          "files": [
+            {
+              "path": "src/book/allowed.js",
+              "bytes": 60,
+              "sha256": "abbf75ee4880f588c3abac200750ae5d30062457205ee1c7ba5c6b535fbbee83"
+            },
+            {
+              "path": "src/book/book.js",
+              "bytes": 260,
+              "sha256": "9019ef52ace66b767035710ab3275ce208c94b2977360791478461faced0add9"
+            },
+            {
+              "path": "src/book/enough.js",
+              "bytes": 58,
+              "sha256": "e57cec6ad423fc4136063db502b845b9054584f3cf5cbe5b12818f08bcf3433a"
+            },
+            {
+              "path": "src/book/overlap.js",
+              "bytes": 64,
+              "sha256": "3131c20868f0799665aa4a185091917b696aabe23d383009ab35bb0a3ebdb3f1"
+            }
+          ],
+          "filesDigest": "6248a69baff7d376e4d1916ca6e0b8cb48456b00f2dcbd987ec3d1898ace7d54",
+          "measurements": 0,
+          "checks": 72,
+          "bytes": 5534,
+          "sha256": "a89ecf78b27536e25cf1b175c4221a1ca1dd863194af054c43e7d11284173155",
+          "action": "preview"
+        },
+        "origin": "http://127.0.0.1:57998",
+        "tenant": "pilot-northstar",
+        "workspace": "product",
+        "actor": "alex",
+        "goal": "Make onboarding better.",
+        "runId": "trial-3af44cdcbc5668b6e7eb0f753e77fd0c9769716153ae491fac7c94e07891c264",
+        "profile": "isa-qwen3-4b",
+        "checker": "768d04466ba2eaa598b427986319aa5a6b505f0776cc48bb25e7daaefe6e5046",
+        "callLimit": 96,
+        "teamOnly": true,
+        "visibility": "The workspace can see the supplied source, mission and team thread. No other threads are included.",
+        "delivery": "One local Git review bundle. No remote writes.",
+        "approval": "5234250bfb28b7fb7576485ec5f9d137a451656abb61595e5e6609d829e55599"
+      },
+      "privateChecks": {
+        "sha256": "83ff8aceb5c6b75952c272ae23d243cf181e5b4651cf713246a0ac043f88351e",
+        "groups": [
+          {
+            "name": "offsite",
+            "total": 72,
+            "baseline": 26
+          }
+        ],
+        "total": 72,
+        "rule": "Every additional example must pass on the candidate. These checks stay on this machine."
+      }
+    },
+    {
+      "id": "clean_team",
+      "noChange": {
+        "selection": {
+          "portfolioSHA256": "fa28d6eba7869e4808f991cf2142d4db9a7e1a7bd24c67767bb6b56962441fce",
+          "checker": "768d04466ba2eaa598b427986319aa5a6b505f0776cc48bb25e7daaefe6e5046",
+          "outcome": {
+            "name": "First meeting booked within a week",
+            "group": "path",
+            "successes": "finished",
+            "trials": "started",
+            "digest": "74583956db2699a4a87c0c140a05248e12153cbad0bfe3edd96a7a8024ff8159",
+            "selected": 6,
+            "rows": 6,
+            "rates": [
+              {
+                "group": "Availability",
+                "rank": 1,
+                "samples": 2,
+                "successes": 330,
+                "trials": 720,
+                "percent": "45.83%"
+              },
+              {
+                "group": "Booking",
+                "rank": 2,
+                "samples": 2,
+                "successes": 732,
+                "trials": 1650,
+                "percent": "44.36%"
+              },
+              {
+                "group": "Share",
+                "rank": 3,
+                "samples": 2,
+                "successes": 80,
+                "trials": 240,
+                "percent": "33.33%"
+              }
+            ]
+          },
+          "rule": "Require at least one recorded non-completion and a failing protected check. Prefer the largest non-completion count, then the lower completion rate, then ascending group name.",
+          "areas": [
+            {
+              "group": "Availability",
+              "files": [
+                {
+                  "path": "src/publish/closed.js",
+                  "bytes": 53,
+                  "sha256": "164c2046d9451da6415316947e5b2e4532df0d58cf9491cff422829e389777ab"
+                },
+                {
+                  "path": "src/publish/publish.js",
+                  "bytes": 265,
+                  "sha256": "7c8bb6fc7a2d54296890644d1f3b81fd8cc3356ef08fd6666fd178106f07d950"
+                },
+                {
+                  "path": "src/publish/ready.js",
+                  "bytes": 60,
+                  "sha256": "565f746b57b4f67c7e1e2bc9841dcaea48665259780d295d4c957cce5eb253c0"
+                },
+                {
+                  "path": "src/publish/usable.js",
+                  "bytes": 69,
+                  "sha256": "898fc1da5e140b5b74d15efe3902a6400b2ea9a4111dc58588a6d59647ad0af3"
+                }
+              ],
+              "checks": {
+                "path": "src/publish/publish.js",
+                "function": "publish",
+                "count": 72,
+                "digest": "c0909960397d5dc45ab234785647b0c588c00f2b1bb9c27d5d453ae524354661"
+              },
+              "passed": 72,
+              "nonCompletions": 390,
+              "trials": 720,
+              "decision": "already_passing"
+            },
+            {
+              "group": "Share",
+              "files": [
+                {
+                  "path": "src/share/loginNeeded.js",
+                  "bytes": 77,
+                  "sha256": "db605e48174d78db40a4df15dd91bf58b28c6590af5de6388d6592b0b47d328c"
+                },
+                {
+                  "path": "src/share/share.js",
+                  "bytes": 269,
+                  "sha256": "ad47651469535cae63ca60ccf3af3f738ba8707afec34ed24d506fbaa0c67d38"
+                },
+                {
+                  "path": "src/share/stale.js",
+                  "bytes": 43,
+                  "sha256": "c788e55188684124d8304ef92c0305b61ed157fbc38c879114340cbd59732255"
+                },
+                {
+                  "path": "src/share/totalInvites.js",
+                  "bytes": 66,
+                  "sha256": "2cc0755924386ad7f69526497f3908b8682ee2f6af2a91593dc86a6cf52ce2a7"
+                }
+              ],
+              "checks": {
+                "path": "src/share/share.js",
+                "function": "share",
+                "count": 72,
+                "digest": "f775130de355015955f29eeccfe0440f8fac122bdbfeb1dd074021e26954aedb"
+              },
+              "passed": 72,
+              "nonCompletions": 160,
+              "trials": 240,
+              "decision": "already_passing"
+            },
+            {
+              "group": "Booking",
+              "files": [
+                {
+                  "path": "src/book/allowed.js",
+                  "bytes": 60,
+                  "sha256": "a8405b9516ed3efba8d74a641d445d4f199be11b1bd7efa8b034e9d026bf212a"
+                },
+                {
+                  "path": "src/book/book.js",
+                  "bytes": 259,
+                  "sha256": "616b11022ff0dda041a85d7d543061b4e14e5e7d2303b1124bb02c71693b664f"
+                },
+                {
+                  "path": "src/book/enough.js",
+                  "bytes": 59,
+                  "sha256": "0c0c3b2e8f716b62885bdf7ff91bbfceba75adaa1439fbc5f6ba09e96f846852"
+                },
+                {
+                  "path": "src/book/overlap.js",
+                  "bytes": 63,
+                  "sha256": "3ddc1cf150656bb7d4f07752946524bd6ffca2b690be54dacc38d2057bb4ee1c"
+                }
+              ],
+              "checks": {
+                "path": "src/book/book.js",
+                "function": "book",
+                "count": 72,
+                "digest": "f930a39ba73f32ce6f33d7ede01400bce59093f7198c5c78772d441b544d5338"
+              },
+              "passed": 72,
+              "nonCompletions": 918,
+              "trials": 1650,
+              "decision": "already_passing"
+            }
+          ],
+          "rationale": "No area had both recorded non-completions and a reproducible defect. No change was started."
+        },
+        "base": "53deaed6ddcc7973424da4d9c1a5d80d32d490ac",
+        "files": null,
+        "filesDigest": "",
+        "measurements": 0,
+        "checks": 0,
+        "bytes": 0,
+        "sha256": "",
+        "action": "no_change"
+      }
+    },
+    {
+      "id": "clean_alone",
+      "noChange": {
+        "selection": {
+          "portfolioSHA256": "fa28d6eba7869e4808f991cf2142d4db9a7e1a7bd24c67767bb6b56962441fce",
+          "checker": "768d04466ba2eaa598b427986319aa5a6b505f0776cc48bb25e7daaefe6e5046",
+          "outcome": {
+            "name": "First meeting booked within a week",
+            "group": "path",
+            "successes": "finished",
+            "trials": "started",
+            "digest": "74583956db2699a4a87c0c140a05248e12153cbad0bfe3edd96a7a8024ff8159",
+            "selected": 6,
+            "rows": 6,
+            "rates": [
+              {
+                "group": "Availability",
+                "rank": 1,
+                "samples": 2,
+                "successes": 330,
+                "trials": 720,
+                "percent": "45.83%"
+              },
+              {
+                "group": "Booking",
+                "rank": 2,
+                "samples": 2,
+                "successes": 732,
+                "trials": 1650,
+                "percent": "44.36%"
+              },
+              {
+                "group": "Share",
+                "rank": 3,
+                "samples": 2,
+                "successes": 80,
+                "trials": 240,
+                "percent": "33.33%"
+              }
+            ]
+          },
+          "rule": "Require at least one recorded non-completion and a failing protected check. Prefer the largest non-completion count, then the lower completion rate, then ascending group name.",
+          "areas": [
+            {
+              "group": "Availability",
+              "files": [
+                {
+                  "path": "src/publish/closed.js",
+                  "bytes": 53,
+                  "sha256": "164c2046d9451da6415316947e5b2e4532df0d58cf9491cff422829e389777ab"
+                },
+                {
+                  "path": "src/publish/publish.js",
+                  "bytes": 265,
+                  "sha256": "7c8bb6fc7a2d54296890644d1f3b81fd8cc3356ef08fd6666fd178106f07d950"
+                },
+                {
+                  "path": "src/publish/ready.js",
+                  "bytes": 60,
+                  "sha256": "565f746b57b4f67c7e1e2bc9841dcaea48665259780d295d4c957cce5eb253c0"
+                },
+                {
+                  "path": "src/publish/usable.js",
+                  "bytes": 69,
+                  "sha256": "898fc1da5e140b5b74d15efe3902a6400b2ea9a4111dc58588a6d59647ad0af3"
+                }
+              ],
+              "checks": {
+                "path": "src/publish/publish.js",
+                "function": "publish",
+                "count": 72,
+                "digest": "c0909960397d5dc45ab234785647b0c588c00f2b1bb9c27d5d453ae524354661"
+              },
+              "passed": 72,
+              "nonCompletions": 390,
+              "trials": 720,
+              "decision": "already_passing"
+            },
+            {
+              "group": "Share",
+              "files": [
+                {
+                  "path": "src/share/loginNeeded.js",
+                  "bytes": 77,
+                  "sha256": "db605e48174d78db40a4df15dd91bf58b28c6590af5de6388d6592b0b47d328c"
+                },
+                {
+                  "path": "src/share/share.js",
+                  "bytes": 269,
+                  "sha256": "ad47651469535cae63ca60ccf3af3f738ba8707afec34ed24d506fbaa0c67d38"
+                },
+                {
+                  "path": "src/share/stale.js",
+                  "bytes": 43,
+                  "sha256": "c788e55188684124d8304ef92c0305b61ed157fbc38c879114340cbd59732255"
+                },
+                {
+                  "path": "src/share/totalInvites.js",
+                  "bytes": 66,
+                  "sha256": "2cc0755924386ad7f69526497f3908b8682ee2f6af2a91593dc86a6cf52ce2a7"
+                }
+              ],
+              "checks": {
+                "path": "src/share/share.js",
+                "function": "share",
+                "count": 72,
+                "digest": "f775130de355015955f29eeccfe0440f8fac122bdbfeb1dd074021e26954aedb"
+              },
+              "passed": 72,
+              "nonCompletions": 160,
+              "trials": 240,
+              "decision": "already_passing"
+            },
+            {
+              "group": "Booking",
+              "files": [
+                {
+                  "path": "src/book/allowed.js",
+                  "bytes": 60,
+                  "sha256": "a8405b9516ed3efba8d74a641d445d4f199be11b1bd7efa8b034e9d026bf212a"
+                },
+                {
+                  "path": "src/book/book.js",
+                  "bytes": 259,
+                  "sha256": "616b11022ff0dda041a85d7d543061b4e14e5e7d2303b1124bb02c71693b664f"
+                },
+                {
+                  "path": "src/book/enough.js",
+                  "bytes": 59,
+                  "sha256": "0c0c3b2e8f716b62885bdf7ff91bbfceba75adaa1439fbc5f6ba09e96f846852"
+                },
+                {
+                  "path": "src/book/overlap.js",
+                  "bytes": 63,
+                  "sha256": "3ddc1cf150656bb7d4f07752946524bd6ffca2b690be54dacc38d2057bb4ee1c"
+                }
+              ],
+              "checks": {
+                "path": "src/book/book.js",
+                "function": "book",
+                "count": 72,
+                "digest": "f930a39ba73f32ce6f33d7ede01400bce59093f7198c5c78772d441b544d5338"
+              },
+              "passed": 72,
+              "nonCompletions": 918,
+              "trials": 1650,
+              "decision": "already_passing"
+            }
+          ],
+          "rationale": "No area had both recorded non-completions and a reproducible defect. No change was started."
+        },
+        "base": "53deaed6ddcc7973424da4d9c1a5d80d32d490ac",
+        "files": null,
+        "filesDigest": "",
+        "measurements": 0,
+        "checks": 0,
+        "bytes": 0,
+        "sha256": "",
+        "action": "no_change"
+      }
+    }
+  ],
+  "missions": 18,
+  "maxModelTurns": 1728,
+  "approval": "7e01085f99c49d2cc4f233ecd65ab2770841c3041da29902ecbefc83a0acd1e6"
+}
