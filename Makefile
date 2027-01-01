@@ -50,6 +50,11 @@ retirement:
 recovery:
 	scripts/recovery
 
+.PHONY: stage-capacity
+stage-capacity:
+	go build -trimpath -o .local/bin/isa ./cmd/isa
+	python3 -B scripts/stage_capacity.py .local/bin/isa
+
 .PHONY: stage-check stage-smoke stage-admission stage-schedule stage-publisher
 stage-publisher:
 	go build -trimpath -o .local/bin/isa ./cmd/isa

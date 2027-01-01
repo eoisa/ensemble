@@ -90,6 +90,8 @@ A successful check covers those addresses at that time. The check cannot authent
 
 ## Prepare a reviewed plan
 
+For matrix deployments, [check worker loss and retry capacity](stage-capacity.md) against the exact workload before reserving cluster resources.
+
 1. Follow [connected setup](connected.md) and [image deployment](deployment.md). Choose a unique origin, issuer and subject mapping. Use the same reviewed configuration for installation, rendering and startup. Keep the file and generated list private. The list includes infrastructure names and a policy digest, and the mounted policy includes account metadata and key fingerprints.
 2. Build and verify the image, then pin its fully qualified registry path and SHA-256 digest. Use a pre-provisioned namespace with restricted admission, resource quotas and no untrusted writers. Only the operator should be able to create pods, attach storage, alter network policies or change deployment settings. Check the [Restricted pod standard](https://kubernetes.io/docs/concepts/security/pod-security-standards/#restricted).
 3. Provision a separate database for the customer or an equivalent reviewed isolation boundary. Configure the workspace offline. Register **two different dedicated logins** using the [database identity procedure](database-identity.md). The API and worker registry entries bind the same customer scope. Both inherit the runtime role. The database restricts customer scope, while the process configuration and available credentials separate the jobs. Keep both administrator and unrestricted bootstrap credentials outside the namespace.

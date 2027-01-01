@@ -84,3 +84,65 @@ func TestReviewStages(t *testing.T) {
 		}
 	}
 }
+
+func TestStageCapacityCommand(t *testing.T) {
+	const root = "../../examples/staging/"
+	const matrix = "../../web/public/private-policy.ndjson"
+	tmp := t.TempDir()
+	edit := func(name string, change func(map[string]any)) string {
+		t.Helper()
+		raw, err := os.ReadFile(root + name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var m map[string]any
+		if err = json.Unmarshal(raw, &m); err != nil {
+			t.Fatal(err)
+		}
+		change(m)
+		raw, err = json.Marshal(m)
+		if err != nil {
+			t.Fatal(err)
+		}
+		path := filepath.Join(tmp, name)
+		if err = os.WriteFile(path, raw, 0600); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	cfg := edit("workspace.json", func(m map[string]any) {
+		w := m["workspaces"].([]any)[0].(map[string]any)
+		delete(w, "routes")
+		delete(w, "sandbox")
+		w["evaluator"] = map[string]any{"engine": "cel-v1", "sha256": strings.Repeat("c", 64), "matrix": map[string]int{"cases": 4096, "jobSeconds": 60, "workerSeconds": 960}}
+	})
+	plan := edit("plan.json", func(p map[string]any) {
+		delete(p, "providers")
+		delete(p, "checkersClaim")
+		p["workers"].(map[string]any)["matrixChildThreads"] = 1
+	})
+	t.Setenv("ISA_DATABASE_URL", "NEVER_SENT")
+	t.Setenv("ACME_OPENAI_TOKEN", "NEVER_SENT")
+	var out bytes.Buffer
+	run := func(args ...string) error { out.Reset(); return stageCapacity(args, &out) }
+	if err := run(cfg, plan, matrix, "16", "0"); err != nil {
+		t.Fatal(err)
+	}
+	var r staging.CapacityCheck
+	if err := json.Unmarshal(out.Bytes(), &r); err != nil || r.Current.Remaining != 16 || len(r.Findings) != 0 || len(r.Source) != 64 {
+		t.Fatal(r, err)
+	}
+	if err := run(cfg, plan, matrix, "16", "1"); err == nil || !strings.Contains(out.String(), "retry_allowance") {
+		t.Fatal(err, out.String())
+	}
+	for _, s := range []string{"NEVER_SENT", tmp, "login", "image", "allowLarge", "private.cel", "now < sessionEnd"} {
+		if strings.Contains(out.String(), s) {
+			t.Fatal("unexpected report contents", s)
+		}
+	}
+	for _, args := range [][]string{{cfg, plan, matrix, "16"}, {cfg, plan, matrix, "16", "01"}, {cfg, plan, matrix, "16", "3"}, {cfg, plan, matrix, "x", "0"}, {cfg, plan, plan, "16", "1"}, {root + "workspace.json", root + "plan.json", matrix, "16", "0"}} {
+		if err := run(args...); err == nil || out.Len() != 0 {
+			t.Fatal("partial report or accepted invalid input", args, err)
+		}
+	}
+}

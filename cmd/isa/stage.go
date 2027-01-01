@@ -6,10 +6,12 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strconv"
 
 	"github.com/eoisa/isa-harness/internal/config"
 	"github.com/eoisa/isa-harness/internal/staging"
 	"github.com/eoisa/isa-harness/internal/strictjson"
+	"github.com/eoisa/isa-harness/internal/workset"
 )
 
 func stage(path string, args []string, out io.Writer) error {
@@ -75,4 +77,44 @@ func checkStage(c *config.Config, command string) error {
 		return nil
 	}
 	return staging.Check(c, command, raw, os.Getenv)
+}
+
+func stageCapacity(args []string, out io.Writer) error {
+	const usage = "use isa stage-capacity CONFIG PLAN MATRIX TARGET LOST_REPLICAS"
+	if len(args) != 5 {
+		return errors.New(usage)
+	}
+	target, e1 := strconv.Atoi(args[3])
+	lost, e2 := strconv.Atoi(args[4])
+	if e1 != nil || e2 != nil || target <= 0 || lost < 0 || strconv.Itoa(target) != args[3] || strconv.Itoa(lost) != args[4] {
+		return errors.New(usage)
+	}
+	c, err := config.Read(args[0])
+	if err != nil {
+		return errors.New("cannot read the workspace policy")
+	}
+	p, err := loadPlan(args[1])
+	if err != nil {
+		return err
+	}
+	f, err := os.Open(args[2])
+	if err != nil {
+		return errors.New("cannot open the matrix")
+	}
+	defer f.Close()
+	source, err := workset.Parse(f)
+	if err != nil {
+		return errors.New("cannot read a valid matrix")
+	}
+	report, err := staging.CheckCapacity(c, p, source, target, lost)
+	if err != nil {
+		return err
+	}
+	if err = json.NewEncoder(out).Encode(report); err != nil {
+		return err
+	}
+	if len(report.Findings) > 0 {
+		return errors.New("the current worker plan falls short of the requested scenario")
+	}
+	return nil
 }
