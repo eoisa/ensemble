@@ -22,14 +22,14 @@ jobs:
   verify:
     if: github.event_name != 'workflow_dispatch'
     runs-on: ubuntu-24.04
-    # Keep the CPU-intensive WASI checks independent of database and recovery tests.
+    # Keep isolated checkers and historical Git replays independent of database tests.
     timeout-minutes: ${{ matrix.suite == 'application' && 25 || 18 }}
     strategy:
       fail-fast: false
       matrix:
         # Browser system packages are fetched from a separate mirror and can
         # take several minutes. Give them an independent job and deadline.
-        suite: [application, checker, delivery, capacity, browser]
+        suite: [application, checker, delivery, capacity, browser, journeys]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -41,7 +41,7 @@ jobs:
           go-version: '1.27.x'
           cache: true
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        if: matrix.suite != 'capacity' && matrix.suite != 'checker'
+        if: matrix.suite != 'journeys' && matrix.suite != 'capacity' && matrix.suite != 'checker'
         with:
           node-version: '24'
           cache: npm
@@ -53,10 +53,10 @@ jobs:
           "$pg" --version
           dirname "$pg" >> "$GITHUB_PATH"
       - name: Install application dependencies
-        if: matrix.suite != 'capacity' && matrix.suite != 'checker'
+        if: matrix.suite != 'journeys' && matrix.suite != 'capacity' && matrix.suite != 'checker'
         run: make bootstrap
       - name: Resolve workload dependencies
-        if: matrix.suite == 'capacity' || matrix.suite == 'checker'
+        if: matrix.suite == 'journeys' || matrix.suite == 'capacity' || matrix.suite == 'checker'
         run: go mod download
       - name: Verify Go modules
         run: go mod verify
@@ -96,7 +96,7 @@ jobs:
       # The application job has a longer window and an existing checkout
       # and build. Keep the delivery job available for recovery rehearsals.
       - name: Check four-file onboarding decisions and compare the reviewed Git trees
-        if: matrix.suite == 'application'
+        if: matrix.suite == 'journeys'
         run: make community-audit
       - name: Verify portfolio selection and private tests through publication
         if: matrix.suite == 'delivery'
