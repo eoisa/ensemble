@@ -3,6 +3,7 @@ import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { api, ApiError, date, errorText, post } from './api'
 import type { Overview, Incident, Review, Entry } from './api'
 import { Dialog, Events, Mark, Notice } from './shared'
+import { RecordDialog } from './inspection-record'
 import { ImpactTrace } from './impact'
 import { ForumReview } from './forum-review'
 type Props = { o: Overview; refresh: () => void }
@@ -136,6 +137,7 @@ export function Oversight({ o, refresh }: Props) {
     choose(s)
   }
   const [events, load] = useState<Entry[]>([])
+  const [record, reviewRecord] = useState('')
   const [revoke, endAccess] = useState('')
   const [inspection, showSource] = useState<{
     id: string
@@ -385,7 +387,15 @@ export function Oversight({ o, refresh }: Props) {
       )}
       <section className="card">
         <h3>Audit trail</h3>
-        <Events events={events} />
+        <Events events={events} inspect={o.actor.role === 'admin' ? reviewRecord : undefined} />
+        {record && o.actor.role === 'admin' && (
+          <RecordDialog
+            key={[o.tenant, o.workspace.id, o.actor.id, o.actor.revision, record].join('/')}
+            space={o.workspace.id}
+            record={record}
+            close={() => reviewRecord('')}
+          />
+        )}
       </section>
       {resolving && (
         <Dialog title="Record the resolution" close={() => open('')}>

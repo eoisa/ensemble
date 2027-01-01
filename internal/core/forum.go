@@ -150,6 +150,12 @@ func (t *Tx) access(thread Thread, purpose string) bool {
 // Keep the source of authority separate from the inspector's own statement.
 // Ordinary participants do not require a grant, even if they also hold one.
 func (t *Tx) inspect(thread Thread, purpose, action string) bool {
+	return t.inspectTarget(thread, purpose, action, "")
+}
+
+// Keep the thread as the subject so its history includes every receipt
+// lookup. Only the server supplies the exact record after resolving it.
+func (t *Tx) inspectTarget(thread Thread, purpose, action, record string) bool {
 	if !thread.Private {
 		return true
 	}
@@ -160,7 +166,7 @@ func (t *Tx) inspect(thread Thread, purpose, action string) bool {
 	if member && !t.Actor.Admin() {
 		return true
 	}
-	inspection := Inspection{Action: action, Role: t.Actor.Role, Participant: member}
+	inspection := Inspection{Action: action, Role: t.Actor.Role, Participant: member, ReviewedRecord: record}
 	if !member {
 		if !validText(purpose, 180) {
 			return false

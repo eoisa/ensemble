@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/jackc/pgx/v5"
 )
 
 func TestThreadInspections(t *testing.T) {
@@ -168,7 +170,7 @@ func TestThreadInspectionBurst(t *testing.T) {
 		tx.exec("UPDATE isa.workspaces SET cursor=cursor+$1", count)
 		return tx.failure
 	})
-	if err := s.View(t.Context(), p, func(tx *Tx) error {
+	check := func(tx *Tx) error {
 		var result []struct {
 			Plan struct {
 				Rows  int `json:"Actual Rows"`
@@ -187,8 +189,45 @@ func TestThreadInspectionBurst(t *testing.T) {
 			return fmt.Errorf("inspection scan exceeded limit or lost old event %+v", v)
 		}
 		t.Logf("one early inspection among %d private events · %d page visits", count, v.Hits+v.Reads)
-		return nil
-	}); err != nil {
+		for _, style := range []string{"force_custom_plan", "force_generic_plan"} {
+			tx.exec("SET LOCAL plan_cache_mode = " + style)
+			for _, kind := range []string{"private.inspected", "private.log_read"} {
+				n := InspectionLimit + 1
+				if kind == "private.log_read" {
+					n = 0
+				}
+				if err := tx.db.QueryRow(tx.ctx, "EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) "+inspectionLogQuery(kind == "private.log_read"), p.Tenant, p.Space, tx.Head()-count/2, InspectionLimit+1).Scan(&result); err != nil {
+					return err
+				}
+				if len(result) != 1 {
+					return errors.New("missing inspection log plan")
+				}
+				v := result[0].Plan
+				if v.Rows != n || v.Hits+v.Reads > 150 {
+					return fmt.Errorf("inspection log scan %s %s %+v", style, kind, v)
+				}
+				t.Logf("workspace log %s %s · %d rows · %d page visits", style, kind, n, v.Hits+v.Reads)
+			}
+		}
+		return tx.failure
+	}
+	ctx := t.Context()
+	if err := s.View(ctx, p, check); err != nil {
+		t.Fatal(err)
+	}
+	admin, err := pgx.Connect(ctx, os.Getenv("ISA_ADMIN_URL"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer admin.Close(ctx)
+	if !strings.HasPrefix(admin.Config().Database, "isa_drill_") {
+		t.Fatal("requires a fresh disposable database")
+	}
+	if _, err = admin.Exec(ctx, "ANALYZE isa.events"); err != nil {
+		t.Fatal(err)
+	}
+	t.Log("After ANALYZE")
+	if err := s.View(ctx, p, check); err != nil {
 		t.Fatal(err)
 	}
 }

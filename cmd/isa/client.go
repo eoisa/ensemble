@@ -127,6 +127,8 @@ const help = `isa · mission control
   isa incidents [--closed] [AFTER]          List visible alerts without post text
   isa thread-readers THREAD [-]            Inspect restricted access as admin. Pipe a purpose with -
   isa thread-inspections THREAD [BEFORE] [-] List prior privileged reads. Pipe a purpose with -
+  isa inspection-log [--viewers] [BEFORE] -  List workspace inspections or log readers. Pipe a purpose
+  isa inspection-record RECORD -             Read one access record as admin. Pipe a purpose
   isa review-access [AFTER]                  List active reviewer grants in scope
   isa incident ID source                     Inspect the reported post (logged)
   isa incident ID affected [AFTER]           List missions held at withdrawal
@@ -671,6 +673,18 @@ func client(ctx context.Context, file string, args []string) error {
 		path = "/v1/threads/" + id + "/posts"
 		payload = core.NewPost{Intent: "challenge", Text: strings.Join(args[3:], " "), References: []string{args[2]}}
 
+	case "inspection-record":
+		q, err := parseInspectionRecord(args, os.Stdin)
+		if err != nil {
+			return err
+		}
+		path, payload = ws+"/inspection-record", q
+	case "inspection-log":
+		q, err := parseInspectionLog(args, os.Stdin)
+		if err != nil {
+			return err
+		}
+		path, payload = ws+"/inspection-log", q
 	case "thread-readers", "thread-inspections":
 		q, err := parseThreadAccess(args, os.Stdin)
 		if err != nil {
@@ -991,13 +1005,69 @@ func parseThreadAccess(args []string, input io.Reader) (core.InspectionQuery, er
 		return q, usage
 	}
 	if pipe {
-		b, err := io.ReadAll(io.LimitReader(input, 183))
-		q.Purpose = strings.TrimSpace(string(b))
-		if err != nil || len(b) > 182 || len(q.Purpose) < 1 || len(q.Purpose) > 180 {
-			return q, errors.New("pipe a purpose of at most 180 bytes")
+		purpose, err := inspectionPurpose(input)
+		if err != nil {
+			return q, err
 		}
+		q.Purpose = purpose
 	}
 	return q, nil
+}
+
+func parseInspectionRecord(args []string, input io.Reader) (core.InspectionRecordQuery, error) {
+	var q core.InspectionRecordQuery
+	usage := errors.New("use isa inspection-record RECORD - and pipe a purpose")
+	if len(args) != 3 || args[0] != "inspection-record" || args[2] != "-" {
+		return q, usage
+	}
+	n, err := strconv.ParseInt(args[1], 10, 64)
+	if err != nil || n < 1 || strconv.FormatInt(n, 10) != args[1] {
+		return q, usage
+	}
+	purpose, err := inspectionPurpose(input)
+	if err != nil {
+		return q, err
+	}
+	q.Record, q.Purpose = args[1], purpose
+	return q, nil
+}
+
+func parseInspectionLog(args []string, input io.Reader) (core.InspectionLogQuery, error) {
+	var q core.InspectionLogQuery
+	usage := errors.New("use isa inspection-log [--viewers] [BEFORE] - and pipe a purpose")
+	if len(args) < 2 || args[0] != "inspection-log" || args[len(args)-1] != "-" {
+		return q, usage
+	}
+	rest := args[1 : len(args)-1]
+	if len(rest) > 0 && rest[0] == "--viewers" {
+		q.Viewers = true
+		rest = rest[1:]
+	}
+	if len(rest) > 1 {
+		return q, usage
+	}
+	if len(rest) == 1 {
+		n, err := strconv.ParseInt(rest[0], 10, 64)
+		if err != nil || n < 1 || strconv.FormatInt(n, 10) != rest[0] {
+			return q, usage
+		}
+		q.Before = rest[0]
+	}
+	purpose, err := inspectionPurpose(input)
+	if err != nil {
+		return q, err
+	}
+	q.Purpose = purpose
+	return q, nil
+}
+
+func inspectionPurpose(input io.Reader) (string, error) {
+	b, err := io.ReadAll(io.LimitReader(input, 183))
+	purpose := strings.TrimSpace(string(b))
+	if err != nil || len(b) > 182 || len(purpose) < 1 || len(purpose) > 180 {
+		return "", errors.New("pipe a purpose of at most 180 bytes")
+	}
+	return purpose, nil
 }
 
 // Print the stage counts even when the command raises a warning. A

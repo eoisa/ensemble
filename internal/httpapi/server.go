@@ -341,7 +341,7 @@ func (s *Server) Handler(ctx context.Context) (http.Handler, error) {
 			if q.Has("after") || q.Has("mission") {
 				return nil, core.ErrInvalid
 			}
-			return t.LatestEvents(500), nil
+			return t.AuditPreview(t.LatestEvents(500)), nil
 		}
 		var after int64
 		if q.Has("after") {
@@ -351,7 +351,7 @@ func (s *Server) Handler(ctx context.Context) (http.Handler, error) {
 				return nil, core.ErrInvalid
 			}
 		}
-		return t.Events(q.Get("mission"), after, 500), nil
+		return t.AuditPreview(t.Events(q.Get("mission"), after, 500)), nil
 	}))
 	mux.HandleFunc("POST /v1/workspaces/{space}/history", s.historyPage)
 	mux.HandleFunc("POST /v1/workspaces/{space}/delivery", s.deliveryTrace)
@@ -359,6 +359,8 @@ func (s *Server) Handler(ctx context.Context) (http.Handler, error) {
 	mux.HandleFunc("POST /v1/workspaces/{space}/forum", s.forumPage)
 	mux.HandleFunc("POST /v1/workspaces/{space}/thread-readers", s.threadReaders)
 	mux.HandleFunc("POST /v1/workspaces/{space}/thread-inspections", s.threadInspections)
+	mux.HandleFunc("POST /v1/workspaces/{space}/inspection-log", s.inspectionLog)
+	mux.HandleFunc("POST /v1/workspaces/{space}/inspection-record", s.inspectionRecord)
 	mux.HandleFunc("POST /v1/workspaces/{space}/claim", s.claimPage)
 	mux.HandleFunc("POST /v1/posts/{id}/answer", command(s, true, func(t *core.Tx, id string, in core.Disposition) (core.Receipt, error) {
 		return t.AnswerChallenge(id, in)
@@ -609,6 +611,40 @@ func (s *Server) threadReaders(w http.ResponseWriter, r *http.Request) {
 	}
 	s.forumRead(w, r, v, v.role == "admin", func(t *core.Tx, _ *http.Request) (any, error) {
 		return t.ThreadReaders(in)
+	})
+}
+
+func (s *Server) inspectionRecord(w http.ResponseWriter, r *http.Request) {
+	v, ok := s.principal(w, r)
+	if !ok {
+		return
+	}
+	var in core.InspectionRecordQuery
+	if !decode(w, r, &in) {
+		return
+	}
+	s.forumRead(w, r, v, v.role == "admin", func(t *core.Tx, r *http.Request) (any, error) {
+		if r.URL.RawQuery != "" {
+			return nil, core.ErrInvalid
+		}
+		return t.InspectionRecord(in)
+	})
+}
+
+func (s *Server) inspectionLog(w http.ResponseWriter, r *http.Request) {
+	v, ok := s.principal(w, r)
+	if !ok {
+		return
+	}
+	var in core.InspectionLogQuery
+	if !decode(w, r, &in) {
+		return
+	}
+	s.forumRead(w, r, v, v.role == "admin", func(t *core.Tx, r *http.Request) (any, error) {
+		if r.URL.RawQuery != "" {
+			return nil, core.ErrInvalid
+		}
+		return t.InspectionLog(in)
 	})
 }
 

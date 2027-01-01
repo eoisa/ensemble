@@ -95,7 +95,13 @@ export function Dialog({
     </dialog>
   )
 }
-export function Events({ events }: { events: Entry[] }) {
+export function Events({
+  events,
+  inspect,
+}: {
+  events: Entry[]
+  inspect?: (record: string) => void
+}) {
   return (
     <div className="events">
       {[...events].reverse().map((e) => (
@@ -112,7 +118,15 @@ export function Events({ events }: { events: Entry[] }) {
             <span>Actor</span>
             <code>{e.actor}</code>
             <span>Sequence</span>
-            <code>{e.seq}</code>
+            <code>{e.record ?? e.seq}</code>
+            {e.record && inspect && (
+              <>
+                <span>Private details</span>
+                <button type="button" onClick={() => inspect(e.record!)}>
+                  Review record
+                </button>
+              </>
+            )}
             {e.subject && (
               <>
                 <span>Subject</span>

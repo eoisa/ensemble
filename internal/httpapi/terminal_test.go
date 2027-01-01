@@ -398,6 +398,104 @@ func TestTerminalCaseAccess(t *testing.T) {
 	if !found {
 		t.Fatal("missing historic grant after revocation", prior)
 	}
+	const logURL = "/v1/workspaces/product/inspection-log"
+	const logged = `{"purpose":"Review access summary"}`
+	for _, bearer := range []string{member, reviewer} {
+		expect(t, request(a.first, nil, "POST", logURL, logged, "Authorization", "Bearer "+bearer), 403)
+	}
+	expect(t, request(a.second, a.admin, "POST", logURL, `{}`), 400)
+	expect(t, request(a.second, a.admin, "POST", logURL+"?before=1", logged), 400)
+	res := request(a.first, nil, "POST", logURL, logged, "Authorization", "Bearer "+admin)
+	expect(t, res, 200)
+	var log core.InspectionLogPage
+	if json.Unmarshal(res.Body.Bytes(), &log) != nil || log.Viewers || len(log.Items) == 0 {
+		t.Fatal("missing administrative log")
+	}
+	found = false
+	var accessID string
+	for _, e := range log.Items {
+		if e.Actor == "jo" && e.Thread == th.ID && e.Access == "case" {
+			accessID = e.Record
+			found = true
+		}
+	}
+	if !found {
+		t.Fatal("missing case inspection after revocation", log)
+	}
+	for _, text := range []string{marker, grant.ID, id, "confirm past use", "Review access summary", "detail", "grant"} {
+		if strings.Contains(res.Body.String(), text) {
+			t.Fatal("log showed restricted data", text)
+		}
+	}
+	views := request(a.second, a.admin, "POST", logURL, `{"viewers":true,"purpose":"Check audit procedure"}`)
+	expect(t, views, 200)
+	if strings.Contains(views.Body.String(), th.ID) || strings.Contains(views.Body.String(), "Review access summary") ||
+		strings.Contains(views.Body.String(), "thread") {
+		t.Fatal("workspace log leaked a thread or purpose")
+	}
+	// Decode a new response into a new target. Optional fields on a previous
+	// slice element survive decoding when its backing array is reused.
+	log = core.InspectionLogPage{}
+	if json.Unmarshal(views.Body.Bytes(), &log) != nil || !log.Viewers || len(log.Items) != 1 || log.Items[0].Actor != "alex" || log.Items[0].Action != "log" || log.Items[0].Thread != "" {
+		t.Fatal("wrong workspace log access history", log)
+	}
+	readRecord := func(token, record string, want int) core.InspectionRecord {
+		t.Helper()
+		r := request(a.first, nil, "POST", "/v1/workspaces/product/inspection-record", termJSON(core.InspectionRecordQuery{
+			Record: record, Purpose: "Review one receipt",
+		}), "Authorization", "Bearer "+token)
+		expect(t, r, want)
+		var v core.InspectionRecord
+		if want == 200 && (json.Unmarshal(r.Body.Bytes(), &v) != nil || v.Record != record || !v.Entry.Private || v.AsOf.IsZero()) {
+			t.Fatal("missing record")
+		}
+		return v
+	}
+	for _, bearer := range []string{member, reviewer} {
+		readRecord(bearer, accessID, 403)
+	}
+	readRecord(admin, "07", 400)
+	readRecord(admin, "9223372036854775807", 404)
+	if v := readRecord(admin, accessID, 200); v.Entry.Subject != th.ID || v.Entry.Inspection == nil || v.Entry.Inspection.Grant == nil || v.Entry.Inspection.Grant.ID != grant.ID {
+		t.Fatal("wrong historical authorization")
+	}
+	if v := readRecord(admin, log.Items[0].Record, 200); v.Entry.Detail != "Review access summary" || v.Entry.Kind != "private.log_read" {
+		t.Fatal("wrong reason")
+	}
+	for _, suffix := range []string{"", "?latest=true"} {
+		body := get(admin, "/v1/audit"+suffix, 200)
+		for _, raw := range []string{"confirm past use", "Investigation ended", "Review one receipt", "Check audit procedure", "Review access summary", grant.ID, `"inspection":`} {
+			if strings.Contains(body, raw) {
+				t.Fatal("automatic audit exposed inspection details", raw)
+			}
+		}
+		var events []core.AuditItem
+		if json.Unmarshal([]byte(body), &events) != nil {
+			t.Fatal("unreadable audit")
+		}
+		var revoked string
+		for _, row := range events {
+			if row.Kind == "private.review_revoked" {
+				revoked = row.Record
+			}
+		}
+		if revoked == "" || !strings.Contains(readRecord(admin, revoked, 200).Entry.Detail, "Investigation ended") {
+			t.Fatal("revocation is no longer reviewable")
+		}
+	}
+	history := inspections(admin, "Verify record access", 200)
+	seenReceipt := false
+	for _, e := range history.Items {
+		if e.Inspection != nil && e.Inspection.Action == "receipt" && e.Detail == "Review one receipt" {
+			if e.Subject != th.ID || e.Inspection.ReviewedRecord != accessID {
+				t.Fatal("receipt lost the thread or original inspection")
+			}
+			seenReceipt = true
+		}
+	}
+	if !seenReceipt {
+		t.Fatal("receipt access missing from thread history")
+	}
 	if !strings.Contains(get(admin, item+"/source", 200), marker) {
 		t.Fatal("admin authority changed")
 	}

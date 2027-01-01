@@ -208,6 +208,7 @@ export type Mission = {
   expires: string
 }
 export type Entry = {
+  record?: string
   seq: number
   actor: string
   kind: string

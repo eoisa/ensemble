@@ -27,7 +27,7 @@ func (a *identities) account(p core.Principal) (viewer, bool) {
 // unless explicitly added, even if the linked browser has administrator rights.
 func (v viewer) terminalRoute(r *http.Request) bool {
 	switch r.Pattern {
-	case "POST /v1/workspaces/{space}/thread-readers", "POST /v1/workspaces/{space}/thread-inspections":
+	case "POST /v1/workspaces/{space}/thread-readers", "POST /v1/workspaces/{space}/thread-inspections", "POST /v1/workspaces/{space}/inspection-log", "POST /v1/workspaces/{space}/inspection-record":
 		return v.role == "admin"
 	case "GET /v1/missions/{id}/{collection}":
 		switch r.PathValue("collection") {

@@ -9,10 +9,11 @@ import (
 // access. The caller-supplied purpose remains in Event.Detail. Historic
 // events lacking this field cannot be attributed using today's roles.
 type Inspection struct {
-	Action      string  `json:"action"`
-	Role        string  `json:"role"`
-	Participant bool    `json:"participant,omitempty"`
-	Grant       *Review `json:"grant,omitempty"`
+	Action         string  `json:"action"`
+	Role           string  `json:"role"`
+	Participant    bool    `json:"participant,omitempty"`
+	Grant          *Review `json:"grant,omitempty"`
+	ReviewedRecord string  `json:"reviewedRecord,omitempty"`
 }
 
 const InspectionLimit = 12
@@ -32,8 +33,7 @@ type InspectionPage struct {
 }
 
 const inspectionRows = `SELECT data FROM isa.events
- WHERE tenant=$1 AND space=$2 AND mission='' AND data ? 'private'
- AND inspection_topic=$3 AND data->>'kind'='private.inspected' AND data->>'subject'=$3
+ WHERE tenant=$1 AND space=$2 AND inspection_topic=$3
  AND seq<$4 ORDER BY seq DESC LIMIT $5`
 
 // ThreadInspections is available to workspace administrators only. Each
@@ -46,13 +46,9 @@ func (t *Tx) ThreadInspections(q InspectionQuery) (InspectionPage, error) {
 	if !ValidID(q.Thread) || q.Purpose != "" && !validText(q.Purpose, 180) {
 		return InspectionPage{}, ErrInvalid
 	}
-	var marker int64
-	if q.Before != "" {
-		n, err := strconv.ParseInt(q.Before, 10, 64)
-		if err != nil || n < 1 || strconv.FormatInt(n, 10) != q.Before {
-			return InspectionPage{}, ErrInvalid
-		}
-		marker = n
+	marker, err := inspectionCursor(q.Before)
+	if err != nil {
+		return InspectionPage{}, err
 	}
 	var th Thread
 	if !t.get("threads", q.Thread, &th) || !th.Private || !t.inspect(th, q.Purpose, "history") {
@@ -63,6 +59,11 @@ func (t *Tx) ThreadInspections(q InspectionQuery) (InspectionPage, error) {
 		before = min(before, marker)
 	}
 	rows := list[Event](t, inspectionRows, t.Tenant, t.Space, th.ID, before, InspectionLimit+1)
+	for _, e := range rows {
+		if !e.Private || e.Kind != "private.inspected" || e.Subject != th.ID {
+			return InspectionPage{}, ErrConflict
+		}
+	}
 	out := InspectionPage{Thread: th.ID, Revision: th.Revision, AsOf: t.Now, Items: rows}
 	if len(rows) > InspectionLimit {
 		out.Items = rows[:InspectionLimit]

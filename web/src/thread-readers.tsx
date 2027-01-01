@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
-import { api, errorText, type Entry, type Overview, type Review, type Thread } from './api'
+import { useInspectionSnapshot } from './use-inspection-snapshot'
+import { api, type Entry, type Overview, type Review, type Thread } from './api'
 import { Notice } from './shared'
 
 type Reader = {
@@ -16,26 +16,28 @@ type Access = {
   nextExpiry?: string
 }
 
-type Inspection = Entry & {
+export type Inspection = Entry & {
   private: boolean
   inspection?: {
     action: string
     role: 'admin' | 'security'
     participant?: boolean
+    reviewedRecord?: string
     grant?: Review
   }
 }
-type History = {
+export type History = {
   thread: string
   revision: number
   asOf: string
   items: Inspection[]
   next?: string
 }
-const actions: Record<string, string> = {
+export const actions: Record<string, string> = {
   forum: 'Forum listing or discussion',
   page_marker: 'Forum page marker',
   readers: 'Reader list',
+  receipt: 'Access record',
   history: 'Inspection history',
   incident: 'Case review',
   report: 'Report',
@@ -49,64 +51,22 @@ const actions: Record<string, string> = {
 // Never infer access from the first page of the oversight inbox. Each
 // explicit inspection is logged. Expire the result even when offline.
 export function ThreadReaders({ o, th, purpose }: { o: Overview; th: Thread; purpose: string }) {
-  const [result, set] = useState<Access | History>()
-  const [error, warn] = useState('')
-  const [loading, busy] = useState('')
-  const request = useRef<AbortController | undefined>(undefined)
-  const deadline = useRef({ monotonic: 0, wall: 0 })
-  // Some devices suspend the monotonic timer during sleep. Either clock
-  // can shorten this display window. Neither can extend it alone.
-  function remaining() {
-    return Math.min(
-      deadline.current.monotonic - performance.now(),
-      deadline.current.wall - Date.now(),
-    )
-  }
+  const { result, error, loading, read } = useInspectionSnapshot<Access | History>()
   const names = new Map(o.members.map((m) => [m.id, m.name]))
   function name(id: string) {
     return names.get(id) ?? id
   }
-  useEffect(() => () => request.current?.abort(), [])
-  useEffect(() => {
-    if (!result) return
-    const clear = () => {
-      set(undefined)
-      warn('This snapshot expired. Check again for a new copy.')
-    }
-    const visible = () => {
-      if (!(remaining() > 0)) clear()
-    }
-    const timer = setTimeout(clear, Math.max(0, remaining()))
-    document.addEventListener('visibilitychange', visible)
-    window.addEventListener('pageshow', visible)
-    window.addEventListener('focus', visible)
-    return () => {
-      clearTimeout(timer)
-      document.removeEventListener('visibilitychange', visible)
-      window.removeEventListener('pageshow', visible)
-      window.removeEventListener('focus', visible)
-    }
-  }, [result])
-  async function inspect(kind: 'readers' | 'inspections', before?: string) {
-    set(undefined)
-    warn('')
-    busy(kind)
-    request.current?.abort()
-    const controller = new AbortController()
-    request.current = controller
-    const started = performance.now()
-    const wall = Date.now()
-    try {
+  function inspect(kind: 'readers' | 'inspections', before?: string) {
+    return read(kind, async (signal) => {
       const r = await api<Access | History>(
         '/v1/workspaces/' + o.workspace.id + '/thread-' + kind,
         {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ thread: th.id, purpose, before }),
-          signal: controller.signal,
+          signal,
         },
       )
-      if (controller.signal.aborted) return
       if (r.thread !== th.id || r.revision !== th.revision)
         throw new Error('Membership changed. Reopen thread access.')
       if (
@@ -115,19 +75,8 @@ export function ThreadReaders({ o, th, purpose }: { o: Overview; th: Thread; pur
           r.items.some((e) => !e.private || e.subject !== th.id || e.kind !== 'private.inspected'))
       )
         throw new Error('The inspection response did not match this thread.')
-      const ttl =
-        'nextExpiry' in r && r.nextExpiry ? Date.parse(r.nextExpiry) - Date.parse(r.asOf) : 60000
-      deadline.current = {
-        monotonic: started + Math.min(ttl, 60000),
-        wall: wall + Math.min(ttl, 60000),
-      }
-      if (!(remaining() > 0)) throw new Error('This review expired. Check again.')
-      set(r)
-    } catch (e) {
-      if (!controller.signal.aborted) warn(errorText(e))
-    } finally {
-      if (!controller.signal.aborted) busy('')
-    }
+      return r
+    })
   }
   return (
     <section className="threadReaders" aria-label="Restricted thread readers">
@@ -195,7 +144,7 @@ export function ThreadReaders({ o, th, purpose }: { o: Overview; th: Thread; pur
   )
 }
 
-function InspectionHistory({
+export function InspectionHistory({
   history,
   older,
 }: {
@@ -225,6 +174,11 @@ function InspectionHistory({
                 ? (actions[record.action] ?? 'Other inspection')
                 : 'Older record · Route unavailable'}
             </div>
+            {record?.reviewedRecord && (
+              <div>
+                Reviewed record <code>{record.reviewedRecord}</code>
+              </div>
+            )}
             {record?.role === 'admin' && (
               <div>Administrator{record.participant ? ' · Participant' : ''}</div>
             )}

@@ -25,6 +25,7 @@ import { Terminals } from './terminal'
 import { AttemptInputs } from './attempt-inputs'
 import { ClaimDialog, ClaimStatus } from './claims'
 import { ThreadReaders } from './thread-readers'
+import { InspectionLog } from './inspection-log'
 import { Releases } from './releases'
 type Props = { o: Overview; refresh: () => void }
 function ThreadForm({ o, start }: { o: Overview; start: (payload: unknown) => void }) {
@@ -277,6 +278,11 @@ export function Forum({ o, refresh }: Props) {
               }}
             >
               <Eye size={17} />
+            </button>
+          )}
+          {o.actor.role === 'admin' && (
+            <button type="button" onClick={() => open('access-log')}>
+              Access log
             </button>
           )}
           <button className="primary" onClick={() => open('new')}>
@@ -795,6 +801,13 @@ export function Forum({ o, refresh }: Props) {
             </button>
           </form>
         </Dialog>
+      )}
+      {modal === 'access-log' && o.actor.role === 'admin' && (
+        <InspectionLog
+          key={[o.tenant, o.workspace.id, o.actor.id, o.actor.role, o.actor.revision].join('/')}
+          space={o.workspace.id}
+          close={() => open('')}
+        />
       )}
       {modal === 'new' && (
         <Dialog title="New thread" close={() => open('')}>

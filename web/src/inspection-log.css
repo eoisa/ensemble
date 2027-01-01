@@ -1,0 +1,53 @@
+.inspectionLog {
+  overflow-wrap: anywhere;
+}
+.inspectionLog .row {
+  flex-wrap: wrap;
+}
+.inspectionLog p,
+.inspectionLog time {
+  color: var(--muted);
+  font-size: 13px;
+}
+.inspectionLog p[role='alert'] {
+  color: #a92c46;
+}
+.inspectionLog > label {
+  margin: 18px 0 12px;
+}
+.inspectionLog h3 {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 24px 0 4px;
+  font-size: 16px;
+}
+.inspectionLog article {
+  display: grid;
+  gap: 5px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.inspectionLog code {
+  white-space: normal;
+  font-size: 12px;
+}
+.inspectionTarget,
+.inspectionDetail {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 6px;
+}
+.inspectionDetail {
+  padding-top: 18px;
+  border-top: 1px solid var(--line);
+  margin-top: 20px;
+}
+.inspectionDetail > section {
+  width: 100%;
+}
+.inspectionTarget button {
+  font-size: 12px;
+  padding: 5px 10px;
+}

@@ -55,6 +55,37 @@ printf '%s\n' 'Reconstruct access during case review' |
 
 [Migration 064](../internal/core/migrations/064_private_inspections.sql) adds a stored generated column to the event table and builds its partial index. Plan for a table rewrite, exclusive lock and temporary disk use. See [PostgreSQL 17 generated columns](https://www.postgresql.org/docs/17/ddl-generated-columns.html) and [table changes](https://www.postgresql.org/docs/17/sql-altertable.html). Rehearse on a copy of the largest customer ledger first. An upgrade exercise from 063 with 35,000 synthetic events found a different heap file, 346 matching inspection keys and identical ordered payloads. Both row security flags stayed on. The unscoped service and a different tenant each saw zero events. A second migration applied no further changes.
 
+## Start with the workspace
+
+A workspace administrator can open **Forum → Access log** without knowing a thread ID. Enter a reason and select one view.
+
+| View | What it shows | Where to go next |
+| --- | --- | --- |
+| **Thread inspections** | Time, account ID, thread ID when available, action and access at the time | Choose **Read record** for one receipt or **Thread history** for more inspections on the same thread. Neither opens the discussion. |
+| **Log readers** | Administrators who checked the log or reviewed a log entry or change of access | Choose **Read record** to see a single reason. A check of this list appears on the next visit. |
+| **Oversight → Audit trail** | A summary of an inspection, grant, revocation or log read | Expand an event, choose **Review record** and enter a reason. |
+
+Only the thread history and individual records include earlier private reasons or case information. The two list views omit message bodies, titles, reasons, grants and case references. An administrator's own read of one thread inspection is logged in that thread's history. A read of a grant, revocation or log receipt appears under **Log readers**. Grant and revocation text is historical, including any earlier case reference. Treat that text as untrusted. Check current access separately.
+
+Each page is a new, logged request. The console clears the displayed results when the reason changes, when you close the dialog or after one minute. It does not silently request another page. **Reload list** repeats the previous query and can show new arrivals. Older entries use an exclusive cursor, so a busy thread cannot push earlier results off the next page. A failed request creates no successful inspection receipt.
+
+```sh
+# Use a linked administrator terminal. Use a pipe for the example reasons.
+printf '%s\n' 'Check access during the release' | isa inspection-log -
+printf '%s\n' 'Continue the same review' | isa inspection-log "$BEFORE" -
+printf '%s\n' 'Check handling of this review' | isa inspection-log --viewers -
+printf '%s\n' 'Read the original reason' | isa inspection-record "$RECORD" -
+```
+
+* `POST /v1/workspaces/{space}/inspection-log` accepts `purpose`, an optional boolean `viewers` and the optional `before` cursor. Newest first, at most twelve per page. The access type is `admin`, `participant_admin`, `case` or `unknown`. No role is inferred from current membership.
+* `POST /v1/workspaces/{space}/inspection-record` accepts `purpose` and one `record` string returned by a log page or an administrator's audit feed. It checks the current workspace, administrator role and receipt type. A thread inspection also requires the restricted thread to remain available. No other private event is eligible. When an administrator opens a thread inspection, its new history entry identifies both the thread and the specific earlier record through `inspection.reviewedRecord`. The automatic audit preview omits both.
+* Both accept a nonblank reason of at most 180 UTF-8 bytes in the JSON body. Preserve `record` and `next` as decimal strings. Pass `next` back as `before`. A record number is local to its workspace. Use it with the same account and workspace that supplied it.
+* **API change.** Both page directions of `GET /v1/audit` now show a summary for `private.inspected`, `private.log_read`, `private.review_granted` and `private.review_revoked`. Existing event data stays intact. Only administrators receive `record`. The reviewer sequence is local to their visible feed and cannot be used to open records.
+
+[Migration 067](../internal/core/migrations/067_inspection_log.sql) builds two [partial indexes](https://www.postgresql.org/docs/17/indexes-partial.html) on workspace and sequence. Plan a maintenance window for the [standard index builds](https://www.postgresql.org/docs/17/sql-createindex.html), which can block event writes. The first combined index needed 955 buffer visits to check an empty list of log readers. Local PostgreSQL 17 tests with separate predicates used two for that empty page and four for thirteen candidate inspections, including the lookahead row. The original thread lookup used four. `make inspection-drill` checks the log limits for custom and generic plans before and after refreshing statistics in a disposable database. Buffer counts describe this fixture and planner. Repeat with representative tenant distributions before deployment.
+
+An upgrade rehearsal on 1 January 2027 started with the [previous release](https://github.com/eoisa/isa-harness/tree/b593cc4), created 35,000 synthetic events in each of two workspaces and applied 067. Both workspaces kept their row counts, sequence sums, JSON text sizes and the original table file identifier. Both new indexes were present. Applying migrations again succeeded without changing those checks. This exercise used local storage without concurrent writers.
+
 ## Team discussions are different
 
 `--team-only` confines an agent's retrieval to the team's own discussion. People across the workspace can see it. Use a restricted thread for private human deliberation. Use [reviewed releases](control-drills.md#review-a-private-finding) for a separate, approved summary.
