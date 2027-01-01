@@ -50,20 +50,20 @@ var noReview = errors.New("no current delivered function patch matches this revi
 
 // Fetch only the server-selected candidate. Neither local input nor the
 // Git checkout is sent back to the service, even on an error.
-func (c apiClient) selected(ctx context.Context, id string) (core.PatchExport, error) {
+func (c apiClient) selected(ctx context.Context, id string) (core.ReviewPatch, error) {
 	ctx, cancel := context.WithTimeout(ctx, 25*time.Second)
 	defer cancel()
-	var v core.PatchExport
-	res, err := c.send(ctx, "GET", "/v1/missions/"+id+"/patch", "", nil)
+	var v core.ReviewPatch
+	res, err := c.send(ctx, "GET", "/v1/missions/"+id+"/patch?stamp=verdict", "", nil)
 	if err != nil {
 		return v, noReview
 	}
 	defer res.Body.Close()
 	if res.StatusCode != 200 || strictjson.Decode(res.Body, &v, 1<<20) != nil ||
-		v.Mission != id || v.Revision < 1 || !hasID(v.Snapshot, "src") ||
+		v.Mission != id || v.Revision < 1 || v.VerdictUnix <= 0 || !hasID(v.Snapshot, "src") ||
 		!hasID(v.Candidate, "artifact") || !hasID(v.Verdict, "artifact") || v.Candidate == v.Verdict ||
 		v.ReviewHash == "" || v.Diff == "" || len(v.Diff) > 128<<10 || v.Digest != core.Digest([]byte(v.Diff)) {
-		return core.PatchExport{}, noReview
+		return core.ReviewPatch{}, noReview
 	}
 	return v, nil
 }
@@ -176,7 +176,7 @@ func (c apiClient) reviewInput(ctx context.Context, dir, dest, id string, data [
 			return errHoldout
 		}
 	}
-	b, err := intake.PrepareBundle(ctx, dir, dest, id, p.Revision, p.ReviewHash, sub.Snapshot, edits)
+	b, err := intake.PrepareBundle(ctx, dir, dest, id, p.Revision, p.ReviewHash, p.VerdictUnix, sub.Snapshot, edits)
 	if err != nil {
 		return err
 	}
@@ -186,7 +186,7 @@ func (c apiClient) reviewInput(ctx context.Context, dir, dest, id string, data [
 		if err != nil || diff != p.Diff || next.Hash() != p.CandidateHash {
 			return noReview
 		}
-		result, err = c.verifyDelivery(ctx, expected.scope, p, next, expected.fleet)
+		result, err = c.verifyDelivery(ctx, expected.scope, p.PatchExport, next, expected.fleet)
 		if err != nil {
 			return err
 		}

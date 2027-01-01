@@ -319,6 +319,9 @@ func (s *Server) Handler(ctx context.Context) (http.Handler, error) {
 			}
 			return t.Intervals(m, after)
 		case "patch":
+			if r.URL.RawQuery == "stamp=verdict" {
+				return t.ReviewPatch(m.ID)
+			}
 			return t.SelectedPatch(m.ID)
 		case "tasks":
 			return t.Tasks(m, after, q.Get("state"))

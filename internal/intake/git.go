@@ -36,6 +36,7 @@ func (o *limitOutput) Write(p []byte) (int, error) {
 }
 
 type reader struct {
+	commitTime                   int64
 	binary, tmp, gitDir, objects string
 	root                         string
 }
@@ -48,6 +49,10 @@ func (r reader) run(ctx context.Context, dir string, stdin io.Reader, limit int,
 	cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "LC_ALL=C", "TZ=UTC", "HOME=" + r.tmp, "XDG_CONFIG_HOME=" + r.tmp,
 		"GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=" + os.DevNull, "GIT_TERMINAL_PROMPT=0", "GIT_OPTIONAL_LOCKS=0",
 		"GIT_NO_LAZY_FETCH=1", "GIT_ALLOW_PROTOCOL=", "GIT_PROTOCOL_FROM_USER=0", "GIT_CEILING_DIRECTORIES=" + filepath.Dir(dir)}
+	if r.commitTime > 0 {
+		date := strconv.FormatInt(r.commitTime, 10) + " +0000"
+		cmd.Env = append(cmd.Env, "GIT_AUTHOR_DATE="+date, "GIT_COMMITTER_DATE="+date)
+	}
 	if r.gitDir != "" {
 		cmd.Env = append(cmd.Env, "GIT_DIR="+r.gitDir, "GIT_OBJECT_DIRECTORY="+r.objects)
 	}

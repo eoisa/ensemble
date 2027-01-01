@@ -21,10 +21,11 @@ import (
 // A Bundle is a private incremental Git bundle. Data contains changed
 // file contents and tree metadata, never suitable for a public receipt.
 type Bundle struct {
-	Parent string `json:"parent"`
-	Commit string `json:"commit"`
-	Ref    string `json:"ref"`
-	Data   []byte `json:"-"`
+	VerdictUnix int64  `json:"verdictUnix,omitempty"`
+	Parent      string `json:"parent"`
+	Commit      string `json:"commit"`
+	Ref         string `json:"ref"`
+	Data        []byte `json:"-"`
 }
 
 var errBundle = errors.New("could not construct and verify the review bundle from the local commit")
@@ -66,15 +67,15 @@ func outside(name string, roots ...string) bool {
 // PrepareBundle creates no references, index or objects in the selected
 // checkout. It writes only to disposable private bare repositories. The
 // caller must still check that the receipt is current before releasing it.
-func PrepareBundle(ctx context.Context, dir, dest, mission string, revision int, review string, base project.Snapshot, edits []project.Edit) (Bundle, error) {
-	if !objectID.MatchString(base.Base) || !reviewMission.MatchString(mission) || revision < 1 || !reviewDigest.MatchString(review) || base.Validate() != nil {
+func PrepareBundle(ctx context.Context, dir, dest, mission string, revision int, review string, verdictUnix int64, base project.Snapshot, edits []project.Edit) (Bundle, error) {
+	if !objectID.MatchString(base.Base) || !reviewMission.MatchString(mission) || revision < 1 || verdictUnix < 1 || verdictUnix > 253402300799 || !reviewDigest.MatchString(review) || base.Validate() != nil {
 		return Bundle{}, errBundle
 	}
 	next, _, err := base.Apply(edits)
 	if err != nil {
 		return Bundle{}, errBundle
 	}
-	b := Bundle{Parent: base.Base, Ref: fmt.Sprintf("refs/heads/isa-review/%s-r%d", mission, revision)}
+	b := Bundle{VerdictUnix: verdictUnix, Parent: base.Base, Ref: fmt.Sprintf("refs/heads/isa-review/%s-r%d", mission, revision)}
 	_, _, err = loadWith(ctx, dir, base.Base, base.Paths(), func(ctx context.Context, source reader, files map[string]string) error {
 		if !maps.Equal(files, base.Files) {
 			return errors.New("reviewed files differ from the selected Git commit")
@@ -93,6 +94,8 @@ func PrepareBundle(ctx context.Context, dir, dest, mission string, revision int,
 		// Only bounded identifiers reach Git. No model or repository text
 		// becomes a subject, author identity, command option or branch name.
 		message := fmt.Sprintf("Review verified change for %s (revision %d)\n\nIsa-Review: %s\nIsa-Candidate: %s\n", mission, revision, review, next.Hash())
+		// Repeated exports of one decision must have the same object ID.
+		build.commitTime = verdictUnix
 		b.Commit, err = build.oid(ctx, strings.NewReader(message), "-c", "user.name=Isa Harness", "-c", "user.email=review@isa.invalid", "-c", "commit.gpgsign=false", "commit-tree", tree, "-p", b.Parent)
 		if err != nil {
 			return errBundle

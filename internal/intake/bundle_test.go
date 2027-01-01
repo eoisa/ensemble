@@ -51,11 +51,22 @@ func TestReviewBundle(t *testing.T) {
 	mission := "mission_" + strings.Repeat("a", 26)
 	dest := filepath.Join(t.TempDir(), "one.bundle")
 	makeBundle := func(name string, s project.Snapshot, changes []project.Edit) (Bundle, error) {
-		return PrepareBundle(t.Context(), dir, name, mission, 2, strings.Repeat("9", 64), s, changes)
+		return PrepareBundle(t.Context(), dir, name, mission, 2, strings.Repeat("9", 64), 1712312345, s, changes)
 	}
 	b, err := makeBundle(dest, sub, edits)
 	if err != nil {
 		t.Fatal(err)
+	}
+	t.Setenv("GIT_AUTHOR_DATE", "1700000000 -0400")
+	t.Setenv("GIT_COMMITTER_DATE", "1700000800 +0500")
+	again, err := makeBundle(filepath.Join(t.TempDir(), "retry.bundle"), sub, edits)
+	if err != nil || b.VerdictUnix != 1712312345 || again.Commit != b.Commit || !bytes.Equal(again.Data, b.Data) {
+		t.Fatal("unstable review bundle", err)
+	}
+	for _, stamp := range []int64{-1, 0, 253402300800} {
+		if _, err := PrepareBundle(t.Context(), dir, dest, mission, 2, strings.Repeat("9", 64), stamp, sub, edits); err == nil {
+			t.Fatal("accepted invalid verdict time", stamp)
+		}
 	}
 	if _, err := os.Stat(dest); !os.IsNotExist(err) {
 		t.Fatal("released bundle before final authorization")
@@ -96,7 +107,7 @@ func TestReviewBundle(t *testing.T) {
 		}
 		if kind == "commit" {
 			text := rawGit("cat-file", "commit", id)
-			if id != b.Commit || strings.Contains(text, "Other author") || !strings.Contains(text, "author Isa Harness <review@isa.invalid>") || strings.Contains(text, "Internal brief") {
+			if id != b.Commit || strings.Count(text, "<review@isa.invalid> 1712312345 +0000\n") != 2 || strings.Contains(text, "Other author") || !strings.Contains(text, "author Isa Harness <review@isa.invalid>") || strings.Contains(text, "Internal brief") {
 				t.Fatal("unexpected commit")
 			}
 		}

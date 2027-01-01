@@ -31,6 +31,28 @@ func (t *Tx) SelectedPatch(id string) (PatchExport, error) {
 	return checked.export, err
 }
 
+// ReviewPatch keeps the verifier timestamp separate from the durable patch
+// pin. Existing delivery commands must keep resolving to the same receipt.
+type ReviewPatch struct {
+	PatchExport
+	VerdictUnix int64 `json:"verdictUnix"`
+}
+
+func (t *Tx) ReviewPatch(id string) (ReviewPatch, error) {
+	m, err := t.Mission(id)
+	if err != nil {
+		return ReviewPatch{}, err
+	}
+	checked, err := t.checkedPatch(m)
+	if err != nil {
+		return ReviewPatch{}, err
+	}
+	if checked.verdict.Created.IsZero() {
+		return ReviewPatch{}, ErrConflict
+	}
+	return ReviewPatch{PatchExport: checked.export, VerdictUnix: checked.verdict.Created.Unix()}, nil
+}
+
 type checkedSelection struct {
 	export         PatchExport
 	patch, verdict Artifact

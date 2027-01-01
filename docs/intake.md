@@ -109,6 +109,10 @@ isa review --repo /path/to/checkout --snapshot .local/selection.json \
 
 **Keep the bundle private.** It contains the new commit and changed files. Like other Git commits it also needs the trees above those files. Those trees reveal sibling filenames, modes and object IDs, including unselected names. The [pack writer](../internal/intake/bundle.go) includes only the explicitly listed objects and omits the original commit message, prior history and unrelated file bodies. Both receipt and bundle may be sensitive. Use a private destination outside the checkout and its Git directory. Existing files are refused. The local Git operation allows 45 seconds, 8 MiB of directory listings and a 16 MiB pack. The checkout must be trusted, complete and use SHA-1 object names. No network Git protocol, clean or smudge filter, checkout hook, signing key or customer author identity is used.
 
+The CLI requests `GET /v1/missions/{id}/patch?stamp=verdict` for each authorized read. It refuses to release a bundle if the verifier timestamp is missing or changes during review. Update the local CLI and server together. The standard patch response and existing delivery pins stay unchanged.
+
+The receipt's `verdictUnix` is the verifier's recorded time, in whole seconds. The exporter uses that instant in UTC as the review commit's author and committer dates. A retry no longer picks up the current time. See [Git commit dates](https://git-scm.com/docs/git-commit-tree#_date_formats). The time identifies the decision. It does not record when a person exported a copy or authenticate a machine clock. Repeated exports of the same selection should have the same commit and tree. Compare the bundle digest for the specific export. Different Git versions may encode the same objects differently.
+
 To inspect the one-commit branch in a throwaway local copy, first compare the bundle SHA-256 with `bundleSHA256` in the receipt. The following commands need `jq` and do not check out any files. They use a trusted source repository and a private empty destination.
 
 ```sh

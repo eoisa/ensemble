@@ -188,6 +188,10 @@ func TestPatchExportChecksAuthorityAndExactCandidate(t *testing.T) {
 		var got PatchExport
 		err := s.View(t.Context(), who, func(tx *Tx) error {
 			v, err := tx.SelectedPatch(id)
+			stamped, check := tx.ReviewPatch(id)
+			if !errors.Is(err, check) || check == nil && (stamped.PatchExport != v || stamped.VerdictUnix <= 0 || stamped.Pin() != v.Pin()) {
+				t.Fatal("verdict export changed authorization or receipt", err, check)
+			}
 			got = v
 			return err
 		})

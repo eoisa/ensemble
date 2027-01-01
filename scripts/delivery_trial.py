@@ -162,6 +162,9 @@ def run(env, root, out, *, browser=False, portfolio=False, matrix=False):
             and completed["verified"], "unexpected accepted delivery")
     repeated = request("retried", preview["approval"])
     require(second == repeated["fleet"], "repeated verification started new work")
+    require(completed.get("verdictUnix", 0) > 0 and completed == repeated
+            and (work / "accepted.bundle").read_bytes() == (work / "retried.bundle").read_bytes(),
+            "exported receipt or Git objects changed on retry")
     git(repo, "bundle", "verify", str(work / "accepted.bundle"))
     require(git(repo, "rev-parse", "HEAD") == base and not git(repo, "status", "--porcelain"),
             "original repository changed")

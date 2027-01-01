@@ -79,18 +79,18 @@ func TestReviewFunction(t *testing.T) {
 	good := core.PatchExport{Mission: core.ID("mission"), Revision: 3, Snapshot: core.ID("src"), Candidate: core.ID("artifact"), Verdict: core.ID("artifact"),
 		ReviewHash: project.ReviewHash(s.Snapshot, info, values), BaseHash: s.Hash(), CandidateHash: next.Hash(), Digest: core.Digest([]byte(diff)), Diff: diff}
 	t.Run("approved_solve", func(t *testing.T) { exerciseSolve(t, dir, s, good, checker) })
-	for _, name := range []string{"digest", "brief", "malformed", "other", "wrong", "hold", "withdrawn_holdout", "withdrawn_failure", "with_holdout", "replaced", "delivered", "exists"} {
+	for _, name := range []string{"digest", "brief", "malformed", "other", "wrong", "hold", "withdrawn_holdout", "withdrawn_failure", "with_holdout", "replaced", "restamped", "unstamped", "delivered", "exists"} {
 		t.Run(name, func(t *testing.T) {
 			var calls atomic.Int32
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				i := calls.Add(1)
 				body, err := io.ReadAll(r.Body)
-				if err != nil || len(body) != 0 || r.Method != "GET" || r.URL.RequestURI() != "/v1/missions/"+good.Mission+"/patch" || r.Header.Get("Authorization") != "Bearer test" {
+				if err != nil || len(body) != 0 || r.Method != "GET" || r.URL.RequestURI() != "/v1/missions/"+good.Mission+"/patch?stamp=verdict" || r.Header.Get("Authorization") != "Bearer test" {
 					t.Error("unexpected request")
 					http.Error(w, "untrusted response", 403)
 					return
 				}
-				reply := good
+				reply := core.ReviewPatch{PatchExport: good, VerdictUnix: 1712312345}
 				switch name {
 				case "brief":
 					alt := s.Snapshot
@@ -112,6 +112,12 @@ func TestReviewFunction(t *testing.T) {
 					if i == 2 {
 						http.Error(w, "untrusted response", 404)
 						return
+					}
+				case "unstamped":
+					reply.VerdictUnix = 0
+				case "restamped":
+					if i == 2 {
+						reply.VerdictUnix++
 					}
 				case "replaced":
 					if i == 2 {
@@ -145,7 +151,7 @@ func TestReviewFunction(t *testing.T) {
 			switch name {
 			case "digest":
 				wantCalls = 0
-			case "malformed", "other", "brief", "wrong":
+			case "malformed", "other", "brief", "wrong", "unstamped":
 				wantCalls = 1
 			}
 			if calls.Load() != wantCalls {

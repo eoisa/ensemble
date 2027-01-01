@@ -104,7 +104,7 @@ func exerciseSolve(t *testing.T, dir string, sub project.Submission, good core.P
 			}
 			_ = reply.Encode(core.Detail{Mission: m})
 		case "GET /v1/missions/" + good.Mission + "/patch":
-			p := good
+			p := core.ReviewPatch{PatchExport: good, VerdictUnix: 1712312345}
 			switch downloads.Add(1) {
 			case 1:
 				p.Snapshot = core.ID("src")
