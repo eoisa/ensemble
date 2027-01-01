@@ -54,6 +54,14 @@ Run `make read-trial` from the repository root with the local toolchain on `PATH
 
 Both customers share a development host in this rehearsal. Expect results to depend on machine load. The command keeps `quiet.json`, `busy.json` and the completed `comparison.json` in the private run directory printed at startup. A miss on either target fails the command. Do not copy the whole directory into a report. It also contains local logins, database settings and mission records.
 
+### First local read rehearsal
+
+On 1 January 2027 the Mac was also running local model tests, a separate replay and other development work. Both samples used the same host and login. The 1,000 reads before dispatch had a p95 of 35.101 ms. The next 1,000 had a p95 of 51.348 ms. The 1.463 ratio missed the 1.2 limit, even with both measurements below 100 ms. The first reading only means this trial's workers had yet to start. Other machine traffic varied during the experiment.
+
+All 320 workers met the progress rule for the entire 120 seconds. Both passes agreed on 719,323,136 decisions in 400 jobs. For this trial the busy sample, including the clock margin, touched seconds 3 through 81 of the window. `make read-trial` exited with a failure because both criteria must hold.
+
+Use `make policy-audit` to [repeat the comparison](../scripts/read_audit.py) from the [compressed trial](results/read-trial-loaded.json.gz). The archive contains the raw read times and worker intervals plus the prior replay result. The audit checks the interval counts, timestamps and latency independently, then compares them to a new CLI decision. It does not rerun every policy decision or prove the clocks of a remote staging deployment.
+
 ## Isolating an API and database
 
 The original probe shares Northstar's API and database. A second probe uses another disposable PostgreSQL cluster, API, credentials and worker. It learns only the synthetic mission identifier and seven schedule fields. It receives no service address or login. In both runs the larger swarm had 2,100 assignments and 100 jobs queued. Each cell runs its own Juniper delivery before measuring.

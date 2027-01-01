@@ -418,6 +418,7 @@ policy-audit:
 	python3 -B scripts/loss_trial_test.py
 	python3 -B scripts/matrix_diagnostic_test.py
 	python3 -B scripts/policy_audit.py
+	python3 -B scripts/read_audit.py
 	python3 -B scripts/policy_stop_test.py
 	python3 -B scripts/policy_stop.py
 policy-trial policy-scale policy-spread policy-capacity policy-reserve policy-window:
