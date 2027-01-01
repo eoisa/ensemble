@@ -10,16 +10,16 @@ import (
 
 const guardInputs = `
  SELECT 'scope'::text AS kind,encode(sha256(convert_to(tenant||':'||space,'UTF8')),'hex') AS value
-   FROM isa.workspaces WHERE tenant=$1 AND space=$2
+   FROM ensemble.workspaces WHERE tenant=$1 AND space=$2
  UNION ALL
  SELECT 'login',encode(sha256(convert_to(principal::text,'UTF8')),'hex')
-   FROM isa.pool_logins WHERE tenant=$1 AND space=$2
+   FROM ensemble.pool_logins WHERE tenant=$1 AND space=$2
  UNION ALL
  SELECT 'account',encode(sha256(convert_to(account,'UTF8')),'hex')
-   FROM isa.provider_accounts WHERE tenant=$1 AND space=$2
+   FROM ensemble.provider_accounts WHERE tenant=$1 AND space=$2
  UNION ALL
  SELECT 'key',encode(sha256(convert_to(credential,'UTF8')),'hex')
-   FROM isa.provider_keys WHERE tenant=$1 AND space=$2`
+   FROM ensemble.provider_keys WHERE tenant=$1 AND space=$2`
 
 // Compute once from the source records and then from the independent
 // fence registry. A restore is incomplete if either side is wrong.
@@ -27,7 +27,7 @@ func retirementReceipt(ctx context.Context, tx pgx.Tx, s Scope, approval string,
 	proof := RetirementReceipt{Scope: s, Approval: approval}
 	q, args := guardInputs, []any{s.Tenant, s.Space}
 	if saved {
-		q = "SELECT kind,value FROM isa.retired_ids WHERE seal=$1"
+		q = "SELECT kind,value FROM ensemble.retired_ids WHERE seal=$1"
 		args = []any{approval}
 	}
 	rows, err := tx.Query(ctx, `SELECT kind,value FROM (`+q+`) AS ids ORDER BY kind COLLATE "C",value COLLATE "C"`, args...)
@@ -56,7 +56,7 @@ func retirementReceipt(ctx context.Context, tx pgx.Tx, s Scope, approval string,
 
 func checkRetirement(ctx context.Context, tx pgx.Tx, s Scope, expected string) (RetirementReceipt, error) {
 	var approval string
-	if err := tx.QueryRow(ctx, `SELECT seal FROM isa.retired_ids WHERE kind='scope' AND value=$1`, Digest([]byte(s.Tenant+":"+s.Space))).Scan(&approval); err != nil {
+	if err := tx.QueryRow(ctx, `SELECT seal FROM ensemble.retired_ids WHERE kind='scope' AND value=$1`, Digest([]byte(s.Tenant+":"+s.Space))).Scan(&approval); err != nil {
 		return RetirementReceipt{}, errRetirementProof
 	}
 	receipt, err := retirementReceipt(ctx, tx, s, approval, true)

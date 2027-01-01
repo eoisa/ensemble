@@ -12,15 +12,13 @@ In this [completed mission](docs/screenshots/mission.png), a [local model](docs/
 
 ## Run locally
 
-Ensemble is the app’s name. The project and runtime use **Isa Harness** internally. The command-line tool is `isa`.
-
 **Hosting a tester?** Follow the [supervised alpha walkthrough](docs/alpha.md). After setup, `make alpha` creates a fresh local session for one participant. Use `make alpha-device` for an optional on-device model. Both print a private browser address and discard that session’s database on normal exit. Use sample information only.
 
 Use macOS or Linux with Git, PostgreSQL 17 or newer including server binaries on your PATH, Node 22.12 or newer, npm, Make and Python 3.12 or newer. The bootstrap script uses Go 1.26+ or fetches a verified SDK into the checkout. Run as a regular user.
 
 ```sh
-git clone https://github.com/eoisa/isa-harness.git
-cd isa-harness
+git clone https://github.com/eoisa/ensemble.git
+cd ensemble
 make dev
 ```
 
@@ -28,7 +26,9 @@ make dev
 2. Follow the team. Ask **What assumption guided the plan?** The lead reads the current record without changing the mission.
 3. After delivery, open **Plan and outcome** to compare the proposal with the result. Inspect the patch under **Evidence**.
 
-This first exercise uses deterministic agents, real PostgreSQL transactions, a small JavaScript application and simulated publication. It needs no model account. The launcher creates a socket-only cluster under `.local/`. Use only synthetic inputs. Keep the demo on loopback with no public tunnel or proxy. Stop the foreground server with Ctrl+C, run `make stop` to stop its database and use `make start` to return after setup.
+This first exercise uses deterministic agents, real PostgreSQL transactions, a small JavaScript application and simulated publication. It needs no model account. The launcher creates a socket-only cluster under `.local/ensemble/`. Use only synthetic inputs. Keep the demo on loopback with no public tunnel or proxy. Stop the foreground server with Ctrl+C, run `make stop` to stop its database and use `make start` to return after setup.
+
+**Updating an existing checkout?** The CLI is now `ensemble` and settings use the `ENSEMBLE_` prefix. Stop the previous demo before starting Ensemble on port 7310. The new demo starts with a separate database and credentials. [See the upgrade notes](docs/guide.md#updating-an-existing-checkout).
 
 ## Use a local model
 
@@ -53,13 +53,13 @@ In a second terminal at the project root, with the demo running, start another l
 
 ```sh
 export PATH="$PWD/.local/bin:$PATH"
-isa run --forum "Make onboarding better."
-isa status
-isa outcomes
-isa help
+ensemble run --forum "Make onboarding better."
+ensemble status
+ensemble outcomes
+ensemble help
 ```
 
-Open **Change outcomes** or use `isa outcomes` to [count deliveries without recorded follow-up](docs/outcomes.md#which-changes-needed-no-recorded-follow-up). Failed and interrupted work stays in the cost calculation.
+Open **Change outcomes** or use `ensemble outcomes` to [count deliveries without recorded follow-up](docs/outcomes.md#which-changes-needed-no-recorded-follow-up). Failed and interrupted work stays in the cost calculation.
 
 The [command guide](docs/guide.md#try-the-cli) covers questions, mission history, pause and recovery, budgets and artifact export. See [terminal sign-in](docs/terminal.md) for a connected workspace.
 
@@ -86,4 +86,4 @@ A [30-minute model-led trial](docs/two-hosts.md#letting-the-model-choose-shorter
 
 ## Design and scope
 
-Read the [original brief](docs/design/output/pdf/isa-harness-brief.pdf), [runtime contracts](docs/design/architecture.md), [governance model](docs/design/governance.md), [capacity requirements](docs/design/capacity.md) and [release tests](docs/design/validation.md). The [status page](docs/status.md) distinguishes local results, simulations and remaining customer trials.
+Read the [original brief](docs/design/output/pdf/ensemble-brief.pdf), [runtime contracts](docs/design/architecture.md), [governance model](docs/design/governance.md), [capacity requirements](docs/design/capacity.md) and [release tests](docs/design/validation.md). The [status page](docs/status.md) distinguishes local results, simulations and remaining customer trials.

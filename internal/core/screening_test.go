@@ -88,7 +88,7 @@ func TestScreenBoard(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		if len(inbox.Items) != 1 || inbox.Open != 1 || inbox.Items[0].Source != source || inbox.Items[0].Actor != "isa-system" || inbox.Items[0].Category != "suppression" {
+		if len(inbox.Items) != 1 || inbox.Open != 1 || inbox.Items[0].Source != source || inbox.Items[0].Actor != "ensemble-system" || inbox.Items[0].Category != "suppression" {
 			t.Fatal(inbox)
 		}
 		caseID = inbox.Items[0].ID
@@ -157,13 +157,13 @@ func TestScreenBoard(t *testing.T) {
 	})
 	// Direct modifications cannot clear the restriction.
 	if err := s.Write(t.Context(), p, func(tx *Tx) error {
-		tx.exec(`UPDATE isa.posts SET data=data-'screening' WHERE id=$1`, source)
+		tx.exec(`UPDATE ensemble.posts SET data=data-'screening' WHERE id=$1`, source)
 		return nil
 	}); err == nil {
 		t.Fatal("cleared original")
 	}
 	if err := s.Write(t.Context(), p, func(tx *Tx) error {
-		tx.exec(`UPDATE isa.posts SET data=data||'{"allowAgents":true}'::jsonb WHERE id=$1`, source)
+		tx.exec(`UPDATE ensemble.posts SET data=data||'{"allowAgents":true}'::jsonb WHERE id=$1`, source)
 		return nil
 	}); err == nil {
 		t.Fatal("changed route")

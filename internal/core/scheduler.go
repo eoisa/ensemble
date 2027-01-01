@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/eoisa/isa-harness/internal/fixture"
-	"github.com/eoisa/isa-harness/internal/project"
+	"github.com/eoisa/ensemble/internal/fixture"
+	"github.com/eoisa/ensemble/internal/project"
 )
 
 type Quote struct {
@@ -100,8 +100,8 @@ func (t *Tx) markUnknown(attempt string) {
 }
 func (t *Tx) unsettled(id string) bool {
 	var yes bool
-	t.read(`SELECT EXISTS(SELECT 1 FROM isa.expenses WHERE mission=$1 AND data->>'state'='unknown')
-   OR EXISTS(SELECT 1 FROM isa.effects WHERE mission=$1 AND data->>'state' IN ('dispatching','unknown'))`, &yes, id)
+	t.read(`SELECT EXISTS(SELECT 1 FROM ensemble.expenses WHERE mission=$1 AND data->>'state'='unknown')
+   OR EXISTS(SELECT 1 FROM ensemble.effects WHERE mission=$1 AND data->>'state' IN ('dispatching','unknown'))`, &yes, id)
 	return yes
 }
 func (t *Tx) settle(m *Mission, attempt, ref string, charge int64) error {
@@ -179,7 +179,7 @@ func (t *Tx) available(m Mission) int {
 	t.read(`WITH active AS MATERIALIZED (
    SELECT a.leased, b.data->>'owner' = $2 AS mine,
      CASE WHEN b.id = $1 THEN $3::int ELSE (b.data->>'slots')::int END AS cap
-   FROM isa.task_counts a JOIN isa.missions b
+   FROM ensemble.task_counts a JOIN ensemble.missions b
      ON (b.tenant,b.space,b.id) = (a.tenant,a.space,a.mission)
    WHERE a.tenant=$5 AND a.space=$6 AND a.leased>0
  ), bands AS (
@@ -193,7 +193,7 @@ func (t *Tx) available(m Mission) int {
 }
 
 func (t *Tx) expire(m *Mission) {
-	expired := list[Task](t, `SELECT * FROM isa.expired_tasks($1,$2,$3,$4)`, t.Tenant, t.Space, m.ID, t.Now)
+	expired := list[Task](t, `SELECT * FROM ensemble.expired_tasks($1,$2,$3,$4)`, t.Tenant, t.Space, m.ID, t.Now)
 	for _, x := range expired {
 		var charge Expense
 		if !t.get("expenses", x.Attempt, &charge) || charge.Mission != m.ID || charge.State != "held" {
@@ -400,7 +400,7 @@ func (x *Task) accept(report string) Event {
 }
 
 // Preserve the child index order while looking for one unfinished sibling.
-const pendingSibling = `SELECT isa.pending_child($3,$4,$1,$2)`
+const pendingSibling = `SELECT ensemble.pending_child($3,$4,$1,$2)`
 
 func (t *Tx) accept(m Mission, x *Task, report string) {
 	t.finishAssignment(m, x, report, false)
@@ -726,7 +726,7 @@ func (t *Tx) apply(m *Mission, x *Task, out Outcome) error {
 			return errRepeatedLine
 		}
 		var repeated bool
-		t.read(`SELECT EXISTS(SELECT 1 FROM isa.artifacts WHERE mission=$1 AND
+		t.read(`SELECT EXISTS(SELECT 1 FROM ensemble.artifacts WHERE mission=$1 AND
         (data->>'revision')::int=$2 AND data->>'kind'='patch' AND data->>'hash'=$3)`, &repeated, m.ID, m.Revision, next.Hash())
 		if repeated {
 			return errExistingPatch

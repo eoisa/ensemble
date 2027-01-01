@@ -32,7 +32,7 @@ type InspectionPage struct {
 	Next     string    `json:"next,omitempty"`
 }
 
-const inspectionRows = `SELECT data FROM isa.events
+const inspectionRows = `SELECT data FROM ensemble.events
  WHERE tenant=$1 AND space=$2 AND inspection_topic=$3
  AND seq<$4 ORDER BY seq DESC LIMIT $5`
 

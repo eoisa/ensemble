@@ -182,7 +182,7 @@ func TestForumBudgetsAreScoped(t *testing.T) {
 		if _, err := tx.Post(topic.ID, NewPost{Text: "over bytes", Intent: "result"}); !errors.Is(err, ErrLimit) {
 			t.Fatal("byte limit")
 		}
-		tx.exec(`INSERT INTO isa.posts(tenant,space,id,data)
+		tx.exec(`INSERT INTO ensemble.posts(tenant,space,id,data)
        SELECT $1,$2,'test-'||i,jsonb_build_object('id','test-'||i,'thread',$3::text,'author','robot-'||i,'text','f')
        FROM generate_series(1,584) i`, tx.Tenant, tx.Space, topic.ID)
 		if tx.allowPost(false, "unused", "", "public") {

@@ -14,13 +14,13 @@ For a reviewable staging plan, see [one Kubernetes namespace per workspace](stag
 
 Use the [connected operator guide](connected.md) to prepare a protected configuration, an isolated database, an HTTPS origin and OIDC. This is a deployment contract for development and staging. No public SaaS is provisioned by this repository.
 
-The image entrypoint is `/isa`. The default configuration path is `/run/isa/config.json`. Supply a read-only file accessible to numeric UID and GID 65532. Use the same reviewed configuration and checker digest for the API, all workers and deployment jobs. Run `/isa validate` with the configuration and `/isa validate --worker` inside the worker environment to [check credentials and account bindings offline](connected.md#model-accounts-and-key-rotation). Inject only the necessary secrets into each process from a secret manager. Avoid shared environment files, build arguments and command-line secret values.
+The image entrypoint is `/ensemble`. The default configuration path is `/run/ensemble/config.json`. Supply a read-only file accessible to numeric UID and GID 65532. Use the same reviewed configuration and checker digest for the API, all workers and deployment jobs. Run `/ensemble validate` with the configuration and `/ensemble validate --worker` inside the worker environment to [check credentials and account bindings offline](connected.md#model-accounts-and-key-rotation). Inject only the necessary secrets into each process from a secret manager. Avoid shared environment files, build arguments and command-line secret values.
 
 | Process | Arguments | Settings and access |
 | --- | --- | --- |
 | Initialization job | `init` | Both database URLs. Run once before starting the first replicas. Use `sync` only for reviewed [changes](connected.md#change-an-existing-deployment). |
-| API | `serve` | `ISA_API_ONLY=true`, `ISA_DATABASE_URL` for the restricted role, OIDC client secret. Use `ISA_LISTEN=0.0.0.0:7310` **only** on an isolated workload network behind the proxy. |
-| Worker pool | `worker` | Restricted database URL, the approved model keys, optional GitHub App key and read-only checker file at the configured path. Set `ISA_WORKERS` for the pool. No inbound port. |
+| API | `serve` | `ENSEMBLE_API_ONLY=true`, `ENSEMBLE_DATABASE_URL` for the restricted role, OIDC client secret. Use `ENSEMBLE_LISTEN=0.0.0.0:7310` **only** on an isolated workload network behind the proxy. |
+| Worker pool | `worker` | Restricted database URL, the approved model keys, optional GitHub App key and read-only checker file at the configured path. Set `ENSEMBLE_WORKERS` for the pool. No inbound port. |
 | Readiness probe | `probe` | Execute inside the API container with the same configuration. Checks `/readyz` and fetches the compiled UI entry script via loopback, with the public Host and no credentials. |
 
 Set `sslmode=verify-full` and an appropriate CA file for PostgreSQL over a network. Keep the migration URL out of all long-running processes. See [worker pools](worker-pools.md) for optional broker permissions. Cap aggregate connection pools within the database connection budget. Keep replicas for separate trust zones isolated and grant egress only to their required dependencies. Application-level row policies assume a trusted service that sets the authorized workspace for each transaction. [Dedicated database logins](database-identity.md) add an independent single-workspace check. Direct database access and control of the service process are privileged.
@@ -31,7 +31,7 @@ Terminate TLS on the proxy, preserve the configured Host, disable buffering for 
 
 ## Diagnose a service failure without exposing the request
 
-Shared logs use fixed labels for unexpected API errors, failures to schedule work, failed turns and the HTTP server's fallback log. Service startup failures report the stage and a category. For example, `serve failed during configuration (file_missing)` tells the operator to check the configuration mount without printing a path. Run `isa validate` with the reviewed configuration in a private operator terminal for detailed validation.
+Shared logs use fixed labels for unexpected API errors, failures to schedule work, failed turns and the HTTP server's fallback log. Service startup failures report the stage and a category. For example, `serve failed during configuration (file_missing)` tells the operator to check the configuration mount without printing a path. Run `ensemble validate` with the reviewed configuration in a private operator terminal for detailed validation.
 
 | Observed category | First check |
 | --- | --- |
@@ -49,6 +49,6 @@ This covers the API and worker error paths, terminal callback server, process di
 Run the focused checks from a development checkout.
 
 ```sh
-go test -race -count=5 ./cmd/isa ./internal/servicelog ./internal/httpapi ./internal/execution \
+go test -race -count=5 ./cmd/ensemble ./internal/servicelog ./internal/httpapi ./internal/execution \
   -run '^Test(ServiceCauses|HTTPServerErrorsStayPrivate|RequestServiceLog|WorkerServiceLog|StartupLog)$'
 ```

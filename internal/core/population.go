@@ -5,7 +5,7 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/eoisa/isa-harness/internal/project"
+	"github.com/eoisa/ensemble/internal/project"
 )
 
 // Recognize a short, affirmative instruction from the current owner goal.

@@ -35,7 +35,7 @@ type configPin struct {
 
 func (t *Tx) pin() configPin {
 	var pin configPin
-	t.read("SELECT jsonb_build_object('version',config_version,'digest',config_digest,'incarnation',incarnation,'pending',recovery_pending) FROM isa.workspaces", &pin)
+	t.read("SELECT jsonb_build_object('version',config_version,'digest',config_digest,'incarnation',incarnation,'pending',recovery_pending) FROM ensemble.workspaces", &pin)
 	return pin
 }
 
@@ -104,8 +104,8 @@ func (s *Store) Configure(ctx context.Context, d Deployment, sync bool) error {
 	return s.run(ctx, Principal{Scope: d.Scope}, txSetup, func(t *Tx) error {
 		if t.Workspace.ID == "" {
 			// Re-read after the insert to serialize concurrent initializers.
-			t.exec("INSERT INTO isa.workspaces(tenant,space,data) VALUES($1,$2,$3) ON CONFLICT DO NOTHING", d.Tenant, d.Space, d.Policy)
-			if !t.read("SELECT data FROM isa.workspaces FOR UPDATE", &t.Workspace) {
+			t.exec("INSERT INTO ensemble.workspaces(tenant,space,data) VALUES($1,$2,$3) ON CONFLICT DO NOTHING", d.Tenant, d.Space, d.Policy)
+			if !t.read("SELECT data FROM ensemble.workspaces FOR UPDATE", &t.Workspace) {
 				return ErrConflict
 			}
 		}
@@ -114,13 +114,13 @@ func (s *Store) Configure(ctx context.Context, d Deployment, sync bool) error {
 			return nil
 		}
 		var legacy bool
-		t.read("SELECT EXISTS(SELECT 1 FROM isa.members)", &legacy)
+		t.read("SELECT EXISTS(SELECT 1 FROM ensemble.members)", &legacy)
 		if !sync && (pin.Version > 0 || legacy && !d.Demo) {
-			return fmt.Errorf("%w. Verify the complete member list and run isa sync", ErrConfiguration)
+			return fmt.Errorf("%w. Verify the complete member list and run ensemble sync", ErrConfiguration)
 		}
 		if d.Policy.SinglePilot && !t.Workspace.SinglePilot {
 			var used bool
-			if !t.read("SELECT EXISTS(SELECT 1 FROM isa.missions WHERE tenant=$1 AND space=$2)", &used, t.Tenant, t.Space) || used || t.Workspace.Held != 0 || t.Workspace.Spent != 0 {
+			if !t.read("SELECT EXISTS(SELECT 1 FROM ensemble.missions WHERE tenant=$1 AND space=$2)", &used, t.Tenant, t.Space) || used || t.Workspace.Held != 0 || t.Workspace.Spent != 0 {
 				return fmt.Errorf("%w: singlePilot needs a fresh workspace without prior missions or charges", ErrConfiguration)
 			}
 		}
@@ -136,12 +136,12 @@ func (s *Store) Configure(ctx context.Context, d Deployment, sync bool) error {
 		if legacy {
 			// Queued leases and publication claims must not outlive a policy
 			// change. Preserve unsettled liabilities until reconciliation.
-			t.exec("DELETE FROM isa.login_challenges")
-			t.exec("UPDATE isa.sessions SET revoked=$1 WHERE revoked IS NULL", t.Now)
-			t.exec(`UPDATE isa.reviews SET data=jsonb_set(data,'{expires}',to_jsonb($1::timestamptz))
+			t.exec("DELETE FROM ensemble.login_challenges")
+			t.exec("UPDATE ensemble.sessions SET revoked=$1 WHERE revoked IS NULL", t.Now)
+			t.exec(`UPDATE ensemble.reviews SET data=jsonb_set(data,'{expires}',to_jsonb($1::timestamptz))
          WHERE (data->>'expires')::timestamptz>$1`, t.Now)
-			t.exec("UPDATE isa.members SET forum_cursor=forum_cursor+1")
-			for _, m := range list[Mission](t, `SELECT data FROM isa.missions WHERE data->>'state' NOT IN ('cancelled','delivered','failed','archived')`) {
+			t.exec("UPDATE ensemble.members SET forum_cursor=forum_cursor+1")
+			for _, m := range list[Mission](t, `SELECT data FROM ensemble.missions WHERE data->>'state' NOT IN ('cancelled','delivered','failed','archived')`) {
 				m.Slots = min(m.Slots, d.Policy.MaxWorkers)
 				if !d.Policy.AllowLarge {
 					m.Slots = min(m.Slots, 1000)
@@ -154,7 +154,7 @@ func (s *Store) Configure(ctx context.Context, d Deployment, sync bool) error {
 		w.Spent = t.Workspace.Spent
 		w.Held = t.Workspace.Held
 		w.Revision = t.Workspace.Revision + 1
-		t.exec("UPDATE isa.workspaces SET data=$1,config_version=config_version+1,config_digest=$2", w, d.Digest)
+		t.exec("UPDATE ensemble.workspaces SET data=$1,config_version=config_version+1,config_digest=$2", w, d.Digest)
 		t.record(Event{Kind: "configuration.applied", Private: true, Detail: fmt.Sprintf("Version %d · %d configured accounts", pin.Version+1, len(d.Members))})
 		return t.failure
 	})
@@ -167,7 +167,7 @@ func (t *Tx) syncPrincipals(d Deployment) error {
 		Subject string `json:"subject"`
 	}
 	seen := map[string]string{}
-	for _, v := range list[stored](t, `SELECT jsonb_build_object('member',data,'subject',coalesce(principal_digest,'')) FROM isa.members`) {
+	for _, v := range list[stored](t, `SELECT jsonb_build_object('member',data,'subject',coalesce(principal_digest,'')) FROM ensemble.members`) {
 		current[v.Member.ID] = v.Member
 		if v.Subject != "" {
 			seen[v.Subject] = v.Member.ID
@@ -180,7 +180,7 @@ func (t *Tx) syncPrincipals(d Deployment) error {
 	selected := map[string]bool{}
 	for _, m := range d.Members {
 		digest := d.Principals[m.ID]
-		if len(digest) != 64 || selected[m.ID] || !ValidID(m.ID) || m.ID == "isa-system" ||
+		if len(digest) != 64 || selected[m.ID] || !ValidID(m.ID) || m.ID == "ensemble-system" ||
 			!(m.Admin() || m.Role == "security" || m.Role == "member" || m.Role == "service") ||
 			m.Revision != 0 || m.Suspended || !validText(m.Name, 160) {
 			return ErrInvalid
@@ -198,7 +198,7 @@ func (t *Tx) syncPrincipals(d Deployment) error {
 			}
 		}
 		activeAdmin = activeAdmin || (m.Admin() && !m.Disabled && !m.Suspended)
-		t.exec(`INSERT INTO isa.members(tenant,space,id,data,principal_digest) VALUES ($1,$2,$3,$4,$5)
+		t.exec(`INSERT INTO ensemble.members(tenant,space,id,data,principal_digest) VALUES ($1,$2,$3,$4,$5)
      ON CONFLICT(tenant,space,id) DO UPDATE SET data=excluded.data,principal_digest=excluded.principal_digest`, t.Tenant, t.Space, m.ID, m, digest)
 	}
 	if !activeAdmin {

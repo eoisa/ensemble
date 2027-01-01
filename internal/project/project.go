@@ -139,6 +139,7 @@ func patchLines(s string) []string {
 // after import. Only the server-assigned ID changes. The suite digest
 // includes helper declarations, exact arguments and expected answers.
 // Aggregate records bind the original CSV bytes without retaining them.
+// The v1 digest tag must stay stable for existing review receipts.
 func ReviewHash(s Snapshot, checks CheckInfo, values []Baseline) string {
 	s.ID = ""
 	b, _ := json.Marshal(struct {

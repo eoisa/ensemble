@@ -4,8 +4,8 @@ import (
 	"slices"
 	"time"
 
-	"github.com/eoisa/isa-harness/internal/capacity"
-	"github.com/eoisa/isa-harness/internal/workset"
+	"github.com/eoisa/ensemble/internal/capacity"
+	"github.com/eoisa/ensemble/internal/workset"
 )
 
 // MatrixPace is an on-demand warning for a single read snapshot. The
@@ -99,8 +99,8 @@ func (s *paceSample) finish() (MatrixPace, error) {
 // plan from walking an entire mission's receipts for every lease.
 const matrixPaceSQL = `SELECT l.partial,l.lease_end,coalesce(e.data->>'at',''),e.data->'pack',
  coalesce(e.data->>'provider',''), CASE WHEN $5 THEN coalesce(e.data->>'poolTag','') ELSE '' END, coalesce(e.for_mission=l.mission AND e.for_revision=$4 AND e.data->>'task'=l.id AND e.data->>'attempt'=l.attempt,false)
- FROM isa.live_leases l LEFT JOIN LATERAL (
-    SELECT data,for_mission,for_revision FROM isa.exposures
+ FROM ensemble.live_leases l LEFT JOIN LATERAL (
+    SELECT data,for_mission,for_revision FROM ensemble.exposures
     WHERE tenant=l.tenant AND space=l.space AND id=l.attempt LIMIT 1
  ) e ON true
  WHERE l.tenant=$1 AND l.space=$2 AND l.mission=$3`

@@ -75,7 +75,7 @@ func (t *Tx) beginCorrection(m *Mission, e Effect) bool {
 	if !samePublication(*m, steps, round) || steps[2].ID != e.ID || steps[2].Attempt != e.Attempt {
 		return false
 	}
-	leads := list[Task](t, `SELECT data FROM isa.tasks WHERE tenant=$1 AND space=$2 AND mission=$3 AND task_revision=$4 AND data->>'role'='lead' LIMIT 2`, t.Tenant, t.Space, m.ID, m.Revision)
+	leads := list[Task](t, `SELECT data FROM ensemble.tasks WHERE tenant=$1 AND space=$2 AND mission=$3 AND task_revision=$4 AND data->>'role'='lead' LIMIT 2`, t.Tenant, t.Space, m.ID, m.Revision)
 	if len(leads) != 1 {
 		return false
 	}

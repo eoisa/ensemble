@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eoisa/isa-harness/internal/core"
-	"github.com/eoisa/isa-harness/internal/workset"
+	"github.com/eoisa/ensemble/internal/core"
+	"github.com/eoisa/ensemble/internal/workset"
 )
 
 func evaluationInput(t *testing.T) core.Job {

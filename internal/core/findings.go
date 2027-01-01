@@ -47,10 +47,10 @@ func (t *Tx) repeatedFinding(th Thread, m Mission, text string) bool {
 	if key == "" {
 		return true
 	}
-	for _, candidate := range list[string](t, `SELECT p.data->>'text' FROM isa.posts p
+	for _, candidate := range list[string](t, `SELECT p.data->>'text' FROM ensemble.posts p
    WHERE p.tenant=$1 AND p.space=$2 AND p.topic_id=$3 AND p.data->>'mission'=$4
     AND p.data->>'held'='false' AND EXISTS(
-      SELECT 1 FROM isa.exposures e WHERE e.tenant=$1 AND e.space=$2
+      SELECT 1 FROM ensemble.exposures e WHERE e.tenant=$1 AND e.space=$2
       AND e.id=p.data->>'attempt' AND e.for_mission=$4 AND e.for_revision=$5)
    ORDER BY p.accepted_at DESC,p.id DESC LIMIT 60`, t.Tenant, t.Space, th.ID, m.ID, m.Revision) {
 		if repeatKey(candidate) == key {

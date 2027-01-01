@@ -3,7 +3,7 @@ package core
 import (
 	"time"
 
-	"github.com/eoisa/isa-harness/internal/capacity"
+	"github.com/eoisa/ensemble/internal/capacity"
 )
 
 // Declare every possible work commitment against the same task owner,
@@ -35,7 +35,7 @@ func (t *Tx) declareAlternatives(m *Mission, r capacity.Request, sources []store
 func (t *Tx) matchOffer(m Mission) bool {
 	c := m.EvaluationChoice
 	var e Event
-	if c == nil || c.Digest != m.choiceDigest() || !t.read(`SELECT data FROM isa.events
+	if c == nil || c.Digest != m.choiceDigest() || !t.read(`SELECT data FROM ensemble.events
      WHERE tenant=$1 AND space=$2 AND mission=$3 AND data->>'kind'='evaluation.offered'
      ORDER BY seq LIMIT 1`, &e, t.Tenant, t.Space, m.ID) ||
 		e.Actor != m.Owner || e.Detail != c.Digest || !e.At.Equal(m.Created) {
@@ -49,7 +49,7 @@ func (t *Tx) matchOffer(m Mission) bool {
 
 func (t *Tx) matchInitialPlan(m Mission, kind, digest string) bool {
 	var event Event
-	return t.read(`SELECT data FROM isa.events WHERE tenant=$1 AND space=$2 AND mission=$3 ORDER BY seq LIMIT 1 OFFSET 1`, &event, t.Tenant, t.Space, m.ID) &&
+	return t.read(`SELECT data FROM ensemble.events WHERE tenant=$1 AND space=$2 AND mission=$3 ORDER BY seq LIMIT 1 OFFSET 1`, &event, t.Tenant, t.Space, m.ID) &&
 		event.Kind == kind && event.Detail == digest && event.Actor == m.Owner && event.At.Equal(m.Created)
 }
 
@@ -71,8 +71,18 @@ func (t *Tx) matchActivity(m Mission, p capacity.Plan) bool {
 		return false
 	}
 	var e Event
-	return t.read(`SELECT data FROM isa.events WHERE tenant=$1 AND space=$2 AND mission=$3 AND data->>'kind'='activity.chosen' ORDER BY seq LIMIT 1`, &e, t.Tenant, t.Space, m.ID) &&
+	return t.read(`SELECT data FROM ensemble.events WHERE tenant=$1 AND space=$2 AND mission=$3 AND data->>'kind'='activity.chosen' ORDER BY seq LIMIT 1`, &e, t.Tenant, t.Space, m.ID) &&
 		e.Actor == c.Attempt && e.Subject == option.Source && e.Detail == p.ID && e.At.Equal(*c.Decided)
+}
+
+// Only offline recounts may use the former device alias. The offer digest
+// binds that exact alias, and live dispatch still requires DeviceModel.
+func (m Mission) validRecordedChoiceRoutes() bool {
+	c := m.EvaluationChoice
+	if c != nil && c.Readers == nil {
+		return c.Allocated == 0 && RecordedDeviceModel(c.Model)
+	}
+	return m.validChoiceRoutes()
 }
 
 // MatchesChoice checks a recorded selection against a separately retained
@@ -85,7 +95,7 @@ func (m Mission) MatchesChoice(digest string, w capacity.Window) bool {
 		m.Created.UTC().Format(time.RFC3339Nano) != w.Plan.Created || m.Snapshot == "" || *m.Corpus != w.Corpus ||
 		*m.Measurement != w.Plan || c == nil || c.Digest != digest || c.Digest != m.choiceDigest() ||
 		len(c.Options) < 2 || len(c.Options) > 6 || len(c.Options) != len(c.Plans) ||
-		!m.validChoiceRoutes() || c.Readers != nil && c.Allocated != 2 || c.Disagreement != 0 || c.Selected < 1 || c.Selected > len(c.Plans) ||
+		!m.validRecordedChoiceRoutes() || c.Readers != nil && c.Allocated != 2 || c.Disagreement != 0 || c.Selected < 1 || c.Selected > len(c.Plans) ||
 		c.Plans[c.Selected-1] != w.Plan || c.Options[c.Selected-1].Source != m.Snapshot ||
 		c.Options[c.Selected-1].Profile != w.Corpus || c.First == nil || c.Decided == nil ||
 		c.First.Option != c.Selected || !ValidID(c.First.Attempt) || !ValidID(c.Attempt) || c.First.Attempt == c.Attempt ||

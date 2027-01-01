@@ -18,7 +18,7 @@ func TestViewIdentityReuse(t *testing.T) {
 	a.User, b.User = "sam", "sam"
 	mustWrite(t, s, owner, func(tx *Tx) error {
 		tx.Workspace.Budget--
-		tx.exec(`UPDATE isa.members SET data=data || '{"role":"security"}'::jsonb WHERE id='sam'`)
+		tx.exec(`UPDATE ensemble.members SET data=data || '{"role":"security"}'::jsonb WHERE id='sam'`)
 		return tx.failure
 	})
 	cfg := s.Pool.Config()
@@ -38,7 +38,7 @@ func TestViewIdentityReuse(t *testing.T) {
 				t.Fatalf("wrong identity for view %s", role)
 			}
 			var live bool
-			if !tx.read(`SELECT current_setting('isa.tenant')=$1 AND current_setting('isa.space')=$2 AND
+			if !tx.read(`SELECT current_setting('ensemble.tenant')=$1 AND current_setting('ensemble.space')=$2 AND
 				current_setting('transaction_read_only')='on' AND current_setting('transaction_isolation')='repeatable read'`, &live, p.Tenant, p.Space) || !live {
 				t.Fatal("wrong session boundary")
 			}
@@ -60,14 +60,14 @@ func TestViewIdentityReuse(t *testing.T) {
 	probe(Principal{Scope: Scope{Tenant: ID("tenant"), Space: a.Space}, User: a.User}, "", 0)
 	for _, state := range []string{`{"suspended":true}`, `{"suspended":false,"disabled":true}`} {
 		mustWrite(t, s, owner, func(tx *Tx) error {
-			tx.exec(`UPDATE isa.members SET data=data || $1::jsonb WHERE id='sam'`, state)
+			tx.exec(`UPDATE ensemble.members SET data=data || $1::jsonb WHERE id='sam'`, state)
 			return tx.failure
 		})
 		probe(b, "", 0)
 		probe(a, "member", 100_000_000)
 	}
 	var unscoped int
-	if err := pool.QueryRow(ctx, `SELECT count(*) FROM isa.members`).Scan(&unscoped); err != nil || unscoped != 0 {
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM ensemble.members`).Scan(&unscoped); err != nil || unscoped != 0 {
 		t.Fatal("leaked scope after a view", err)
 	}
 }
@@ -79,7 +79,7 @@ func TestViewIdentityBatch(t *testing.T) {
 		err := pgx.BeginTxFunc(t.Context(), s.Pool, pgx.TxOptions{AccessMode: pgx.ReadOnly, IsoLevel: pgx.RepeatableRead}, func(db pgx.Tx) error {
 			probe := &detailProbe{Tx: db, breakLast: fail}
 			tx := Tx{Scope: p.Scope, ctx: t.Context(), db: probe}
-			workspace, member, err := tx.viewIdentity(p.User, "SELECT data FROM isa.workspaces", nil)
+			workspace, member, err := tx.viewIdentity(p.User, "SELECT data FROM ensemble.workspaces", nil)
 			if len(probe.sizes) != 1 || probe.sizes[0] != 5 {
 				t.Fatal("expected one ordered batch", probe.sizes)
 			}

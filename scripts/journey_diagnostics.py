@@ -9,7 +9,7 @@ from product_journeys import digest, require
 
 def observe(row, detail):
     mission = detail["mission"]
-    require(mission["mode"] == "local" and mission["localModel"] == "isa-qwen3-4b"
+    require(mission["mode"] == "local" and mission["localModel"] == "ensemble-qwen3-4b"
             and mission["revision"] == 1 and mission["id"] == row["mission"]
             and mission["deviceTurns"] == row["modelTurns"] and mission["state"] == row["missionState"],
             "wrong mission, revision or counters")

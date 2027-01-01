@@ -23,7 +23,7 @@ def load(file):
 
 
 def cmd(*args):
-    return json.loads(sp.check_output(["isa", *args], env=dict(PATH=os.environ["PATH"]), timeout=240))
+    return json.loads(sp.check_output(["ensemble", *args], env=dict(PATH=os.environ["PATH"]), timeout=240))
 
 
 def read_session(directory):
@@ -63,9 +63,12 @@ def check_grants(receipt, mission, seats):
             break
     require([d["proposed"] for d in receipt["grants"]] == expected, "missing scale band")
     seen = set()
+    # Each run must use one system identity, including pre-rename archives.
+    system = receipt["grants"][0]["requester"]
+    require(system in ("ensemble-system", "isa-system"), "unexpected system identity")
     for d in receipt["grants"]:
         f = d["forecast"]
-        require(d["mission"] == f["mission"] == mission and d["requester"] == "isa-system"
+        require(d["mission"] == f["mission"] == mission and d["requester"] == system
                 and d["responder"] == "alex" and d["state"] == "approved" and d["kind"] == "scale"
                 and d["reviewThrough"] == seats and d["id"] not in seen
                 and f["slots"] == d["proposed"] and f["fits"] == f["free"] == d["proposed"] - current

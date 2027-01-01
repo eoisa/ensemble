@@ -10,7 +10,7 @@ import (
 // A reviewer without access to the first 24,000 private reports must
 // still be able to open the first public page and get an exact count.
 func TestOversightBurst(t *testing.T) {
-	if os.Getenv("ISA_SCALE_TEST") != "yes" {
+	if os.Getenv("ENSEMBLE_SCALE_TEST") != "yes" {
 		t.Skip("make scale")
 	}
 	s := database(t)
@@ -21,18 +21,18 @@ func TestOversightBurst(t *testing.T) {
 		for _, id := range []string{"private", "public"} {
 			tx.save("threads", id, Thread{ID: id, Owner: p.User, Members: []string{p.User}, Private: id == "private", Created: tx.Now})
 		}
-		tx.exec(`INSERT INTO isa.posts(tenant,space,id,data)
+		tx.exec(`INSERT INTO ensemble.posts(tenant,space,id,data)
      SELECT $1,$2,'post_'||n,jsonb_build_object('id','post_'||n,'thread',CASE WHEN n<=24000 THEN 'private' ELSE 'public' END,
       'author','alex','intent','finding','text','synthetic report target','created',$3::timestamptz)
      FROM generate_series(1,35000) n`, p.Tenant, p.Space, tx.Now)
 		reads := func(tables ...string) int64 {
 			var v int64
-			tx.read(`SELECT sum(coalesce(idx_tup_fetch,0)+seq_tup_read)::bigint FROM pg_stat_xact_user_tables WHERE schemaname='isa' AND relname=ANY($1::text[])`, &v, tables)
+			tx.read(`SELECT sum(coalesce(idx_tup_fetch,0)+seq_tup_read)::bigint FROM pg_stat_xact_user_tables WHERE schemaname='ensemble' AND relname=ANY($1::text[])`, &v, tables)
 			return v
 		}
 		baseline := reads("posts")
 		for i := 1; i <= 35000; i += 250 {
-			tx.exec(`INSERT INTO isa.incidents(tenant,space,id,data)
+			tx.exec(`INSERT INTO ensemble.incidents(tenant,space,id,data)
      SELECT $1,$2,'incident_'||n,jsonb_build_object('id','incident_'||n,'source','post_'||n,
       'category','accuracy','reason','Review this claim','actor','sam','state','open',
       'missions','[]'::jsonb,'created',$3::timestamptz+n*interval '1 microsecond')

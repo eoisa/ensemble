@@ -9,15 +9,15 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/eoisa/isa-harness/internal/config"
-	"github.com/eoisa/isa-harness/internal/core"
-	"github.com/eoisa/isa-harness/internal/observed"
-	"github.com/eoisa/isa-harness/internal/workset"
+	"github.com/eoisa/ensemble/internal/config"
+	"github.com/eoisa/ensemble/internal/core"
+	"github.com/eoisa/ensemble/internal/observed"
+	"github.com/eoisa/ensemble/internal/workset"
 )
 
 func TestMain(m *testing.M) {
 	if len(os.Args) == 2 && os.Args[1] == MatrixPipeArgument {
-		for _, k := range []string{"ISA_DATABASE_URL", "ISA_ADMIN_URL", "ISA_CONFIG", "ISA_TEST_INVITE_MODULE", "HOME", "PATH", "ISA_PARENT_CANARY"} {
+		for _, k := range []string{"ENSEMBLE_DATABASE_URL", "ENSEMBLE_ADMIN_URL", "ENSEMBLE_CONFIG", "ENSEMBLE_TEST_INVITE_MODULE", "HOME", "PATH", "ENSEMBLE_PARENT_CANARY"} {
 			if _, ok := os.LookupEnv(k); ok {
 				os.Exit(3)
 			}
@@ -62,11 +62,11 @@ func TestEngineWire(t *testing.T) {
 }
 
 func TestIsolatedProcessChecker(t *testing.T) {
-	module := os.Getenv("ISA_TEST_INVITE_MODULE")
+	module := os.Getenv("ENSEMBLE_TEST_INVITE_MODULE")
 	if module == "" || testing.Short() {
 		t.Skip("make checker")
 	}
-	t.Setenv("ISA_PARENT_CANARY", "parent only")
+	t.Setenv("ENSEMBLE_PARENT_CANARY", "parent only")
 	data, err := os.ReadFile(module)
 	if err != nil {
 		t.Fatal(err)

@@ -146,13 +146,13 @@ class TimeChecks(unittest.TestCase):
         self.assertNotIn("test-value", str(err.exception))
         self.http.assert_called_once_with("api.github.com", timeout=5)
         self.assertEqual(self.conn.request.call_args.args,
-                         ("HEAD", f"/repos/eoisa/isa-harness?check={EPOCH*NS}"))
+                         ("HEAD", f"/repos/eoisa/ensemble?check={EPOCH*NS}"))
         self.assertEqual(self.conn.request.call_args.kwargs["headers"]["Authorization"], "Bearer test-value")
         self.sleep.assert_not_called()
 
     def test_local_clock_has_no_implicit_authorization(self):
         self.conn.getresponse.return_value = self.reply()
-        with patch.dict(h.os.environ, {"GITHUB_TOKEN": "unused", "ISA_CLOCK_TOKEN": "unused"}):
+        with patch.dict(h.os.environ, {"GITHUB_TOKEN": "unused", "ENSEMBLE_CLOCK_TOKEN": "unused"}):
             h.utc_check()
         self.assertNotIn("Authorization", self.conn.request.call_args.kwargs["headers"])
 
@@ -165,7 +165,7 @@ class JobObservation(unittest.TestCase):
         self.addCleanup(stack.close)
         self.dest = Path(stack.enter_context(tempfile.TemporaryDirectory())) / "timing"
         stack.enter_context(patch.dict(h.os.environ, {
-            "GITHUB_ACTIONS": "true", "GITHUB_REPOSITORY": "eoisa/isa-harness",
+            "GITHUB_ACTIONS": "true", "GITHUB_REPOSITORY": "eoisa/ensemble",
             "GITHUB_REF": "refs/heads/main", "GITHUB_EVENT_NAME": "workflow_dispatch"
         }, clear=True))
         stack.enter_context(patch.object(h.time, "time", return_value=EPOCH-100))
@@ -176,7 +176,7 @@ class JobObservation(unittest.TestCase):
 
     def job(self, stage, clock=False):
         if clock:
-            h.os.environ["ISA_CLOCK_TOKEN"] = "clock-only-test"
+            h.os.environ["ENSEMBLE_CLOCK_TOKEN"] = "clock-only-test"
         h.job_observation(stage, self.slot, self.dest)
 
     def test_only_clock_steps_get_the_token(self):

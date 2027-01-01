@@ -6,7 +6,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgtype"
 
-	"github.com/eoisa/isa-harness/internal/project"
+	"github.com/eoisa/ensemble/internal/project"
 )
 
 const TopicLimit = 24
@@ -71,7 +71,7 @@ func (t *Tx) topicPage(q ForumQuery) (ForumPage, error) {
 		if !t.get("threads", q.After, &th) || q.PublicOnly && th.Private || !t.inspect(th, q.Purpose, "page_marker") {
 			return ForumPage{}, ErrMissing
 		}
-		if !t.read("SELECT accepted_at FROM isa.threads WHERE tenant=$1 AND space=$2 AND id=$3", &after, t.Tenant, t.Space, q.After) {
+		if !t.read("SELECT accepted_at FROM ensemble.threads WHERE tenant=$1 AND space=$2 AND id=$3", &after, t.Tenant, t.Space, q.After) {
 			return ForumPage{}, ErrMissing
 		}
 	}
@@ -87,13 +87,13 @@ func (t *Tx) topicPage(q ForumQuery) (ForumPage, error) {
 	// Match before either limit. Literal substring matching avoids treating
 	// user input as wildcards. The selected Unicode collation also works in locale C.
 	const query = `SELECT jsonb_build_object('thread',th.data,'count',th.post_count)
-   FROM isa.threads th
+   FROM ensemble.threads th
    WHERE th.tenant=$1 AND th.space=$2 AND th.accepted_at IS NOT NULL AND (NOT $12 OR th.data->>'private'='false') AND (th.accepted_at,th.id)<($8,$9)
      AND CASE WHEN th.data->>'private'='false' OR th.data->'members' ? $3 OR $4
-      OR ($5 AND EXISTS(SELECT 1 FROM isa.reviews r WHERE r.tenant=$1 AND r.space=$2 AND r.topic_id=th.id
+      OR ($5 AND EXISTS(SELECT 1 FROM ensemble.reviews r WHERE r.tenant=$1 AND r.space=$2 AND r.topic_id=th.id
         AND r.reviewer=$3 AND r.valid_until>$6))
      THEN $7::text='' OR strpos(lower((th.data->>'title') COLLATE pg_catalog."unicode"),lower($7 COLLATE pg_catalog."unicode"))>0
-       OR EXISTS(SELECT 1 FROM isa.posts p
+       OR EXISTS(SELECT 1 FROM ensemble.posts p
            WHERE p.tenant=$1 AND p.space=$2 AND p.topic_id=th.id
              AND ($10 OR p.data->>'held'='false')
              AND strpos(lower((p.data->>'text') COLLATE pg_catalog."unicode"),lower($7 COLLATE pg_catalog."unicode"))>0)
@@ -118,11 +118,11 @@ func (t *Tx) topicPage(q ForumQuery) (ForumPage, error) {
 func (t *Tx) postPage(th Thread, q ForumQuery) (Discussion, string, error) {
 	before := newestCursor()
 	if q.Before != "" {
-		if !t.read(`SELECT accepted_at FROM isa.posts WHERE tenant=$1 AND space=$2 AND id=$3 AND topic_id=$4`, &before, t.Tenant, t.Space, q.Before, th.ID) {
+		if !t.read(`SELECT accepted_at FROM ensemble.posts WHERE tenant=$1 AND space=$2 AND id=$3 AND topic_id=$4`, &before, t.Tenant, t.Space, q.Before, th.ID) {
 			return Discussion{}, "", ErrMissing
 		}
 	}
-	rows := list[Post](t, t.forumSQL(`SELECT data FROM isa.posts WHERE tenant=$1 AND space=$2 AND topic_id=$3
+	rows := list[Post](t, t.forumSQL(`SELECT data FROM ensemble.posts WHERE tenant=$1 AND space=$2 AND topic_id=$3
    AND (accepted_at,id)<($4,$5)
    AND ($6::text='' OR (($7 OR data->>'held'='false') AND
       strpos(lower((data->>'text') COLLATE pg_catalog."unicode"),lower($6 COLLATE pg_catalog."unicode"))>0))
@@ -143,7 +143,7 @@ func (t *Tx) postPage(th Thread, q ForumQuery) (Discussion, string, error) {
 	d := Discussion{Thread: th, Posts: rows}
 	if th.Private && !t.Actor.Admin() && !slices.Contains(th.Members, t.Actor.ID) {
 		// This discussion may be far beyond the first page of grants.
-		if !t.read(`SELECT valid_until FROM isa.reviews WHERE tenant=$1 AND space=$2 AND topic_id=$3
+		if !t.read(`SELECT valid_until FROM ensemble.reviews WHERE tenant=$1 AND space=$2 AND topic_id=$3
       AND reviewer=$4 AND valid_until>$5 ORDER BY valid_until DESC LIMIT 1`, &d.AccessUntil, t.Tenant, t.Space, th.ID, t.Actor.ID, t.Now) {
 			return Discussion{}, "", ErrMissing
 		}

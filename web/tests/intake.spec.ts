@@ -113,7 +113,7 @@ test('preview exact Git source bytes locally and compare before upload', async (
     confirm.click(),
   ])
   expect(response.status()).toBe(200)
-  expect(response.request().headers()['x-isa-view']).toMatch(/northstar\/product\/alex\/admin$/)
+  expect(response.request().headers()['x-ensemble-view']).toMatch(/northstar\/product\/alex\/admin$/)
   expect(received).toHaveLength(1)
   expect(received[0].equals(file.buffer)).toBe(true)
   await expect(review).toHaveCount(0)
@@ -151,7 +151,7 @@ test('shared cookies cannot redirect an existing source preview to another custo
   ])
   expect(response.status()).toBe(409)
   expect((await response.json()).code).toBe('view_changed')
-  expect(response.request().headers()['x-isa-view']).toContain(accounts[0].tenant + '/')
+  expect(response.request().headers()['x-ensemble-view']).toContain(accounts[0].tenant + '/')
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await expect(page.getByText('Recent missions')).toBeVisible()
   await expect(page.locator('.top')).toContainText(accounts[3].workspace)
@@ -164,7 +164,7 @@ test('shared cookies cannot redirect an existing source preview to another custo
 // without relying on a particular checkout or modifying a user's repo.
 function prepareComparison() {
   const cwd = resolve('..')
-  const temp = mkdtempSync(join(tmpdir(), 'isa-compare-'))
+  const temp = mkdtempSync(join(tmpdir(), 'ensemble-compare-'))
   try {
     const repo = join(temp, 'app')
     const files = join(repo, 'examples', 'intake')
@@ -199,7 +199,7 @@ function prepareComparison() {
     const command = (operation: string, ...args: string[]) =>
       JSON.parse(
         execFileSync(
-          join(cwd, '.local/bin/isa'),
+          join(cwd, '.local/bin/ensemble'),
           ['snapshot', operation, '--repo', repo, '--portfolio', '--commit', base, ...args],
           { cwd, encoding: 'utf8' },
         ),
@@ -223,7 +223,7 @@ test('a local comparison starts only the selected source and retries with the sa
   const hash = (s: string) => createHash('sha256').update(s).digest('hex')
   test.setTimeout(90000)
   const { raw, survey, repeated } = prepareComparison()
-  const profile = hash('isa-qwen3-4b\n' + survey.selection.checker)
+  const profile = hash('ensemble-qwen3-4b\n' + survey.selection.checker)
   const hidden = 'Profile'
   expect(raw).not.toContain('profile.js')
   expect(repeated.action).toBe('matched')
@@ -246,8 +246,8 @@ test('a local comparison starts only the selected source and retries with the sa
   })
   await page.route('**/local-solves', async (route) => {
     const req = route.request()
-    expect(req.headers()['x-isa-device']).toBe(profile)
-    expect(req.headers()['x-isa-view']).toContain('/product/alex/admin')
+    expect(req.headers()['x-ensemble-device']).toBe(profile)
+    expect(req.headers()['x-ensemble-view']).toContain('/product/alex/admin')
     launch.push({ key: req.headers()['idempotency-key'], body: req.postData()! })
     await route.fulfill({ status: 503, json: { error: 'Unable to read the receipt.' } })
   })

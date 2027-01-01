@@ -6,8 +6,8 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/eoisa/isa-harness/internal/core"
-	"github.com/eoisa/isa-harness/internal/workset"
+	"github.com/eoisa/ensemble/internal/core"
+	"github.com/eoisa/ensemble/internal/workset"
 )
 
 // Bound the cost of large uploads independently of normal commands. Do
@@ -37,19 +37,19 @@ func (s *Server) corpusImporter() http.HandlerFunc {
 			// Pin the original reviewer identity, local guest and candidate
 			// before reading any examples. Each digest only narrows authority.
 			var ok bool
-			pin, manifest, ok = strings.Cut(r.Header.Get("X-Isa-Delivery"), "/")
+			pin, manifest, ok = strings.Cut(r.Header.Get("X-Ensemble-Delivery"), "/")
 			// A matrix additionally requires the original, approved manifest.
 			// The second component still pins the post-change program.
 			var matrix bool
 			manifest, template, matrix = strings.Cut(manifest, "/")
 			if !s.Config.Demo || v.terminal != "" || !ok || matrix && !workset.Fingerprint(template) || !workset.Fingerprint(pin) || !workset.Fingerprint(manifest) ||
-				len(r.Header.Values("X-Isa-View")) != 1 || len(r.Header.Values("X-Isa-Delivery")) != 1 ||
-				len(r.Header.Values("X-Isa-Device")) != 1 || s.DeviceBinding != core.DeviceBinding(checksum) ||
-				r.Header.Get("X-Isa-Device") != s.DeviceBinding || s.Config.Workspace(v.p.Scope).EvaluationEngine() != "" {
+				len(r.Header.Values("X-Ensemble-View")) != 1 || len(r.Header.Values("X-Ensemble-Delivery")) != 1 ||
+				len(r.Header.Values("X-Ensemble-Device")) != 1 || s.DeviceBinding != core.DeviceBinding(checksum) ||
+				r.Header.Get("X-Ensemble-Device") != s.DeviceBinding || s.Config.Workspace(v.p.Scope).EvaluationEngine() != "" {
 				fail(w, core.ErrDenied)
 				return
 			}
-		} else if len(r.Header.Values("X-Isa-Delivery")) != 0 {
+		} else if len(r.Header.Values("X-Ensemble-Delivery")) != 0 {
 			fail(w, core.ErrInvalid)
 			return
 		}

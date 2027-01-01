@@ -8,22 +8,22 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eoisa/isa-harness/internal/config"
-	"github.com/eoisa/isa-harness/internal/core"
-	"github.com/eoisa/isa-harness/internal/execution"
-	"github.com/eoisa/isa-harness/internal/fixture"
-	"github.com/eoisa/isa-harness/internal/testkit"
+	"github.com/eoisa/ensemble/internal/config"
+	"github.com/eoisa/ensemble/internal/core"
+	"github.com/eoisa/ensemble/internal/execution"
+	"github.com/eoisa/ensemble/internal/fixture"
+	"github.com/eoisa/ensemble/internal/testkit"
 )
 
 // Route two model protocols through a local transport. Only the WASI
 // program, storage, admission, request seals and result assembly are real.
 func TestAnalysisWorkflow(t *testing.T) {
-	path := os.Getenv("ISA_TEST_ACTIVATION")
-	if testing.Short() || path == "" || os.Getenv("ISA_DATABASE_URL") == "" {
+	path := os.Getenv("ENSEMBLE_TEST_ACTIVATION")
+	if testing.Short() || path == "" || os.Getenv("ENSEMBLE_DATABASE_URL") == "" {
 		t.Skip("use make analysis")
 	}
 	ctx := t.Context()
-	s, err := core.Open(ctx, os.Getenv("ISA_DATABASE_URL"))
+	s, err := core.Open(ctx, os.Getenv("ENSEMBLE_DATABASE_URL"))
 	if err != nil {
 		t.Fatal(err)
 	}

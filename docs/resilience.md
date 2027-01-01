@@ -30,7 +30,7 @@ All 12 final job grades came from the surviving processes or the replacement. Th
 | [Committed 1,800 s](results/resilience/planned.ndjson), target 8 | 8 | 11.758 | 12 | 0 s |
 | [Full 2,788.115 s](results/resilience/elapsed.ndjson), target 25,000 | 0 | 11.505 | 12 | 2,788.115 s |
 
-The planned interval began on 30 December 2026 at 08:58:28.568467 UTC according to PostgreSQL. [The plan and process receipt](results/resilience/receipt.json) record the source digest, assignment identities and replacement attempts. The service binary used [this revision](https://github.com/eoisa/isa-harness/tree/f76f843638b35fea78767af07574d1162172a435) with the recovery experiment scripts. The host was one Apple M5 Max. Other experiments ran during parts of the test.
+The planned interval began on 30 December 2026 at 08:58:28.568467 UTC according to PostgreSQL. [The plan and process receipt](results/resilience/receipt.json) record the source digest, assignment identities and replacement attempts. The service binary used [this revision](https://github.com/eoisa/ensemble/tree/f76f843638b35fea78767af07574d1162172a435) with the recovery experiment scripts. The host was one Apple M5 Max. Other experiments ran during parts of the test.
 
 The [activity rule](capacity.md) requires progress from verified work. It excludes queues, idle slots, the four crashed attempts and gaps over one second. A worker can contribute at most one unit at a time. The longest gap inside a credited span was 964.417 ms, close to the cutoff. The measure establishes observed progress at this resolution. It cannot establish continuous CPU scheduling between observations. The apparatus and recorded clock bounds still depend on the operator.
 

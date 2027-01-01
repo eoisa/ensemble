@@ -38,7 +38,7 @@ async function draft(page: Page, local: boolean, singlePilot = false) {
   let allowanceMismatch = false
   await page.route('**/v1/workspaces/product/mission-preview', (r) => {
     const q = r.request().postDataJSON()
-    expect(r.request().headers()['x-isa-view']).toBe(
+    expect(r.request().headers()['x-ensemble-view']).toBe(
       [o.tenant, o.workspace.id, o.actor.id, o.actor.role].join('/'),
     )
     previews.push(q)
@@ -91,7 +91,7 @@ async function draft(page: Page, local: boolean, singlePilot = false) {
         leadReserve: local ? 0 : 250001,
         localCalls: local ? 96 : undefined,
         routes: local
-          ? [{ ...shared, role: 'device', provider: 'local/isa-qwen3-4b', price: 0 }]
+          ? [{ ...shared, role: 'device', provider: 'local/ensemble-qwen3-4b', price: 0 }]
           : [
               { ...shared, role: 'lead', provider: routes.lead, price: 250001, review: true },
               { ...shared, role: 'builder', provider: routes.builder, price: 500000 },
@@ -213,7 +213,7 @@ for (const [width, local] of [
     }
     await modal.getByText('Models and account limits').click()
     await expect(
-      modal.getByText(local ? 'local/isa-qwen3-4b' : 'anthropic/reader', { exact: false }),
+      modal.getByText(local ? 'local/ensemble-qwen3-4b' : 'anthropic/reader', { exact: false }),
     ).toBeVisible()
     if (!local) {
       await expect(modal).toContainText('issue #47')

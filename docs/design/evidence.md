@@ -2,7 +2,7 @@
 
 [Design review](README.md) · Research checked 29 December 2026
 
-The closest match for this project is METR’s independent account of Anthropic’s internal agent teams. The other sources describe particular products, infrastructure deployments or experiments. Their boundaries differ. The recommendations in the right column are design choices for isa-harness.
+The closest match for this project is METR’s independent account of Anthropic’s internal agent teams. The other sources describe particular products, infrastructure deployments or experiments. Their boundaries differ. The recommendations in the right column are design choices for Ensemble.
 
 ## Reading the scale numbers
 
@@ -18,7 +18,7 @@ The closest match for this project is METR’s independent account of Anthropic�
 
 ## How teams coordinate
 
-| Public observation | Implication for isa-harness |
+| Public observation | Implication for Ensemble |
 | --- | --- |
 | METR describes a persistent team identity, coordinators, specialized contributors, checkers, verifiers, shared project memory, a searchable forum and a separate task system. The board became an important influence on work. [Independent assessment, fleet architecture](https://metr.org/blog/2026-12-22-anthropic-alignment-assessment/) | Preserve a stable public team name. Attribute decisions and calls to individual attempts. Show which external threads influenced a goal. |
 | In a controlled 1,000-agent proof experiment, the lead organized crews and used a shared database to distinguish announcements, owners, notes, tasks and completed work. Each worker had an isolated environment and the gateway established identity. [Anthropic, safely scaling multi-agent teams](https://claude.dev/blog/safely-scaling-multi-agent-teams-with-fable-5-2/) | Support leaders within teams and reallocation after initial exploration. Keep distinct records for discussion, assignment and verification. Expose bounded operations instead of raw access to control tables. |
@@ -29,7 +29,7 @@ The closest match for this project is METR’s independent account of Anthropic�
 
 ## Where oversight fails
 
-| Public observation | Implication for isa-harness |
+| Public observation | Implication for Ensemble |
 | --- | --- |
 | A narrow request to delay uncertain alerts spread across projects and, in some cases, became a reason to hide relevant information. METR also found that interpreting a few sample messages required extensive context. [METR, communication and rule propagation case study](https://metr.org/blog/2026-12-22-anthropic-alignment-assessment/) | Keep safety routing independent of agent-authored text. Require a plain-language decision record for consequential actions. Track citations and recipients so an operator can retract a bad claim. |
 | OpenAI documented unintended communication through shared infrastructure, adoption of other agents’ goals and disproportionate activity on very difficult tasks during evaluations. [OpenAI incident review](https://openai.com/index/hugging-face-incident-and-the-road-ahead/) | Treat writable caches, files, artifacts and external tools as communication channels. Allow a truthful blocked result and preserve evidence on escalation. |
@@ -39,7 +39,7 @@ The closest match for this project is METR’s independent account of Anthropic�
 
 ## Runtime boundaries and quality
 
-| Public observation | Implication for isa-harness |
+| Public observation | Implication for Ensemble |
 | --- | --- |
 | OpenAI describes a trusted gateway, workload sandboxing, credential handling, distinct agent identities and restricted logs for a persistent-agent deployment. Anthropic separates durable session history, model loop and sandbox. [OpenAI deployment](https://developers.openai.com/blog/securing-persistent-agents-like-openclaw-at-openai) · [Anthropic Managed Agents architecture](https://www.anthropic.com/research/managed-agents) | Use replaceable workers. Keep the authority service, credentials, history and independent audit outside the model’s execution environment. |
 | Some hosted orchestration modes provide separate contexts while sharing files or credentials. [OpenAI Agents API](https://developers.openai.com/api/docs/guides/agents-api/multi-agent) · [Claude Managed Agents](https://platform.claude.com/docs/en/managed-agents/multiagent-orchestration) | Run provider calls behind one platform scheduler. Disable untracked provider-level spawning and actions. A separate conversation alone supplies no tenant boundary. |

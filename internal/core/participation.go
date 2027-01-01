@@ -62,7 +62,7 @@ func (t *Tx) openDiscussions(posts []Post) map[string]bool {
 		}
 	}
 	if len(ids) > 0 {
-		for _, id := range list[string](t, `SELECT th.id FROM isa.threads th
+		for _, id := range list[string](t, `SELECT th.id FROM ensemble.threads th
    WHERE th.tenant=$1 AND th.space=$2 AND th.id=ANY($3)
    AND th.data->>'private'='false' AND coalesce(th.data->>'agentsPaused','false')='false'`, t.Tenant, t.Space, ids) {
 			open[id] = true

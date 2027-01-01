@@ -7,8 +7,8 @@ import (
 	"reflect"
 	"time"
 
-	"github.com/eoisa/isa-harness/internal/config"
-	"github.com/eoisa/isa-harness/internal/core"
+	"github.com/eoisa/ensemble/internal/config"
+	"github.com/eoisa/ensemble/internal/core"
 )
 
 // CheckModelEvidence rebuilds the approved role map without reading a

@@ -7,7 +7,7 @@ On an ambiguous request, let the lead choose a reversible path and record why. O
 After a verified change, open **Plan and outcome** above the conversation. The lead's original statement stays visible under **What the lead assumed**. **What the team delivered** names the changed files, the tested function when the suite identifies one and the passing counts when the independent checker supplied them. Use **Review evidence** to inspect the patch. You can also ask the lead a question.
 
 ```sh
-isa ask "$MISSION" "Did the delivery follow the plan?"
+ensemble ask "$MISSION" "Did the delivery follow the plan?"
 ```
 
 In a [second-team rehearsal](check-delivery.md), the lead said `setupStatus` already handled the requirement. The builder changed its boundary condition in `examples/intake/setup.js`. The checker ran `setupStatus` and the number of passing examples rose from 46 to 54 out of 54. The lead's guess was wrong. The answer records both the proposal and the result, with links to the selected patch and independent verdict. It leaves the interpretation to the reader. These examples cannot tell us whether more people finished onboarding.
@@ -21,8 +21,8 @@ The pairing uses `planOutcome` in the mission detail. The service rechecks the s
 ## Ask without changing direction
 
 ```sh
-isa ask "$MISSION" "What assumption and alternative guided the plan?"
-isa status "$MISSION" | jq '.workingAssumption | {revision, attempt, task, assumption, evidence, observationNote}'
+ensemble ask "$MISSION" "What assumption and alternative guided the plan?"
+ensemble status "$MISSION" | jq '.workingAssumption | {revision, attempt, task, assumption, evidence, observationNote}'
 ```
 
 The answer uses the current revision and adds a question and answer to the conversation. This takes no model turn. It does not restart a task, change the budget or grant permission. The latest structured entry stays available even if it is outside the visible page. Open **Review earlier assumption** in the conversation to inspect a previous choice. A changed direction starts a new revision without carrying the earlier proposal forward. Quarantining a shared source withdraws the affected current record along with the other affected work.
@@ -37,7 +37,7 @@ The system checks the exact request for the planning turn. A later report has to
 
 ## Follow it to the worker
 
-An authorized reviewer can choose **Inspect inputs** or run `isa inputs ATTEMPT_ID`. Compare the returned task, revision and mission to the recorded plan. The attempt lists the material issued to the worker. A [model request receipt](incident-trace.md#model-requests) gives a digest, byte count and selected input ranges for a prepared request. The worker could receive more than the model saw. Neither record establishes what influenced the model.
+An authorized reviewer can choose **Inspect inputs** or run `ensemble inputs ATTEMPT_ID`. Compare the returned task, revision and mission to the recorded plan. The attempt lists the material issued to the worker. A [model request receipt](incident-trace.md#model-requests) gives a digest, byte count and selected input ranges for a prepared request. The worker could receive more than the model saw. Neither record establishes what influenced the model.
 
 For the supplied onboarding example, open **Complete local observations** in the request receipt. Compare the artifact IDs with the links and inspect the lengths and digests. The decision rehearsal verifies the two bodies against the underlying records and asks about the lead’s choice again after delivery. Two runs returned the same sources in opposite orders as the workers finished. The comparison uses IDs.
 

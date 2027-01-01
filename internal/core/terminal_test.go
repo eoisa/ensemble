@@ -74,7 +74,7 @@ func TestTerminalDeadlines(t *testing.T) {
 			t.Fatal("cross-tenant revocation")
 		}
 		var count int
-		if !tx.read("SELECT count(*) FROM isa.terminals", &count) || count != 0 {
+		if !tx.read("SELECT count(*) FROM ensemble.terminals", &count) || count != 0 {
 			t.Fatal("unscoped disclosure")
 		}
 		return nil

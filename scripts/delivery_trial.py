@@ -116,11 +116,11 @@ def run(env, root, out, *, browser=False, portfolio=False, matrix=False, module=
     (repo / "unselected.txt").write_text("Local-only control\n")
     git(repo, "init", "-q", "--template=", "--object-format=sha1")
     git(repo, "add", "--all")
-    git(repo, "-c", "user.name=Example", "-c", "user.email=demo@isa.invalid",
+    git(repo, "-c", "user.name=Example", "-c", "user.email=demo@ensemble.invalid",
         "commit", "-qm", "Example before onboarding repair", stamp="1700000000 +0000")
     base = git(repo, "rev-parse", "HEAD")
     suite = work / "additional.ndjson"
-    command = ["isa", "solve", "--repo", repo, "--commit", base, *choice,
+    command = ["ensemble", "solve", "--repo", repo, "--commit", base, *choice,
                "--team-only", "--holdout", holdout, "--fleet", suite]
 
     def packages(files, bad):
@@ -214,17 +214,17 @@ def run(env, root, out, *, browser=False, portfolio=False, matrix=False, module=
         with copied.open("w") as f:
             for row in packages(checked, label=="rejected"):
                 print(json.dumps(row), file=f)
-        info = json.loads(sp.check_output(["isa", "corpus", "check", copied], env=env, timeout=30))
+        info = json.loads(sp.check_output(["ensemble", "corpus", "check", copied], env=env, timeout=30))
         require(info == {k:v for k,v in record["profile"].items() if k != "checker"},
                 "independently rebuilt manifest differs")
-        trace = sp.check_output(["isa", "intervals", record["mission"]], env=env, timeout=30)
+        trace = sp.check_output(["ensemble", "intervals", record["mission"]], env=env, timeout=30)
         require(b'"args"' not in trace and b'"expect"' not in trace, "cases in timing record")
         (work / (label + "-trace.ndjson")).write_bytes(trace)
     require(first["profile"]["program"] == second["profile"]["program"] and
             first["profile"]["digest"] != second["profile"]["digest"], "changed patch or repeated suite")
     if browser:
         public = {key: env[key] for key in ("PATH", "HOME")}
-        sp.run(["node", "web/scripts/delivery-pilot.mjs", env["ISA_ORIGIN"], work],
+        sp.run(["node", "web/scripts/delivery-pilot.mjs", env["ENSEMBLE_ORIGIN"], work],
                env=public, cwd=root, check=True, timeout=160)
     print(f"One revision · {completed['checks']} original + {completed['holdout']['total']} private · "
           f"{count-1}/{count} withheld · {count}/{count} exported · both independently replayed · retry matched", flush=True)

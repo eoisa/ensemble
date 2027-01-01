@@ -7,8 +7,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/eoisa/isa-harness/internal/core"
-	"github.com/eoisa/isa-harness/internal/servicelog"
+	"github.com/eoisa/ensemble/internal/core"
+	"github.com/eoisa/ensemble/internal/servicelog"
 )
 
 type picker func(context.Context, core.Scope, int) ([]func() error, error)

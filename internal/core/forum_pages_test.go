@@ -46,8 +46,8 @@ func TestSearchWholeForum(t *testing.T) {
 			tx.save("posts", post.ID, post)
 		}
 		// Force cursor ties in both tables.
-		tx.exec("UPDATE isa.threads SET accepted_at=(data->>'created')::timestamptz WHERE tenant=$1", p.Tenant)
-		tx.exec("UPDATE isa.posts SET accepted_at=$1 WHERE tenant=$2 AND id<>$3", base.Add(time.Hour), p.Tenant, target)
+		tx.exec("UPDATE ensemble.threads SET accepted_at=(data->>'created')::timestamptz WHERE tenant=$1", p.Tenant)
+		tx.exec("UPDATE ensemble.posts SET accepted_at=$1 WHERE tenant=$2 AND id<>$3", base.Add(time.Hour), p.Tenant, target)
 		return nil
 	})
 	if err := s.View(t.Context(), member, func(tx *Tx) error {

@@ -19,18 +19,18 @@ def require(test, message):
 
 def exercise(root, tmp):
     env = {k: os.environ[k] for k in ("PATH", "HOME")}
-    runtime = os.environ["ISA_DATABASE_URL"]
-    admin = os.environ["ISA_ADMIN_URL"]
-    expected = f"host='{root}/.local/pg' port=55439 dbname=isa_drill_"
+    runtime = os.environ["ENSEMBLE_DATABASE_URL"]
+    admin = os.environ["ENSEMBLE_ADMIN_URL"]
+    expected = f"host='{root}/.local/ensemble/pg' port=55439 dbname=ensemble_drill_"
     require(runtime.startswith(expected) and admin.startswith(expected)
-            and "user=isa_setup" in admin and "user=isa_runtime" in runtime,
+            and "user=ensemble_setup" in admin and "user=ensemble_runtime" in runtime,
             "requires scripts/scale isolation")
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]
     config = tmp / "config.json"
-    env.update(ISA_ORIGIN=f"http://127.0.0.1:{port}", ISA_CONFIG=str(config), NO_PROXY="127.0.0.1")
-    ops = dict(env, ISA_ADMIN_URL=admin)
+    env.update(ENSEMBLE_ORIGIN=f"http://127.0.0.1:{port}", ENSEMBLE_CONFIG=str(config), NO_PROXY="127.0.0.1")
+    ops = dict(env, ENSEMBLE_ADMIN_URL=admin)
     accounts = []
     processes = []
 
@@ -39,7 +39,7 @@ def exercise(root, tmp):
                input=statement.encode(), env=env, check=True, timeout=10)
 
     def cli(*args, settings=env, expect_error=None):
-        p = sp.run(["isa", *args], env=settings, capture_output=True, timeout=15)
+        p = sp.run(["ensemble", *args], env=settings, capture_output=True, timeout=15)
         if expect_error:
             if args[0] == "worker":
                 # Refuse unrelated startup errors and any extra log output,
@@ -54,19 +54,19 @@ def exercise(root, tmp):
         return json.loads(p.stdout) if p.stdout else None
 
     def pool(workspace):
-        name = "isa_pool_drill_" + secrets.token_hex(10)
+        name = "ensemble_pool_drill_" + secrets.token_hex(10)
         sql(f"CREATE ROLE {name} LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS INHERIT;")
         accounts.append(name)
-        sql(f"GRANT isa_runtime TO {name} WITH INHERIT TRUE, SET FALSE;")
-        settings = dict(ops, ISA_CONFIG=str(workspace))
+        sql(f"GRANT ensemble_runtime TO {name} WITH INHERIT TRUE, SET FALSE;")
+        settings = dict(ops, ENSEMBLE_CONFIG=str(workspace))
         decision = cli("db-access", "allow", name, "ISOLATION", settings=settings)
         require(decision == cli("db-access", "show", name, settings=ops), "binding mismatch")
-        return dict(env, ISA_DATABASE_URL=runtime.replace("user=isa_runtime", "user="+name),
-                    ISA_POOL_LOGIN=name, ISA_CONFIG=str(workspace), ISA_DEMO_DELAY="5ms")
+        return dict(env, ENSEMBLE_DATABASE_URL=runtime.replace("user=ensemble_runtime", "user="+name),
+                    ENSEMBLE_POOL_LOGIN=name, ENSEMBLE_CONFIG=str(workspace), ENSEMBLE_DEMO_DELAY="5ms")
 
     def launch(command, settings):
         with (tmp / (command + str(len(processes)) + ".log")).open("wb") as file:
-            process = sp.Popen(["isa", command], env=settings, stdout=file, stderr=file)
+            process = sp.Popen(["ensemble", command], env=settings, stdout=file, stderr=file)
         processes.append(process)
         return process
 
@@ -89,27 +89,27 @@ def exercise(root, tmp):
                 and not result["expenses"] and not result["effects"], "unauthorized dispatch")
 
     try:
-        sp.run(["isa", "init"], env=dict(ops, ISA_DATABASE_URL=runtime, ISA_TEST_NAMESPACE="isolated-"),
+        sp.run(["ensemble", "init"], env=dict(ops, ENSEMBLE_DATABASE_URL=runtime, ENSEMBLE_TEST_NAMESPACE="isolated-"),
                check=True, timeout=30)
         cfg = json.loads(config.read_bytes())
         a, b = tmp / "a.json", tmp / "b.json"
         for path, w in zip([a, b], cfg["workspaces"], strict=True):
             path.write_text(json.dumps(dict(cfg, workspaces=[w])))
-        api = launch("serve", dict(env, ISA_API_ONLY="true", ISA_DATABASE_URL=runtime))
+        api = launch("serve", dict(env, ENSEMBLE_API_ONLY="true", ENSEMBLE_DATABASE_URL=runtime))
         for _ in range(120):
             require(api.poll() is None, "API stopped")
-            if not sp.run(["isa", "status"], env=env, capture_output=True, timeout=4).returncode:
+            if not sp.run(["ensemble", "status"], env=env, capture_output=True, timeout=4).returncode:
                 break
             time.sleep(.1)
         else:
             raise RuntimeError("API not ready")
-        north = dict(env, ISA_PROFILE="northstar/alex")
-        south = dict(env, ISA_PROFILE="juniper/alex")
+        north = dict(env, ENSEMBLE_PROFILE="northstar/alex")
+        south = dict(env, ENSEMBLE_PROFILE="juniper/alex")
         first, second = run(north), run(south)
         one, two = pool(a), pool(b)
-        login_denied = "isa: worker failed during database access checks (pool_login)"
-        for key, value in [("ISA_DATABASE_URL", runtime), ("ISA_CONFIG", str(b)),
-                           ("ISA_POOL_LOGIN", two["ISA_POOL_LOGIN"]), ("ISA_CONFIG", str(config))]:
+        login_denied = "ensemble: worker failed during database access checks (pool_login)"
+        for key, value in [("ENSEMBLE_DATABASE_URL", runtime), ("ENSEMBLE_CONFIG", str(b)),
+                           ("ENSEMBLE_POOL_LOGIN", two["ENSEMBLE_POOL_LOGIN"]), ("ENSEMBLE_CONFIG", str(config))]:
             cli("worker", settings=dict(one, **{key: value}), expect_error=login_denied)
         queued(north, first)
         queued(south, second)
@@ -117,17 +117,17 @@ def exercise(root, tmp):
         complete(north, first)
         queued(south, second)
         checkins = cli("fleet", settings=north)
-        tag = cli("db-access", "show", one["ISA_POOL_LOGIN"], settings=ops)["poolTag"]
+        tag = cli("db-access", "show", one["ENSEMBLE_POOL_LOGIN"], settings=ops)["poolTag"]
         require(checkins["recent"] == 1 and checkins["exclusiveSlots"] == 8
                 and checkins["items"][0]["poolTag"] == tag
                 and cli("fleet", settings=south)["items"] == [], "pool check-in mismatch")
         print("First worker delivered and checked in only for its own workspace. The second mission remains unclaimed.")
-        receipt = cli("db-access", "revoke", one["ISA_POOL_LOGIN"], "ROTATION", settings=ops)
+        receipt = cli("db-access", "revoke", one["ENSEMBLE_POOL_LOGIN"], "ROTATION", settings=ops)
         require(receipt["retirement"] == "ROTATION" and worker.wait(timeout=10) != 0, "worker not drained")
         # A retired login is rejected even earlier, when the connection opens.
-        cli("worker", settings=one, expect_error="isa: worker failed during database connection (pool_login)")
-        cli("db-access", "allow", one["ISA_POOL_LOGIN"], "ISOLATION",
-            settings=dict(ops, ISA_CONFIG=str(a)), expect_error="conflict")
+        cli("worker", settings=one, expect_error="ensemble: worker failed during database connection (pool_login)")
+        cli("db-access", "allow", one["ENSEMBLE_POOL_LOGIN"], "ISOLATION",
+            settings=dict(ops, ENSEMBLE_CONFIG=str(a)), expect_error="conflict")
         pending = run(north)
         launch("worker", two)
         complete(south, second)

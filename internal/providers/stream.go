@@ -5,10 +5,10 @@ import (
 	"io"
 	"strings"
 
-	"github.com/eoisa/isa-harness/internal/config"
-	"github.com/eoisa/isa-harness/internal/core"
-	"github.com/eoisa/isa-harness/internal/observed"
-	"github.com/eoisa/isa-harness/internal/strictjson"
+	"github.com/eoisa/ensemble/internal/config"
+	"github.com/eoisa/ensemble/internal/core"
+	"github.com/eoisa/ensemble/internal/observed"
+	"github.com/eoisa/ensemble/internal/strictjson"
 )
 
 // A text delta can be evidence of progress. It is never a tool call. No

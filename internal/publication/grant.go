@@ -5,7 +5,7 @@ import (
 	"maps"
 	"time"
 
-	"github.com/eoisa/isa-harness/internal/strictjson"
+	"github.com/eoisa/ensemble/internal/strictjson"
 )
 
 // A fresh installation grant is requested for each individual effect.

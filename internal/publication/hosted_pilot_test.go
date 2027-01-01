@@ -10,11 +10,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eoisa/isa-harness/internal/config"
-	"github.com/eoisa/isa-harness/internal/core"
-	"github.com/eoisa/isa-harness/internal/intake"
-	"github.com/eoisa/isa-harness/internal/project"
-	"github.com/eoisa/isa-harness/internal/providers"
+	"github.com/eoisa/ensemble/internal/config"
+	"github.com/eoisa/ensemble/internal/core"
+	"github.com/eoisa/ensemble/internal/intake"
+	"github.com/eoisa/ensemble/internal/project"
+	"github.com/eoisa/ensemble/internal/providers"
 )
 
 // Carry the actual intake, release and spending evidence across the
@@ -37,9 +37,9 @@ func (e *pilotEvidence) save(t *testing.T, name string, v any) {
 
 func (e *pilotEvidence) run(t *testing.T, positive bool, args ...string) []byte {
 	t.Helper()
-	c := exec.CommandContext(t.Context(), os.Getenv("ISA_TEST_CLI"), args...)
+	c := exec.CommandContext(t.Context(), os.Getenv("ENSEMBLE_TEST_CLI"), args...)
 	c.Dir = e.dir
-	c.Env = []string{"ISA_CONFIG=" + filepath.Join(e.dir, "deployment.json"), "HOME=" + e.dir, "LC_ALL=C"}
+	c.Env = []string{"ENSEMBLE_CONFIG=" + filepath.Join(e.dir, "deployment.json"), "HOME=" + e.dir, "LC_ALL=C"}
 	var output, diagnostic bytes.Buffer
 	c.Stdout, c.Stderr = &output, &diagnostic
 	err := c.Run()

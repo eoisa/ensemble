@@ -326,7 +326,7 @@ for (const local of [true, false]) {
       expect(requests).toHaveLength(1)
       expect(requests[0].body).toEqual({
         mode: local ? 'local' : 'connected',
-        ...(local ? { localModel: 'isa-qwen3-4b' } : { budget: 500000 }),
+        ...(local ? { localModel: 'ensemble-qwen3-4b' } : { budget: 500000 }),
         deliverable: 'report',
         snapshot: item.agentSnapshot,
         forum: true,

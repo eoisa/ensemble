@@ -11,7 +11,7 @@ import (
 // This fixture exercises accounting after a large interruption, not the
 // number of running tools, vendor traffic or provider invoice accuracy.
 func TestExpenseReviewBurst(t *testing.T) {
-	if os.Getenv("ISA_SCALE_TEST") != "yes" {
+	if os.Getenv("ENSEMBLE_SCALE_TEST") != "yes" {
 		t.Skip("use make expense-drill")
 	}
 	const attempts = 35000
@@ -25,9 +25,9 @@ func TestExpenseReviewBurst(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		tx.exec(`INSERT INTO isa.exposures(tenant,space,id,data)
+		tx.exec(`INSERT INTO ensemble.exposures(tenant,space,id,data)
    SELECT $1,$2,id,jsonb_build_object('id',id,'attempt',id,'task',data->>'task','provider',data->>'provider','mission',$3::text,'revision',1)
-   FROM isa.expenses WHERE tenant=$1 AND space=$2 AND mission=$3`, p.Tenant, p.Space, id)
+   FROM ensemble.expenses WHERE tenant=$1 AND space=$2 AND mission=$3`, p.Tenant, p.Space, id)
 		m.Held += attempts * unit
 		tx.Workspace.Held += attempts * unit
 		tx.putMission(&m)
@@ -67,7 +67,7 @@ func TestExpenseReviewBurst(t *testing.T) {
 		commits = append(commits, time.Since(started))
 		if err := b.View(t.Context(), p, func(tx *Tx) error {
 			var ok bool
-			tx.read(`SELECT bills=$4 AND bill_limit=$5 FROM isa.owner_attention WHERE tenant=$1 AND space=$2 AND mission=$3`, &ok, p.Tenant, p.Space, id, attempts-len(seen), (attempts-len(seen))*unit)
+			tx.read(`SELECT bills=$4 AND bill_limit=$5 FROM ensemble.owner_attention WHERE tenant=$1 AND space=$2 AND mission=$3`, &ok, p.Tenant, p.Space, id, attempts-len(seen), (attempts-len(seen))*unit)
 			if !ok || tx.Workspace.Held != int64((attempts-len(seen))*unit) || tx.Workspace.Spent != int64(len(seen)*unit) {
 				t.Fatal("stale accounting", len(seen), tx.Workspace.Held, tx.Workspace.Spent, tx.failure)
 			}

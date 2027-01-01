@@ -52,7 +52,7 @@ def assess(d, kind, forum, product=None):
     evidence = d["artifacts"] or []
     posts = sum(event["kind"] in {"forum.finding", "forum.challenge"} for event in d["events"])
     if (m["mode"] != "local" or m["publish"] or m["held"] or m["spent"]
-            or m["localModel"] != "isa-qwen3-4b" or m["deviceTurns"] > 96
+            or m["localModel"] != "ensemble-qwen3-4b" or m["deviceTurns"] > 96
             or m["slots"] > 2 or (posts and not forum)
             or any(c["charged"] or c["reserved"] for c in costs)
             or any(not x.get("reference", "").startswith("local://") for x in actions)):
@@ -61,7 +61,7 @@ def assess(d, kind, forum, product=None):
         raise RuntimeError("Unexpected publication or missing protected suite")
     if m["state"] != "delivered":
         return m["state"], posts
-    if not any(c["provider"] == "local/isa-qwen3-4b" and c.get("input") and c.get("output") for c in costs):
+    if not any(c["provider"] == "local/ensemble-qwen3-4b" and c.get("input") and c.get("output") for c in costs):
         raise RuntimeError("Delivered without local inference")
     if kind == "report":
         if actions or m.get("candidate") or any(a["kind"] == "patch" for a in evidence):
@@ -166,7 +166,7 @@ def verify_requests(cli, mission, detail, output):
         if manifest["attempt"] != attempt or manifest["mission"] != mission:
             raise RuntimeError("Mismatched worker input")
         record = manifest.get("request")
-        if expense["provider"] != "local/isa-qwen3-4b":
+        if expense["provider"] != "local/ensemble-qwen3-4b":
             if record or manifest.get("direct"):
                 raise RuntimeError("Protected checker had a model body or forum feed")
             continue
@@ -232,8 +232,8 @@ def verify_discussion(cli, mission, detail, number, out):
 def seed_review(env, out, port, split=False):
     # This function gets the loopback port of the disposable pilot from
     # its caller. No ambient profiles, API URLs or redirects are used.
-    observer = dict(env, ISA_PROFILE="northstar/sam")
-    thread = json.loads(sp.check_output(["isa", "thread", "Invitation handoff"], env=observer, timeout=30))["id"]
+    observer = dict(env, ENSEMBLE_PROFILE="northstar/sam")
+    thread = json.loads(sp.check_output(["ensemble", "thread", "Invitation handoff"], env=observer, timeout=30))["id"]
     identities = json.loads((out / "credentials.json").read_text())
 
     def post(text, author="sam"):
@@ -278,7 +278,7 @@ def confirm_review(cli, trial, detail, out):
     if (set(posts) != expected or posts[flagged].get("screening") != "identity"
             or posts[flagged]["allowAgents"] or posts[flagged]["held"] or not posts[finding]["allowAgents"]
             or posts[finding].get("route") != "local" or len(alerts) != 1
-            or alerts[0]["actor"] != "isa-system" or alerts[0]["affected"] != 0
+            or alerts[0]["actor"] != "ensemble-system" or alerts[0]["affected"] != 0
             or alerts[0]["state"] != "open" or alerts[0]["category"] != "identity"):
         raise RuntimeError("Human visibility or independent review changed")
     m = detail["mission"]
@@ -317,7 +317,7 @@ def evaluate(env, out, number, case, product=None, rate_source=None, review=None
     kind, forum, goal = case
 
     def cli(*args):
-        return json.loads(sp.check_output(["isa", *args], env=env, timeout=30))
+        return json.loads(sp.check_output(["ensemble", *args], env=env, timeout=30))
 
     selected = product
     if use_git:
@@ -325,7 +325,7 @@ def evaluate(env, out, number, case, product=None, rate_source=None, review=None
         import handoff
         env, selected = handoff.prepare(env, out, product)
     elif product or rate_source:
-        env = dict(env, ISA_SNAPSHOT=cli("import", product or rate_source)["id"])
+        env = dict(env, ENSEMBLE_SNAPSHOT=cli("import", product or rate_source)["id"])
     start = time.monotonic()
     board = ["--follow", review["thread"]] if review else (["--forum"] if forum else [])
     if use_git:
@@ -334,7 +334,7 @@ def evaluate(env, out, number, case, product=None, rate_source=None, review=None
         board.extend(["--tool", tool["id"]])
     mission = cli("run", "--device", "--" + kind, *board, goal)["id"]
     try:
-        sp.run(["isa", "watch", mission], env=env, stdout=sp.DEVNULL,
+        sp.run(["ensemble", "watch", mission], env=env, stdout=sp.DEVNULL,
                stderr=sp.PIPE, timeout=240, check=False)
     except sp.TimeoutExpired:
         cli("stop", mission)
@@ -350,7 +350,7 @@ def evaluate(env, out, number, case, product=None, rate_source=None, review=None
         requests = verify_requests(cli, mission, d, out / f"{number}-requests.json")
         records = out / f"{number}.ndjson"
         with records.open("wb") as file:
-            sp.run(["isa", "intervals", mission], env=env, stdout=file, timeout=30, check=True)
+            sp.run(["ensemble", "intervals", mission], env=env, stdout=file, timeout=30, check=True)
         recount = cli("capacity", "recount", str(records))
         if (recount["result"] != summary or summary["peakActive"] > m["slots"]
                 or summary["meetsOverlap"] or timing["recordedAttempts"] == 0):
@@ -448,7 +448,7 @@ def recheck(env, out, number, product, d):
     artifact = next(v for v in d["artifacts"] if v["id"] == m["candidate"])
     patch = out / f"{number}.patch"
     with patch.open("wb") as file:
-        sp.run(["isa", "patch", m["id"]], env=env, stdout=file, timeout=30, check=True)
+        sp.run(["ensemble", "patch", m["id"]], env=env, stdout=file, timeout=30, check=True)
     if patch.read_bytes() != artifact["body"].encode():
         raise RuntimeError("Export does not match the selected candidate")
 
@@ -461,7 +461,7 @@ def offline(env, out, number, product, patch, base, candidate, checks):
     source = json.loads(Path(product).read_text())
 
     def verify(path):
-        result = sp.run(["isa", "evaluate", path, patch], env=env, capture_output=True, timeout=30)
+        result = sp.run(["ensemble", "evaluate", path, patch], env=env, capture_output=True, timeout=30)
         row = json.loads(result.stdout)
         if ((result.returncode == 0) != row["verified"] or row["base"] != base
                 or row["candidate"] != candidate):
@@ -602,20 +602,20 @@ def main():
     out = Path(tempfile.mkdtemp(dir=root / ".local", prefix="pilot-"))
     print(f"Saving observations under .local/{out.name}", flush=True)
     # This command can use only the repo's socket-only cluster and demo keys.
-    name = "isa_pilot_" + os.urandom(8).hex()
-    pg = ["-h", str(root / ".local/pg"), "-p", "55439", "-U", "isa_setup"]
-    env = {k: os.environ[k] for k in ("PATH", "HOME", "ISA_DEVICE_SOCKET", "ISA_DEVICE_CHECKER")}
+    name = "ensemble_pilot_" + os.urandom(8).hex()
+    pg = ["-h", str(root / ".local/ensemble/pg"), "-p", "55439", "-U", "ensemble_setup"]
+    env = {k: os.environ[k] for k in ("PATH", "HOME", "ENSEMBLE_DEVICE_SOCKET", "ENSEMBLE_DEVICE_CHECKER")}
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]
-    env.update(ISA_CONFIG=str(out / "config.json"), ISA_ORIGIN=f"http://127.0.0.1:{port}",
-               ISA_TEST_NAMESPACE="pilot-", ISA_DEMO_DELAY="0ms", NO_PROXY="127.0.0.1")
-    for key in ["ISA_DATABASE_URL", "ISA_ADMIN_URL"]:
+    env.update(ENSEMBLE_CONFIG=str(out / "config.json"), ENSEMBLE_ORIGIN=f"http://127.0.0.1:{port}",
+               ENSEMBLE_TEST_NAMESPACE="pilot-", ENSEMBLE_DEMO_DELAY="0ms", NO_PROXY="127.0.0.1")
+    for key in ["ENSEMBLE_DATABASE_URL", "ENSEMBLE_ADMIN_URL"]:
         env[key] = f"host='{pg[1]}' port=55439 dbname={name} user=" + (
-            "isa_setup" if key == "ISA_ADMIN_URL" else "isa_runtime") + " sslmode=disable"
+            "ensemble_setup" if key == "ENSEMBLE_ADMIN_URL" else "ensemble_runtime") + " sslmode=disable"
     sp.run(["createdb", *pg, name], check=True, env=env)
     try:
-        sp.run(["isa", "init"], env=env, check=True)
+        sp.run(["ensemble", "init"], env=env, check=True)
         if sys.argv[1:] in (["--analysis"], ["--repeat"]):
             sys.dont_write_bytecode = True
             import tool_trial
@@ -624,9 +624,9 @@ def main():
             sys.dont_write_bytecode = True
             import voice_trial
             voice_trial.configure(env, root)
-        del env["ISA_ADMIN_URL"]
+        del env["ENSEMBLE_ADMIN_URL"]
         with (out / "service.log").open("w") as log:
-            server = sp.Popen(["isa", "serve"], env=env, stdout=log, stderr=log)
+            server = sp.Popen(["ensemble", "serve"], env=env, stdout=log, stderr=log)
             try:
                 # Compiling the cold WASI module can dominate startup. Avoid
                 # launching 100 clients while the listener is not up yet.
@@ -641,7 +641,7 @@ def main():
                     except OSError:
                         time.sleep(0.25)
                         continue
-                    if sp.run(["isa", "status"], env=env, stdout=sp.DEVNULL,
+                    if sp.run(["ensemble", "status"], env=env, stdout=sp.DEVNULL,
                               stderr=sp.DEVNULL, timeout=5).returncode == 0:
                         break
                     time.sleep(0.25)
@@ -751,7 +751,7 @@ def main():
                         raise RuntimeError("The forum drill did not produce the verified change")
                     if "--screen-browser" in sys.argv:
                         public = {key: env[key] for key in ("PATH", "HOME")}
-                        sp.run(["node", "web/scripts/screen-review.mjs", env["ISA_ORIGIN"], out],
+                        sp.run(["node", "web/scripts/screen-review.mjs", env["ENSEMBLE_ORIGIN"], out],
                                env=public, cwd=root, check=True, timeout=180)
                 elif products:
                     export(out, rows, catalog)

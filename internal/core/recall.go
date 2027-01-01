@@ -42,14 +42,14 @@ type RecalledWork struct {
 
 func (t *Tx) captureRecall(m Mission) int {
 	var n int
-	t.read("SELECT isa.capture_recall($1,$2,$3,$4)", &n, t.Tenant, t.Space, m.ID, m.Generation)
+	t.read("SELECT ensemble.capture_recall($1,$2,$3,$4)", &n, t.Tenant, t.Space, m.ID, m.Generation)
 	return n
 }
 
 // The DB transaction starts before acquiring the writer lock. All three
 // samples use the same database clock. Commit and the HTTP reply come later.
 func (t *Tx) recordRecall(m Mission, n int) {
-	t.exec(`INSERT INTO isa.recalls(tenant,space,mission,generation,revision,actor,state,started_at,locked_at,fenced_at,assigned)
+	t.exec(`INSERT INTO ensemble.recalls(tenant,space,mission,generation,revision,actor,state,started_at,locked_at,fenced_at,assigned)
  VALUES($1,$2,$3,$4,$5,$6,$7,transaction_timestamp(),$8,clock_timestamp(),$9)`,
 		t.Tenant, t.Space, m.ID, m.Generation, m.Revision, t.Actor.ID, m.State, t.Now, n)
 }
@@ -58,13 +58,13 @@ func (t *Tx) recordRecall(m Mission, n int) {
 // it does if an operator accepts the maximum charge. Keep both timestamps.
 func (t *Tx) resolvedRecall(e Expense) {
 	kind := "worker"
-	if t.Actor.ID != "isa-system" {
+	if t.Actor.ID != "ensemble-system" {
 		kind = "maximum"
 	}
-	t.exec(`INSERT INTO isa.recalled_work AS r(tenant,space,mission,generation,attempt,resolved_at,resolution)
- SELECT tenant,space,mission,generation,$4,clock_timestamp(),$5 FROM isa.recalls c
+	t.exec(`INSERT INTO ensemble.recalled_work AS r(tenant,space,mission,generation,attempt,resolved_at,resolution)
+ SELECT tenant,space,mission,generation,$4,clock_timestamp(),$5 FROM ensemble.recalls c
  WHERE tenant=$1 AND space=$2 AND mission=$3 AND assigned>0
-   AND (SELECT $4=ANY(attempts) FROM isa.recall_pages WHERE tenant=$1 AND space=$2 AND mission=$3
+   AND (SELECT $4=ANY(attempts) FROM ensemble.recall_pages WHERE tenant=$1 AND space=$2 AND mission=$3
      AND generation=c.generation AND last_attempt>=$4 ORDER BY last_attempt LIMIT 1)
  ORDER BY generation DESC LIMIT 1
  ON CONFLICT (tenant,space,mission,generation,attempt)
@@ -78,10 +78,10 @@ func (t *Tx) returnedRecall(m Mission, keys []string) bool {
 	var found int
 	return t.read(`WITH matched AS MATERIALIZED (
  SELECT i.id FROM unnest($5::text[]) AS i(id)
- WHERE (SELECT i.id=ANY(attempts) FROM isa.recall_pages WHERE tenant=$1 AND space=$2 AND mission=$3
+ WHERE (SELECT i.id=ANY(attempts) FROM ensemble.recall_pages WHERE tenant=$1 AND space=$2 AND mission=$3
    AND generation=$4 AND last_attempt>=i.id ORDER BY last_attempt LIMIT 1)
  ), stamp AS (
- INSERT INTO isa.recalled_work AS r(tenant,space,mission,generation,attempt,returned_at)
+ INSERT INTO ensemble.recalled_work AS r(tenant,space,mission,generation,attempt,returned_at)
  SELECT $1,$2,$3,$4,id,statement_timestamp() FROM matched ORDER BY id
  ON CONFLICT (tenant,space,mission,generation,attempt)
  DO UPDATE SET returned_at=excluded.returned_at WHERE r.returned_at IS NULL
@@ -119,7 +119,7 @@ func (s *Store) ReturnRecalled(ctx context.Context, jobs []Job) error {
 	// rows. The insert takes row locks in ID order even for repeated batches.
 	return s.run(ctx, Principal{Scope: first.Scope}, txReturn, func(t *Tx) error {
 		t.settlementKeys()
-		inputs := list[Exposure](t, `SELECT coalesce((SELECT data FROM isa.exposures WHERE tenant=$1 AND space=$2 AND id=i.id),'{}'::jsonb)
+		inputs := list[Exposure](t, `SELECT coalesce((SELECT data FROM ensemble.exposures WHERE tenant=$1 AND space=$2 AND id=i.id),'{}'::jsonb)
   FROM unnest($3::text[]) WITH ORDINALITY AS i(id,n) ORDER BY i.n`, t.Tenant, t.Space, keys)
 		if len(inputs) != len(jobs) {
 			return ErrStale
@@ -176,20 +176,20 @@ func (t *Tx) recall(id string, generation int, after string, export bool) (Recal
 	var count int
 	if !t.read(`SELECT jsonb_build_object('mission',mission,'revision',revision,'generation',generation,
  'state',state,'actor',actor,'startedAt',started_at,'lockedAt',locked_at,'fencedAt',fenced_at,'assigned',assigned,
- 'previous',coalesce((SELECT generation FROM isa.recalls WHERE tenant=$1 AND space=$2 AND mission=$3
+ 'previous',coalesce((SELECT generation FROM ensemble.recalls WHERE tenant=$1 AND space=$2 AND mission=$3
    AND generation<$4 ORDER BY generation DESC LIMIT 1),0))
- FROM isa.recalls WHERE tenant=$1 AND space=$2 AND mission=$3 AND generation=$4`,
+ FROM ensemble.recalls WHERE tenant=$1 AND space=$2 AND mission=$3 AND generation=$4`,
 		&r, t.Tenant, t.Space, id, generation) {
 		return Recall{}, ErrMissing
 	}
 	args := []any{t.Tenant, t.Space, id, generation}
 	err = t.db.QueryRow(t.ctx, `SELECT count(*),count(returned_at),max(returned_at),max(resolved_at),count(*) FILTER(WHERE resolution='maximum'),
- (SELECT coalesce(sum(assigned),0) FROM isa.recalls WHERE tenant=$1 AND space=$2 AND mission=$3 AND generation<$4) -
- (SELECT count(returned_at) FROM isa.recalled_work WHERE tenant=$1 AND space=$2 AND mission=$3 AND generation<$4),
- (SELECT count(*) FROM isa.expenses WHERE tenant=$1 AND space=$2 AND mission=$3 AND data->>'state'='unknown'),
- (SELECT coalesce(sum((data->>'reserved')::bigint),0)::bigint FROM isa.expenses WHERE tenant=$1 AND space=$2 AND mission=$3 AND data->>'state'='unknown'),
- (SELECT count(*) FROM isa.effects WHERE tenant=$1 AND space=$2 AND mission=$3 AND data->>'state'='unknown')
- FROM isa.recalled_work WHERE tenant=$1 AND space=$2 AND mission=$3 AND generation=$4`, args...).Scan(
+ (SELECT coalesce(sum(assigned),0) FROM ensemble.recalls WHERE tenant=$1 AND space=$2 AND mission=$3 AND generation<$4) -
+ (SELECT count(returned_at) FROM ensemble.recalled_work WHERE tenant=$1 AND space=$2 AND mission=$3 AND generation<$4),
+ (SELECT count(*) FROM ensemble.expenses WHERE tenant=$1 AND space=$2 AND mission=$3 AND data->>'state'='unknown'),
+ (SELECT coalesce(sum((data->>'reserved')::bigint),0)::bigint FROM ensemble.expenses WHERE tenant=$1 AND space=$2 AND mission=$3 AND data->>'state'='unknown'),
+ (SELECT count(*) FROM ensemble.effects WHERE tenant=$1 AND space=$2 AND mission=$3 AND data->>'state'='unknown')
+ FROM ensemble.recalled_work WHERE tenant=$1 AND space=$2 AND mission=$3 AND generation=$4`, args...).Scan(
 		&count, &r.Returned, &r.LastReturn, &r.LastResolution, &r.Maximum, &r.EarlierMissing, &r.UnknownBills, &r.AtRisk, &r.UnknownEffects)
 	if err != nil {
 		return Recall{}, err
@@ -199,7 +199,7 @@ func (t *Tx) recall(id string, generation int, after string, export bool) (Recal
 	}
 	if after != "" {
 		var exists bool
-		if !t.read(`SELECT EXISTS(SELECT 1 FROM isa.recall_pages WHERE tenant=$1 AND space=$2 AND mission=$3 AND generation=$4 AND last_attempt=$5)`, &exists, append(args, after)...) || !exists {
+		if !t.read(`SELECT EXISTS(SELECT 1 FROM ensemble.recall_pages WHERE tenant=$1 AND space=$2 AND mission=$3 AND generation=$4 AND last_attempt=$5)`, &exists, append(args, after)...) || !exists {
 			return Recall{}, ErrMissing
 		}
 	}
@@ -211,12 +211,12 @@ func (t *Tx) recall(id string, generation int, after string, export bool) (Recal
 		limit = ReturnPageSize
 	}
 	items := list[RecalledWork](t, `WITH page AS MATERIALIZED (
-   SELECT attempts FROM isa.recall_pages WHERE tenant=$1 AND space=$2 AND mission=$3 AND generation=$4
+   SELECT attempts FROM ensemble.recall_pages WHERE tenant=$1 AND space=$2 AND mission=$3 AND generation=$4
     AND last_attempt>$5 ORDER BY last_attempt LIMIT $7
  ), selected AS MATERIALIZED (
-   SELECT u.id,(SELECT data FROM isa.expenses WHERE tenant=$1 AND space=$2 AND mission=$3 AND id=u.id) AS bill,
+   SELECT u.id,(SELECT data FROM ensemble.expenses WHERE tenant=$1 AND space=$2 AND mission=$3 AND id=u.id) AS bill,
     (SELECT jsonb_build_object('returnedAt',returned_at,'resolvedAt',resolved_at,'resolution',resolution)
-      FROM isa.recalled_work WHERE tenant=$1 AND space=$2 AND mission=$3 AND generation=$4 AND attempt=u.id) AS stamp
+      FROM ensemble.recalled_work WHERE tenant=$1 AND space=$2 AND mission=$3 AND generation=$4 AND attempt=u.id) AS stamp
    FROM page CROSS JOIN LATERAL unnest(page.attempts) AS u(id) ORDER BY u.id LIMIT $6
  )
  SELECT jsonb_build_object('task',bill->>'task','attempt',id,'bill',coalesce(bill->>'state','missing'))

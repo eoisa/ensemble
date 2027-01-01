@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eoisa/isa-harness/internal/core"
+	"github.com/eoisa/ensemble/internal/core"
 )
 
 type alteredListing struct {
@@ -96,7 +96,7 @@ func TestIncompleteListings(t *testing.T) {
 		check(target.step, target.path, "null", fill("null"))
 		check(target.step, target.path, "null item", fill("[null]"))
 	}
-	check("1-branch", "/git/ref/heads/isa/mission_a", "misleading branch response", paged)
+	check("1-branch", "/git/ref/heads/ensemble/mission_a", "misleading branch response", paged)
 	check("1-branch", "/git/trees/"+baseTree, "missing completeness", replace(`"truncated"`, `"unknown"`))
 	check("1-branch", "/git/trees/"+baseTree, "duplicate key", replace(`"truncated"`, `"Truncated":true,"truncated"`))
 	for name, rows := range map[string]string{

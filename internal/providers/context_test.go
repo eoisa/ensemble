@@ -10,9 +10,9 @@ import (
 	"testing"
 	"unicode/utf8"
 
-	"github.com/eoisa/isa-harness/internal/config"
-	"github.com/eoisa/isa-harness/internal/core"
-	"github.com/eoisa/isa-harness/internal/project"
+	"github.com/eoisa/ensemble/internal/config"
+	"github.com/eoisa/ensemble/internal/core"
+	"github.com/eoisa/ensemble/internal/project"
 )
 
 type framedTurn struct {
@@ -237,7 +237,7 @@ func TestMeasurementCannotPresentPartialRanking(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	a := core.Artifact{ID: "pooled", Author: "isa-system", Base: b[0].Digest, Title: m.Name, Kind: "baseline", Body: b[0].Summary(), Baseline: &b[0]}
+	a := core.Artifact{ID: "pooled", Author: "ensemble-system", Base: b[0].Digest, Title: m.Name, Kind: "baseline", Body: b[0].Summary(), Baseline: &b[0]}
 	j.Artifacts = append([]core.Artifact{a}, j.Artifacts...)
 	for _, limit := range []int{6000, 10000, 50000} {
 		r := w.Routes["lead"]

@@ -9,21 +9,21 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eoisa/isa-harness/internal/config"
-	"github.com/eoisa/isa-harness/internal/core"
-	"github.com/eoisa/isa-harness/internal/intake"
-	"github.com/eoisa/isa-harness/internal/project"
+	"github.com/eoisa/ensemble/internal/config"
+	"github.com/eoisa/ensemble/internal/core"
+	"github.com/eoisa/ensemble/internal/intake"
+	"github.com/eoisa/ensemble/internal/project"
 )
 
 func TestHostedPortfolio(t *testing.T) {
-	if os.Getenv("ISA_HOSTED_PORTFOLIO") != "yes" {
+	if os.Getenv("ENSEMBLE_HOSTED_PORTFOLIO") != "yes" {
 		t.Skip("use make hosted-portfolio")
 	}
 	hostedTrial(t, "portfolio")
 }
 
 func TestHostedPortfolioModel(t *testing.T) {
-	if os.Getenv("ISA_HOSTED_PORTFOLIO") != "yes" || os.Getenv("ISA_HOSTED_INFERENCE") != "yes" {
+	if os.Getenv("ENSEMBLE_HOSTED_PORTFOLIO") != "yes" || os.Getenv("ENSEMBLE_HOSTED_INFERENCE") != "yes" {
 		t.Skip("use make hosted-portfolio-model")
 	}
 	hostedTrial(t, "portfolio-model")
@@ -32,7 +32,7 @@ func TestHostedPortfolioModel(t *testing.T) {
 // Use the original area counts and real, on-device model decisions. Keep
 // the provider transports and GitHub endpoints entirely local.
 func TestHostedJointModel(t *testing.T) {
-	if os.Getenv("ISA_HOSTED_PORTFOLIO") != "yes" || os.Getenv("ISA_HOSTED_INFERENCE") != "yes" {
+	if os.Getenv("ENSEMBLE_HOSTED_PORTFOLIO") != "yes" || os.Getenv("ENSEMBLE_HOSTED_INFERENCE") != "yes" {
 		t.Skip("use make hosted-joint-model")
 	}
 	hostedTrial(t, "joint-model")
@@ -102,7 +102,7 @@ func stagePortfolio(t *testing.T, model, paired bool) (project.Snapshot, config.
 	if err := os.WriteFile(input, plan, 0600); err != nil {
 		t.Fatal(err)
 	}
-	cli, module := os.Getenv("ISA_TEST_CLI"), os.Getenv("ISA_TEST_INVITE_MODULE")
+	cli, module := os.Getenv("ENSEMBLE_TEST_CLI"), os.Getenv("ENSEMBLE_TEST_INVITE_MODULE")
 	options := []string{"--portfolio", "--repo", root, "--commit", rev}
 	receipt := run("../..", cli, append(append([]string{"snapshot", "prepare"}, options...), "--out", picked, input)...)
 	var review struct {
@@ -174,10 +174,10 @@ func updatedFixture(name, before string) string {
 }
 
 func TestHostedOwnerChecks(t *testing.T) {
-	if os.Getenv("ISA_HOSTED_PORTFOLIO") != "yes" {
+	if os.Getenv("ENSEMBLE_HOSTED_PORTFOLIO") != "yes" {
 		t.Skip("use make hosted-holdout")
 	}
-	switch scenario := os.Getenv("ISA_OWNER_CASE"); scenario {
+	switch scenario := os.Getenv("ENSEMBLE_OWNER_CASE"); scenario {
 	case "rejected", "changed", "passed":
 		hostedTrial(t, "owner-"+scenario)
 	default:

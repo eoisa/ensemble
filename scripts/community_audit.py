@@ -267,7 +267,7 @@ def audit(name, root, repo, suite, truth, study):
     usage = None if name in INCOMPLETE_EXPORT else json.loads((target.parent / "usage.json").read_bytes())
     origin = plan["cases"][0]["solve"]["origin"]
     require(re.fullmatch(r"http://127\.0\.0\.1:[0-9]{1,5}", origin), "unexpected archived service")
-    validate(plan, suite, truth, origin, study)
+    validate(plan, suite, truth, origin, study, profile="isa-qwen3-4b")
     totals = summarize(target, plan, report, truth)
     usage_table(usage, plan, report)
     check_deliveries(repo, plan, target, report)
@@ -322,7 +322,7 @@ def time_result(report, row, cases, key):
 
 
 def compare(root, repo, suite, env, studies, left, right):
-    cmd = [Path(".local/bin/isa").resolve(), "trial-compare", "--repo", repo, "--suite", suite]
+    cmd = [Path(".local/bin/ensemble").resolve(), "trial-compare", "--repo", repo, "--suite", suite]
     for flag, name in (("--before", left), ("--after", right)):
         cmd.extend([flag, root / name / "result", flag + "-sha256", ARCHIVES[name][1]])
     result = json.loads(sp.check_output(cmd, env=env, cwd=root, timeout=900))
@@ -348,7 +348,7 @@ def compare(root, repo, suite, env, studies, left, right):
 
 def recheck_omissions(root, repo, suite, env, studies, name):
     """Repeat the owner's check for edits or calls that may be redundant."""
-    cmd = [Path(".local/bin/isa").resolve(), "trial-replay", "--check-files",
+    cmd = [Path(".local/bin/ensemble").resolve(), "trial-replay", "--check-files",
            "--repo", repo, "--suite", suite, "--results", root / name / "result",
            "--report-sha256", ARCHIVES[name][1]]
     data = json.loads(sp.check_output(cmd, env=env, cwd=root, timeout=900))

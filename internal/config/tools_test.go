@@ -5,14 +5,14 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eoisa/isa-harness/internal/core"
+	"github.com/eoisa/ensemble/internal/core"
 )
 
 func TestCatalogPins(t *testing.T) {
 	c := hosted()
 	w := &c.Workspaces[0]
 	original := c.Installation()[0]
-	spec := func() Tool { return ActivationExample("/opt/isa/activation.wasm", strings.Repeat("a", 64)) }
+	spec := func() Tool { return ActivationExample("/opt/ensemble/activation.wasm", strings.Repeat("a", 64)) }
 	w.Tools = []Tool{spec()}
 	if err := c.Validate(); err != nil {
 		t.Fatal(err)
@@ -26,7 +26,7 @@ func TestCatalogPins(t *testing.T) {
 	if enabled.Digest == original.Digest || enabled.Binding == original.Binding {
 		t.Fatal("catalog not bound")
 	}
-	w.Tools[0].Program = "/opt/isa/alternate.wasm"
+	w.Tools[0].Program = "/opt/ensemble/alternate.wasm"
 	moved := c.Installation()[0]
 	if moved.Digest == enabled.Digest || moved.Binding == enabled.Binding || w.ToolCatalog()[0].ID != grant.ID {
 		t.Fatal("host path should bind deployment, not public program identity")
@@ -51,7 +51,7 @@ func TestCatalogPins(t *testing.T) {
 	}
 	for _, change := range []func(p *Tool){
 		func(p *Tool) { p.Program = "tool.wasm" },
-		func(p *Tool) { p.Program = "/opt/isa/../tool.wasm" },
+		func(p *Tool) { p.Program = "/opt/ensemble/../tool.wasm" },
 		func(p *Tool) { p.Spec.Files = []string{"../events.csv"} },
 		func(p *Tool) { p.Spec.Files = []string{"secret.txt"} },
 		func(p *Tool) { p.Spec.Files = nil },

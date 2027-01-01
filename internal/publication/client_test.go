@@ -15,9 +15,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eoisa/isa-harness/internal/config"
-	"github.com/eoisa/isa-harness/internal/core"
-	"github.com/eoisa/isa-harness/internal/project"
+	"github.com/eoisa/ensemble/internal/config"
+	"github.com/eoisa/ensemble/internal/core"
+	"github.com/eoisa/ensemble/internal/project"
 )
 
 var (
@@ -138,7 +138,7 @@ func (r *fake) RoundTrip(req *http.Request) (*http.Response, error) {
 		case "/git/commits":
 			return respond(object{afterID}, 201)
 		case "/git/refs":
-			if r.branch || data["sha"] != afterID || data["ref"] != "refs/heads/isa/"+r.mission {
+			if r.branch || data["sha"] != afterID || data["ref"] != "refs/heads/ensemble/"+r.mission {
 				r.t.Fatal("invalid branch write")
 			}
 			r.branch = true
@@ -168,14 +168,14 @@ func (r *fake) RoundTrip(req *http.Request) (*http.Response, error) {
 		return respond(obj{"id": 71, "number": 7, "repository_url": "https://api.github.com/repos/fiction/sample", "state": "open", "locked": false}, 200)
 	case "/git/ref/heads/main":
 		return respond(fakeRef("main", parentID), 200)
-	case "/git/ref/heads/isa/" + r.mission:
+	case "/git/ref/heads/ensemble/" + r.mission:
 		if !r.branch {
 			return respond(obj{}, 404)
 		}
 		if r.stale {
-			return respond(fakeRef("isa/"+r.mission, updated), 200)
+			return respond(fakeRef("ensemble/"+r.mission, updated), 200)
 		}
-		return respond(fakeRef("isa/"+r.mission, afterID), 200)
+		return respond(fakeRef("ensemble/"+r.mission, afterID), 200)
 	case "/git/commits/" + parentID:
 		return respond(commit{SHA: parentID, Tree: object{baseTree}}, 200)
 	case "/git/commits/" + afterID:
@@ -220,7 +220,7 @@ func (r *fake) RoundTrip(req *http.Request) (*http.Response, error) {
 		if r.movedBase {
 			base = updated
 		}
-		return respond([]pull{{User: actor{42}, State: "open", Number: 9, Body: r.created, Head: tip{"isa/" + r.mission, afterID, actor{5}}, Base: tip{"main", base, actor{5}}}}, 200)
+		return respond([]pull{{User: actor{42}, State: "open", Number: 9, Body: r.created, Head: tip{"ensemble/" + r.mission, afterID, actor{5}}, Base: tip{"main", base, actor{5}}}}, 200)
 	case "/commits/" + afterID + "/check-runs":
 		app := 53
 		if r.wrongApp {
@@ -250,10 +250,10 @@ func fixtureBroker(t *testing.T) (*Publisher, *fake, core.Dispatch) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("ISA_APP_TEST", string(pem.EncodeToMemory(&pem.Block{Type: "RSA PRIVATE KEY", Bytes: x509.MarshalPKCS1PrivateKey(key)})))
+	t.Setenv("ENSEMBLE_APP_TEST", string(pem.EncodeToMemory(&pem.Block{Type: "RSA PRIVATE KEY", Bytes: x509.MarshalPKCS1PrivateKey(key)})))
 	scope := core.Scope{Tenant: "test", Space: "space"}
 	s := project.Snapshot{ID: "snapshot1", Name: "Demo", Base: baseID, Files: map[string]string{"app.js": "old"}}
-	g := config.GitHub{BotID: 42, Installation: 12, App: 17, Key: "ISA_APP_TEST", Repository: "fiction/sample", RepoID: 5, Issue: 7, IssueID: 71, Base: "main", Files: []string{"app.js"}, Checks: map[string]int64{"test": 53}, Snapshot: s.ID, TrustedCI: true, Private: true}
+	g := config.GitHub{BotID: 42, Installation: 12, App: 17, Key: "ENSEMBLE_APP_TEST", Repository: "fiction/sample", RepoID: 5, Issue: 7, IssueID: 71, Base: "main", Files: []string{"app.js"}, Checks: map[string]int64{"test": 53}, Snapshot: s.ID, TrustedCI: true, Private: true}
 	w := config.Workspace{Scope: scope, GitHub: &g, Sandbox: &config.Sandbox{Snapshot: s.ID}}
 	cfg := &config.Config{Workspaces: []config.Workspace{w}}
 	if err = Validate(cfg); err != nil {

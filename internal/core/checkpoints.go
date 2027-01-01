@@ -6,7 +6,7 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/eoisa/isa-harness/internal/workset"
+	"github.com/eoisa/ensemble/internal/workset"
 )
 
 // Only Message is published. Store a bounded reading of the authorized
@@ -36,7 +36,7 @@ type reading struct {
 	Delivery    string        `json:"delivery,omitempty"`
 }
 
-const lastAnswerSQL = `SELECT data FROM isa.messages
+const lastAnswerSQL = `SELECT data FROM ensemble.messages
  WHERE tenant=$1 AND space=$2 AND mission=$3 AND message_revision=$4
  AND message_kind='answer' AND answer_position IS NOT NULL AND answer_actor=$5
  ORDER BY answer_position DESC LIMIT 1`
@@ -117,7 +117,7 @@ func (t *Tx) takeReading(m Mission, position int64) (reading, string) {
 		r.LastPage = m.Partial.At
 	}
 	var item struct{ ID, Kind string }
-	t.read(`SELECT jsonb_build_object('id',id,'kind',data->>'kind') FROM isa.artifacts
+	t.read(`SELECT jsonb_build_object('id',id,'kind',data->>'kind') FROM ensemble.artifacts
  WHERE tenant=$1 AND space=$2 AND mission=$3 AND evidence_revision=$4
  ORDER BY logged_at DESC,id DESC LIMIT 1`, &item, t.Tenant, t.Space, m.ID, m.Revision)
 	r.Latest = item.ID

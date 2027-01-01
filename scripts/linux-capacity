@@ -71,7 +71,7 @@ cpus=CONTROL
 case "$1" in
     serve) role=api ;;
     worker)
-        if test "$ISA_WORKERS" = 2; then
+        if test "$ENSEMBLE_WORKERS" = 2; then
             role=peer
         else
             role=worker
@@ -88,7 +88,7 @@ if test -n "$role"; then
     actual=$(awk '/^Cpus_allowed_list:/{print $2}' "/proc/$$/status")
     printf '%s %s\n' "$role" "$actual" >> "DIR/observed"
 fi
-exec "DIR/engine/isa" "$@"
+exec "DIR/engine/ensemble" "$@"
 """
     return template.replace("DIR", str(work)).replace("CONTROL", mask(groups["control"])).replace(
         "WORKLOAD", mask(groups["workers"]))
@@ -149,16 +149,16 @@ def exercise(args):
     args.out.mkdir(mode=0o700)
     # A fresh private directory and a single-user Unix socket. Neither
     # database credentials nor a service configuration come from the host.
-    with tempfile.TemporaryDirectory(prefix="isa-placement-", dir="/tmp") as tmp:
+    with tempfile.TemporaryDirectory(prefix="ensemble-placement-", dir="/tmp") as tmp:
         work = Path(tmp)
         for directory in ("bin", "engine", "scripts", "home"):
             (work / directory).mkdir()
         for file in SCRIPTS:
             shutil.copy2(source / file, work / "scripts" / file)
-        binary = work / "engine/isa"
+        binary = work / "engine/ensemble"
         shutil.copyfile(args.binary, binary)
         binary.chmod(0o700)
-        front = work / "bin/isa"
+        front = work / "bin/ensemble"
         front.write_text(launcher(work, groups))
         front.chmod(0o700)
         (work / "observed").touch()
@@ -171,7 +171,7 @@ def exercise(args):
         ok = False
         try:
             sp.run(["taskset", "-c", mask(args.database), "scripts/db", "start"], check=True, **cmd)
-            pgid = int((work / ".local/postgres/postmaster.pid").read_text().splitlines()[0])
+            pgid = int((work / ".local/ensemble/postgres/postmaster.pid").read_text().splitlines()[0])
             report["observedPostgres"] = sorted(os.sched_getaffinity(pgid))
             if report["observedPostgres"] != args.database:
                 raise RuntimeError("database affinity mismatch")
@@ -197,7 +197,7 @@ if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("profile", choices=PROFILES)
     cli.add_argument("--out", type=Path, required=True, help="new directory for synthetic evidence")
-    cli.add_argument("--binary", type=Path, default=Path(__file__).resolve().parents[1] / ".local/bin/isa")
+    cli.add_argument("--binary", type=Path, default=Path(__file__).resolve().parents[1] / ".local/bin/ensemble")
     for name in ("control", "database", "workers"):
         cli.add_argument("--"+name, type=processors, required=True)
     parsed = cli.parse_args()

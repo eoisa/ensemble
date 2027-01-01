@@ -5,7 +5,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/eoisa/isa-harness/internal/project"
+	"github.com/eoisa/ensemble/internal/project"
 )
 
 // Integrate chooses existing, independently checked work. The planner gets
@@ -104,7 +104,7 @@ func (t *Tx) integrate(m Mission, x *Task, a Action) error {
 	}
 	hash := next.Hash()
 	var exists bool
-	t.read(`SELECT EXISTS(SELECT 1 FROM isa.artifacts WHERE tenant=$1 AND space=$2 AND mission=$3
+	t.read(`SELECT EXISTS(SELECT 1 FROM ensemble.artifacts WHERE tenant=$1 AND space=$2 AND mission=$3
    AND evidence_revision=$4 AND data->>'kind'='patch' AND data->>'hash'=$5)`, &exists, t.Tenant, t.Space, m.ID, m.Revision, hash)
 	if exists {
 		return invalid("a candidate with these contents already exists. Inspect its verdict")

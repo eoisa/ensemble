@@ -17,7 +17,7 @@ In the 31 December 2026 on-device rehearsal, the model made 15 calls. Nine appro
 
 ## Which roles see repeated or partial posts?
 
-Open the mission, choose **Review evidence**, then **Inspect forum use**. An administrator or security reviewer can also use `isa forum-traffic MISSION` or `GET /v1/missions/{id}/forum-traffic` without query parameters. This covers the current visible revision of a mission that uses the forum. It returns counts by role and provider. It does not disclose text, thread names, authors or participant lists, or grant access to restricted threads. Refresh to include recent approvals.
+Open the mission, choose **Review evidence**, then **Inspect forum use**. An administrator or security reviewer can also use `ensemble forum-traffic MISSION` or `GET /v1/missions/{id}/forum-traffic` without query parameters. This covers the current visible revision of a mission that uses the forum. It returns counts by role and provider. It does not disclose text, thread names, authors or participant lists, or grant access to restricted threads. Refresh to include recent approvals.
 
 - A request counts when dispatch is authorized. It can still fail before reaching a model.
 - A selection is one post excerpt in that request. A clipped excerpt includes only part of its original bytes.
@@ -25,7 +25,7 @@ Open the mission, choose **Review evidence**, then **Inspect forum use**. An adm
 - An own post was written by the task for which the excerpt was selected. Categories can overlap.
 - The total counts distinct tasks and posts across all routes. A source may appear on several routes. Byte counts exclude prompt formatting and do not estimate tokens or charges.
 
-The [onboarding example](outcomes.md) had 34 expense entries. Checking each corresponding `isa inputs ATTEMPT` receipt and the source discussion recovered all 28 authorized model requests. The same 234-byte finding reached the input of seven tasks, appearing 22 times and accounting for 5,148 bytes. Both reviewer requests omitted it.
+The [onboarding example](outcomes.md) had 34 expense entries. Checking each corresponding `ensemble inputs ATTEMPT` receipt and the source discussion recovered all 28 authorized model requests. The same 234-byte finding reached the input of seven tasks, appearing 22 times and accounting for 5,148 bytes. Both reviewer requests omitted it.
 
 ![Example of a repeated post, shown without its text](screenshots/forum-traffic.png)
 

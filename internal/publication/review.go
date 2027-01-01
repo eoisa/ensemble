@@ -10,10 +10,10 @@ import (
 	"regexp"
 	"time"
 
-	"github.com/eoisa/isa-harness/internal/config"
-	"github.com/eoisa/isa-harness/internal/core"
-	"github.com/eoisa/isa-harness/internal/intake"
-	"github.com/eoisa/isa-harness/internal/project"
+	"github.com/eoisa/ensemble/internal/config"
+	"github.com/eoisa/ensemble/internal/core"
+	"github.com/eoisa/ensemble/internal/intake"
+	"github.com/eoisa/ensemble/internal/project"
 )
 
 // DestinationReview refers to a local selection receipt. It cannot certify
@@ -90,7 +90,7 @@ func reviewDestination(ctx context.Context, cfg *config.Config, scope core.Scope
 	}
 	// Include fields absent from the human summary, such as the approved
 	// file set, exact check identities and selected key environment name.
-	binding, err := json.Marshal([]any{"isa github-check v1", scope, g, r})
+	binding, err := json.Marshal([]any{"ensemble github-check v1", scope, g, r})
 	if err != nil {
 		return zero, badReceipt
 	}
@@ -204,7 +204,7 @@ func (c *client) revokeReviewGrant() bool {
 	}
 	req.Header.Set("Accept", "application/vnd.github+json")
 	req.Header.Set("Authorization", "Bearer "+c.token)
-	req.Header.Set("User-Agent", "isa-harness")
+	req.Header.Set("User-Agent", "ensemble")
 	req.Header.Set("X-GitHub-Api-Version", "2026-03-10")
 	c.token = ""
 	res, err := c.http.Do(req)

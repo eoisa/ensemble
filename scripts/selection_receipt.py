@@ -55,12 +55,15 @@ def check_selection(receipt, header):
             and set(starts) == {e["attempt"] for e in choice["ledger"]} and len(set(starts)) == 2
             and first["task"] == second["task"] and first["request"]["digest"] != second["request"]["digest"],
             "missing a distinct reading")
+    # The model alias is recorded in both billing events and requests.
+    provider = "local/" + c["model"]
+    require(provider in ("local/ensemble-qwen3-4b", "local/isa-qwen3-4b"), "different model")
     for x in (first, second):
         event, = [e for e in choice["ledger"] if e["attempt"] == x["attempt"]]
         req = x["request"]
         require(x["mission"] == event["mission"] == mid and x["executor"] == first["executor"]
                 and x["poolTag"] == "shared" and x["revision"] == 1
-                and x["provider"] == event["provider"] == "local/isa-qwen3-4b"
+                and x["provider"] == event["provider"] == provider
                 and x["task"] == event["task"] and x["at"] == event["at"]
                 and event["state"] == "settled" and 0 < event["input"] and 0 < event["output"] <= 1024
                 and event["input"] + event["output"] <= 16384 and event["charged"] == event["reserved"] == 0

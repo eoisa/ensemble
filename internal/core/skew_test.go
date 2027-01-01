@@ -17,18 +17,18 @@ import (
 func skewCheck(t *testing.T, big, small Principal, jobs []Job) {
 	t.Helper()
 	ctx := t.Context()
-	admin, err := pgx.Connect(ctx, os.Getenv("ISA_ADMIN_URL"))
+	admin, err := pgx.Connect(ctx, os.Getenv("ENSEMBLE_ADMIN_URL"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer admin.Close(ctx)
-	if !strings.HasPrefix(admin.Config().Database, "isa_drill_") {
+	if !strings.HasPrefix(admin.Config().Database, "ensemble_drill_") {
 		t.Fatal("skew check requires the disposable scale database")
 	}
-	if _, err = admin.Exec(ctx, "ANALYZE isa.tasks,isa.exposures,isa.expenses"); err != nil {
+	if _, err = admin.Exec(ctx, "ANALYZE ensemble.tasks,ensemble.exposures,ensemble.expenses"); err != nil {
 		t.Fatal(err)
 	}
-	db, err := pgx.Connect(ctx, os.Getenv("ISA_DATABASE_URL"))
+	db, err := pgx.Connect(ctx, os.Getenv("ENSEMBLE_DATABASE_URL"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -52,7 +52,7 @@ func skewCheck(t *testing.T, big, small Principal, jobs []Job) {
 	}
 	for _, principal := range []Principal{small, big} {
 		err = pgx.BeginTxFunc(ctx, db, pgx.TxOptions{AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
-			if _, err := tx.Exec(ctx, "SELECT set_config('isa.tenant',$1,true),set_config('isa.space',$2,true)", principal.Tenant, principal.Space); err != nil {
+			if _, err := tx.Exec(ctx, "SELECT set_config('ensemble.tenant',$1,true),set_config('ensemble.space',$2,true)", principal.Tenant, principal.Space); err != nil {
 				return err
 			}
 			if principal == small {
@@ -152,12 +152,12 @@ func skewCheck(t *testing.T, big, small Principal, jobs []Job) {
 func preflightReads(t *testing.T, big Principal, jobs []Job) {
 	t.Helper()
 	ctx := t.Context()
-	db, err := pgx.Connect(ctx, os.Getenv("ISA_DATABASE_URL"))
+	db, err := pgx.Connect(ctx, os.Getenv("ENSEMBLE_DATABASE_URL"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer db.Close(ctx)
-	if !strings.HasPrefix(db.Config().Database, "isa_drill_") {
+	if !strings.HasPrefix(db.Config().Database, "ensemble_drill_") {
 		t.Fatal("preflight drill requires scratch database")
 	}
 	tx, err := db.Begin(ctx)
@@ -165,7 +165,7 @@ func preflightReads(t *testing.T, big Principal, jobs []Job) {
 		t.Fatal(err)
 	}
 	defer tx.Rollback(ctx)
-	if _, err := tx.Exec(ctx, "SELECT set_config('isa.tenant',$1,true),set_config('isa.space',$2,true),set_config('plan_cache_mode','force_generic_plan',true)", big.Tenant, big.Space); err != nil {
+	if _, err := tx.Exec(ctx, "SELECT set_config('ensemble.tenant',$1,true),set_config('ensemble.space',$2,true),set_config('plan_cache_mode','force_generic_plan',true)", big.Tenant, big.Space); err != nil {
 		t.Fatal(err)
 	}
 	var attempts []string
@@ -190,7 +190,7 @@ func testStartChecks(t *testing.T, tx *Tx, attempts []string) {
 	type reads struct{ index, seq int64 }
 	stats := func(table string) reads {
 		var n reads
-		if err := tx.db.QueryRow(tx.ctx, `SELECT coalesce(idx_tup_fetch,0),seq_tup_read FROM pg_stat_xact_user_tables WHERE schemaname='isa' AND relname=$1`, table).Scan(&n.index, &n.seq); err != nil {
+		if err := tx.db.QueryRow(tx.ctx, `SELECT coalesce(idx_tup_fetch,0),seq_tup_read FROM pg_stat_xact_user_tables WHERE schemaname='ensemble' AND relname=$1`, table).Scan(&n.index, &n.seq); err != nil {
 			t.Fatal(err)
 		}
 		return n
@@ -212,7 +212,7 @@ func testStartChecks(t *testing.T, tx *Tx, attempts []string) {
 		}
 	}
 	var actual int
-	if !tx.read("SELECT count(*) FROM isa.model_starts WHERE tenant=$1 AND space=$2 AND attempt=ANY($3)", &actual, tx.Tenant, tx.Space, attempts) || actual != MaxBatch {
+	if !tx.read("SELECT count(*) FROM ensemble.model_starts WHERE tenant=$1 AND space=$2 AND attempt=ANY($3)", &actual, tx.Tenant, tx.Space, attempts) || actual != MaxBatch {
 		t.Fatal("wrong number of recorded starts", actual, tx.failure)
 	}
 }

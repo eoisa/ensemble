@@ -4,7 +4,7 @@ The [capacity test](policy-trials.md) runs enough checkers to compete with the c
 
 ## Run one isolated trial
 
-Use an unprivileged user on a disposable Linux host with Python 3.12+, Bash, `taskset` from util-linux, the PostgreSQL 17 server tools on `PATH` and a built `isa` command. Build the ordinary binary with `make build` first. The runner needs a private writable `/tmp` with executable files allowed. Check `taskset -cp $$` and substitute CPU IDs from its output. Supply a **new** evidence directory for each run.
+Use an unprivileged user on a disposable Linux host with Python 3.12+, Bash, `taskset` from util-linux, the PostgreSQL 17 server tools on `PATH` and a built `ensemble` command. Build the ordinary binary with `make build` first. The runner needs a private writable `/tmp` with executable files allowed. Check `taskset -cp $$` and substitute CPU IDs from its output. Supply a **new** evidence directory for each run.
 
 ```sh
 scripts/linux-capacity policy-trial \
@@ -37,7 +37,7 @@ scripts/linux-capacity policy-window \
 
 `placement.json` records CPU assignments, observed launches, the Linux kernel, PostgreSQL version and executable digest. Its success flag means the command and accounting checks finished. Read the actual minimum, uncovered duration, comparison gaps and peer latency separately. The [audit](../scripts/policy_audit.py) recomputes the window. An average above the target cannot offset time below it. The [release gates](design/capacity.md#what-a-capacity-test-report-must-include) include independent observation, customer isolation and a stop on the large mission.
 
-For a live interruption, `policy-stop` uses four worker processes and `policy-stop-scale` uses twenty. These profiles check every worker return. No stop run starts an independent replay or contributes a capacity result. An [observer on another service](peer-latency.md) can follow the synthetic `ISA_WINDOW` line in the primary log using the same clock.
+For a live interruption, `policy-stop` uses four worker processes and `policy-stop-scale` uses twenty. These profiles check every worker return. No stop run starts an independent replay or contributes a capacity result. An [observer on another service](peer-latency.md) can follow the synthetic `ENSEMBLE_WINDOW` line in the primary log using the same clock.
 
 ## Two small runs
 

@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/eoisa/isa-harness/internal/core"
+	"github.com/eoisa/ensemble/internal/core"
 )
 
 type evidenceEntry struct {

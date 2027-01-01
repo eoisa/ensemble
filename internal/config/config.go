@@ -13,10 +13,10 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/eoisa/isa-harness/internal/core"
-	"github.com/eoisa/isa-harness/internal/project"
-	"github.com/eoisa/isa-harness/internal/strictjson"
-	"github.com/eoisa/isa-harness/internal/workset"
+	"github.com/eoisa/ensemble/internal/core"
+	"github.com/eoisa/ensemble/internal/project"
+	"github.com/eoisa/ensemble/internal/strictjson"
+	"github.com/eoisa/ensemble/internal/workset"
 )
 
 type Account struct {
@@ -273,7 +273,7 @@ func (c Config) Validate() error {
 		admin := false
 		names, subjects := map[string]bool{}, map[string]bool{}
 		for _, a := range w.Accounts {
-			if !core.ValidID(a.ID) || names[a.ID] || a.ID == "isa-system" {
+			if !core.ValidID(a.ID) || names[a.ID] || a.ID == "ensemble-system" {
 				return errors.New("invalid or duplicate member")
 			}
 			names[a.ID] = true
@@ -354,7 +354,7 @@ func InitDemo(path, origin string) error {
 	c := Config{Demo: true, Origin: origin}
 	keys := map[string]string{}
 	for _, team := range []struct{ id, name string }{{"northstar", "Northstar Studio"}, {"juniper", "Juniper Labs"}} {
-		w := Workspace{Scope: core.Scope{Tenant: os.Getenv("ISA_TEST_NAMESPACE") + team.id, Space: "product"}, Policy: core.Workspace{ID: "product", Name: team.name, Budget: 100 * core.Micro, MaxWorkers: 35000, AllowLarge: true}}
+		w := Workspace{Scope: core.Scope{Tenant: os.Getenv("ENSEMBLE_TEST_NAMESPACE") + team.id, Space: "product"}, Policy: core.Workspace{ID: "product", Name: team.name, Budget: 100 * core.Micro, MaxWorkers: 35000, AllowLarge: true}}
 		for _, m := range []core.Member{{ID: "alex", Name: "Alex Morgan", Role: "admin"}, {ID: "sam", Name: "Sam Rivera", Role: "member"}, {ID: "jo", Name: "Jo Chen", Role: "security"}, {ID: "automation", Name: "Automation", Role: "service"}} {
 			key := rand.Text() + rand.Text()
 			keys[team.id+"/"+m.ID] = key

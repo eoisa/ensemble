@@ -6,8 +6,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/eoisa/isa-harness/internal/core"
-	"github.com/eoisa/isa-harness/internal/observed"
+	"github.com/eoisa/ensemble/internal/core"
+	"github.com/eoisa/ensemble/internal/observed"
 )
 
 // The first caller owns this short-lived group. No background flush loop or

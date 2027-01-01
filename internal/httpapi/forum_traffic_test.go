@@ -12,14 +12,14 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/eoisa/isa-harness/internal/core"
+	"github.com/eoisa/ensemble/internal/core"
 )
 
 // Use a blocked customer writer as the start barrier. The second customer's
 // HTTP calls must finish before the first customer's transaction ends.
 func TestForumTraffic(t *testing.T) {
-	dsn := os.Getenv("ISA_DATABASE_URL")
-	if testing.Short() || dsn == "" || os.Getenv("ISA_ADMIN_URL") == "" {
+	dsn := os.Getenv("ENSEMBLE_DATABASE_URL")
+	if testing.Short() || dsn == "" || os.Getenv("ENSEMBLE_ADMIN_URL") == "" {
 		t.Skip("requires isolated database")
 	}
 	sep := " "
@@ -29,10 +29,10 @@ func TestForumTraffic(t *testing.T) {
 			sep = "&"
 		}
 	}
-	t.Setenv("ISA_DATABASE_URL", dsn+sep+"pool_max_conns=4")
+	t.Setenv("ENSEMBLE_DATABASE_URL", dsn+sep+"pool_max_conns=4")
 	a := setup(t)
 	peer := a
-	peer.workspace.Scope.Tenant = os.Getenv("ISA_TEST_NAMESPACE") + "juniper"
+	peer.workspace.Scope.Tenant = os.Getenv("ENSEMBLE_TEST_NAMESPACE") + "juniper"
 	other := peer.login(t, "alex", 200)
 	const root = "/v1/workspaces/product/"
 	th := expect(t, request(a.first, a.user, "POST", root+"threads", `{"title":"Local observations"}`), 200)

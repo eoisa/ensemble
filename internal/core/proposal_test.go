@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eoisa/isa-harness/internal/fixture"
-	"github.com/eoisa/isa-harness/internal/project"
+	"github.com/eoisa/ensemble/internal/fixture"
+	"github.com/eoisa/ensemble/internal/project"
 )
 
 func TestReportCitesOnlyIssuedMeasurements(t *testing.T) {
@@ -123,7 +123,7 @@ func TestApprovedCheckDefinitions(t *testing.T) {
 	}
 	var facts []Artifact
 	for i, b := range tables {
-		facts = append(facts, Artifact{ID: b.Name, Kind: "baseline", Title: "Table " + b.Name, Body: b.Summary(), Baseline: &tables[i], Author: "isa-system", Base: b.Digest})
+		facts = append(facts, Artifact{ID: b.Name, Kind: "baseline", Title: "Table " + b.Name, Body: b.Summary(), Baseline: &tables[i], Author: "ensemble-system", Base: b.Digest})
 	}
 	profiles := CheckOptions(m, facts)
 	if len(profiles) != 2 || profiles[0].Key != "rate_1" || profiles[0].Basis != "All periods" || profiles[1].Key != "rate_2" || profiles[1].Basis != "Current" || !strings.Contains(profiles[1].Population, "period equal to late") || !strings.Contains(profiles[1].Population, "“visits”") || !strings.Contains(profiles[1].Success, "“started”") {

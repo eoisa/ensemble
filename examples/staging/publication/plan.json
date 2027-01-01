@@ -3,11 +3,11 @@
   "space": "product",
   "namespace": "acme-staging",
   "dedicatedNodes": true,
-  "image": "registry.example.org/harness/isa@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+  "image": "registry.example.org/agents/ensemble@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
   "configSecret": "policy-v1",
   "checkersClaim": "acme-checks-v1",
   "api": {
-    "login": "isa_pool_acme_api",
+    "login": "ensemble_pool_acme_api",
     "secret": "acme-api-v1",
     "replicas": 2,
     "connections": 8,
@@ -15,7 +15,7 @@
     "memoryMiB": 512
   },
   "workers": {
-    "login": "isa_pool_acme_workers",
+    "login": "ensemble_pool_acme_workers",
     "secret": "acme-workers-v1",
     "replicas": 2,
     "connections": 8,
@@ -25,7 +25,7 @@
   },
   "database": {
     "host": "acme-db.example.org",
-    "name": "isa",
+    "name": "ensemble",
     "port": 5432,
     "connectionBudget": 40,
     "addresses": [
@@ -51,7 +51,7 @@
     "203.0.113.17/32"
   ],
   "publisher": {
-    "login": "isa_pool_acme_publisher",
+    "login": "ensemble_pool_acme_publisher",
     "secret": "acme-pub-v1",
     "replicas": 2,
     "connections": 4,

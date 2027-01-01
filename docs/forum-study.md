@@ -21,7 +21,7 @@ The [experimental patch](results/forum-local.patch) applies only to routine find
 
 ## Comparison
 
-Use the untouched 4B baseline from the [model-size delivery trial](repair-study.md#does-the-larger-model-deliver-more-working-changes). Reuse it even if the 8B build qualifies. Use a disposable checkout of [86a3248](https://github.com/eoisa/isa-harness/tree/86a3248) for the candidate. Apply only `docs/results/forum-local.patch` (SHA-256 `a8356568bf67d040f91c3da633210e3983d2b03fe3f62c5eb9e1ddc4f0334df4`). Run `go test ./internal/providers`, `make db build device` and `make comparison-controls`. Run `scripts/with-device scripts/pilot --comparisons` once on that build, keeping its private run folder. Retain blocked outcomes and reserve failures.
+Use the untouched 4B baseline from the [model-size delivery trial](repair-study.md#does-the-larger-model-deliver-more-working-changes). Reuse it even if the 8B build qualifies. Use a disposable checkout of [86a3248](https://github.com/eoisa/ensemble/tree/86a3248) for the candidate. Apply only `docs/results/forum-local.patch` (SHA-256 `a8356568bf67d040f91c3da633210e3983d2b03fe3f62c5eb9e1ddc4f0334df4`). Run `go test ./internal/providers`, `make db build device` and `make comparison-controls`. Run `scripts/with-device scripts/pilot --comparisons` once on that build, keeping its private run folder. Retain blocked outcomes and reserve failures.
 
 Use the current build to analyze results. Concatenate the two baseline files, first half followed by second. Each folder argument below names the parent of the individual case folders. Use the same input and held-out examples for both builds.
 
@@ -46,7 +46,7 @@ These tests use generated products, a single local model, synthetic data and sep
 
 ## Development result
 
-**Advance only to a [new comparison](field-study.md).** The filter met the [predeclared rule](https://github.com/eoisa/isa-harness/tree/9a66e77) on 31 December 2026. A smaller selection cut the bytes supplied to models by 72.8% across 16 teams with discussion. The filter returned no task's own post to it. Individual selections can still be clipped. The service must keep access and withdrawal checks even for short excerpts.
+**Advance only to a [new comparison](field-study.md).** The filter met the [predeclared rule](https://github.com/eoisa/ensemble/tree/9a66e77) on 31 December 2026. A smaller selection cut the bytes supplied to models by 72.8% across 16 teams with discussion. The filter returned no task's own post to it. Individual selections can still be clipped. The service must keep access and withdrawal checks even for short excerpts.
 
 | Exposure to team posts | [Default](results/forum-4b.ndjson) | [Filter](results/forum-filtered-posts.ndjson) |
 | --- | ---: | ---: |
@@ -57,7 +57,7 @@ These tests use generated products, a single local model, synthetic data and sep
 | Shortened | 311 | 5 |
 | From the receiving task | 29 | 0 |
 
-An excerpt can fall into several rows. Counts measure what the harness put into requests. They cannot establish whether a model used or even understood an excerpt. Neither set included posts in independent verification.
+An excerpt can fall into several rows. Counts measure what Ensemble put into requests. They cannot establish whether a model used or even understood an excerpt. Neither set included posts in independent verification.
 
 | Trial | Delivered | Single | Paired | Calls | Tokens | Assignments | Summed mission time |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |

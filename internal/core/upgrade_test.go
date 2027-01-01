@@ -22,12 +22,12 @@ func TestLegacyPublicCursorRepair(t *testing.T) {
 			tx.Event("", "second", "public")
 			if owner == p {
 				before = tx.Events("", 0, 10)
-				tx.exec("UPDATE isa.workspaces SET public_cursor=0")
+				tx.exec("UPDATE ensemble.workspaces SET public_cursor=0")
 			}
 			return tx.failure
 		})
 	}
-	admin, err := pgx.Connect(ctx, os.Getenv("ISA_ADMIN_URL"))
+	admin, err := pgx.Connect(ctx, os.Getenv("ENSEMBLE_ADMIN_URL"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -52,7 +52,7 @@ func TestLegacyPublicCursorRepair(t *testing.T) {
 			}
 			tx.Event("", "third", "public")
 			var n int64
-			if !tx.read("SELECT public_seq FROM isa.events WHERE data->>'kind'='third'", &n) || n != 3 {
+			if !tx.read("SELECT public_seq FROM ensemble.events WHERE data->>'kind'='third'", &n) || n != 3 {
 				t.Fatal("ordinal mismatch", n, tx.failure)
 			}
 			return tx.failure

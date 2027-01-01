@@ -35,10 +35,10 @@ const caseAccess = ` CROSS JOIN LATERAL (
  ) actor
  CROSS JOIN LATERAL (
  SELECT CASE WHEN actor.direct THEN NULL ELSE
-    (SELECT max(r.valid_until) FROM isa.reviews r WHERE r.tenant=$1 AND r.space=$2
+    (SELECT max(r.valid_until) FROM ensemble.reviews r WHERE r.tenant=$1 AND r.space=$2
      AND r.topic_id=th.id AND r.reviewer=$4 AND r.valid_until>$5) END AS expiry
  ) grant_scope `
-const caseList = ` FROM isa.incidents i JOIN isa.threads th
+const caseList = ` FROM ensemble.incidents i JOIN ensemble.threads th
  ON (th.tenant,th.space,th.id)=(i.tenant,i.space,i.topic) ` + caseAccess + `
  WHERE i.tenant=$1 AND i.space=$2 AND (actor.direct OR grant_scope.expiry IS NOT NULL) AND i.state=$6 `
 
@@ -55,7 +55,7 @@ func (t *Tx) Cases(state, after string) (IncidentPage, error) {
 	}
 	args := []any{t.Tenant, t.Space, t.Actor.Admin(), t.Actor.ID, t.Now}
 	if !t.read(`SELECT jsonb_build_object('open',coalesce(sum(th.open_cases),0),
-  'closed',coalesce(sum(th.closed_cases),0)) FROM isa.threads th `+caseAccess+`
+  'closed',coalesce(sum(th.closed_cases),0)) FROM ensemble.threads th `+caseAccess+`
   WHERE th.tenant=$1 AND th.space=$2 AND (th.open_cases>0 OR th.closed_cases>0)
     AND (actor.direct OR grant_scope.expiry IS NOT NULL)`, &out, args...) {
 		return out, t.failure
@@ -89,8 +89,8 @@ func (t *Tx) Cases(state, after string) (IncidentPage, error) {
 	if !t.Actor.Admin() {
 		// Authorize each discussion once before consulting its sorted
 		// index. Hidden reports cannot displace a visible page.
-		from = ` FROM isa.threads th ` + caseAccess + ` CROSS JOIN LATERAL (
-          SELECT i.data,i.sorted_at,i.id FROM isa.incidents i
+		from = ` FROM ensemble.threads th ` + caseAccess + ` CROSS JOIN LATERAL (
+          SELECT i.data,i.sorted_at,i.id FROM ensemble.incidents i
           WHERE i.tenant=$1 AND i.space=$2 AND i.topic=th.id AND i.state=$6
            AND (actor.direct OR grant_scope.expiry IS NOT NULL) ` + order + `
         ) i WHERE th.tenant=$1 AND th.space=$2 AND (th.open_cases>0 OR th.closed_cases>0)
@@ -119,7 +119,7 @@ func (t *Tx) ReviewAccess(after string) (ReviewPage, error) {
 	if after != "" && !ValidID(after) {
 		return out, ErrInvalid
 	}
-	const filter = ` FROM isa.reviews WHERE tenant=$1 AND space=$2 AND ($3 OR reviewer=$4) AND valid_until>$5 `
+	const filter = ` FROM ensemble.reviews WHERE tenant=$1 AND space=$2 AND ($3 OR reviewer=$4) AND valid_until>$5 `
 	args := []any{t.Tenant, t.Space, t.Actor.Admin(), t.Actor.ID, t.Now}
 	at := t.Now
 	if after != "" && !t.read("SELECT valid_until"+filter+" AND id=$6", &at, append(args, after)...) {

@@ -15,19 +15,19 @@ make build
 export PATH="$PWD/.local/bin:$PATH"
 work=$(mktemp -d)
 sed 's/now < grantEnd/now <= grantEnd/' web/public/private-policy.ndjson > "$work/late.ndjson"
-digest=$(isa corpus check "$work/late.ndjson" | python3 -c 'import json,sys; print(json.load(sys.stdin)["digest"])')
-isa corpus explain --matrix-id "$digest" --job 2 "$work/late.ndjson"
+digest=$(ensemble corpus check "$work/late.ndjson" | python3 -c 'import json,sys; print(json.load(sys.stdin)["digest"])')
+ensemble corpus explain --matrix-id "$digest" --job 2 "$work/late.ndjson"
 ```
 
 Job 2 passes 255 of its 256 cases. The unexpected decision is **case 315**, counted from one across the entire matrix. The account is enabled, in the right workspace, outside the thread, has a purpose and holds role 2. The current time equals the grant end (both 1). The session ends at 2. The proposed rule returns true. The table requires false.
 
-`isa corpus explain` evaluates the entire requested job, up to 4,000,000 cases. It prints at most three differing inputs unless you set `--sample 1` through `--sample 20`. It includes both the local checker identity and the input digest. Inspect the `differences` count. Successful command execution means the comparison ran, including when it found differences.
+`ensemble corpus explain` evaluates the entire requested job, up to 4,000,000 cases. It prints at most three differing inputs unless you set `--sample 1` through `--sample 20`. It includes both the local checker identity and the input digest. Inspect the `differences` count. Successful command execution means the comparison ran, including when it found differences.
 
-For an earlier run, save the grade from **Evidence → Jobs with mismatches** or redirect `isa mismatches MISSION [AFTER]` to a file. Then supply `--receipt FILE` with the job number and the **original** manifest digest and source file. This checks the recorded partition, binary and counts against local computation. It rejects a changed input, missing job, duplicate job or different build. A comparison cannot authenticate the origin of a supplied receipt or prove when a worker ran. Keep the receipt and printed examples private.
+For an earlier run, save the grade from **Evidence → Jobs with mismatches** or redirect `ensemble mismatches MISSION [AFTER]` to a file. Then supply `--receipt FILE` with the job number and the **original** manifest digest and source file. This checks the recorded partition, binary and counts against local computation. It rejects a changed input, missing job, duplicate job or different build. A comparison cannot authenticate the origin of a supplied receipt or prove when a worker ran. Keep the receipt and printed examples private.
 
 ## What was actually compared
 
-[Common Expression Language](https://cel.dev/overview/cel-overview) lets an application select which inputs and operations an expression may use. Isa uses [CEL Go](https://pkg.go.dev/cel.dev/cel-go/cel) with a deliberately small [expression subset](../internal/policy/policy.go). This is the complete decision in the sample.
+[Common Expression Language](https://cel.dev/overview/cel-overview) lets an application select which inputs and operations an expression may use. Ensemble uses [CEL Go](https://pkg.go.dev/cel.dev/cel-go/cel) with a deliberately small [expression subset](../internal/policy/policy.go). This is the complete decision in the sample.
 
 ```text
 enabled && sameScope && role != 0 && now < sessionEnd &&
@@ -54,11 +54,11 @@ The [generator](../scripts/policy_cases.py) includes this independent count. The
 
 ## Configure a worker
 
-1. Build and retain one reviewed Isa binary for the API, worker, worker child and any later offline grade reproduction. Run `isa corpus policy-digest` on that build. The SHA-256 covers the **executable**, including its build and embedded console. A new build needs a new review. Cross-platform builds can differ.
+1. Build and retain one reviewed Ensemble binary for the API, worker, worker child and any later offline grade reproduction. Run `ensemble corpus policy-digest` on that build. The SHA-256 covers the **executable**, including its build and embedded console. A new build needs a new review. Cross-platform builds can differ.
 2. Select the `evaluator` in the workspace configuration. Replace the placeholder below with the returned digest. Omit `module`. Use one engine per workspace configuration. The regular JavaScript checker stays available on workspaces configured for it.
-3. Follow the [connected setup](connected.md) and [database identity](database-identity.md) steps, then start the API with `ISA_API_ONLY=true`. Use a separate [single-workspace worker](checker-process.md) with its own `ISA_POOL_LOGIN`. For the sample, `ISA_WORKERS=16 ISA_MATRIX_CHILD_THREADS=1 isa worker` is sufficient. The child receives the expression and matrix over private pipes. Only the worker holds database authority. Protect the entire worker host, including the executable location.
+3. Follow the [connected setup](connected.md) and [database identity](database-identity.md) steps, then start the API with `ENSEMBLE_API_ONLY=true`. Use a separate [single-workspace worker](checker-process.md) with its own `ENSEMBLE_POOL_LOGIN`. For the sample, `ENSEMBLE_WORKERS=16 ENSEMBLE_MATRIX_CHILD_THREADS=1 ensemble worker` is sufficient. The child receives the expression and matrix over private pipes. Only the worker holds database authority. Protect the entire worker host, including the executable location.
 4. For a [staging plan](staging.md), set `workers.matrixChildThreads` to the reviewed parallelism. The API cannot launch the checker. A CEL evaluator on its own needs no checker volume. Other sandbox modules and analysis tools still require one.
-5. Sign in as an administrator. From **Workspace → Protected evaluations**, download the private-thread example and register it. Choose it under **Product source**, inspect the limits and approve the exact matrix before starting the mission. Registration alone starts no worker. Hosted sessions require the [browser for authorization](terminal.md#authority). In a disposable loopback demo configured for CEL, the equivalent commands are `isa corpus check`, `isa corpus import` and `isa run --corpus SOURCE --matrix-id MANIFEST_DIGEST "Check private reads"`.
+5. Sign in as an administrator. From **Workspace → Protected evaluations**, download the private-thread example and register it. Choose it under **Product source**, inspect the limits and approve the exact matrix before starting the mission. Registration alone starts no worker. Hosted sessions require the [browser for authorization](terminal.md#authority). In a disposable loopback demo configured for CEL, the equivalent commands are `ensemble corpus check`, `ensemble corpus import` and `ensemble run --corpus SOURCE --matrix-id MANIFEST_DIGEST "Check private reads"`.
 
 ```json
 {
@@ -76,7 +76,7 @@ The [same cost and progress controls](matrices.md#bound-the-cost) apply. The tes
 
 Use one to eight distinct declared Boolean or bounded integer axes. The expression accepts Boolean logic, equality and order comparisons, negation, conditionals and bounded integer or Boolean literals. The parser limits text to 3,200 ASCII bytes. Compilation checks the expression type, allowed operations, syntax tree size and nesting. Each comparison has a CEL evaluation cost limit of 256. There are no macros, arbitrary functions, dynamic access, network operations or user-supplied binary modules in this engine. The checker shares the operating system identity of its parent. Treat both as trusted code.
 
-When reproducing the entire recorded run, use `isa corpus replay --matrix-id MANIFEST_DIGEST --plan-id PLAN_ID SOURCE.ndjson TRACE.ndjson` with the original build. Omit `--plan-id` for the full elapsed trace. The checker refuses a replacement module. A successful replay confirms the supplied grades. Timing requires independent evidence from the original trusted runners.
+When reproducing the entire recorded run, use `ensemble corpus replay --matrix-id MANIFEST_DIGEST --plan-id PLAN_ID SOURCE.ndjson TRACE.ndjson` with the original build. Omit `--plan-id` for the full elapsed trace. The checker refuses a replacement module. A successful replay confirms the supplied grades. Timing requires independent evidence from the original trusted runners.
 
 ## Cost of one protected comparison
 
@@ -86,7 +86,7 @@ On an Apple M5 Max, Go 1.27.5, arm64, one Go execution lane, the comparison time
 
 | Build | Nanoseconds per comparison, five samples | Median | Allocations per job, median |
 | --- | --- | ---: | ---: |
-| [Original](https://github.com/eoisa/isa-harness/tree/e6f2f03) | 319.5, 317.5, 347.3, 300.8, 306.8 | 317.5 | 9,479,615 |
+| [Original](https://github.com/eoisa/ensemble/tree/e6f2f03) | 319.5, 317.5, 347.3, 300.8, 306.8 | 317.5 | 9,479,615 |
 | Typed inputs and incremental axes | 230.2, 230.6, 225.1, 222.2, 231.2 | 230.2 | 5,145,557 |
 
 To compare, copy only `internal/sandbox/policy_test.go` into a disposable checkout of `e6f2f03`. Run the same command in both trees.
@@ -104,7 +104,7 @@ The [measured trials](policy-trials.md) extend the same expression across larger
 
 ### What limited the worker count?
 
-Open [Inspect by second](capacity.md#find-a-shortfall) on a completed, measured policy run, use `isa capacity recount --timeline` on its export, or run `make policy-audit`. Look for the first shortfall and a breakdown of the time below target. The recount divides that time into three groups, in this order.
+Open [Inspect by second](capacity.md#find-a-shortfall) on a completed, measured policy run, use `ensemble capacity recount --timeline` on its export, or run `make policy-audit`. Look for the first shortfall and a breakdown of the time below target. The recount divides that time into three groups, in this order.
 
 1. **Too few jobs left.** Once enough jobs have passed the end of their final accepted grants, even assigning all remaining jobs cannot hit the target.
 2. **Too few grants.** Enough jobs remain, but too few of their final accepted grants overlap. This can happen during startup or replacement. Earlier interrupted work earns no credit.

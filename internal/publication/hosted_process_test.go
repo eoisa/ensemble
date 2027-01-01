@@ -15,8 +15,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eoisa/isa-harness/internal/config"
-	"github.com/eoisa/isa-harness/internal/core"
+	"github.com/eoisa/ensemble/internal/config"
+	"github.com/eoisa/ensemble/internal/core"
 )
 
 type pilotReply struct {
@@ -83,7 +83,7 @@ func (n *pilotNetwork) endpoint(role string) *httptest.Server {
 func (n *pilotNetwork) start(ctx context.Context, cfg *config.Config, role, file string, refuse bool) {
 	t := n.t
 	t.Helper()
-	bin := os.Getenv("ISA_TEST_CHILD_BINARY")
+	bin := os.Getenv("ENSEMBLE_TEST_CHILD_BINARY")
 	if !filepath.IsAbs(bin) || len(cfg.Workspaces) != 1 || cfg.Workspaces[0].ProcessLogins == nil {
 		t.Fatal("expected a disposable split-process trial")
 	}
@@ -91,7 +91,7 @@ func (n *pilotNetwork) start(ctx context.Context, cfg *config.Config, role, file
 	t.Cleanup(server.Close)
 	w := cfg.Workspaces[0]
 	login := w.ProcessLogins.Tasks
-	cred := []string{"ISA_PILOT_OPENAI", "ISA_PILOT_ANTHROPIC"}
+	cred := []string{"ENSEMBLE_PILOT_OPENAI", "ENSEMBLE_PILOT_ANTHROPIC"}
 	if role == "publisher" {
 		login = w.ProcessLogins.Publisher
 		cred = []string{w.GitHub.Key}
@@ -107,18 +107,18 @@ func (n *pilotNetwork) start(ctx context.Context, cfg *config.Config, role, file
 	if err != nil {
 		t.Fatal(err)
 	}
-	dsn := os.Getenv("ISA_DATABASE_URL")
-	if !strings.Contains(dsn, "user=isa_runtime") || !strings.Contains(dsn, "dbname=isa_drill_") {
+	dsn := os.Getenv("ENSEMBLE_DATABASE_URL")
+	if !strings.Contains(dsn, "user=ensemble_runtime") || !strings.Contains(dsn, "dbname=ensemble_drill_") {
 		t.Fatal("use a disposable exercise database")
 	}
-	dsn = strings.Replace(dsn, "user=isa_runtime", "user="+login, 1)
+	dsn = strings.Replace(dsn, "user=ensemble_runtime", "user="+login, 1)
 	child := exec.CommandContext(ctx, bin, "-test.run=^TestPilotChildProcess$", "-test.v", "-test.timeout=3m")
 	proc := &trialProcess{role: role, cmd: child, result: make(chan error, 1)}
 	child.Stdout = &proc.logs
 	child.Stderr = &proc.logs
 	child.Stdin = bytes.NewReader(wire)
-	child.Env = []string{"ISA_CONFIG=" + file, "ISA_DATABASE_URL=" + dsn, "ISA_POOL_LOGIN=" + login,
-		"ISA_TEST_PILOT_CHILD=yes", "ISA_WORKERS=4", "GOMAXPROCS=2"}
+	child.Env = []string{"ENSEMBLE_CONFIG=" + file, "ENSEMBLE_DATABASE_URL=" + dsn, "ENSEMBLE_POOL_LOGIN=" + login,
+		"ENSEMBLE_TEST_PILOT_CHILD=yes", "ENSEMBLE_WORKERS=4", "GOMAXPROCS=2"}
 	for _, name := range cred {
 		val := os.Getenv(name)
 		if val == "" {
@@ -155,7 +155,7 @@ func (n *pilotNetwork) stop() {
 func runPilotProcesses(t *testing.T, cfg *config.Config, store *core.Store, p core.Principal, peers *modelPeers, remote *fake) core.Detail {
 	t.Helper()
 	n := pilotNetwork{t: t, calls: make(chan pilotCall), closed: make(chan struct{})}
-	crash := os.Getenv("ISA_TEST_CRASH_ISSUE") == "yes"
+	crash := os.Getenv("ENSEMBLE_TEST_CRASH_ISSUE") == "yes"
 	timeout := 2 * time.Minute
 	parallel := "coordinator"
 	if peers.local != nil {
@@ -165,7 +165,7 @@ func runPilotProcesses(t *testing.T, cfg *config.Config, store *core.Store, p co
 		timeout = 210 * time.Second
 	}
 	if crash {
-		if os.Getenv("ISA_OWNER_CASE") != "passed" {
+		if os.Getenv("ENSEMBLE_OWNER_CASE") != "passed" {
 			t.Fatal("crash trial requires owner acceptance")
 		}
 		timeout = 3 * time.Minute
@@ -305,7 +305,7 @@ func runPilotProcesses(t *testing.T, cfg *config.Config, store *core.Store, p co
 					if !overlap || d.Mission.Candidate == "" || len(d.Effects) != 4 || remote.calls != 0 || d.Effects[0].Holdout != nil {
 						t.Fatal("unsafe publication handoff")
 					}
-					switch os.Getenv("ISA_OWNER_CASE") {
+					switch os.Getenv("ENSEMBLE_OWNER_CASE") {
 					case "changed":
 						n.rejectPublisher(ctx, cfg, path, d, read)
 						t.Logf("Task and publisher subprocesses · 2 simultaneous %s requests · %d model requests · changed mount refused at startup, four effects left pending", parallel, peers.requests)

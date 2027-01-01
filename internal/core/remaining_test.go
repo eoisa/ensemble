@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eoisa/isa-harness/internal/workset"
+	"github.com/eoisa/ensemble/internal/workset"
 )
 
 func TestRemainingPhrases(t *testing.T) {

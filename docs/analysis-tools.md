@@ -38,10 +38,10 @@ The [example program](../examples/activation/main.go) reads only `events.csv`. B
 
 ```sh
 make .local/inference/activation.wasm
-isa tools example .local/inference/activation.wasm
+ensemble tools example .local/inference/activation.wasm
 ```
 
-Review the code and independently confirm the SHA-256 of the deployed bytes. This command prints a policy object. It neither installs the program nor edits a configuration. Put the object in the intended workspace's `tools` array. For Kubernetes, use the worker mount path under `/run/isa/checks/` and a read-only `checkersClaim`. The API validates the policy and requires no access to the WASI file. Workers check the bytes at startup and again before every run.
+Review the code and independently confirm the SHA-256 of the deployed bytes. This command prints a policy object. It neither installs the program nor edits a configuration. Put the object in the intended workspace's `tools` array. For Kubernetes, use the worker mount path under `/run/ensemble/checks/` and a read-only `checkersClaim`. The API validates the policy and requires no access to the WASI file. Workers check the bytes at startup and again before every run.
 
 A tool entry has two fields. `program` is an absolute worker-local path. `spec` contains the following public details.
 
@@ -63,21 +63,21 @@ Use the [deployment change procedure](connected.md#change-an-existing-deployment
 
 In the browser select **On-device model** or **Connected**. Pick a source, open **Analysis tools**, inspect the files and permissions and select up to four entries. Changing the source or execution mode clears the selection. Starting a connected mission requires a fresh administrator session, a budget and the configured model routes. The on-device option is for loopback demos. Service terminals have no authority to enable a tool.
 
-For the local example with the tool already installed, set `ISA_PROFILE` to an administrator of the workspace. Review the catalog before selecting the exact ID.
+For the local example with the tool already installed, set `ENSEMBLE_PROFILE` to an administrator of the workspace. Review the catalog before selecting the exact ID.
 
 ```sh
-isa tools
-isa run --device --team-only --change --tool "$REVIEWED_GRANT_ID" \
+ensemble tools
+ensemble run --device --team-only --change --tool "$REVIEWED_GRANT_ID" \
   "Use the activation tool to compare the onboarding cohorts before delegating. Improve the invitation flow and confirm behavior."
-isa analysis "$MISSION"
-isa ask "$MISSION" "Which models received the activation tool counts?"
+ensemble analysis "$MISSION"
+ensemble ask "$MISSION" "Which models received the activation tool counts?"
 ```
 
 * `GET /v1/tools` returns the administrator's catalog and grant IDs without executable paths.
 * A mission submission can include `"tools":["<reviewed grant ID>"]`. Missing or empty means no grants. The ID commits to the complete public definition, interface version, memory, time and attempt limits. Deployment configuration separately binds the filesystem path. A post or agent cannot add a grant.
 * A model may request `{"kind":"invoke","tool":"activation"}`. It must have an eligible role, read permission, sufficient depth remaining and an approved grant for this exact revision. A first independent forum observation must finish before these tools enter the model's menu. A second request on the same revision cannot create another child.
 * The runtime appoints a distinct child, parks the requesting agent and issues a fresh lease. The child receives no delegation, forum, edit, model, verification or publication privileges. Revoking the grant chain, pausing or superseding the mission invalidates outstanding work. Local attempts reserve zero money and do not consume a model turn. Each attempt uses a worker slot. No active-worker credit is awarded for this tool.
-* **Evidence → Tool permissions** shows which tools were used. The result links to the requesting attempt and the actual worker. **Inspect model requests** and `GET /v1/missions/{id}/analysis` show the current revision's approved requests grouped by model and role. Administrator and security access is required. Withheld revisions cannot be retrieved. Use `isa inputs ATTEMPT` for a single request.
+* **Evidence → Tool permissions** shows which tools were used. The result links to the requesting attempt and the actual worker. **Inspect model requests** and `GET /v1/missions/{id}/analysis` show the current revision's approved requests grouped by model and role. Administrator and security access is required. Withheld revisions cannot be retrieved. Use `ensemble inputs ATTEMPT` for a single request.
 
 A request counts only when the trusted adapter finds the complete structured result in the final request bytes. The dispatch transaction checks that the artifact, byte length and digest match the issued evidence. A failed transfer can still have an approved receipt. This is a lower bound on data repeated in other forms. A quote in a message, part of a finding or a copy in free text does not enter this count. The control plane makes no inference about the model's reasoning.
 
@@ -85,7 +85,7 @@ Migration 048 builds a workspace-scoped index of result IDs and attempt IDs from
 
 ## Implement a different measurement
 
-Use the `isa.counts.v1` contract.
+Use the `ensemble.counts.v1` contract.
 
 1. Supply a reviewed WASI Preview 1 command, at most 32 MiB. The service uses a fresh wazero interpreter instance per attempt with a 64 MiB linear-memory limit and six-second context deadline. No host files, environment, arguments, sockets or model accounts are mounted into the guest.
 2. Read one JSON object from standard input. Each property maps an approved path to the exact original UTF-8 file contents. The service uses Go's `encoding/json.Marshal` on the file map. The input digest covers those bytes, with no trailing newline. There is no brief, patch, message board, test key or chat transcript on stdin.

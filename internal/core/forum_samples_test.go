@@ -146,17 +146,17 @@ func TestForumSample(t *testing.T) {
 	}
 	mustWrite(t, s, p, func(tx *Tx) error {
 		var count int
-		if !tx.read("SELECT count(*) FROM isa.incidents WHERE data->>'source'=$1 AND data->>'category'='accuracy'", &count, source) || count != 1 {
+		if !tx.read("SELECT count(*) FROM ensemble.incidents WHERE data->>'source'=$1 AND data->>'category'='accuracy'", &count, source) || count != 1 {
 			t.Fatal("duplicate case", count)
 		}
-		tx.read(`SELECT count(*) FROM isa.events WHERE data->>'kind' IN ('oversight.sampled','oversight.assessed') AND data->>'private'='true'`, &count)
+		tx.read(`SELECT count(*) FROM ensemble.events WHERE data->>'kind' IN ('oversight.sampled','oversight.assessed') AND data->>'private'='true'`, &count)
 		if count != 2 {
 			t.Fatal("review audit", count)
 		}
 		return tx.failure
 	})
 	// Even privileged application processes cannot revise a submitted vote.
-	for _, q := range []string{"UPDATE isa.forum_samples SET decision='clear'", "UPDATE isa.forum_samples SET reviewer='other'", "DELETE FROM isa.forum_samples"} {
+	for _, q := range []string{"UPDATE ensemble.forum_samples SET decision='clear'", "UPDATE ensemble.forum_samples SET reviewer='other'", "DELETE FROM ensemble.forum_samples"} {
 		_ = s.Write(ctx, p, func(tx *Tx) error { tx.exec(q); return tx.failure })
 		if sampleView(t, s, reviewer).Last != "accuracy" {
 			t.Fatal("changed submitted decision")
@@ -210,7 +210,7 @@ func TestForumSampleContention(t *testing.T) {
 	sampleDo(t, s, reviewer, ForumSampleAction{Action: "assess", Sample: ids[0], Decision: "privacy"}, "privacy")
 	mustWrite(t, s, p, func(tx *Tx) error {
 		var count int
-		tx.read("SELECT count(*) FROM isa.incidents WHERE data->>'source'=$1 AND data->>'category'='privacy' AND state='open'", &count, source)
+		tx.read("SELECT count(*) FROM ensemble.incidents WHERE data->>'source'=$1 AND data->>'category'='privacy' AND state='open'", &count, source)
 		var post Post
 		if count != 1 || !tx.get("posts", source, &post) || post.Held {
 			t.Fatal("expected a case without an automatic hold", count)
@@ -273,7 +273,7 @@ func TestForumSampleInvalidRanges(t *testing.T) {
 			}
 			bad = append(bad, PostRange{ID: post.ID, Total: len(text), Bytes: len(text)})
 		}
-		tx.exec(`INSERT INTO isa.model_requests(tenant,space,id,approved_at,data) VALUES($1,$2,$3,$4,$5)`,
+		tx.exec(`INSERT INTO ensemble.model_requests(tenant,space,id,approved_at,data) VALUES($1,$2,$3,$4,$5)`,
 			p.Tenant, p.Space, j.Task.Attempt, tx.Now, ModelRequest{Bytes: 300, Digest: Digest(nil), Forum: bad})
 		return tx.failure
 	})

@@ -20,11 +20,11 @@ for (const control of [false, true]) {
           env: {
             PATH: process.env.PATH,
             HOME: process.env.HOME,
-            ISA_TEST_LOGIN: 'yes',
-            ISA_TEST_CONTROL: control ? 'yes' : 'no',
-            ISA_PROFILE: actor.tenant + '/' + actor.user,
-            ISA_SPACE: actor.space,
-            ISA_ORIGIN: baseURL,
+            ENSEMBLE_TEST_LOGIN: 'yes',
+            ENSEMBLE_TEST_CONTROL: control ? 'yes' : 'no',
+            ENSEMBLE_PROFILE: actor.tenant + '/' + actor.user,
+            ENSEMBLE_SPACE: actor.space,
+            ENSEMBLE_ORIGIN: baseURL,
           },
           stdio: ['ignore', 'pipe', 'pipe'],
         },
@@ -83,7 +83,7 @@ for (const control of [false, true]) {
           const grants = page.getByRole('region', { name: 'Your terminals' })
           await expect(grants).toContainText('Read and control')
           await grants.getByText('Connection settings').click()
-          await expect(grants).toContainText('ISA_PROFILE=' + actor.tenant + '/' + actor.user)
+          await expect(grants).toContainText('ENSEMBLE_PROFILE=' + actor.tenant + '/' + actor.user)
           expect(
             await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
           ).toBeTruthy()
@@ -92,7 +92,7 @@ for (const control of [false, true]) {
         }
         expect(await ended).toBe(0)
         expect(log).toContain('Access ended')
-        expect(log).not.toContain('isa-cli-v1/')
+        expect(log).not.toContain('ensemble-cli-v1/')
         expect(await (await page.request.get('/v1/terminals')).json()).toEqual([])
         expect(errors).toEqual([])
       } finally {

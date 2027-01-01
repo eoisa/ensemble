@@ -6,8 +6,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/eoisa/isa-harness/internal/core"
-	"github.com/eoisa/isa-harness/internal/observed"
+	"github.com/eoisa/ensemble/internal/core"
+	"github.com/eoisa/ensemble/internal/observed"
 )
 
 type Engine struct {

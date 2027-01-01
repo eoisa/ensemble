@@ -12,7 +12,7 @@ ANSWER = ("Review the return from sign-in for a valid invitation. Cite the sourc
 
 def trial(env, out, verify_requests):
     def cli(*args):
-        return json.loads(sp.check_output(["isa", *args], env=env, timeout=30))
+        return json.loads(sp.check_output(["ensemble", *args], env=env, timeout=30))
 
     mid = cli("run", "--device", "--report", GOAL)["id"]
 
@@ -35,7 +35,7 @@ def trial(env, out, verify_requests):
     fields = ("--revision", str(first["revision"]), "--generation", str(first["generation"]))
     cli("clarify", mid, *fields, ANSWER)
     try:
-        sp.run(["isa", "watch", mid], env=env, stdout=sp.DEVNULL, stderr=sp.PIPE, timeout=240, check=True)
+        sp.run(["ensemble", "watch", mid], env=env, stdout=sp.DEVNULL, stderr=sp.PIPE, timeout=240, check=True)
     except sp.TimeoutExpired:
         cli("stop", mid)
         raise
@@ -64,11 +64,11 @@ def investigate(env, out, verify_requests, prior):
                 "Check the events data, cite the source and explain what remains uncertain.")
 
     def cli(*args):
-        return json.loads(sp.check_output(["isa", *args], env=env, timeout=30))
+        return json.loads(sp.check_output(["ensemble", *args], env=env, timeout=30))
 
     # Repeat the same HTTP operation after discarding its first answer.
-    cmd = ["isa", "investigate", mid, "--device", "-"]
-    retry = dict(env, ISA_REQUEST_ID="investigate_" + mid[-16:])
+    cmd = ["ensemble", "investigate", mid, "--device", "-"]
+    retry = dict(env, ENSEMBLE_REQUEST_ID="investigate_" + mid[-16:])
 
     def send():
         return json.loads(sp.check_output(cmd, env=retry, input=question.encode(), timeout=30))
@@ -77,7 +77,7 @@ def investigate(env, out, verify_requests, prior):
     if send()["id"] != subject or subject == mid:
         raise RuntimeError("The investigation did not have one distinct ID")
     try:
-        sp.run(["isa", "watch", subject], env=env, stdout=sp.DEVNULL, timeout=240, check=True)
+        sp.run(["ensemble", "watch", subject], env=env, stdout=sp.DEVNULL, timeout=240, check=True)
     except sp.TimeoutExpired:
         cli("stop", subject)
         raise

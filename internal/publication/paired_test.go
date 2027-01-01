@@ -5,19 +5,19 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eoisa/isa-harness/internal/core"
-	"github.com/eoisa/isa-harness/internal/project"
+	"github.com/eoisa/ensemble/internal/core"
+	"github.com/eoisa/ensemble/internal/project"
 )
 
 func TestHostedPair(t *testing.T) {
-	if os.Getenv("ISA_HOSTED_PORTFOLIO") != "yes" {
+	if os.Getenv("ENSEMBLE_HOSTED_PORTFOLIO") != "yes" {
 		t.Skip("use make hosted-portfolio")
 	}
 	hostedTrial(t, "same-file")
 }
 
 func TestHostedPairModel(t *testing.T) {
-	if os.Getenv("ISA_HOSTED_PORTFOLIO") != "yes" || os.Getenv("ISA_HOSTED_INFERENCE") != "yes" {
+	if os.Getenv("ENSEMBLE_HOSTED_PORTFOLIO") != "yes" || os.Getenv("ENSEMBLE_HOSTED_INFERENCE") != "yes" {
 		t.Skip("use make hosted-pair-model")
 	}
 	hostedTrial(t, "same-file-model")

@@ -13,7 +13,7 @@ func TestPrivateFunctionPin(t *testing.T) {
 	w := &c.Workspaces[0]
 	profile := *w.Sandbox
 	profile.TestProgress = true
-	pin := FunctionPin{File: "/run/isa/checks/contract.json", SHA256: strings.Repeat("c", 64), Review: strings.Repeat("a", 64)}
+	pin := FunctionPin{File: "/run/ensemble/checks/contract.json", SHA256: strings.Repeat("c", 64), Review: strings.Repeat("a", 64)}
 	profile.Function = &pin
 	w.Sandbox = &profile
 	if !profile.ValidFunction() || c.Validate() != nil {
@@ -56,8 +56,8 @@ func TestHoldoutPin(t *testing.T) {
 	w := &c.Workspaces[0]
 	s := w.Sandbox
 	s.TestProgress = true
-	s.Function = &FunctionPin{File: "/run/isa/checks/private.json", SHA256: strings.Repeat("c", 64), Review: strings.Repeat("a", 64)}
-	h := HoldoutPin{File: "/run/isa/checks/extra.json", SHA256: strings.Repeat("e", 64)}
+	s.Function = &FunctionPin{File: "/run/ensemble/checks/private.json", SHA256: strings.Repeat("c", 64), Review: strings.Repeat("a", 64)}
+	h := HoldoutPin{File: "/run/ensemble/checks/extra.json", SHA256: strings.Repeat("e", 64)}
 	s.Function.Holdout = &h
 	if c.Validate() == nil {
 		t.Fatal("unbound publication policy")

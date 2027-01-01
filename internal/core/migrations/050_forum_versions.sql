@@ -1,6 +1,6 @@
 -- Distinguish workspace-wide findings from observations that apply only to
 -- one immutable input. Filter before taking any feed's per-route limit.
-ALTER TABLE isa.posts
+ALTER TABLE ensemble.posts
  ADD COLUMN agent_source text GENERATED ALWAYS AS (
    coalesce(data->>'agentSnapshot','') || coalesce(':'||(data->>'agentVersion'),'')
  ) STORED,
@@ -16,7 +16,7 @@ ALTER TABLE isa.posts
  ) IS TRUE);
 
 -- A review, hold or promotion keeps its original machine boundary.
-CREATE FUNCTION isa.keep_agent_source() RETURNS trigger LANGUAGE plpgsql
+CREATE FUNCTION ensemble.keep_agent_source() RETURNS trigger LANGUAGE plpgsql
  SET search_path = pg_catalog AS $$
 BEGIN
  IF (OLD.data->'agentSnapshot',OLD.data->'agentVersion')
@@ -25,16 +25,16 @@ BEGIN
  END IF;
  RETURN NEW;
 END $$;
-CREATE TRIGGER keep_agent_source BEFORE UPDATE ON isa.posts
- FOR EACH ROW EXECUTE FUNCTION isa.keep_agent_source();
+CREATE TRIGGER keep_agent_source BEFORE UPDATE ON ensemble.posts
+ FOR EACH ROW EXECUTE FUNCTION ensemble.keep_agent_source();
 
-DROP INDEX isa.active_board_routes,isa.active_topic_routes,isa.active_team_posts;
-CREATE INDEX active_board_routes ON isa.posts
+DROP INDEX ensemble.active_board_routes,ensemble.active_topic_routes,ensemble.active_team_posts;
+CREATE INDEX active_board_routes ON ensemble.posts
  (board_route,agent_source,tenant,space,accepted_at DESC,id DESC)
  WHERE board_route IS NOT NULL;
-CREATE INDEX active_topic_routes ON isa.posts
+CREATE INDEX active_topic_routes ON ensemble.posts
  (topic_id,board_route,agent_source,tenant,space,accepted_at DESC,id DESC)
  WHERE board_route IS NOT NULL AND topic_id IS NOT NULL;
-CREATE INDEX active_team_posts ON isa.posts
+CREATE INDEX active_team_posts ON ensemble.posts
  (topic_id,team_route,agent_source,tenant,space,accepted_at DESC,id DESC)
  WHERE team_route IS NOT NULL AND topic_id IS NOT NULL;

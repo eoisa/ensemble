@@ -10,7 +10,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/eoisa/isa-harness/internal/project"
+	"github.com/eoisa/ensemble/internal/project"
 )
 
 // Matrix is an exhaustive, finite product of independent argument domains.
@@ -460,6 +460,7 @@ func prepareMatrix(d Definition) (*Prepared, error) {
 	}
 	h := sha256.New()
 	enc := json.NewEncoder(h)
+	// This v1 digest tag is part of the archived evidence format.
 	if err := enc.Encode([]any{"isa.decision-matrix.v1", d}); err != nil {
 		return nil, err
 	}

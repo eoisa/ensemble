@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eoisa/isa-harness/internal/core"
-	"github.com/eoisa/isa-harness/internal/project"
+	"github.com/eoisa/ensemble/internal/core"
+	"github.com/eoisa/ensemble/internal/project"
 )
 
 func TestInventoryChecksCoverage(t *testing.T) {

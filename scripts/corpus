@@ -22,15 +22,15 @@ def exercise(env, out, large, fleet=None, table=None, server_pid=None):
     def run(*args, output=None, failure="", seconds=120, profile="northstar/alex", progress=None):
         with ((out / output).open("wb") if output else nullcontext(sp.PIPE)) as stream, \
                 (progress.open("xb") if progress else nullcontext(sp.PIPE)) as log:
-            opts = dict(env, ISA_PROFILE=profile)
+            opts = dict(env, ENSEMBLE_PROFILE=profile)
             workdir = None
             if args[:2] in (("corpus", "replay"), ("corpus", "explain")):
                 # Give the fresh checker a private working directory and no
                 # service credentials, administrative URL or database login.
-                opts = dict(PATH=env["PATH"], HOME=str(out), ISA_EVALUATOR=env["ISA_EVALUATOR"])
+                opts = dict(PATH=env["PATH"], HOME=str(out), ENSEMBLE_EVALUATOR=env["ENSEMBLE_EVALUATOR"])
                 workdir = out
             from matrix import run_timed
-            res = run_timed(["isa", *args], env=opts, cwd=workdir,
+            res = run_timed(["ensemble", *args], env=opts, cwd=workdir,
                             stdout=stream, stderr=log, timeout=seconds)
         if failure:
             require(res.returncode != 0 and failure.encode() in res.stderr,
@@ -240,55 +240,55 @@ def main():
     isolated = bool(recovery) or "--fleet" in sys.argv
     os.umask(0o077)
     root = Path(__file__).resolve().parents[1]
-    require("dbname=isa_drill_" in os.environ["ISA_DATABASE_URL"], "use scripts/scale corpus")
+    require("dbname=ensemble_drill_" in os.environ["ENSEMBLE_DATABASE_URL"], "use scripts/scale corpus")
     out = Path(tempfile.mkdtemp(dir=root / ".local", prefix="corpus-"))
     print(f"Results under .local/{out.name}", flush=True)
-    env = {k: os.environ[k] for k in ("PATH", "HOME", "ISA_DATABASE_URL", "ISA_ADMIN_URL")}
+    env = {k: os.environ[k] for k in ("PATH", "HOME", "ENSEMBLE_DATABASE_URL", "ENSEMBLE_ADMIN_URL")}
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]
-    env.update(ISA_CONFIG=str(out / "config.json"), ISA_ORIGIN=f"http://127.0.0.1:{port}",
-               ISA_TEST_NAMESPACE="evaluation-", ISA_WORKERS="12", NO_PROXY="127.0.0.1",
-               ISA_EVALUATOR=str(root / ".local/inference/invitecheck.wasm"))
+    env.update(ENSEMBLE_CONFIG=str(out / "config.json"), ENSEMBLE_ORIGIN=f"http://127.0.0.1:{port}",
+               ENSEMBLE_TEST_NAMESPACE="evaluation-", ENSEMBLE_WORKERS="12", NO_PROXY="127.0.0.1",
+               ENSEMBLE_EVALUATOR=str(root / ".local/inference/invitecheck.wasm"))
     if led:
         # Only the combined lead gets the device. This environment is
         # shared with the stand-alone workers and CLI.
-        env["ISA_DEMO_SPLIT_DEVICE"] = "true"
+        env["ENSEMBLE_DEMO_SPLIT_DEVICE"] = "true"
     if {"--read-trial", "--policy", "--policy-led", "--policy-browser", "--policy-spread", "--policy-capacity", "--policy-reserve", "--policy-window", "--policy-stop", "--policy-peer"}.intersection(sys.argv):
-        env["ISA_EVALUATOR"] = ""
+        env["ENSEMBLE_EVALUATOR"] = ""
     try:
-        sp.run(["isa", "init"], env=env, check=True)
+        sp.run(["ensemble", "init"], env=env, check=True)
         table = None
         if "--policy-peer" in sys.argv:
-            require(os.environ.get("ISA_PEER_SCHEDULE"), "use scripts/peer_cell.py")
+            require(os.environ.get("ENSEMBLE_PEER_SCHEDULE"), "use scripts/peer_cell.py")
         elif recovery or "--matrix" in sys.argv:
             sys.dont_write_bytecode = True
             import matrix
             table = matrix.prepare(env, out, "--large" in sys.argv, recovery)
-            env["ISA_WORKERS"] = "5"
-            env["ISA_DEMO_DELAY"] = "0"
-        del env["ISA_ADMIN_URL"]
+            env["ENSEMBLE_WORKERS"] = "5"
+            env["ENSEMBLE_DEMO_DELAY"] = "0"
+        del env["ENSEMBLE_ADMIN_URL"]
         fleet = nullcontext()
         if isolated:
             sys.dont_write_bytecode = True
             if recovery:
                 fleet = recovery(env, out)
                 if "--selection-only" in sys.argv:
-                    require(led and "ISA_TRIAL_EPOCH" not in os.environ, "no observers during selection rehearsal")
+                    require(led and "ENSEMBLE_TRIAL_EPOCH" not in os.environ, "no observers during selection rehearsal")
                     fleet = nullcontext(fleet)  # No checker login or subprocess.
             else:
                 from fleet import Fleet
                 fleet = Fleet(env, out)
         with (out / "service.log").open("w") as log:
-            api = dict(env, ISA_API_ONLY="true" if isolated else "false")
+            api = dict(env, ENSEMBLE_API_ONLY="true" if isolated else "false")
             if led:
-                api.update(ISA_API_ONLY="false", ISA_DEVICE_SOCKET=os.environ["ISA_DEVICE_SOCKET"],
-                           ISA_DEVICE_CHECKER=os.environ["ISA_DEVICE_CHECKER"], ISA_WORKERS="1")
-            server = sp.Popen(["isa", "serve"], env=api, stdout=log, stderr=log)
+                api.update(ENSEMBLE_API_ONLY="false", ENSEMBLE_DEVICE_SOCKET=os.environ["ENSEMBLE_DEVICE_SOCKET"],
+                           ENSEMBLE_DEVICE_CHECKER=os.environ["ENSEMBLE_DEVICE_CHECKER"], ENSEMBLE_WORKERS="1")
+            server = sp.Popen(["ensemble", "serve"], env=api, stdout=log, stderr=log)
             try:
                 for _ in range(600):
                     require(server.poll() is None, "control service stopped")
-                    if sp.run(["isa", "status"], env=env, stdout=sp.DEVNULL,
+                    if sp.run(["ensemble", "status"], env=env, stdout=sp.DEVNULL,
                               stderr=sp.DEVNULL, timeout=5).returncode == 0:
                         break
                     time.sleep(0.1)

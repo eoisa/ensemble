@@ -8,14 +8,14 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eoisa/isa-harness/internal/core"
-	"github.com/eoisa/isa-harness/internal/execution"
-	"github.com/eoisa/isa-harness/internal/project"
+	"github.com/eoisa/ensemble/internal/core"
+	"github.com/eoisa/ensemble/internal/execution"
+	"github.com/eoisa/ensemble/internal/project"
 )
 
 func TestCompleteMeasurementInputs(t *testing.T) {
 	b := &project.Baseline{Name: "Signup rate", Group: "source", Successes: "events", Trials: "visits", Digest: core.Digest([]byte("csv")), Rates: []project.Rate{{Group: "Partners", Rank: 1, Percent: "80.00%", Successes: 8, Trials: 10}}}
-	a := core.Artifact{ID: "a", Author: "isa-system", Kind: "baseline", Baseline: b, Base: b.Digest, Body: b.Summary()}
+	a := core.Artifact{ID: "a", Author: "ensemble-system", Kind: "baseline", Baseline: b, Base: b.Digest, Body: b.Summary()}
 	j := core.Job{Mission: core.Mission{Mode: core.Connected}, Artifacts: []core.Artifact{a}}
 	full := a.RankedMeasurement()
 	check := func(body string, n int) {
@@ -49,13 +49,13 @@ func TestCompleteMeasurementInputs(t *testing.T) {
 }
 
 func TestConnectedReportInputs(t *testing.T) {
-	if testing.Short() || os.Getenv("ISA_DATABASE_URL") == "" {
+	if testing.Short() || os.Getenv("ENSEMBLE_DATABASE_URL") == "" {
 		t.Skip("use make test")
 	}
 	for _, measured := range []bool{false, true} {
 		t.Run(fmt.Sprintf("measurements=%v", measured), func(t *testing.T) {
 			ctx := t.Context()
-			s, err := core.Open(ctx, os.Getenv("ISA_DATABASE_URL"))
+			s, err := core.Open(ctx, os.Getenv("ENSEMBLE_DATABASE_URL"))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -189,7 +189,7 @@ func TestDeviceTableEnvelope(t *testing.T) {
 	j := deviceJob()
 	j.Task = core.Task{Role: "lead", Grant: core.Grant{Read: true}, Provider: "local/" + core.DeviceModel}
 	j.Mission.Snapshot, j.Mission.Deliverable = "workspace", "report"
-	a := core.Artifact{ID: "first", Author: "isa-system", Kind: "baseline", Title: "Signup", Baseline: b, Base: b.Digest, Body: b.Summary()}
+	a := core.Artifact{ID: "first", Author: "ensemble-system", Kind: "baseline", Title: "Signup", Baseline: b, Base: b.Digest, Body: b.Summary()}
 	second := a
 	second.ID = "second"
 	j.Artifacts = []core.Artifact{a, second}

@@ -45,7 +45,7 @@ type WorkspaceChangeReport struct {
 // yields a missing fact and fails closed rather than shrinking the sample.
 const workspaceChanges = `
  WITH recent AS MATERIALIZED (
-    SELECT mission, opened_at, owner_id FROM isa.owner_attention
+    SELECT mission, opened_at, owner_id FROM ensemble.owner_attention
     WHERE tenant=$1 AND space=$2 AND opened_at>=$3 AND opened_at<$4
     ORDER BY opened_at DESC,mission DESC LIMIT $6
  )
@@ -53,7 +53,7 @@ const workspaceChanges = `
    'opened',opened_at,'activity',activity,'delivered',delivered,` + changeFacts + `)
  FROM recent
  LEFT JOIN LATERAL (
-    SELECT data FROM isa.missions
+    SELECT data FROM ensemble.missions
     WHERE tenant=$1 AND space=$2 AND id=recent.mission AND data->>'owner'=recent.owner_id OFFSET 0
  ) m ON true` + changeTimeline
 

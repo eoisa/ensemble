@@ -9,12 +9,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eoisa/isa-harness/internal/config"
-	"github.com/eoisa/isa-harness/internal/core"
+	"github.com/eoisa/ensemble/internal/config"
+	"github.com/eoisa/ensemble/internal/core"
 )
 
 func lostModelReplies() bool {
-	return os.Getenv("ISA_TEST_CRASH_MODELS") == "yes" && os.Getenv("ISA_TEST_CHILD_BINARY") != ""
+	return os.Getenv("ENSEMBLE_TEST_CRASH_MODELS") == "yes" && os.Getenv("ENSEMBLE_TEST_CHILD_BINARY") != ""
 }
 
 // Interrupt only the child started by this test. Never read a PID from

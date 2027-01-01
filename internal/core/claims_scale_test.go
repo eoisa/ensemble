@@ -10,7 +10,7 @@ import (
 // A rare old objection remains reachable after a large burst of replies.
 // Count real heap visits, including both indexed and sequential fetches.
 func TestChallengeBurst(t *testing.T) {
-	if os.Getenv("ISA_SCALE_TEST") != "yes" {
+	if os.Getenv("ENSEMBLE_SCALE_TEST") != "yes" {
 		t.Skip("make scale")
 	}
 	s := database(t)
@@ -27,27 +27,27 @@ func TestChallengeBurst(t *testing.T) {
 		// Build the whole graph in this transaction before measuring the reads.
 		const batch = 5000
 		for start := 1; start <= 35000; start += batch {
-			tx.exec(`INSERT INTO isa.posts(tenant,space,id,data,accepted_at)
+			tx.exec(`INSERT INTO ensemble.posts(tenant,space,id,data,accepted_at)
      SELECT $1,$2,'q_'||n,jsonb_build_object('id','q_'||n,'thread',$3::text,'held',false,
       'author','sam','intent','challenge','text','Synthetic objection','references',jsonb_build_array($4::text),
       'created',$5::timestamptz),$5::timestamptz+n*interval '1 microsecond'
      FROM generate_series($6::int,$7::int) n`, tx.Tenant, tx.Space, th.ID, root, tx.Now, start, start+batch-1)
 		}
 		for start := 1; start <= 35000; start += batch {
-			tx.exec(`INSERT INTO isa.posts(tenant,space,id,data)
+			tx.exec(`INSERT INTO ensemble.posts(tenant,space,id,data)
      SELECT $1,$2,'a_'||n,jsonb_build_object('id','a_'||n,'thread',$3::text,'held',false,
       'author','alex','intent','result','text','Synthetic response','references',jsonb_build_array($4::text,'q_'||n),
       'created',$5::timestamptz)
      FROM generate_series($6::int,$7::int) n`, tx.Tenant, tx.Space, th.ID, root, tx.Now, max(start, 2), start+batch-1)
 		}
-		tx.exec(`UPDATE isa.objections SET answer='a_'||substr(objection,3),disposition='addressed'
+		tx.exec(`UPDATE ensemble.objections SET answer='a_'||substr(objection,3),disposition='addressed'
        WHERE tenant=$1 AND space=$2 AND claim=$3 AND objection<>'q_1'`, tx.Tenant, tx.Space, root)
 		if tx.failure != nil {
 			return tx.failure
 		}
 		reads := func() int64 {
 			var n int64
-			tx.read(`SELECT sum(coalesce(idx_tup_fetch,0)+seq_tup_read)::bigint FROM pg_stat_xact_user_tables WHERE schemaname='isa' AND relname IN ('posts','objections','threads')`, &n)
+			tx.read(`SELECT sum(coalesce(idx_tup_fetch,0)+seq_tup_read)::bigint FROM pg_stat_xact_user_tables WHERE schemaname='ensemble' AND relname IN ('posts','objections','threads')`, &n)
 			return n
 		}
 		var thRow Thread
@@ -111,7 +111,7 @@ func TestChallengeBurst(t *testing.T) {
 				// above. This transaction has already filled the posting limit.
 				response := "a_1"
 				tx.save("posts", response, Post{ID: response, Thread: th.ID, Author: "alex", Intent: "result", Text: "Synthetic response", References: []string{root, "q_1"}, Created: tx.Now})
-				tx.exec(`UPDATE isa.objections SET answer=$4,disposition='addressed' WHERE tenant=$1 AND space=$2 AND claim=$3 AND objection='q_1'`, tx.Tenant, tx.Space, root, response)
+				tx.exec(`UPDATE ensemble.objections SET answer=$4,disposition='addressed' WHERE tenant=$1 AND space=$2 AND claim=$3 AND objection='q_1'`, tx.Tenant, tx.Space, root, response)
 			}
 			for _, plan := range []string{"force_generic_plan", "force_custom_plan"} {
 				tx.exec("SET LOCAL plan_cache_mode=" + plan)

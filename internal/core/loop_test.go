@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eoisa/isa-harness/internal/project"
+	"github.com/eoisa/ensemble/internal/project"
 )
 
 func loopTrial(t *testing.T) (*Store, Principal, string) {

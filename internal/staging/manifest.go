@@ -9,7 +9,7 @@ import (
 	"path"
 	"strconv"
 
-	"github.com/eoisa/isa-harness/internal/config"
+	"github.com/eoisa/ensemble/internal/config"
 )
 
 type object = map[string]any
@@ -19,19 +19,19 @@ const partKey = "app.kubernetes.io/component"
 
 // Operators own these labels and matching NoSchedule taints. Only a
 // trusted provisioning path may label nodes or grant the toleration.
-const placementKey = "node-restriction.kubernetes.io/isa-pool"
+const placementKey = "node-restriction.kubernetes.io/ensemble-pool"
 
 // Keep identity stable across image, secret, price and replica changes.
 // A single label on a node can satisfy only one of these selectors.
 func (p Plan) nodePool(kind string) string {
-	h := sha256.Sum256([]byte("isa-pool-v1\x00" + p.Namespace + "\x00" + p.Tenant + "\x00" + p.Space + "\x00" + kind))
-	return "isa-" + kind + "-" + hex.EncodeToString(h[:20])
+	h := sha256.Sum256([]byte("ensemble-pool-v1\x00" + p.Namespace + "\x00" + p.Tenant + "\x00" + p.Space + "\x00" + kind))
+	return "ensemble-" + kind + "-" + hex.EncodeToString(h[:20])
 }
 
-func labels(kind string) object   { return object{appKey: "isa-harness", partKey: kind} }
+func labels(kind string) object   { return object{appKey: "ensemble", partKey: kind} }
 func selector(kind string) object { return object{"matchLabels": labels(kind)} }
 func (p Plan) resource(version, resource, kind string) object {
-	return object{"apiVersion": version, "kind": resource, "metadata": object{"name": "isa-" + kind, "namespace": p.Namespace, "labels": labels(kind)}}
+	return object{"apiVersion": version, "kind": resource, "metadata": object{"name": "ensemble-" + kind, "namespace": p.Namespace, "labels": labels(kind)}}
 }
 
 // Render is offline. The output contains references to operator-provisioned
@@ -70,25 +70,25 @@ func (p Plan) deployment(kind string, c *config.Config, pool Pool) object {
 	secret := func(name string) {
 		env = append(env, object{"name": name, "valueFrom": object{"secretKeyRef": object{"name": pool.Secret, "key": name}}})
 	}
-	value("ISA_CONFIG", "/run/isa/config/config.json")
-	value("ISA_POOL_LOGIN", pool.Login)
+	value("ENSEMBLE_CONFIG", "/run/ensemble/config/config.json")
+	value("ENSEMBLE_POOL_LOGIN", pool.Login)
 	value(Environment, p.binding(c.Installation()[0].Digest, kind, pool))
-	secret("ISA_DATABASE_URL")
+	secret("ENSEMBLE_DATABASE_URL")
 	if kind == api {
 		args = []string{"serve"}
-		value("ISA_API_ONLY", "true")
-		value("ISA_LISTEN", "0.0.0.0:7310")
+		value("ENSEMBLE_API_ONLY", "true")
+		value("ENSEMBLE_LISTEN", "0.0.0.0:7310")
 		credentialNames = []string{c.OIDC.Secret}
 	} else {
-		value("ISA_WORKERS", strconv.Itoa(pool.Slots))
+		value("ENSEMBLE_WORKERS", strconv.Itoa(pool.Slots))
 		if pool.MatrixThreads != 0 {
-			value("ISA_MATRIX_CHILD_THREADS", strconv.Itoa(pool.MatrixThreads))
+			value("ENSEMBLE_MATRIX_CHILD_THREADS", strconv.Itoa(pool.MatrixThreads))
 		}
 	}
 	for _, name := range credentialNames {
 		secret(name)
 	}
-	mounts := []object{{"name": "config", "mountPath": "/run/isa/config", "readOnly": true}}
+	mounts := []object{{"name": "config", "mountPath": "/run/ensemble/config", "readOnly": true}}
 	files := []object{{"key": "config.json", "path": "config.json"}}
 	if p.Database.CA != "" {
 		files = append(files, object{"key": rootFile, "path": rootFile})
@@ -111,17 +111,17 @@ func (p Plan) deployment(kind string, c *config.Config, pool Pool) object {
 	}
 	resources := object{"cpu": strconv.Itoa(pool.CPU) + "m", "memory": strconv.Itoa(pool.Memory) + "Mi"}
 	proc := object{
-		"name": kind, "image": p.Image, "imagePullPolicy": "IfNotPresent", "command": []string{"/isa"}, "args": args,
+		"name": kind, "image": p.Image, "imagePullPolicy": "IfNotPresent", "command": []string{"/ensemble"}, "args": args,
 		"resources": object{"requests": resources, "limits": resources}, "env": env, "volumeMounts": mounts,
 		"securityContext": object{"readOnlyRootFilesystem": true, "allowPrivilegeEscalation": false,
 			"capabilities": object{"drop": []string{"ALL"}}},
 	}
 	if kind == api {
 		proc["ports"] = []object{{"containerPort": 7310, "name": "http", "protocol": "TCP"}}
-		proc["readinessProbe"] = object{"exec": object{"command": []string{"/isa", "probe"}}, "timeoutSeconds": 8, "periodSeconds": 10, "failureThreshold": 2}
+		proc["readinessProbe"] = object{"exec": object{"command": []string{"/ensemble", "probe"}}, "timeoutSeconds": 8, "periodSeconds": 10, "failureThreshold": 2}
 	}
 	pod := object{
-		"serviceAccountName": "isa-" + kind, "automountServiceAccountToken": false, "enableServiceLinks": false,
+		"serviceAccountName": "ensemble-" + kind, "automountServiceAccountToken": false, "enableServiceLinks": false,
 		"terminationGracePeriodSeconds": 60, "nodeSelector": object{"kubernetes.io/os": "linux"},
 		"securityContext": object{"runAsUser": 65532, "runAsGroup": 65532, "fsGroup": 65532, "runAsNonRoot": true,
 			"seccompProfile": object{"type": "RuntimeDefault"}},

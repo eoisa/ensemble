@@ -11,7 +11,7 @@ import (
 // Run this identical client against both revisions. Only scripts/residents
 // supplies the dedicated cluster required for an isolated WAL measurement.
 func TestRecallCost(t *testing.T) {
-	if os.Getenv("ISA_STOP_COST") != "private" {
+	if os.Getenv("ENSEMBLE_STOP_COST") != "private" {
 		t.Skip("use make recall-cost")
 	}
 	s := database(t)

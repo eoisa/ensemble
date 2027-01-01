@@ -23,7 +23,7 @@ type PilotRecord struct {
 
 func (r PilotRecord) Digest() string {
 	r.Record = ""
-	return fingerprint([]any{"isa-pilot-v1", r})
+	return fingerprint([]any{"ensemble-pilot-v1", r})
 }
 
 // A digest can detect accidental edits. Establish the origin and retain

@@ -15,7 +15,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/eoisa/isa-harness/internal/observed"
+	"github.com/eoisa/ensemble/internal/observed"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -60,7 +60,7 @@ func (s Scope) Valid() bool { return ValidID(s.Tenant) && ValidID(s.Space) }
 // from the one-bigint migration lock. A collision can only delay a writer.
 // The row lock, deployment pin and row policies remain authoritative.
 func (s Scope) writerLane() (int32, int32) {
-	key := sha256.Sum256([]byte("isa.writer\x00" + s.Tenant + "\x00" + s.Space))
+	key := sha256.Sum256([]byte("ensemble.writer\x00" + s.Tenant + "\x00" + s.Space))
 	return int32(binary.BigEndian.Uint32(key[:4])), int32(binary.BigEndian.Uint32(key[4:8]))
 }
 
@@ -69,7 +69,7 @@ func (s Scope) writerLane() (int32, int32) {
 // The negative bigint space is disjoint from both migration and writer
 // locks. A collision delays claims and never grants authority.
 func (s Scope) claimLane() int64 {
-	key := sha256.Sum256([]byte("isa.claim\x00" + s.Tenant + "\x00" + s.Space))
+	key := sha256.Sum256([]byte("ensemble.claim\x00" + s.Tenant + "\x00" + s.Space))
 	return (int64(binary.BigEndian.Uint64(key[:8])) | (-1 << 63)) &^ 3
 }
 
@@ -131,7 +131,7 @@ func Open(ctx context.Context, url string) (*Store, error) {
 	}
 	config.ConnConfig.RuntimeParams["statement_timeout"] = "15000"
 	config.ConnConfig.RuntimeParams["idle_in_transaction_session_timeout"] = "15000"
-	config.ConnConfig.RuntimeParams["application_name"] = "isa-harness"
+	config.ConnConfig.RuntimeParams["application_name"] = "ensemble"
 	config.AfterConnect = checkConnection
 	p, err := pgxpool.NewWithConfig(ctx, config)
 	if err != nil {
@@ -156,9 +156,9 @@ func Open(ctx context.Context, url string) (*Store, error) {
 	// A restricted service may lack access to lock metadata. Keep its
 	// existing committed-state watcher without requiring extra privileges.
 	var hints bool
-	err = p.QueryRow(ctx, `SELECT CASE WHEN session_user='isa_runtime' THEN 'shared'
-      ELSE coalesce((SELECT pool_tag::text FROM isa.pool_logins WHERE principal=session_user),'') END,
-    coalesce((SELECT process_role FROM isa.pool_logins WHERE principal=session_user),''),
+	err = p.QueryRow(ctx, `SELECT CASE WHEN session_user='ensemble_runtime' THEN 'shared'
+      ELSE coalesce((SELECT pool_tag::text FROM ensemble.pool_logins WHERE principal=session_user),'') END,
+    coalesce((SELECT process_role FROM ensemble.pool_logins WHERE principal=session_user),''),
     pg_catalog.has_table_privilege('pg_catalog.pg_locks','SELECT')
     AND pg_catalog.has_table_privilege('pg_catalog.pg_database','SELECT')
     AND pg_catalog.has_function_privilege('pg_catalog.pg_lock_status()','EXECUTE')
@@ -245,7 +245,7 @@ func lookup(table string) string {
 	if table == "tasks" {
 		table = "live_tasks"
 	}
-	return "SELECT data FROM isa." + table + " WHERE tenant=$2 AND space=$3 AND id=$1"
+	return "SELECT data FROM ensemble." + table + " WHERE tenant=$2 AND space=$3 AND id=$1"
 }
 func (t *Tx) get(table, id string, dest any) bool {
 	return t.read(lookup(table), dest, id, t.Tenant, t.Space)
@@ -263,7 +263,7 @@ func (t *Tx) save(table, id string, v any, mission ...string) {
 	case "messages", "artifacts", "snapshots", "exposures":
 		tail = ""
 	}
-	t.exec("INSERT INTO isa."+table+"(tenant,space,id,data"+cols+") VALUES ($1,$2,$3,$4"+vals+")"+tail, args...)
+	t.exec("INSERT INTO ensemble."+table+"(tenant,space,id,data"+cols+") VALUES ($1,$2,$3,$4"+vals+")"+tail, args...)
 }
 func (t *Tx) Event(mission, kind, detail string) {
 	t.record(Event{Mission: mission, Kind: kind, Detail: detail})
@@ -273,12 +273,12 @@ func (t *Tx) record(e Event) {
 		e.Actor = t.Actor.ID
 	}
 	e.At = t.Now
-	t.read("UPDATE isa.workspaces SET cursor=cursor+1,public_cursor=public_cursor+($1::boolean::int) RETURNING cursor", &e.Seq, !e.Private)
-	t.exec("INSERT INTO isa.events(tenant,space,seq,mission,data) VALUES ($1,$2,$3,$4,$5)", t.Tenant, t.Space, e.Seq, e.Mission, e)
+	t.read("UPDATE ensemble.workspaces SET cursor=cursor+1,public_cursor=public_cursor+($1::boolean::int) RETURNING cursor", &e.Seq, !e.Private)
+	t.exec("INSERT INTO ensemble.events(tenant,space,seq,mission,data) VALUES ($1,$2,$3,$4,$5)", t.Tenant, t.Space, e.Seq, e.Mission, e)
 	// Coalesce a transaction into one work notification. Private forum
 	// activity, session events and informational chat cannot wake a model.
 	if e.Mission != "" && !e.Private && !t.dirty && e.Kind != "evaluation.progress" && !strings.HasPrefix(e.Kind, "conversation.") && !strings.HasPrefix(e.Kind, "forum.") {
-		t.exec("INSERT INTO isa.outbox(tenant,space,seq) VALUES ($1,$2,$3)", t.Tenant, t.Space, e.Seq)
+		t.exec("INSERT INTO ensemble.outbox(tenant,space,seq) VALUES ($1,$2,$3)", t.Tenant, t.Space, e.Seq)
 		t.dirty = true
 	}
 }
@@ -288,7 +288,7 @@ func (t *Tx) Events(mission string, after int64, limit int) []Event {
 	const visible = `WITH visible AS (
     SELECT e.seq,CASE WHEN e.seq<=coalesce((m.data->>'withheldSeq')::bigint,0)
        THEN (e.data-'subject') || '{"detail":"Withheld"}'::jsonb ELSE e.data END AS data
-    FROM isa.events e LEFT JOIN isa.missions m ON m.id=e.mission
+    FROM ensemble.events e LEFT JOIN ensemble.missions m ON m.id=e.mission
     WHERE ($2='' OR e.mission=$2)`
 	if t.Actor.Admin() {
 		return list[Event](t, visible+` AND e.seq>$1) SELECT data FROM visible ORDER BY seq LIMIT $3`, after, mission, limit)
@@ -301,11 +301,11 @@ func (t *Tx) Events(mission string, after int64, limit int) []Event {
 }
 func (t *Tx) Head() int64 {
 	var n int64
-	t.read("SELECT CASE WHEN $1 THEN cursor ELSE public_cursor+forum_cursor+coalesce((SELECT forum_cursor FROM isa.members WHERE id=$2),0) END FROM isa.workspaces", &n, t.Actor.Admin(), t.Actor.ID)
+	t.read("SELECT CASE WHEN $1 THEN cursor ELSE public_cursor+forum_cursor+coalesce((SELECT forum_cursor FROM ensemble.members WHERE id=$2),0) END FROM ensemble.workspaces", &n, t.Actor.Admin(), t.Actor.ID)
 	return n
 }
 func (t *Tx) Members() []Member {
-	return list[Member](t, "SELECT data FROM isa.members WHERE (data->>'disabled')='false' AND ($1 OR coalesce(data->>'suspended','false')='false') ORDER BY id", t.Actor.Admin())
+	return list[Member](t, "SELECT data FROM ensemble.members WHERE (data->>'disabled')='false' AND ($1 OR coalesce(data->>'suspended','false')='false') ORDER BY id", t.Actor.Admin())
 }
 func (m Member) enabledFor(id string) bool { return m.ID == id && !m.Disabled && !m.Suspended }
 
@@ -342,7 +342,7 @@ const (
 func (m txMode) sharedClock() bool { return m == txMatrixRenew || m == txMatrixStart }
 
 const guardSchema = "SELECT pg_advisory_xact_lock_shared(5830101)"
-const setScope = "SELECT set_config('isa.tenant',$1,true),set_config('isa.space',$2,true)"
+const setScope = "SELECT set_config('ensemble.tenant',$1,true),set_config('ensemble.space',$2,true)"
 const currentClock = "SELECT clock_timestamp()"
 
 // A view always uses one read-only repeatable-read transaction. Send
@@ -399,7 +399,7 @@ func (s *Store) run(ctx context.Context, p Principal, mode txMode, fn func(*Tx) 
 	t.executor = s.executorFor(p.Scope)
 	txFunc := func(db pgx.Tx) error {
 		t.db = db
-		q := "SELECT data FROM isa.workspaces"
+		q := "SELECT data FROM ensemble.workspaces"
 		var args []any
 		if s.pins != nil {
 			pin, ok := s.pins[p.Scope]
@@ -457,7 +457,7 @@ func (s *Store) run(ctx context.Context, p Principal, mode txMode, fn func(*Tx) 
 			return ErrDenied
 		}
 		if p.User == "" {
-			t.Actor = Member{ID: "isa-system", Role: "system"}
+			t.Actor = Member{ID: "ensemble-system", Role: "system"}
 		} else {
 			if write {
 				t.Actor, active = t.member(p.User)
@@ -486,7 +486,7 @@ func (s *Store) run(ctx context.Context, p Principal, mode txMode, fn func(*Tx) 
 			if mode.sharedClock() || mode == txReturn {
 				return ErrDenied
 			}
-			t.exec("UPDATE isa.workspaces SET data=$1", t.Workspace)
+			t.exec("UPDATE ensemble.workspaces SET data=$1", t.Workspace)
 		}
 		return t.failure
 	}
@@ -535,12 +535,12 @@ func (s *Store) Provision(ctx context.Context, scope Scope, w Workspace, members
 		return ErrInvalid
 	}
 	return s.run(ctx, Principal{Scope: scope}, txSetup, func(t *Tx) error {
-		t.exec("INSERT INTO isa.workspaces(tenant,space,data) VALUES($1,$2,$3) ON CONFLICT DO NOTHING", scope.Tenant, scope.Space, w)
+		t.exec("INSERT INTO ensemble.workspaces(tenant,space,data) VALUES($1,$2,$3) ON CONFLICT DO NOTHING", scope.Tenant, scope.Space, w)
 		for _, m := range members {
-			if !ValidID(m.ID) || m.ID == "isa-system" || !(m.Admin() || m.Role == "member" || m.Role == "security" || m.Role == "service") {
+			if !ValidID(m.ID) || m.ID == "ensemble-system" || !(m.Admin() || m.Role == "member" || m.Role == "security" || m.Role == "service") {
 				return ErrInvalid
 			}
-			t.exec("INSERT INTO isa.members(tenant,space,id,data) VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING", scope.Tenant, scope.Space, m.ID, m)
+			t.exec("INSERT INTO ensemble.members(tenant,space,id,data) VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING", scope.Tenant, scope.Space, m.ID, m)
 		}
 		return nil
 	})
@@ -569,11 +569,11 @@ func (t *Tx) Command(key, operation string, payload any, fn func() (Receipt, err
 	}
 	digest := Digest(raw)
 	var prev string
-	if t.read("SELECT digest FROM isa.receipts WHERE actor=$1 AND key=$2", &prev, t.Actor.ID, key) {
+	if t.read("SELECT digest FROM ensemble.receipts WHERE actor=$1 AND key=$2", &prev, t.Actor.ID, key) {
 		if prev != digest {
 			return r, ErrConflict
 		}
-		t.read("SELECT result FROM isa.receipts WHERE actor=$1 AND key=$2", &r, t.Actor.ID, key)
+		t.read("SELECT result FROM ensemble.receipts WHERE actor=$1 AND key=$2", &r, t.Actor.ID, key)
 		return r, t.failure
 	}
 	if t.failure != nil {
@@ -583,7 +583,7 @@ func (t *Tx) Command(key, operation string, payload any, fn func() (Receipt, err
 	if err != nil {
 		return r, err
 	}
-	t.exec("INSERT INTO isa.receipts(tenant,space,actor,key,digest,result) VALUES($1,$2,$3,$4,$5,$6)", t.Tenant, t.Space, t.Actor.ID, key, digest, r)
+	t.exec("INSERT INTO ensemble.receipts(tenant,space,actor,key,digest,result) VALUES($1,$2,$3,$4,$5,$6)", t.Tenant, t.Space, t.Actor.ID, key, digest, r)
 	return r, t.failure
 }
 

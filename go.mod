@@ -1,4 +1,4 @@
-module github.com/eoisa/isa-harness
+module github.com/eoisa/ensemble
 
 go 1.26.0
 

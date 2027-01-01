@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eoisa/isa-harness/internal/config"
-	"github.com/eoisa/isa-harness/internal/core"
-	"github.com/eoisa/isa-harness/internal/project"
+	"github.com/eoisa/ensemble/internal/config"
+	"github.com/eoisa/ensemble/internal/core"
+	"github.com/eoisa/ensemble/internal/project"
 )
 
 func TestIsolatedPairChecker(t *testing.T)     { checkIsolatedPair(t, false) }
@@ -19,7 +19,7 @@ func TestIsolatedPreparedChecker(t *testing.T) { checkIsolatedPair(t, true) }
 
 func pairJobs(t testing.TB) (config.Sandbox, []core.Job, []core.Job) {
 	t.Helper()
-	module := os.Getenv("ISA_TEST_INVITE_MODULE")
+	module := os.Getenv("ENSEMBLE_TEST_INVITE_MODULE")
 	if module == "" || testing.Short() {
 		t.Skip("use make checker")
 	}

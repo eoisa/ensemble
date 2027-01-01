@@ -12,7 +12,7 @@ from selection_catalogs import league, studio
 def exercise(root):
     # The caller builds both tools from this checkout. Only the two
     # hard-coded fixtures below receive local execution approval.
-    executable = root / ".local/bin/isa"
+    executable = root / ".local/bin/ensemble"
     module = root / ".local/inference/invitecheck.wasm"
     checker = sha256(module.read_bytes()).hexdigest()
 

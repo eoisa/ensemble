@@ -4,8 +4,8 @@ import (
 	"bytes"
 	"testing"
 
-	"github.com/eoisa/isa-harness/internal/core"
-	"github.com/eoisa/isa-harness/internal/project"
+	"github.com/eoisa/ensemble/internal/core"
+	"github.com/eoisa/ensemble/internal/project"
 )
 
 func TestPopulationRequiredAtDelivery(t *testing.T) {
@@ -28,7 +28,7 @@ func TestPopulationRequiredAtDelivery(t *testing.T) {
 		t.Fatal(err)
 	}
 	for i, b := range rates {
-		j.Artifacts = append(j.Artifacts, core.Artifact{Title: b.Name, Author: "isa-system", Base: b.Digest, Body: b.Summary(), Baseline: &rates[i], Kind: "baseline", ID: b.Name})
+		j.Artifacts = append(j.Artifacts, core.Artifact{Title: b.Name, Author: "ensemble-system", Base: b.Digest, Body: b.Summary(), Baseline: &rates[i], Kind: "baseline", ID: b.Name})
 	}
 	payload, schema, err := devicePrompt(j)
 	if err != nil || !bytes.Contains(payload, []byte("requiredPopulation")) || !allowedAction(schema, `{"kind":"deliver","measure":"rate_2"}`) ||

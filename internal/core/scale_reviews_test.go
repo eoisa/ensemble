@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eoisa/isa-harness/internal/capacity"
+	"github.com/eoisa/ensemble/internal/capacity"
 )
 
 func reviewFixture(t *testing.T, threshold, jobs, reported, accountSlots int, budget int64) (*Store, Principal, string, Pricing) {
@@ -93,7 +93,7 @@ func TestScaleReviewDecision(t *testing.T) {
 				t.Fatal("duplicate or silent authority", d.Decisions, d.Mission.Slots)
 			}
 			a := d.Decisions[0]
-			if a.Requester != "isa-system" || a.Proposed != 24 || a.ReviewThrough != 24 || a.State != "pending" || a.Forecast == nil || a.Forecast.Leased != 16 || a.Forecast.Fits != 8 || a.Forecast.Reserve != 80 || d.Mission.ScaleReview.Pending != a.ID {
+			if a.Requester != "ensemble-system" || a.Proposed != 24 || a.ReviewThrough != 24 || a.State != "pending" || a.Forecast == nil || a.Forecast.Leased != 16 || a.Forecast.Fits != 8 || a.Forecast.Reserve != 80 || d.Mission.ScaleReview.Pending != a.ID {
 				t.Fatalf("terms %+v", a)
 			}
 			respond := func(p Principal, digest string, approve bool, elapsed time.Duration) error {
@@ -141,7 +141,7 @@ func TestScaleReviewDecision(t *testing.T) {
 					t.Fatal("expired decision")
 				}
 				mustWrite(t, s, p, func(tx *Tx) error {
-					tx.Actor = Member{ID: "isa-system", Role: "system"}
+					tx.Actor = Member{ID: "ensemble-system", Role: "system"}
 					tx.Now = tx.Now.Add(16 * time.Minute)
 					tx.considerScale(d.Mission)
 					return tx.failure
@@ -207,7 +207,7 @@ func TestScaleReviewOptIn(t *testing.T) {
 }
 
 func TestScaleReviewBands(t *testing.T) {
-	if os.Getenv("ISA_SCALE_TEST") != "yes" {
+	if os.Getenv("ENSEMBLE_SCALE_TEST") != "yes" {
 		t.Skip("use make review-bands")
 	}
 	ctx := t.Context()
@@ -253,7 +253,7 @@ func TestScaleReviewBands(t *testing.T) {
 			var err error
 			m, err = tx.Mission(id)
 			counts = tx.counts(m)
-			reviews = list[Decision](tx, `SELECT data FROM isa.decisions WHERE mission=$1 AND data->>'state'='pending'`, id)
+			reviews = list[Decision](tx, `SELECT data FROM ensemble.decisions WHERE mission=$1 AND data->>'state'='pending'`, id)
 			return err
 		}); err != nil {
 			t.Fatal(err)

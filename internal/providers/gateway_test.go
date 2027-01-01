@@ -11,10 +11,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eoisa/isa-harness/internal/config"
-	"github.com/eoisa/isa-harness/internal/core"
-	"github.com/eoisa/isa-harness/internal/execution"
-	"github.com/eoisa/isa-harness/internal/fixture"
+	"github.com/eoisa/ensemble/internal/config"
+	"github.com/eoisa/ensemble/internal/core"
+	"github.com/eoisa/ensemble/internal/execution"
+	"github.com/eoisa/ensemble/internal/fixture"
 )
 
 type roundtrip func(*http.Request) (*http.Response, error)
@@ -22,16 +22,16 @@ type roundtrip func(*http.Request) (*http.Response, error)
 func (rt roundtrip) RoundTrip(req *http.Request) (*http.Response, error) { return rt(req) }
 func configs(t *testing.T) *config.Config {
 	t.Helper()
-	t.Setenv("ISA_TEST_OPENAI", "synthetic-open")
-	t.Setenv("ISA_TEST_ANTHROPIC", "synthetic-claude")
-	r := config.Route{AccountID: "test-openai", KeyDigest: core.Digest([]byte("synthetic-open")), Provider: "openai", Model: "demo-open", Secret: "ISA_TEST_OPENAI", InputRate: 2_000_000, OutputRate: 10_000_000, MaxInput: 32000, MaxOutput: 4096, Tokens: 500000, Requests: 100, Concurrency: 8}
+	t.Setenv("ENSEMBLE_TEST_OPENAI", "synthetic-open")
+	t.Setenv("ENSEMBLE_TEST_ANTHROPIC", "synthetic-claude")
+	r := config.Route{AccountID: "test-openai", KeyDigest: core.Digest([]byte("synthetic-open")), Provider: "openai", Model: "demo-open", Secret: "ENSEMBLE_TEST_OPENAI", InputRate: 2_000_000, OutputRate: 10_000_000, MaxInput: 32000, MaxOutput: 4096, Tokens: 500000, Requests: 100, Concurrency: 8}
 	a := r
 	a.AccountID = "test-claude"
 	a.KeyDigest = core.Digest([]byte("synthetic-claude"))
 	a.Provider = "anthropic"
 	a.Model = "demo-sonnet"
-	a.Secret = "ISA_TEST_ANTHROPIC"
-	c := &config.Config{Origin: "https://harness.example.test", Workspaces: []config.Workspace{{Scope: core.Scope{Tenant: core.ID("provider"), Space: "home"}, Routes: map[string]config.Route{"lead": r, "coordinator": r, "builder": a, "reviewer": a, "researcher": r, "analyst": r}}}}
+	a.Secret = "ENSEMBLE_TEST_ANTHROPIC"
+	c := &config.Config{Origin: "https://ensemble.example.test", Workspaces: []config.Workspace{{Scope: core.Scope{Tenant: core.ID("provider"), Space: "home"}, Routes: map[string]config.Route{"lead": r, "coordinator": r, "builder": a, "reviewer": a, "researcher": r, "analyst": r}}}}
 	if err := Validate(c); err != nil {
 		t.Fatal(err)
 	}
@@ -108,10 +108,10 @@ func TestMixedProviderWorkflow(t *testing.T) {
 	}
 }
 func exerciseMixed(t *testing.T, stream bool) {
-	if testing.Short() || os.Getenv("ISA_DATABASE_URL") == "" {
+	if testing.Short() || os.Getenv("ENSEMBLE_DATABASE_URL") == "" {
 		t.Skip("use make test")
 	}
-	s, err := core.Open(t.Context(), os.Getenv("ISA_DATABASE_URL"))
+	s, err := core.Open(t.Context(), os.Getenv("ENSEMBLE_DATABASE_URL"))
 	if err != nil {
 		t.Fatal(err)
 	}

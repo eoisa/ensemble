@@ -10,7 +10,7 @@ type CheckReply struct {
 }
 
 const recentChecks = 12
-const checkQuery = `SELECT data FROM isa.missions
+const checkQuery = `SELECT data FROM ensemble.missions
  WHERE tenant=$1 AND space=$2 AND repeated_post=$3
  ORDER BY touched_at DESC,id DESC LIMIT $4`
 

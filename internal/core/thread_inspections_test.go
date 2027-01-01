@@ -152,7 +152,7 @@ func TestThreadInspections(t *testing.T) {
 }
 
 func TestThreadInspectionBurst(t *testing.T) {
-	if os.Getenv("ISA_SCALE_TEST") != "yes" {
+	if os.Getenv("ENSEMBLE_SCALE_TEST") != "yes" {
 		t.Skip("use make inspection-drill")
 	}
 	s := database(t)
@@ -161,13 +161,13 @@ func TestThreadInspectionBurst(t *testing.T) {
 	const target = "thread_exact"
 	mustWrite(t, s, p, func(tx *Tx) error {
 		first := tx.Head()
-		tx.exec(`INSERT INTO isa.events(tenant,space,seq,mission,data)
+		tx.exec(`INSERT INTO ensemble.events(tenant,space,seq,mission,data)
    SELECT $1,$2,$3::bigint+i,'',jsonb_build_object(
    'kind','private.inspected','actor','alex','seq',$3::bigint+i,'private',true,
    'subject',CASE WHEN i=2 THEN $4::text ELSE 'thread_'||(i % 1024) END,
    'detail','inspection','at',now())
    FROM generate_series(1,$5::int) i`, p.Tenant, p.Space, first, target, count)
-		tx.exec("UPDATE isa.workspaces SET cursor=cursor+$1", count)
+		tx.exec("UPDATE ensemble.workspaces SET cursor=cursor+$1", count)
 		return tx.failure
 	})
 	check := func(tx *Tx) error {
@@ -215,15 +215,15 @@ func TestThreadInspectionBurst(t *testing.T) {
 	if err := s.View(ctx, p, check); err != nil {
 		t.Fatal(err)
 	}
-	admin, err := pgx.Connect(ctx, os.Getenv("ISA_ADMIN_URL"))
+	admin, err := pgx.Connect(ctx, os.Getenv("ENSEMBLE_ADMIN_URL"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer admin.Close(ctx)
-	if !strings.HasPrefix(admin.Config().Database, "isa_drill_") {
+	if !strings.HasPrefix(admin.Config().Database, "ensemble_drill_") {
 		t.Fatal("requires a fresh disposable database")
 	}
-	if _, err = admin.Exec(ctx, "ANALYZE isa.events"); err != nil {
+	if _, err = admin.Exec(ctx, "ANALYZE ensemble.events"); err != nil {
 		t.Fatal(err)
 	}
 	t.Log("After ANALYZE")

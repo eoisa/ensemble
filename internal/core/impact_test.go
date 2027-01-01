@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eoisa/isa-harness/internal/fixture"
+	"github.com/eoisa/ensemble/internal/fixture"
 )
 
 func impactAlert(t *testing.T, s *Store, p Principal, source string) string {
@@ -316,12 +316,12 @@ func impactDrill(t *testing.T, s *Store, p Principal, mission string) {
 		source = post.ID
 		// 32 branches of 16 linked posts. Many consumers reach the source
 		// through both a citation and an inherited context.
-		tx.exec(`INSERT INTO isa.posts(tenant,space,id,data)
+		tx.exec(`INSERT INTO ensemble.posts(tenant,space,id,data)
     SELECT $1,$2,'drill_post_'||i,$3::jsonb||jsonb_build_object(
       'id','drill_post_'||i,'references',jsonb_build_array(CASE WHEN i<=32 THEN $4::text ELSE 'drill_post_'||(i-32) END))
     FROM generate_series(1,512) i`, p.Tenant, p.Space, Post{Thread: th.ID, Text: "Synthetic link", Intent: "result", Created: tx.Now, AllowAgents: true}, source)
 		// 24,500 direct source inclusions, 7,000 follow-up only, 3,500 context only.
-		tx.exec(`INSERT INTO isa.exposures(tenant,space,id,data)
+		tx.exec(`INSERT INTO ensemble.exposures(tenant,space,id,data)
     SELECT $1,$2,'attempt_worker'||i,$3::jsonb||jsonb_build_object(
       'task','worker'||i,'id','attempt_worker'||i,'attempt','attempt_worker'||i,
       'direct',CASE WHEN i%10<7 THEN jsonb_build_array($4::text,$5::text)
@@ -329,14 +329,14 @@ func impactDrill(t *testing.T, s *Store, p Principal, mission string) {
     FROM generate_series(1,35000) i`, p.Tenant, p.Space, Exposure{Mission: mission, Provider: "local/drill", At: tx.Now, Revision: 1, Sources: []string{source, leaf}}, source, leaf)
 		// Fill all three receipt tables. No models run and no provider
 		// attests to these fabricated request records.
-		tx.exec(`INSERT INTO isa.model_starts(tenant,space,attempt,started_at)
+		tx.exec(`INSERT INTO ensemble.model_starts(tenant,space,attempt,started_at)
     SELECT $1,$2,'attempt_worker'||i,now() FROM generate_series(1,35000) i`, p.Tenant, p.Space)
-		tx.exec(`INSERT INTO isa.model_requests(tenant,space,id,approved_at,data)
+		tx.exec(`INSERT INTO ensemble.model_requests(tenant,space,id,approved_at,data)
     SELECT $1,$2,'attempt_worker'||i,now(),jsonb_build_object('bytes',100,'digest',repeat('0',64),
     'forum', CASE WHEN i%10<7 THEN jsonb_build_array(jsonb_build_object('id',$3::text))
         WHEN i%10<9 THEN jsonb_build_array(jsonb_build_object('id',$4::text)) ELSE '[]'::jsonb END)
     FROM generate_series(1,35000) i`, p.Tenant, p.Space, source, leaf)
-		tx.exec(`INSERT INTO isa.artifacts(tenant,space,id,mission,data)
+		tx.exec(`INSERT INTO ensemble.artifacts(tenant,space,id,mission,data)
     SELECT $1,$2,'record_'||i,$3,$4::jsonb||jsonb_build_object(
       'task','worker'||i,'id','record_'||i,'author','attempt_worker'||i)
     FROM generate_series(4,35000,4) i`, p.Tenant, p.Space, mission, Artifact{Mission: mission, Revision: 1, Kind: "finding", Body: "Synthetic evidence", Created: tx.Now})
@@ -351,7 +351,7 @@ func impactDrill(t *testing.T, s *Store, p Principal, mission string) {
 			return err
 		}
 		var reads int64
-		tx.read(`SELECT sum(coalesce(idx_tup_fetch,0)+seq_tup_read)::bigint FROM pg_stat_xact_user_tables WHERE schemaname='isa' AND relname='post_links'`, &reads)
+		tx.read(`SELECT sum(coalesce(idx_tup_fetch,0)+seq_tup_read)::bigint FROM pg_stat_xact_user_tables WHERE schemaname='ensemble' AND relname='post_links'`, &reads)
 		if reads > 513*8 {
 			t.Fatal("unbounded traversal of 512 links", reads)
 		}
@@ -380,7 +380,7 @@ func impactDrill(t *testing.T, s *Store, p Principal, mission string) {
 		}
 		var reads int
 		tx.read(`SELECT sum(coalesce(idx_tup_fetch,0)+seq_tup_read)::bigint FROM pg_stat_xact_user_tables
-    WHERE schemaname='isa' AND relname IN ('model_requests','model_starts','expenses','exposures','artifacts','tasks')`, &reads)
+    WHERE schemaname='ensemble' AND relname IN ('model_requests','model_starts','expenses','exposures','artifacts','tasks')`, &reads)
 		if reads > 35000*9 {
 			t.Fatal("unbounded receipt reads", reads)
 		}
@@ -396,7 +396,7 @@ func impactDrill(t *testing.T, s *Store, p Principal, mission string) {
 	holdTime := time.Since(start)
 	mustWrite(t, s, p, func(tx *Tx) error {
 		var n int
-		tx.read("SELECT count(*) FROM isa.posts WHERE data->>'held'='true'", &n)
+		tx.read("SELECT count(*) FROM ensemble.posts WHERE data->>'held'='true'", &n)
 		m, err := tx.Mission(mission)
 		if n != 513 || m.Withheld != 1 {
 			t.Fatal("incomplete closure", n, m.Withheld)
@@ -412,11 +412,11 @@ func TestImpactImmutableHistory(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, test := range []struct{ query, key string }{
-		{`UPDATE isa.posts SET data=data||'{"derived":["new"]}'::jsonb WHERE id=$1`, f.release.Source},
-		{`UPDATE isa.posts SET data=data||'{"thread":"other"}'::jsonb WHERE id=$1`, f.release.Source},
-		{`UPDATE isa.posts SET data=data||'{"text":"replacement"}'::jsonb WHERE id=$1`, f.release.Source},
-		{`UPDATE isa.threads SET data=data||'{"private":false}'::jsonb WHERE id=$1`, f.release.Thread},
-		{`UPDATE isa.releases SET data=jsonb_set(data,'{summary}','"never approved"') WHERE id=$1`, f.release.ID},
+		{`UPDATE ensemble.posts SET data=data||'{"derived":["new"]}'::jsonb WHERE id=$1`, f.release.Source},
+		{`UPDATE ensemble.posts SET data=data||'{"thread":"other"}'::jsonb WHERE id=$1`, f.release.Source},
+		{`UPDATE ensemble.posts SET data=data||'{"text":"replacement"}'::jsonb WHERE id=$1`, f.release.Source},
+		{`UPDATE ensemble.threads SET data=data||'{"private":false}'::jsonb WHERE id=$1`, f.release.Thread},
+		{`UPDATE ensemble.releases SET data=jsonb_set(data,'{summary}','"never approved"') WHERE id=$1`, f.release.ID},
 	} {
 		err := f.store.Write(t.Context(), f.admin, func(tx *Tx) error {
 			tx.exec(test.query, test.key)

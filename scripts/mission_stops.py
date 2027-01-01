@@ -15,7 +15,7 @@ def capture(rows, folders, size):
         source, = [f for f in files if f.is_file()]
         detail = json.loads(source.read_bytes())
         m = detail["mission"]
-        require(m["localModel"] == f"isa-qwen3-{size}b" and m["mode"] == "local"
+        require(m["localModel"] == f"ensemble-qwen3-{size}b" and m["mode"] == "local"
                 and m["deviceTurns"] == row["calls"], "different mission profile")
         require((m["state"] == "blocked") == (row["result"] == "blocked"), "different stop")
         if m["state"] != "blocked":

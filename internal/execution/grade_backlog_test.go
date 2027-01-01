@@ -8,19 +8,19 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eoisa/isa-harness/internal/capacity"
-	"github.com/eoisa/isa-harness/internal/config"
-	"github.com/eoisa/isa-harness/internal/core"
-	"github.com/eoisa/isa-harness/internal/sandbox"
-	"github.com/eoisa/isa-harness/internal/workset"
+	"github.com/eoisa/ensemble/internal/capacity"
+	"github.com/eoisa/ensemble/internal/config"
+	"github.com/eoisa/ensemble/internal/core"
+	"github.com/eoisa/ensemble/internal/sandbox"
+	"github.com/eoisa/ensemble/internal/workset"
 )
 
 // Exercise PostgreSQL check-ins and revocation while finished results
 // wait for admission. This test reserves permits directly. It cannot
 // contribute to a capacity measurement.
 func TestGradeBacklog(t *testing.T) {
-	db := os.Getenv("ISA_DATABASE_URL")
-	if db == "" || os.Getenv("ISA_GRADE_BACKLOG") != "yes" || testing.Short() {
+	db := os.Getenv("ENSEMBLE_DATABASE_URL")
+	if db == "" || os.Getenv("ENSEMBLE_GRADE_BACKLOG") != "yes" || testing.Short() {
 		t.Skip("use make grade-backlog")
 	}
 	const workers = 96

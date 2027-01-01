@@ -1,6 +1,6 @@
 # Capacity across an owner decision and a worker failure
 
-One synthetic owner started a measured mission with 16 available slots. Three processes each offered 12 workers. The owner had opted in to review increases through 36. Only the scheduler could request the increase. A separate test client used the owner's demo identity to approve the exact terms once the forecast and the three process reports agreed. The harness has no automatic approval path for live deployments.
+One synthetic owner started a measured mission with 16 available slots. Three processes each offered 12 workers. The owner had opted in to review increases through 36. Only the scheduler could request the increase. A separate test client used the owner's demo identity to approve the exact terms once the forecast and the three process reports agreed. Ensemble has no automatic approval path for live deployments.
 
 These are CPU-intensive, independent [invitation checks](matrices.md) on one 18-core Mac. Each worker tests distinct combinations through the WebAssembly checker. The [activity rule](capacity.md) requires verified outcomes and observed progress. A worker can be active while sharing a core. This measures overlapping tool activity, with no inference calls or external writes. It does not show 25,000 simultaneous workers.
 

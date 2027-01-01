@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eoisa/isa-harness/internal/capacity"
+	"github.com/eoisa/ensemble/internal/capacity"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -16,7 +16,7 @@ import (
 // old revisions, an orphan on each side and a mismatched mission as well
 // as ordinary settlements. Count rows instead of asserting wall time.
 func TestReceiptBurst(t *testing.T) {
-	if os.Getenv("ISA_SCALE_TEST") != "yes" {
+	if os.Getenv("ENSEMBLE_SCALE_TEST") != "yes" {
 		t.Skip("make scale")
 	}
 	checkReceiptBurst(t, database(t), false)
@@ -26,17 +26,17 @@ func TestReceiptBurst(t *testing.T) {
 // low row count. The other test runs with debris from several rollbacks.
 // Both must keep their cost bounded as the observed workspace grows.
 func TestReceiptGrowth(t *testing.T) {
-	if os.Getenv("ISA_COLD_RECEIPTS") != "yes" {
+	if os.Getenv("ENSEMBLE_COLD_RECEIPTS") != "yes" {
 		t.Skip("make scale")
 	}
 	s := database(t)
 	ctx := t.Context()
-	admin, err := pgx.Connect(ctx, os.Getenv("ISA_ADMIN_URL"))
+	admin, err := pgx.Connect(ctx, os.Getenv("ENSEMBLE_ADMIN_URL"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer admin.Close(ctx)
-	if !strings.HasPrefix(admin.Config().Database, "isa_drill_") {
+	if !strings.HasPrefix(admin.Config().Database, "ensemble_drill_") {
 		t.Fatal("requires a fresh disposable database")
 	}
 	// A small, analyzed workspace directory can make the exposure
@@ -45,18 +45,18 @@ func TestReceiptGrowth(t *testing.T) {
 		seed(t, s)
 	}
 	p, q := seed(t, s), seed(t, s)
-	if _, err := admin.Exec(ctx, "ANALYZE isa.workspaces"); err != nil {
+	if _, err := admin.Exec(ctx, "ANALYZE ensemble.workspaces"); err != nil {
 		t.Fatal(err)
 	}
 	makeMission(t, s, p, Micro, false)
 	makeMission(t, s, q, Micro, false)
 	take(t, s, q, 0)
-	if _, err := admin.Exec(ctx, "ANALYZE isa.tasks,isa.expenses,isa.exposures"); err != nil {
+	if _, err := admin.Exec(ctx, "ANALYZE ensemble.tasks,ensemble.expenses,ensemble.exposures"); err != nil {
 		t.Fatal(err)
 	}
 	var tiny bool
 	if err := admin.QueryRow(ctx, `SELECT count(*)=3 AND bool_and(reltuples BETWEEN 1 AND 2)
-        FROM pg_class WHERE relnamespace='isa'::regnamespace AND relname IN ('tasks','expenses','exposures')`).Scan(&tiny); err != nil || !tiny {
+        FROM pg_class WHERE relnamespace='ensemble'::regnamespace AND relname IN ('tasks','expenses','exposures')`).Scan(&tiny); err != nil || !tiny {
 		t.Fatal("missing initial statistics", err)
 	}
 	checkReceiptBurst(t, s, true)
@@ -96,7 +96,7 @@ func checkReceiptBurst(t *testing.T, s *Store, growing bool) {
 						var stats map[string][]int64
 						tx.read(`SELECT jsonb_object_agg(s.relname,jsonb_build_array(coalesce(s.seq_tup_read,0),coalesce(s.idx_tup_fetch,0),c.relpages,c.reltuples::bigint))
                      FROM pg_stat_xact_user_tables s JOIN pg_class c ON c.oid=s.relid
-                     WHERE s.schemaname='isa' AND s.relname IN ('tasks','exposures','expenses','missions','workspaces')`, &stats)
+                     WHERE s.schemaname='ensemble' AND s.relname IN ('tasks','exposures','expenses','missions','workspaces')`, &stats)
 						for k, v := range stats {
 							if v[0]+v[1] > 350000 {
 								return fmt.Errorf("loading %s at row %d: excessive reads of %s (sequential, index, pages, estimate): %v", table, hi, k, stats)
@@ -108,7 +108,7 @@ func checkReceiptBurst(t *testing.T, s *Store, growing bool) {
 					}
 				}
 				var n int64
-				tx.read(`SELECT sum(coalesce(idx_tup_fetch,0)+seq_tup_read)::bigint FROM pg_stat_xact_user_tables WHERE schemaname='isa'`, &n)
+				tx.read(`SELECT sum(coalesce(idx_tup_fetch,0)+seq_tup_read)::bigint FROM pg_stat_xact_user_tables WHERE schemaname='ensemble'`, &n)
 				t.Logf("loaded %s in %v · cumulative rows read %d", table, time.Since(start), n)
 				if n > 350000 {
 					return fmt.Errorf("excessive fixture reads after loading %s: %d", table, n)
@@ -116,7 +116,7 @@ func checkReceiptBurst(t *testing.T, s *Store, growing bool) {
 				return tx.failure
 			}
 			tx.settlementKeys()
-			if err := fill("exposures", 35005, `INSERT INTO isa.exposures(tenant,space,id,data)
+			if err := fill("exposures", 35005, `INSERT INTO ensemble.exposures(tenant,space,id,data)
     SELECT $1,$2,'attempt_'||n,$5::jsonb||jsonb_build_object(
       'task','worker_'||n,'id','attempt_'||n,'attempt','attempt_'||n,
       'revision',CASE WHEN n=35001 THEN 1 ELSE 2 END,
@@ -124,19 +124,19 @@ func checkReceiptBurst(t *testing.T, s *Store, growing bool) {
     FROM generate_series($3::int,$4::int) n`, Exposure{At: tx.Now, Executor: "process", Provider: "local/drill"}); err != nil {
 				return err
 			}
-			if err := fill("expenses", 35006, `INSERT INTO isa.expenses(tenant,space,id,mission,data)
+			if err := fill("expenses", 35006, `INSERT INTO ensemble.expenses(tenant,space,id,mission,data)
     SELECT $1,$2,'attempt_'||n,'recount',$5::jsonb||jsonb_build_object(
       'task','worker_'||n,'id','attempt_'||n,'attempt','attempt_'||n,
       'state',CASE WHEN n=35003 THEN 'held' WHEN n=35004 THEN 'unknown' ELSE 'settled' END)
     FROM generate_series($3::int,$4::int) n WHERE n<>35005`, Expense{Mission: m.ID, Provider: "local/drill", At: tx.Now}); err != nil {
 				return err
 			}
-			if err := fill("tasks", 35000, `INSERT INTO isa.tasks(tenant,space,id,mission,data)
+			if err := fill("tasks", 35000, `INSERT INTO ensemble.tasks(tenant,space,id,mission,data)
     SELECT $1,$2,'worker_'||n,'recount',$5::jsonb||jsonb_build_object('id','worker_'||n,'attempt','attempt_'||n,'epoch',1)
     FROM generate_series($3::int,$4::int) n`, Task{Mission: m.ID, State: "accepted", Role: "analyst", Revision: 2, Created: tx.Now, ReadyAt: tx.Now}); err != nil {
 				return err
 			}
-			if err := fill("observations", 35000, `INSERT INTO isa.observations(tenant,space,mission,revision,task,attempt,epoch,receipt,data)
+			if err := fill("observations", 35000, `INSERT INTO ensemble.observations(tenant,space,mission,revision,task,attempt,epoch,receipt,data)
     SELECT $1,$2,'recount',2,'worker_'||n,'attempt_'||n,1,'receipt_'||n,
       jsonb_build_object('worker','worker_'||n,'role','worker','generation',1,'grantedNs',1,'untilNs',2,'spans','[]'::jsonb)
     FROM generate_series($3::int,$4::int) n`); err != nil {
@@ -146,7 +146,7 @@ func checkReceiptBurst(t *testing.T, s *Store, growing bool) {
 		}
 		reads := func() int64 {
 			var n int64
-			tx.read(`SELECT sum(coalesce(idx_tup_fetch,0)+seq_tup_read)::bigint FROM pg_stat_xact_user_tables WHERE schemaname='isa' AND relname IN ('expenses','exposures','corpus_grades','observations','tasks')`, &n)
+			tx.read(`SELECT sum(coalesce(idx_tup_fetch,0)+seq_tup_read)::bigint FROM pg_stat_xact_user_tables WHERE schemaname='ensemble' AND relname IN ('expenses','exposures','corpus_grades','observations','tasks')`, &n)
 			return n
 		}
 		before := reads()

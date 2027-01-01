@@ -16,10 +16,10 @@ The screenshot comes from a separate demo run. Its eight jobs shared an eight-sl
 ## Inspect the record
 
 ```sh
-isa recall MISSION_ID
-isa recall MISSION_ID GENERATION
-isa recall MISSION_ID GENERATION NEXT
-isa recall MISSION_ID GENERATION --all
+ensemble recall MISSION_ID
+ensemble recall MISSION_ID GENERATION
+ensemble recall MISSION_ID GENERATION NEXT
+ensemble recall MISSION_ID GENERATION --all
 ```
 
 Use the generation returned by this command, which identifies the closure. `previous` links to an earlier one. `work.items` contains at most 64 attempts. To read further, supply the marker in `work.next` with that same generation. The HTTP equivalent is `GET /v1/missions/{id}/recall?generation=2&after=ATTEMPT_ID`. Omit both parameters for the latest record.
@@ -83,7 +83,7 @@ A large stop can spend seconds closing individual leases. Once the service has t
 * The transaction tries two [transaction-scoped advisory locks](https://www.postgresql.org/docs/17/functions-admin.html#FUNCTIONS-ADVISORY-LOCKS). One signals a stop in this workspace. The other identifies the mission or the whole workspace. Both operations are nonblocking. A busy reader cannot delay the actual stop. When the transaction ends, the hints disappear.
 * The [worker watcher](../internal/execution/revocations.go) checks the committed state every 750 ms. It tries one shared guard for up to 512 watches. Only a busy guard triggers a [lock table](https://www.postgresql.org/docs/17/view-pg-locks.html) lookup. The query compares only matching keys in the same database. A missing privilege for this optional lookup at startup leaves committed-state polling enabled. No wider database role is required.
 * A poll can miss the signal because of timing, contention, a stalled worker or a lost connection. No authorization depends on observing it. A collision or rollback may interrupt a local call unnecessarily. A disconnected provider may still bill. A missing response opens its own accounting hold even if the human command rolls back.
-* `make test` checks that an authorized pause can interrupt a request to a local HTTPS server **before commit**, a denied pause sends no hint, a stalled watcher cannot delay a pause, and a rollback creates no human receipt. In the rollback test the live worker returns while the bill remains unknown. The resulting stop names `isa-system`. The client never retries the request.
+* `make test` checks that an authorized pause can interrupt a request to a local HTTPS server **before commit**, a denied pause sends no hint, a stalled watcher cannot delay a pause, and a rollback creates no human receipt. In the rollback test the live worker returns while the bill remains unknown. The resulting stop names `ensemble-system`. The client never retries the request.
 * `make wave` also staggers 70 independent reads across one poll period through a shared database pool. It reports misses, time from command start to each observed hint or durable stop, and how many reads finished before the freeze returned. These timings describe local control visibility. They cannot establish remote cancellation or worker execution.
 
 ### Local timing under load
@@ -105,7 +105,7 @@ On the final rerun, 35,000 distinct starts took 14.214 seconds. Four renewal swe
 
 ## Measure the cost of the stop
 
-Run `make recall-cost` from a checkout with history and a local PostgreSQL installation. The same test runs eight times, each against a fresh database listening on a private Unix socket. A uses [the release before stop receipts](https://github.com/eoisa/isa-harness/commit/3130a1d4b1ca236f3635c1c2025f264bdaca6710). B uses the revision that introduced migration 052. The test pauses a synthetic workspace of 35,000 resident leases. It measures the stop through commit and the growth of PostgreSQL's write-ahead log. A second customer reads its own mission and cursor, first 1,000 times in isolation and then continuously during the stop.
+Run `make recall-cost` from a checkout with history and a local PostgreSQL installation. The same test runs eight times, each against a fresh database listening on a private Unix socket. A uses [the release before stop receipts](https://github.com/eoisa/ensemble/commit/3130a1d4b1ca236f3635c1c2025f264bdaca6710). B uses the revision that introduced migration 052. The test pauses a synthetic workspace of 35,000 resident leases. It measures the stop through commit and the growth of PostgreSQL's write-ahead log. A second customer reads its own mission and cursor, first 1,000 times in isolation and then continuously during the stop.
 
 | Four trials each | Median freeze | Median log bytes | Second customer p95 ratios by run | Within 20% |
 | --- | ---: | ---: | --- | ---: |
@@ -126,7 +126,7 @@ The [2,100-worker receipt](results/policy-stop-2100.json.gz) has 2,100 distinct 
 
 In [one later comparison](peer-latency.md) a job completed before the stop and another assignment took its place. The strict zero-grade trial failed. The worker ledger retained the completed job's 694,920 verified checks. The scheduler returned all 2,100 interrupted assignments and left 2,199 jobs ready. The separate regression check requires precisely one earlier result, unchanged after the pause. It fails on **any** grade or activity credit for a returned assignment. The new short profile uses 448 ticks and the larger profile uses 1,024 to leave more work in each partition at the scheduled stop. Historical receipts keep their original workload.
 
-Run `python3 -B scripts/policy_stop.py` with the built `isa` on `PATH` to check the archived workload, receipts and accounting. This rechecks the record. It cannot authenticate historical clocks or verify an outside provider stopped.
+Run `python3 -B scripts/policy_stop.py` with the built `ensemble` on `PATH` to check the archived workload, receipts and accounting. This rechecks the record. It cannot authenticate historical clocks or verify an outside provider stopped.
 
 ### When 26,000 workers stop together
 

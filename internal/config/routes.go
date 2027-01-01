@@ -6,13 +6,13 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/eoisa/isa-harness/internal/core"
+	"github.com/eoisa/ensemble/internal/core"
 )
 
 // QuotaID identifies one operator-approved billing and rate-limit pool.
 // Keys can rotate or differ by role. Neither event starts a new minute.
 func (r Route) QuotaID() string {
-	return core.Digest([]byte("isa-account-v1\x00" + r.Provider + "\x00" + r.AccountID))
+	return core.Digest([]byte("ensemble-account-v1\x00" + r.Provider + "\x00" + r.AccountID))
 }
 
 // Only workers have the credential. Compare the exact bytes that will be
@@ -45,7 +45,7 @@ func (c Config) ValidateRoutes() error {
 	accounts := map[string]accountLimits{}
 	secrets := map[string]string{}
 	credentials := map[string]string{}
-	for _, name := range []string{"ISA_DATABASE_URL", "ISA_ADMIN_URL", "ISA_NATS_URL", "ISA_NATS_CREDS", "ISA_TOKEN", "ISA_CONFIG", "ISA_EVALUATOR", "ISA_DEVICE_CHECKER", "ISA_DEVICE_SOCKET"} {
+	for _, name := range []string{"ENSEMBLE_DATABASE_URL", "ENSEMBLE_ADMIN_URL", "ENSEMBLE_NATS_URL", "ENSEMBLE_NATS_CREDS", "ENSEMBLE_TOKEN", "ENSEMBLE_CONFIG", "ENSEMBLE_EVALUATOR", "ENSEMBLE_DEVICE_CHECKER", "ENSEMBLE_DEVICE_SOCKET"} {
 		secrets[name] = "control"
 	}
 	if c.OIDC != nil {

@@ -7,10 +7,10 @@ import (
 	"slices"
 	"time"
 
-	"github.com/eoisa/isa-harness/internal/acceptance"
-	"github.com/eoisa/isa-harness/internal/config"
-	"github.com/eoisa/isa-harness/internal/core"
-	"github.com/eoisa/isa-harness/internal/project"
+	"github.com/eoisa/ensemble/internal/acceptance"
+	"github.com/eoisa/ensemble/internal/config"
+	"github.com/eoisa/ensemble/internal/core"
+	"github.com/eoisa/ensemble/internal/project"
 )
 
 // Owner examples are a separate mount. A valid detached contract cannot

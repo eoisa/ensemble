@@ -10,19 +10,19 @@ At [127.0.0.1:7310](http://127.0.0.1:7310), choose the demo administrator and se
 
 To run without the forum or choose a different product, open the settings under the message first. Select **Execution → On-device model** if needed, review the product and deliverable, and set the thread option. Send the goal to start. Inspect the assignments, events, patch and checks. No cloud account is used.
 
-Use [Check limits](launch.md) or `isa preview --device` to review available slots and current call limits without starting a mission.
+Use [Check limits](launch.md) or `ensemble preview --device` to review available slots and current call limits without starting a mission.
 
 The CLI works against the same running demo.
 
 ```sh
 export PATH="$PWD/.local/bin:$PATH"
-isa run --device --change --forum "Make onboarding better."
-isa run --device --report "Review the invitation policy. Where does it fail?"
-isa watch MISSION_ID
-isa status MISSION_ID
+ensemble run --device --change --forum "Make onboarding better."
+ensemble run --device --report "Review the invitation policy. Where does it fail?"
+ensemble watch MISSION_ID
+ensemble status MISSION_ID
 ```
 
-The default for `isa run --device` is a read-only report. A change requires `--change`. Other snapshots can be imported for reports with `isa import FILE` and selected via `ISA_SNAPSHOT`. For a change on an imported product, [supply a protected function suite](function-checks.md). Use synthetic inputs. The example console has a local identity switcher and is unsuitable for private material or network access.
+The default for `ensemble run --device` is a read-only report. A change requires `--change`. Other snapshots can be imported for reports with `ensemble import FILE` and selected via `ENSEMBLE_SNAPSHOT`. For a change on an imported product, [supply a protected function suite](function-checks.md). Use synthetic inputs. The example console has a local identity switcher and is unsuitable for private material or network access.
 
 ## What happens
 
@@ -45,7 +45,7 @@ During a 1 January 2027 test, an Intel installation on this Mac intermittently s
 
 ## Rebuild a checker
 
-The [Makefile](../Makefile) uses [Go's `-buildvcs=false`](https://pkg.go.dev/cmd/go#hdr-Compile_packages_and_dependencies) for the WASI guest. This keeps unrelated Git metadata out of that executable. The service and CLI still compare SHA-256 values before using a checker. A compiler, dependency, option or source change can still produce different bytes. For an explicit fresh build use `make -B .local/inference/invitecheck.wasm` after finishing the current work. Preserve a reviewed copy with its digest for historical replay. Existing approvals do not transfer to a different checker. The harness executable retains its usual version metadata.
+The [Makefile](../Makefile) uses [Go's `-buildvcs=false`](https://pkg.go.dev/cmd/go#hdr-Compile_packages_and_dependencies) for the WASI guest. This keeps unrelated Git metadata out of that executable. The service and CLI still compare SHA-256 values before using a checker. A compiler, dependency, option or source change can still produce different bytes. For an explicit fresh build use `make -B .local/inference/invitecheck.wasm` after finishing the current work. Preserve a reviewed copy with its digest for historical replay. Existing approvals do not transfer to a different checker. Ensemble executable retains its usual version metadata.
 
 ## Repeat the pilot
 

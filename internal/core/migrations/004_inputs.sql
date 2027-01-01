@@ -1,2 +1,2 @@
-CREATE INDEX exposure_mission ON isa.exposures(tenant,space,(data->>'mission'),(data->>'revision'));
-CREATE INDEX exposure_sources ON isa.exposures USING gin ((data->'sources'));
+CREATE INDEX exposure_mission ON ensemble.exposures(tenant,space,(data->>'mission'),(data->>'revision'));
+CREATE INDEX exposure_sources ON ensemble.exposures USING gin ((data->'sources'));

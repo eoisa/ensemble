@@ -182,7 +182,7 @@ export function InvitationResult({
     v.body ===
       'Valid invitations improved from 6 to 12 of 12 · 8/8 denied correctly · 8/8 unaffected journeys'
   const device =
-    m.localModel === 'isa-qwen3-4b' &&
+    m.localModel === 'ensemble-qwen3-4b' &&
     s.total === 84 &&
     /^Baseline 78\/84 · Candidate 84\/84 · direct invitations 6\/6 · after sign-in 6\/6 · denials 60\/60 · unaffected 12\/12 · checker [0-9a-f]{64}$/.test(
       v.body,

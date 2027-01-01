@@ -5,7 +5,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/eoisa/isa-harness/internal/core"
+	"github.com/eoisa/ensemble/internal/core"
 )
 
 // On the final retry, prefer the completed read, product

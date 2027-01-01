@@ -239,7 +239,7 @@ def digest(file):
     return hashlib.sha256(file.read_bytes()).hexdigest()
 
 
-def validate(plan, suite, truth, origin, study=COMMUNITY):
+def validate(plan, suite, truth, origin, study=COMMUNITY, *, profile="ensemble-qwen3-4b"):
     require(plan["version"] == 1 and plan["study"] == study.key and
             plan["suiteSHA256"] == digest(suite) and len(plan["cases"]) == len(truth) == 20
             and plan["missions"] == 18 and plan["maxModelTurns"] == 18*96,
@@ -259,7 +259,7 @@ def validate(plan, suite, truth, origin, study=COMMUNITY):
         src = p["source"]
         checks = row["privateChecks"]
         require(p["tenant"] == "pilot-northstar" and p["workspace"] == "product" and p["actor"] == "alex"
-                and p["origin"] == origin and p["profile"] == "isa-qwen3-4b"
+                and p["origin"] == origin and p["profile"] == profile
                 and p["goal"] == test["goal"] and p["teamOnly"] is test["teamOnly"]
                 and p["callLimit"] == 96 and src["base"] == test["commit"] and src["checks"] == 72
                 and checks["total"] == 72 and checks["sha256"] == digest(suite.parent / test["holdout"])
@@ -332,7 +332,7 @@ def replay(repo, suite, target, report, env):
     if report["accepted"] == 0:
         print("No accepted changes to replay.", flush=True)
         return
-    row = json.loads(sp.check_output(["isa", "trial-replay", "--repo", repo, "--suite", suite,
+    row = json.loads(sp.check_output(["ensemble", "trial-replay", "--repo", repo, "--suite", suite,
                                       "--results", target, "--report-sha256", sha],
                                      env={"PATH": env["PATH"]}, timeout=900))
     require(row["reportSHA256"] == sha and row["replayed"] == report["accepted"] == row["accepted"]
@@ -393,19 +393,19 @@ def measure_all(env, out, plan, report, verify_requests, verify_discussion):
 def run(env, out, verify_requests, verify_discussion, *, preview, study=COMMUNITY):
     repo, suite, truth = prepare(out, env, study)
     target = out / "result"
-    command = ["isa", "trial", "--repo", repo, "--suite", suite, "--out", target]
+    command = ["ensemble", "trial", "--repo", repo, "--suite", suite, "--out", target]
     print("Reproducing the current behavior of all three areas for each case", flush=True)
     with (out / "preview.json").open("xb") as f:
         sp.run(command, env=env, stdout=f, check=True, timeout=600)
     plan = json.loads((out / "preview.json").read_bytes())
-    validate(plan, suite, truth, env["ISA_ORIGIN"], study)
+    validate(plan, suite, truth, env["ENSEMBLE_ORIGIN"], study)
     if preview:
         return
     check_collector(verify_requests, verify_discussion)
     print("Starting the frozen 18-mission trial on the disposable local service", flush=True)
     with (out / "trial.json").open("xb") as f:
         run = sp.run([*command, "--approve", plan["approval"]], env=env, stdout=f, timeout=10800)
-    # isa trial intentionally exits nonzero when any delivery is withheld
+    # ensemble trial intentionally exits nonzero when any delivery is withheld
     # or stopped. Keep that outcome in the denominator.
     report = json.loads((target / "report.json").read_bytes())
     require(run.returncode >= 0 and (run.returncode == 0) == report["allAccepted"] and

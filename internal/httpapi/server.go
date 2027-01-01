@@ -14,14 +14,14 @@ import (
 	"strings"
 	"time"
 
-	"github.com/eoisa/isa-harness/internal/config"
-	"github.com/eoisa/isa-harness/internal/core"
-	"github.com/eoisa/isa-harness/internal/fixture"
-	"github.com/eoisa/isa-harness/internal/project"
-	"github.com/eoisa/isa-harness/internal/servicelog"
-	"github.com/eoisa/isa-harness/internal/strictjson"
-	"github.com/eoisa/isa-harness/internal/voice"
-	"github.com/eoisa/isa-harness/internal/workset"
+	"github.com/eoisa/ensemble/internal/config"
+	"github.com/eoisa/ensemble/internal/core"
+	"github.com/eoisa/ensemble/internal/fixture"
+	"github.com/eoisa/ensemble/internal/project"
+	"github.com/eoisa/ensemble/internal/servicelog"
+	"github.com/eoisa/ensemble/internal/strictjson"
+	"github.com/eoisa/ensemble/internal/voice"
+	"github.com/eoisa/ensemble/internal/workset"
 )
 
 type Server struct {
@@ -505,7 +505,7 @@ func (s *Server) Handler(ctx context.Context) (http.Handler, error) {
 		// The console pins a draft to the account that displayed it. A
 		// cookie may have changed in another tab since that render. This
 		// header can only narrow a request, never authenticate or route it.
-		if views := r.Header.Values("X-Isa-View"); len(views) > 0 {
+		if views := r.Header.Values("X-Ensemble-View"); len(views) > 0 {
 			v, ok := s.auth.credential(r)
 			if !ok {
 				fail(w, core.ErrSignIn)
@@ -748,11 +748,11 @@ func command[T any](s *Server, stepUp bool, fn func(*core.Tx, string, T) (core.R
 		// The combined local command requires both pins even on a
 		// receipt replay. They can reject stale approval but grant no access.
 		solve, combined := any(in).(localSolve)
-		if combined && len(r.Header.Values("X-Isa-View")) != 1 {
+		if combined && len(r.Header.Values("X-Ensemble-View")) != 1 {
 			fail(w, core.ErrConflict)
 			return
 		}
-		if values := r.Header.Values("X-Isa-Device"); combined || len(values) > 0 {
+		if values := r.Header.Values("X-Ensemble-Device"); combined || len(values) > 0 {
 			if err := s.Store.View(r.Context(), viewer.p, func(t *core.Tx) error {
 				if err := viewer.check(t, false); err != nil {
 					return err

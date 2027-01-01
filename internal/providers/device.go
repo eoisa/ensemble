@@ -16,13 +16,13 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/eoisa/isa-harness/internal/config"
-	"github.com/eoisa/isa-harness/internal/core"
-	"github.com/eoisa/isa-harness/internal/fixture"
-	"github.com/eoisa/isa-harness/internal/observed"
-	"github.com/eoisa/isa-harness/internal/project"
-	"github.com/eoisa/isa-harness/internal/sandbox"
-	"github.com/eoisa/isa-harness/internal/strictjson"
+	"github.com/eoisa/ensemble/internal/config"
+	"github.com/eoisa/ensemble/internal/core"
+	"github.com/eoisa/ensemble/internal/fixture"
+	"github.com/eoisa/ensemble/internal/observed"
+	"github.com/eoisa/ensemble/internal/project"
+	"github.com/eoisa/ensemble/internal/sandbox"
+	"github.com/eoisa/ensemble/internal/strictjson"
 )
 
 // Device is an optional inference endpoint for the loopback demo. No TCP,
@@ -62,7 +62,7 @@ func (d *Device) Binding() string {
 
 func OpenDevice(ctx context.Context, socket, module string) (*Device, error) {
 	if !filepath.IsAbs(module) {
-		return nil, errors.New("set ISA_DEVICE_CHECKER to the compiled WASI checker")
+		return nil, errors.New("set ENSEMBLE_DEVICE_CHECKER to the compiled WASI checker")
 	}
 	f, err := os.Open(module)
 	if err != nil {

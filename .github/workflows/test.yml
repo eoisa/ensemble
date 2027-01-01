@@ -1,4 +1,4 @@
-name: Test harness
+name: Test Ensemble
 on:
   push:
     branches: [main]
@@ -220,12 +220,12 @@ jobs:
         run: |
           go mod download
           go mod verify
-          go build -trimpath -o .local/bin/isa ./cmd/isa
+          go build -trimpath -o .local/bin/ensemble ./cmd/ensemble
           python3 -B scripts/paired_hosts_test.py
       - name: Check the clock before the workload
         env:
           SLOT: ${{ inputs.slot }}
-          ISA_CLOCK_TOKEN: ${{ github.token }}
+          ENSEMBLE_CLOCK_TOKEN: ${{ github.token }}
         run: |
           python3 -B scripts/paired_hosts.py job-observe before "$SLOT" "$RUNNER_TEMP/second-cell"
       - name: Check the second workspace
@@ -237,7 +237,7 @@ jobs:
       - name: Check the clock after the workload
         env:
           SLOT: ${{ inputs.slot }}
-          ISA_CLOCK_TOKEN: ${{ github.token }}
+          ENSEMBLE_CLOCK_TOKEN: ${{ github.token }}
         run: |
           python3 -B scripts/paired_hosts.py job-observe after "$SLOT" "$RUNNER_TEMP/second-cell"
       - name: Verify and export the observation

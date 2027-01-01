@@ -3,7 +3,7 @@ package core
 import (
 	"testing"
 
-	"github.com/eoisa/isa-harness/internal/fixture"
+	"github.com/eoisa/ensemble/internal/fixture"
 )
 
 func TestObservationReceipts(t *testing.T) {

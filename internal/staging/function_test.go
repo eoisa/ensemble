@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eoisa/isa-harness/internal/config"
+	"github.com/eoisa/ensemble/internal/config"
 )
 
 func TestFunctionMount(t *testing.T) {

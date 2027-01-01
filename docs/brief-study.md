@@ -2,7 +2,7 @@
 
 ## Frozen proposal trial
 
-Start with [the default 4B repair team](repair-study.md#model-size-result) and its recorded 32 missions on [86a3248](https://github.com/eoisa/isa-harness/tree/86a3248). These are familiar development examples. We inspected failures and [the available options](menu-audit.md) before writing the change. Reusing the earlier control reduces inference but introduces drift from hardware load and run order.
+Start with [the default 4B repair team](repair-study.md#model-size-result) and its recorded 32 missions on [86a3248](https://github.com/eoisa/ensemble/tree/86a3248). These are familiar development examples. We inspected failures and [the available options](menu-audit.md) before writing the change. Reusing the earlier control reduces inference but introduces drift from hardware load and run order.
 
 The [candidate](results/brief-options.patch) changes how an on-device builder can suggest a small edit when a repair stalls. It recognizes more quoted separators. A phrase such as “at least two” can supply a replacement integer for a lower bound. If a brief describes cycles, the builder can propose a remainder or check for a positive multiple. Suggested edits still need a recorded file read, the original target and an independent passing verdict. The builder receives neither hidden examples nor expected values. This experiment makes no change to hosted authority, model size, forum handling, retry count, menu length or verification policy.
 

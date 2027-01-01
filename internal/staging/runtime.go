@@ -10,16 +10,16 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/eoisa/isa-harness/internal/config"
-	"github.com/eoisa/isa-harness/internal/core"
-	"github.com/eoisa/isa-harness/internal/strictjson"
+	"github.com/eoisa/ensemble/internal/config"
+	"github.com/eoisa/ensemble/internal/core"
+	"github.com/eoisa/ensemble/internal/strictjson"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 // The manifest carries the expected deployment, separate from the Secret
 // holding the mounted configuration. This catches accidental substitutions
 // before a pod starts. PostgreSQL still enforces the role and policy binding.
-const Environment = "ISA_STAGE_BINDING"
+const Environment = "ENSEMBLE_STAGE_BINDING"
 const api = "api"
 const worker = "worker"
 const publisher = "publisher"
@@ -64,10 +64,10 @@ func Check(c *config.Config, command, raw string, get func(string) string) error
 	var b binding
 	if strictjson.Decode(strings.NewReader(raw), &b, 4096) != nil || c == nil || c.Demo || len(c.Workspaces) != 1 || c.Validate() != nil ||
 		c.Installation()[0].Digest != b.Policy || !hostname(b.Host) || !database.MatchString(b.Database) ||
-		b.Port < 1 || b.Port > 65535 || b.Connections < 1 || b.Connections > 262143 || !core.ValidPoolLogin(b.Login) || get("ISA_POOL_LOGIN") != b.Login {
+		b.Port < 1 || b.Port > 65535 || b.Connections < 1 || b.Connections > 262143 || !core.ValidPoolLogin(b.Login) || get("ENSEMBLE_POOL_LOGIN") != b.Login {
 		return errors.New("staged workspace configuration or login differs from the deployment")
 	}
-	for _, v := range []string{"ISA_ADMIN_URL", "ISA_NATS_URL", "ISA_DEVICE_SOCKET", "ISA_DEVICE_CHECKER", "ISA_EVALUATOR", "ISA_VOICE_BIN", "ISA_VOICE_MODEL"} {
+	for _, v := range []string{"ENSEMBLE_ADMIN_URL", "ENSEMBLE_NATS_URL", "ENSEMBLE_DEVICE_SOCKET", "ENSEMBLE_DEVICE_CHECKER", "ENSEMBLE_EVALUATOR", "ENSEMBLE_VOICE_BIN", "ENSEMBLE_VOICE_MODEL"} {
 		if get(v) != "" {
 			return errors.New("unexpected service or administrative access in staged workload")
 		}
@@ -78,8 +78,8 @@ func Check(c *config.Config, command, raw string, get func(string) string) error
 	}
 	switch b.Component {
 	case api:
-		if b.MatrixThreads != 0 || get("ISA_MATRIX_CHILD_THREADS") != "" || (command != "serve" && command != "probe") || get("ISA_API_ONLY") != "true" || get("ISA_WORKERS") != "" || b.Slots != 0 ||
-			get("ISA_LISTEN") != "0.0.0.0:7310" || get(c.OIDC.Secret) == "" {
+		if b.MatrixThreads != 0 || get("ENSEMBLE_MATRIX_CHILD_THREADS") != "" || (command != "serve" && command != "probe") || get("ENSEMBLE_API_ONLY") != "true" || get("ENSEMBLE_WORKERS") != "" || b.Slots != 0 ||
+			get("ENSEMBLE_LISTEN") != "0.0.0.0:7310" || get(c.OIDC.Secret) == "" {
 			return errors.New("staged API settings differ from the deployment")
 		}
 		for _, v := range workerKeys(w) {
@@ -92,10 +92,10 @@ func Check(c *config.Config, command, raw string, get func(string) string) error
 		if b.MatrixThreads != 0 {
 			expected = strconv.Itoa(b.MatrixThreads)
 		}
-		if b.Component == publisher && b.MatrixThreads != 0 || b.Component == worker && !matrixThreadLimit(w, b.MatrixThreads) || get("ISA_MATRIX_CHILD_THREADS") != expected {
+		if b.Component == publisher && b.MatrixThreads != 0 || b.Component == worker && !matrixThreadLimit(w, b.MatrixThreads) || get("ENSEMBLE_MATRIX_CHILD_THREADS") != expected {
 			return errors.New("staged worker matrix settings differ from the deployment")
 		}
-		if command != "worker" || get("ISA_API_ONLY") != "" || get("ISA_LISTEN") != "" || !w.AllowsSlots(b.Slots, b.MatrixThreads) || get("ISA_WORKERS") != strconv.Itoa(b.Slots) || get(c.OIDC.Secret) != "" {
+		if command != "worker" || get("ENSEMBLE_API_ONLY") != "" || get("ENSEMBLE_LISTEN") != "" || !w.AllowsSlots(b.Slots, b.MatrixThreads) || get("ENSEMBLE_WORKERS") != strconv.Itoa(b.Slots) || get(c.OIDC.Secret) != "" {
 			return errors.New("staged worker settings differ from the deployment")
 		}
 		wanted := credentialKeys(w, b.Component)
@@ -107,8 +107,8 @@ func Check(c *config.Config, command, raw string, get func(string) string) error
 	default:
 		return errors.New("unknown deployment component")
 	}
-	pool, err := pgxpool.ParseConfig(get("ISA_DATABASE_URL"))
-	if err != nil || get("ISA_DATABASE_URL") == "" || int(pool.MaxConns) != b.Connections ||
+	pool, err := pgxpool.ParseConfig(get("ENSEMBLE_DATABASE_URL"))
+	if err != nil || get("ENSEMBLE_DATABASE_URL") == "" || int(pool.MaxConns) != b.Connections ||
 		pool.MinConns < 0 || pool.MinIdleConns < 0 || pool.MinConns > pool.MaxConns || pool.MinIdleConns > pool.MaxConns {
 		return errors.New("check the staged database URL and pool_max_conns")
 	}
@@ -118,7 +118,7 @@ func Check(c *config.Config, command, raw string, get func(string) string) error
 		return errors.New("staged database requires one matching host, database and login with verified TLS")
 	}
 	if b.CA != "" {
-		policyFile := get("ISA_CONFIG")
+		policyFile := get("ENSEMBLE_CONFIG")
 		roots := x509.NewCertPool()
 		raw, err := os.ReadFile(filepath.Join(filepath.Dir(policyFile), rootFile))
 		if err != nil || !filepath.IsAbs(policyFile) || core.Digest(raw) != b.CA || !roots.AppendCertsFromPEM(raw) || db.TLSConfig.RootCAs == nil || !roots.Equal(db.TLSConfig.RootCAs) {

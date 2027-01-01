@@ -17,15 +17,15 @@ ARG TARGETARCH
 ARG TARGETOS
 RUN test "$TARGETOS" = linux && test -s internal/ui/dist/index.html && \
     CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH \
-    go build -mod=readonly -trimpath -buildvcs=false -ldflags="-s -w" -o /isa ./cmd/isa
+    go build -mod=readonly -trimpath -buildvcs=false -ldflags="-s -w" -o /ensemble ./cmd/ensemble
 
 FROM scratch
-LABEL org.opencontainers.image.source="https://github.com/eoisa/isa-harness"
+LABEL org.opencontainers.image.source="https://github.com/eoisa/ensemble"
 COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
-COPY --from=build /isa /isa
-ENV ISA_CONFIG=/run/isa/config.json
+COPY --from=build /ensemble /ensemble
+ENV ENSEMBLE_CONFIG=/run/ensemble/config.json
 USER 65532:65532
 EXPOSE 7310
 STOPSIGNAL SIGTERM
-ENTRYPOINT ["/isa"]
+ENTRYPOINT ["/ensemble"]
 CMD ["serve"]

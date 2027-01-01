@@ -105,7 +105,7 @@ func TestAccountUsageDuplicateAndTotals(t *testing.T) {
 
 // Exercise the operator read over many pages without making provider calls.
 func TestAccountUsageBurst(t *testing.T) {
-	if os.Getenv("ISA_SCALE_TEST") != "yes" {
+	if os.Getenv("ENSEMBLE_SCALE_TEST") != "yes" {
 		t.Skip("use make expense-drill")
 	}
 	const requests = 17500
@@ -120,7 +120,7 @@ func TestAccountUsageBurst(t *testing.T) {
 		}
 		for _, provider := range []string{"anthropic", "openai"} {
 			e := Expense{Mission: id, State: "settled", Account: Digest([]byte(provider)), Provider: provider + "/model", Input: 800, Output: 30, Tokens: 2000, Charged: 7, Reserved: 50, At: tx.Now}
-			tx.exec(`INSERT INTO isa.expenses(tenant,space,id,mission,data)
+			tx.exec(`INSERT INTO ensemble.expenses(tenant,space,id,mission,data)
  SELECT $1,$2,'job_'||$5::text||i,$3,$4::jsonb||jsonb_build_object(
  'id','job_'||$5::text||i,'attempt','job_'||$5::text||i,'task','worker_'||i,
  'reference','receipt_'||i) FROM generate_series(1,$6::int) i`,

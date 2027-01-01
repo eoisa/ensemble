@@ -14,8 +14,8 @@ import (
 	"maps"
 	"strings"
 
-	"github.com/eoisa/isa-harness/internal/project"
-	"github.com/eoisa/isa-harness/internal/strictjson"
+	"github.com/eoisa/ensemble/internal/project"
+	"github.com/eoisa/ensemble/internal/strictjson"
 )
 
 const (
@@ -162,6 +162,7 @@ func Parse(r io.Reader) (*Prepared, error) {
 	p := &Prepared{source: d.Snapshot, manifest: Manifest{ObjectInput: d.ObjectFields != nil, HelperCount: len(d.Helpers), Program: d.Hash(), Path: d.Path, Function: d.Function, Provenance: d.Provenance, Jobs: d.Jobs, Cases: d.Cases}}
 	h := sha256.New()
 	enc := json.NewEncoder(h)
+	// This v1 digest tag is part of the archived evidence format.
 	if err := enc.Encode([]any{"isa.function-corpus.v1", d}); err != nil {
 		return nil, err
 	}

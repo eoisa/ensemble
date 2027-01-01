@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eoisa/isa-harness/internal/fixture"
+	"github.com/eoisa/ensemble/internal/fixture"
 )
 
 // Cross-check cycle rejection against transitive closure on every loop-free

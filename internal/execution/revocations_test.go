@@ -10,8 +10,8 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/eoisa/isa-harness/internal/core"
-	"github.com/eoisa/isa-harness/internal/observed"
+	"github.com/eoisa/ensemble/internal/core"
+	"github.com/eoisa/ensemble/internal/observed"
 )
 
 // One process has 500 workers for a customer and one for another.
@@ -119,7 +119,7 @@ func TestInFlightRecall(t *testing.T) {
 	engine, p, previous := start(t)
 	ctx, cancel := context.WithTimeout(t.Context(), 6*time.Second)
 	defer cancel()
-	control, err := core.Open(ctx, os.Getenv("ISA_DATABASE_URL"))
+	control, err := core.Open(ctx, os.Getenv("ENSEMBLE_DATABASE_URL"))
 	if err != nil {
 		t.Fatal(err)
 	}

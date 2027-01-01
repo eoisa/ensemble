@@ -5,7 +5,7 @@ import (
 	"slices"
 	"time"
 
-	"github.com/eoisa/isa-harness/internal/workset"
+	"github.com/eoisa/ensemble/internal/workset"
 )
 
 type Thread struct {
@@ -177,7 +177,7 @@ func (t *Tx) inspectTarget(thread Thread, purpose, action, record string) bool {
 				return false
 			}
 			var r Review
-			if !t.read("SELECT data FROM isa.reviews WHERE topic_id=$1 AND reviewer=$2 AND valid_until>$3 ORDER BY valid_until DESC, id LIMIT 1", &r, thread.ID, t.Actor.ID, t.Now) ||
+			if !t.read("SELECT data FROM ensemble.reviews WHERE topic_id=$1 AND reviewer=$2 AND valid_until>$3 ORDER BY valid_until DESC, id LIMIT 1", &r, thread.ID, t.Actor.ID, t.Now) ||
 				r.Thread != thread.ID || r.Reviewer != t.Actor.ID || !r.Expires.After(t.Now) {
 				return false
 			}
@@ -230,7 +230,7 @@ func (t *Tx) GrantReview(thread, reviewer, caseID string) (Receipt, error) {
 	}
 	// A renewal replaces the earlier grant. Revoking the visible grant
 	// must not leave a second hidden path to the same thread.
-	t.exec(`UPDATE isa.reviews SET data=jsonb_set(data,'{expires}',to_jsonb($3::timestamptz))
+	t.exec(`UPDATE ensemble.reviews SET data=jsonb_set(data,'{expires}',to_jsonb($3::timestamptz))
      WHERE topic_id=$1 AND reviewer=$2 AND valid_until>$3`, thread, reviewer, t.Now)
 	t.notifyViewer(reviewer)
 	r := Review{ID: ID("review"), Thread: thread, Case: caseID, Reviewer: reviewer, Approver: t.Actor.ID, Expires: t.Now.Add(time.Hour)}
@@ -303,7 +303,7 @@ func (t *Tx) post(th Thread, in NewPost, author, mission, attempt string) (Recei
 		return Receipt{}, ErrLimit
 	}
 	p := Post{CheckRequest: in.request, AgentSnapshot: in.AgentSnapshot, AgentVersion: agentVersion(in.AgentSnapshot), Route: in.Route, ID: ID("post"), Thread: th.ID, Author: author, Created: t.Now, Text: in.Text, Intent: in.Intent, Mission: mission, Attempt: attempt, References: in.References, AllowAgents: in.AllowAgents}
-	if author == "isa-system" && mission == "" {
+	if author == "ensemble-system" && mission == "" {
 		p.Reviewed = true
 		p.Label = "Reviewed finding"
 	}
@@ -337,7 +337,7 @@ func (t *Tx) post(th Thread, in NewPost, author, mission, attempt string) (Recei
 }
 func (t *Tx) openIncident(id string) bool {
 	var yes bool
-	t.read("SELECT EXISTS(SELECT 1 FROM isa.incident_blocks WHERE tenant=$2 AND space=$3 AND affected <> '[]'::jsonb AND affected ? $1)", &yes, id, t.Tenant, t.Space)
+	t.read("SELECT EXISTS(SELECT 1 FROM ensemble.incident_blocks WHERE tenant=$2 AND space=$3 AND affected <> '[]'::jsonb AND affected ? $1)", &yes, id, t.Tenant, t.Space)
 	return yes
 }
 
@@ -377,15 +377,15 @@ func (t *Tx) Hold(id, reason string) (Receipt, error) {
 		} `json:"hits"`
 	}
 	t.traceGraph(`, changed AS (
-    UPDATE isa.posts SET data=jsonb_set(data,'{held}','true')
+    UPDATE ensemble.posts SET data=jsonb_set(data,'{held}','true')
     WHERE tenant=$1 AND space=$2 AND id IN (SELECT id FROM affected)
       AND data->>'held'='false' RETURNING topic_id AS topic
   ), hits AS (
     SELECT mission,max(revision) AS revision FROM touched GROUP BY mission
   ) SELECT jsonb_build_object(
-    'public', EXISTS(SELECT 1 FROM changed c JOIN isa.threads th ON th.tenant=$1 AND th.space=$2 AND th.id=c.topic WHERE th.data->>'private'='false'),
+    'public', EXISTS(SELECT 1 FROM changed c JOIN ensemble.threads th ON th.tenant=$1 AND th.space=$2 AND th.id=c.topic WHERE th.data->>'private'='false'),
     'hits',(SELECT jsonb_agg(jsonb_build_object('mission',m.data,'revision',h.revision) ORDER BY h.mission)
-      FROM hits h JOIN isa.missions m ON m.tenant=$1 AND m.space=$2 AND m.id=h.mission))`,
+      FROM hits h JOIN ensemble.missions m ON m.tenant=$1 AND m.space=$2 AND m.id=h.mission))`,
 		&changes, t.Tenant, t.Space, id, th.ID)
 	if th.Private && changes.Public {
 		t.notifyThread(Thread{})
@@ -402,7 +402,7 @@ func (t *Tx) Hold(id, reason string) (Receipt, error) {
 			if m.CrossCheck != nil {
 				m.CrossCheck = &CrossCheck{State: "closed"}
 			}
-			t.read("SELECT cursor FROM isa.workspaces", &m.WithheldSeq)
+			t.read("SELECT cursor FROM ensemble.workspaces", &m.WithheldSeq)
 			m.Candidate = ""
 			m.Result = "Source withheld. Evidence requires a clean revision."
 			if !m.Terminal() {
@@ -411,7 +411,7 @@ func (t *Tx) Hold(id, reason string) (Receipt, error) {
 				t.putMission(&m)
 			}
 		} else {
-			t.read(`SELECT coalesce(max(seq),0) FROM isa.events WHERE mission=$1 AND data->>'kind'='mission.superseded'`, &m.WithheldSeq, m.ID)
+			t.read(`SELECT coalesce(max(seq),0) FROM ensemble.events WHERE mission=$1 AND data->>'kind'='mission.superseded'`, &m.WithheldSeq, m.ID)
 			t.putMission(&m)
 			t.Event(m.ID, "evidence.withheld", "A source from an earlier revision was withdrawn.")
 		}

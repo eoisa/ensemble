@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eoisa/isa-harness/internal/fixture"
+	"github.com/eoisa/ensemble/internal/fixture"
 )
 
 func toolSpec() ToolSpec {

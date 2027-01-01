@@ -114,7 +114,7 @@ func TestAttentionOutstanding(t *testing.T) {
 }
 
 func attentionHistory(tx *Tx, n int) {
-	tx.exec(`INSERT INTO isa.missions(tenant,space,id,data)
+	tx.exec(`INSERT INTO ensemble.missions(tenant,space,id,data)
  SELECT $1,$2,'job_'||n,jsonb_build_object(
  'id','job_'||n,'owner',CASE WHEN n%100=0 THEN 'sam' ELSE 'alex' END,
  'created',$3::timestamptz+n*interval '1 second','updated',$3::timestamptz+n*interval '1 second',
@@ -122,11 +122,11 @@ func attentionHistory(tx *Tx, n int) {
  'withheldThrough',CASE WHEN n=1 THEN 1 ELSE 0 END,'goal',repeat('x',250),
  'state',CASE WHEN n<=30 OR n%100=0 THEN 'blocked' WHEN n<=52 THEN 'paused' ELSE 'delivered' END)
  FROM generate_series(1,$4::int) n`, tx.Tenant, tx.Space, tx.Now.Add(-10*time.Hour), n)
-	tx.exec(`INSERT INTO isa.decisions(tenant,space,id,mission,data)
+	tx.exec(`INSERT INTO ensemble.decisions(tenant,space,id,mission,data)
  SELECT $1,$2,'approval_'||n,'job_'||n,jsonb_build_object('id','approval_'||n,'mission','job_'||n,
  'state','pending','generation',1,'revision',1,'expires',$3::timestamptz+(60-n)*interval '1 minute')
  FROM generate_series(31,43) n`, tx.Tenant, tx.Space, tx.Now)
-	tx.exec(`INSERT INTO isa.effects(tenant,space,id,mission,data)
+	tx.exec(`INSERT INTO ensemble.effects(tenant,space,id,mission,data)
  SELECT $1,$2,'remote_'||n,'job_'||n,jsonb_build_object('id','remote_'||n,'mission','job_'||n,
  'target','1-change','state','unknown') FROM generate_series(1,14) n`, tx.Tenant, tx.Space)
 }
@@ -173,7 +173,7 @@ func TestAttentionHistory(t *testing.T) {
 }
 
 func TestAttentionBurst(t *testing.T) {
-	if os.Getenv("ISA_SCALE_TEST") != "yes" {
+	if os.Getenv("ENSEMBLE_SCALE_TEST") != "yes" {
 		t.Skip("make scale")
 	}
 	s := database(t)
@@ -187,7 +187,7 @@ func TestAttentionBurst(t *testing.T) {
 		}
 		reads := func() int64 {
 			var n int64
-			tx.read(`SELECT sum(coalesce(idx_tup_fetch,0)+seq_tup_read)::bigint FROM pg_stat_xact_user_tables WHERE schemaname='isa' AND relname IN ('missions','owner_attention','expenses','decisions','effects')`, &n)
+			tx.read(`SELECT sum(coalesce(idx_tup_fetch,0)+seq_tup_read)::bigint FROM pg_stat_xact_user_tables WHERE schemaname='ensemble' AND relname IN ('missions','owner_attention','expenses','decisions','effects')`, &n)
 			return n
 		}
 		for _, q := range []struct {
@@ -242,7 +242,7 @@ func TestAttentionBurst(t *testing.T) {
 		}
 		poll(0, 0)
 		observe(0, 0)
-		tx.exec(`UPDATE isa.missions SET data=jsonb_set(data,'{state}',to_jsonb(
+		tx.exec(`UPDATE ensemble.missions SET data=jsonb_set(data,'{state}',to_jsonb(
 		 CASE WHEN id='job_101' THEN 'publishing'::text ELSE 'running' END))
 		 WHERE tenant=$1 AND space=$2 AND id IN (
 		   SELECT 'job_'||n FROM generate_series(101,601) n)`, tx.Tenant, tx.Space)

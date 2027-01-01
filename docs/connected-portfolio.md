@@ -1,6 +1,6 @@
 # From product data to a pull request
 
-Give one lead the goal “Make onboarding better.” Keep the product data, repository revision, acceptance criteria, budget, allowed destinations and sign-in under the customer's control. The harness selects among supplied areas, proposes a repair, compares both versions with the same private tests, and can open a pull request and update one existing issue. A green check establishes behavior on the supplied examples. Live onboarding impact remains unmeasured.
+Give one lead the goal “Make onboarding better.” Keep the product data, repository revision, acceptance criteria, budget, allowed destinations and sign-in under the customer's control. Ensemble selects among supplied areas, proposes a repair, compares both versions with the same private tests, and can open a pull request and update one existing issue. A green check establishes behavior on the supplied examples. Live onboarding impact remains unmeasured.
 
 ## Run without external accounts
 
@@ -86,7 +86,7 @@ A builder can replace or remove at most one complete statement per file. For two
 
 Run `make hosted-pair` to exercise the [workspace entry example](../examples/intake/entry.js) through two API instances. The scripted lead gets the original goal. The intake process chooses workspace entry from three groups using supplied synthetic counts and reproduced failures. Two coordinators independently delegate eligibility and capacity. The isolated checker measures 20/48 before editing, 44/48 and 24/48 on the components, then 48/48 on the combined change. The test applies the downloaded patch with Git and checks that every simulated publication receipt references the combined verdict. It also checks client attempts to override the operator pin. The test uses synthetic identities, scripted model and GitHub responses, a real local database and the WASI checker. The measurements do not show whether actual onboarding improved.
 
-To prepare this example with `isa` in your path, begin in a clean checkout after `make checker`. The next commands run locally. Use different paths for any real product.
+To prepare this example with `ensemble` in your path, begin in a clean checkout after `make checker`. The next commands run locally. Use different paths for any real product.
 
 ```sh
 set -eu
@@ -94,10 +94,10 @@ umask 077
 work=$(mktemp -d)
 commit=$(git rev-parse HEAD)
 plan=examples/intake/entry-plan.json
-isa snapshot prepare --repo . --commit "$commit" --out "$work/selected.json" \
+ensemble snapshot prepare --repo . --commit "$commit" --out "$work/selected.json" \
   "$plan" >"$work/review.json"
-isa snapshot check --repo . --commit "$commit" "$plan" "$work/selected.json"
-isa snapshot split --pair-statements --out "$work/split" "$work/selected.json" \
+ensemble snapshot check --repo . --commit "$commit" "$plan" "$work/selected.json"
+ensemble snapshot split --pair-statements --out "$work/split" "$work/selected.json" \
   >"$work/receipt.json"
 jq -e --slurpfile review "$work/review.json" \
   '.pairStatements and .inputSHA256 == $review[0].sha256 and .passed < .total' \
@@ -131,7 +131,7 @@ These are selected development exercises on synthetic inputs. They use local inf
 
 ## Prepare a real handoff
 
-The following example performs local operations in a private directory. Use a clean, trusted checkout of the harness. Run `make checker` and build the CLI first. Use an approved product checkout in place of `.` and a reviewed [plan](portfolio.md#supply-a-portfolio) for a different product. Leave the protected files outside the product repository.
+The following example performs local operations in a private directory. Use a clean, trusted checkout of Ensemble. Run `make checker` and build the CLI first. Use an approved product checkout in place of `.` and a reviewed [plan](portfolio.md#supply-a-portfolio) for a different product. Leave the protected files outside the product repository.
 
 ```sh
 set -eu
@@ -139,11 +139,11 @@ umask 077
 work=$(mktemp -d)
 commit=$(git rev-parse HEAD)
 plan=examples/intake/portfolio.json
-isa snapshot prepare --portfolio --repo . --commit "$commit" \
+ensemble snapshot prepare --portfolio --repo . --commit "$commit" \
   --out "$work/selected.json" "$plan" >"$work/selection.json"
-isa snapshot check --portfolio --repo . --commit "$commit" \
+ensemble snapshot check --portfolio --repo . --commit "$commit" \
   "$plan" "$work/selected.json"
-isa snapshot split --out "$work/split" "$work/selected.json" >"$work/receipt.json"
+ensemble snapshot split --out "$work/split" "$work/selected.json" >"$work/receipt.json"
 jq -e --slurpfile selection "$work/selection.json" \
   '.inputSHA256 == $selection[0].sha256 and .passed < .total' "$work/receipt.json"
 ```
@@ -169,17 +169,17 @@ jq -er .sourceSHA256 "$work/receipt.json"
 
 A [linked terminal](terminal.md) cannot upload sources. The browser approval keeps that action with the signed-in workspace administrator.
 
-Mount the exact checker and detached suite read-only on the authorized worker. Put the returned import ID in `snapshot`. The following prints the workspace's sandbox configuration without test data. Replace the illustrative mount paths if needed. [Staged workers](staging.md) require both files directly under `/run/isa/checks`.
+Mount the exact checker and detached suite read-only on the authorized worker. Put the returned import ID in `snapshot`. The following prints the workspace's sandbox configuration without test data. Replace the illustrative mount paths if needed. [Staged workers](staging.md) require both files directly under `/run/ensemble/checks`.
 
 ```sh
 jq --arg source "$IMPORT_ID" '{
   sandbox: {
     testProgress: true,
-    module: "/run/isa/checks/invitecheck.wasm",
+    module: "/run/ensemble/checks/invitecheck.wasm",
     sha256: .checkerSHA256,
     snapshot: $source,
     function: {
-      file: "/run/isa/checks/verifier.json",
+      file: "/run/ensemble/checks/verifier.json",
       sha256: .privateSHA256,
       sourceReview: .sourceReview
     }
@@ -205,7 +205,7 @@ Use `sandbox.function.holdout` when an operator wants a second set of examples t
 
 ```sh
 # On a trusted machine, outside the prepared source tree
-file=/run/isa/checks/owner.json
+file=/run/ensemble/checks/owner.json
 jq -n --arg file "$file" --arg digest "$(shasum -a 256 < "$file" | awk '{print $1}')" \
   '{holdout:{file:$file,sha256:$digest}}'
 ```
@@ -242,7 +242,7 @@ A passing result applies to this revision and these examples. It does not show t
 | All examples pass | The branch step retains the acceptance receipt. The ordinary GitHub authorization and read-back checks still apply. |
 | Required CI fails after a branch was published | A new candidate needs a new independent verdict and a new owner check before updating the branch. Older GitHub actions remain visible. |
 
-Find the receipt in **Evidence → GitHub publication**, ask the lead about publication, or inspect `isa status MISSION_ID`. The branch step contains a decision, time, attempt and subject digest. The digest covers the configuration binding, source review, snapshot, mission, revision, round, branch step, candidate and verifier artifact IDs. An unchanged candidate keeps its receipt across pause and read-back. The decision is evidence from the trusted publisher process. It depends on the worker, configuration and database being trustworthy. Neither the checker inputs nor per-example scores are stored in the mission.
+Find the receipt in **Evidence → GitHub publication**, ask the lead about publication, or inspect `ensemble status MISSION_ID`. The branch step contains a decision, time, attempt and subject digest. The digest covers the configuration binding, source review, snapshot, mission, revision, round, branch step, candidate and verifier artifact IDs. An unchanged candidate keeps its receipt across pause and read-back. The decision is evidence from the trusted publisher process. It depends on the worker, configuration and database being trustworthy. Neither the checker inputs nor per-example scores are stored in the mission.
 
 The owner file is private to the operator and authorized worker. The separate [local check](owner-checks.md) is available when it must stay off the service entirely. An operator should rotate exclusive test sets after repeated trials, since even a binary accept or reject decision can reveal information over time.
 
@@ -276,7 +276,7 @@ The successful test applied both files from the downloaded patch and checked the
 
 ## Rehearse a publisher restart with private checks
 
-Use `make hosted-processes` on a development checkout after bootstrap. The test creates temporary databases and credentials. It uses synthetic accounts and no external provider or GitHub service. The [connected test](../internal/publication/hosted_process_test.go) starts task and publication services in different OS processes. Each enters the service's worker command through a [test binary](../cmd/isa/pilot_child_test.go). Test-only transports send HTTPS to loopback listeners and trust the fixture certificate. There is no alternate destination setting in the production service. The parent test runs the API handlers, identity service and remote simulations.
+Use `make hosted-processes` on a development checkout after bootstrap. The test creates temporary databases and credentials. It uses synthetic accounts and no external provider or GitHub service. The [connected test](../internal/publication/hosted_process_test.go) starts task and publication services in different OS processes. Each enters the service's worker command through a [test binary](../cmd/ensemble/pilot_child_test.go). Test-only transports send HTTPS to loopback listeners and trust the fixture certificate. There is no alternate destination setting in the production service. The parent test runs the API handlers, identity service and remote simulations.
 
 1. Give the task process just its database login and two generated model keys. Omit the identity secret, deployment administrator login and publication key. Require two coordinator requests to arrive before answering either. Match each body to its own authorized reservation. The scripted team must check, integrate and deliver the two parts of the onboarding correction.
 2. Keep publication offline until the four effects have been queued. Start the publisher with its own login and a disposable signing key. Omit both model keys. At each simulated GitHub request, read the database independently to confirm that the selected candidate has already passed the private owner checks.

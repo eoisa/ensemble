@@ -21,7 +21,7 @@ export function CorpusImport({ o, refresh }: { o: Overview; refresh: () => void 
           headers: {
             'Content-Type': 'application/x-ndjson',
             'Idempotency-Key': chosen.key,
-            'X-Isa-View': chosen.view,
+            'X-Ensemble-View': chosen.view,
           },
           body: chosen.file,
         },
@@ -146,7 +146,7 @@ function LocalReplay({ mission, item }: { mission: Mission; item: Mismatch }) {
       </p>
       <p>
         <code>
-          isa corpus explain --matrix-id {digest} --job {item.number} --receipt {name} POLICY.ndjson
+          ensemble corpus explain --matrix-id {digest} --job {item.number} --receipt {name} POLICY.ndjson
         </code>
       </p>
     </>

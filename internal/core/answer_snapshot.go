@@ -57,7 +57,7 @@ func (t *Tx) PrepareQuestion(key, id string, q *Question) error {
 		return ErrInvalid
 	}
 	var found bool
-	if t.read("SELECT true FROM isa.receipts WHERE actor=$1 AND key=$2", &found, t.Actor.ID, key) {
+	if t.read("SELECT true FROM ensemble.receipts WHERE actor=$1 AND key=$2", &found, t.Actor.ID, key) {
 		return t.failure
 	}
 	m, err := t.checkQuestion(id, *q)

@@ -8,10 +8,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eoisa/isa-harness/internal/config"
-	"github.com/eoisa/isa-harness/internal/core"
-	"github.com/eoisa/isa-harness/internal/observed"
-	"github.com/eoisa/isa-harness/internal/workset"
+	"github.com/eoisa/ensemble/internal/config"
+	"github.com/eoisa/ensemble/internal/core"
+	"github.com/eoisa/ensemble/internal/observed"
+	"github.com/eoisa/ensemble/internal/workset"
 	"github.com/tetratelabs/wazero"
 	"github.com/tetratelabs/wazero/api"
 )
@@ -48,7 +48,7 @@ func (c interruptPage) Value(key any) any {
 }
 
 func TestIsolatedMatrixChecker(t *testing.T) {
-	module := os.Getenv("ISA_TEST_INVITE_MODULE")
+	module := os.Getenv("ENSEMBLE_TEST_INVITE_MODULE")
 	if module == "" || testing.Short() {
 		t.Skip("make checker")
 	}

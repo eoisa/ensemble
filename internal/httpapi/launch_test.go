@@ -6,8 +6,8 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/eoisa/isa-harness/internal/config"
-	"github.com/eoisa/isa-harness/internal/core"
+	"github.com/eoisa/ensemble/internal/config"
+	"github.com/eoisa/ensemble/internal/core"
 )
 
 func TestPreviewLaunchOnTwoServers(t *testing.T) {
@@ -35,7 +35,7 @@ func TestPreviewLaunchOnTwoServers(t *testing.T) {
 	expect(t, request(first, a.user, "POST", check, body()), 403)
 	expect(t, request(first, a.admin, "POST", "/v1/workspaces/other/mission-preview", body()), 404)
 	expect(t, request(first, a.admin, "POST", check, body(), "Origin", "https://invalid.test"), 403)
-	expect(t, request(first, a.admin, "POST", check, body(), "X-Isa-View", "wrong"), 409)
+	expect(t, request(first, a.admin, "POST", check, body(), "X-Ensemble-View", "wrong"), 409)
 	expect(t, request(a.first, a.admin, "POST", check, body()), 403)
 	expect(t, request(first, a.admin, "POST", check, `{"mode":"local","goal":"unchecked"}`), 403)
 	expect(t, request(first, a.admin, "POST", check, `{"mode":"local","balance":123}`), 400)

@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eoisa/isa-harness/internal/core"
-	"github.com/eoisa/isa-harness/internal/testkit"
+	"github.com/eoisa/ensemble/internal/core"
+	"github.com/eoisa/ensemble/internal/testkit"
 )
 
 // localPeer accepts only the system and user strings decoded from the two
@@ -23,7 +23,7 @@ type localPeer struct {
 
 func newLocalPeer(t *testing.T) *localPeer {
 	peer := &localPeer{model: testkit.NewLocalModel(t)}
-	if os.Getenv("ISA_TEST_MIXED") == "yes" {
+	if os.Getenv("ENSEMBLE_TEST_MIXED") == "yes" {
 		peer.secondary = testkit.NewSecondLocalModel(t)
 	}
 	return peer

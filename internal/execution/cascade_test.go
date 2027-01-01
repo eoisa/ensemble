@@ -9,22 +9,22 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eoisa/isa-harness/internal/core"
+	"github.com/eoisa/ensemble/internal/core"
 )
 
 // Start from one ordinary lead. There is no bulk SQL injection of children
 // or advance provisioning of leases. Only the test adapter and price are
 // synthetic. No network API or paid provider participates.
 func TestCascade(t *testing.T) {
-	if testing.Short() || os.Getenv("ISA_CASCADE_TEST") != "yes" {
+	if testing.Short() || os.Getenv("ENSEMBLE_CASCADE_TEST") != "yes" {
 		t.Skip("use make cascade")
 	}
 	ctx, cancel := context.WithTimeout(t.Context(), 12*time.Minute)
 	defer cancel()
-	if err := core.Migrate(ctx, os.Getenv("ISA_ADMIN_URL")); err != nil {
+	if err := core.Migrate(ctx, os.Getenv("ENSEMBLE_ADMIN_URL")); err != nil {
 		t.Fatal(err)
 	}
-	s, err := core.Open(ctx, os.Getenv("ISA_DATABASE_URL"))
+	s, err := core.Open(ctx, os.Getenv("ENSEMBLE_DATABASE_URL"))
 	if err != nil {
 		t.Fatal(err)
 	}

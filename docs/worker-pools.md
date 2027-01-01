@@ -1,8 +1,8 @@
 # API and worker processes
 
-`isa serve` starts the API with in-process workers by default. An API-only process can accept, pause and inspect missions while every worker is offline. Execute work separately with `isa worker`. All processes share a PostgreSQL database and the same approved workspace definitions. Give each pool only the workspaces and credentials it is approved to handle.
+`ensemble serve` starts the API with in-process workers by default. An API-only process can accept, pause and inspect missions while every worker is offline. Execute work separately with `ensemble worker`. All processes share a PostgreSQL database and the same approved workspace definitions. Give each pool only the workspaces and credentials it is approved to handle.
 
-For a dedicated process, follow [Bind a process to one workspace](database-identity.md). Set `ISA_POOL_LOGIN` to the approved database login and use a single-workspace configuration. Run `make isolation` to test two separate logins, retirement and replacement.
+For a dedicated process, follow [Bind a process to one workspace](database-identity.md). Set `ENSEMBLE_POOL_LOGIN` to the approved database login and use a single-workspace configuration. Run `make isolation` to test two separate logins, retirement and replacement.
 
 Each worker process gets its own [workspace-specific ID](processes.md). Run `make fleet` to interrupt a dedicated worker mid-evaluation, retire its login and verify the replacement's grades with an independent replay.
 
@@ -10,7 +10,7 @@ Worker pools use [bounded heartbeat groups](staggered-renewals.md) for running a
 
 ## Check the worker processes
 
-In **Workspace → Worker check-ins**, administrators and security reviewers can check which processes reported to this workspace recently. Use **Inspect check-ins** to match a process ID to the [attempt ledger](processes.md). The API is `GET /v1/fleet?after=EXECUTOR_ID`. Run `isa fleet` for the first 16 entries, then `isa fleet EXECUTOR_ID` using `next`. Every page includes the totals for the full workspace at the time of that read. Refresh the first page to see newly started processes.
+In **Workspace → Worker check-ins**, administrators and security reviewers can check which processes reported to this workspace recently. Use **Inspect check-ins** to match a process ID to the [attempt ledger](processes.md). The API is `GET /v1/fleet?after=EXECUTOR_ID`. Run `ensemble fleet` for the first 16 entries, then `ensemble fleet EXECUTOR_ID` using `next`. Every page includes the totals for the full workspace at the time of that read. Refresh the first page to see newly started processes.
 
 | Field | What it counts |
 | --- | --- |
@@ -32,7 +32,7 @@ An optional [separate matrix checker](checker-process.md) lets a dedicated worke
 
 ### Find missions without a reporting worker
 
-Open **Worker check-ins** or use `isa fleet --check` from a linked administrator or security reviewer terminal. The command prints just the observation time, window, split flag and demand. It exits unsuccessfully if either active stage lacks a corresponding report or if the check cannot be verified. No process names, mission IDs, goals or customer records appear in the summary. An older server that lacks these counts cannot produce a successful terminal check.
+Open **Worker check-ins** or use `ensemble fleet --check` from a linked administrator or security reviewer terminal. The command prints just the observation time, window, split flag and demand. It exits unsuccessfully if either active stage lacks a corresponding report or if the check cannot be verified. No process names, mission IDs, goals or customer records appear in the summary. An older server that lacks these counts cannot produce a successful terminal check.
 
 | Field in `demand` | Meaning |
 | --- | --- |
@@ -69,33 +69,33 @@ Run `make setup` first. In the first terminal, start an API without a worker. St
 
 ```sh
 eval "$(scripts/db env)"
-unset ISA_ADMIN_URL
-ISA_API_ONLY=1 .local/bin/isa serve
+unset ENSEMBLE_ADMIN_URL
+ENSEMBLE_API_ONLY=1 .local/bin/ensemble serve
 ```
 
 In a second terminal, start a worker with four execution slots. Repeat the command in another terminal for an independent pool.
 
 ```sh
 eval "$(scripts/db env)"
-unset ISA_ADMIN_URL
-ISA_WORKERS=4 .local/bin/isa worker
+unset ENSEMBLE_ADMIN_URL
+ENSEMBLE_WORKERS=4 .local/bin/ensemble worker
 ```
 
 Submit a mission from the console or the CLI. The scheduler checks the database periodically, so there is no broker dependency. Stop either process with Ctrl+C. A crash can leave a paid request unresolved. A replacement has to follow the same lease and billing checks.
 
 ## Optional JetStream notifications
 
-Set `ISA_NATS_URL` in all processes. Use `nats://127.0.0.1:4222` only in the local demo with a loopback-only broker running JetStream. Connected deployments require an approved `tls://` endpoint and a path to a NATS credentials file in `ISA_NATS_CREDS`. Keep credentials outside URLs and the checkout.
+Set `ENSEMBLE_NATS_URL` in all processes. Use `nats://127.0.0.1:4222` only in the local demo with a loopback-only broker running JetStream. Connected deployments require an approved `tls://` endpoint and a path to a NATS credentials file in `ENSEMBLE_NATS_CREDS`. Keep credentials outside URLs and the checkout.
 
 | Variable | Default | Scope |
 | --- | --- | --- |
-| `ISA_NATS_NAMESPACE` | `primary` | Dedicated stream and subject for one deployment. Use a distinct NATS account for a distinct trust boundary. |
-| `ISA_WORKER_GROUP` | `default` | A shared durable pull consumer. Give different workspace partitions separate groups. |
-| `ISA_NATS_REPLICAS` | `1` | Use `3` with an appropriately provisioned cluster. All participants must agree. |
-| `ISA_WORKERS` | `8` | Concurrent execution slots per worker process, from 1 to 512. The only exception is a [dedicated policy checker](checker-process.md#larger-policy-pools). The workspace, owner, mission and customer account caps still apply. |
-| `ISA_API_ONLY` | `false` | When true, `isa serve` needs no model or GitHub private keys. Workers do not need the interactive OIDC secret. |
+| `ENSEMBLE_NATS_NAMESPACE` | `primary` | Dedicated stream and subject for one deployment. Use a distinct NATS account for a distinct trust boundary. |
+| `ENSEMBLE_WORKER_GROUP` | `default` | A shared durable pull consumer. Give different workspace partitions separate groups. |
+| `ENSEMBLE_NATS_REPLICAS` | `1` | Use `3` with an appropriately provisioned cluster. All participants must agree. |
+| `ENSEMBLE_WORKERS` | `8` | Concurrent execution slots per worker process, from 1 to 512. The only exception is a [dedicated policy checker](checker-process.md#larger-policy-pools). The workspace, owner, mission and customer account caps still apply. |
+| `ENSEMBLE_API_ONLY` | `false` | When true, `ensemble serve` needs no model or GitHub private keys. Workers do not need the interactive OIDC secret. |
 
-Every producer or consumer needs permission to bind the stream `ISA_<namespace>` for subject `isa.<namespace>.work`. Worker processes bind consumer `workers_<group>`. Use a dedicated account with the necessary stream and consumer creation, pull, reply, acknowledgment and publish permissions. Reject conflicting existing stream definitions. The stream retains at most one hour or 64 MiB of hints. The 3-minute broker deduplication window is a traffic optimization. See the upstream [JetStream pull consumer guide](https://docs.nats.io/learn/jetstream/pull-consumers) and [Go client](https://github.com/nats-io/nats.go/tree/main/jetstream).
+Every producer or consumer needs permission to bind the stream `ENSEMBLE_<namespace>` for subject `ensemble.<namespace>.work`. Worker processes bind consumer `workers_<group>`. Use a dedicated account with the necessary stream and consumer creation, pull, reply, acknowledgment and publish permissions. Reject conflicting existing stream definitions. The stream retains at most one hour or 64 MiB of hints. The 3-minute broker deduplication window is a traffic optimization. See the upstream [JetStream pull consumer guide](https://docs.nats.io/learn/jetstream/pull-consumers) and [Go client](https://github.com/nats-io/nats.go/tree/main/jetstream).
 
 The transaction records one wakeup per work-changing commit. A publisher coalesces outstanding sequence numbers, sends an empty message with an opaque deduplication ID and advances the outbox only after a matching acknowledgment. Private thread reads, sign-in events and informational chat do not enter this queue. A worker processes a hint by checking its own approved scopes. The queue never supplies identity, workspace claims, goal text, actions, credentials or billing authority.
 

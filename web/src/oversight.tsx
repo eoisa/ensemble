@@ -227,7 +227,7 @@ export function Oversight({ o, refresh }: Props) {
                     claim and decide whether to challenge it or hold the source.
                   </p>
                 </>
-              ) : i.actor === 'isa-system' ? (
+              ) : i.actor === 'ensemble-system' ? (
                 <p>Flagged automatically · Forum screening</p>
               ) : (
                 <p>Reported directly · {i.actor}</p>

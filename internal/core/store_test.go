@@ -14,7 +14,7 @@ func database(t *testing.T) *Store {
 	if testing.Short() {
 		t.Skip("requires isolated PostgreSQL")
 	}
-	admin, url := os.Getenv("ISA_ADMIN_URL"), os.Getenv("ISA_DATABASE_URL")
+	admin, url := os.Getenv("ENSEMBLE_ADMIN_URL"), os.Getenv("ENSEMBLE_DATABASE_URL")
 	if admin == "" || url == "" {
 		t.Skip("use make test to include PostgreSQL")
 	}
@@ -45,7 +45,7 @@ func TestStorageIsolation(t *testing.T) {
 		t.Fatal(err)
 	}
 	var count int
-	if err := s.Pool.QueryRow(t.Context(), "SELECT count(*) FROM isa.events").Scan(&count); err != nil || count != 0 {
+	if err := s.Pool.QueryRow(t.Context(), "SELECT count(*) FROM ensemble.events").Scan(&count); err != nil || count != 0 {
 		t.Fatal("unscoped read", err, count)
 	}
 	if err := s.View(t.Context(), q, func(tx *Tx) error {
@@ -56,10 +56,10 @@ func TestStorageIsolation(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.Write(t.Context(), p, func(tx *Tx) error { tx.exec("UPDATE isa.workspaces SET tenant=$1", ID("other")); return nil }); err == nil {
+	if err := s.Write(t.Context(), p, func(tx *Tx) error { tx.exec("UPDATE ensemble.workspaces SET tenant=$1", ID("other")); return nil }); err == nil {
 		t.Fatal("cross-tenant write")
 	}
-	if err := s.Write(t.Context(), p, func(tx *Tx) error { tx.exec("UPDATE isa.events SET data='{}'"); return nil }); err == nil {
+	if err := s.Write(t.Context(), p, func(tx *Tx) error { tx.exec("UPDATE ensemble.events SET data='{}'"); return nil }); err == nil {
 		t.Fatal("modifiable audit log")
 	}
 	if err := s.View(t.Context(), Principal{Scope: p.Scope}, func(*Tx) error { return nil }); !errors.Is(err, ErrDenied) {

@@ -1,6 +1,6 @@
 # Choose a reversible onboarding improvement
 
-`isa solve --portfolio` accepts a broad goal with a reviewed list of product areas, a common outcome and independent examples. It tests the current behavior before proposing a change. The intake policy makes the priority decision. A local lead and its team then work on the selected defect. The owner can inspect both decisions separately.
+`ensemble solve --portfolio` accepts a broad goal with a reviewed list of product areas, a common outcome and independent examples. It tests the current behavior before proposing a change. The intake policy makes the priority decision. A local lead and its team then work on the selected defect. The owner can inspect both decisions separately.
 
 For a connected deployment, [detach private tests and publish a verified change](connected-portfolio.md). The workflow below keeps model calls and the resulting Git bundle local.
 
@@ -13,7 +13,7 @@ export PATH="$PWD/.local/bin:$PATH"
 umask 077
 review_dir=$(mktemp -d)
 revision=$(git rev-parse HEAD)
-isa solve --repo . --commit "$revision" --portfolio examples/intake/portfolio.json \
+ensemble solve --repo . --commit "$revision" --portfolio examples/intake/portfolio.json \
   --out "$review_dir/change.bundle" --team-only "Make onboarding better." \
   > "$review_dir/preview.json"
 jq '.source.selection // .selection' "$review_dir/preview.json"
@@ -27,12 +27,12 @@ The preview executes committed JavaScript in the [protected checker](function-ch
 | Workspace setup | 387 / 510 | 123 | 46 / 54 | Eligible, second |
 | Invitation return | 253 / 405 | 152 | 23 / 48 | Selected |
 
-These are synthetic, disjoint cohorts. The largest observed gap has a passing suite. The policy leaves it alone. The invitation case has 29 more non-completions than the other reproducible defect. The harness selects the two related [invitation](../examples/intake/invitation.js) and [destination](../examples/intake/destination.js) functions. The numbers cannot say why users left or how many would return after a fix.
+These are synthetic, disjoint cohorts. The largest observed gap has a passing suite. The policy leaves it alone. The invitation case has 29 more non-completions than the other reproducible defect. Ensemble selects the two related [invitation](../examples/intake/invitation.js) and [destination](../examples/intake/destination.js) functions. The numbers cannot say why users left or how many would return after a fix.
 
 After deciding to grant this exact scope, run the same command with the digest of the preview. Keep the output directory outside the repository.
 
 ```sh
-isa solve --repo . --commit "$revision" --portfolio examples/intake/portfolio.json \
+ensemble solve --repo . --commit "$revision" --portfolio examples/intake/portfolio.json \
   --out "$review_dir/change.bundle" --team-only \
   --approve "$(jq -er .approval "$review_dir/preview.json")" "Make onboarding better." \
   > "$review_dir/receipt.json"
@@ -52,7 +52,7 @@ A passing change settles the protected examples. To find out whether the chosen 
 After the owner releases the reviewed change and the observation window closes, fill out a copy of [followup.json](../examples/intake/followup.json) and run this command from the checkout.
 
 ```sh
-isa outcomes compare --receipt-sha256 "$saved_receipt_digest" \
+ensemble outcomes compare --receipt-sha256 "$saved_receipt_digest" \
   "$review_dir/receipt.json" "$review_dir/change.bundle" \
   "$original_portfolio" "$later_observations" > "$review_dir/comparison.json"
 ```
@@ -66,12 +66,12 @@ The command runs offline. It binds the four input files by digest, reproduces th
 
 ### Try it with the saved handoff
 
-The [archived invitation repair](results/portfolio/return.json) predates recorded verdict times. The observation dates and later counts in this exercise are fictional. No deployment took place. From the repository root with `isa` and `jq` available, extract the receipt as compact JSON with one trailing newline.
+The [archived invitation repair](results/portfolio/return.json) predates recorded verdict times. The observation dates and later counts in this exercise are fictional. No deployment took place. From the repository root with `ensemble` and `jq` available, extract the receipt as compact JSON with one trailing newline.
 
 ```sh
 dir=$(mktemp -d)
 jq -c '.receipt' docs/results/portfolio/return.json > "$dir/receipt.json"
-isa outcomes compare \
+ensemble outcomes compare \
   --receipt-sha256 bb665e760824d9ef9ffa393386af67e31e703b71e1023e19db410577b8eb8a71 \
   "$dir/receipt.json" docs/results/portfolio/return.bundle \
   examples/intake/portfolio.json examples/intake/followup.json \
@@ -104,7 +104,7 @@ revision=$(git rev-parse HEAD)
 jq 'del(.areas[].checks.path,.areas[].checks.helpers[]?.path)' \
   examples/intake/portfolio.json >"$private_dir/goals.json"
 
-isa snapshot locate --repo . --commit "$revision" --under examples/intake \
+ensemble snapshot locate --repo . --commit "$revision" --under examples/intake \
   --out "$private_dir/portfolio.json" "$private_dir/goals.json" \
   >"$private_dir/paths.json"
 jq '.matches' "$private_dir/paths.json"
@@ -128,10 +128,10 @@ make build checker
 umask 077
 survey_dir=$(mktemp -d)
 revision=$(git rev-parse HEAD)
-isa snapshot prepare --portfolio --commit "$revision" \
+ensemble snapshot prepare --portfolio --commit "$revision" \
   --out "$survey_dir/chosen.json" examples/intake/portfolio.json > "$survey_dir/survey.json"
 jq '{action,sha256,selection}' "$survey_dir/survey.json"
-isa snapshot check --portfolio --commit "$revision" \
+ensemble snapshot check --portfolio --commit "$revision" \
   examples/intake/portfolio.json "$survey_dir/chosen.json" > "$survey_dir/repeated.json"
 ```
 
@@ -141,11 +141,11 @@ An all-clear survey produces `action: "no_change"` and leaves the output file ab
 
 On an administrator account in the local [Qwen console](on-device.md), open **Workspace** and choose **Import JSON snapshot**. Select `chosen.json` from the two-file comparison above. Use **Add portfolio survey** in the preview to attach `survey.json`. A no-change survey has no selected source to launch.
 
-The browser checks that the survey names the same commit, source digest, byte length, selected file paths, file hashes, check count and local checker. It recalculates the order using the supplied counts, baseline results and the tie rules below. A mismatch stops the review. The comparison and unselected areas stay in the tab. A consistent survey is still a claim by the preparer. Use `isa snapshot check --portfolio` on the trusted checkout to reproduce it.
+The browser checks that the survey names the same commit, source digest, byte length, selected file paths, file hashes, check count and local checker. It recalculates the order using the supplied counts, baseline results and the tie rules below. A mismatch stops the review. The comparison and unselected areas stay in the tab. A consistent survey is still a claim by the preparer. Use `ensemble snapshot check --portfolio` on the trusted checkout to reproduce it.
 
 Review the selected brief and goal, then choose **Start or resume mission**. The browser sends the goal, the exact selected JSON bytes, their digest and the device profile. The [local endpoint](../internal/httpapi/local_solve.go) requires a fresh administrator in the displayed account. It rechecks the model binding, imports the source, starts one team-only mission and records its receipt in a single transaction. Losing the response is recoverable. Repeat the same review, goal and account on the same checker to reopen that mission. The team can make up to 96 local model calls and must pass protected verification. It cannot publish a change.
 
-The combined command takes a selected snapshot up to 3,140,000 bytes to leave room for base64 and the goal within the 4 MiB HTTP limit. The regular snapshot import retains its usual limit. Use `isa solve` for a local Git review bundle or for a distinct run with a new run ID. A [connected portfolio](connected-portfolio.md) uses a separate review process with private checks held by the verifier.
+The combined command takes a selected snapshot up to 3,140,000 bytes to leave room for base64 and the goal within the 4 MiB HTTP limit. The regular snapshot import retains its usual limit. Use `ensemble solve` for a local Git review bundle or for a distinct run with a new run ID. A [connected portfolio](connected-portfolio.md) uses a separate review process with private checks held by the verifier.
 
 ### Browser delivery check
 
@@ -156,7 +156,7 @@ The [browser tests](../web/tests/intake.spec.ts) exercise launch and retry witho
 ## Supply a portfolio
 
 * Give `name`, one `outcome` using the [aggregate measurement format](measurements.md), and 2–12 `areas`. Use comparable, mutually exclusive groups over the same observation period and exposure definition. The owner is responsible for those assumptions. The supplied counts alone cannot detect overlap, missing records or confounding.
-* Each area has one exact `group`, a `brief` and [protected function checks](function-checks.md#write-a-small-contract). Every measured group after filtering must have one area. The entry and helper paths select the files directly. The paths must be disjoint across areas. The harness reads one immutable commit, ignores working files and validates every suite before exercising any area.
+* Each area has one exact `group`, a `brief` and [protected function checks](function-checks.md#write-a-small-contract). Every measured group after filtering must have one area. The entry and helper paths select the files directly. The paths must be disjoint across areas. Ensemble reads one immutable commit, ignores working files and validates every suite before exercising any area.
 * The rule first excludes areas with no recorded gap or no failing test. Among the rest it maximizes total recorded non-completions. A tie favors the lower completion rate, then ascending group name. The rule compares integer counts before rounding. Use this mode only if that rule matches the goal. Use [a single plan](intake.md#one-command-after-review) for a mandatory target.
 * A missing file, inconclusive check or invalid measurement stops the comparison. If all areas are ineligible, the command returns `action: "no_change"` locally, with no approval, service request or output bundle. An old approval cannot override that decision. An unrelated area changing also invalidates the approval, even when the selected files are unchanged.
 * The command authorizes work on one area. It cannot broaden its editing rights to another area when a fix fails. The normal call and repair limits still apply. The preflight surveys are local work outside the mission ledger and earn no simultaneous-worker credit.
@@ -167,7 +167,7 @@ The [browser tests](../web/tests/intake.spec.ts) exercise launch and retry witho
 
 ## Both recorded runs
 
-Two real local Qwen3 missions started from the [same product commit](https://github.com/eoisa/isa-harness/tree/577e8d44419529e6f054c9bdd21f2f020bf35885). Each had the goal **Make onboarding better.** The command's intake policy chose the area. The lead used its team and the protected checker to produce the change. These were synthetic exercises with no remote publication.
+Two real local Qwen3 missions started from the [same product commit](https://github.com/eoisa/ensemble/tree/577e8d44419529e6f054c9bdd21f2f020bf35885). Each had the goal **Make onboarding better.** The command's intake policy chose the area. The lead used its team and the protected checker to produce the change. These were synthetic exercises with no remote publication.
 
 | Original counts | Changed one setup count |
 | --- | --- |

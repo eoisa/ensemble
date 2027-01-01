@@ -5,7 +5,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/eoisa/isa-harness/internal/core"
+	"github.com/eoisa/ensemble/internal/core"
 )
 
 // Allow a second builder to revisit a line with an independently checked

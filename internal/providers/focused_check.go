@@ -1,6 +1,6 @@
 package providers
 
-import "github.com/eoisa/isa-harness/internal/core"
+import "github.com/eoisa/ensemble/internal/core"
 
 // Build the comparison decision from a positive list. Source files, previous
 // turns, tool results and unrelated posts are never part of this model call.

@@ -14,8 +14,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/eoisa/isa-harness/internal/strictjson"
-	"github.com/eoisa/isa-harness/internal/workset"
+	"github.com/eoisa/ensemble/internal/strictjson"
+	"github.com/eoisa/ensemble/internal/workset"
 )
 
 // Nanoseconds are offsets from a predeclared clock origin. The fixed window

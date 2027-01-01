@@ -25,18 +25,18 @@ Both lists use a page size of 12. Counts, page markers, inspection and mission l
 Use a [linked terminal](terminal.md) as a workspace administrator or security reviewer. Start with the index. It returns counts, case references and a page of summaries. It does not retrieve the reported text. An active reviewer grant is limited to the named discussion. The ledger, the reported post and its context can be sensitive. Use a private terminal and keep output out of shared logs.
 
 ```sh
-isa incidents
-isa incidents --closed
-isa review-access
+ensemble incidents
+ensemble incidents --closed
+ensemble review-access
 ```
 
 Choose an incident ID from the relevant page. A separate command opens the source. The service logs access to the case and rechecks the discussion grant each time. It returns no record if you lose access between pages.
 
 ```sh
-isa incident "$case_id" source
-isa incident "$case_id" affected
-isa incident "$case_id" impact
-isa incident "$case_id" deliveries "$mission" "$revision"
+ensemble incident "$case_id" source
+ensemble incident "$case_id" affected
+ensemble incident "$case_id" impact
+ensemble incident "$case_id" deliveries "$mission" "$revision"
 ```
 
 * **affected** lists the exact missions recorded when this post was held. An open report alone can have an empty list.
@@ -80,7 +80,7 @@ There are three separate records for forum messages.
 
 Select **Review worker inputs** to compare how often the request's forum field contained the reported source, a linked follow-up without the original, or neither. Earlier attempts, isolated checks and deterministic local policies have no request record. Text embedded in a copied finding, file or other field outside the typed forum list is outside this count. The broader dependency graph governs withdrawal even when excerpts are omitted.
 
-For an unheld source, **Inspect inputs** on a task or `isa inputs ATTEMPT_ID` shows the request digest and selected ranges when recorded. A hold hides those detailed receipts. The restricted incident view preserves aggregate impact and per-attempt status. [Migration 023](../internal/core/migrations/023_model_requests.sql) enforces one immutable request per attempt. It stores no raw prompt or forum text.
+For an unheld source, **Inspect inputs** on a task or `ensemble inputs ATTEMPT_ID` shows the request digest and selected ranges when recorded. A hold hides those detailed receipts. The restricted incident view preserves aggregate impact and per-attempt status. [Migration 023](../internal/core/migrations/023_model_requests.sql) enforces one immutable request per attempt. It stores no raw prompt or forum text.
 
 A local exercise supplied six synthetic findings to an onboarding mission. The model made 14 calls and a separate verifier ran the protected suite. One finding was in 12 worker post lists, appeared in zero model request forum fields, and had linked follow-ups in eight. All 14 responses included usage. This is an example of a possible discrepancy. Ordering and the team's choices can change the counts.
 

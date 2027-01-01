@@ -1,6 +1,6 @@
 # Ask the lead about a run
 
-In the mission conversation, use **Question for the lead**. Voice input follows the same path after you confirm the transcript and send the question. A linked control terminal can run `isa ask MISSION_ID "Did we meet the simultaneous worker target?"`.
+In the mission conversation, use **Question for the lead**. Voice input follows the same path after you confirm the transcript and send the question. A linked control terminal can run `ensemble ask MISSION_ID "Did we meet the simultaneous worker target?"`.
 
 The answer comes from authorized mission records. No model is called, no proposal is accepted and no current worker is interrupted. The question and answer are visible in the workspace conversation. They are excluded from subsequent agent prompts. Use **Change objective** for a revision and the dedicated controls for permissions, spending or cancellation.
 
@@ -14,7 +14,7 @@ A blocked mission offers **What do you need from me?** A change with supporting 
 
 ## Are builders repeating themselves?
 
-Ask **Are builders repeating themselves?** in a change mission or run `isa ask MISSION_ID "Did builders get stuck?"`. The lead counts individual file assignments, reports after two or more failures, and later assignments for that same file by the same parent. The answer includes the recorded builder turns on those later assignments and how often the builder reported another finding after repeated failures. An additional attempt can be useful when the team has new evidence. If it keeps reaching the same outcome, pause and change the scope or evidence before spending more.
+Ask **Are builders repeating themselves?** in a change mission or run `ensemble ask MISSION_ID "Did builders get stuck?"`. The lead counts individual file assignments, reports after two or more failures, and later assignments for that same file by the same parent. The answer includes the recorded builder turns on those later assignments and how often the builder reported another finding after repeated failures. An additional attempt can be useful when the team has new evidence. If it keeps reaching the same outcome, pause and change the scope or evidence before spending more.
 
 The lead separately checks findings from builders with **zero recorded failures**. A finding can be a useful confirmation that a file needs no change. Watch for the same lead repeatedly asking about it without fresh evidence. Each group counts a later assignment once, even after several matching findings. The answer identifies any assignments counted in both groups. A finding after exactly one failure belongs to neither group.
 
@@ -36,7 +36,7 @@ All 27 later assignments returned another finding with no recorded failures. The
 
 **Keep the current team.** On 1 January 2027 the [candidate](results/two-findings.patch) cut repeated assignments from 27 to 5 but lost one request that the current team completed. Both teams delivered 29 of 54 repairs across three sample products. The reliability rule required retaining every earlier success.
 
-We tested one change against [1c7c459](https://github.com/eoisa/isa-harness/tree/1c7c459), with the same local 4B model and checker. The lead stopped suggesting a third review of a file after two builders on the same revision and under the same lead returned findings without failures. The second review had to start after the first finding. The rule used the recorded assignments and authors, ignored the contents of the messages and left existing edits available.
+We tested one change against [1c7c459](https://github.com/eoisa/ensemble/tree/1c7c459), with the same local 4B model and checker. The lead stopped suggesting a third review of a file after two builders on the same revision and under the same lead returned findings without failures. The second review had to start after the first finding. The rule used the recorded assignments and authors, ignored the contents of the messages and left existing edits available.
 
 | Sample product | Delivered before and after | Prior successes retained | Calls before → after | Later assignments before → after |
 | --- | ---: | ---: | ---: | ---: |
@@ -63,7 +63,7 @@ For an authorized local CLI, use a unique request ID. Keep the same ID when retr
 
 ```sh
 request_id="investigate_$(uuidgen)"
-ISA_REQUEST_ID="$request_id" isa investigate "$MISSION" --device \
+ENSEMBLE_REQUEST_ID="$request_id" ensemble investigate "$MISSION" --device \
   "How many invited and direct signups opened a first project within 24 hours?"
 ```
 
@@ -88,19 +88,19 @@ In `make hosted`, a separate connected report follows a simulated pull request a
 
 ## When the lead stops
 
-Ask **What do you need from me?** or run `isa ask "$MISSION" "Why are we blocked?"`. The answer separates the reported problem from recorded restrictions and pending increases. A workspace freeze, expired mission, open case affecting this work, unsettled external calls or an exhausted budget can still prevent a restart. The reader reports the first applicable restriction it finds. The control endpoint checks live authority again before it changes anything.
+Ask **What do you need from me?** or run `ensemble ask "$MISSION" "Why are we blocked?"`. The answer separates the reported problem from recorded restrictions and pending increases. A workspace freeze, expired mission, open case affecting this work, unsettled external calls or an exhausted budget can still prevent a restart. The reader reports the first applicable restriction it finds. The control endpoint checks live authority again before it changes anything.
 
 A lead or verifier can report missing input, a safety concern, work outside the assigned scope or an irreversible decision. A report that omits the category or supplies an unknown one appears as **Decision requested**. The report may be mistaken. In the console, **Review evidence** opens the current record without authorizing another attempt. Revising the objective starts a new revision with its original limits. Do not put credentials in the objective or in a reply.
 
-The API exposes the current report as `mission.blocker` with `role`, `category`, `label` and `guidance`. The harness supplies the label and guidance. The worker's text stays in `result`. Resuming clears the current field. The original conversation entry keeps the report, subject to normal access checks and source holds. A subtask's own obstacle goes back to its parent as evidence. Only a stop from the lead or verifier becomes a mission-level worker report. System stops and operator pauses can have no report at all.
+The API exposes the current report as `mission.blocker` with `role`, `category`, `label` and `guidance`. Ensemble supplies the label and guidance. The worker's text stays in `result`. Resuming clears the current field. The original conversation entry keeps the report, subject to normal access checks and source holds. A subtask's own obstacle goes back to its parent as evidence. Only a stop from the lead or verifier becomes a mission-level worker report. System stops and operator pauses can have no report at all.
 
-### When the harness stops an attempt
+### When Ensemble stops an attempt
 
-A **Harness stop** in the conversation identifies the scheduler as the source. Select **Review activity** to inspect attempts. You can also ask why work stopped. The current `mission.blocker.role` is `runtime` and the reason comes from the scheduler. No message is attributed to the lead and the system cannot use this stop to ask for a missing detail.
+**Stopped by Ensemble** in the conversation identifies the scheduler as the source. Select **Review activity** to inspect attempts. You can also ask why work stopped. The current `mission.blocker.role` is `runtime` and the reason comes from the scheduler. No message is attributed to the lead and the system cannot use this stop to ask for a missing detail.
 
 | Category | What happened | What to check |
 | --- | --- | --- |
-| `denied` | The harness refused the action immediately. | Compare the attempted action with the approved scope. A resume grants no new permission. |
+| `denied` | Ensemble refused the action immediately. | Compare the attempted action with the approved scope. A resume grants no new permission. |
 | `duplicate_patch` | At the retry limit the latest candidate duplicated one in the same revision. | Inspect the prior change and any verifier result. |
 | `edit_format` | The last edit failed a statement, whitespace or adjacent-duplicate check. | Review the allowed statements in the selected file. |
 | `repeated_update` | The final progress message repeated an earlier update. | Review the existing evidence and decide whether the objective needs to change. |
@@ -114,7 +114,7 @@ An assignment can encounter more than one problem. The label describes its last 
 When you know you need to supply a choice, open the settings under the message and select **Wait for my answer**. Send with **Save and wait for input**. The API accepts `"waitForOwner": true` in the mission request. The terminal equivalent for a local model is
 
 ```sh
-isa run --device --report --wait-for-input "Review one invitation path. Ask me which one."
+ensemble run --device --report --wait-for-input "Review one invitation path. Ask me which one."
 ```
 
 The controller records the goal and a request for the owner. It creates no team discussion, fetches no forum context for the team, assigns no worker and reserves no model spend for this revision. The mission still has its original deadline. Creating a mission can still validate a source or destination. This control does not restrict other authorized readers or cancel bills from earlier revisions.
@@ -135,10 +135,10 @@ For example, the owner says “Compare onboarding over a month.” The lead asks
 * This action is reserved for the human owner at this exact stop. A new report changes the generation even if the wording is identical. A withdrawn source, unresolved external call, open incident, a pending repeat check, existing publication or exhausted starting allowance can prevent the reply.
 * A safety report, a scope change or an irreversible decision calls for separate review. None offers this button. **Resume** uses the existing instructions. **Change objective** replaces them.
 
-A locally authorized CLI can send a clarification with the revision and generation copied from `isa status "$MISSION"`. A linked control terminal has this authority only for deterministic local work. For a connected or on-device model use the browser. The numbers below are an example.
+A locally authorized CLI can send a clarification with the revision and generation copied from `ensemble status "$MISSION"`. A linked control terminal has this authority only for deterministic local work. For a connected or on-device model use the browser. The numbers below are an example.
 
 ```sh
-isa clarify "$MISSION" --revision 1 --generation 2 "Use the June cohort."
+ensemble clarify "$MISSION" --revision 1 --generation 2 "Use the June cohort."
 ```
 
 Pass `-` in place of the text to read from standard input. The limit is 2,000 UTF-8 bytes for the reply and 4,000 including the objective and separator. On the API send a command to `POST /v1/missions/{id}/commands` with a fresh `Idempotency-Key` and a body such as
@@ -151,7 +151,7 @@ On a lost acknowledgment retry with the **same key and body**. If the stop chang
 
 ## How much work is left?
 
-Ask **What remains to be done?** in the mission conversation or run `isa ask MISSION_ID "How much longer?"`. A coding team can add assignments as it learns about a product. The answer gives the number currently open, highlights owner input, blocked work or publication steps where applicable and shows the mission time limit. A lease does not establish that work is happening. The expiry time limits further work and makes no prediction about delivery.
+Ask **What remains to be done?** in the mission conversation or run `ensemble ask MISSION_ID "How much longer?"`. A coding team can add assignments as it learns about a product. The answer gives the number currently open, highlights owner input, blocked work or publication steps where applicable and shows the mission time limit. A lease does not establish that work is happening. The expiry time limits further work and makes no prediction about delivery.
 
 For a fixed matrix, the lead separates finished grades from provisional reports. An unfinished job can report many cases. All its cases still need a grade. A pause, expiry or retry can invalidate a report. A delivered evaluation can contain failing examples.
 
@@ -180,9 +180,9 @@ Across 22 comparable readings the mean absolute error was **3 min 42 s** using t
 Ask **What changed since we last spoke?** or **Catch me up**. The first question after this feature is installed establishes a checkpoint. Every later answer stores another. Choose **Update since here** beneath one of your earlier answers to compare from there. You can add a specific question before sending. **Clear** removes the selection and keeps any text you typed.
 
 ```sh
-isa ask "$MISSION" "What is the plan?"
-isa ask "$MISSION" --since last
-isa ask "$MISSION" --since "$ANSWER_ID" "How much is reserved? Which checks passed?"
+ensemble ask "$MISSION" "What is the plan?"
+ensemble ask "$MISSION" --since last
+ensemble ask "$MISSION" --since "$ANSWER_ID" "How much is reserved? Which checks passed?"
 ```
 
 The CLI prints the answer ID with its text. On the [HTTP endpoint](#api-behavior), add `"since":"last"` or `"since":"msg_…"` to the question body. The answer's `since` field identifies the checkpoint actually used. This is a read of two saved states, so a change and reversal between questions may be absent. Ask about decisions or open the event history to investigate intervening actions.
@@ -199,8 +199,8 @@ Choose **Selected patch** on a delivered change or **Compare patches** under **E
 The count under **Tasks completed** includes a verifier that rejected a change. A successful protected check can still be followed by failed repository CI. Inspect the corresponding delivery record before relying on a check outside this suite. For any row, **Inspect patch** opens the exact assessment and diff. The view fails closed if either record is unavailable or they no longer match.
 
 ```sh
-isa ask "$MISSION" "Compare the patches."
-isa status "$MISSION" | jq '.checkComparison'
+ensemble ask "$MISSION" "Compare the patches."
+ensemble status "$MISSION" | jq '.checkComparison'
 ```
 
 The read-only answer can include the sequence when the team has tried multiple patches. The mission detail includes `checkComparison` when recent checks have compatible numerical scores. This uses the latest sixteen patch or verdict records in the current revision, independent of how many unrelated reports arrived later. Missing scores, conflicting baselines, changed sources and mismatched totals suppress the numerical comparison. A withheld revision no longer supplies this comparison.

@@ -12,7 +12,7 @@ import (
 	"strings"
 
 	"github.com/dop251/goja"
-	"github.com/eoisa/isa-harness/internal/project"
+	"github.com/eoisa/ensemble/internal/project"
 )
 
 // These are generic examples, independent of protected tests. They can coincide

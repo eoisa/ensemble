@@ -8,8 +8,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/eoisa/isa-harness/internal/project"
-	"github.com/eoisa/isa-harness/internal/strictjson"
+	"github.com/eoisa/ensemble/internal/project"
+	"github.com/eoisa/ensemble/internal/strictjson"
 )
 
 // A portfolio maps every disjoint measurement group to a separately

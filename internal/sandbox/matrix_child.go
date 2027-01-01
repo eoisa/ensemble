@@ -10,8 +10,8 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/eoisa/isa-harness/internal/core"
-	"github.com/eoisa/isa-harness/internal/workset"
+	"github.com/eoisa/ensemble/internal/core"
+	"github.com/eoisa/ensemble/internal/workset"
 	"github.com/tetratelabs/wazero"
 )
 

@@ -305,7 +305,7 @@ function Composer({
     requireCheck: (canRequire && requireCheck) || undefined,
     matrixId: matrix && approval === matrix ? corpus?.digest : undefined,
     mode: onDevice ? 'local' : mode,
-    localModel: onDevice ? 'isa-qwen3-4b' : undefined,
+    localModel: onDevice ? 'ensemble-qwen3-4b' : undefined,
     deliverable: outcome,
     measurement,
     reviewSlots: reviews?.slots,
@@ -1384,8 +1384,8 @@ function App() {
       location.hash = 'home'
       void refresh()
     }
-    window.addEventListener('isa:view-changed', changed)
-    return () => window.removeEventListener('isa:view-changed', changed)
+    window.addEventListener('ensemble:view-changed', changed)
+    return () => window.removeEventListener('ensemble:view-changed', changed)
   }, [refresh])
   useEffect(() => {
     if (!o) return

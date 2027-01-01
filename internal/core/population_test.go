@@ -1,7 +1,7 @@
 package core
 
 import (
-	"github.com/eoisa/isa-harness/internal/project"
+	"github.com/eoisa/ensemble/internal/project"
 	"slices"
 	"strings"
 	"testing"
@@ -19,7 +19,7 @@ func TestExplicitPopulation(t *testing.T) {
 	facts := func(rows []project.Baseline) []Artifact {
 		var aa []Artifact
 		for i, s := range rows {
-			aa = append(aa, Artifact{ID: s.Name, Kind: "baseline", Title: "Measured " + s.Name, Body: s.Summary(), Baseline: &rows[i], Author: "isa-system", Base: s.Digest})
+			aa = append(aa, Artifact{ID: s.Name, Kind: "baseline", Title: "Measured " + s.Name, Body: s.Summary(), Baseline: &rows[i], Author: "ensemble-system", Base: s.Digest})
 		}
 		return aa
 	}

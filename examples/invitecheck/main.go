@@ -13,7 +13,7 @@ import (
 	"github.com/dop251/goja"
 )
 
-//go:wasmimport isa_checker completed
+//go:wasmimport ensemble_checker completed
 func completed(ordinal uint32)
 
 func main() {

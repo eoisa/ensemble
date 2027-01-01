@@ -11,18 +11,18 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eoisa/isa-harness/internal/core"
-	"github.com/eoisa/isa-harness/internal/project"
+	"github.com/eoisa/ensemble/internal/core"
+	"github.com/eoisa/ensemble/internal/project"
 )
 
 // Unlike the bulk admission drill, every assignment here must actually
 // finish. No sleeps are inserted into the local policy and no lease count is
 // used as a measurement of active workers.
 func TestLifecycle(t *testing.T) {
-	if testing.Short() || os.Getenv("ISA_LIFECYCLE_TEST") != "yes" {
+	if testing.Short() || os.Getenv("ENSEMBLE_LIFECYCLE_TEST") != "yes" {
 		t.Skip("use make lifecycle")
 	}
-	if err := core.Migrate(t.Context(), os.Getenv("ISA_ADMIN_URL")); err != nil {
+	if err := core.Migrate(t.Context(), os.Getenv("ENSEMBLE_ADMIN_URL")); err != nil {
 		t.Fatal(err)
 	}
 	for _, slots := range []int{16, 100} {
@@ -33,7 +33,7 @@ func TestLifecycle(t *testing.T) {
 func exerciseLifecycle(t *testing.T, slots int) {
 	ctx, cancel := context.WithTimeout(t.Context(), 100*time.Second)
 	defer cancel()
-	store, err := core.Open(ctx, os.Getenv("ISA_DATABASE_URL"))
+	store, err := core.Open(ctx, os.Getenv("ENSEMBLE_DATABASE_URL"))
 	if err != nil {
 		t.Fatal(err)
 	}

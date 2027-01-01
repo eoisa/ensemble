@@ -5,8 +5,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/eoisa/isa-harness/internal/core"
-	"github.com/eoisa/isa-harness/internal/project"
+	"github.com/eoisa/ensemble/internal/core"
+	"github.com/eoisa/ensemble/internal/project"
 )
 
 // A narrow repair tool for a boolean guard or numeric boundary. It receives only the

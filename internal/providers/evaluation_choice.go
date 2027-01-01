@@ -5,8 +5,8 @@ import (
 	"reflect"
 	"strings"
 
-	"github.com/eoisa/isa-harness/internal/config"
-	"github.com/eoisa/isa-harness/internal/core"
+	"github.com/eoisa/ensemble/internal/config"
+	"github.com/eoisa/ensemble/internal/core"
 )
 
 // Project only operator-visible labels and counts. Keep source IDs,

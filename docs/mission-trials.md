@@ -97,7 +97,7 @@ Both experimental builds remind a lead handling a failed two-statement change to
 
 The early policy recovered themes, region labels and milestones, then lost both reminders runs and the board runs for storage and referrals. Counting each setting once gives three gains and four losses. The late policy recovered themes and region labels. It preserved all 43 previous successes on the larger set. Its only miss there was the same pooled recommendation. Independent replay checked all 32 deliveries against 1,236 original and 1,248 additional examples and reran 24 partial changes. The late policy is a candidate for another test. Its extra calls and the small, familiar samples warrant a new comparison on unseen products before adopting it.
 
-The [early](results/retry-early.patch) and [late](results/retry-late.patch) patches are separate alternatives for [the tested revision](https://github.com/eoisa/isa-harness/tree/3cd645b), before the [population rule](recommendations.md#specify-the-population-for-a-repeat-measurement). In a clean, disposable checkout of that revision, use `git apply --index --unidiff-zero /path/to/retry-late.patch` or its early counterpart. Each patch has zero lines of context and names the exact input blob. Both were applied independently and compared to the tested provider source. Run `go test -race ./internal/providers -run '^TestShortRepair'`. The tested macOS binary digests were `67e093942e01f8f2a53566d28b092a2bc3045153b8c42b272757fe1c74c2930e` for early and `d7e3a35502f03a3d22e039c9abe260d24183c0d55d9b4b9627885626d11ad42f` for late.
+The [early](results/retry-early.patch) and [late](results/retry-late.patch) patches are separate alternatives for [the tested revision](https://github.com/eoisa/ensemble/tree/3cd645b), before the [population rule](recommendations.md#specify-the-population-for-a-repeat-measurement). In a clean, disposable checkout of that revision, use `git apply --index --unidiff-zero /path/to/retry-late.patch` or its early counterpart. Each patch has zero lines of context and names the exact input blob. Both were applied independently and compared to the tested provider source. Run `go test -race ./internal/providers -run '^TestShortRepair'`. The tested macOS binary digests were `67e093942e01f8f2a53566d28b092a2bc3045153b8c42b272757fe1c74c2930e` for early and `d7e3a35502f03a3d22e039c9abe260d24183c0d55d9b4b9627885626d11ad42f` for late.
 
 On the current revision, `make mission-report` verifies the data and source patch digests and compares the paired outcomes. Two no-change controls are checked separately in each 46-row run. `make retry-replay` repeats the independent protected and additional grades for the four experimental samples, including partial components. It never needs a provider account.
 
@@ -113,7 +113,7 @@ Each request earns one success only for a verified delivery that also passes eve
 
 ### What happened on the 24 requests
 
-The [ordinary policy](results/validation-base.ndjson) solved eight requests and the [late retry policy](results/validation-late.ndjson) solved nine. The late policy met the [predeclared rule](https://github.com/eoisa/isa-harness/blob/8509888/docs/mission-trials.md#testing-the-frozen-policies-on-24-further-requests). The only gain was `pictures` with the board on. There were no losses. Both policies blocked the other 15 requests. All delivered changes passed the separate reserve checks.
+The [ordinary policy](results/validation-base.ndjson) solved eight requests and the [late retry policy](results/validation-late.ndjson) solved nine. The late policy met the [predeclared rule](https://github.com/eoisa/ensemble/blob/8509888/docs/mission-trials.md#testing-the-frozen-policies-on-24-further-requests). The only gain was `pictures` with the board on. There were no losses. Both policies blocked the other 15 requests. All delivered changes passed the separate reserve checks.
 
 | Policy | Single | Paired | With board | Quiet | Calls | Total tokens | Tokens per success |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -144,7 +144,7 @@ The ordered input set, including expected choices and reserve cases, has SHA-256
 
 This protocol was written after examining results on the 24 requests above. Those requests are now **development data**. The two macOS binaries were built before preparing this [new synthetic set](../scripts/alternative_cases.py). Both use the same local Qwen3 4B model, server, private checker and retry limit. No examples from the checker are exposed to the builders.
 
-The comparison uses [65b9af5](https://github.com/eoisa/isa-harness/tree/65b9af5) and that revision with [one adapter patch](results/final-options.patch). Use `git apply --index --unidiff-zero docs/results/final-options.patch` with that patch copied into a disposable checkout of 65b9af5. The candidate proposes bounded, untried edits after two rejections when the builder has read the complete isolated function and no earlier repair tool has a suggestion. The model still selects an option and explains its choice. The service rederives that option, checks the file grant and sends the proposal to the usual independent checker. The experiment changes neither the task budget nor the conditions for reporting success.
+The comparison uses [65b9af5](https://github.com/eoisa/ensemble/tree/65b9af5) and that revision with [one adapter patch](results/final-options.patch). Use `git apply --index --unidiff-zero docs/results/final-options.patch` with that patch copied into a disposable checkout of 65b9af5. The candidate proposes bounded, untried edits after two rejections when the builder has read the complete isolated function and no earlier repair tool has a suggestion. The model still selects an option and explains its choice. The service rederives that option, checks the file grant and sends the proposal to the usual independent checker. The experiment changes neither the task budget nor the conditions for reporting success.
 
 | Frozen input | SHA-256 |
 | --- | --- |
@@ -162,7 +162,7 @@ Use `make alternatives-controls` to check the reference changes and `make pilot-
 
 ### Decision on 31 December 2026
 
-**Adopted for the local builder’s last retry.** The [frozen protocol](https://github.com/eoisa/isa-harness/commit/23fdd65) was applied to the [ordinary run](results/alternatives-base.ndjson) and [candidate run](results/alternatives-options.ndjson). No second try replaced a blocked result. The ordinary executable solved four cases in the first half and six in the second. The candidate solved nine and thirteen respectively.
+**Adopted for the local builder’s last retry.** The [frozen protocol](https://github.com/eoisa/ensemble/commit/23fdd65) was applied to the [ordinary run](results/alternatives-base.ndjson) and [candidate run](results/alternatives-options.ndjson). No second try replaced a blocked result. The ordinary executable solved four cases in the first half and six in the second. The candidate solved nine and thirteen respectively.
 
 | Same 32 goals | Ordinary | With options |
 | --- | ---: | ---: |

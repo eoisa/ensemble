@@ -15,12 +15,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eoisa/isa-harness/internal/config"
-	"github.com/eoisa/isa-harness/internal/core"
-	"github.com/eoisa/isa-harness/internal/execution"
-	"github.com/eoisa/isa-harness/internal/project"
-	"github.com/eoisa/isa-harness/internal/providers"
-	"github.com/eoisa/isa-harness/internal/testkit"
+	"github.com/eoisa/ensemble/internal/config"
+	"github.com/eoisa/ensemble/internal/core"
+	"github.com/eoisa/ensemble/internal/execution"
+	"github.com/eoisa/ensemble/internal/project"
+	"github.com/eoisa/ensemble/internal/providers"
+	"github.com/eoisa/ensemble/internal/testkit"
 )
 
 // Deterministic peers for an end-to-end connector exercise. Only the two
@@ -75,13 +75,13 @@ func (s *modelPeers) RoundTrip(req *http.Request) (*http.Response, error) {
 	switch req.URL.Host {
 	case "api.openai.com":
 		s.open++
-		if in.Store == nil || *in.Store || req.Header.Get("Authorization") != "Bearer "+os.Getenv("ISA_PILOT_OPENAI") || req.Header.Get("x-api-key") != "" {
+		if in.Store == nil || *in.Store || req.Header.Get("Authorization") != "Bearer "+os.Getenv("ENSEMBLE_PILOT_OPENAI") || req.Header.Get("x-api-key") != "" {
 			s.t.Fatal("OpenAI isolation")
 		}
 		prompt = in.Input
 	case "api.anthropic.com":
 		s.claude++
-		if len(in.Messages) != 1 || req.Header.Get("x-api-key") != os.Getenv("ISA_PILOT_ANTHROPIC") || req.Header.Get("Authorization") != "" {
+		if len(in.Messages) != 1 || req.Header.Get("x-api-key") != os.Getenv("ENSEMBLE_PILOT_ANTHROPIC") || req.Header.Get("Authorization") != "" {
 			s.t.Fatal("Anthropic isolation")
 		}
 		prompt = in.Messages[0].Content
@@ -237,19 +237,19 @@ func runConnectedMission(t *testing.T, scenario string) {
 	paired := scenario == "same-file" || scenario == "same-file-model"
 	portfolio := ownerChecks || scenario == "portfolio" || scenario == "portfolio-model" || scenario == "joint-model" || paired
 	joint, repair := ownerChecks || scenario == "joint" || scenario == "portfolio" || scenario == "same-file" || scenario == "joint-model", scenario == "repair"
-	if testing.Short() || os.Getenv("ISA_DATABASE_URL") == "" {
+	if testing.Short() || os.Getenv("ENSEMBLE_DATABASE_URL") == "" {
 		t.Skip("use make test")
 	}
-	t.Setenv("ISA_PILOT_OPENAI", core.ID("fake"))
-	t.Setenv("ISA_PILOT_ANTHROPIC", core.ID("fake"))
+	t.Setenv("ENSEMBLE_PILOT_OPENAI", core.ID("fake"))
+	t.Setenv("ENSEMBLE_PILOT_ANTHROPIC", core.ID("fake"))
 	broker, remote, _ := fixtureBroker(t)
 	w := &broker.Config.Workspaces[0]
 	w.Tenant = core.ID("pilot")
-	route := config.Route{AccountID: core.ID("pilot"), KeyDigest: core.Digest([]byte(os.Getenv("ISA_PILOT_OPENAI"))), Provider: "openai", Model: "demo-open", Secret: "ISA_PILOT_OPENAI", InputRate: 2_000_000, OutputRate: 10_000_000, MaxInput: 32000, MaxOutput: 4096, Tokens: 1_000_000, Requests: 100, Concurrency: 8}
+	route := config.Route{AccountID: core.ID("pilot"), KeyDigest: core.Digest([]byte(os.Getenv("ENSEMBLE_PILOT_OPENAI"))), Provider: "openai", Model: "demo-open", Secret: "ENSEMBLE_PILOT_OPENAI", InputRate: 2_000_000, OutputRate: 10_000_000, MaxInput: 32000, MaxOutput: 4096, Tokens: 1_000_000, Requests: 100, Concurrency: 8}
 	other := route
 	other.AccountID = core.ID("pilot")
-	other.KeyDigest = core.Digest([]byte(os.Getenv("ISA_PILOT_ANTHROPIC")))
-	other.Provider, other.Model, other.Secret = "anthropic", "demo-claude", "ISA_PILOT_ANTHROPIC"
+	other.KeyDigest = core.Digest([]byte(os.Getenv("ENSEMBLE_PILOT_ANTHROPIC")))
+	other.Provider, other.Model, other.Secret = "anthropic", "demo-claude", "ENSEMBLE_PILOT_ANTHROPIC"
 	w.Routes = map[string]config.Route{"lead": route, "coordinator": route, "analyst": route, "builder": other, "reviewer": other}
 	if repair {
 		w.GitHub.RepairLimit = 2
@@ -292,7 +292,7 @@ func runConnectedMission(t *testing.T, scenario string) {
 		src.Base = baseID
 		approved = config.Sandbox{Module: path, Digest: core.Digest(mod)}
 	}
-	s, err := core.Open(t.Context(), os.Getenv("ISA_DATABASE_URL"))
+	s, err := core.Open(t.Context(), os.Getenv("ENSEMBLE_DATABASE_URL"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -301,7 +301,7 @@ func runConnectedMission(t *testing.T, scenario string) {
 	var audience testkit.Audience
 	var verifyHTTP func(core.Detail)
 	var split *splitStores
-	if ownerChecks && os.Getenv("ISA_HOSTED_SPLIT") == "yes" {
+	if ownerChecks && os.Getenv("ENSEMBLE_HOSTED_SPLIT") == "yes" {
 		split = &splitStores{}
 	}
 	if scenario == "hosted" || scenario == "inference" || portfolio {
@@ -368,7 +368,7 @@ func runConnectedMission(t *testing.T, scenario string) {
 		return releases.AuthorizeRelease(ctx, d)
 	}
 	peers := &modelPeers{paired: paired, portfolio: portfolio, joint: joint, repair: repair, t: t, turns: map[string]int{}}
-	processes := os.Getenv("ISA_TEST_CHILD_BINARY") != ""
+	processes := os.Getenv("ENSEMBLE_TEST_CHILD_BINARY") != ""
 	if processes && (split == nil || !ownerChecks) {
 		t.Fatal("expected an isolated owner test")
 	}
@@ -442,7 +442,7 @@ func runConnectedMission(t *testing.T, scenario string) {
 		engine.Publish = broker.Publish
 	}
 	deadline := time.Now().Add(45 * time.Second)
-	if scenario == "inference" || scenario == "portfolio-model" || scenario == "joint-model" || scenario == "same-file-model" || (ownerChecks && os.Getenv("ISA_HOSTED_INFERENCE") == "yes") {
+	if scenario == "inference" || scenario == "portfolio-model" || scenario == "joint-model" || scenario == "same-file-model" || (ownerChecks && os.Getenv("ENSEMBLE_HOSTED_INFERENCE") == "yes") {
 		peers.local = newLocalPeer(t)
 		peers.local.portfolio = portfolio
 		peers.local.joint = joint
@@ -667,7 +667,7 @@ func runConnectedMission(t *testing.T, scenario string) {
 	}
 	if joint {
 		expectedUnknown := 1
-		if processes && os.Getenv("ISA_TEST_CRASH_ISSUE") == "yes" {
+		if processes && os.Getenv("ENSEMBLE_TEST_CRASH_ISSUE") == "yes" {
 			// A killed publisher cannot record an unknown response. Its
 			// outstanding dispatch is the recovery record.
 			expectedUnknown = 0

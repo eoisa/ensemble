@@ -13,7 +13,7 @@ A [paired observation on separate hosts](two-hosts.md#a-complete-half-hour-on-tw
 The sizing command reads a deployment file and a workload on the local machine. This example uses a fictional issuer, placeholder model names and synthetic account limits. Every rate is an assumption. No credential lookup, network connection or PostgreSQL service is needed.
 
 ```sh
-.local/bin/isa capacity plan --config examples/sizing/accounts.json examples/sizing/load.json
+.local/bin/ensemble capacity plan --config examples/sizing/accounts.json examples/sizing/load.json
 ```
 
 The [workload](../examples/sizing/load.json) has 14,000 analysts and 3,500 researchers sharing one account. The remaining 17,500 reviewers use another. Each makes one call in a synchronized wave every minute for 30 minutes. The estimate uses 6,000 input and 500 output tokens per call. The reservation calculation uses the [configured maxima](../examples/sizing/accounts.json) of 8,000 and 1,000. Both examples price a million input tokens at $2 and a million output tokens at $10.
@@ -27,7 +27,7 @@ The [workload](../examples/sizing/load.json) has 14,000 analysts and 3,500 resea
 
 The command offers a smaller plan when feasible. It tries a common fraction of each role, rounded down with a minimum of one person or worker per listed role. It searches integer steps up to the original total. For these numbers, 12,307 analysts, 3,076 researchers and 15,384 reviewers fit the conservative test. Their combined maximum is $23,998.26. This preserves the approximate requested mix. Changing role ratios could yield a different total.
 
-To size a deployment, use its `ISA_CONFIG` or pass `--config`. Copy the workload file and select the exact tenant, workspace and role names. Set `minutes` between 1 and 1,440, positive per-call token assumptions, and `missionBudgetMicros` in integer microdollars. The effective budget uses the lower of the mission and workspace ceilings. Cost is rounded up to a microdollar per call. The output encodes dollar amounts as decimal strings to preserve precision.
+To size a deployment, use its `ENSEMBLE_CONFIG` or pass `--config`. Copy the workload file and select the exact tenant, workspace and role names. Set `minutes` between 1 and 1,440, positive per-call token assumptions, and `missionBudgetMicros` in integer microdollars. The effective budget uses the lower of the mission and workspace ceilings. Cost is rounded up to a microdollar per call. The output encodes dollar amounts as decimal strings to preserve precision.
 
 The plan assumes unused accounts, no previous spend and each wave finishing before the next. Include any lead and coordinator calls in the input if they share the wave. Omitted work, tooling, retries and hosting are outside the total. The suggested approval path still needs an eligible workspace and a fresh human decision at each step. Sizing grants no authority. Use the [live forecast](control-drills.md#preview-an-increase) to check existing reservations and the next ready assignments.
 
@@ -35,11 +35,11 @@ The plan assumes unused accounts, no previous spend and each wave finishing befo
 
 On-device runs use the [llama.cpp server](https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md) over a private Unix socket. Use `make start-device` and start an on-device mission. Open its **Activity** tab to see the peak, time-weighted average and distinct workers with eligible output. Use **Update activity measurement** to refresh an open running mission. This view counts settled turns whose actions passed the control service. Current in-flight work is excluded.
 
-`isa activity MISSION_ID` reads the same summary. After delivery, cancellation or archival, the mission owner, an administrator or a security reviewer can export the current revision. Save the export within the customer boundary. It contains internal tenant, workspace, owner, mission and assignment identifiers.
+`ensemble activity MISSION_ID` reads the same summary. After delivery, cancellation or archival, the mission owner, an administrator or a security reviewer can export the current revision. Save the export within the customer boundary. It contains internal tenant, workspace, owner, mission and assignment identifiers.
 
 ```sh
-isa intervals MISSION_ID > .local/work.ndjson
-isa capacity recount --trace .local/work.ndjson
+ensemble intervals MISSION_ID > .local/work.ndjson
+ensemble capacity recount --trace .local/work.ndjson
 ```
 
 The API exposes `GET /v1/missions/{id}/activity` and `GET /v1/missions/{id}/intervals?after={marker}`. The latter returns a stable mission manifest, revision and at most 64 assignments per page. Missing or withdrawn sources disable both reads. Every task appears, including those with no recorded intervals. Only attempts with closed observations are included. Empty assignments, unsampled attempts, unknown or invalid returns and interrupted streams earn no credit. The export can reproduce this diagnostic count. It cannot establish independent completeness of a predeclared test.
@@ -50,11 +50,11 @@ Only successful, permission-checked turns can add measurements. Receipt digests 
 
 ### Protected test progress
 
-The [on-device invitation checker](../examples/invitecheck/main.go) signals the host immediately after each test completes through the single integer WebAssembly import `isa_checker.completed`. Only the pinned checker calls this function. The JavaScript under test receives no clock or progress function. The [host callback](../internal/sandbox/progress.go) records its own monotonic timestamps. See the [Go Wasm import contract](https://pkg.go.dev/cmd/compile#hdr-WebAssembly_Directives) and [wazero host functions](https://pkg.go.dev/github.com/tetratelabs/wazero#HostFunctionBuilder).
+The [on-device invitation checker](../examples/invitecheck/main.go) signals the host immediately after each test completes through the single integer WebAssembly import `ensemble_checker.completed`. Only the pinned checker calls this function. The JavaScript under test receives no clock or progress function. The [host callback](../internal/sandbox/progress.go) records its own monotonic timestamps. See the [Go Wasm import contract](https://pkg.go.dev/cmd/compile#hdr-WebAssembly_Directives) and [wazero host functions](https://pkg.go.dev/github.com/tetratelabs/wazero#HostFunctionBuilder).
 
 Both the baseline and candidate must provide the exact ordinal sequence from one to the returned check count with at least two checks, equal suite sizes and valid checker outputs. The service measures each run separately between observed completions. It applies the same timing uncertainty and gap limits as for model output. Reading files, compiling the module, reaching the first completion, the time between runs and settling the receipt receive no credit. A checker that returns an actual failing verdict may have done measurable work. Invalid results, duplicate or overlapping sequences, stale returns and mixed model and tool records receive no credit. The candidate artifact ID deduplicates replayed checks.
 
-For a connected WASI profile, only enable `"testProgress":true` after separately reviewing the pinned module, its test independence and the location of each progress call. Existing checkers continue to work without emitting timings. A counter based on test progress assumes the trusted harness reports completed work faithfully. It cannot prove uninterrupted CPU residency between events. The offline evidence type is `test_progress`. The dashboard and `isa activity` expose both mean model and tool occupancy. Local deterministic exercises that lack this instrumentation may show zero measured activity.
+For a connected WASI profile, only enable `"testProgress":true` after separately reviewing the pinned module, its test independence and the location of each progress call. Existing checkers continue to work without emitting timings. A counter based on test progress assumes the trusted harness reports completed work faithfully. It cannot prove uninterrupted CPU residency between events. The offline evidence type is `test_progress`. The dashboard and `ensemble activity` expose both mean model and tool occupancy. Local deterministic exercises that lack this instrumentation may show zero measured activity.
 
 For [CEL matrices](policy-checks.md), the dedicated checker records progress **after** the proposed policy returns a Boolean and the checker compares it with the table. The authenticated worker binds this result to one issued job. Authority checks, parameter parsing, time waiting for the first comparison, collection of completed grades and database settlement cannot start a progress interval. An interval can still include a scheduling gap. New policy plans set the limit to [500 ms](policy-trials.md#a-half-second-limit). Historical one-second plans retain their original limit. On time-shared hardware, report this as concurrent progress under that rule. Physical cores and simultaneous provider executions are separate quantities. The [policy trials](policy-trials.md) include completed tests up to 26,000 slots, failures during ramp and settlement, an independent recount and sensitivity to stricter progress rules.
 
@@ -67,10 +67,10 @@ A [dedicated matrix checker](checker-process.md) sends independent monotonic off
 Open **Practice run → Measure activity over a fixed window**. Choose the simultaneous worker target, delay from creation and duration in seconds. You can also use the CLI. This example starts a short on-device investigation with the same model and checker as the onboarding exercise.
 
 ```sh
-isa run --device --forum --change --measure 1 --after 2 --seconds 5 "Make onboarding better."
-isa activity --planned MISSION_ID
-isa intervals --planned MISSION_ID > .local/planned.ndjson
-isa capacity recount --trace .local/planned.ndjson
+ensemble run --device --forum --change --measure 1 --after 2 --seconds 5 "Make onboarding better."
+ensemble activity --planned MISSION_ID
+ensemble intervals --planned MISSION_ID > .local/planned.ndjson
+ensemble capacity recount --trace .local/planned.ndjson
 ```
 
 Replace `MISSION_ID` with the returned ID. The last two commands require a terminal mission. Omit `--planned` for whole-mission statistics. The corresponding API takes `"measurement":{"target":1,"afterSeconds":2,"durationSeconds":5}` in the creation request and `?window=planned` on both reads. It has no endpoint for editing a declaration, backdating one, or asking for the best interval.
@@ -89,7 +89,7 @@ The **Activity** tab separates **Planned window** and **Whole mission**. During 
 
 In one local run with the exact settings above, the mission completed with 84/84 checks, 14 model calls and one test attempt. The planned five seconds had a peak of two workers and a minimum of zero. It fell short of even one continuously observed worker for 2.472246982 seconds. The terminal export reproduced the online summary. These timings depend on local execution. This example demonstrates a failed overlap test alongside a successful patch.
 
-The plan fixes the clock and original input. In ordinary missions, the lead can still discover tasks during work. The resulting list includes every assignment in the revision, including empty ones. For a fixed inventory, use [protected evaluations](evaluations.md). A plan in that mode binds the declared work, case count, original program and checker before the first assignment. `isa capacity recount --plan-id PLAN_ID --corpus SOURCE.ndjson TRACE.ndjson` checks job identity against that file. `isa corpus replay` also checks the returned grades with fresh execution. The [full acceptance report](design/capacity.md#what-a-capacity-test-report-must-include) still needs external evidence of appropriate work, complete collection and operating conditions.
+The plan fixes the clock and original input. In ordinary missions, the lead can still discover tasks during work. The resulting list includes every assignment in the revision, including empty ones. For a fixed inventory, use [protected evaluations](evaluations.md). A plan in that mode binds the declared work, case count, original program and checker before the first assignment. `ensemble capacity recount --plan-id PLAN_ID --corpus SOURCE.ndjson TRACE.ndjson` checks job identity against that file. `ensemble corpus replay` also checks the returned grades with fresh execution. The [full acceptance report](design/capacity.md#what-a-capacity-test-report-must-include) still needs external evidence of appropriate work, complete collection and operating conditions.
 
 ### Find a shortfall
 
@@ -99,9 +99,9 @@ If a completed policy run misses its target, **What limited the count?** reports
 
 Choose **Whole mission** to inspect observed work outside the planned window. This view needs at least one eligible interval and has no agreed target. A partial last second covers just the observed duration. While a mission is running, refresh for newly settled work.
 
-`isa activity --planned --timeline MISSION_ID` requests the same series. Drop `--planned` for whole-mission timing. Use `GET /v1/missions/MISSION_ID/activity?window=planned&trace=seconds` with the same authorization as the summary. Without `trace=seconds` the summary stays compact. No per-worker identifiers are added.
+`ensemble activity --planned --timeline MISSION_ID` requests the same series. Drop `--planned` for whole-mission timing. Use `GET /v1/missions/MISSION_ID/activity?window=planned&trace=seconds` with the same authorization as the summary. Without `trace=seconds` the summary stays compact. No per-worker identifiers are added.
 
-To inspect a saved export offline, use `isa capacity recount --timeline --corpus INPUT.ndjson --plan-id DIGEST PLANNED.ndjson` with the independent input and original plan ID. The output under `result` includes the same timing fields. Keep using `--trace` for minima alone. For completed policy evaluations with a miss and one recorded final assignment per job, `shortfallLimits` holds `tooFewJobsNs`, `tooFewGrantsNs` and `tooLittleProgressNs`. An absent breakdown means unavailable or inapplicable. See [policy checks](policy-checks.md) for what the evidence establishes.
+To inspect a saved export offline, use `ensemble capacity recount --timeline --corpus INPUT.ndjson --plan-id DIGEST PLANNED.ndjson` with the independent input and original plan ID. The output under `result` includes the same timing fields. Keep using `--trace` for minima alone. For completed policy evaluations with a miss and one recorded final assignment per job, `shortfallLimits` holds `tooFewJobsNs`, `tooFewGrantsNs` and `tooLittleProgressNs`. An absent breakdown means unavailable or inapplicable. See [policy checks](policy-checks.md) for what the evidence establishes.
 
 For a second staging workspace, add `--quiet-reads QUIET.json --busy-reads BUSY.json` to the planned corpus recount. The [observer comparison](peer-latency.md#check-overlap-against-a-saved-activity-window) checks the latency limits and recounts the active workers over the padded sample and the full window.
 
@@ -120,7 +120,7 @@ For a whole mission the API still reports time below the standard reference of 2
 Use the original input, saved plan ID and complete export. This optional diagnostic also works with `--timeline`, offer verification and the other workspace's read samples.
 
 ```sh
-isa capacity recount --gap-analysis --corpus INPUT.ndjson \
+ensemble capacity recount --gap-analysis --corpus INPUT.ndjson \
   --plan-id "$plan_id" PLANNED.ndjson | jq '{declared:.result.minimumActive, progressGaps}'
 ```
 
@@ -135,9 +135,9 @@ For example, the [lead-selected run](policy-trials.md) with a 27,995 minimum sup
 ## Run the schedule experiment
 
 ```sh
-.local/bin/isa capacity simulate --scenario all
-.local/bin/isa capacity simulate --scenario one-pool-lost --trace
-.local/bin/isa capacity recount --trace examples/intervals.ndjson
+.local/bin/ensemble capacity simulate --scenario all
+.local/bin/ensemble capacity simulate --scenario one-pool-lost --trace
+.local/bin/ensemble capacity recount --trace examples/intervals.ndjson
 ```
 
 All commands work offline without a configured server. The first command emits one JSON object per scenario. The simulation uses 35,000 logical residents, 14 pools, two provider assignments, integer-second start offsets from a PCG with seed 29 and a 1,800-second window. Each period contains 30 seconds of hypothetical model work, 18 seconds of hypothetical tool work and 12 idle seconds. One seed gives the following reproducible results.
@@ -153,7 +153,7 @@ All commands work offline without a configured server. The first command emits o
 | Replayed observations for half the workers | 27,916 | 28,000 | 28,098 | 0 |
 | Unusable evidence for 20% of workers | 22,322 | 22,400 | 22,485 | 1,800 |
 
-This checks assumptions about scheduling and accounting. It performs no inference, database work, tool execution, billing or physical concurrency test. The PCG experiment is separate from the [original sizing analysis](design/capacity.md). Run `isa capacity simulate --help` to vary the settings.
+This checks assumptions about scheduling and accounting. It performs no inference, database work, tool execution, billing or physical concurrency test. The PCG experiment is separate from the [original sizing analysis](design/capacity.md). Run `ensemble capacity simulate --help` to vary the settings.
 
 ## Recount supplied evidence
 
@@ -178,7 +178,7 @@ The interval reader first bounds the task IDs in the requested page. Its general
 
 ### The first receipts on a connection
 
-A [Linux run](https://github.com/eoisa/isa-harness/actions/runs/52744811414) hit the 15-second database statement timeout before the receipt recount. Loading the fixture in groups of 32 exposed the cost. The [next run](https://github.com/eoisa/isa-harness/actions/runs/52748093039) read 107,210 rows through task creation and 612,799,710 through observation insertion. Observation insertion alone took 51.78 seconds. All 35,000 observations use the ordinary four foreign keys.
+A [Linux run](https://github.com/eoisa/ensemble/actions/runs/52744811414) hit the 15-second database statement timeout before the receipt recount. Loading the fixture in groups of 32 exposed the cost. The [next run](https://github.com/eoisa/ensemble/actions/runs/52748093039) read 107,210 rows through task creation and 612,799,710 through observation insertion. Observation insertion alone took 51.78 seconds. All 35,000 observations use the ordinary four foreign keys.
 
 The [growth test](../internal/core/activity_scale_test.go) reproduces the failure mode on a small, freshly analyzed workspace. It inserts two receipts before the rest on one connection using [generic query plans](https://www.postgresql.org/docs/16/runtime-config-query.html#GUC-PLAN-CACHE-MODE). PostgreSQL's [foreign key checks](https://github.com/postgres/postgres/blob/REL_16_STABLE/src/backend/utils/adt/ri_triggers.c) look up the referenced rows. With sequential scans enabled, a PostgreSQL 17 run had already read 8,407,047 task rows and 8,402,949 exposure rows by receipt 4,098. PostgreSQL 16 exhibited the same problem. The original CI record did not capture the per-table breakdown.
 

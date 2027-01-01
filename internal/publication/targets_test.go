@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eoisa/isa-harness/internal/core"
+	"github.com/eoisa/ensemble/internal/core"
 )
 
 type alteredTarget struct {
@@ -104,7 +104,7 @@ func TestBranchReadAfterWriteVerifiesReference(t *testing.T) {
 	d.Effect.Target = "1-branch"
 	// The branch is initially absent. Change the confirmation only after
 	// the server accepted the write.
-	c := &alteredTarget{fake: f, path: "/git/ref/heads/isa/" + f.mission, change: func(m obj) {
+	c := &alteredTarget{fake: f, path: "/git/ref/heads/ensemble/" + f.mission, change: func(m obj) {
 		if f.branch {
 			m["ref"] = "refs/heads/wrong"
 		}

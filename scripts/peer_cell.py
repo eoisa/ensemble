@@ -121,12 +121,12 @@ def observe(log, baseline_ns):
             require(stat.S_ISREG(os.fstat(fd).st_mode), "expected a regular trial log")
             raw = stream.read((1 << 20) + 1)
         require(len(raw) <= 1 << 20, "expected a fresh trial log")
-        lines = [s for s in raw.split(b"\n")[:-1] if s.startswith(b"ISA_WINDOW ")]
+        lines = [s for s in raw.split(b"\n")[:-1] if s.startswith(b"ENSEMBLE_WINDOW ")]
         if not lines:
             time.sleep(.25)
             continue
         require(len(lines) == 1 and len(lines[0]) < 1024, "ambiguous measurement")
-        first = read_plan(lines[0][len(b"ISA_WINDOW "):])
+        first = read_plan(lines[0][len(b"ENSEMBLE_WINDOW "):])
         created, start = validate(first)
         now = time.time_ns()
         require(baseline_ns < created * 1e9 <= now < start * 1e9, "old or late signal, check clocks")
@@ -170,13 +170,13 @@ class Peer(PolicyCapacity):
     workers = 0
 
     def observe_peer(self, run, save, server_pid):
-        requested = os.environ.get("ISA_PEER_PIN")
+        requested = os.environ.get("ENSEMBLE_PEER_PIN")
         if requested:
             worker_pid = self.processes[self.other].pid
             pin = dict(requested=cpu_list(requested),
                        before=affinities(self.out.parent, server_pid, worker_pid))
         self.baseline(run, save)
-        if raw := os.environ.get("ISA_COMPARISON_SLOT"):
+        if raw := os.environ.get("ENSEMBLE_COMPARISON_SLOT"):
             profile, when = pair_slot(raw)
             after, duration, *_ = PAIR_SPECS[profile]
             require(10 <= when-time.time() <= 900, "missed independent baseline")
@@ -187,7 +187,7 @@ class Peer(PolicyCapacity):
             self.interrupt_peer(run, save, initial)
         else:
             print("Peer ready · start the policy trial now", flush=True)
-            signal = observe(os.environ["ISA_PEER_SCHEDULE"], self.before["endedNs"])
+            signal = observe(os.environ["ENSEMBLE_PEER_SCHEDULE"], self.before["endedNs"])
             first = signal["primary"]
             save("signal.json", signal)
             plan = first["measurement"]
@@ -236,27 +236,27 @@ def exercise(args, *, slot=None):
         log = "fixed"
     out = args.out.absolute()
     out.mkdir(mode=0o700)
-    with tempfile.TemporaryDirectory(prefix="isa-peer-", dir="/tmp") as tmp:
+    with tempfile.TemporaryDirectory(prefix="ensemble-peer-", dir="/tmp") as tmp:
         work = Path(tmp).resolve()
         (work / "scripts").mkdir()
         (work / "bin").mkdir()
         (work / "home").mkdir()
         for file in SCRIPTS:
             shutil.copy2(source / file, work / "scripts" / file)
-        binary = work / "bin" / "isa"
+        binary = work / "bin" / "ensemble"
         shutil.copyfile(args.binary, binary)
         binary.chmod(0o700)
         digest = hashlib.sha256(binary.read_bytes()).hexdigest()
         env = dict(PATH=str(work / "bin")+":"+os.environ["PATH"], HOME=str(work / "home"),
-                   ISA_PEER_SCHEDULE=str(log), LC_ALL="C")
+                   ENSEMBLE_PEER_SCHEDULE=str(log), LC_ALL="C")
         if slot is not None:
-            env["ISA_COMPARISON_SLOT"] = slot
+            env["ENSEMBLE_COMPARISON_SLOT"] = slot
         prefix = []
         if args.cpus:
             require(sys.platform == "linux" and set(args.cpus) <= os.sched_getaffinity(0),
                     "choose available Linux CPUs")
-            env["ISA_PEER_PIN"] = ",".join(map(str, args.cpus))
-            prefix = ["taskset", "-c", env["ISA_PEER_PIN"]]
+            env["ENSEMBLE_PEER_PIN"] = ",".join(map(str, args.cpus))
+            prefix = ["taskset", "-c", env["ENSEMBLE_PEER_PIN"]]
         try:
             sp.run(prefix + ["scripts/scale", "corpus", "--policy-peer"], cwd=work, env=env, check=True)
         finally:
@@ -344,7 +344,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     modes = parser.add_subparsers(dest="action", required=True)
     run = modes.add_parser("run")
-    run.add_argument("--binary", type=Path, default=Path(".local/bin/isa"))
+    run.add_argument("--binary", type=Path, default=Path(".local/bin/ensemble"))
     run.add_argument("--watch", type=Path, required=True)
     run.add_argument("--cpus", type=cpu_list, help="pin the observer and its services on Linux, e.g. 14,15")
     run.add_argument("--out", type=Path, required=True)

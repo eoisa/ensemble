@@ -6,9 +6,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eoisa/isa-harness/internal/fixture"
-	"github.com/eoisa/isa-harness/internal/project"
-	"github.com/eoisa/isa-harness/internal/workset"
+	"github.com/eoisa/ensemble/internal/fixture"
+	"github.com/eoisa/ensemble/internal/project"
+	"github.com/eoisa/ensemble/internal/workset"
 )
 
 func TestBoardSnapshotFeeds(t *testing.T) {
@@ -209,8 +209,8 @@ func TestBoardSnapshotImmutable(t *testing.T) {
 				p.ID = ID("post")
 				p.AgentSnapshot = "src_other"
 			case "null":
-				tx.exec(`INSERT INTO isa.posts(tenant,space,id,data)
- SELECT tenant,space,$2::text,data||jsonb_build_object('id',$2::text,'agentSnapshot',null,'agentVersion',null) FROM isa.posts WHERE id=$1`, p.ID, ID("post"))
+				tx.exec(`INSERT INTO ensemble.posts(tenant,space,id,data)
+ SELECT tenant,space,$2::text,data||jsonb_build_object('id',$2::text,'agentSnapshot',null,'agentVersion',null) FROM ensemble.posts WHERE id=$1`, p.ID, ID("post"))
 				return tx.failure
 			}
 			tx.save("posts", p.ID, p)

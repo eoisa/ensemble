@@ -5,7 +5,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/eoisa/isa-harness/internal/project"
+	"github.com/eoisa/ensemble/internal/project"
 )
 
 var accessNames = []string{"role", "participant", "purpose", "enabled", "sameScope", "now", "sessionEnd", "grantEnd"}

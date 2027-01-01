@@ -27,7 +27,7 @@ func TestLocalTranscription(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("ISA_TEST_DO_NOT_FORWARD", "test")
+	t.Setenv("ENSEMBLE_TEST_DO_NOT_FORWARD", "test")
 	if _, err = LocalWhisper("bin", path); err == nil {
 		t.Fatal("accepted relative binary")
 	}
@@ -43,7 +43,7 @@ func TestLocalTranscription(t *testing.T) {
 		t.Fatal("no silent output", err)
 	}
 	tool := filepath.Join(t.TempDir(), "tool")
-	if err := os.WriteFile(tool, []byte("#!/bin/sh\ncat >/dev/null\nif [ -n \"$ISA_TEST_DO_NOT_FORWARD\" ]; then exit 2; fi\necho safe\n"), 0700); err != nil {
+	if err := os.WriteFile(tool, []byte("#!/bin/sh\ncat >/dev/null\nif [ -n \"$ENSEMBLE_TEST_DO_NOT_FORWARD\" ]; then exit 2; fi\necho safe\n"), 0700); err != nil {
 		t.Fatal(err)
 	}
 	fn, err := LocalWhisper(tool, path)

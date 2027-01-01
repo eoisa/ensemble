@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eoisa/isa-harness/internal/capacity"
+	"github.com/eoisa/ensemble/internal/capacity"
 )
 
 func snapshotFor(t *testing.T, s *Store, p Principal, id, text string) Question {

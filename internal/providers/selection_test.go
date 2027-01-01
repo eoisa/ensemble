@@ -10,9 +10,9 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/eoisa/isa-harness/internal/core"
-	"github.com/eoisa/isa-harness/internal/fixture"
-	"github.com/eoisa/isa-harness/internal/strictjson"
+	"github.com/eoisa/ensemble/internal/core"
+	"github.com/eoisa/ensemble/internal/fixture"
+	"github.com/eoisa/ensemble/internal/strictjson"
 )
 
 // A development set. The preferred option is an author's judgement about
@@ -61,10 +61,10 @@ func selectionJob(t *testing.T) core.Job {
 // Launch the real model only under a deliberate local test invocation.
 // Never overwrite a historical result file.
 func TestMeasureChoices(t *testing.T) {
-	if os.Getenv("ISA_SELECTIONS_LIVE") != "yes" {
+	if os.Getenv("ENSEMBLE_SELECTIONS_LIVE") != "yes" {
 		t.Skip("use make pilot-choices")
 	}
-	d, err := OpenDevice(t.Context(), os.Getenv("ISA_DEVICE_SOCKET"), os.Getenv("ISA_DEVICE_CHECKER"))
+	d, err := OpenDevice(t.Context(), os.Getenv("ENSEMBLE_DEVICE_SOCKET"), os.Getenv("ENSEMBLE_DEVICE_CHECKER"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -150,6 +150,9 @@ func checkSelections(t *testing.T, d *Device, f *os.File) {
 				if !scanner.Scan() || strictjson.Decode(bytes.NewReader(scanner.Bytes()), &got, 8192) != nil {
 					t.Fatal("missing selection", r, i)
 				}
+				// The published request digest includes the original local model alias.
+				archived := bytes.Replace(body, []byte(`"model":"`+core.DeviceModel+`"`), []byte(`"model":"isa-qwen3-4b"`), 1)
+				row.Request = core.Digest(archived)
 				row.Selected, row.Tokens = got.Selected, got.Tokens
 				want, _ := json.Marshal(row)
 				actual, _ := json.Marshal(got)

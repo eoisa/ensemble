@@ -30,7 +30,7 @@ Expect one blocking failure, a matching receipt for every other worker, zero liv
 
 ## Four pools of 320 assignments
 
-On 31 December 2026 both variants started from [1703dd5](https://github.com/eoisa/isa-harness/tree/1703dd5). The original received only the new test file and the two command entry points. The candidate added the worker change. Both ran with PostgreSQL 17 and `GOMAXPROCS=3` on the same Apple silicon Mac. Other work, including a separate local model trial, continued on that host. We alternated order within pairs. Each launch used a new database.
+On 31 December 2026 both variants started from [1703dd5](https://github.com/eoisa/ensemble/tree/1703dd5). The original received only the new test file and the two command entry points. The candidate added the worker change. Both ran with PostgreSQL 17 and `GOMAXPROCS=3` on the same Apple silicon Mac. Other work, including a separate local model trial, continued on that host. We alternated order within pairs. Each launch used a new database.
 
 | Order in pair | Original, ms | Candidate, ms |
 | --- | ---: | ---: |
@@ -67,7 +67,7 @@ The [revised path](../internal/execution/matrix_stops.go) has a single 30-second
 
 ### Four pools, delayed writer
 
-Results on 1 January 2027 used [8f4ca19](https://github.com/eoisa/isa-harness/tree/8f4ca19) with the test changes, then the indicated worker changes. Each run used a fresh database on the same Mac with PostgreSQL 17 and three Go execution threads. Other local work continued. Elapsed time is from the barrier to the observer seeing every return. Lock counts exclude failed requests and include background work.
+Results on 1 January 2027 used [8f4ca19](https://github.com/eoisa/ensemble/tree/8f4ca19) with the test changes, then the indicated worker changes. Each run used a fresh database on the same Mac with PostgreSQL 17 and three Go execution threads. Other local work continued. Elapsed time is from the barrier to the observer seeing every return. Lock counts exclude failed requests and include background work.
 
 | Worker | Hold | Confirmed of 1,279 | Elapsed | Exclusive locks | Canceled writes |
 | --- | ---: | ---: | ---: | ---: | ---: |

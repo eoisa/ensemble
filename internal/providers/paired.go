@@ -1,7 +1,7 @@
 package providers
 
 import (
-	"github.com/eoisa/isa-harness/internal/core"
+	"github.com/eoisa/ensemble/internal/core"
 	"slices"
 )
 

@@ -41,7 +41,7 @@ func (t *Tx) ThreadReaders(q ReaderQuery) (ThreadAccess, error) {
 	out := ThreadAccess{Thread: th.ID, Revision: th.Revision, AsOf: t.Now, Readers: []ThreadReader{}}
 	// Include every live grant, not just the first page of the oversight inbox.
 	byID := map[string][]Review{}
-	for _, r := range list[Review](t, `SELECT data FROM isa.reviews
+	for _, r := range list[Review](t, `SELECT data FROM ensemble.reviews
   WHERE tenant=$1 AND space=$2 AND topic_id=$3 AND valid_until>$4 ORDER BY valid_until,id`, t.Tenant, t.Space, th.ID, t.Now) {
 		if r.Thread != th.ID || !r.Expires.After(t.Now) {
 			return ThreadAccess{}, ErrConflict

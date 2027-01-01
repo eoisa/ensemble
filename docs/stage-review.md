@@ -1,18 +1,18 @@
 # Review several customer deployments together
 
-Use `isa stage-review` before staging separate customers on one cluster. This is an optional strict deployment profile. Each plan is first checked against its own policy using the same validation as [the renderer](staging.md).
+Use `ensemble stage-review` before staging separate customers on one cluster. This is an optional strict deployment profile. Each plan is first checked against its own policy using the same validation as [the renderer](staging.md).
 
 ```sh
-isa stage-review north/workspace.json north/plan.json south/workspace.json south/plan.json
+ensemble stage-review north/workspace.json north/plan.json south/workspace.json south/plan.json
 ```
 
-Pass 2 to 32 pairs in deployment order. Each policy must contain one connected workspace. Use canonical hostnames and at most 128 database network prefixes per plan. Run on a trusted machine with local copies. The command needs no service credentials, model requests, database login, DNS lookup or Kubernetes access. It ignores `ISA_CONFIG` and reads only the named inputs for this comparison.
+Pass 2 to 32 pairs in deployment order. Each policy must contain one connected workspace. Use canonical hostnames and at most 128 database network prefixes per plan. Run on a trusted machine with local copies. The command needs no service credentials, model requests, database login, DNS lookup or Kubernetes access. It ignores `ENSEMBLE_CONFIG` and reads only the named inputs for this comparison.
 
 The JSON output gives the number of workspaces, total configured replicas, worker and publisher slots, maximum requested database connections, CPU in millicores and memory in MiB. It includes every replica in the plans. Use the [capacity trials](two-hosts.md) to assess actual concurrency. The report uses one-based input pair numbers, never addresses, account names, customer names or token digests.
 
 - Exit 0 means no listed conflicts were found in this input set.
 - On a finding, the command writes the report and exits unsuccessfully so that a deployment check can stop. Resolve or separately review every finding.
-- If an input is invalid, the command fails without printing a partial report. Validate the indicated pair separately with `isa stage`.
+- If an input is invalid, the command fails without printing a partial report. Validate the indicated pair separately with `ensemble stage`.
 
 ## Interpreting a finding
 
@@ -37,7 +37,7 @@ This profile calls attention to shared infrastructure even when intentionally pr
 ## Reproduce a collision without secrets
 
 ```sh
-isa stage-review examples/staging/workspace.json examples/staging/plan.json \
+ensemble stage-review examples/staging/workspace.json examples/staging/plan.json \
   examples/staging/publication/workspace.json examples/staging/publication/plan.json
 ```
 

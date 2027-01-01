@@ -20,7 +20,7 @@ type Watch struct {
 // number, negative admission slots or two-integer writer locks. An
 // accidental match can at most interrupt a call. It cannot change a grant.
 func (s Scope) stopKey(target string) int64 {
-	key := sha256.Sum256([]byte("isa.stop\x00" + s.Tenant + "\x00" + s.Space + "\x00" + target))
+	key := sha256.Sum256([]byte("ensemble.stop\x00" + s.Tenant + "\x00" + s.Space + "\x00" + target))
 	return int64(binary.BigEndian.Uint64(key[:8])>>2) | (1 << 62)
 }
 
@@ -41,7 +41,7 @@ const watchList = `SELECT w.i FROM unnest($1::text[],$2::integer[],$3::integer[]
         WITH ORDINALITY AS w(id,revision,generation,state,i) `
 const committedStop = `(SELECT data->>'state'=w.state AND (data->>'revision')::int=w.revision
            AND (data->>'generation')::int=w.generation AND (data->>'expires')::timestamptz>$7
-         FROM isa.missions WHERE tenant=$5 AND space=$6 AND id=w.id) IS NOT TRUE`
+         FROM ensemble.missions WHERE tenant=$5 AND space=$6 AND id=w.id) IS NOT TRUE`
 
 const checkWatches = `WITH intent AS MATERIALIZED (
   SELECT CASE WHEN pg_try_advisory_xact_lock_shared($8::bigint) THEN '{}'::bigint[]

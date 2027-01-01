@@ -21,7 +21,7 @@ func splitForumPools(t *testing.T) (Deployment, *Store, *Store, *Store) {
 	}
 	bind := func(login, url string) *Store {
 		t.Helper()
-		if _, err := PoolAccess(ctx, os.Getenv("ISA_ADMIN_URL"), "allow", login, "CASE-PRIVATE", &d); err != nil {
+		if _, err := PoolAccess(ctx, os.Getenv("ENSEMBLE_ADMIN_URL"), "allow", login, "CASE-PRIVATE", &d); err != nil {
 			t.Fatal(err)
 		}
 		s, err := Open(ctx, url)
@@ -76,7 +76,7 @@ func TestLoginPrivateDiscussion(t *testing.T) {
 	// is withdrawn. Its review assignment belongs only to the API.
 	mustWrite(t, api, f.admin, func(tx *Tx) error {
 		size := len(summary.Text)
-		tx.exec(`INSERT INTO isa.model_requests(tenant,space,id,approved_at,data) VALUES($1,$2,$3,$4,$5)`,
+		tx.exec(`INSERT INTO ensemble.model_requests(tenant,space,id,approved_at,data) VALUES($1,$2,$3,$4,$5)`,
 			d.Tenant, d.Space, job.Task.Attempt, tx.Now, ModelRequest{Bytes: size + 100, Digest: Digest([]byte(summary.Text)), Forum: []PostRange{{ID: summary.ID, Total: size, Bytes: size}}})
 		return tx.failure
 	})
@@ -99,7 +99,7 @@ func TestLoginPrivateDiscussion(t *testing.T) {
 	var ticket string
 	mustWrite(t, api, f.admin, func(tx *Tx) error {
 		var count int
-		if !tx.read(`SELECT count(*) FROM isa.incidents WHERE reported_source=$1 AND state='open'`, &count, summary.ID) || count != 1 {
+		if !tx.read(`SELECT count(*) FROM ensemble.incidents WHERE reported_source=$1 AND state='open'`, &count, summary.ID) || count != 1 {
 			t.Fatal("warning not recorded exactly once", count, tx.failure)
 		}
 		tx.saveForumPosition(job.Task.Attempt)
@@ -113,24 +113,24 @@ func TestLoginPrivateDiscussion(t *testing.T) {
 		for _, s := range []*Store{api, tasks, publisher} {
 			service := s != api
 			expectSQLDenied(t, s.system(ctx, d.Scope, func(tx *Tx) error {
-				tx.exec("SET LOCAL ROLE isa_runtime")
+				tx.exec("SET LOCAL ROLE ensemble_runtime")
 				return tx.failure
 			}))
 			if err := s.system(ctx, d.Scope, func(tx *Tx) error {
 				// A caller-controlled request variable cannot grant API visibility.
-				tx.exec("SET LOCAL isa.process_role = 'api'")
+				tx.exec("SET LOCAL ensemble.process_role = 'api'")
 				for _, q := range []string{
-					"SELECT count(*) FROM isa.threads WHERE data->>'private'='true'",
-					"SELECT count(*) FROM isa.posts WHERE data->>'text' LIKE '%private-canary%'",
-					"SELECT count(*) FROM isa.reviews",
-					"SELECT count(*) FROM isa.forum_samples",
-					"SELECT count(*) FROM isa.forum_positions",
-					"SELECT count(*) FROM isa.releases",
-					"SELECT count(*) FROM isa.post_links WHERE kind='release'",
-					"SELECT count(*) FROM isa.post_links WHERE kind='citation'",
-					"SELECT count(*) FROM isa.objections",
-					"SELECT count(*) FROM isa.incidents",
-					"SELECT count(*) FROM isa.events WHERE data ? 'private'",
+					"SELECT count(*) FROM ensemble.threads WHERE data->>'private'='true'",
+					"SELECT count(*) FROM ensemble.posts WHERE data->>'text' LIKE '%private-canary%'",
+					"SELECT count(*) FROM ensemble.reviews",
+					"SELECT count(*) FROM ensemble.forum_samples",
+					"SELECT count(*) FROM ensemble.forum_positions",
+					"SELECT count(*) FROM ensemble.releases",
+					"SELECT count(*) FROM ensemble.post_links WHERE kind='release'",
+					"SELECT count(*) FROM ensemble.post_links WHERE kind='citation'",
+					"SELECT count(*) FROM ensemble.objections",
+					"SELECT count(*) FROM ensemble.incidents",
+					"SELECT count(*) FROM ensemble.events WHERE data ? 'private'",
 				} {
 					var n int
 					if !tx.read(q, &n) || (n == 0) != service {
@@ -160,7 +160,7 @@ func TestLoginPrivateDiscussion(t *testing.T) {
 	// backing report, and a worker cannot clear a stop by direct write.
 	for _, s := range []*Store{api, tasks, publisher} {
 		err := s.system(ctx, d.Scope, func(tx *Tx) error {
-			tx.exec(`UPDATE isa.incident_blocks SET affected='[]' WHERE ticket=$1`, ticket)
+			tx.exec(`UPDATE ensemble.incident_blocks SET affected='[]' WHERE ticket=$1`, ticket)
 			return tx.failure
 		})
 		expectSQLDenied(t, err)
@@ -171,17 +171,17 @@ func TestLoginPrivateDiscussion(t *testing.T) {
 			return tx.failure
 		}))
 		expectSQLDenied(t, s.system(ctx, d.Scope, func(tx *Tx) error {
-			tx.exec(`INSERT INTO isa.forum_samples(tenant,space,id,reviewer,source,attempt,drawn_at)
+			tx.exec(`INSERT INTO ensemble.forum_samples(tenant,space,id,reviewer,source,attempt,drawn_at)
  VALUES($1,$2,'test','invented',$3,$4,$5)`, d.Tenant, d.Space, summary.ID, job.Task.Attempt, tx.Now)
 			return tx.failure
 		}))
 		err := s.system(ctx, d.Scope, func(tx *Tx) error {
-			tx.exec(`INSERT INTO isa.threads(tenant,space,id,data) VALUES($1,$2,'test', '{"id":"test","private":true}')`, d.Tenant, d.Space)
+			tx.exec(`INSERT INTO ensemble.threads(tenant,space,id,data) VALUES($1,$2,'test', '{"id":"test","private":true}')`, d.Tenant, d.Space)
 			return tx.failure
 		})
 		expectSQLDenied(t, err)
 		err = s.system(ctx, d.Scope, func(tx *Tx) error {
-			tx.exec(`INSERT INTO isa.posts(tenant,space,id,data) VALUES($1,$2,'test',jsonb_build_object('id','test','text','test','thread',$3::text,'created',now()))`, d.Tenant, d.Space, r.Thread)
+			tx.exec(`INSERT INTO ensemble.posts(tenant,space,id,data) VALUES($1,$2,'test',jsonb_build_object('id','test','text','test','thread',$3::text,'created',now()))`, d.Tenant, d.Space, r.Thread)
 			return tx.failure
 		})
 		expectSQLDenied(t, err)
@@ -202,7 +202,7 @@ func checkPrivateMarkers(t *testing.T, tx *Tx, allowed bool, markers []string) {
 	t.Helper()
 	fields, err := tx.db.Query(tx.ctx, `SELECT quote_ident(c.relname),string_agg(quote_ident(a.attname),',' ORDER BY a.attnum)
  FROM pg_catalog.pg_class c JOIN pg_catalog.pg_attribute a ON c.oid=a.attrelid
- WHERE c.relnamespace='isa'::regnamespace AND c.relkind IN ('r','p','v','m')
+ WHERE c.relnamespace='ensemble'::regnamespace AND c.relkind IN ('r','p','v','m')
    AND a.attnum>0 AND NOT a.attisdropped AND pg_catalog.has_column_privilege(c.oid,a.attnum,'SELECT')
  GROUP BY c.relname ORDER BY c.relname`)
 	if err != nil {
@@ -223,7 +223,7 @@ func checkPrivateMarkers(t *testing.T, tx *Tx, allowed bool, markers []string) {
 	found := make(map[int64]bool)
 	for _, r := range tables {
 		// Both identifiers and column lists are quoted by PostgreSQL above.
-		q := `WITH readable AS MATERIALIZED (SELECT to_jsonb(ROW(` + r.columns + `))::text AS body FROM isa.` + r.table + `)
+		q := `WITH readable AS MATERIALIZED (SELECT to_jsonb(ROW(` + r.columns + `))::text AS body FROM ensemble.` + r.table + `)
  SELECT k FROM unnest($1::text[]) WITH ORDINALITY AS m(needle,k)
  WHERE EXISTS (SELECT FROM readable WHERE strpos(body,needle)>0)`
 		for _, at := range list[int64](tx, q, markers) {

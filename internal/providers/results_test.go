@@ -8,8 +8,8 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/eoisa/isa-harness/internal/evaluation"
-	"github.com/eoisa/isa-harness/internal/strictjson"
+	"github.com/eoisa/ensemble/internal/evaluation"
+	"github.com/eoisa/ensemble/internal/strictjson"
 )
 
 // This test regrades local, redacted decision records. It makes no provider

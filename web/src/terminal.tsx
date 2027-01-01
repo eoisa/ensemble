@@ -50,7 +50,7 @@ export function PairTerminal({ route, o }: { route: string; o: Overview }) {
       if (!/^[a-zA-Z0-9_-]{43}$/.test(r.code)) throw new Error('Invalid terminal response.')
       // No general return URL. Only this fixed loopback IP, path and validated
       // ephemeral port receive the short-lived code. Redemption requires PKCE.
-      const to = new URL('http://127.0.0.1:' + req.port + '/isa/return')
+      const to = new URL('http://127.0.0.1:' + req.port + '/ensemble/return')
       to.searchParams.set('state', req.state)
       to.searchParams.set('code', r.code)
       location.replace(to.href)
@@ -70,7 +70,7 @@ export function PairTerminal({ route, o }: { route: string; o: Overview }) {
         <h1>Connect your terminal</h1>
       </div>
       <p>
-        Only continue if you ran <code>isa login</code> on this computer. Never enter a code sent by
+        Only continue if you ran <code>ensemble login</code> on this computer. Never enter a code sent by
         someone else.
       </p>
       <section className="card">
@@ -177,17 +177,17 @@ export function Terminals({ o }: { o: Overview }) {
         Your terminals
       </h3>
       <p>
-        Link the CLI from this computer with <code>isa login</code>. Use <code>--control</code> to
+        Link the CLI from this computer with <code>ensemble login</code>. Use <code>--control</code> to
         request mission controls.
       </p>
       <details>
         <summary>Connection settings</summary>
         <pre>
           {[
-            "export ISA_ORIGIN='" + location.origin.replaceAll("'", "'\\''") + "'",
-            'export ISA_SPACE=' + o.workspace.id,
-            'export ISA_PROFILE=' + o.tenant + '/' + o.actor.id,
-            'isa login',
+            "export ENSEMBLE_ORIGIN='" + location.origin.replaceAll("'", "'\\''") + "'",
+            'export ENSEMBLE_SPACE=' + o.workspace.id,
+            'export ENSEMBLE_PROFILE=' + o.tenant + '/' + o.actor.id,
+            'ensemble login',
           ].join('\n')}
         </pre>
       </details>

@@ -16,7 +16,7 @@ func (t *Tx) Terminals() []Terminal {
 	return list[Terminal](t, `SELECT jsonb_build_object('id',g.id,'control',g.control,'approved',g.approved,
  'expires',CASE WHEN g.exchanged IS NULL THEN LEAST(g.expires,g.approved+interval '1 minute') ELSE g.expires END,
  'active',g.exchanged IS NOT NULL)
- FROM isa.terminals g JOIN isa.sessions s ON (s.tenant,s.space,s.id)=(g.tenant,g.space,g.browser)
+ FROM ensemble.terminals g JOIN ensemble.sessions s ON (s.tenant,s.space,s.id)=(g.tenant,g.space,g.browser)
  WHERE g.member=$1 AND s.member=g.member AND s.role=$2 AND g.revoked IS NULL AND s.revoked IS NULL
  AND s.expires>$3 AND g.expires>$3 AND (g.exchanged IS NOT NULL OR g.approved+interval '1 minute'>$3)
  ORDER BY g.approved DESC,g.id`, t.Actor.ID, t.Actor.Role, t.Now)
@@ -33,9 +33,9 @@ func (t *Tx) ApproveTerminal(browser, binding, request, code string, control boo
 	}
 	id := ID("terminal")
 	var inserted bool
-	if !t.read(`INSERT INTO isa.terminals(tenant,space,id,member,browser,control,request_hash,code_hash,approved,expires)
+	if !t.read(`INSERT INTO ensemble.terminals(tenant,space,id,member,browser,control,request_hash,code_hash,approved,expires)
  SELECT tenant,space,$1,member,id,$2,$3,$4,$5,least(expires,$5::timestamptz+interval '1 hour')
- FROM isa.sessions WHERE id=$6 AND member=$7
+ FROM ensemble.sessions WHERE id=$6 AND member=$7
  ON CONFLICT DO NOTHING RETURNING true`, &inserted, id, control, request, code, t.Now, browser, t.Actor.ID) {
 		return ErrConflict
 	}
@@ -52,7 +52,7 @@ func (t *Tx) ExchangeTerminal(binding, request, code, token string, control bool
 	}
 	var g Terminal
 	// Recheck the issuing browser inside the single-use grant transaction.
-	if !t.read(`UPDATE isa.terminals AS g SET token_hash=$1,exchanged=$2 FROM isa.sessions s
+	if !t.read(`UPDATE ensemble.terminals AS g SET token_hash=$1,exchanged=$2 FROM ensemble.sessions s
  WHERE g.request_hash=$3 AND g.code_hash=$4 AND g.member=$5 AND g.control=$6 AND g.revoked IS NULL
  AND g.exchanged IS NULL AND g.approved <= $2 AND g.approved+interval '1 minute'>$2 AND g.expires>$2
  AND (s.tenant,s.space,s.id,s.member)=(g.tenant,g.space,g.browser,g.member)
@@ -65,8 +65,8 @@ func (t *Tx) ExchangeTerminal(binding, request, code, token string, control bool
 }
 func (t *Tx) CheckTerminal(token, binding string, control bool) error {
 	var ok bool
-	if t.Actor.Role == "service" || len(token) != 64 || !t.read(`SELECT true FROM isa.terminals g
- JOIN isa.sessions s ON (s.tenant,s.space,s.id,s.member)=(g.tenant,g.space,g.browser,g.member)
+	if t.Actor.Role == "service" || len(token) != 64 || !t.read(`SELECT true FROM ensemble.terminals g
+ JOIN ensemble.sessions s ON (s.tenant,s.space,s.id,s.member)=(g.tenant,g.space,g.browser,g.member)
  WHERE g.member=$1 AND g.token_hash=$2 AND g.control=$3 AND g.revoked IS NULL AND g.exchanged IS NOT NULL
  AND g.expires>$4 AND s.expires>$4 AND s.revoked IS NULL AND s.binding=$5 AND s.role=$6`, &ok, t.Actor.ID, token, control, t.Now, binding, t.Actor.Role) {
 		return ErrSignIn
@@ -78,7 +78,7 @@ func (t *Tx) RevokeTerminal(id string) (Receipt, error) {
 		return Receipt{}, ErrInvalid
 	}
 	var revoked bool
-	if !t.read(`UPDATE isa.terminals SET revoked=$1 WHERE id=$2 AND member=$3 AND revoked IS NULL RETURNING true`, &revoked, t.Now, id, t.Actor.ID) {
+	if !t.read(`UPDATE ensemble.terminals SET revoked=$1 WHERE id=$2 AND member=$3 AND revoked IS NULL RETURNING true`, &revoked, t.Now, id, t.Actor.ID) {
 		return Receipt{}, ErrMissing
 	}
 	t.record(Event{Kind: "terminal.revoked", Subject: id, Private: true})
@@ -86,7 +86,7 @@ func (t *Tx) RevokeTerminal(id string) (Receipt, error) {
 }
 func (t *Tx) CloseTerminal(token string) error {
 	var id string
-	if len(token) != 64 || !t.read(`SELECT id FROM isa.terminals WHERE member=$1 AND token_hash=$2 AND revoked IS NULL`, &id, t.Actor.ID, token) {
+	if len(token) != 64 || !t.read(`SELECT id FROM ensemble.terminals WHERE member=$1 AND token_hash=$2 AND revoked IS NULL`, &id, t.Actor.ID, token) {
 		return ErrSignIn
 	}
 	_, err := t.RevokeTerminal(id)
@@ -95,7 +95,7 @@ func (t *Tx) CloseTerminal(token string) error {
 
 func (t *Tx) PendingTerminal(request, code string) error {
 	var ok bool
-	if !t.read(`SELECT true FROM isa.terminals WHERE member=$1 AND request_hash=$2 AND code_hash=$3
+	if !t.read(`SELECT true FROM ensemble.terminals WHERE member=$1 AND request_hash=$2 AND code_hash=$3
  AND exchanged IS NULL AND revoked IS NULL AND approved+interval '1 minute'>$4 AND expires>$4`, &ok, t.Actor.ID, request, code, t.Now) {
 		return ErrSignIn
 	}

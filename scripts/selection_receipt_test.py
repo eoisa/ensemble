@@ -36,7 +36,7 @@ class SelectionTest(unittest.TestCase):
         if skip:
             flags.pop(skip)
         args = [s for pair in flags.items() for s in pair]
-        return sp.run(["isa", "capacity", "recount", *args, self.trace], capture_output=True, timeout=15,
+        return sp.run(["ensemble", "capacity", "recount", *args, self.trace], capture_output=True, timeout=15,
                       env=dict(PATH=os.environ["PATH"]))
 
     def test_require_both_commitments(self):

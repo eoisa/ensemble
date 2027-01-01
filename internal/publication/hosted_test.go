@@ -15,12 +15,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eoisa/isa-harness/internal/config"
-	"github.com/eoisa/isa-harness/internal/core"
-	"github.com/eoisa/isa-harness/internal/httpapi"
-	"github.com/eoisa/isa-harness/internal/project"
-	"github.com/eoisa/isa-harness/internal/providers"
-	"github.com/eoisa/isa-harness/internal/testkit"
+	"github.com/eoisa/ensemble/internal/config"
+	"github.com/eoisa/ensemble/internal/core"
+	"github.com/eoisa/ensemble/internal/httpapi"
+	"github.com/eoisa/ensemble/internal/project"
+	"github.com/eoisa/ensemble/internal/providers"
+	"github.com/eoisa/ensemble/internal/testkit"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -30,27 +30,27 @@ import (
 func TestHostedDelivery(t *testing.T) { hostedTrial(t, "hosted") }
 
 func TestHostedInference(t *testing.T) {
-	if os.Getenv("ISA_HOSTED_INFERENCE") != "yes" {
+	if os.Getenv("ENSEMBLE_HOSTED_INFERENCE") != "yes" {
 		t.Skip("make hosted-model")
 	}
 	hostedTrial(t, "inference")
 }
 
 func hostedTrial(t *testing.T, scenario string) {
-	if testing.Short() || os.Getenv("ISA_HOSTED_DRILL") != "yes" {
+	if testing.Short() || os.Getenv("ENSEMBLE_HOSTED_DRILL") != "yes" {
 		t.Skip("make hosted")
 	}
-	cfg, err := pgx.ParseConfig(os.Getenv("ISA_ADMIN_URL"))
-	if err != nil || cfg.User != "isa_setup" || !strings.HasPrefix(cfg.Database, "isa_drill_") ||
-		!strings.HasSuffix(cfg.Host, "/.local/pg") || cfg.Port != 55439 {
+	cfg, err := pgx.ParseConfig(os.Getenv("ENSEMBLE_ADMIN_URL"))
+	if err != nil || cfg.User != "ensemble_setup" || !strings.HasPrefix(cfg.Database, "ensemble_drill_") ||
+		!strings.HasSuffix(cfg.Host, "/.local/ensemble/pg") || cfg.Port != 55439 {
 		t.Fatal("requires scripts/scale hosted")
 	}
-	runtime, err := pgx.ParseConfig(os.Getenv("ISA_DATABASE_URL"))
-	if err != nil || runtime.User != "isa_runtime" || runtime.Host != cfg.Host || runtime.Port != cfg.Port || runtime.Database != cfg.Database ||
-		!strings.Contains(os.Getenv("ISA_DATABASE_URL"), "user=isa_runtime") {
+	runtime, err := pgx.ParseConfig(os.Getenv("ENSEMBLE_DATABASE_URL"))
+	if err != nil || runtime.User != "ensemble_runtime" || runtime.Host != cfg.Host || runtime.Port != cfg.Port || runtime.Database != cfg.Database ||
+		!strings.Contains(os.Getenv("ENSEMBLE_DATABASE_URL"), "user=ensemble_runtime") {
 		t.Fatal("unexpected runtime database")
 	}
-	if err = core.Migrate(t.Context(), os.Getenv("ISA_ADMIN_URL")); err != nil {
+	if err = core.Migrate(t.Context(), os.Getenv("ENSEMBLE_ADMIN_URL")); err != nil {
 		t.Fatal(err)
 	}
 	runConnectedMission(t, scenario)
@@ -101,7 +101,7 @@ func (b browser) send(path string, body any, key string, want int) []byte {
 	if err != nil || result.StatusCode != want {
 		b.t.Fatalf("%s %s: got %d, want %d", method, route, result.StatusCode, want)
 	}
-	for _, env := range []string{"ISA_PILOT_OPENAI", "ISA_PILOT_ANTHROPIC", "ISA_OIDC_FIXTURE", "ISA_APP_TEST"} {
+	for _, env := range []string{"ENSEMBLE_PILOT_OPENAI", "ENSEMBLE_PILOT_ANTHROPIC", "ENSEMBLE_OIDC_FIXTURE", "ENSEMBLE_APP_TEST"} {
 		v := os.Getenv(env)
 		if v == "" || bytes.Contains(data, []byte(v)) || bytes.Contains(data, []byte(core.Digest([]byte(v)))) {
 			b.t.Fatal("credential or credential fingerprint in response", env)
@@ -129,14 +129,14 @@ func (b browser) agreedReceipt(path string, body any, key string) string {
 func hostedWorker(t *testing.T, d core.Deployment, login string) (*core.Store, string, func()) {
 	t.Helper()
 	ctx := t.Context()
-	admin := os.Getenv("ISA_ADMIN_URL")
+	admin := os.Getenv("ENSEMBLE_ADMIN_URL")
 	c, err := pgx.Connect(ctx, admin)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { c.Close(context.Background()) })
 	if login == "" {
-		login = core.ID("isa_pool_test")
+		login = core.ID("ensemble_pool_test")
 	}
 	role := pgx.Identifier{login}.Sanitize()
 	if _, err = c.Exec(ctx, "CREATE ROLE "+role+" LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS INHERIT"); err != nil {
@@ -147,7 +147,7 @@ func hostedWorker(t *testing.T, d core.Deployment, login string) (*core.Store, s
 			t.Error(err)
 		}
 	})
-	if _, err = c.Exec(ctx, "GRANT isa_runtime TO "+role+" WITH INHERIT TRUE, SET FALSE"); err != nil {
+	if _, err = c.Exec(ctx, "GRANT ensemble_runtime TO "+role+" WITH INHERIT TRUE, SET FALSE"); err != nil {
 		t.Fatal(err)
 	}
 	approved, err := core.PoolAccess(ctx, admin, "allow", login, "hosted-exercise", &d)
@@ -279,7 +279,7 @@ func hostedLaunch(t *testing.T, setup *core.Store, cfg *config.Config, src proje
 	primary.Policy.SinglePilot = split != nil
 	cfg.Workspaces = []config.Workspace{primary, peer}
 	if split != nil {
-		primary.ProcessLogins = &core.ProcessLogins{API: core.ID("isa_pool_api"), Tasks: core.ID("isa_pool_tasks"), Publisher: core.ID("isa_pool_publisher")}
+		primary.ProcessLogins = &core.ProcessLogins{API: core.ID("ensemble_pool_api"), Tasks: core.ID("ensemble_pool_tasks"), Publisher: core.ID("ensemble_pool_publisher")}
 		cfg.Workspaces = []config.Workspace{primary}
 	}
 	next := stage(cfg, true)
@@ -423,7 +423,7 @@ func hostedLaunch(t *testing.T, setup *core.Store, cfg *config.Config, src proje
 		if err := worker.Ready(ctx); err != nil {
 			t.Fatal(err)
 		}
-		if split != nil && os.Getenv("ISA_TEST_CHILD_BINARY") != "" && os.Getenv("ISA_OWNER_CASE") == "changed" {
+		if split != nil && os.Getenv("ENSEMBLE_TEST_CHILD_BINARY") != "" && os.Getenv("ENSEMBLE_OWNER_CASE") == "changed" {
 			// verifyReports registered a two-slot publisher at setup. A check-in
 			// remains visible even after retirement. Observe its natural expiry
 			// before expecting the workspace to flag the absent process.
@@ -547,7 +547,7 @@ func hostedLaunch(t *testing.T, setup *core.Store, cfg *config.Config, src proje
 			t.Fatal("wrong assignment attribution or unsettled charges", ledger.Issued, ledger.Settled, ledger.Charged)
 		}
 		if got.Mission.State != "delivered" {
-			failedStartup := split != nil && os.Getenv("ISA_TEST_CHILD_BINARY") != "" && os.Getenv("ISA_OWNER_CASE") == "changed"
+			failedStartup := split != nil && os.Getenv("ENSEMBLE_TEST_CHILD_BINARY") != "" && os.Getenv("ENSEMBLE_OWNER_CASE") == "changed"
 			if !ownerChecks || (got.Mission.State != "partial" && !(failedStartup && got.Mission.State == "publishing")) {
 				t.Fatal("unexpected failed delivery")
 			}

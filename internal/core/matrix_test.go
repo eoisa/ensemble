@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eoisa/isa-harness/internal/capacity"
-	"github.com/eoisa/isa-harness/internal/workset"
+	"github.com/eoisa/ensemble/internal/capacity"
+	"github.com/eoisa/ensemble/internal/workset"
 )
 
 func registerMatrix(t *testing.T, s *Store, p Principal) (string, *workset.Prepared) {
@@ -185,7 +185,7 @@ func TestMatrixRetriesAcrossPause(t *testing.T) {
 }
 
 func TestMatrixAtScale(t *testing.T) {
-	if os.Getenv("ISA_SCALE_TEST") != "yes" {
+	if os.Getenv("ENSEMBLE_SCALE_TEST") != "yes" {
 		t.Skip("make scale")
 	}
 	s := database(t)
@@ -201,7 +201,7 @@ func TestMatrixAtScale(t *testing.T) {
 	other := seed(t, s)
 	mustWrite(t, s, other, func(tx *Tx) error {
 		var n int
-		if !tx.read("SELECT count(*) FROM isa.corpus_jobs WHERE source=$1", &n, id) || n != 0 {
+		if !tx.read("SELECT count(*) FROM ensemble.corpus_jobs WHERE source=$1", &n, id) || n != 0 {
 			t.Fatal("cross-tenant visibility", n)
 		}
 		return nil
@@ -212,7 +212,7 @@ func TestMatrixAtScale(t *testing.T) {
 			Cases, Bytes int64
 		}
 		if !tx.read(`SELECT jsonb_build_object('jobs',count(*),'cases',sum(examples),'bytes',sum(pg_column_size(data)))
- FROM isa.corpus_jobs WHERE tenant=$1 AND space=$2 AND source=$3 AND (data->>'first')::bigint=(ordinal-1)::bigint*4000000
+ FROM ensemble.corpus_jobs WHERE tenant=$1 AND space=$2 AND source=$3 AND (data->>'first')::bigint=(ordinal-1)::bigint*4000000
  AND (data->>'matrix')=$4`, &counts, p.Tenant, p.Space, id, set.Manifest().Matrix) || counts.Jobs != set.Manifest().Jobs || counts.Cases != int64(set.Manifest().Cases) || counts.Bytes > 16<<20 {
 			t.Fatal("wrong schedule", counts, tx.failure)
 		}

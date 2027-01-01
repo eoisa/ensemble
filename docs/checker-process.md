@@ -7,11 +7,11 @@ A CPU-heavy checker can interfere with the Go routines that renew leases and rec
 Configure one [workspace and scoped worker login](database-identity.md), the approved evaluator and the ordinary [worker connection](worker-pools.md). For example, with those environment variables already set, run the following command.
 
 ```sh
-GOMAXPROCS=2 ISA_WORKERS=10 ISA_MATRIX_CHILD_THREADS=12 isa worker
+GOMAXPROCS=2 ENSEMBLE_WORKERS=10 ENSEMBLE_MATRIX_CHILD_THREADS=12 ensemble worker
 ```
 
 * The worker retains the ten slots. One child handles concurrent jobs from those slots and cannot claim new work. The thread setting is the child's Go parallelism limit (1–512). The [Go runtime](https://pkg.go.dev/runtime#GOMAXPROCS) may use additional operating system threads. Size the host for both processes, the guest memory limit per instance and the number of active jobs.
-* Use a dedicated `isa worker` with one configured workspace, a distinct `ISA_POOL_LOGIN` and an approved evaluator. The combined server rejects this option. Under [staging](staging.md), pin `workers.matrixChildThreads` in the reviewed plan. The worker checks the actual environment against it. It affects matrix jobs. Regular tasks, fixed corpora and the offline replay keep their existing execution path. A fixed corpus may require an additional compilation on first use.
+* Use a dedicated `ensemble worker` with one configured workspace, a distinct `ENSEMBLE_POOL_LOGIN` and an approved evaluator. The combined server rejects this option. Under [staging](staging.md), pin `workers.matrixChildThreads` in the reviewed plan. The worker checks the actual environment against it. It affects matrix jobs. Regular tasks, fixed corpora and the offline replay keep their existing execution path. A fixed corpus may require an additional compilation on first use.
 * The child requests niceness 10 at startup unless it already has a lower scheduling priority. Both Linux and [macOS](https://developer.apple.com/library/archive/documentation/System/Conceptual/ManPages_iPhoneOS/man2/getpriority.2.html) preserve a stricter inherited setting in the checker. A supervisor running at nice 16 used to make the macOS checker attempt to raise its own priority, which could prevent it from starting. The [subprocess test](../internal/sandbox/priority_darwin_test.go) checks the setting after both a normal launch and an explicit reduction in priority. Treat scheduling as host-dependent. In particular, [Linux can apply niceness to an individual thread](https://man7.org/linux/man-pages/man2/getpriority.2.html). There is no CPU isolation guarantee. Allow for compilation and process startup in a replacement plan. The worker waits up to one minute for the initial handshake.
 
 ## What crosses the boundary

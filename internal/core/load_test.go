@@ -91,7 +91,7 @@ func TestLedgerRollingOracle(t *testing.T) {
 		return nil
 	})
 	if err := s.Write(t.Context(), p, func(tx *Tx) error {
-		tx.exec(`UPDATE isa.expenses SET data=jsonb_set(data,'{tokens}','0') WHERE id=$1`, expenses[0].ID)
+		tx.exec(`UPDATE ensemble.expenses SET data=jsonb_set(data,'{tokens}','0') WHERE id=$1`, expenses[0].ID)
 		return nil
 	}); err == nil {
 		t.Fatal("reservation could be rewritten")
@@ -111,9 +111,9 @@ func TestCountersStayWithState(t *testing.T) {
          count(*) FILTER(WHERE data->>'state'='running') AS leased,
          count(*) FILTER(WHERE data->>'state'='ready') AS ready,
          count(*) FILTER(WHERE data->>'state'='accepted') AS accepted
-         FROM isa.tasks GROUP BY 1,2
+         FROM ensemble.tasks GROUP BY 1,2
        )
-       SELECT NOT EXISTS(SELECT 1 FROM actual a FULL JOIN isa.task_counts c USING(mission,revision)
+       SELECT NOT EXISTS(SELECT 1 FROM actual a FULL JOIN ensemble.task_counts c USING(mission,revision)
         WHERE (a.total,a.leased,a.ready,a.accepted) IS DISTINCT FROM (c.total,c.leased,c.ready,c.accepted))`, &valid)
 			if !valid {
 				return errors.New("task count mismatch")

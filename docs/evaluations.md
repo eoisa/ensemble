@@ -16,27 +16,27 @@ For a reproducible larger example, use the local demo administrator from a secon
 
 ```sh
 export PATH="$PWD/.local/bin:$PATH"
-isa corpus example --waitlist --jobs 256 --cases 8 > .local/invitations.ndjson
-isa corpus check .local/invitations.ndjson
-isa corpus import .local/invitations.ndjson
-isa run --corpus SOURCE_ID --measure 1 --after 0 --seconds 5 "Check waitlist priority"
-isa status MISSION_ID > .local/issued.json
-isa watch MISSION_ID
-isa mismatches MISSION_ID
-isa activity --planned MISSION_ID
-isa intervals --planned MISSION_ID > .local/trace.ndjson
+ensemble corpus example --waitlist --jobs 256 --cases 8 > .local/invitations.ndjson
+ensemble corpus check .local/invitations.ndjson
+ensemble corpus import .local/invitations.ndjson
+ensemble run --corpus SOURCE_ID --measure 1 --after 0 --seconds 5 "Check waitlist priority"
+ensemble status MISSION_ID > .local/issued.json
+ensemble watch MISSION_ID
+ensemble mismatches MISSION_ID
+ensemble activity --planned MISSION_ID
+ensemble intervals --planned MISSION_ID > .local/trace.ndjson
 ```
 
 Record the plan ID from `mission.measurement.id` and keep the original file separately. The original `activity.planned` event contains the same ID. Recheck the results without the database, service or credentials.
 
 ```sh
-isa capacity recount --plan-id PLAN_ID --corpus .local/invitations.ndjson .local/trace.ndjson
-isa corpus replay --progress --plan-id PLAN_ID .local/invitations.ndjson .local/trace.ndjson
+ensemble capacity recount --plan-id PLAN_ID --corpus .local/invitations.ndjson .local/trace.ndjson
+ensemble corpus replay --progress --plan-id PLAN_ID .local/invitations.ndjson .local/trace.ndjson
 ```
 
 Recount checks the ordered corpus, identity, assignment count, one receipt per completed group, checker identity in the plan, tally and overlap. Replay also runs the exact program and examples using your own copy of the checker and compares **each group's pass count**. A mismatch fails the command. The default `--workers 4` can be set from 1 to 16. Use `--module PATH` for another trusted local copy of the pinned module. The trace cannot select a file on your machine.
 
-A successful replay means the grades reproduced. An evaluation that found product bugs can replay successfully. Look at `result.coverage.finished.passed` versus `cases`, `passing` versus `jobs`, and the separate `meetsOverlap` result. For a run with no plan use `isa intervals MISSION_ID` and omit `--plan-id`. Replay requires all jobs. Recount also accepts a partial terminal run and reports incomplete coverage.
+A successful replay means the grades reproduced. An evaluation that found product bugs can replay successfully. Look at `result.coverage.finished.passed` versus `cases`, `passing` versus `jobs`, and the separate `meetsOverlap` result. For a run with no plan use `ensemble intervals MISSION_ID` and omit `--plan-id`. Replay requires all jobs. Recount also accepts a partial terminal run and reports incomplete coverage.
 
 For a finite product of argument values and an independent Boolean rule, see [input matrices](matrices.md). That format uses a single bounded definition, requires an explicit confirmation of the manifest and executes each assigned range in pages.
 
@@ -50,17 +50,17 @@ This example generates a small synthetic file locally and uses the checker built
 make build .local/inference/invitecheck.wasm
 export PATH="$PWD/.local/bin:$PATH"
 file=.local/seat-probe.ndjson
-isa corpus example --jobs 4 --cases 8 > "$file"
-manifest=$(isa corpus check "$file" | python3 -c 'import json,sys; print(json.load(sys.stdin)["digest"])')
+ensemble corpus example --jobs 4 --cases 8 > "$file"
+manifest=$(ensemble corpus check "$file" | python3 -c 'import json,sys; print(json.load(sys.stdin)["digest"])')
 checker=$(python3 -c 'from pathlib import Path; import hashlib; print(hashlib.sha256(Path(".local/inference/invitecheck.wasm").read_bytes()).hexdigest())')
-isa corpus grade --manifest-id "$manifest" --checker-id "$checker" --job 3 "$file"
+ensemble corpus grade --manifest-id "$manifest" --checker-id "$checker" --job 3 "$file"
 ```
 
-For an imported file, compare the manifest and checker digests to the independently approved values. A hash computed from an unfamiliar file alone cannot establish approval. Job numbers start at 1. Review the job's case count and runtime limit before running it. This executes the entire selected group, including every page of a matrix shard. The command accepts no implicit approval. For a different trusted WASI checker use `--module PATH` with its expected digest. For CEL use the approved `sha256` from `isa corpus policy-digest` with no module argument.
+For an imported file, compare the manifest and checker digests to the independently approved values. A hash computed from an unfamiliar file alone cannot establish approval. Job numbers start at 1. Review the job's case count and runtime limit before running it. This executes the entire selected group, including every page of a matrix shard. The command accepts no implicit approval. For a different trusted WASI checker use `--module PATH` with its expected digest. For CEL use the approved `sha256` from `ensemble corpus policy-digest` with no module argument.
 
 * A `source` of `local_job` describes the one local grade. Compare `grade.passed` to `grade.count`. A completed check can show differences. This command makes no statement about other jobs or worker activity.
-* Add `--receipt PAGE.json` before the filename to compare a page previously exported by `isa mismatches`. Each row must name an entry from the same input, name the approved checker and report at least one difference. Job numbers must increase without duplicates. Only the requested job is rerun. A successful comparison returns `local_job_matches_supplied_grade`. The page itself is operator-supplied evidence. Independent provenance and timing still require separate checks.
-* A changed input, checker, receipt, interrupted job or partial result produces no grade. The output includes digests and counts. It omits program text, examples and provider data. Use `isa corpus explain` for policy counterexamples or `isa corpus replay` to compare an entire run.
+* Add `--receipt PAGE.json` before the filename to compare a page previously exported by `ensemble mismatches`. Each row must name an entry from the same input, name the approved checker and report at least one difference. Job numbers must increase without duplicates. Only the requested job is rerun. A successful comparison returns `local_job_matches_supplied_grade`. The page itself is operator-supplied evidence. Independent provenance and timing still require separate checks.
+* A changed input, checker, receipt, interrupted job or partial result produces no grade. The output includes digests and counts. It omits program text, examples and provider data. Use `ensemble corpus explain` for policy counterexamples or `ensemble corpus replay` to compare an entire run.
 
 ## How to supply cases
 
@@ -72,7 +72,7 @@ Use UTF-8 NDJSON. The first line is a definition, then exactly one object per nu
 {"cases":[{"args":[8,7],"expect":1},{"args":[8,2],"expect":6}]}
 ```
 
-* Supply only material you have permission to process. The provenance label is workspace visible. The administrator attests permission with `authorized: true`. The harness cannot verify a licence, real-world relevance or independence of the oracle.
+* Supply only material you have permission to process. The provenance label is workspace visible. The administrator attests permission with `authorized: true`. Ensemble cannot verify a licence, real-world relevance or independence of the oracle.
 * Use one named JavaScript entry function in a permitted `.js` path. For explicit examples you may include up to three additional helper files. Give `helpers` as an ordered array of pairs like `{"path":"src/eligibility.js","function":"eligible"}`. Include the entry point and every declared helper in `files`, with no extras. Each must use a distinct name and path, at most 3,200 bytes and 100 line breaks. The checker loads helpers in order. Matrix jobs still require a single file. See [the invitation flow](check-delivery.md#check-a-change-across-two-files). Include a short brief of up to 4 KiB. Use a pure function. There are no JS host APIs for sockets or commands.
 * Each group has 2–96 cases, at least two distinct expected outputs and a canonical size of up to 64 KiB. Each case takes 1–8 string, boolean or exact integer arguments and expects a single such value. Strings are limited to 256 bytes. Integers must fit within ±9,007,199,254,740,991. Comparison uses strict equality. Exceptions during calls fail the case. Invalid setup, missing progress or a guest timeout blocks the evaluation.
 * The entire file may contain up to 35,000 jobs, one million cases and 32 MiB, with up to 96 KiB per line. Declared counts must match the complete upload. Duplicate argument tuples anywhere fail registration, including aliases like `0` and `-0`, changed answers and reordered JSON fields. Semantically equivalent inputs with different values can still represent redundant work.
@@ -94,7 +94,7 @@ A host measures strictly ordered check completions. A fast job can finish with z
 | Review mismatches | `GET /v1/missions/{id}/mismatches?after=NUMBER` returns 24 groups and an optional next position after delivery |
 | Measure and export | `GET /v1/missions/{id}/activity` and `GET /v1/missions/{id}/intervals` support `?window=planned` |
 
-For a hosted worker, build the trusted module using `make .local/inference/invitecheck.wasm`. Pin an `evaluator` object on the workspace with `module` set to an absolute operator-controlled path and `sha256` set to the lowercase file digest. Follow the [deployment procedure](deployment.md) to review and install changes. Mount the matching file read-only on each worker. The API-only process needs the approved profile. The demo-only `ISA_EVALUATOR` shortcut does not apply to hosted workers. Grant no one who submits jobs control of the checker, its configuration, workers or storage.
+For a hosted worker, build the trusted module using `make .local/inference/invitecheck.wasm`. Pin an `evaluator` object on the workspace with `module` set to an absolute operator-controlled path and `sha256` set to the lowercase file digest. Follow the [deployment procedure](deployment.md) to review and install changes. Mount the matching file read-only on each worker. The API-only process needs the approved profile. The demo-only `ENSEMBLE_EVALUATOR` shortcut does not apply to hosted workers. Grant no one who submits jobs control of the checker, its configuration, workers or storage.
 
 Workers share compiled checker code by digest within one process. Every listed job or matrix page instantiates a fresh anonymous WASI instance, with read-only in-memory source, six seconds of execution time and at most 128 MiB of guest linear memory. Each case creates a new JS VM. The host tracks job progress separately. Size worker pools for guest memory **and** runtime overhead. Run workers inside a dedicated isolation boundary with external CPU, memory and egress controls before considering untrusted input. See the [wazero concurrent instantiation example](https://github.com/wazero/wazero/blob/main/examples/concurrent-instantiation/main.go) and [runtime settings](https://pkg.go.dev/github.com/tetratelabs/wazero#RuntimeConfig).
 

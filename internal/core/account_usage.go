@@ -199,7 +199,7 @@ func (u *usageLedger) finish(rows string) (UsageReport, error) {
 		return cmp.Or(cmp.Compare(a.Provider, b.Provider), cmp.Compare(a.Account, b.Account))
 	})
 	r.Eligible = r.Comparable()
-	r.Ledger = fingerprint([]any{"isa-account-usage-v1", r, rows})
+	r.Ledger = fingerprint([]any{"ensemble-account-usage-v1", r, rows})
 	return r, nil
 }
 
@@ -209,7 +209,7 @@ func (t *Tx) AccountUsage(m Mission) (UsageReport, error) {
 	if !t.Actor.Admin() {
 		return UsageReport{}, ErrDenied
 	}
-	rows, err := t.db.Query(t.ctx, `SELECT id,data FROM isa.expenses
+	rows, err := t.db.Query(t.ctx, `SELECT id,data FROM ensemble.expenses
  WHERE tenant=$1 AND space=$2 AND mission=$3 ORDER BY id COLLATE "C"`, t.Tenant, t.Space, m.ID)
 	if err != nil {
 		return UsageReport{}, err

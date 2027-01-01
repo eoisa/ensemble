@@ -35,14 +35,14 @@ func (t *Tx) endScaleReviews(m *Mission) {
 	review := m.ScaleReview
 	m.ScaleReview = nil
 	if review != nil && review.Pending != "" {
-		t.exec(`UPDATE isa.decisions SET data=data||'{"state":"superseded"}'::jsonb
+		t.exec(`UPDATE ensemble.decisions SET data=data||'{"state":"superseded"}'::jsonb
     WHERE tenant=$1 AND space=$2 AND mission=$3 AND id=$4 AND data->>'state'='pending'`, t.Tenant, t.Space, m.ID, review.Pending)
 	}
 }
 
 func (t *Tx) reviewMatches(m Mission, d Decision) bool {
 	r := m.ScaleReview
-	return r != nil && m.State == "running" && d.Kind == "scale" && d.Requester == "isa-system" &&
+	return r != nil && m.State == "running" && d.Kind == "scale" && d.Requester == "ensemble-system" &&
 		r.Pending == d.ID && r.Through == d.ReviewThrough && r.Through <= min(t.Workspace.MaxWorkers, 35000) &&
 		d.Proposed == int64(min(NextWorkerLimit(m.Slots), r.Through)) && d.Proposed > int64(m.Slots) &&
 		(d.Proposed <= 1000 || t.Workspace.AllowLarge)
@@ -68,13 +68,13 @@ func (t *Tx) considerScale(m Mission) {
 	r.CheckAfter = t.Now.Add(10 * time.Second)
 	defer func() { t.save("missions", m.ID, m) }()
 	var pending bool
-	t.read(`SELECT EXISTS(SELECT 1 FROM isa.decisions WHERE mission=$1
+	t.read(`SELECT EXISTS(SELECT 1 FROM ensemble.decisions WHERE mission=$1
   AND data->>'state'='pending' AND (data->>'expires')::timestamptz>$2)`, &pending, m.ID, t.Now)
 	if pending || t.unsettled(m.ID) || t.openIncident(m.ID) {
 		return
 	}
 	var reported int
-	t.read(`SELECT coalesce(sum(c.slots),0) FROM isa.worker_checkins c JOIN isa.workspaces w
+	t.read(`SELECT coalesce(sum(c.slots),0) FROM ensemble.worker_checkins c JOIN ensemble.workspaces w
    USING(tenant,space,config_version,incarnation)
    WHERE c.tenant=$1 AND c.space=$2 AND c.seen_at>$3::timestamptz-interval '30 seconds' AND c.seen_at <= $3`,
 		&reported, t.Tenant, t.Space, t.Now)

@@ -149,7 +149,7 @@ func (t *Tx) startModels(m Mission, rows []leaseRow) (bool, error) {
 	if len(attempts) == 0 {
 		return false, nil
 	}
-	pauses := list[accountPause](t, `SELECT data FROM isa.provider_pauses
+	pauses := list[accountPause](t, `SELECT data FROM ensemble.provider_pauses
   WHERE tenant=$1 AND space=$2 AND id=ANY($3)`, t.Tenant, t.Space, slices.Collect(maps.Keys(accounts)))
 	if t.failure != nil {
 		return false, t.failure
@@ -164,7 +164,7 @@ func (t *Tx) startModels(m Mission, rows []leaseRow) (bool, error) {
 		}
 		x, e := rows[0].task, rows[0].expense
 		var sent bool
-		if !t.read("SELECT EXISTS(SELECT 1 FROM isa.model_starts WHERE tenant=$1 AND space=$2 AND attempt=$3)", &sent, t.Tenant, t.Space, e.Attempt) || sent {
+		if !t.read("SELECT EXISTS(SELECT 1 FROM ensemble.model_starts WHERE tenant=$1 AND space=$2 AND attempt=$3)", &sent, t.Tenant, t.Space, e.Attempt) || sent {
 			return false, ErrStale
 		}
 		if err := t.applyCharge(&m, e, "Not sent · account paused", 0); err != nil {
@@ -184,7 +184,7 @@ func (t *Tx) startModels(m Mission, rows []leaseRow) (bool, error) {
 		return true, t.failure
 	}
 	var inserted int
-	if !t.read("SELECT isa.record_model_starts($1,$2,$3,$4)", &inserted, t.Tenant, t.Space, attempts, t.Now) {
+	if !t.read("SELECT ensemble.record_model_starts($1,$2,$3,$4)", &inserted, t.Tenant, t.Space, attempts, t.Now) {
 		return false, fmt.Errorf("could not authorize provider attempt: %w", t.failure)
 	}
 	if inserted != len(attempts) {

@@ -15,8 +15,8 @@ def configure(env, root):
     voice = root / ".local/voice"
     # Only the scripted local example uses this delay. It provides time
     # to speak before the second mission is complete.
-    env.update(ISA_DEMO_DELAY="4s", ISA_VOICE_BIN=str(voice / "build/bin/whisper-cli"),
-               ISA_VOICE_MODEL=str(voice / "ggml-tiny.en.bin"))
+    env.update(ENSEMBLE_DEMO_DELAY="4s", ENSEMBLE_VOICE_BIN=str(voice / "build/bin/whisper-cli"),
+               ENSEMBLE_VOICE_MODEL=str(voice / "ggml-tiny.en.bin"))
 
 
 def synthesize(directory, stem, words, public, speaker="Samantha", pace=150):
@@ -34,15 +34,15 @@ def run(env, root, out, assess, verify_requests):
     # trusted test cases are passed to the browser. The service uses a fresh
     # synthetic workspace with a loopback-only origin.
     public = {key: env[key] for key in ("PATH", "HOME")}
-    with tempfile.TemporaryDirectory(prefix="isa-prompt-") as directory:
+    with tempfile.TemporaryDirectory(prefix="ensemble-prompt-") as directory:
         for i, words in enumerate(("Make onboarding better.", "What assumption guided the plan?",
                                    "Please pause this mission.")):
             synthesize(directory, i, words, public)
-        sp.run(["node", "web/scripts/voice-pilot.mjs", env["ISA_ORIGIN"], directory, out],
+        sp.run(["node", "web/scripts/voice-pilot.mjs", env["ENSEMBLE_ORIGIN"], directory, out],
                check=True, cwd=root, env=public, timeout=420)
 
     def cli(*args):
-        return json.loads(sp.check_output(["isa", *args], env=env, timeout=30))
+        return json.loads(sp.check_output(["ensemble", *args], env=env, timeout=30))
 
     summary = json.loads((out / "speech.json").read_text())
     mid = summary["id"]
@@ -77,7 +77,7 @@ def inspect_phrases():
     env = {}
     configure(env, Path(__file__).resolve().parents[1])
     public = {key: os.environ[key] for key in ("PATH", "HOME")}
-    command = [env["ISA_VOICE_BIN"], "-m", env["ISA_VOICE_MODEL"], "-nt", "-np",
+    command = [env["ENSEMBLE_VOICE_BIN"], "-m", env["ENSEMBLE_VOICE_MODEL"], "-nt", "-np",
                "-ng", "-t", "3", "-l", "en", "-otxt", "-of", "-", "-f", "-"]
     choices = ("Pause this mission.", "Please pause this mission.", "Put this mission on hold.")
     near = ("Do not pause this mission.", "Please do not pause this mission.",
@@ -88,7 +88,7 @@ def inspect_phrases():
         exact, offers = 0, 0
         for speaker in ("Samantha", "Daniel", "Karen"):
             for pace in (130, 150, 180):
-                with tempfile.TemporaryDirectory(prefix="isa-synthetic-") as directory:
+                with tempfile.TemporaryDirectory(prefix="ensemble-synthetic-") as directory:
                     sample = synthesize(directory, "voice", words, public, speaker, pace)
                     with wave.open(str(sample), "rb") as reader:
                         if (reader.getnchannels(), reader.getsampwidth(), reader.getframerate()) != (1, 2, 16000):

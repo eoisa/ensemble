@@ -6,9 +6,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/eoisa/isa-harness/internal/fixture"
-	"github.com/eoisa/isa-harness/internal/project"
-	"github.com/eoisa/isa-harness/internal/workset"
+	"github.com/eoisa/ensemble/internal/fixture"
+	"github.com/eoisa/ensemble/internal/project"
+	"github.com/eoisa/ensemble/internal/workset"
 )
 
 func validText(s string, limit int) bool {
@@ -60,7 +60,7 @@ func (t *Tx) Sources() []Source {
    'id',id,'name',data->'name','base',data->'base','corpus',data->'corpus',
    'pairStatements',data->'checks'->'pairStatements',
    'protectedCases',coalesce(jsonb_array_length(data->'checks'->'cases'),0),
-   'measurements',coalesce(jsonb_array_length(data->'baselines'),0)) FROM isa.snapshots WHERE NOT data ? 'deliveryPin' ORDER BY id`)...)
+   'measurements',coalesce(jsonb_array_length(data->'baselines'),0)) FROM ensemble.snapshots WHERE NOT data ? 'deliveryPin' ORDER BY id`)...)
 }
 func (t *Tx) Import(s project.Snapshot) (Receipt, error) {
 	return t.ImportSubmission(project.Submission{Snapshot: s})
@@ -86,7 +86,7 @@ func (t *Tx) Missions() []Mission {
 	return list[Mission](t, `SELECT CASE WHEN `+titleHeld+`
    THEN (data-'withheldSeq'-'repairs'-'crossCheck'-'repeatPost'-'snapshot') || '{"goal":"Withheld mission"}'::jsonb
    WHEN data ? 'verifies' THEN data-'withheldSeq'-'repairs'-'snapshot'
-   ELSE data-'withheldSeq'-'repairs' END FROM isa.missions
+   ELSE data-'withheldSeq'-'repairs' END FROM ensemble.missions
    WHERE tenant=$1 AND space=$2 AND touched_at<='infinity' ORDER BY touched_at DESC,id DESC LIMIT 200`, t.Tenant, t.Space)
 }
 func (t *Tx) Mission(id string) (Mission, error) {
@@ -97,10 +97,10 @@ func (t *Tx) Mission(id string) (Mission, error) {
 	return m, nil
 }
 func (t *Tx) tasks(id string) []Task {
-	return list[Task](t, "SELECT data FROM isa.live_tasks WHERE mission=$1 ORDER BY (data->>'created')::timestamptz,id", id)
+	return list[Task](t, "SELECT data FROM ensemble.live_tasks WHERE mission=$1 ORDER BY (data->>'created')::timestamptz,id", id)
 }
 func (t *Tx) messages(id string) []Message {
-	return list[Message](t, "SELECT data FROM isa.messages WHERE mission=$1 ORDER BY (data->>'at')::timestamptz,(data->>'kind'='answer'),id", id)
+	return list[Message](t, "SELECT data FROM ensemble.messages WHERE mission=$1 ORDER BY (data->>'at')::timestamptz,(data->>'kind'='answer'),id", id)
 }
 func (t *Tx) effects(id string) []Effect {
 	return list[Effect](t, effectsQuery, id)
@@ -211,11 +211,11 @@ func (t *Tx) startLead(m Mission) error {
 	t.record(Event{Mission: m.ID, Kind: "task.created", Detail: task.Name, Subject: task.ID})
 	if m.Snapshot != fixture.Source().ID {
 		var baselines []project.Baseline
-		t.read(`SELECT data->'baselines' FROM isa.snapshots
+		t.read(`SELECT data->'baselines' FROM ensemble.snapshots
     WHERE tenant=$1 AND space=$2 AND id=$3 AND data?'baselines'`, &baselines, t.Tenant, t.Space, m.Snapshot)
 		// Rebuild attributable, immutable evidence on each new revision. A
 		// model can offer an interpretation but cannot manufacture these records.
-		system := Task{ID: task.ID, Attempt: "isa-system"}
+		system := Task{ID: task.ID, Attempt: "ensemble-system"}
 		for _, b := range baselines {
 			t.artifact(m, system, Artifact{Kind: "baseline", Title: "Workspace measurement · " + b.Name, Body: b.Summary(), Baseline: &b, Base: b.Digest})
 		}
@@ -258,7 +258,7 @@ func (t *Tx) spawn(m Mission, parent Task, team []Assignment, after map[string][
 }
 func (t *Tx) insertTeam(m Mission, tasks []Task, events []Event) error {
 	// New identities must be unique. Only existing assignments use upsert.
-	t.exec(`INSERT INTO isa.tasks(tenant,space,id,mission,data)
+	t.exec(`INSERT INTO ensemble.tasks(tenant,space,id,mission,data)
     SELECT $1,$2,value->>'id',$3,value FROM jsonb_array_elements($4::jsonb)`, t.Tenant, t.Space, m.ID, tasks)
 	t.batchEvents(m.ID, events)
 	return t.failure
@@ -544,12 +544,12 @@ func (t *Tx) closeAdmission(m *Mission, state, reason string, blocker *Blocker) 
 	// A fan-out of thousands must not turn a stop into thousands of
 	// application round trips. Fence every live lease in the same transaction.
 	terminal := state == "cancelled" || state == "superseded" || state == "archived"
-	t.exec(`SELECT isa.fence_work($1,$2,$3,$4,$5)`, t.Tenant, t.Space, m.ID, m.Revision, terminal)
-	t.exec(`UPDATE isa.decisions SET data=data || '{"state":"superseded"}'::jsonb WHERE mission=$1 AND data->>'state'='pending'`, m.ID)
-	t.exec(`UPDATE isa.effects SET data=data || '{"state":"unknown"}'::jsonb WHERE mission=$1 AND data->>'state'='dispatching'`, m.ID)
+	t.exec(`SELECT ensemble.fence_work($1,$2,$3,$4,$5)`, t.Tenant, t.Space, m.ID, m.Revision, terminal)
+	t.exec(`UPDATE ensemble.decisions SET data=data || '{"state":"superseded"}'::jsonb WHERE mission=$1 AND data->>'state'='pending'`, m.ID)
+	t.exec(`UPDATE ensemble.effects SET data=data || '{"state":"unknown"}'::jsonb WHERE mission=$1 AND data->>'state'='dispatching'`, m.ID)
 	if m.RequireHoldout {
 		// A fenced local review has no external effect to reconcile.
-		t.exec(`UPDATE isa.effects SET data=(data-'attempt'-'until'-'dispatchDigest'-'detail')||'{"state":"pending"}'::jsonb
+		t.exec(`UPDATE ensemble.effects SET data=(data-'attempt'-'until'-'dispatchDigest'-'detail')||'{"state":"pending"}'::jsonb
 			WHERE mission=$1 AND data->>'state'='checking'`, m.ID)
 	}
 	t.putMission(m)
@@ -676,7 +676,7 @@ func (t *Tx) CommandMission(id string, c Control) (Receipt, error) {
 		// without an original budget cannot inherit an approved increase.
 		if m.BaseBudget == 0 {
 			var approved bool
-			t.read("SELECT EXISTS(SELECT 1 FROM isa.decisions WHERE mission=$1 AND data->>'kind'='budget' AND data->>'state'='approved')", &approved, m.ID)
+			t.read("SELECT EXISTS(SELECT 1 FROM ensemble.decisions WHERE mission=$1 AND data->>'kind'='budget' AND data->>'state'='approved')", &approved, m.ID)
 			if !approved {
 				m.BaseBudget = m.Budget
 			}
@@ -839,7 +839,7 @@ func (t *Tx) Respond(id string, response Response) (Receipt, error) {
 			m.Slots = int(d.Proposed)
 		}
 		d.State = "approved"
-		t.exec(`UPDATE isa.decisions SET data=data || '{"state":"superseded"}'::jsonb
+		t.exec(`UPDATE ensemble.decisions SET data=data || '{"state":"superseded"}'::jsonb
 		 WHERE mission=$1 AND id<>$2 AND data->>'state'='pending'`, m.ID, id)
 	}
 	if response.Accept || d.ReviewThrough > 0 {

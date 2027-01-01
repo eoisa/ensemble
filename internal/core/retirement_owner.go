@@ -87,7 +87,7 @@ func retirementInspect(ctx context.Context, tx pgx.Tx, s Scope) (RetirementPlan,
 	var p configPin
 	err := tx.QueryRow(ctx, `SELECT data,config_digest,config_version,incarnation,recovery_pending,
    current_database(),(SELECT oid FROM pg_database WHERE datname=current_database()),session_user,clock_timestamp()
-   FROM isa.workspaces WHERE tenant=$1 AND space=$2`, s.Tenant, s.Space).Scan(&t.Workspace, &p.Digest, &p.Version, &p.Incarnation, &p.Pending, &plan.Database, &plan.DatabaseOID, &plan.Owner, &t.Now)
+   FROM ensemble.workspaces WHERE tenant=$1 AND space=$2`, s.Tenant, s.Space).Scan(&t.Workspace, &p.Digest, &p.Version, &p.Incarnation, &p.Pending, &plan.Database, &plan.DatabaseOID, &plan.Owner, &t.Now)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return RetirementPlan{}, ErrMissing
 	}
@@ -97,7 +97,7 @@ func retirementInspect(ctx context.Context, tx pgx.Tx, s Scope) (RetirementPlan,
 	var e Event
 	var a Member
 	if t.read(retirementLatest, &e, s.Tenant, s.Space) {
-		t.read("SELECT data FROM isa.members WHERE tenant=$1 AND space=$2 AND id=$3", &a, s.Tenant, s.Space, e.Actor)
+		t.read("SELECT data FROM ensemble.members WHERE tenant=$1 AND space=$2 AND id=$3", &a, s.Tenant, s.Space, e.Actor)
 	}
 	if t.failure != nil {
 		return RetirementPlan{}, t.failure
@@ -122,7 +122,7 @@ func retirementInspect(ctx context.Context, tx pgx.Tx, s Scope) (RetirementPlan,
 		{"admitted_mission", "missions WHERE coalesce(data->>'state','') NOT IN ('paused','delivered','failed','archived','cancelled')"},
 	} {
 		var exists bool
-		if !t.read("SELECT EXISTS(SELECT FROM isa."+check.condition+" AND tenant=$1 AND space=$2)", &exists, s.Tenant, s.Space) {
+		if !t.read("SELECT EXISTS(SELECT FROM ensemble."+check.condition+" AND tenant=$1 AND space=$2)", &exists, s.Tenant, s.Space) {
 			return RetirementPlan{}, t.failure
 		}
 		block(exists, check.name)
@@ -184,7 +184,7 @@ func ApplyRetirement(ctx context.Context, url string, r RetirementReview, approv
 		if plan.Approval != approval {
 			return errRetirementChanged
 		}
-		marked, err := tx.Exec(ctx, "INSERT INTO isa.retired_ids(kind,value,seal) SELECT kind,value,$3 FROM ("+guardInputs+") AS ids", r.Tenant, r.Space, approval)
+		marked, err := tx.Exec(ctx, "INSERT INTO ensemble.retired_ids(kind,value,seal) SELECT kind,value,$3 FROM ("+guardInputs+") AS ids", r.Tenant, r.Space, approval)
 		if err != nil {
 			return err
 		}
@@ -192,7 +192,7 @@ func ApplyRetirement(ctx context.Context, url string, r RetirementReview, approv
 			return errRetirementChanged
 		}
 		for _, c := range plan.Collections {
-			tag, err := tx.Exec(ctx, "DELETE FROM ONLY isa."+c.Table+" WHERE tenant=$1 AND space=$2", r.Tenant, r.Space)
+			tag, err := tx.Exec(ctx, "DELETE FROM ONLY ensemble."+c.Table+" WHERE tenant=$1 AND space=$2", r.Tenant, r.Space)
 			if err != nil {
 				return err
 			}

@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eoisa/isa-harness/internal/fixture"
+	"github.com/eoisa/ensemble/internal/fixture"
 )
 
 func resolveDelivery(t *testing.T, s *Store, p Principal, link string, want error) DeliveryTrace {
@@ -124,7 +124,7 @@ func TestDeliveryRepairsReuseALink(t *testing.T) {
 	p := seed(t, s)
 	mid := newRepair(t, s, p, 1)
 	base := "https://github.com/fixture/product"
-	refs := []string{base + "/tree/isa/" + mid, base + "/pull/41", base + "/pull/41/checks", base + "/issues/40#issuecomment-99"}
+	refs := []string{base + "/tree/ensemble/" + mid, base + "/pull/41", base + "/pull/41/checks", base + "/issues/40#issuecomment-99"}
 	first := publishRepair(t, s, p, "first proposal")
 	for i, link := range refs[:3] {
 		confirmDelivery(t, s, p, publicationTargets[i], link, strings.Repeat("a", 40), i == 2)

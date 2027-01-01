@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eoisa/isa-harness/internal/config"
-	"github.com/eoisa/isa-harness/internal/strictjson"
+	"github.com/eoisa/ensemble/internal/config"
+	"github.com/eoisa/ensemble/internal/strictjson"
 )
 
 func example(t *testing.T) (*config.Config, Workload) {

@@ -172,7 +172,7 @@ export function AccountUsage({ m }: { m: Mission }) {
                   Compare a separate provider statement on your paired terminal. Keep the bill on
                   that machine.
                 </p>
-                <code>isa usage {m.id} --statement statement.json</code>
+                <code>ensemble usage {m.id} --statement statement.json</code>
               </>
             ) : (
               !!result.accounts.length && (

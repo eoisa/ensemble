@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eoisa/isa-harness/internal/core"
-	"github.com/eoisa/isa-harness/internal/execution"
+	"github.com/eoisa/ensemble/internal/core"
+	"github.com/eoisa/ensemble/internal/execution"
 )
 
 // Dispatch through the real request and body-sealing path to a private
@@ -23,13 +23,13 @@ func TestPauseInterruptsHTTP(t *testing.T)      { pauseHTTP(t, false, false) }
 func TestPauseCancelsBeforeCommit(t *testing.T) { pauseHTTP(t, true, false) }
 func TestPauseRollbackAfterCancel(t *testing.T) { pauseHTTP(t, true, true) }
 func pauseHTTP(t *testing.T, beforeCommit, rollback bool) {
-	if testing.Short() || os.Getenv("ISA_DATABASE_URL") == "" {
+	if testing.Short() || os.Getenv("ENSEMBLE_DATABASE_URL") == "" {
 		t.Skip("use make test")
 	}
 	ctx, cancel := context.WithTimeout(t.Context(), 8*time.Second)
 	defer cancel()
 	open := func() *core.Store {
-		s, err := core.Open(ctx, os.Getenv("ISA_DATABASE_URL"))
+		s, err := core.Open(ctx, os.Getenv("ENSEMBLE_DATABASE_URL"))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -153,7 +153,7 @@ func pauseHTTP(t *testing.T, beforeCommit, rollback bool) {
 			return errors.New("HTTP cancellation and unsettled bill were conflated")
 		}
 		if rollback {
-			if r.Actor != "isa-system" || r.Generation != 2 || d.Mission.Result != "Provider receipt missing or above reserved maximum" {
+			if r.Actor != "ensemble-system" || r.Generation != 2 || d.Mission.Result != "Provider receipt missing or above reserved maximum" {
 				return errors.New("rolled back human decision confused with the billing hold")
 			}
 		} else if r.Actor != p.User {

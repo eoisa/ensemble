@@ -1414,7 +1414,7 @@ test('the on-device team preset changes a draft only and discloses its forum aud
       goal: 'Restore valid invitations after signing in.',
       snapshot: 'studio-demo',
       mode: 'local',
-      localModel: 'isa-qwen3-4b',
+      localModel: 'ensemble-qwen3-4b',
       forum: true,
       teamOnly: true,
       deliverable: 'change',

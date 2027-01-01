@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eoisa/isa-harness/internal/project"
-	"github.com/eoisa/isa-harness/internal/workset"
+	"github.com/eoisa/ensemble/internal/project"
+	"github.com/eoisa/ensemble/internal/workset"
 )
 
 // The sample policy never grants real access. Compare it and its separately

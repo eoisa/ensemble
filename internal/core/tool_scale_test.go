@@ -10,7 +10,7 @@ import (
 // result in the same workspace. These are fabricated receipts. No request
 // was sent and no activity interval can be counted from this fixture.
 func TestToolReceiptPath(t *testing.T) {
-	if os.Getenv("ISA_SCALE_TEST") != "yes" {
+	if os.Getenv("ENSEMBLE_SCALE_TEST") != "yes" {
 		t.Skip("make scale")
 	}
 	s := database(t)
@@ -22,14 +22,14 @@ func TestToolReceiptPath(t *testing.T) {
 	reads := func(tx *Tx) int64 {
 		var n int64
 		tx.read(`SELECT sum(coalesce(idx_tup_fetch,0)+seq_tup_read)::bigint FROM pg_stat_xact_user_tables
- WHERE schemaname='isa' AND relname IN ('tool_inclusions','artifacts','model_requests','exposures','expenses','tasks')`, &n)
+ WHERE schemaname='ensemble' AND relname IN ('tool_inclusions','artifacts','model_requests','exposures','expenses','tasks')`, &n)
 		return n
 	}
 	mustWrite(t, s, p, func(tx *Tx) error {
 		for _, key := range []string{f.Artifact, "other_counts"} {
 			tx.save("artifacts", key, Artifact{ID: key, Mission: id, Revision: 1, Kind: "tool", Created: tx.Now, Body: f.Body}, id)
 		}
-		tx.exec(`INSERT INTO isa.exposures(tenant,space,id,data)
+		tx.exec(`INSERT INTO ensemble.exposures(tenant,space,id,data)
  SELECT $1,$2,'attempt_worker'||i,$3::jsonb||jsonb_build_object(
  'task','worker'||i,'id','attempt_worker'||i,'attempt','attempt_worker'||i)
  FROM generate_series(1,35000) i`, p.Tenant, p.Space, Exposure{Mission: id, Provider: "local/drill", At: tx.Now, Revision: 1})
@@ -47,7 +47,7 @@ func TestToolReceiptPath(t *testing.T) {
 		before := reads(tx)
 		for lo := 1; lo <= 35000; lo += MaxBatch {
 			hi := min(35000, lo+MaxBatch-1)
-			tx.exec(`INSERT INTO isa.model_requests(tenant,space,id,approved_at,data)
+			tx.exec(`INSERT INTO ensemble.model_requests(tenant,space,id,approved_at,data)
  SELECT $1,$2,'attempt_worker'||i,now()-(35000-i)*interval '1 second',jsonb_build_object(
  'bytes',5000,'digest',repeat('0',64),'forum',
  (SELECT jsonb_agg(jsonb_build_object('id','review_post_'||n,'bytes',8,'total',8))

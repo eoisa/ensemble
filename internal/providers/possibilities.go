@@ -5,7 +5,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/eoisa/isa-harness/internal/project"
+	"github.com/eoisa/ensemble/internal/project"
 )
 
 // On a bounded retry, offer a different operator, rounding rule or

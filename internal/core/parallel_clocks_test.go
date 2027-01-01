@@ -115,7 +115,7 @@ func TestConcurrentMatrixDeltas(t *testing.T) {
 	}
 	if err := s.View(ctx, p, func(tx *Tx) error {
 		var n int
-		if !tx.read("SELECT count(*) FROM isa.events WHERE mission=$1 AND data->>'kind'='evaluation.progress'", &n, id) || n != 1 {
+		if !tx.read("SELECT count(*) FROM ensemble.events WHERE mission=$1 AND data->>'kind'='evaluation.progress'", &n, id) || n != 1 {
 			t.Fatal("unexpected events", n)
 		}
 		return nil

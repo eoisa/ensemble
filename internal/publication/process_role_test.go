@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eoisa/isa-harness/internal/core"
+	"github.com/eoisa/ensemble/internal/core"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 )
@@ -14,9 +14,9 @@ import (
 func openPool(t *testing.T, login string, ds []core.Deployment) *core.Store {
 	t.Helper()
 	ctx := t.Context()
-	dsn := os.Getenv("ISA_DATABASE_URL")
+	dsn := os.Getenv("ENSEMBLE_DATABASE_URL")
 	if login != "" {
-		dsn = strings.Replace(dsn, "user=isa_runtime", "user="+login, 1)
+		dsn = strings.Replace(dsn, "user=ensemble_runtime", "user="+login, 1)
 	}
 	pool, err := core.Open(ctx, dsn)
 	if err != nil {
@@ -96,7 +96,7 @@ func splitTransaction(t *testing.T, pool *core.Store, scope core.Scope, f func(p
 		t.Fatal(err)
 	}
 	defer tx.Rollback(ctx)
-	if _, err = tx.Exec(ctx, "SELECT set_config('isa.tenant',$1,true),set_config('isa.space',$2,true)", scope.Tenant, scope.Space); err != nil {
+	if _, err = tx.Exec(ctx, "SELECT set_config('ensemble.tenant',$1,true),set_config('ensemble.space',$2,true)", scope.Tenant, scope.Space); err != nil {
 		t.Fatal(err)
 	}
 	return f(tx)
@@ -109,7 +109,7 @@ func (s splitStores) verifyReports(t *testing.T, scope core.Scope) {
 		if err := splitTransaction(t, pool, scope, func(tx pgx.Tx) error {
 			var sessionCount int
 			var loginRole core.ProcessRole
-			err := tx.QueryRow(ctx, `SELECT (SELECT count(*) FROM isa.sessions), process_role FROM isa.pool_logins WHERE principal=session_user`).Scan(&sessionCount, &loginRole)
+			err := tx.QueryRow(ctx, `SELECT (SELECT count(*) FROM ensemble.sessions), process_role FROM ensemble.pool_logins WHERE principal=session_user`).Scan(&sessionCount, &loginRole)
 			if err != nil {
 				return err
 			}
@@ -134,7 +134,7 @@ func (s splitStores) verifyReports(t *testing.T, scope core.Scope) {
 			t.Fatal(err)
 		}
 		err := splitTransaction(t, pool, scope, func(tx pgx.Tx) error {
-			_, err := tx.Exec(ctx, "UPDATE isa.worker_checkins SET process_role='' WHERE process_role=$1", role)
+			_, err := tx.Exec(ctx, "UPDATE ensemble.worker_checkins SET process_role='' WHERE process_role=$1", role)
 			return err
 		})
 		requireSplitDenial(t, err)
@@ -165,9 +165,9 @@ func (s splitStores) verifyReleasePolicy(t *testing.T, scope core.Scope) {
 	t.Helper()
 	for role, pool := range map[core.ProcessRole]*core.Store{core.APIProcess: s.api, core.TaskProcess: s.tasks, core.PublisherProcess: s.publisher} {
 		for _, statement := range []string{
-			`UPDATE isa.effects SET data=data||'{"state":"dispatching"}'::jsonb`,
-			`UPDATE isa.effects SET data=data||'{"state":"confirmed"}'::jsonb`,
-			`UPDATE isa.effects SET data=data||'{"state":"pending","holdout":{"passed":true,"attempt":"control"}}'::jsonb`,
+			`UPDATE ensemble.effects SET data=data||'{"state":"dispatching"}'::jsonb`,
+			`UPDATE ensemble.effects SET data=data||'{"state":"confirmed"}'::jsonb`,
+			`UPDATE ensemble.effects SET data=data||'{"state":"pending","holdout":{"passed":true,"attempt":"control"}}'::jsonb`,
 		} {
 			err := splitTransaction(t, pool, scope, func(tx pgx.Tx) error {
 				tag, err := tx.Exec(t.Context(), statement)

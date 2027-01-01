@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/eoisa/isa-harness/internal/fixture"
+	"github.com/eoisa/ensemble/internal/fixture"
 )
 
 // Question is an informational turn. No text on this path is interpreted as a
@@ -38,7 +38,7 @@ func (t *Tx) checkQuestion(id string, q Question) (Mission, error) {
 	}
 	var count int
 	t.read(`SELECT count(*) FROM (
- SELECT 1 FROM isa.messages WHERE tenant=$3 AND space=$4 AND mission=$1 AND message_kind='question'
+ SELECT 1 FROM ensemble.messages WHERE tenant=$3 AND space=$4 AND mission=$1 AND message_kind='question'
  AND logged_at>$2 LIMIT 20) AS recent`, &count, id, t.Now.Add(-time.Minute), t.Tenant, t.Space)
 	if count >= 20 {
 		return Mission{}, ErrLimit
@@ -139,7 +139,7 @@ func (t *Tx) explain(m Mission, text string, snapshot *questionSnapshot, before 
 				refs = append(refs, msg.Evidence...)
 			}
 		}
-		plans := list[string](t, `SELECT data->>'text' FROM isa.messages WHERE tenant=$3 AND space=$4 AND mission=$1 AND
+		plans := list[string](t, `SELECT data->>'text' FROM ensemble.messages WHERE tenant=$3 AND space=$4 AND mission=$1 AND
     message_revision=$2 AND message_kind NOT IN ('question','answer') AND message_kind IN ('plan','progress')
     ORDER BY logged_at DESC,id LIMIT 2`, m.ID, m.Revision, t.Tenant, t.Space)
 		if len(plans) > 0 {
@@ -171,7 +171,7 @@ func (t *Tx) explain(m Mission, text string, snapshot *questionSnapshot, before 
 		}
 		sections = append(sections, summary+" The test file and expected answers were fixed before this run. No product files were changed.")
 		if m.State == "delivered" {
-			refs = list[string](t, `SELECT id FROM isa.artifacts WHERE tenant=$1 AND space=$2 AND mission=$3 AND data->>'kind'='report' LIMIT 1`, t.Tenant, t.Space, m.ID)
+			refs = list[string](t, `SELECT id FROM ensemble.artifacts WHERE tenant=$1 AND space=$2 AND mission=$3 AND data->>'kind'='report' LIMIT 1`, t.Tenant, t.Space, m.ID)
 		}
 	} else if checks || change || measure {
 		// Bound even a large team to a handful of current, attributable records.
@@ -180,12 +180,12 @@ func (t *Tx) explain(m Mission, text string, snapshot *questionSnapshot, before 
 			if kind == "patch" && !change || kind == "finding" && !measure || kind == "verdict" && !checks && !change && !measure {
 				continue
 			}
-			items := list[Artifact](t, `SELECT data FROM isa.artifacts WHERE mission=$1 AND
+			items := list[Artifact](t, `SELECT data FROM ensemble.artifacts WHERE mission=$1 AND
       (data->>'revision')::int=$2 AND data->>'kind'=$3
       AND ($4='' OR $3='finding' OR ($3='patch' AND id=$4) OR ($3='verdict' AND data->>'verifies'=$4))
       ORDER BY logged_at DESC,id DESC LIMIT 1`, m.ID, m.Revision, kind, m.Candidate)
 			if kind == "finding" {
-				items = list[Artifact](t, `SELECT data FROM isa.artifacts WHERE mission=$1 AND
+				items = list[Artifact](t, `SELECT data FROM ensemble.artifacts WHERE mission=$1 AND
         (data->>'revision')::int=$2 AND data->>'kind' IN ('finding','baseline')
         ORDER BY (data?'baseline') DESC,(data->>'kind'='baseline') DESC, (lower(data->>'title') LIKE '%baseline%') DESC,logged_at,id LIMIT 4`, m.ID, m.Revision)
 				hasRates = len(items) > 0 && items[0].Baseline != nil

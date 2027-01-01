@@ -127,7 +127,7 @@ func TestReviewedReleaseAndWithdrawal(t *testing.T) {
 		rejectPrivate(tx.Events("", 0, 500))
 		pub := page.Discussion.Posts[0]
 		output = pub.ID
-		if !pub.Reviewed || pub.Author != "isa-system" || pub.Route != "openai" || !pub.AllowAgents || pub.Text != r.render().Text {
+		if !pub.Reviewed || pub.Author != "ensemble-system" || pub.Route != "openai" || !pub.AllowAgents || pub.Text != r.render().Text {
 			t.Fatal(pub)
 		}
 		if tx.eligible([]string{output}, delivery{Workspace: true, Provider: "anthropic"}) || !tx.eligible([]string{output}, delivery{Workspace: true, Provider: "openai"}) {

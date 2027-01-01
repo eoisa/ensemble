@@ -11,11 +11,11 @@ import (
 func (t *Tx) screenIncoming(p *Post) error {
 	p.ScreenVersion = boardScreenVersion
 	p.Screening = screenMessage(p.Text)
-	if p.Screening != "" || p.Author == "isa-system" {
+	if p.Screening != "" || p.Author == "ensemble-system" {
 		return nil
 	}
 	restore := t.preferRange()
-	prior := list[Post](t, `SELECT data FROM isa.posts
+	prior := list[Post](t, `SELECT data FROM ensemble.posts
  WHERE tenant=$1 AND space=$2 AND data->>'thread'=$3 AND accepted_at >= $4
  ORDER BY accepted_at DESC,id DESC LIMIT 2`, t.Tenant, t.Space, p.Thread, t.Now.Add(-screenInterval))
 	restore()
@@ -33,7 +33,7 @@ const screenInterval = 5 * time.Minute
 // delivery, or tasks in the same mission. A private or human-only reply
 // cannot cause a different writer's future message to be restricted.
 func sharedDelivery(p, q Post) bool {
-	if p.Author == "" || q.Author == "" || p.Author == "isa-system" || q.Author == "isa-system" {
+	if p.Author == "" || q.Author == "" || p.Author == "ensemble-system" || q.Author == "ensemble-system" {
 		return false
 	}
 	if p.Author == q.Author {
@@ -112,7 +112,7 @@ func (t *Tx) historicalSignals(ids []string) map[string]Post {
 	}
 	rows := list[span](t, `SELECT jsonb_build_object('current',p.data,'prior',(
     SELECT jsonb_agg(q.data ORDER BY q.accepted_at DESC,q.id DESC) FROM (
-       SELECT data,accepted_at,id FROM isa.posts
+       SELECT data,accepted_at,id FROM ensemble.posts
        WHERE tenant=$1 AND space=$2 AND data->>'thread'=p.topic_id
          AND (accepted_at,id)<(p.accepted_at,p.id)
          AND accepted_at>=p.accepted_at-$4::interval
@@ -120,7 +120,7 @@ func (t *Tx) historicalSignals(ids []string) map[string]Post {
     ) q))
    FROM unnest($3::text[]) wanted(id)
    CROSS JOIN LATERAL (
-     SELECT data,topic_id,id,accepted_at FROM isa.posts
+     SELECT data,topic_id,id,accepted_at FROM ensemble.posts
       WHERE tenant=$1 AND space=$2 AND id=wanted.id OFFSET 0
    ) p`, t.Tenant, t.Space, ids, screenInterval)
 	if len(rows) != len(ids) {
@@ -131,7 +131,7 @@ func (t *Tx) historicalSignals(ids []string) map[string]Post {
 	for _, row := range rows {
 		p := row.Current
 		p.Screening = p.signal()
-		if p.Screening == "" && p.Author != "isa-system" {
+		if p.Screening == "" && p.Author != "ensemble-system" {
 			p.Screening, p.ScreenParts = screenSpan(p, row.Prior)
 		}
 		if p.Screening != "" {

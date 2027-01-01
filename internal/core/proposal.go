@@ -6,7 +6,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/eoisa/isa-harness/internal/fixture"
+	"github.com/eoisa/ensemble/internal/fixture"
 )
 
 // ProposedCheck describes a future measurement. Only the key can be selected
@@ -71,7 +71,7 @@ func CheckOptions(m Mission, observations []Artifact) []ProposedCheck {
 			}
 			continue
 		}
-		if b := a.Baseline; b != nil && a.Author == "isa-system" && a.Body == b.Summary() && a.Base != "" && a.Base == b.Digest {
+		if b := a.Baseline; b != nil && a.Author == "ensemble-system" && a.Body == b.Summary() && a.Base != "" && a.Base == b.Digest {
 			filter := ""
 			if b.Filter != nil {
 				filter = " with " + b.Filter.Column + " equal to " + b.Filter.Equals
@@ -108,7 +108,7 @@ func (t *Tx) deviceReport(m Mission, x Task, answer string, key string) (string,
 	}
 	// Numbered choices are always resolved against the original set.
 	// Removing a table must not reassign its number to a different one.
-	issued := list[Artifact](t, `SELECT DISTINCT ON (data->>'title') data FROM isa.artifacts
+	issued := list[Artifact](t, `SELECT DISTINCT ON (data->>'title') data FROM ensemble.artifacts
       WHERE tenant=$1 AND space=$2 AND mission=$3 AND evidence_revision=$4 AND id=ANY($5) AND data->>'kind'='baseline'
       ORDER BY data->>'title',array_position($5::text[],id) LIMIT 4`, t.Tenant, t.Space, m.ID, m.Revision, in.Artifacts)
 	var request ModelRequest

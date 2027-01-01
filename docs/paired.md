@@ -1,6 +1,6 @@
 # Losing two worker pools during a nested evaluation
 
-How much verified work continues when one third of the team disappears? A single synthetic mission owner asked the harness to test the invitation queue. The lead delegated jobs 1–30 and 31–60 to two coordinators. Each short job tests 14,400 distinct combinations. None of the three supervisors, the control customer or the load driver can earn worker credit.
+How much verified work continues when one third of the team disappears? A single synthetic mission owner asked Ensemble to test the invitation queue. The lead delegated jobs 1–30 and 31–60 to two coordinators. Each short job tests 14,400 distinct combinations. None of the three supervisors, the control customer or the load driver can earn worker credit.
 
 ## Protocol
 
@@ -107,7 +107,7 @@ Subsequent runs still require overlap on the two early probes and a successful h
 | Correct cases on each of two passes | 16,384,000 | 16,384,000 |
 | Met the entire window | No | No |
 
-At +2.363 s all 60 slots had leases. At +100.112 s the harness had reported 812,172 provisional checks and no grades. Two processes with ten active jobs apiece were stopped. Fresh attempts on other processes held all 20 jobs 22.977 seconds later. The other workspace completed its request during recovery in 1.593 s including CLI polling. Across 30 probes its median was 0.842 s, p95 2.345 s and maximum 2.421 s. All 28 later probes began and ended while the first mission was running.
+At +2.363 s all 60 slots had leases. At +100.112 s Ensemble had reported 812,172 provisional checks and no grades. Two processes with ten active jobs apiece were stopped. Fresh attempts on other processes held all 20 jobs 22.977 seconds later. The other workspace completed its request during recovery in 1.593 s including CLI polling. Across 30 probes its median was 0.842 s, p95 2.345 s and maximum 2.421 s. All 28 later probes began and ended while the first mission was running.
 
 The [planned trace](results/paired-fair-window/planned.ndjson) first fell below 32 at +1,823.163 s after creation. Its five adjacent intervals below the threshold last until the planned end at +1,825 s. The [full trace](results/paired-fair-window/elapsed.ndjson) covers 1,891.188 s. All 60 jobs passed. After shutting down the service a fresh WebAssembly replay checked all 16,384,000 cases again.
 
@@ -115,7 +115,7 @@ The shortfall came as jobs finished. The process interruptions happened much ear
 
 ## A larger workload lost coverage early
 
-[Attempt 14](results/paired-extended/receipt.json) used [the 100-day grid](results/paired-extended/matrix.ndjson) from [the predeclared profile](https://github.com/eoisa/isa-harness/blob/50da562/scripts/resilience.py). It increased the workload to 32 million decisions so that a shortfall at the end of the earlier run could be distinguished from shortfalls while all the work was still in progress. The half hour, 25-second start offset, one-second gap limit and minimum of 32 stayed fixed.
+[Attempt 14](results/paired-extended/receipt.json) used [the 100-day grid](results/paired-extended/matrix.ndjson) from [the predeclared profile](https://github.com/eoisa/ensemble/blob/50da562/scripts/resilience.py). It increased the workload to 32 million decisions so that a shortfall at the end of the earlier run could be distinguished from shortfalls while all the work was still in progress. The half hour, 25-second start offset, one-second gap limit and minimum of 32 stayed fixed.
 
 **The run failed the continuous-work criterion.** The [planned trace](results/paired-extended/planned.ndjson) averaged 57.508 qualifying workers and peaked at 60. The minimum was 12. The independent recount groups consecutive intervals below 32 into 28 periods, totaling 32.514499936 seconds. All times below are measured from creation of the lead's mission.
 
@@ -139,7 +139,7 @@ Every final job passed. A separate [grade replay](results/paired-extended/receip
 
 **[Attempt 15](results/paired-repeat/receipt.json) held at least 40 active tool workers for the full 30 minutes.** The target was 32. The [planned trace](results/paired-repeat/planned.ndjson) averaged 58.921 and peaked at 60. The 60 accepted jobs passed 32,000,000 checks. Independent replay agreed on all 32,000,000. The [input](results/paired-repeat/matrix.ndjson) is byte-for-byte identical to attempt 14. The earlier failure remains in the audit.
 
-The plan was recorded on 31 December 2026 at 15:21:38.738816 UTC. The window ran from 15:22:03.738816 through 15:52:03.738816. This repeat used [the same workload driver](https://github.com/eoisa/isa-harness/tree/65b9af5) and a quieter machine during the window. We did not isolate a cause for the different outcomes.
+The plan was recorded on 31 December 2026 at 15:21:38.738816 UTC. The window ran from 15:22:03.738816 through 15:52:03.738816. This repeat used [the same workload driver](https://github.com/eoisa/ensemble/tree/65b9af5) and a quieter machine during the window. We did not isolate a cause for the different outcomes.
 
 | Event | Seconds after recording |
 | --- | ---: |

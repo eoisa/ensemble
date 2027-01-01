@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/eoisa/isa-harness/internal/project"
+	"github.com/eoisa/ensemble/internal/project"
 )
 
 // A bounded batch keeps the workspace lock short and caps the amount of work
@@ -26,7 +26,7 @@ const claimRoom = `SELECT CASE
 
 var errAdmissionBusy = errors.New("admission queue full")
 
-const readyBatch = `SELECT * FROM isa.next_tasks($1,$2,$3,$4,$5,$6)`
+const readyBatch = `SELECT * FROM ensemble.next_tasks($1,$2,$3,$4,$5,$6)`
 
 type accountUse struct {
 	Requests int64
@@ -39,11 +39,11 @@ func (t *Tx) usage(account string) accountUse {
 	var used accountUse
 	t.read(`WITH complete AS (
     SELECT coalesce(sum(requests),0) AS r,coalesce(sum(tokens),0) AS t
-    FROM isa.account_seconds WHERE tenant=$3 AND space=$4 AND account=$1 AND bucket>date_trunc('second',$2::timestamptz)
- ), edge AS (SELECT * FROM isa.window_edge($3,$4,$1,$2))
+    FROM ensemble.account_seconds WHERE tenant=$3 AND space=$4 AND account=$1 AND bucket>date_trunc('second',$2::timestamptz)
+ ), edge AS (SELECT * FROM ensemble.window_edge($3,$4,$1,$2))
  SELECT jsonb_build_object('Requests',complete.r+edge.r,'Tokens',complete.t+edge.t,
-     'Active',coalesce((SELECT active FROM isa.account_load WHERE account=$1),0),
- 'Pause',(SELECT data FROM isa.provider_pauses WHERE id=$1))
+     'Active',coalesce((SELECT active FROM ensemble.account_load WHERE account=$1),0),
+ 'Pause',(SELECT data FROM ensemble.provider_pauses WHERE id=$1))
  FROM complete,edge`, &used, account, t.Now.Add(-time.Minute), t.Tenant, t.Space)
 	if used.Pause != nil && !used.Pause.active(t.Now) {
 		used.Pause = nil
@@ -127,7 +127,7 @@ func (s *Store) ClaimBatchFor(ctx context.Context, scope Scope, pricing Pricing,
 	}
 }
 
-const runningMissions = `SELECT data FROM isa.missions WHERE data->>'state'='running'
+const runningMissions = `SELECT data FROM ensemble.missions WHERE data->>'state'='running'
       ORDER BY (data->>'updated')::timestamptz,id`
 
 func (s *Store) tryClaim(ctx context.Context, scope Scope, pricing Pricing, limit int, pool AssignmentPool) ([]Job, error) {
@@ -438,14 +438,14 @@ func (t *Tx) admit(m Mission, ready []Task, pricing Pricing) ([]Job, error) {
 			default:
 				if !loaded {
 					messages = list[Message](t, workerMessagesSQL, t.Tenant, t.Space, m.ID, m.Revision)
-					artifacts = list[Artifact](t, `SELECT data FROM isa.artifacts WHERE tenant=$3 AND space=$4 AND mission=$1 AND evidence_revision=$2
+					artifacts = list[Artifact](t, `SELECT data FROM ensemble.artifacts WHERE tenant=$3 AND space=$4 AND mission=$1 AND evidence_revision=$2
           ORDER BY is_proof DESC,logged_at DESC,id LIMIT 32`, m.ID, m.Revision, t.Tenant, t.Space)
 					slices.Reverse(messages)
 					slices.Reverse(artifacts)
 					// Workspace measurements stay available after the recent history
 					// window fills. Reviewers and verifiers never enter this branch.
 					if len(record.Baselines) > 0 && len(artifacts) == 32 {
-						pinned := list[Artifact](t, `SELECT data FROM isa.artifacts WHERE tenant=$1 AND space=$2 AND mission=$3
+						pinned := list[Artifact](t, `SELECT data FROM ensemble.artifacts WHERE tenant=$1 AND space=$2 AND mission=$3
     AND evidence_revision=$4 AND data?'baseline' ORDER BY logged_at,id LIMIT 4`, t.Tenant, t.Space, m.ID, m.Revision)
 						if len(pinned) != len(record.Baselines) {
 							return nil, ErrConflict
@@ -472,10 +472,10 @@ func (t *Tx) admit(m Mission, ready []Task, pricing Pricing) ([]Job, error) {
 				j.Messages = slices.Clone(messages)
 				if x.FirstObservation(m) {
 					j.Messages = nil
-					j.Artifacts = slices.DeleteFunc(j.Artifacts, func(a Artifact) bool { return a.Baseline == nil || a.Author != "isa-system" })
+					j.Artifacts = slices.DeleteFunc(j.Artifacts, func(a Artifact) bool { return a.Baseline == nil || a.Author != "ensemble-system" })
 				}
 				if x.Grant.Plan {
-					j.Children = list[Task](t, `SELECT child-'history'-'reads' FROM isa.child_tasks($4,$5,$1,$2,$3,80) AS s(child)`, m.ID, x.ID, m.Revision, t.Tenant, t.Space)
+					j.Children = list[Task](t, `SELECT child-'history'-'reads' FROM ensemble.child_tasks($4,$5,$1,$2,$3,80) AS s(child)`, m.ID, x.ID, m.Revision, t.Tenant, t.Space)
 				}
 			}
 		}
@@ -509,9 +509,9 @@ func (t *Tx) admit(m Mission, ready []Task, pricing Pricing) ([]Job, error) {
 	}
 	t.settlementKeys()
 	t.putTasks(m.ID, selected)
-	t.exec(`INSERT INTO isa.expenses(tenant,space,id,mission,data)
+	t.exec(`INSERT INTO ensemble.expenses(tenant,space,id,mission,data)
     SELECT $1,$2,value->>'id',$3,value FROM jsonb_array_elements($4::jsonb)`, t.Tenant, t.Space, m.ID, charges)
-	t.exec(`INSERT INTO isa.exposures(tenant,space,id,data)
+	t.exec(`INSERT INTO ensemble.exposures(tenant,space,id,data)
     SELECT $1,$2,value->>'id',value FROM jsonb_array_elements($3::jsonb)`, t.Tenant, t.Space, inputs)
 	t.batchEvents(m.ID, events)
 	return jobs, t.failure
@@ -520,7 +520,7 @@ func (t *Tx) admit(m Mission, ready []Task, pricing Pricing) ([]Job, error) {
 // Every task in a group is loaded and authorized under this transaction's
 // workspace lock. Use the same primary-key conflict path for all task writes.
 func (t *Tx) putTasks(mission string, tasks []Task) {
-	t.exec(`INSERT INTO isa.tasks(tenant,space,id,mission,data)
+	t.exec(`INSERT INTO ensemble.tasks(tenant,space,id,mission,data)
     SELECT $1,$2,value->>'id',$3,value FROM jsonb_array_elements($4::jsonb)
     ON CONFLICT(tenant,space,id) DO UPDATE SET data=excluded.data`, t.Tenant, t.Space, mission, tasks)
 }
@@ -535,15 +535,15 @@ func (t *Tx) batchEvents(mission string, events []Event) {
 		}
 	}
 	var last int64
-	t.read("UPDATE isa.workspaces SET cursor=cursor+$1,public_cursor=public_cursor+$1 RETURNING cursor", &last, len(events))
+	t.read("UPDATE ensemble.workspaces SET cursor=cursor+$1,public_cursor=public_cursor+$1 RETURNING cursor", &last, len(events))
 	for i := range events {
 		events[i].At = t.Now
 		events[i].Seq = last - int64(len(events)-i-1)
 	}
-	t.exec(`INSERT INTO isa.events(tenant,space,seq,mission,data)
+	t.exec(`INSERT INTO ensemble.events(tenant,space,seq,mission,data)
    SELECT $1,$2,(value->>'seq')::bigint,$3,value FROM jsonb_array_elements($4::jsonb)`, t.Tenant, t.Space, mission, events)
 	if !t.dirty {
-		t.exec("INSERT INTO isa.outbox(tenant,space,seq) VALUES ($1,$2,$3)", t.Tenant, t.Space, last)
+		t.exec("INSERT INTO ensemble.outbox(tenant,space,seq) VALUES ($1,$2,$3)", t.Tenant, t.Space, last)
 		t.dirty = true
 	}
 }
@@ -578,6 +578,6 @@ func executionQuoteAllowed(m Mission, x Task, q Quote) bool {
 	return q.Provider == "local/"+DeviceModel && q.Account == "local-device" && q.Concurrent > 0 && q.Concurrent <= 2
 }
 
-const workerMessagesSQL = `SELECT data FROM isa.messages
+const workerMessagesSQL = `SELECT data FROM ensemble.messages
  WHERE tenant=$1 AND space=$2 AND mission=$3 AND message_revision=$4
  AND message_kind NOT IN ('question','answer') ORDER BY logged_at DESC,id LIMIT 32`

@@ -41,7 +41,7 @@ type sampleRef struct {
 // repeated references inside that window before drawing. The latest range
 // wins even when an older request contained a longer excerpt.
 const sampleLatest = `WITH recent AS MATERIALIZED (
- SELECT id,approved_at,data->'forum' AS forum FROM isa.model_requests
+ SELECT id,approved_at,data->'forum' AS forum FROM ensemble.model_requests
  WHERE tenant=$1 AND space=$2 AND jsonb_array_length(data->'forum')>0
    AND approved_at BETWEEN $4 AND $5
  ORDER BY approved_at DESC,id DESC LIMIT 128
@@ -72,23 +72,23 @@ const eligibleSamples = `), chosen AS (
 SELECT jsonb_build_object('source',e.source,'attempt',e.attempt) AS selected
 FROM entries e
 CROSS JOIN LATERAL (
- SELECT data->>'thread' AS topic FROM isa.posts
+ SELECT data->>'thread' AS topic FROM ensemble.posts
  WHERE tenant=$1 AND space=$2 AND id=e.source AND data->>'author'<>$3
  AND data->>'held'='false' AND NOT data?'screening' AND data->>'screenVersion'=$6
  OFFSET 0
 ) p
 CROSS JOIN LATERAL (
- SELECT 1 FROM isa.threads WHERE tenant=$1 AND space=$2 AND id=p.topic AND data->>'private'='false'
+ SELECT 1 FROM ensemble.threads WHERE tenant=$1 AND space=$2 AND id=p.topic AND data->>'private'='false'
  OFFSET 0
 ) th
-WHERE (SELECT 1 FROM isa.forum_samples WHERE tenant=$1 AND space=$2 AND reviewer=$3 AND source=e.source) IS NULL
+WHERE (SELECT 1 FROM ensemble.forum_samples WHERE tenant=$1 AND space=$2 AND reviewer=$3 AND source=e.source) IS NULL
 `
 
 // The first older draw starts after the same 128 requests as the regular
 // draw. Subsequent pages seek strictly past their saved request. The
 // extra row decides whether another page exists without counting history.
 const earlierSampleQuery = `WITH page AS MATERIALIZED (
- SELECT id,approved_at,data->'forum' AS forum FROM isa.model_requests
+ SELECT id,approved_at,data->'forum' AS forum FROM ensemble.model_requests
  WHERE tenant=$1 AND space=$2 AND jsonb_array_length(data->'forum')>0
    AND approved_at BETWEEN $4 AND $5 AND (approved_at,id)<($7,$8)
  ORDER BY approved_at DESC,id DESC LIMIT 129
@@ -103,7 +103,7 @@ SELECT jsonb_build_object(
 // Positions are private server state. Never let a requester pick an
 // author, approval ID, time or offset, even when no card was available.
 func (t *Tx) saveForumPosition(edge string) {
-	t.exec(`INSERT INTO isa.forum_positions(tenant,space,reviewer,edge)
+	t.exec(`INSERT INTO ensemble.forum_positions(tenant,space,reviewer,edge)
  VALUES($1,$2,$3,NULLIF($4,''))
  ON CONFLICT (tenant,space,reviewer) DO UPDATE SET edge=excluded.edge`, t.Tenant, t.Space, t.Actor.ID, edge)
 }
@@ -114,12 +114,12 @@ func (t *Tx) olderSample(since time.Time) (sampleRef, string) {
 		At time.Time
 	}
 	saved := t.read(`SELECT jsonb_build_object('id',r.id,'at',r.approved_at)
- FROM isa.forum_positions p JOIN isa.model_requests r
+ FROM ensemble.forum_positions p JOIN ensemble.model_requests r
  ON (r.tenant,r.space,r.id)=(p.tenant,p.space,p.edge)
  WHERE p.tenant=$1 AND p.space=$2 AND p.reviewer=$3
  AND r.approved_at BETWEEN $4 AND $5`, &pivot, t.Tenant, t.Space, t.Actor.ID, since, t.Now)
 	if !saved && !t.read(`SELECT jsonb_build_object('id',id,'at',approved_at)
- FROM isa.model_requests WHERE tenant=$1 AND space=$2
+ FROM ensemble.model_requests WHERE tenant=$1 AND space=$2
  AND jsonb_array_length(data->'forum')>0 AND approved_at BETWEEN $3 AND $4
  ORDER BY approved_at DESC,id DESC LIMIT 1 OFFSET 127`, &pivot, t.Tenant, t.Space, since, t.Now) {
 		return sampleRef{}, "earlier_end"
@@ -143,7 +143,7 @@ func (t *Tx) olderSample(since time.Time) (sampleRef, string) {
 
 func (t *Tx) openSample() (ref sampleRef, ok bool) {
 	ok = t.read(`SELECT jsonb_build_object('id',id,'source',source,'attempt',attempt)
- FROM isa.forum_samples WHERE tenant=$1 AND space=$2 AND reviewer=$3 AND decision IS NULL`,
+ FROM ensemble.forum_samples WHERE tenant=$1 AND space=$2 AND reviewer=$3 AND decision IS NULL`,
 		&ref, t.Tenant, t.Space, t.Actor.ID)
 	return
 }
@@ -190,7 +190,7 @@ func (t *Tx) ForumReview() (ForumReview, error) {
 		Decision string
 	}
 	recent := list[answer](t, `SELECT jsonb_build_object('source',source,'decision',decision)
- FROM isa.forum_samples WHERE tenant=$1 AND space=$2 AND reviewer=$3
+ FROM ensemble.forum_samples WHERE tenant=$1 AND space=$2 AND reviewer=$3
  AND decision IS NOT NULL AND decision<>'unavailable'
  ORDER BY finished_at DESC,id DESC LIMIT 30`, t.Tenant, t.Space, t.Actor.ID)
 	out.Assessed = len(recent)
@@ -211,7 +211,7 @@ func (t *Tx) ForumReview() (ForumReview, error) {
 
 func (t *Tx) finishSample(ref sampleRef, decision string) (Receipt, error) {
 	var id string
-	if !t.read(`UPDATE isa.forum_samples SET decision=$5,finished_at=$6
+	if !t.read(`UPDATE ensemble.forum_samples SET decision=$5,finished_at=$6
  WHERE tenant=$1 AND space=$2 AND reviewer=$3 AND id=$4 AND decision IS NULL RETURNING id`,
 		&id, t.Tenant, t.Space, t.Actor.ID, ref.ID, decision, t.Now) {
 		if t.failure != nil {
@@ -259,7 +259,7 @@ func (t *Tx) ReviewForumSample(in ForumSampleAction) (Receipt, error) {
 			}
 		}
 		next.ID = ID("sample")
-		t.exec(`INSERT INTO isa.forum_samples(tenant,space,id,reviewer,source,attempt,drawn_at)
+		t.exec(`INSERT INTO ensemble.forum_samples(tenant,space,id,reviewer,source,attempt,drawn_at)
    VALUES($1,$2,$3,$4,$5,$6,$7)`, t.Tenant, t.Space, next.ID, t.Actor.ID, next.Source, next.Attempt, t.Now)
 		t.record(Event{Kind: "oversight.sampled", Subject: next.ID, Detail: in.Action, Private: true})
 		t.notifyViewer(t.Actor.ID)

@@ -16,11 +16,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/eoisa/isa-harness/internal/config"
-	"github.com/eoisa/isa-harness/internal/core"
-	"github.com/eoisa/isa-harness/internal/project"
-	"github.com/eoisa/isa-harness/internal/sandbox"
-	"github.com/eoisa/isa-harness/internal/strictjson"
+	"github.com/eoisa/ensemble/internal/config"
+	"github.com/eoisa/ensemble/internal/core"
+	"github.com/eoisa/ensemble/internal/project"
+	"github.com/eoisa/ensemble/internal/sandbox"
+	"github.com/eoisa/ensemble/internal/strictjson"
 	"github.com/golang-jwt/jwt/v5"
 )
 
@@ -130,7 +130,7 @@ func (c *client) request(method, path string, data, dest any) error {
 	req.Header.Set("X-GitHub-Api-Version", "2026-03-10")
 	req.Header.Set("Authorization", "Bearer "+c.token)
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("User-Agent", "isa-harness")
+	req.Header.Set("User-Agent", "ensemble")
 	if method == "POST" && !strings.HasPrefix(path, "/app/") {
 		c.wrote = true
 	}
@@ -213,7 +213,7 @@ func (p *Publisher) Publish(ctx context.Context, d core.Dispatch) core.Result {
 	if !d.ReleasePassed() {
 		return core.Result{Failed: true, Detail: "The selected change lacks owner acceptance"}
 	}
-	c := client{ctx: ctx, cfg: g, prefix: "/repos/" + g.Repository, branch: "isa/" + d.Mission.ID, url: "https://github.com/" + g.Repository, authorize: p.Authorize, dispatch: d, http: http.Client{Timeout: 12 * time.Second, Transport: p.Transport, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
+	c := client{ctx: ctx, cfg: g, prefix: "/repos/" + g.Repository, branch: "ensemble/" + d.Mission.ID, url: "https://github.com/" + g.Repository, authorize: p.Authorize, dispatch: d, http: http.Client{Timeout: 12 * time.Second, Transport: p.Transport, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
 	var result core.Result
 	err := c.login()
 	if err == nil {

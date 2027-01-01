@@ -83,7 +83,7 @@ func (t *Tx) checkSinglePilot(in NewMission, preview *LaunchPreview) error {
 		return invalid("this workspace allows one checked GitHub change. Review the approved source and check limits before starting")
 	}
 	var used bool
-	if !t.read("SELECT EXISTS(SELECT 1 FROM isa.missions WHERE tenant=$1 AND space=$2)", &used, t.Tenant, t.Space) {
+	if !t.read("SELECT EXISTS(SELECT 1 FROM ensemble.missions WHERE tenant=$1 AND space=$2)", &used, t.Tenant, t.Space) {
 		return ErrConflict
 	}
 	if used {

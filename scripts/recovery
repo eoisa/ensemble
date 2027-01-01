@@ -5,11 +5,11 @@ umask 077
 cd "$(dirname "$0")/.."
 scripts/db start
 eval "$(scripts/db env)"
-prefix="isa_recovery_$$_$RANDOM"
+prefix="ensemble_recovery_$$_$RANDOM"
 src="${prefix}_source"
 dst="${prefix}_copy"
 dir="$(mktemp -d "$PWD/.local/recovery-XXXXXX")"
-pg=( -h "$PWD/.local/pg" -p 55439 -U isa_setup )
+pg=( -h "$PWD/.local/ensemble/pg" -p 55439 -U ensemble_setup )
 owned_src=false
 owned_dst=false
 cleanup() {
@@ -22,21 +22,21 @@ createdb "${pg[@]}" "$src"
 owned_src=true
 createdb "${pg[@]}" "$dst"
 owned_dst=true
-go build -o "$dir/isa" ./cmd/isa
-export ISA_CONFIG="$dir/config.json" ISA_TEST_NAMESPACE=recovery- ISA_ORIGIN=http://127.0.0.1:7310
-export ISA_DATABASE_URL="${ISA_DATABASE_URL/dbname=isa/dbname=$src}"
-export ISA_ADMIN_URL="${ISA_ADMIN_URL/dbname=isa/dbname=$src}"
+go build -o "$dir/ensemble" ./cmd/ensemble
+export ENSEMBLE_CONFIG="$dir/config.json" ENSEMBLE_TEST_NAMESPACE=recovery- ENSEMBLE_ORIGIN=http://127.0.0.1:7310
+export ENSEMBLE_DATABASE_URL="${ENSEMBLE_DATABASE_URL/dbname=ensemble/dbname=$src}"
+export ENSEMBLE_ADMIN_URL="${ENSEMBLE_ADMIN_URL/dbname=ensemble/dbname=$src}"
 drill_stage() {
-  ISA_RECOVERY_STEP="$1" go test ./internal/core -run '^TestRecoveryFixture$' -count=1 -timeout 2m -v
+  ENSEMBLE_RECOVERY_STEP="$1" go test ./internal/core -run '^TestRecoveryFixture$' -count=1 -timeout 2m -v
 }
-"$dir/isa" init
+"$dir/ensemble" init
 drill_stage seed
 pg_dump "${pg[@]}" --format=custom --file="$dir/copy.pg" "$src"
 pg_restore "${pg[@]}" --exit-on-error --single-transaction --dbname="$dst" "$dir/copy.pg"
-export ISA_DATABASE_URL="${ISA_DATABASE_URL/$src/$dst}"
-export ISA_ADMIN_URL="${ISA_ADMIN_URL/$src/$dst}"
+export ENSEMBLE_DATABASE_URL="${ENSEMBLE_DATABASE_URL/$src/$dst}"
+export ENSEMBLE_ADMIN_URL="${ENSEMBLE_ADMIN_URL/$src/$dst}"
 # A partial inventory cannot silently omit a customer from the quarantine.
-python3 - "$ISA_CONFIG" "$dir/partial.json" <<'PY'
+python3 - "$ENSEMBLE_CONFIG" "$dir/partial.json" <<'PY'
 import json
 import sys
 with open(sys.argv[1]) as f:
@@ -45,13 +45,13 @@ cfg["workspaces"] = cfg["workspaces"][:1]
 with open(sys.argv[2], "w") as f:
     json.dump(cfg, f)
 PY
-if ISA_CONFIG="$dir/partial.json" "$dir/isa" recover omitted >"$dir/result" 2>&1; then
+if ENSEMBLE_CONFIG="$dir/partial.json" "$dir/ensemble" recover omitted >"$dir/result" 2>&1; then
   echo "unexpected successful partial recovery" >&2
   exit 1
 fi
 grep -q 'full workspace inventory' "$dir/result"
-"$dir/isa" recover exercise-01
-"$dir/isa" recover exercise-01
+"$dir/ensemble" recover exercise-01
+"$dir/ensemble" recover exercise-01
 drill_stage isolated
 cat > "$dir/reviews.json" <<'JSON'
 {"reviews":[
@@ -59,7 +59,7 @@ cat > "$dir/reviews.json" <<'JSON'
   {"tenant":"recovery-juniper","space":"product","case":"exercise-01","evidence":"external-ledger-02","revocationsReapplied":true,"erasuresReapplied":true,"remoteReceiptsChecked":true,"additionalMicros":0}
 ]}
 JSON
-"$dir/isa" clear-restore "$dir/reviews.json"
-"$dir/isa" clear-restore "$dir/reviews.json"
+"$dir/ensemble" clear-restore "$dir/reviews.json"
+"$dir/ensemble" clear-restore "$dir/reviews.json"
 drill_stage cleared
 echo "Restore verified. No publisher, provider or broker was started."

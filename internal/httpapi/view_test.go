@@ -15,7 +15,7 @@ func (b unreadViewBody) Read([]byte) (int, error) {
 
 func TestRenderedViewDoesNotGrantOrSwitchAuthority(t *testing.T) {
 	a := setup(t)
-	const key = "X-Isa-View"
+	const key = "X-Ensemble-View"
 	tenant := a.workspace.Tenant
 	view := tenant + "/product/alex/admin"
 	const path = "/v1/workspaces/product/snapshots"

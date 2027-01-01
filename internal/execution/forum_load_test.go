@@ -19,9 +19,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eoisa/isa-harness/internal/config"
-	"github.com/eoisa/isa-harness/internal/core"
-	"github.com/eoisa/isa-harness/internal/httpapi"
+	"github.com/eoisa/ensemble/internal/config"
+	"github.com/eoisa/ensemble/internal/core"
+	"github.com/eoisa/ensemble/internal/httpapi"
 )
 
 const (
@@ -86,7 +86,7 @@ func startDiscussion(t *testing.T, p, q core.Principal, peerURL string) *discuss
 		b.peerHost = serve(peerURL, clients[1]).URL
 		clients = clients[:1]
 	}
-	srv := serve(os.Getenv("ISA_DATABASE_URL"), clients...)
+	srv := serve(os.Getenv("ENSEMBLE_DATABASE_URL"), clients...)
 	b.host = srv.URL
 	b.client = srv.Client()
 	b.client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
@@ -305,14 +305,14 @@ func (b *discussionProbe) verify(ctx context.Context) error {
 }
 
 func TestDiscussionTraffic(t *testing.T) {
-	if testing.Short() || os.Getenv("ISA_ADMIN_URL") == "" || os.Getenv("ISA_DATABASE_URL") == "" {
+	if testing.Short() || os.Getenv("ENSEMBLE_ADMIN_URL") == "" || os.Getenv("ENSEMBLE_DATABASE_URL") == "" {
 		t.Skip("requires isolated database")
 	}
 	ctx := t.Context()
-	if err := core.Migrate(ctx, os.Getenv("ISA_ADMIN_URL")); err != nil {
+	if err := core.Migrate(ctx, os.Getenv("ENSEMBLE_ADMIN_URL")); err != nil {
 		t.Fatal(err)
 	}
-	s, err := core.Open(ctx, os.Getenv("ISA_DATABASE_URL"))
+	s, err := core.Open(ctx, os.Getenv("ENSEMBLE_DATABASE_URL"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -324,7 +324,7 @@ func TestDiscussionTraffic(t *testing.T) {
 		}
 		return p
 	}
-	for _, dsn := range []string{"", os.Getenv("ISA_DATABASE_URL")} {
+	for _, dsn := range []string{"", os.Getenv("ENSEMBLE_DATABASE_URL")} {
 		b := startDiscussion(t, create(), create(), dsn)
 		send := make(chan error, 1)
 		go func() { send <- b.flood(ctx, time.Now(), 4) }()

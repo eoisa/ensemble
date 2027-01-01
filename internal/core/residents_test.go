@@ -36,7 +36,7 @@ type controlRound struct {
 
 func TestResidentControl(t *testing.T) {
 	var count int
-	switch os.Getenv("ISA_RESIDENT_TEST") {
+	switch os.Getenv("ENSEMBLE_RESIDENT_TEST") {
 	case "quick":
 		count = 3
 	case "window":
@@ -44,7 +44,7 @@ func TestResidentControl(t *testing.T) {
 	default:
 		t.Skip("use make residents or make residents-window")
 	}
-	if testing.Short() || os.Getenv("ISA_ADMIN_URL") == "" || os.Getenv("ISA_DATABASE_URL") == "" {
+	if testing.Short() || os.Getenv("ENSEMBLE_ADMIN_URL") == "" || os.Getenv("ENSEMBLE_DATABASE_URL") == "" {
 		t.Fatal("requires an isolated database")
 	}
 	ctx := t.Context()
@@ -62,7 +62,7 @@ func TestResidentControl(t *testing.T) {
 	for i := range clients {
 		// One writer lane per worker replica and a separate controller.
 		// These are independent store instances in one test process.
-		s, err := Open(ctx, os.Getenv("ISA_DATABASE_URL")+" pool_max_conns=1")
+		s, err := Open(ctx, os.Getenv("ENSEMBLE_DATABASE_URL")+" pool_max_conns=1")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -126,9 +126,9 @@ func TestResidentControl(t *testing.T) {
 			}
 			tx.read(`SELECT jsonb_build_object('running',count(*),'margin',
            coalesce((extract(epoch from (min(lease_end)-clock_timestamp()))*1e9)::bigint,0),
-           'held',(SELECT count(*) FROM isa.expenses WHERE mission=$1 AND data->>'state'='held'),
-           'unknown',(SELECT count(*) FROM isa.expenses WHERE mission=$1 AND data->>'state'='unknown'))
-           FROM isa.live_leases WHERE mission=$1`, &totals, id)
+           'held',(SELECT count(*) FROM ensemble.expenses WHERE mission=$1 AND data->>'state'='held'),
+           'unknown',(SELECT count(*) FROM ensemble.expenses WHERE mission=$1 AND data->>'state'='unknown'))
+           FROM ensemble.live_leases WHERE mission=$1`, &totals, id)
 			if tx.failure != nil {
 				return tx.failure
 			}

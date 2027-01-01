@@ -6,8 +6,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/eoisa/isa-harness/internal/core"
-	"github.com/eoisa/isa-harness/internal/project"
+	"github.com/eoisa/ensemble/internal/core"
+	"github.com/eoisa/ensemble/internal/project"
 )
 
 // The local file exercise can read any validated snapshot. Keep each

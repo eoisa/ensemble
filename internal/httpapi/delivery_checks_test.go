@@ -2,8 +2,8 @@ package httpapi
 
 import (
 	"encoding/json"
-	"github.com/eoisa/isa-harness/internal/config"
-	"github.com/eoisa/isa-harness/internal/core"
+	"github.com/eoisa/ensemble/internal/config"
+	"github.com/eoisa/ensemble/internal/core"
 	"net/http"
 	"strings"
 	"testing"
@@ -44,7 +44,7 @@ func TestDeliveryCheckAuthorization(t *testing.T) {
 	view := a.workspace.Scope.Tenant + "/product/alex/admin"
 	endpoint := "/v1/missions/" + core.ID("mission") + "/delivery-checks"
 	pin := strings.Repeat("a", 64) + "/" + strings.Repeat("b", 64)
-	headers := []string{"Content-Type", "application/x-ndjson", "X-Isa-View", view, "X-Isa-Device", device, "X-Isa-Delivery", pin}
+	headers := []string{"Content-Type", "application/x-ndjson", "X-Ensemble-View", view, "X-Ensemble-Device", device, "X-Ensemble-Delivery", pin}
 	send := func(handler http.Handler, who *http.Cookie, want int, pins ...string) {
 		t.Helper()
 		// A malformed body would return 400 if an unauthorized request
@@ -56,16 +56,16 @@ func TestDeliveryCheckAuthorization(t *testing.T) {
 		}
 	}
 	send(h, a.admin, 404, headers...)
-	send(h, a.admin, 404, append(headers[:6:6], "X-Isa-Delivery", pin+"/"+strings.Repeat("d", 64))...)
+	send(h, a.admin, 404, append(headers[:6:6], "X-Ensemble-Delivery", pin+"/"+strings.Repeat("d", 64))...)
 	for _, suffix := range []string{"/", "/bad", "/" + pin} {
-		send(h, a.admin, 403, append(headers[:6:6], "X-Isa-Delivery", pin+suffix)...)
+		send(h, a.admin, 403, append(headers[:6:6], "X-Ensemble-Delivery", pin+suffix)...)
 	}
 	send(h, a.admin, 403, headers[:2]...)
 	send(h, a.admin, 403, headers[:4]...)
 	send(h, a.admin, 403, headers[:6]...)
-	send(h, a.admin, 403, append(headers[:6:6], "X-Isa-Delivery", "invalid")...)
+	send(h, a.admin, 403, append(headers[:6:6], "X-Ensemble-Delivery", "invalid")...)
 	send(h, a.user, 409, headers...)
-	send(h, a.user, 403, "Content-Type", "application/x-ndjson", "X-Isa-View", a.workspace.Scope.Tenant+"/product/sam/member", "X-Isa-Device", device, "X-Isa-Delivery", pin)
+	send(h, a.user, 403, "Content-Type", "application/x-ndjson", "X-Ensemble-View", a.workspace.Scope.Tenant+"/product/sam/member", "X-Ensemble-Device", device, "X-Ensemble-Delivery", pin)
 	send(different, a.admin, 403, headers...)
 	send(a.first, a.admin, 403, headers...)
 	expect(t, request(h, a.admin, "POST", "/v1/workspaces/product/corpora", "placeholder", headers...), 400)

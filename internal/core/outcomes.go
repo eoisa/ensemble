@@ -90,7 +90,7 @@ const recentOutcomes = `
    'mission',mission,'opened',opened_at,'activity',activity,'delivered',delivered,'goal',left(` + displayGoal + `,240),` + changeFacts + `)
  FROM recent
  CROSS JOIN LATERAL (
-    SELECT data FROM isa.missions
+    SELECT data FROM ensemble.missions
     WHERE tenant=$1 AND space=$2 AND id=recent.mission AND data->>'owner'=$3 OFFSET 0
  ) m` + changeTimeline
 
@@ -123,7 +123,7 @@ const changeTimeline = `
      FROM (
         SELECT data->>'kind' AS kind,
                CASE WHEN data->>'kind'='mission.delivered' THEN (data->>'at')::timestamptz END AS stamp
-        FROM isa.events
+        FROM ensemble.events
         WHERE tenant=$1 AND space=$2 AND mission=recent.mission AND public_seq IS NOT NULL AND data->>'kind' IN
  ('mission.delivered','conversation.steer','conversation.clarification',
   'mission.resumed','mission.blocked','decision.approved','decision.rejected')

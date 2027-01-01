@@ -12,7 +12,7 @@ import (
 // or product. The second 35,000 posts target the same discussions and
 // routes but are all pinned to another snapshot.
 func TestTopicBurst(t *testing.T) {
-	if os.Getenv("ISA_SCALE_TEST") != "yes" {
+	if os.Getenv("ENSEMBLE_SCALE_TEST") != "yes" {
 		t.Skip("make scale")
 	}
 	s := database(t)
@@ -36,7 +36,7 @@ func seedTopicBurst(tx *Tx, p Principal) error {
 	for _, id := range []string{"team", "a", "b", "c", "d", "other"} {
 		tx.save("threads", id, Thread{ID: id, Owner: p.User, Created: tx.Now})
 	}
-	tx.exec(`INSERT INTO isa.posts(tenant,space,id,data,accepted_at)
+	tx.exec(`INSERT INTO ensemble.posts(tenant,space,id,data,accepted_at)
    SELECT $1,$2,'post_'||n,jsonb_build_object('id','post_'||n,
      'thread',CASE WHEN n<=8 THEN (ARRAY['a','b','c','d'])[1+(n%4)] WHEN n=9 OR n>28000 THEN 'team' WHEN n<=21000 THEN 'a' ELSE 'other' END,
      'held',false, 'allowAgents', n<=28000, 'route',CASE WHEN n<=9 OR n>21000 THEN '' ELSE 'anthropic' END,
@@ -48,7 +48,7 @@ func seedTopicBurst(tx *Tx, p Principal) error {
 		return tx.failure
 	}
 	for first := 1; first <= 35000; first += 5000 {
-		tx.exec(`INSERT INTO isa.posts(tenant,space,id,data,accepted_at)
+		tx.exec(`INSERT INTO ensemble.posts(tenant,space,id,data,accepted_at)
   SELECT $1,$2,'decoy_'||n,jsonb_build_object('id','decoy_'||n,
      'thread',(ARRAY['team','a','b','c','d'])[1+(n%5)],'agentSnapshot','src_other',
      'held',false, 'allowAgents',true, 'author','alex','intent','finding',
@@ -65,7 +65,7 @@ func checkTopicBurst(t *testing.T, tx *Tx) error {
 	t.Helper()
 	reads := func() int64 {
 		var n int64
-		tx.read(`SELECT sum(coalesce(idx_tup_fetch,0)+seq_tup_read)::bigint FROM pg_stat_xact_user_tables WHERE schemaname='isa' AND relname IN ('posts','threads','objections')`, &n)
+		tx.read(`SELECT sum(coalesce(idx_tup_fetch,0)+seq_tup_read)::bigint FROM pg_stat_xact_user_tables WHERE schemaname='ensemble' AND relname IN ('posts','threads','objections')`, &n)
 		return n
 	}
 	planner := func() string {
@@ -148,13 +148,13 @@ func TestLoginTopics(t *testing.T) {
 			return err
 		}
 		tx.save("threads", private, Thread{ID: private, Private: true, Owner: p.User, Members: []string{p.User}, Created: tx.Now})
-		tx.exec(`INSERT INTO isa.posts(tenant,space,id,data,accepted_at)
+		tx.exec(`INSERT INTO ensemble.posts(tenant,space,id,data,accepted_at)
      SELECT $1,$2,'reserved_'||n,jsonb_build_object('id','reserved_'||n,'thread',$3::text,
        'held',false,'allowAgents',false,'author','admin','intent','finding','text','withheld','created',$4::timestamptz)
       ,$4::timestamptz+(70000+n)*interval '1 microsecond'
      FROM generate_series(1,35000) n`, p.Tenant, p.Space, private, tx.Now)
 		var count int
-		if !tx.read("SELECT count(*) FROM isa.posts WHERE topic_id=$1", &count, private) || count != 35000 {
+		if !tx.read("SELECT count(*) FROM ensemble.posts WHERE topic_id=$1", &count, private) || count != 35000 {
 			t.Fatal("missing private rows", count, tx.failure)
 		}
 		return tx.failure
@@ -164,7 +164,7 @@ func TestLoginTopics(t *testing.T) {
 			return err
 		}
 		var count int
-		if !tx.read("SELECT count(*) FROM isa.posts WHERE topic_id=$1", &count, private) || count != 0 {
+		if !tx.read("SELECT count(*) FROM ensemble.posts WHERE topic_id=$1", &count, private) || count != 0 {
 			t.Fatal("read restricted rows", count, tx.failure)
 		}
 		return tx.failure

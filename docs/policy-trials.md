@@ -1,6 +1,6 @@
 # How many workers made progress together?
 
-One owner asked the harness to check [private-thread permissions](policy-checks.md) on an exhaustive grid of time values. This exercise runs the serving API, a PostgreSQL database and dedicated worker processes. Every worker receives a different range of inputs and computes every decision in that range. The expected decisions come from a separately represented table. The checker cannot write to a thread.
+One owner asked Ensemble to check [private-thread permissions](policy-checks.md) on an exhaustive grid of time values. This exercise runs the serving API, a PostgreSQL database and dedicated worker processes. Every worker receives a different range of inputs and computes every decision in that range. The expected decisions come from a separately represented table. The checker cannot write to a thread.
 
 Use this test to study scheduling, counting and failure under concurrent work. The product question is small enough to test against the actual database with 4,096 examples. The larger grids are synthetic performance workloads. They do not measure improved onboarding, model intelligence or database authorization throughput.
 
@@ -137,7 +137,7 @@ For a direct recount of the 500-worker case, use the following commands after `m
 ```sh
 folder=docs/results/private-read-500
 plan=d684f255cd9405568f4d3d855194afebac3b14057d82e4bd4218303ae2f764cc
-gzip -dc "$folder/planned.ndjson.gz" | .local/bin/isa capacity recount --trace \
+gzip -dc "$folder/planned.ndjson.gz" | .local/bin/ensemble capacity recount --trace \
   --corpus "$folder/matrix.ndjson" --plan-id "$plan" -
 ```
 
@@ -202,7 +202,7 @@ The live policy worker offers other jobs a turn after every eight decisions. Ten
 
 We tested the two paths in one binary using six workers, two jobs each and the same twelve assignments from the 912-step grid. Every job had to return the full count and report progress in order. The order of treatments was reversed in the middle two pairs. The decision rule before the first measurement was at least three wins in four pairs and at least 5% lower median time, repeated with our other heavy workloads stopped.
 
-| Other harness work on the Mac | Live scheduling in replay, seconds | Offline scheduling, seconds | Change in median |
+| Other Ensemble work on the Mac | Live scheduling in replay, seconds | Offline scheduling, seconds | Change in median |
 | --- | --- | --- | ---: |
 | During a large independent replay | 3.266, 2.777, 2.992, 3.958 | 2.234, 1.731, 1.748, 2.979 | −36.4% |
 | With our other heavy workloads stopped | 2.996, 2.815, 2.742, 2.734 | 1.783, 1.886, 1.863, 1.828 | −33.6% |
@@ -210,7 +210,7 @@ We tested the two paths in one binary using six workers, two jobs each and the s
 All eight pairs favored the change. These small samples omit service time, disk reads and final report processing. The first [model-led half hour](two-hosts.md#letting-the-model-choose-shorter-assignments) that passed used the original replay path. Its archived results are unchanged.
 
 ```sh
-GOMAXPROCS=6 ISA_COMPARE_SCHEDULING=yes go test -count=1 -v -timeout 6m \
+GOMAXPROCS=6 ENSEMBLE_COMPARE_SCHEDULING=yes go test -count=1 -v -timeout 6m \
   -run '^TestReplayScheduling$' ./internal/sandbox
 ```
 

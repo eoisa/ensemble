@@ -1,6 +1,6 @@
 {
   "demo": false,
-  "origin": "https://harness.acme.example.org",
+  "origin": "https://ensemble.acme.example.org",
   "oidc": {
     "issuer": "https://sign-in.example.org",
     "clientId": "example-client",
@@ -98,7 +98,7 @@
         }
       },
       "sandbox": {
-        "module": "/run/isa/checks/verify.wasm",
+        "module": "/run/ensemble/checks/verify.wasm",
         "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
         "snapshot": "src_example"
       }

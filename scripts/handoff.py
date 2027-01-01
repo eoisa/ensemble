@@ -29,7 +29,7 @@ def git(repo, *args, stamp=None):
 
 
 def cli(env, *args):
-    return json.loads(sp.check_output(["isa", *args], env=env, timeout=90))
+    return json.loads(sp.check_output(["ensemble", *args], env=env, timeout=90))
 
 
 def example(env, out, product, stamp=None):
@@ -53,7 +53,7 @@ def example(env, out, product, stamp=None):
     (repo / "unselected.txt").write_text("Local-only control\n")
     git(repo, "init", "-q", "--template=", "--object-format=sha1")
     git(repo, "add", "--all")
-    git(repo, "-c", "user.name=Example", "-c", "user.email=demo@isa.invalid",
+    git(repo, "-c", "user.name=Example", "-c", ("user.email=demo@isa.invalid" if stamp else "user.email=demo@ensemble.invalid"),
         "commit", "-qm", "Example before onboarding repair", stamp=stamp)
     base = git(repo, "rev-parse", "HEAD")
     source = root / Path(product).name
@@ -76,7 +76,7 @@ def prepare(env, out, product):
     source, digest = example(env, out, product)
     # Automatic approval is confined to this built-in synthetic exercise.
     sid = cli(env, "import", "--sha256", digest, source)["id"]
-    return dict(env, ISA_SNAPSHOT=sid), source
+    return dict(env, ENSEMBLE_SNAPSHOT=sid), source
 
 
 def verify(env, out, number, source, mission):
@@ -169,7 +169,7 @@ def replay_components(env, out, repo, source, row, patch):
     for n, component in enumerate(row["components"], 1):
         path = out / f"part-{n}.patch"
         path.write_text(component["patch"])
-        proc = sp.run(["isa", "evaluate", source, path], env=env, capture_output=True, timeout=90)
+        proc = sp.run(["ensemble", "evaluate", source, path], env=env, capture_output=True, timeout=90)
         grade = json.loads(proc.stdout)
         require(proc.returncode and not grade.get("verified") and grade["checks"] == row["suite"] and
                 grade["candidate"] == component["candidate"] and grade["base"] == row["base"] and

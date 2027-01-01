@@ -2,7 +2,7 @@
 
 Use these commands for a [first pilot](first-pilot.md) with detached JavaScript checks. The review joins the chosen Git revision, allowed files, baseline, model routes, GitHub destination, delivered change and settled model charges. Both comparison commands work offline. A workspace administrator exports the delivery from the service.
 
-**Keep the evidence private.** Use a trusted directory outside the source checkout. Give the reviewer the reviewed deployment configuration via `ISA_CONFIG` and access to the named reports. Keep credentials, private examples, raw invoices and the publisher's key on their respective systems. A digest helps detect a mix-up. It cannot prove who created a report. Retain the original reports and the two expected digests through an independent, trusted channel.
+**Keep the evidence private.** Use a trusted directory outside the source checkout. Give the reviewer the reviewed deployment configuration via `ENSEMBLE_CONFIG` and access to the named reports. Keep credentials, private examples, raw invoices and the publisher's key on their respective systems. A digest helps detect a mix-up. It cannot prove who created a report. Retain the original reports and the two expected digests through an independent, trusted channel.
 
 ## Limit a workspace to one pilot
 
@@ -43,7 +43,7 @@ An offline preview cannot substitute for either external observation. The review
 ```sh
 umask 077
 scope=acme/product
-isa pilot-plan "$scope" "$work" 1000000 >"$work/plan.json"
+ensemble pilot-plan "$scope" "$work" 1000000 >"$work/plan.json"
 jq . "$work/plan.json"
 ```
 
@@ -56,21 +56,21 @@ Start with **Start checked mission** in that same dialog. Keep the returned miss
 Use the approved [terminal login](connected.md#terminal-sign-in) for the pilot workspace. Capture one delivery and its ledger in the same service transaction. Keep the `pilotSHA256` from this administrator export independently.
 
 ```sh
-isa pilot-record "$mission" >"$work/pilot.json"
+ensemble pilot-record "$mission" >"$work/pilot.json"
 jq '{pilotSHA256, github, checks, ownerChecksPassed, usage}' "$work/pilot.json"
 jq '.github' "$work/pilot.json" >"$work/published.json"
 ```
 
 The export requires a delivered connected change, a visible verified patch and four confirmed publication effects. The GitHub lineage includes earlier correction rounds. A held or uncertain bill can appear in the export and still prevent the final comparison. Use the recorded `usage.ledgerSHA256` and `usage.accounts` to select the reporting scope for the [independent statement](statements.md). Preserve charges for failed attempts and superseded revisions.
 
-On the authorized publisher, use `published.json` for a [post-delivery GitHub check](github-audit.md#compare-current-state). Save the live result as `audit.json`. Supply a separate `statement.json` with gross USD microdollars and token totals from each provider. Do not copy charges from the harness into this file.
+On the authorized publisher, use `published.json` for a [post-delivery GitHub check](github-audit.md#compare-current-state). Save the live result as `audit.json`. Supply a separate `statement.json` with gross USD microdollars and token totals from each provider. Do not copy charges from Ensemble into this file.
 
 ## Compare
 
 On the review machine, supply the independently stored identifiers. The expected mission comes from the original run. The two SHA-256 values come from the trusted plan and administrator export. Do not derive all three from the directory being checked.
 
 ```sh
-isa pilot-review "$scope" "$work" "$mission" "$plan_sha" "$pilot_sha" \
+ensemble pilot-review "$scope" "$work" "$mission" "$plan_sha" "$pilot_sha" \
   >"$work/comparison.json"
 ```
 
@@ -85,7 +85,7 @@ A mismatch returns a nonzero exit status without a positive report. Inspect the 
 For a portfolio pilot, keep the exact original portfolio along with the launch evidence. Save the normal comparison at delivery. Once a repository owner has released the change and a later measurement period has closed, repeat the review with two more files.
 
 ```sh
-isa pilot-review "$scope" "$work" "$mission" "$plan_sha" "$pilot_sha" \
+ensemble pilot-review "$scope" "$work" "$mission" "$plan_sha" "$pilot_sha" \
   --outcomes "$original_portfolio" "$later_observations" \
   >"$work/after-release.json"
 jq '.outcomes.groups' "$work/after-release.json"

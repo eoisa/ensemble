@@ -73,7 +73,7 @@ try {
   const row = panel.locator('.mismatches details').first()
   await row.getByText('Job 2 · 255 of 256 passed').click()
   await expect(row).toContainText(
-    'isa corpus explain --matrix-id ' +
+    'ensemble corpus explain --matrix-id ' +
       manifest.digest +
       ' --job 2 --receipt job-2.json POLICY.ndjson',
   )

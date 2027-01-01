@@ -12,7 +12,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eoisa/isa-harness/internal/project"
+	"github.com/eoisa/ensemble/internal/project"
 )
 
 func repo(t *testing.T) (string, func(...string) string, func(string, string)) {

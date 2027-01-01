@@ -1,6 +1,6 @@
 # Review queue
 
-Open **Review queue** or run `isa attention`. The queue covers every mission you own in the current workspace, including those outside the 200 most recent. Each link opens the original mission, where you can inspect the evidence and act under the usual controls.
+Open **Review queue** or run `ensemble attention`. The queue covers every mission you own in the current workspace, including those outside the 200 most recent. Each link opens the original mission, where you can inspect the evidence and act under the usual controls.
 
 | View | Order | What to check |
 | --- | --- | --- |
@@ -16,10 +16,10 @@ Only the signed-in owner sees these reminders. Administrators use the same perso
 ## Read the queue programmatically
 
 ```sh
-isa attention
-isa attention MISSION_FROM_NEXT
-isa attention --paused
-isa attention --paused MISSION_FROM_NEXT
+ensemble attention
+ensemble attention MISSION_FROM_NEXT
+ensemble attention --paused
+ensemble attention --paused MISSION_FROM_NEXT
 ```
 
 `GET /v1/attention?kind=required` returns up to 12 items, server time and an optional `next` mission ID. Use `kind=paused` for the secondary view. Pass `after=MISSION_FROM_NEXT` for the following page. A changed or inaccessible marker can return 404. Restart from the beginning in that case. These are live pages across transactions. A concurrent change can move an item across pages. Refresh the first page before concluding that no work remains.
@@ -39,10 +39,10 @@ The migration backfills one projection per mission. PostgreSQL [transition relat
 The home page shows your workspace’s 12 most recently updated missions. Use **Browse mission history**, or type directly in **Search missions**, to search the entire workspace. Results appear in order of creation with the newest first, so an update to a mission does not move its start date. Use **My missions** for the current identity or the filter icon for running and publishing work. Use **Back to recent** to return to the short list. Your unsent objective stays in place.
 
 ```sh
-isa history --mine --running
-isa history --source SOURCE_ID --mine 'onboarding'
-isa history 'onboarding'
-isa history --after MISSION_ID 'onboarding'
+ensemble history --mine --running
+ensemble history --source SOURCE_ID --mine 'onboarding'
+ensemble history 'onboarding'
+ensemble history --after MISSION_ID 'onboarding'
 ```
 
 When the same goal appears several times, compare its product name and update time. Choose **Browse mission history** to restrict the list to a product source. The terminal and API use the exact source ID (`--source` or `source`). Include it again with the next marker. A withheld revision and a test copy created to check a delivery both omit this field and do not match any source filter.

@@ -9,7 +9,7 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/eoisa/isa-harness/internal/core"
+	"github.com/eoisa/ensemble/internal/core"
 )
 
 // Audience marks a private source and the exact aggregate approved by a

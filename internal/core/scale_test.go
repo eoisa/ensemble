@@ -15,7 +15,7 @@ import (
 // This is a storage and control test. Rows represent synthetic resident
 // workers. No model or tool work is performed and no active count is claimed.
 func TestScaleFixture(t *testing.T) {
-	if os.Getenv("ISA_SCALE_TEST") != "yes" {
+	if os.Getenv("ENSEMBLE_SCALE_TEST") != "yes" {
 		t.Skip("run make scale in the disposable drill database")
 	}
 	s := database(t)
@@ -54,9 +54,9 @@ func TestScaleFixture(t *testing.T) {
 		t.Helper()
 		if err := s.View(t.Context(), p, func(tx *Tx) error {
 			var workers, leases, total int
-			tx.read("SELECT count(*) FROM isa.tasks WHERE mission=$1 AND data->>'state'='running'", &workers, id)
-			tx.read("SELECT count(*) FROM isa.expenses WHERE mission=$1 AND data->>'state'='held'", &leases, id)
-			tx.read("SELECT count(*) FROM isa.tasks WHERE mission=$1", &total, id)
+			tx.read("SELECT count(*) FROM ensemble.tasks WHERE mission=$1 AND data->>'state'='running'", &workers, id)
+			tx.read("SELECT count(*) FROM ensemble.expenses WHERE mission=$1 AND data->>'state'='held'", &leases, id)
+			tx.read("SELECT count(*) FROM ensemble.tasks WHERE mission=$1", &total, id)
 			if workers != expect || leases != expect || total != 36436 {
 				return fmt.Errorf("workers=%d leases=%d tasks=%d", workers, leases, total)
 			}
@@ -72,7 +72,7 @@ func TestScaleFixture(t *testing.T) {
 	assertBoundedProjection(t, s, p, id)
 	assertDeepPaging(t, s, p, id)
 	var renewed []Job
-	if os.Getenv("ISA_FULL_WAVE") == "yes" {
+	if os.Getenv("ENSEMBLE_FULL_WAVE") == "yes" {
 		renewed = drillAdmissions(t, s, p, id, MaxBatch, 35000, 0)
 	} else {
 		drillAdmissions(t, s, p, id, 1, 128, 0)
@@ -209,7 +209,7 @@ func TestAdmissionDrillTail(t *testing.T) {
 // Re-open existing assignments to exercise the actual serialized admission
 // code under contention, with the account ledger full of recent activity.
 func drillAdmissions(t *testing.T, s *Store, p Principal, id string, batch, n, offset int) []Job {
-	if raw := os.Getenv("ISA_ADMISSION_SAMPLES"); batch == 1 && raw != "" {
+	if raw := os.Getenv("ENSEMBLE_ADMISSION_SAMPLES"); batch == 1 && raw != "" {
 		var err error
 		n, err = strconv.Atoi(raw)
 		if err != nil || n < 8 || n > 5000 {
@@ -223,9 +223,9 @@ func drillAdmissions(t *testing.T, s *Store, p Principal, id string, batch, n, o
 			tasks[i] = "worker" + strconv.Itoa(i+1+offset)
 			charges[i] = "attempt_" + tasks[i]
 		}
-		tx.exec(`UPDATE isa.expenses SET data=data||'{"state":"settled"}'::jsonb
+		tx.exec(`UPDATE ensemble.expenses SET data=data||'{"state":"settled"}'::jsonb
        WHERE mission=$1 AND id=ANY($2)`, id, charges)
-		tx.exec(`UPDATE isa.tasks SET data=data||'{"state":"ready"}'::jsonb WHERE mission=$1 AND id=ANY($2)`, id, tasks)
+		tx.exec(`UPDATE ensemble.tasks SET data=data||'{"state":"ready"}'::jsonb WHERE mission=$1 AND id=ANY($2)`, id, tasks)
 		return tx.failure
 	})
 	price := func(Scope, Mission, Task) (Quote, error) {
@@ -321,7 +321,7 @@ func drillRenewals(t *testing.T, s *Store, p Principal, id string, jobs []Job) {
 		}
 		if err := s.View(t.Context(), p, func(tx *Tx) error {
 			var refreshed int
-			tx.read(`SELECT count(*) FROM isa.live_leases WHERE mission=$1 AND id=ANY($2) AND lease_end>=$3`, &refreshed, id, ids, floor)
+			tx.read(`SELECT count(*) FROM ensemble.live_leases WHERE mission=$1 AND id=ANY($2) AND lease_end>=$3`, &refreshed, id, ids, floor)
 			if refreshed != len(jobs) {
 				return fmt.Errorf("renewed %d of %d", refreshed, len(jobs))
 			}
@@ -344,7 +344,7 @@ func assertDeepPaging(t *testing.T, s *Store, p Principal, id string) {
 		}
 		reads := func() int64 {
 			var n int64
-			tx.read(`SELECT sum(coalesce(idx_tup_fetch,0)+seq_tup_read)::bigint FROM pg_stat_xact_user_tables WHERE schemaname='isa' AND relname IN ('tasks','expenses','live_leases')`, &n)
+			tx.read(`SELECT sum(coalesce(idx_tup_fetch,0)+seq_tup_read)::bigint FROM pg_stat_xact_user_tables WHERE schemaname='ensemble' AND relname IN ('tasks','expenses','live_leases')`, &n)
 			return n
 		}
 		for _, state := range []string{"", "running", "charges"} {
@@ -413,7 +413,7 @@ func seedTreeWithReservation(t *testing.T, s *Store, p Principal, id, leafState 
 				role, state = "analyst", leafState
 			}
 			body := Task{Mission: id, Revision: 1, Role: role, State: state, Depth: level.depth, Grant: grant(role, false), Provider: "local/drill", Epoch: 1, Created: tx.Now, ReadyAt: tx.Now, Until: tx.Now.Add(5 * time.Minute)}
-			tx.exec(`INSERT INTO isa.tasks(tenant,space,id,mission,data)
+			tx.exec(`INSERT INTO ensemble.tasks(tenant,space,id,mission,data)
        SELECT $1,$2,$3||i,$4,$5::jsonb||jsonb_build_object(
         'id',$3||i,'attempt','attempt_'||$3||i,'name','Synthetic '||i,
         'parent',CASE WHEN $6::int=2 THEN $7::text ELSE $7||((i-1)/$8::int+1) END)
@@ -422,10 +422,10 @@ func seedTreeWithReservation(t *testing.T, s *Store, p Principal, id, leafState 
 		if leafState == "ready" {
 			return tx.failure
 		}
-		tx.exec(`INSERT INTO isa.expenses(tenant,space,id,mission,data)
+		tx.exec(`INSERT INTO ensemble.expenses(tenant,space,id,mission,data)
        SELECT $1,$2,data->>'attempt',$3,$4::jsonb||jsonb_build_object(
         'id',data->>'attempt','attempt',data->>'attempt','task',id)
-       FROM isa.tasks WHERE mission=$3 AND data->>'state'='running'`, p.Tenant, p.Space, id, Expense{Mission: id, State: "held", Provider: "local/drill", At: tx.Now, Account: "one-provider", Tokens: 1000, Reserved: unit})
+       FROM ensemble.tasks WHERE mission=$3 AND data->>'state'='running'`, p.Tenant, p.Space, id, Expense{Mission: id, State: "held", Provider: "local/drill", At: tx.Now, Account: "one-provider", Tokens: 1000, Reserved: unit})
 		if tx.slots(m) {
 			return errors.New("additional slot available at ceiling")
 		}

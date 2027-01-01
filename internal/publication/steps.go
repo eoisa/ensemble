@@ -8,7 +8,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/eoisa/isa-harness/internal/core"
+	"github.com/eoisa/ensemble/internal/core"
 )
 
 type actor struct {
@@ -47,9 +47,9 @@ func (c *client) findPR(head, body string) (int, error) {
 	return p.Number, nil
 }
 func pullBody(issue int, mission, digest string, repairLimit int) string {
-	body := fmt.Sprintf("Verified change for issue #%d.\n\nCandidate digest: %s\n\nProtected checks passed. Please review before merging. No deployment requested.\n\n<!-- isa:%s -->", issue, digest, mission)
+	body := fmt.Sprintf("Verified change for issue #%d.\n\nCandidate digest: %s\n\nProtected checks passed. Please review before merging. No deployment requested.\n\n<!-- ensemble:%s -->", issue, digest, mission)
 	if repairLimit > 0 {
-		body = fmt.Sprintf("Verified change for issue #%d. This branch may receive up to %d independently verified follow-up commits after required CI failures. Review checks on the latest head before merging. No deployment requested.\n\n<!-- isa:%s -->", issue, repairLimit, mission)
+		body = fmt.Sprintf("Verified change for issue #%d. This branch may receive up to %d independently verified follow-up commits after required CI failures. Review checks on the latest head before merging. No deployment requested.\n\n<!-- ensemble:%s -->", issue, repairLimit, mission)
 	}
 	return body
 }
@@ -178,7 +178,7 @@ func (c *client) findComment(marker, body string) (int64, error) {
 	return id, nil
 }
 func commentBody(mission string, pr int, head string) (string, string) {
-	marker := "<!-- isa:" + mission + " -->"
+	marker := "<!-- ensemble:" + mission + " -->"
 	body := fmt.Sprintf("Pull request #%d is ready for human review. Required checks passed on %s. No merge or deployment was performed. Live impact remains unmeasured.\n\n%s", pr, head, marker)
 	return marker, body
 }

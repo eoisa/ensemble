@@ -109,9 +109,9 @@ func (t *Tx) expose(m *Mission, task Task) ([]Post, int, int) {
 		m.Context = list[string](t, `SELECT chosen.id FROM unnest($3::text[]) route(value)
     CROSS JOIN unnest($5::text[]) scope(source)
     CROSS JOIN LATERAL (
-     SELECT p.id,p.accepted_at FROM isa.posts p
+     SELECT p.id,p.accepted_at FROM ensemble.posts p
      WHERE p.tenant=$1 AND p.space=$2 AND p.board_route=route.value AND p.agent_source=scope.source AND (p.data->>'created')::timestamptz<=$4
-       AND EXISTS(SELECT 1 FROM isa.threads th WHERE th.tenant=$1 AND th.space=$2 AND th.id=p.topic_id AND th.data->>'private'='false' OFFSET 0)
+       AND EXISTS(SELECT 1 FROM ensemble.threads th WHERE th.tenant=$1 AND th.space=$2 AND th.id=p.topic_id AND th.data->>'private'='false' OFFSET 0)
      ORDER BY p.accepted_at DESC,p.id DESC LIMIT 6
     ) chosen ORDER BY chosen.accepted_at DESC,chosen.id DESC LIMIT 6`, t.Tenant, t.Space, routes, m.Created, scopes)
 	}
@@ -122,7 +122,7 @@ func (t *Tx) expose(m *Mission, task Task) ([]Post, int, int) {
 	counts := map[string]int{}
 	if len(m.Follow) > 0 {
 		if len(m.Context) > 0 {
-			for _, thread := range list[string](t, `SELECT (SELECT topic_id FROM isa.posts WHERE tenant=$1 AND space=$2 AND id=w.id) FROM unnest($3::text[]) w(id)`, t.Tenant, t.Space, m.Context) {
+			for _, thread := range list[string](t, `SELECT (SELECT topic_id FROM ensemble.posts WHERE tenant=$1 AND space=$2 AND id=w.id) FROM unnest($3::text[]) w(id)`, t.Tenant, t.Space, m.Context) {
 				counts[thread]++
 			}
 		}
@@ -136,10 +136,10 @@ func (t *Tx) expose(m *Mission, task Task) ([]Post, int, int) {
 			ids := list[string](t, `SELECT chosen.id FROM unnest($3::text[]) route(value)
     CROSS JOIN unnest($6::text[]) scope(source)
     CROSS JOIN LATERAL (
-     SELECT p.id,p.accepted_at FROM isa.posts p
+     SELECT p.id,p.accepted_at FROM ensemble.posts p
      WHERE p.tenant=$1 AND p.space=$2 AND p.topic_id COLLATE "C"=$4
        AND p.board_route COLLATE "C"=route.value AND p.agent_source=scope.source
-       AND EXISTS (SELECT 1 FROM isa.threads th WHERE th.tenant=$1 AND th.space=$2 AND th.id=$4 AND th.data->>'private'='false')
+       AND EXISTS (SELECT 1 FROM ensemble.threads th WHERE th.tenant=$1 AND th.space=$2 AND th.id=$4 AND th.data->>'private'='false')
      ORDER BY p.accepted_at DESC,p.id DESC LIMIT $5
     ) chosen ORDER BY chosen.accepted_at DESC,chosen.id DESC LIMIT $5`, t.Tenant, t.Space, routes, thread, topicWindow, scopes)
 			for _, id := range ids {
@@ -164,7 +164,7 @@ func (t *Tx) expose(m *Mission, task Task) ([]Post, int, int) {
 		ids := list[string](t, `SELECT chosen.id FROM unnest($5::text[]) route(value)
     CROSS JOIN unnest($6::text[]) scope(source)
     CROSS JOIN LATERAL (
-     SELECT p.id,p.accepted_at FROM isa.posts p WHERE p.tenant=$1 AND p.space=$2 AND p.topic_id COLLATE "C"=$3
+     SELECT p.id,p.accepted_at FROM ensemble.posts p WHERE p.tenant=$1 AND p.space=$2 AND p.topic_id COLLATE "C"=$3
      AND p.team_route COLLATE "C"=route.value AND p.agent_source=scope.source AND (p.data->>'mission'=$4 OR p.data->>'allowAgents'='true')
      ORDER BY p.accepted_at DESC,p.id DESC LIMIT 26
     ) chosen ORDER BY chosen.accepted_at DESC,chosen.id DESC LIMIT 26`, t.Tenant, t.Space, m.Topic, m.ID, routes, scopes)
@@ -185,7 +185,7 @@ func (t *Tx) expose(m *Mission, task Task) ([]Post, int, int) {
 	// prefer walking the entire workspace timeline in acceptance order.
 	posts := list[Post](t, `SELECT p.data FROM unnest($3::text[]) w(id)
         CROSS JOIN LATERAL (
-          SELECT data,accepted_at FROM isa.posts WHERE tenant=$1 AND space=$2 AND id=w.id OFFSET 0
+          SELECT data,accepted_at FROM ensemble.posts WHERE tenant=$1 AND space=$2 AND id=w.id OFFSET 0
         ) p ORDER BY p.accepted_at,w.id`, t.Tenant, t.Space, m.Context)
 	for _, p := range posts {
 		if !p.permitsSnapshot(m.Snapshot) {

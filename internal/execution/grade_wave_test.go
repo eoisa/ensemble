@@ -14,10 +14,10 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/eoisa/isa-harness/internal/config"
-	"github.com/eoisa/isa-harness/internal/core"
-	"github.com/eoisa/isa-harness/internal/sandbox"
-	"github.com/eoisa/isa-harness/internal/workset"
+	"github.com/eoisa/ensemble/internal/config"
+	"github.com/eoisa/ensemble/internal/core"
+	"github.com/eoisa/ensemble/internal/sandbox"
+	"github.com/eoisa/ensemble/internal/workset"
 )
 
 // Release all results together, independently of the distribution of
@@ -25,7 +25,7 @@ import (
 // capacity trial. Each engine has its own identity, worker queue, PostgreSQL
 // pool and writer scheduler. The engines share one Go process.
 func TestGradeWave(t *testing.T) {
-	size := os.Getenv("ISA_SETTLEMENT_TEST")
+	size := os.Getenv("ENSEMBLE_SETTLEMENT_TEST")
 	var delay time.Duration
 	switch size {
 	case "stop-held", "stop-held-large":
@@ -42,11 +42,11 @@ func TestGradeWave(t *testing.T) {
 	if size == "stop-large" {
 		size = "large"
 	}
-	db := os.Getenv("ISA_DATABASE_URL")
+	db := os.Getenv("ENSEMBLE_DATABASE_URL")
 	if (size != "small" && size != "wide" && size != "large" && size != "sustained") || testing.Short() {
 		t.Skip("use make settlement, settlement-wide, settlement-large or settlement-sustained")
 	}
-	if !strings.Contains(db, "dbname=isa_drill_") {
+	if !strings.Contains(db, "dbname=ensemble_drill_") {
 		t.Fatal("requires a fresh disposable database")
 	}
 	pools, slots, ticks := 4, 320, 24
@@ -284,33 +284,33 @@ func (t *waveTrace) TraceQueryStart(ctx context.Context, _ *pgx.Conn, d pgx.Trac
 	}
 	kind := ""
 	switch {
-	case strings.Contains(d.SQL, "SELECT isa.fence_work("):
+	case strings.Contains(d.SQL, "SELECT ensemble.fence_work("):
 		kind = "fence"
 	case strings.Contains(d.SQL, "pg_advisory_xact_lock_shared($3::int"):
 		kind = "shared"
 	case strings.Contains(d.SQL, "pg_advisory_xact_lock($3::int"):
 		kind = "exclusive"
-	case strings.Contains(d.SQL, "INSERT INTO isa.observations("):
+	case strings.Contains(d.SQL, "INSERT INTO ensemble.observations("):
 		kind = "observations"
-	case strings.Contains(d.SQL, "INSERT INTO isa.corpus_grades("):
+	case strings.Contains(d.SQL, "INSERT INTO ensemble.corpus_grades("):
 		kind = "grades"
-	case strings.Contains(d.SQL, "FROM isa.corpus_grades g"):
+	case strings.Contains(d.SQL, "FROM ensemble.corpus_grades g"):
 		kind = "proof"
-	case strings.Contains(d.SQL, "FROM isa.live_leases") || strings.Contains(d.SQL, "JOIN isa.live_leases"):
+	case strings.Contains(d.SQL, "FROM ensemble.live_leases") || strings.Contains(d.SQL, "JOIN ensemble.live_leases"):
 		kind = "lease_read"
-	case strings.Contains(d.SQL, "FROM isa.live_tasks") || strings.Contains(d.SQL, "JOIN isa.live_tasks"):
+	case strings.Contains(d.SQL, "FROM ensemble.live_tasks") || strings.Contains(d.SQL, "JOIN ensemble.live_tasks"):
 		kind = "task_read"
-	case strings.Contains(d.SQL, "isa.pending_child("):
+	case strings.Contains(d.SQL, "ensemble.pending_child("):
 		kind = "parent_wakeup"
-	case strings.Contains(d.SQL, "UPDATE isa.tasks") || strings.Contains(d.SQL, "INSERT INTO isa.tasks"):
+	case strings.Contains(d.SQL, "UPDATE ensemble.tasks") || strings.Contains(d.SQL, "INSERT INTO ensemble.tasks"):
 		kind = "task_write"
-	case strings.Contains(d.SQL, "INSERT INTO isa.events"):
+	case strings.Contains(d.SQL, "INSERT INTO ensemble.events"):
 		kind = "events"
-	case strings.Contains(d.SQL, "INSERT INTO isa.expenses"):
+	case strings.Contains(d.SQL, "INSERT INTO ensemble.expenses"):
 		kind = "expenses"
-	case strings.Contains(d.SQL, "isa.missions"):
+	case strings.Contains(d.SQL, "ensemble.missions"):
 		kind = "missions"
-	case strings.Contains(d.SQL, "isa.live_leases"):
+	case strings.Contains(d.SQL, "ensemble.live_leases"):
 		kind = "leases"
 	case d.SQL == "begin" || d.SQL == "commit" || d.SQL == "rollback":
 		kind = "transaction"

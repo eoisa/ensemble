@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eoisa/isa-harness/internal/core"
+	"github.com/eoisa/ensemble/internal/core"
 )
 
 // Production renewal path, synthetic leases. No tool or model dispatch.
@@ -38,7 +38,7 @@ type controlPair struct {
 
 func TestStaggeredControl(t *testing.T) {
 	var rounds int
-	name := os.Getenv("ISA_STAGGER_TEST")
+	name := os.Getenv("ENSEMBLE_STAGGER_TEST")
 	switch name {
 	case "stagger", "forum-load":
 		rounds = 2
@@ -47,7 +47,7 @@ func TestStaggeredControl(t *testing.T) {
 	default:
 		t.Skip("use make stagger, steady, forum-load, forum-window or forum-isolated")
 	}
-	if testing.Short() || os.Getenv("ISA_ADMIN_URL") == "" || os.Getenv("ISA_DATABASE_URL") == "" {
+	if testing.Short() || os.Getenv("ENSEMBLE_ADMIN_URL") == "" || os.Getenv("ENSEMBLE_DATABASE_URL") == "" {
 		t.Fatal("requires an isolated database")
 	}
 	ctx := t.Context()
@@ -57,20 +57,20 @@ func TestStaggeredControl(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	check(core.Migrate(ctx, os.Getenv("ISA_ADMIN_URL")))
+	check(core.Migrate(ctx, os.Getenv("ENSEMBLE_ADMIN_URL")))
 	openDB := func(dsn string) *core.Store {
 		s, err := core.Open(ctx, dsn+" pool_max_conns=1")
 		check(err)
 		t.Cleanup(s.Pool.Close)
 		return s
 	}
-	dsn := os.Getenv("ISA_DATABASE_URL")
+	dsn := os.Getenv("ENSEMBLE_DATABASE_URL")
 	open := func() *core.Store { return openDB(dsn) }
 	peerDSN, peerEndpoint := dsn, ""
 	if name == "forum-isolated" {
-		peerDSN = os.Getenv("ISA_PEER_URL")
-		peerAdmin := os.Getenv("ISA_PEER_ADMIN_URL")
-		if peerDSN == "" || peerAdmin == "" || peerDSN == dsn || peerAdmin == os.Getenv("ISA_ADMIN_URL") {
+		peerDSN = os.Getenv("ENSEMBLE_PEER_URL")
+		peerAdmin := os.Getenv("ENSEMBLE_PEER_ADMIN_URL")
+		if peerDSN == "" || peerAdmin == "" || peerDSN == dsn || peerAdmin == os.Getenv("ENSEMBLE_ADMIN_URL") {
 			t.Fatal("missing separate customer cluster")
 		}
 		check(core.Migrate(ctx, peerAdmin))
@@ -202,8 +202,8 @@ func TestStaggeredControl(t *testing.T) {
 	sample := func(label string) {
 		x := storageSample{Label: label}
 		check(meter.Pool.QueryRow(ctx, `SELECT pg_wal_lsn_diff(pg_current_wal_insert_lsn(),'0/0')::bigint,
-     pg_total_relation_size('isa.tasks'::regclass),
-     coalesce(pg_total_relation_size(to_regclass('isa.live_leases')),0),
+     pg_total_relation_size('ensemble.tasks'::regclass),
+     coalesce(pg_total_relation_size(to_regclass('ensemble.live_leases')),0),
      num_requested,num_timed FROM pg_stat_checkpointer`).Scan(&x.Position, &x.TaskBytes, &x.LeaseBytes, &x.Requested, &x.Timed))
 		storage = append(storage, x)
 		t.Logf("storage %s: position=%d task=%d leases=%d", x.Label, x.Position, x.TaskBytes, x.LeaseBytes)

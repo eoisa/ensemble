@@ -9,21 +9,21 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eoisa/isa-harness/internal/config"
-	"github.com/eoisa/isa-harness/internal/core"
-	"github.com/eoisa/isa-harness/internal/execution"
-	"github.com/eoisa/isa-harness/internal/testkit"
+	"github.com/eoisa/ensemble/internal/config"
+	"github.com/eoisa/ensemble/internal/core"
+	"github.com/eoisa/ensemble/internal/execution"
+	"github.com/eoisa/ensemble/internal/testkit"
 )
 
 // The lead decisions and specialist replies use scripted transports.
 // All three executions, grants, receipts, comparisons and release are real.
 func TestIndependentCounts(t *testing.T) {
-	path := os.Getenv("ISA_TEST_ACTIVATION")
-	if testing.Short() || path == "" || os.Getenv("ISA_DATABASE_URL") == "" {
+	path := os.Getenv("ENSEMBLE_TEST_ACTIVATION")
+	if testing.Short() || path == "" || os.Getenv("ENSEMBLE_DATABASE_URL") == "" {
 		t.Skip("make analysis")
 	}
 	ctx := t.Context()
-	s, err := core.Open(ctx, os.Getenv("ISA_DATABASE_URL"))
+	s, err := core.Open(ctx, os.Getenv("ENSEMBLE_DATABASE_URL"))
 	if err != nil {
 		t.Fatal(err)
 	}

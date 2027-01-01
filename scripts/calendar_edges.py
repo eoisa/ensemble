@@ -68,7 +68,7 @@ def main():
         batch = root / "later.ndjson"
         data = b"".join(json.dumps(obj).encode() + b"\n" for obj in rows)
         batch.write_bytes(data)
-        proc = sp.run([Path(".local/bin/isa").resolve(), "evaluate", "--batch", batch], cwd=root,
+        proc = sp.run([Path(".local/bin/ensemble").resolve(), "evaluate", "--batch", batch], cwd=root,
                       capture_output=True, timeout=600, env={"PATH": os.environ["PATH"]})
         report = json.loads(proc.stdout)
         require(len(rows) == 36 and sha256(data).hexdigest() == report["inputSHA256"], "wrong input")

@@ -6,8 +6,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/eoisa/isa-harness/internal/core"
-	"github.com/eoisa/isa-harness/internal/terminal"
+	"github.com/eoisa/ensemble/internal/core"
+	"github.com/eoisa/ensemble/internal/terminal"
 	"golang.org/x/oauth2"
 )
 

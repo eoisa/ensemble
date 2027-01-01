@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eoisa/isa-harness/internal/core"
+	"github.com/eoisa/ensemble/internal/core"
 )
 
 func validModel() Route {
@@ -56,7 +56,7 @@ func TestModelConfigConflicts(t *testing.T) {
 		"invalid id":                         func(r *Route) { r.AccountID = "group/account" },
 		"missing digest":                     func(r *Route) { r.KeyDigest = "" },
 		"invalid digest":                     func(r *Route) { r.KeyDigest = strings.Repeat("0", 64) },
-		"secret reuse":                       func(r *Route) { r.Secret = "ISA_ADMIN_URL" },
+		"secret reuse":                       func(r *Route) { r.Secret = "ENSEMBLE_ADMIN_URL" },
 		"issuer reuse":                       func(r *Route) { r.Secret = hosted().OIDC.Secret },
 		"account alias":                      func(r *Route) { r.AccountID = "another" },
 		"provider alias":                     func(r *Route) { r.Provider = "anthropic" },

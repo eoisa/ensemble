@@ -13,15 +13,15 @@ db:
 web:
 	npm --prefix web run build
 build: web
-	env go build -trimpath -o .local/bin/isa ./cmd/isa
+	env go build -trimpath -o .local/bin/ensemble ./cmd/ensemble
 setup: db build
-	eval "$$(scripts/db env)" && isa init
+	eval "$$(scripts/db env)" && ensemble init
 start: setup
-	eval "$$(scripts/db env)" && unset ISA_ADMIN_URL && isa serve
+	eval "$$(scripts/db env)" && unset ENSEMBLE_ADMIN_URL && ensemble serve
 voice:
 	scripts/voice
 start-voice: setup voice
-	eval "$$(scripts/db env)" && unset ISA_ADMIN_URL && ISA_VOICE_BIN="$(CURDIR)/.local/voice/build/bin/whisper-cli" ISA_VOICE_MODEL="$(CURDIR)/.local/voice/ggml-tiny.en.bin" isa serve
+	eval "$$(scripts/db env)" && unset ENSEMBLE_ADMIN_URL && ENSEMBLE_VOICE_BIN="$(CURDIR)/.local/voice/build/bin/whisper-cli" ENSEMBLE_VOICE_MODEL="$(CURDIR)/.local/voice/ggml-tiny.en.bin" ensemble serve
 dev: bootstrap start
 .PHONY: alpha alpha-device
 alpha: db build
@@ -44,7 +44,7 @@ check:
 	python3 -B scripts/sufficient_reader.py
 	python3 -B scripts/examples_reader.py
 	env go vet ./...
-	set -o pipefail; go list -deps ./cmd/isa | awk '/^github[.]com\/eoisa\/isa-harness\/internal\/testkit(\/|$$)/ { exit 1 }'
+	set -o pipefail; go list -deps ./cmd/ensemble | awk '/^github[.]com\/eoisa\/ensemble\/internal\/testkit(\/|$$)/ { exit 1 }'
 	test -z "$$(gofmt -l cmd internal examples)"
 	npm --prefix web run check
 e2e: build .local/inference/invitecheck.wasm
@@ -59,23 +59,23 @@ recovery:
 
 .PHONY: stage-capacity
 stage-capacity:
-	go build -trimpath -o .local/bin/isa ./cmd/isa
-	python3 -B scripts/stage_capacity.py .local/bin/isa
+	go build -trimpath -o .local/bin/ensemble ./cmd/ensemble
+	python3 -B scripts/stage_capacity.py .local/bin/ensemble
 
 .PHONY: stage-check stage-smoke stage-admission stage-schedule stage-publisher
 stage-publisher:
-	go build -trimpath -o .local/bin/isa ./cmd/isa
+	go build -trimpath -o .local/bin/ensemble ./cmd/ensemble
 	python3 -I scripts/stage-admission --publication
 stage-schedule:
-	go build -trimpath -o .local/bin/isa ./cmd/isa
+	go build -trimpath -o .local/bin/ensemble ./cmd/ensemble
 	python3 -I scripts/stage-admission --schedule
 stage-admission:
-	go build -trimpath -o .local/bin/isa ./cmd/isa
+	go build -trimpath -o .local/bin/ensemble ./cmd/ensemble
 	python3 -I scripts/stage-admission
 stage-check:
 	scripts/check-stage
 stage-smoke: build .local/inference/invitecheck.wasm
-	ISA_STAGE_TEST=yes go test -count=1 -race -v -timeout=5m ./cmd/isa -run '^TestStaged(Policy|Split)?Processes$$'
+	ENSEMBLE_STAGE_TEST=yes go test -count=1 -race -v -timeout=5m ./cmd/ensemble -run '^TestStaged(Policy|Split)?Processes$$'
 
 .PHONY: hosted-selection hosted-selection-model
 hosted-selection:
@@ -85,56 +85,56 @@ hosted-selection-model: device
 
 .PHONY: hosted-processes hosted-publisher-crash pilot-process-binaries
 pilot-process-binaries: .local/inference/invitecheck.wasm
-	go build -trimpath -o .local/bin/isa ./cmd/isa
+	go build -trimpath -o .local/bin/ensemble ./cmd/ensemble
 	# Use the same compiler mode as the service. Run race checks separately.
-	go test -c -trimpath -o .local/bin/pilot-worker.test ./cmd/isa
+	go test -c -trimpath -o .local/bin/pilot-worker.test ./cmd/ensemble
 .PHONY: hosted-model-crash
 hosted-model-crash: pilot-process-binaries
-	ISA_TEST_CHILD_BINARY="$(CURDIR)/.local/bin/pilot-worker.test" ISA_HOSTED_SPLIT=yes ISA_OWNER_CASE=passed ISA_TEST_CRASH_MODELS=yes scripts/scale hosted-holdout
+	ENSEMBLE_TEST_CHILD_BINARY="$(CURDIR)/.local/bin/pilot-worker.test" ENSEMBLE_HOSTED_SPLIT=yes ENSEMBLE_OWNER_CASE=passed ENSEMBLE_TEST_CRASH_MODELS=yes scripts/scale hosted-holdout
 hosted-publisher-crash: pilot-process-binaries
-	ISA_TEST_CHILD_BINARY="$(CURDIR)/.local/bin/pilot-worker.test" ISA_HOSTED_SPLIT=yes ISA_OWNER_CASE=passed ISA_TEST_CRASH_ISSUE=yes scripts/scale hosted-holdout
+	ENSEMBLE_TEST_CHILD_BINARY="$(CURDIR)/.local/bin/pilot-worker.test" ENSEMBLE_HOSTED_SPLIT=yes ENSEMBLE_OWNER_CASE=passed ENSEMBLE_TEST_CRASH_ISSUE=yes scripts/scale hosted-holdout
 hosted-processes: pilot-process-binaries
-	for mode in rejected changed passed; do ISA_TEST_CRASH_ISSUE=no ISA_TEST_CHILD_BINARY="$(CURDIR)/.local/bin/pilot-worker.test" ISA_HOSTED_SPLIT=yes ISA_OWNER_CASE=$$mode scripts/scale hosted-holdout || exit 1; done
+	for mode in rejected changed passed; do ENSEMBLE_TEST_CRASH_ISSUE=no ENSEMBLE_TEST_CHILD_BINARY="$(CURDIR)/.local/bin/pilot-worker.test" ENSEMBLE_HOSTED_SPLIT=yes ENSEMBLE_OWNER_CASE=$$mode scripts/scale hosted-holdout || exit 1; done
 
 .PHONY: hosted-holdout hosted-holdout-model hosted-split hosted-split-model
 hosted-split:
-	ISA_HOSTED_SPLIT=yes $(MAKE) hosted-holdout
+	ENSEMBLE_HOSTED_SPLIT=yes $(MAKE) hosted-holdout
 
 hosted-split-model:
-	ISA_HOSTED_SPLIT=yes $(MAKE) hosted-holdout-model
+	ENSEMBLE_HOSTED_SPLIT=yes $(MAKE) hosted-holdout-model
 
 hosted-holdout-model: device
-	go build -trimpath -o .local/bin/isa ./cmd/isa
-	for mode in rejected changed passed; do ISA_HOSTED_INFERENCE=yes ISA_OWNER_CASE=$$mode scripts/with-device scripts/scale hosted-holdout || exit 1; done
+	go build -trimpath -o .local/bin/ensemble ./cmd/ensemble
+	for mode in rejected changed passed; do ENSEMBLE_HOSTED_INFERENCE=yes ENSEMBLE_OWNER_CASE=$$mode scripts/with-device scripts/scale hosted-holdout || exit 1; done
 
 hosted-holdout: .local/inference/invitecheck.wasm
-	go build -trimpath -o .local/bin/isa ./cmd/isa
-	for mode in rejected changed passed; do ISA_OWNER_CASE=$$mode scripts/scale hosted-holdout || exit 1; done
+	go build -trimpath -o .local/bin/ensemble ./cmd/ensemble
+	for mode in rejected changed passed; do ENSEMBLE_OWNER_CASE=$$mode scripts/scale hosted-holdout || exit 1; done
 
 .PHONY: hosted hosted-model hosted-portfolio hosted-portfolio-model hosted-pair hosted-pair-model hosted-joint-model
 hosted-portfolio hosted-pair: .local/inference/invitecheck.wasm
-	go build -trimpath -o .local/bin/isa ./cmd/isa
+	go build -trimpath -o .local/bin/ensemble ./cmd/ensemble
 	scripts/scale $@
 
 .PHONY: hosted-processes-mixed
 hosted-processes-mixed: pilot-process-binaries
 	scripts/fetch-device --two-models
-	ISA_TEST_CRASH_ISSUE=no ISA_TEST_CHILD_BINARY="$(CURDIR)/.local/bin/pilot-worker.test" scripts/with-device --two-models scripts/scale hosted-split-mixed
+	ENSEMBLE_TEST_CRASH_ISSUE=no ENSEMBLE_TEST_CHILD_BINARY="$(CURDIR)/.local/bin/pilot-worker.test" scripts/with-device --two-models scripts/scale hosted-split-mixed
 
 .PHONY: hosted-split-mixed
 hosted-split-mixed: .local/inference/invitecheck.wasm
 	scripts/fetch-device --two-models
-	go build -trimpath -o .local/bin/isa ./cmd/isa
+	go build -trimpath -o .local/bin/ensemble ./cmd/ensemble
 	scripts/with-device --two-models scripts/scale hosted-split-mixed
 
 .PHONY: hosted-joint-mixed
 hosted-joint-mixed: .local/inference/invitecheck.wasm
 	scripts/fetch-device --two-models
-	go build -trimpath -o .local/bin/isa ./cmd/isa
+	go build -trimpath -o .local/bin/ensemble ./cmd/ensemble
 	scripts/with-device --two-models scripts/scale hosted-joint-model
 
 hosted-portfolio-model hosted-pair-model hosted-joint-model: device
-	go build -trimpath -o .local/bin/isa ./cmd/isa
+	go build -trimpath -o .local/bin/ensemble ./cmd/ensemble
 	scripts/with-device scripts/scale $@
 
 hosted-model: device
@@ -145,7 +145,7 @@ hosted:
 
 .PHONY: isolation
 isolation:
-	go build -trimpath -o .local/bin/isa ./cmd/isa
+	go build -trimpath -o .local/bin/ensemble ./cmd/ensemble
 	scripts/scale isolation
 
 .PHONY: settlement settlement-wide settlement-large settlement-sustained settlement-stop settlement-stop-large settlement-stop-held settlement-stop-held-large settlement-stop-cancel
@@ -175,7 +175,7 @@ residents residents-window:
 .PHONY: pools
 pools:
 	command -v nats-server >/dev/null || go install github.com/nats-io/nats-server/v2@v2.15.4
-	go build -o .local/bin/isa ./cmd/isa
+	go build -o .local/bin/ensemble ./cmd/ensemble
 	scripts/scale pools
 
 .PHONY: checker device start-device pilot start-full pilot-products pilot-reports pilot-rates pilot-choices
@@ -187,22 +187,22 @@ pools:
 	mkdir -p .local/inference
 	GOOS=wasip1 GOARCH=wasm CGO_ENABLED=0 go build -buildvcs=false -trimpath -o $@ ./examples/activation
 analysis: .local/inference/activation.wasm
-	ISA_TEST_ACTIVATION="$(CURDIR)/$<" scripts/scale analysis
+	ENSEMBLE_TEST_ACTIVATION="$(CURDIR)/$<" scripts/scale analysis
 pilot-analysis: db build device .local/inference/activation.wasm
 	scripts/with-device scripts/pilot --analysis
 pilot-repeat: db build device .local/inference/activation.wasm
 	scripts/with-device scripts/pilot --repeat
 checker: .local/inference/invitecheck.wasm
-	ISA_TEST_INVITE_MODULE="$(CURDIR)/$<" go test ./internal/sandbox -run '^TestIsolated(Invitation|Function|Joint|Pair|Prepared|Corpus|Matrix|Process|Omission)Checker$$' -count=1 -v
-	ISA_TEST_INVITE_MODULE="$(CURDIR)/$<" go test ./cmd/isa -run '^Test(EvaluateFunction|EvaluateCompiled|TrialChecker|TrialOmissions|ReviewFunction|SolvePortfolio|SplitSnapshot|SplitSnapshotPair|LocalCorpusWASI)$$' -count=1 -v
+	ENSEMBLE_TEST_INVITE_MODULE="$(CURDIR)/$<" go test ./internal/sandbox -run '^TestIsolated(Invitation|Function|Joint|Pair|Prepared|Corpus|Matrix|Process|Omission)Checker$$' -count=1 -v
+	ENSEMBLE_TEST_INVITE_MODULE="$(CURDIR)/$<" go test ./cmd/ensemble -run '^Test(EvaluateFunction|EvaluateCompiled|TrialChecker|TrialOmissions|ReviewFunction|SolvePortfolio|SplitSnapshot|SplitSnapshotPair|LocalCorpusWASI)$$' -count=1 -v
 	$(MAKE) delivery-audit
-	ISA_TEST_INVITE_MODULE="$(CURDIR)/$<" scripts/scale matrix-recovery
+	ENSEMBLE_TEST_INVITE_MODULE="$(CURDIR)/$<" scripts/scale matrix-recovery
 device: .local/inference/invitecheck.wasm
 	scripts/fetch-device
 pilot: db build device
 	scripts/with-device scripts/pilot
 pilot-choices: device
-	scripts/with-device env ISA_SELECTIONS_LIVE=yes go test ./internal/providers -run '^TestMeasureChoices$$' -count=1 -v
+	scripts/with-device env ENSEMBLE_SELECTIONS_LIVE=yes go test ./internal/providers -run '^TestMeasureChoices$$' -count=1 -v
 pilot-reports: db build device
 	scripts/with-device scripts/pilot --reports
 pilot-rates: db build device
@@ -211,7 +211,7 @@ pilot-products: db build device
 	scripts/with-device scripts/pilot --products
 .PHONY: pilot-redirect
 pilot-redirect: device
-	scripts/with-device env ISA_REDIRECT_LIVE=yes go test ./internal/providers -run '^TestRedirectAfterJointLossOfHelper$$' -count=1 -v
+	scripts/with-device env ENSEMBLE_REDIRECT_LIVE=yes go test ./internal/providers -run '^TestRedirectAfterJointLossOfHelper$$' -count=1 -v
 .PHONY: pilot-pair
 pilot-pair: db build device
 	scripts/with-device scripts/pilot --pair
@@ -233,24 +233,24 @@ pilot-population: db build device
 pilot-fieldwork: db build device
 	scripts/with-device scripts/pilot --fieldwork
 fieldwork-controls: .local/inference/invitecheck.wasm
-	go build -trimpath -o .local/bin/isa ./cmd/isa
+	go build -trimpath -o .local/bin/ensemble ./cmd/ensemble
 	python3 -B scripts/mission_witnesses.py --fieldwork
 .PHONY: pilot-comparisons comparison-controls
 pilot-comparisons: db build device
 	scripts/with-device scripts/pilot --comparisons
 comparison-controls: .local/inference/invitecheck.wasm
-	go build -trimpath -o .local/bin/isa ./cmd/isa
+	go build -trimpath -o .local/bin/ensemble ./cmd/ensemble
 	python3 -B scripts/mission_witnesses.py --comparisons
 .PHONY: pilot-alternatives alternatives-controls
 pilot-alternatives: db build device
 	scripts/with-device scripts/pilot --alternatives
 alternatives-controls: .local/inference/invitecheck.wasm
-	go build -trimpath -o .local/bin/isa ./cmd/isa
+	go build -trimpath -o .local/bin/ensemble ./cmd/ensemble
 	python3 -B scripts/mission_witnesses.py --alternatives
 pilot-validation: db build device
 	scripts/with-device scripts/pilot --validation
 validation-controls: .local/inference/invitecheck.wasm
-	go build -trimpath -o .local/bin/isa ./cmd/isa
+	go build -trimpath -o .local/bin/ensemble ./cmd/ensemble
 	python3 -B scripts/mission_witnesses.py --validation
 pilot-new-products: db build device
 	scripts/with-device scripts/pilot --new-products
@@ -271,40 +271,40 @@ mission-report:
 	python3 -B scripts/field_archive.py
 .PHONY: field-replay
 field-replay: .local/inference/invitecheck.wasm
-	go build -trimpath -o .local/bin/isa ./cmd/isa
+	go build -trimpath -o .local/bin/ensemble ./cmd/ensemble
 	python3 -B scripts/field_archive.py --replay
 .PHONY: brief-replay
 brief-replay: .local/inference/invitecheck.wasm
-	go build -trimpath -o .local/bin/isa ./cmd/isa
+	go build -trimpath -o .local/bin/ensemble ./cmd/ensemble
 	python3 -B scripts/brief_study.py --replay
 .PHONY: forum-replay
 forum-replay: .local/inference/invitecheck.wasm
-	go build -trimpath -o .local/bin/isa ./cmd/isa
+	go build -trimpath -o .local/bin/ensemble ./cmd/ensemble
 	python3 -B scripts/forum_study.py archive --replay
 .PHONY: repair-size-replay
 repair-size-replay: .local/inference/invitecheck.wasm
-	go build -trimpath -o .local/bin/isa ./cmd/isa
+	go build -trimpath -o .local/bin/ensemble ./cmd/ensemble
 	python3 -B scripts/repair_size.py --archive --replay
 .PHONY: repair-replay
 repair-replay: .local/inference/invitecheck.wasm
-	go build -trimpath -o .local/bin/isa ./cmd/isa
+	go build -trimpath -o .local/bin/ensemble ./cmd/ensemble
 	python3 -B scripts/comparison_study.py replay
 .PHONY: menu-audit
 menu-audit: .local/inference/invitecheck.wasm
-	go build -trimpath -o .local/bin/isa ./cmd/isa
+	go build -trimpath -o .local/bin/ensemble ./cmd/ensemble
 	python3 -B scripts/menu_audit.py --batch --expected 35a5fa99485030d9ee1317d6d672a0305e86272203b1f69425172f1cd772ad32
 	python3 -B scripts/menu_audit.py --batch --fieldwork --expected 5b98804b278944b311535e33a7b5b64bb0a62e892ad7b14e9671e9a73df87685
 .PHONY: retry-replay
 retry-replay: .local/inference/invitecheck.wasm
-	go build -trimpath -o .local/bin/isa ./cmd/isa
+	go build -trimpath -o .local/bin/ensemble ./cmd/ensemble
 	python3 -B scripts/retry_study.py --replay
 mission-replay: .local/inference/invitecheck.wasm
-	go build -trimpath -o .local/bin/isa ./cmd/isa
+	go build -trimpath -o .local/bin/ensemble ./cmd/ensemble
 	python3 -B scripts/mission_bench.py replay docs/results/missions-first.ndjson
 	python3 -B scripts/mission_bench.py replay docs/results/missions-retry.ndjson
 	python3 -B scripts/mission_bench.py recheck docs/results/products-before.ndjson docs/results/products-after.ndjson
 mission-controls: .local/inference/invitecheck.wasm
-	go build -trimpath -o .local/bin/isa ./cmd/isa
+	go build -trimpath -o .local/bin/ensemble ./cmd/ensemble
 	python3 -B scripts/mission_witnesses.py
 	python3 -B scripts/mission_witnesses.py --new
 
@@ -314,7 +314,7 @@ pilot-decisions: db build device
 .PHONY: pilot-selection pilot-selection-shop pilot-selection-browser pilot-selection-library
 .PHONY: selection-preflight pilot-selection-studio pilot-selection-league pilot-selection-welcome pilot-selection-ferry
 selection-preflight: .local/inference/invitecheck.wasm
-	go build -trimpath -o .local/bin/isa ./cmd/isa
+	go build -trimpath -o .local/bin/ensemble ./cmd/ensemble
 	python3 -B scripts/selection_preflight.py
 	python3 -B scripts/intent_reader.py --examples
 pilot-selection-studio pilot-selection-league pilot-selection-welcome pilot-selection-ferry: db build device
@@ -345,22 +345,22 @@ pilot-teams: db build device
 	scripts/with-device scripts/pilot --teams
 .PHONY: start-checks
 start-checks: setup .local/inference/invitecheck.wasm
-	eval "$$(scripts/db env)" && unset ISA_ADMIN_URL && ISA_EVALUATOR="$(CURDIR)/.local/inference/invitecheck.wasm" isa serve
+	eval "$$(scripts/db env)" && unset ENSEMBLE_ADMIN_URL && ENSEMBLE_EVALUATOR="$(CURDIR)/.local/inference/invitecheck.wasm" ensemble serve
 
 start-device: setup device
-	eval "$$(scripts/db env)" && unset ISA_ADMIN_URL && scripts/with-device isa serve
+	eval "$$(scripts/db env)" && unset ENSEMBLE_ADMIN_URL && scripts/with-device ensemble serve
 
 start-full: setup voice device
-	eval "$$(scripts/db env)" && unset ISA_ADMIN_URL && ISA_VOICE_BIN="$(CURDIR)/.local/voice/build/bin/whisper-cli" ISA_VOICE_MODEL="$(CURDIR)/.local/voice/ggml-tiny.en.bin" scripts/with-device isa serve
+	eval "$$(scripts/db env)" && unset ENSEMBLE_ADMIN_URL && ENSEMBLE_VOICE_BIN="$(CURDIR)/.local/voice/build/bin/whisper-cli" ENSEMBLE_VOICE_MODEL="$(CURDIR)/.local/voice/ggml-tiny.en.bin" scripts/with-device ensemble serve
 
 .PHONY: corpus-report corpus-scale
 corpus-report corpus-scale: .local/inference/invitecheck.wasm
-	go build -trimpath -o .local/bin/isa ./cmd/isa
+	go build -trimpath -o .local/bin/ensemble ./cmd/ensemble
 	scripts/scale corpus $(if $(filter corpus-scale,$@),--large,)
 
 .PHONY: policy-stop policy-stop-scale policy-stop-signal
 policy-stop policy-stop-scale policy-stop-signal:
-	go build -trimpath -o .local/bin/isa ./cmd/isa
+	go build -trimpath -o .local/bin/ensemble ./cmd/ensemble
 	scripts/scale corpus --policy-stop $(if $(filter policy-stop-scale,$@),--large,) $(if $(filter policy-stop-signal,$@),--signal,)
 
 .PHONY: policy-loss policy-loss-window policy-loss-rehearsal
@@ -402,7 +402,7 @@ policy-led-1024 policy-led-1024-rehearsal: db build device
 
 .PHONY: policy-window-large
 policy-window-large:
-	go build -trimpath -o .local/bin/isa ./cmd/isa
+	go build -trimpath -o .local/bin/ensemble ./cmd/ensemble
 	scripts/scale corpus --policy-window --large
 
 .PHONY: policy-browser policy-audit policy-trial policy-scale policy-spread policy-capacity policy-reserve policy-window
@@ -413,7 +413,7 @@ read-trial: build
 policy-browser: build
 	scripts/scale corpus --policy-browser
 policy-audit:
-	go build -trimpath -o .local/bin/isa ./cmd/isa
+	go build -trimpath -o .local/bin/ensemble ./cmd/ensemble
 	python3 -B scripts/policy_cases.py
 	python3 -B scripts/policy_turns.py --verify docs/results/policy-turns.json
 	python3 -B scripts/placement_test.py
@@ -429,33 +429,33 @@ policy-audit:
 	python3 -B scripts/policy_stop_test.py
 	python3 -B scripts/policy_stop.py
 policy-trial policy-scale policy-spread policy-capacity policy-reserve policy-window:
-	go build -trimpath -o .local/bin/isa ./cmd/isa
+	go build -trimpath -o .local/bin/ensemble ./cmd/ensemble
 	scripts/scale corpus $(if $(filter policy-spread policy-capacity policy-reserve policy-window,$@),--$@,--policy $(if $(filter policy-scale,$@),--large,))
 
 .PHONY: matrix matrix-window
 matrix matrix-window: .local/inference/invitecheck.wasm
-	go build -trimpath -o .local/bin/isa ./cmd/isa
+	go build -trimpath -o .local/bin/ensemble ./cmd/ensemble
 	scripts/scale corpus --matrix $(if $(filter matrix-window,$@),--large,)
 
 .PHONY: resilience resilience-window resilience-audit
 resilience resilience-window: .local/inference/invitecheck.wasm
-	go build -trimpath -o .local/bin/isa ./cmd/isa
+	go build -trimpath -o .local/bin/ensemble ./cmd/ensemble
 	scripts/scale corpus --resilience $(if $(filter resilience-window,$@),--large,)
 
 .PHONY: expansion expansion-window
 expansion expansion-window: .local/inference/invitecheck.wasm
-	go build -trimpath -o .local/bin/isa ./cmd/isa
+	go build -trimpath -o .local/bin/ensemble ./cmd/ensemble
 	scripts/scale corpus --expansion $(if $(filter expansion-window,$@),--large,)
 
 .PHONY: paired paired-window paired-extended
 paired paired-window paired-extended: .local/inference/invitecheck.wasm
-	go build -trimpath -o .local/bin/isa ./cmd/isa
+	go build -trimpath -o .local/bin/ensemble ./cmd/ensemble
 	scripts/scale corpus --paired $(if $(filter paired-extended,$@),--extended,) $(if $(filter paired-window paired-extended,$@),--large,)
 
 .PHONY: paired-audit
 paired-audit:
 	python3 -B scripts/test_resilience.py
-	go build -trimpath -o .local/bin/isa ./cmd/isa
+	go build -trimpath -o .local/bin/ensemble ./cmd/ensemble
 	python3 scripts/resilience.py paired-dip
 	node scripts/verify-queue.mjs --paired-dip
 	python3 scripts/resilience.py paired-window
@@ -475,38 +475,38 @@ paired-audit:
 
 .PHONY: recall
 recall: .local/inference/invitecheck.wasm
-	go build -trimpath -o .local/bin/isa ./cmd/isa
+	go build -trimpath -o .local/bin/ensemble ./cmd/ensemble
 	scripts/scale corpus --recall
 
 .PHONY: recall-audit
 recall-audit:
-	go build -trimpath -o .local/bin/isa ./cmd/isa
+	go build -trimpath -o .local/bin/ensemble ./cmd/ensemble
 	python3 scripts/recall.py
 	node scripts/verify-queue.mjs --recall
 	python3 scripts/recall_cost.py
 
 .PHONY: expansion-audit
 expansion-audit:
-	go build -trimpath -o .local/bin/isa ./cmd/isa
+	go build -trimpath -o .local/bin/ensemble ./cmd/ensemble
 	python3 scripts/resilience.py expansion-short
 	node scripts/verify-queue.mjs --expansion-short
 	python3 scripts/resilience.py expansion
 	node scripts/verify-queue.mjs --expansion
 
 resilience-audit:
-	go build -trimpath -o .local/bin/isa ./cmd/isa
+	go build -trimpath -o .local/bin/ensemble ./cmd/ensemble
 	python3 scripts/resilience.py
 	node scripts/verify-queue.mjs --resilience
 
 .PHONY: matrix-audit
 matrix-audit:
-	go build -trimpath -o .local/bin/isa ./cmd/isa
+	go build -trimpath -o .local/bin/ensemble ./cmd/ensemble
 	python3 scripts/matrix.py
 	node scripts/verify-queue.mjs
 
 .PHONY: fleet fleet-scale
 fleet fleet-scale: .local/inference/invitecheck.wasm
-	go build -trimpath -o .local/bin/isa ./cmd/isa
+	go build -trimpath -o .local/bin/ensemble ./cmd/ensemble
 	scripts/scale corpus --fleet $(if $(filter fleet-scale,$@),--large,)
 
 .PHONY: delivery-audit pilot-delivery-checks pilot-delivery-browser pilot-delivery-portfolio pilot-delivery-matrix pilot-delivery-module pilot-delivery-event
@@ -519,7 +519,7 @@ pilot-delivery-matrix: db build device
 pilot-delivery-portfolio: db build device
 	scripts/with-device scripts/pilot --delivery-portfolio
 delivery-audit: .local/inference/invitecheck.wasm
-	ISA_TEST_INVITE_MODULE="$(CURDIR)/$<" go test ./cmd/isa -run '^TestDeliveryArchive$$' -count=1 -v
+	ENSEMBLE_TEST_INVITE_MODULE="$(CURDIR)/$<" go test ./cmd/ensemble -run '^TestDeliveryArchive$$' -count=1 -v
 pilot-delivery-browser: db build device
 	scripts/with-device scripts/pilot --delivery-browser
 pilot-delivery-checks: db build device
@@ -537,7 +537,7 @@ community-audit: community-controls media-controls calendar-controls
 .PHONY: calendar-controls calendar-plan pilot-calendar
 .PHONY: journey-checker
 journey-checker: .local/inference/invitecheck.wasm
-	go build -trimpath -o .local/bin/isa ./cmd/isa
+	go build -trimpath -o .local/bin/ensemble ./cmd/ensemble
 community-controls media-controls calendar-controls: journey-checker
 	python3 -B scripts/journey_controls.py $(if $(filter-out community-controls,$@),--$(patsubst %-controls,%,$@))
 community-plan pilot-community media-plan pilot-media calendar-plan pilot-calendar: db build device
@@ -545,19 +545,19 @@ community-plan pilot-community media-plan pilot-media calendar-plan pilot-calend
 
 .PHONY: first-day
 first-day: .local/inference/invitecheck.wasm
-	go build -trimpath -o .local/bin/isa ./cmd/isa
+	go build -trimpath -o .local/bin/ensemble ./cmd/ensemble
 	python3 -B scripts/test_first_day.py
 	python3 -B scripts/portfolio.py --walkthrough
 	node web/first-day.mjs
 
 .PHONY: portfolio-report
 portfolio-report: .local/inference/invitecheck.wasm
-	go build -trimpath -o .local/bin/isa ./cmd/isa
+	go build -trimpath -o .local/bin/ensemble ./cmd/ensemble
 	python3 -B scripts/portfolio.py
 
 .PHONY: product-report
 product-report: .local/inference/invitecheck.wasm
-	go build -trimpath -o .local/bin/isa ./cmd/isa
+	go build -trimpath -o .local/bin/ensemble ./cmd/ensemble
 	scripts/pilot --replay
 	scripts/pilot --replay-teams
 	scripts/pilot --replay-handoff

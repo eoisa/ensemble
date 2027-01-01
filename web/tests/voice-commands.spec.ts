@@ -144,7 +144,7 @@ test('a late final transcript cannot pause a resumed version', async ({ page }) 
     ] as const) {
       const reply = await page.request.post(cmd.url(), {
         headers: {
-          'X-Isa-View': headers['x-isa-view'],
+          'X-Ensemble-View': headers['x-ensemble-view'],
           Origin: baseURL,
           'Idempotency-Key': crypto.randomUUID(),
         },

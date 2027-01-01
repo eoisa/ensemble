@@ -5,7 +5,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/eoisa/isa-harness/internal/project"
+	"github.com/eoisa/ensemble/internal/project"
 )
 
 const HistoryLimit = 16
@@ -57,8 +57,8 @@ func (t *Tx) History(q HistoryQuery) (HistoryPage, error) {
 	defer t.preferRange()()
 	after := newestCursor()
 	args := []any{t.Tenant, t.Space, after, q.After}
-	scope := ` FROM isa.owner_attention a
- CROSS JOIN LATERAL (SELECT id,data,touched_at FROM isa.missions
+	scope := ` FROM ensemble.owner_attention a
+ CROSS JOIN LATERAL (SELECT id,data,touched_at FROM ensemble.missions
     WHERE tenant=$1 AND space=$2 AND id=a.mission OFFSET 0) m
  WHERE a.tenant=$1 AND a.space=$2 `
 	if q.Mine {

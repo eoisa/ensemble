@@ -5,8 +5,8 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/eoisa/isa-harness/internal/config"
-	"github.com/eoisa/isa-harness/internal/core"
+	"github.com/eoisa/ensemble/internal/config"
+	"github.com/eoisa/ensemble/internal/core"
 )
 
 func TestInvestigateThroughTwoAPIs(t *testing.T) {
@@ -21,7 +21,7 @@ func TestInvestigateThroughTwoAPIs(t *testing.T) {
 		return h
 	}
 	first, second, changed := api("checked-module"), api("checked-module"), api("other-module")
-	prev := expect(t, request(first, a.admin, "POST", path, `{"mode":"local","localModel":"isa-qwen3-4b","goal":"Investigate onboarding","deliverable":"report"}`), 200)
+	prev := expect(t, request(first, a.admin, "POST", path, `{"mode":"local","localModel":"ensemble-qwen3-4b","goal":"Investigate onboarding","deliverable":"report"}`), 200)
 	claim := func() core.Job {
 		j, err := a.store.Claim(t.Context(), a.workspace.Scope, func(core.Scope, core.Mission, core.Task) (core.Quote, error) {
 			return core.Quote{Provider: "local/" + core.DeviceModel, Account: "local-device", RequestsPerMinute: 96, TokensPerMinute: 96 * 16384, Tokens: 16384, Concurrent: 2}, nil

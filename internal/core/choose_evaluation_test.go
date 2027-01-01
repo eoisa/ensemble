@@ -6,8 +6,8 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/eoisa/isa-harness/internal/capacity"
-	"github.com/eoisa/isa-harness/internal/workset"
+	"github.com/eoisa/ensemble/internal/capacity"
+	"github.com/eoisa/ensemble/internal/workset"
 )
 
 func choiceFixture(t *testing.T, s *Store, p Principal) NewMission {

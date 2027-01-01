@@ -8,10 +8,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eoisa/isa-harness/internal/config"
-	"github.com/eoisa/isa-harness/internal/core"
-	"github.com/eoisa/isa-harness/internal/terminal"
-	"github.com/eoisa/isa-harness/internal/testkit"
+	"github.com/eoisa/ensemble/internal/config"
+	"github.com/eoisa/ensemble/internal/core"
+	"github.com/eoisa/ensemble/internal/terminal"
+	"github.com/eoisa/ensemble/internal/testkit"
 	"golang.org/x/oauth2"
 )
 
@@ -21,15 +21,15 @@ func TestHostedSignInAcrossInstances(t *testing.T) { hostedTrial(t, false) }
 func TestFollowUpConsent(t *testing.T)             { hostedTrial(t, true) }
 func hostedTrial(t *testing.T, corrections bool) {
 	t.Helper()
-	database := os.Getenv("ISA_DATABASE_URL")
-	if testing.Short() || database == "" || os.Getenv("ISA_ADMIN_URL") == "" {
+	database := os.Getenv("ENSEMBLE_DATABASE_URL")
+	if testing.Short() || database == "" || os.Getenv("ENSEMBLE_ADMIN_URL") == "" {
 		t.Skip("requires isolated database")
 	}
 	ctx := t.Context()
-	if err := core.Migrate(ctx, os.Getenv("ISA_ADMIN_URL")); err != nil {
+	if err := core.Migrate(ctx, os.Getenv("ENSEMBLE_ADMIN_URL")); err != nil {
 		t.Fatal(err)
 	}
-	const origin = "https://harness.example.org"
+	const origin = "https://ensemble.example.org"
 	idp := testkit.NewIdentity(t, origin)
 	cfg := &config.Config{Origin: origin, OIDC: idp.Settings(),
 		Workspaces: []config.Workspace{{Scope: core.Scope{Tenant: core.ID("customer"), Space: "product"},
@@ -122,14 +122,14 @@ func hostedTrial(t *testing.T, corrections bool) {
 			t.Fatal("mission ID leaked to the identity provider")
 		}
 		callback := idp.Callback(t, location.Location, mode)
-		return callback, cookie(r, "isa_state", http.SameSiteLaxMode)
+		return callback, cookie(r, "ensemble_state", http.SameSiteLaxMode)
 	}
 	if corrections {
 		login := func(mode string) *http.Cookie {
 			path, state := challenge(mode)
 			first := perform(1, "GET", path, "", state)
 			expect(t, first, 303)
-			return cookie(first, "isa_session", http.SameSiteStrictMode)
+			return cookie(first, "ensemble_session", http.SameSiteStrictMode)
 		}
 		checkConsent(t, workspace, login("valid"), login("listedWrong"), func(c *http.Cookie, method, path, body string) *httptest.ResponseRecorder {
 			return perform(0, method, path, body, c)
@@ -170,7 +170,7 @@ func hostedTrial(t *testing.T, corrections bool) {
 	if idp.Exchanges.Load() != before+1 {
 		t.Fatal("callback exchanged more than once")
 	}
-	session := cookie(first, "isa_session", http.SameSiteStrictMode)
+	session := cookie(first, "ensemble_session", http.SameSiteStrictMode)
 	expect(t, perform(0, "GET", "/v1/overview", "", session), 200)
 	for _, tc := range []struct {
 		mode string
@@ -195,7 +195,7 @@ func hostedTrial(t *testing.T, corrections bool) {
 	if won.Header().Get("Location") != "/#confirmed" {
 		t.Fatal("unexpected confirmation destination")
 	}
-	renewed := cookie(won, "isa_session", http.SameSiteStrictMode)
+	renewed := cookie(won, "ensemble_session", http.SameSiteStrictMode)
 	if renewed.Value == session.Value {
 		t.Fatal("no session rotation")
 	}
@@ -214,7 +214,7 @@ func hostedTrial(t *testing.T, corrections bool) {
 		payload := map[string]any{"tenant": workspace.Tenant, "space": workspace.Space, "terminal": in.Request}
 		response := perform(0, "POST", "/auth/login", termJSON(payload), nil)
 		expect(t, response, 200)
-		proof := cookie(response, "isa_state", http.SameSiteLaxMode)
+		proof := cookie(response, "ensemble_state", http.SameSiteLaxMode)
 		var loc struct {
 			Location string `json:"location"`
 		}
@@ -234,7 +234,7 @@ func hostedTrial(t *testing.T, corrections bool) {
 		if response.Header().Get("Location") != "/#"+in.Fragment() {
 			t.Fatal("lost native request")
 		}
-		owner := cookie(response, "isa_session", http.SameSiteStrictMode)
+		owner := cookie(response, "ensemble_session", http.SameSiteStrictMode)
 		approve := perform(0, "POST", "/auth/terminal/approve", termJSON(terminal.Approval{Request: in.Request, Match: in.Match(origin)}), owner)
 		expect(t, approve, 200)
 		var ticket terminal.Ticket

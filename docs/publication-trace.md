@@ -16,15 +16,15 @@ Who authorized a change and which workers produced and checked it? A workspace a
 Use an authorized administrative or security profile. Read the link directly from a local run without putting it into shell history.
 
 ```sh
-isa status "$mission" | jq -er '
+ensemble status "$mission" | jq -er '
   .effects[] | select(.target == "2-pull-request" and .state == "confirmed") | .reference
-' | isa delivery - > .local/delivery.json
+' | ensemble delivery - > .local/delivery.json
 
 jq '.rounds[] | {number, matched, candidate: .change.hash, steps}' .local/delivery.json
-isa inputs "$(jq -er '.rounds[-1].change.patch.attempt' .local/delivery.json)"
+ensemble inputs "$(jq -er '.rounds[-1].change.patch.attempt' .local/delivery.json)"
 ```
 
-`isa delivery LINK` also accepts a literal link. Use the complete recorded URL including `#issuecomment-…` for issue updates. Remove site navigation suffixes, query parameters and tracking codes. Keep the output private. The CLI shows microdollars. The console converts them to US dollars. Per-attempt amounts are a subset of mission activity. The held and spent amounts are the mission totals at the time of the lookup.
+`ensemble delivery LINK` also accepts a literal link. Use the complete recorded URL including `#issuecomment-…` for issue updates. Remove site navigation suffixes, query parameters and tracking codes. Keep the output private. The CLI shows microdollars. The console converts them to US dollars. Per-attempt amounts are a subset of mission activity. The held and spent amounts are the mission totals at the time of the lookup.
 
 API clients can POST a JSON object with the single field `reference` to `/v1/workspaces/{space}/delivery`. The body keeps copied URLs out of route names and search parameters. This read-only operation creates no work, external requests or idempotency receipts. Disable body logging on the ingress.
 

@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eoisa/isa-harness/internal/config"
-	"github.com/eoisa/isa-harness/internal/workset"
+	"github.com/eoisa/ensemble/internal/config"
+	"github.com/eoisa/ensemble/internal/workset"
 )
 
 func offlineFixture(t *testing.T) (*Evaluator, *workset.Prepared) {
@@ -48,7 +48,7 @@ func offlineFixture(t *testing.T) (*Evaluator, *workset.Prepared) {
 // Repeat the same offline computations with only the cooperative yield
 // changed. Every job must match its full count in both configurations.
 func TestReplayScheduling(t *testing.T) {
-	if os.Getenv("ISA_COMPARE_SCHEDULING") != "yes" {
+	if os.Getenv("ENSEMBLE_COMPARE_SCHEDULING") != "yes" {
 		t.Skip("use the optional scheduling comparison")
 	}
 	e, set := offlineFixture(t)

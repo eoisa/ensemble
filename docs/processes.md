@@ -3,9 +3,9 @@
 Open a mission's **Activity → Inspect worker processes** as a workspace administrator or security reviewer. An entry covers all task attempts from one service instance during this revision. Use the same ID under **Inspect inputs → Identifiers and digests** to follow a particular forum post or expense.
 
 ```sh
-isa executors MISSION_ID
-isa executors MISSION_ID NEXT_PROCESS_ID
-isa inputs ATTEMPT_ID
+ensemble executors MISSION_ID
+ensemble executors MISSION_ID NEXT_PROCESS_ID
+ensemble inputs ATTEMPT_ID
 ```
 
 The HTTP route is `GET /v1/missions/{id}/executors?after=PROCESS_ID`. Each response covers at most 16 processes. Send the exact `next` value on the next request. Each read checks the role, revision and any withdrawn sources again. The operator view loads on demand. Refresh from the beginning during an active run because a new process may sort before the current page.
@@ -15,11 +15,11 @@ The HTTP route is `GET /v1/missions/{id}/executors?after=PROCESS_ID`. Each respo
 * **Graded** counts accepted protected evaluation jobs. **Timing records** include closed observations from a model stream or protected test, including planning turns. A recording may be too short to earn any time under the [activity rules](capacity.md).
 * One process runs many assignments. Adding processes or dividing work into smaller assignments cannot by itself increase the measured active worker count.
 
-With [separate publication](separate-publication.md), `isa fleet` includes `separatePublisher` and reports recent publisher capacity separately under `publisherSlots`. Zero slots may be omitted. `exclusiveSlots` then counts the dedicated task slots. Each sample has a `processRole` of `tasks` or `publisher`, omitted on combined pools. A missing publisher report means its status is unknown. A recent sample may still belong to a retiring process.
+With [separate publication](separate-publication.md), `ensemble fleet` includes `separatePublisher` and reports recent publisher capacity separately under `publisherSlots`. Zero slots may be omitted. `exclusiveSlots` then counts the dedicated task slots. Each sample has a `processRole` of `tasks` or `publisher`, omitted on combined pools. A missing publisher report means its status is unknown. A recent sample may still belong to a retiring process.
 
 ## Identity and failover
 
-The runtime creates an ID at store startup and derives a distinct process ID for each customer and workspace. A process using a [dedicated login](database-identity.md) also has a pool ID that the operator can match to `isa db-access show LOGIN`. A restart changes the process ID. Replacing the database grant also changes the pool ID. `shared` identifies the broad runtime role. `legacy` means earlier records contain no process attribution.
+The runtime creates an ID at store startup and derives a distinct process ID for each customer and workspace. A process using a [dedicated login](database-identity.md) also has a pool ID that the operator can match to `ensemble db-access show LOGIN`. A restart changes the process ID. Replacing the database grant also changes the pool ID. `shared` identifies the broad runtime role. `legacy` means earlier records contain no process attribution.
 
 The [database migration](../internal/core/migrations/032_executor.sql) assigns a random UUID per registered grant. A restrictive insert policy checks the pool ID on new input records against the active database login. PostgreSQL documents [session identity](https://www.postgresql.org/docs/17/functions-info.html), [random UUIDs](https://www.postgresql.org/docs/17/functions-uuid.html) and [restrictive policies](https://www.postgresql.org/docs/17/ddl-rowsecurity.html). The API discloses neither login names nor case records through this route. The runtime can still see the workspaces it serves. Process identity is an application control, with no attestation of the host or protection from a compromised service or database administrator.
 

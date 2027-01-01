@@ -12,10 +12,10 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/eoisa/isa-harness/internal/config"
-	"github.com/eoisa/isa-harness/internal/core"
-	"github.com/eoisa/isa-harness/internal/fixture"
-	"github.com/eoisa/isa-harness/internal/project"
+	"github.com/eoisa/ensemble/internal/config"
+	"github.com/eoisa/ensemble/internal/core"
+	"github.com/eoisa/ensemble/internal/fixture"
+	"github.com/eoisa/ensemble/internal/project"
 )
 
 func deviceJob() core.Job {
@@ -34,7 +34,7 @@ func supplyRead(j *core.Job, path string, body string) {
 }
 
 func TestDeviceUsesPrivateSocketOnly(t *testing.T) {
-	dir, err := os.MkdirTemp("/tmp", "isa-")
+	dir, err := os.MkdirTemp("/tmp", "ensemble-")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -60,7 +60,7 @@ func TestDeviceUsesPrivateSocketOnly(t *testing.T) {
 		calls.Add(1)
 		switch r.URL.Path {
 		case "/v1/models":
-			io.WriteString(w, `{"data":[{"id":"isa-qwen3-4b"}]}`)
+			io.WriteString(w, `{"data":[{"id":"ensemble-qwen3-4b"}]}`)
 		case "/v1/chat/completions":
 			var body map[string]any
 			if json.NewDecoder(r.Body).Decode(&body) != nil || body["tools"] != nil || body["model"] != core.DeviceModel || body["response_format"] == nil || body["stream"] != true || body["stream_options"] == nil || r.Header.Get("Accept") != "text/event-stream" {
@@ -449,7 +449,7 @@ func TestFullDeviceMeasurements(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		j.Artifacts = append(j.Artifacts, core.Artifact{Title: raw.Name, Author: "isa-system", Base: rates[0].Digest, Body: rates[0].Summary(), Baseline: &rates[0], Kind: "baseline", ID: fmt.Sprint("measure_", i)})
+		j.Artifacts = append(j.Artifacts, core.Artifact{Title: raw.Name, Author: "ensemble-system", Base: rates[0].Digest, Body: rates[0].Summary(), Baseline: &rates[0], Kind: "baseline", ID: fmt.Sprint("measure_", i)})
 	}
 	for range 8 {
 		j.Artifacts = append(j.Artifacts, core.Artifact{Kind: "finding", Body: strings.Repeat("x", 550)})

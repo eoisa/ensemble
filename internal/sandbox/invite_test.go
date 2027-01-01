@@ -5,14 +5,14 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eoisa/isa-harness/internal/config"
-	"github.com/eoisa/isa-harness/internal/core"
-	"github.com/eoisa/isa-harness/internal/fixture"
-	"github.com/eoisa/isa-harness/internal/project"
+	"github.com/eoisa/ensemble/internal/config"
+	"github.com/eoisa/ensemble/internal/core"
+	"github.com/eoisa/ensemble/internal/fixture"
+	"github.com/eoisa/ensemble/internal/project"
 )
 
 func TestIsolatedInvitationChecker(t *testing.T) {
-	path := os.Getenv("ISA_TEST_INVITE_MODULE")
+	path := os.Getenv("ENSEMBLE_TEST_INVITE_MODULE")
 	if path == "" || testing.Short() {
 		t.Skip("use make checker")
 	}

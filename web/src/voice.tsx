@@ -160,11 +160,11 @@ function Recorder({ close, accept, pauseCurrent }: Input & { close: () => void }
       await ctx.audioWorklet.addModule('/capture.js')
       if (done) return
       const input = ctx.createMediaStreamSource(media)
-      const capture = new AudioWorkletNode(ctx, 'isa-capture')
+      const capture = new AudioWorkletNode(ctx, 'ensemble-capture')
       worklet = capture
       const peer = new RTCPeerConnection({ iceServers: [] })
       pc = peer
-      const channel = peer.createDataChannel('isa-voice-v1', { ordered: true })
+      const channel = peer.createDataChannel('ensemble-voice-v1', { ordered: true })
       data = channel
       peer.onconnectionstatechange = () => {
         if (['failed', 'disconnected', 'closed'].includes(peer.connectionState)) fail()

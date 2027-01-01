@@ -9,7 +9,7 @@ import (
 	"os"
 
 	"github.com/dop251/goja"
-	"github.com/eoisa/isa-harness/internal/project"
+	"github.com/eoisa/ensemble/internal/project"
 )
 
 // The host passes a validated, immutable suite through WASI stdin. There

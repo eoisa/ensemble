@@ -31,7 +31,7 @@ func remaining(all, applied []migration) ([]migration, error) {
 }
 
 func pending(ctx context.Context, tx pgx.Tx, all []migration) ([]migration, error) {
-	rows, err := tx.Query(ctx, `SELECT name,digest FROM isa.migrations ORDER BY name COLLATE "C"`)
+	rows, err := tx.Query(ctx, `SELECT name,digest FROM ensemble.migrations ORDER BY name COLLATE "C"`)
 	if err != nil {
 		return nil, err
 	}
@@ -81,7 +81,7 @@ func Migrate(ctx context.Context, url string) error {
 			return err
 		}
 		var exists bool
-		if err := tx.QueryRow(ctx, `SELECT pg_catalog.to_regclass('isa.migrations') IS NOT NULL`).Scan(&exists); err != nil || !exists {
+		if err := tx.QueryRow(ctx, `SELECT pg_catalog.to_regclass('ensemble.migrations') IS NOT NULL`).Scan(&exists); err != nil || !exists {
 			return err
 		}
 		left, err := pending(ctx, tx, all)
@@ -100,8 +100,8 @@ func Migrate(ctx context.Context, url string) error {
 		if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(5830101)"); err != nil {
 			return err
 		}
-		if _, err := tx.Exec(ctx, `CREATE SCHEMA IF NOT EXISTS isa;
-    CREATE TABLE IF NOT EXISTS isa.migrations (name text PRIMARY KEY, digest text NOT NULL, applied timestamptz NOT NULL DEFAULT now())`); err != nil {
+		if _, err := tx.Exec(ctx, `CREATE SCHEMA IF NOT EXISTS ensemble;
+    CREATE TABLE IF NOT EXISTS ensemble.migrations (name text PRIMARY KEY, digest text NOT NULL, applied timestamptz NOT NULL DEFAULT now())`); err != nil {
 			return err
 		}
 		left, err := pending(ctx, tx, all)
@@ -112,7 +112,7 @@ func Migrate(ctx context.Context, url string) error {
 			if _, err := tx.Exec(ctx, m.sql); err != nil {
 				return fmt.Errorf("applying %s: %w", m.name, err)
 			}
-			if _, err := tx.Exec(ctx, "INSERT INTO isa.migrations(name,digest) VALUES ($1,$2)", m.name, m.digest); err != nil {
+			if _, err := tx.Exec(ctx, "INSERT INTO ensemble.migrations(name,digest) VALUES ($1,$2)", m.name, m.digest); err != nil {
 				return err
 			}
 		}

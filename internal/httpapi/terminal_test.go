@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eoisa/isa-harness/internal/core"
-	"github.com/eoisa/isa-harness/internal/terminal"
+	"github.com/eoisa/ensemble/internal/core"
+	"github.com/eoisa/ensemble/internal/terminal"
 	"golang.org/x/oauth2"
 )
 
@@ -123,7 +123,7 @@ func TestTerminalApprovalProof(t *testing.T) {
 	for _, tok := range []string{strings.Replace(token, "/read/", "/control/", 1), strings.Replace(token, "/alex/", "/sam/", 1), code, p.Verifier, p.Challenge, p.State} {
 		expect(t, request(a.second, nil, "GET", "/v1/overview", "", "Authorization", "Bearer "+tok), 401)
 	}
-	expect(t, request(a.first, &http.Cookie{Name: "isa_session", Value: token}, "GET", "/v1/overview", ""), 401)
+	expect(t, request(a.first, &http.Cookie{Name: "ensemble_session", Value: token}, "GET", "/v1/overview", ""), 401)
 	expect(t, request(a.first, a.admin, "GET", "/v1/overview", "", "Authorization", "Bearer "+token), 401)
 	audit := request(a.second, a.admin, "GET", "/v1/audit", "")
 	expect(t, audit, 200)

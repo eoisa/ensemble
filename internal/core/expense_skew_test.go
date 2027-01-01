@@ -13,17 +13,17 @@ import (
 // receipt, then add a second customer's rows in the transaction being
 // measured. Automatic statistics refreshes cannot see the new rows yet.
 func TestExpenseSkew(t *testing.T) {
-	if os.Getenv("ISA_SCALE_TEST") != "yes" {
+	if os.Getenv("ENSEMBLE_SCALE_TEST") != "yes" {
 		t.Skip("make scale")
 	}
 	s := database(t)
 	ctx := t.Context()
-	admin, err := pgx.Connect(ctx, os.Getenv("ISA_ADMIN_URL"))
+	admin, err := pgx.Connect(ctx, os.Getenv("ENSEMBLE_ADMIN_URL"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer admin.Close(ctx)
-	if !strings.HasPrefix(admin.Config().Database, "isa_drill_") {
+	if !strings.HasPrefix(admin.Config().Database, "ensemble_drill_") {
 		t.Fatal("requires the disposable scale database")
 	}
 	p, q := seed(t, s), seed(t, s)
@@ -31,7 +31,7 @@ func TestExpenseSkew(t *testing.T) {
 	makeMission(t, s, q, Micro, false)
 	take(t, s, q, 0)
 	add := func(tx *Tx) error {
-		tx.exec(`INSERT INTO isa.expenses(tenant,space,id,mission,data)
+		tx.exec(`INSERT INTO ensemble.expenses(tenant,space,id,mission,data)
    SELECT $1,$2,'attempt_worker'||i,$3,$4::jsonb||jsonb_build_object(
     'id','attempt_worker'||i,'attempt','attempt_worker'||i,'task','worker'||i)
    FROM generate_series(1,35000) i`, p.Tenant, p.Space, id, Expense{Mission: id, State: "held", Provider: "local/drill", At: tx.Now, Account: "one-provider", Tokens: 1000})
@@ -49,7 +49,7 @@ func TestExpenseSkew(t *testing.T) {
 	}
 	// The remaining scale tests will also see statistics for just
 	// two tasks and one exposure before inserting the large workspace.
-	if _, err = admin.Exec(ctx, "ANALYZE isa.expenses,isa.tasks,isa.exposures"); err != nil {
+	if _, err = admin.Exec(ctx, "ANALYZE ensemble.expenses,ensemble.tasks,ensemble.exposures"); err != nil {
 		t.Fatal(err)
 	}
 	err = s.Write(ctx, p, func(tx *Tx) error {
@@ -63,7 +63,7 @@ func TestExpenseSkew(t *testing.T) {
 		}
 		reads := func() int64 {
 			var n int64
-			tx.read(`SELECT coalesce(idx_tup_fetch,0)+seq_tup_read FROM pg_stat_xact_user_tables WHERE schemaname='isa' AND relname='expenses'`, &n)
+			tx.read(`SELECT coalesce(idx_tup_fetch,0)+seq_tup_read FROM pg_stat_xact_user_tables WHERE schemaname='ensemble' AND relname='expenses'`, &n)
 			return n
 		}
 		for _, setting := range []string{"on", "off", "on"} {
@@ -92,9 +92,9 @@ func TestExpenseSkew(t *testing.T) {
 		}
 		// The same non-null attempt cannot be charged under a second key.
 		var duplicate string
-		if tx.read(`INSERT INTO isa.expenses(tenant,space,id,mission,data)
+		if tx.read(`INSERT INTO ensemble.expenses(tenant,space,id,mission,data)
     SELECT tenant,space,'second_charge',mission,data||'{"id":"second_charge"}'::jsonb
-    FROM isa.expenses WHERE tenant=$1 AND space=$2 AND id='attempt_worker1'
+    FROM ensemble.expenses WHERE tenant=$1 AND space=$2 AND id='attempt_worker1'
     ON CONFLICT DO NOTHING RETURNING id`, &duplicate, p.Tenant, p.Space) {
 			t.Fatal("duplicate billing attempt was accepted")
 		}

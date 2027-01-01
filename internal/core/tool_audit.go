@@ -35,17 +35,17 @@ type ToolAudit struct {
 const toolRecipients = `SELECT jsonb_build_object(
  'role',x.role,'provider',e.provider,'requests',count(*),
  'first',min(r.approved_at),'last',max(r.approved_at))
- FROM isa.tool_inclusions link
+ FROM ensemble.tool_inclusions link
  CROSS JOIN LATERAL (
-     SELECT id,approved_at FROM isa.model_requests
+     SELECT id,approved_at FROM ensemble.model_requests
      WHERE (tenant,space,id)=($1,$2,link.attempt) AND data->'tools' @> $5::jsonb OFFSET 0
  ) r
  CROSS JOIN LATERAL (
-     SELECT data->>'provider' provider,data->>'task' task FROM isa.exposures
+     SELECT data->>'provider' provider,data->>'task' task FROM ensemble.exposures
      WHERE (tenant,space,id)=($1,$2,r.id) AND for_mission=$3 AND for_revision=$4 OFFSET 0
  ) e
  CROSS JOIN LATERAL (
-     SELECT data->>'role' role FROM isa.tasks
+     SELECT data->>'role' role FROM ensemble.tasks
      WHERE (tenant,space,id)=($1,$2,e.task) AND mission=$3 AND task_revision=$4 OFFSET 0
  ) x
  WHERE (link.tenant,link.space,link.artifact)=($1,$2,$6)

@@ -8,7 +8,7 @@ This study asks a harder question than [single-file orientation](field-study.md)
 
 1. Build ten Git revisions using [the generator](../scripts/product_journeys.py). In Workshop, Showcase and Orientation, plant defects in one, two or four of the selected files. The tenth revision is clean. The same commit and question occur once with a team thread and once without one. Alternate the order. The team thread is visible to the workspace. Other discussions are excluded in both conditions.
 2. Use the same on-device Qwen3 4B configuration as an ordinary local owner trial. Start a fresh disposable workspace. Use the deployed default briefing, a 96-call ceiling for each mission and no manual coaching, retries of the trial or replacement of failed cases. The ordinary internal repair cycle is allowed. A hard interruption must remain visible.
-3. For each of 20 requests, measure three areas. An area with 220 non-completions out of 520 passes all examples. The group with 80 out of 140 has the highest observed fraction. The [selection rule](portfolio.md) must identify the group with 160 out of 400, the highest absolute count with a reproducible defect. The clean controls must make no model calls. This deterministic survey is part of the harness.
+3. For each of 20 requests, measure three areas. An area with 220 non-completions out of 520 passes all examples. The group with 80 out of 140 has the highest observed fraction. The [selection rule](portfolio.md) must identify the group with 160 out of 400, the highest absolute count with a reproducible defect. The clean controls must make no model calls. This deterministic survey is part of Ensemble.
 4. Each area has one entry point and three named helpers. The 72 protected examples vary two independent flags, time, quantity relative to a limit and a final binary decision. The owner keeps 72 different inputs on the client for each repair, including different limits and more distant values. No complete input overlaps. Both sets use the same specification. Timing and allocation thresholds are deliberately tested at equality.
 5. Score a delivery only on successful protected and owner checks, an accepted receipt, patch and Git review bundle, then rerun the accepted changes offline from the approved checkout and report digest. Report all 18 repair attempts and both controls. Keep every failure, refusal and incomplete run in the evidence. A study with unfinished cases cannot certify a complete comparison.
 
@@ -33,7 +33,7 @@ Preserve the printed report digest separately. Keep the directory under `.local/
 
 ## First measurement
 
-At [f7a9fa7](https://github.com/eoisa/isa-harness/tree/f7a9fa7), the local team completed **7 of 18 repairs** in the [original report](results/community/first/report.json). Both healthy controls made zero model calls. All seven deliveries changed exactly the faulty paths. All seven passed a fresh offline replay of 504 protected and 504 owner-held examples. Every Git tree matched the corresponding tested patch, including untouched files.
+At [f7a9fa7](https://github.com/eoisa/ensemble/tree/f7a9fa7), the local team completed **7 of 18 repairs** in the [original report](results/community/first/report.json). Both healthy controls made zero model calls. All seven deliveries changed exactly the faulty paths. All seven passed a fresh offline replay of 504 protected and 504 owner-held examples. Every Git tree matched the corresponding tested patch, including untouched files.
 
 | Setting | One fault | Two faults | Four faults | Accepted | Stopped | Withheld | All turns | Turns per acceptance |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -116,7 +116,7 @@ On Canvas, both the [team patch](results/community/media-review/case-07.patch) a
 
 In two other Canvas missions, a builder reported that `totalErrors.js` was correct when it ignored missing references. These immediate findings occurred on questions 9 and 12. Both missions stopped. The report could inform the parent but could never satisfy a required grade. Across both products we have too little evidence to attribute a gain to the new action. Repeat variability, the small set of business rules and a single local model limit the result.
 
-Run `make community-audit` to recheck the archived evidence. It verifies every accepted delivery, including the 31 in these first five reports. The audit includes patch-to-tree comparisons and 72 protected plus 72 owner examples per acceptance. It also repeats the media file review and checks the failed admission criteria. The source change is preserved as an experiment against [f7a9fa7](https://github.com/eoisa/isa-harness/tree/f7a9fa7). It is outside the running builder.
+Run `make community-audit` to recheck the archived evidence. It verifies every accepted delivery, including the 31 in these first five reports. The audit includes patch-to-tree comparisons and 72 protected plus 72 owner examples per acceptance. It also repeats the media file review and checks the failed admission criteria. The source change is preserved as an experiment against [f7a9fa7](https://github.com/eoisa/ensemble/tree/f7a9fa7). It is outside the running builder.
 
 ## Recorded mission time
 
@@ -151,7 +151,7 @@ The next experiment asks a builder to report an unresolved file to the lead afte
 
 ## Offering edits on the first review
 
-We tried the [first development change](calendar.md#development-trials) on the same product. The [frozen patch](results/review-choices-frozen.patch) applies to [f7a9fa7](https://github.com/eoisa/isa-harness/tree/f7a9fa7). Workers could compare a small set of possible edits immediately or give a finding. The team kept every acceptance from both original runs, with four additional deliveries over the first run and five over the repeat. **One delivery included an unnecessary change.** The candidate misses the scope requirement and cannot advance to the calendar trial.
+We tried the [first development change](calendar.md#development-trials) on the same product. The [frozen patch](results/review-choices-frozen.patch) applies to [f7a9fa7](https://github.com/eoisa/ensemble/tree/f7a9fa7). Workers could compare a small set of possible edits immediately or give a finding. The team kept every acceptance from both original runs, with four additional deliveries over the first run and five over the repeat. **One delivery included an unnecessary change.** The candidate misses the scope requirement and cannot advance to the calendar trial.
 
 | Setting | One fault | Two faults | Four faults | Stopped | All turns | Invalidated | Turns per acceptance |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |

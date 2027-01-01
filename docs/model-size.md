@@ -4,7 +4,7 @@
 
 The [earlier prompt trials](scope-study.md) left an important question open. Can a larger local model decide when none of the authorized packages covers a request, while still starting useful work?
 
-Use two fresh checkouts of [86a3248](https://github.com/eoisa/isa-harness/tree/86a3248). Run one unchanged. In the other, apply [the study patch](results/reader-8b.patch), SHA-256 `4d8fb42b1c016c6184043fd26b06767610aa41c6e4a90cd4719f2e173655db13`. The patch changes the weights and local model identifier, including the provider label checked against each receipt. It leaves prompts, templates, two-reader logic, tool permissions, sampling, output limit and checker unchanged. Keep both checkouts separate from any active installation. The experimental build is for the command-line study only.
+Use two fresh checkouts of [86a3248](https://github.com/eoisa/ensemble/tree/86a3248). Run one unchanged. In the other, apply [the study patch](results/reader-8b.patch), SHA-256 `4d8fb42b1c016c6184043fd26b06767610aa41c6e4a90cd4719f2e173655db13`. The patch changes the weights and local model identifier, including the provider label checked against each receipt. It leaves prompts, templates, two-reader logic, tool permissions, sampling, output limit and checker unchanged. Keep both checkouts separate from any active installation. The experimental build is for the command-line study only.
 
 | Build | Model | Digest of GGUF file |
 | --- | --- | --- |

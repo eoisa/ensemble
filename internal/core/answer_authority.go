@@ -25,7 +25,7 @@ func (t *Tx) decisionAnswer(m Mission) string {
 	if m.State == "blocked" || m.State == "paused" {
 		parts = append(parts, t.pauseExplanation(m))
 	}
-	pending := list[Decision](t, `SELECT data FROM isa.decisions
+	pending := list[Decision](t, `SELECT data FROM ensemble.decisions
  WHERE tenant=$1 AND space=$2 AND mission=$3 AND (data->>'revision')::int=$4
  AND (data->>'generation')::int=$5 AND data->>'state'='pending' AND (data->>'expires')::timestamptz>$6
  ORDER BY (data->>'expires')::timestamptz,id LIMIT 4`, t.Tenant, t.Space, m.ID, m.Revision, m.Generation, t.Now)
@@ -53,7 +53,7 @@ func (t *Tx) decisionAnswer(m Mission) string {
 	} else {
 		parts = append(parts, "No increase is awaiting approval.")
 	}
-	history := list[Decision](t, `SELECT data FROM isa.decisions
+	history := list[Decision](t, `SELECT data FROM ensemble.decisions
  WHERE tenant=$1 AND space=$2 AND mission=$3 AND (data->>'revision')::int=$4
  AND data->>'state' IN ('approved','rejected') ORDER BY (data->>'expires')::timestamptz DESC,id LIMIT 3`, t.Tenant, t.Space, m.ID, m.Revision)
 	for _, d := range history {

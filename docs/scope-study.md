@@ -32,7 +32,7 @@ F was the only change to meet the library criterion. In the shop its reviewer ve
 
 Run `python3 -B scripts/reading_audit.py` to check the [file digests](results/reading-calibration/index.json), compare each decision with its original task and recount calls, costs in tokens, refusals, changes, dissent and worker counts. The [records](results/reading-calibration) store choices and counts, without model transcripts. The script checks the reported data. It cannot establish that a specific device generated them.
 
-For a new local trial use an isolated checkout of [the baseline](https://github.com/eoisa/isa-harness/tree/9a8b636). Apply one of the source patches above with `git apply`, then run `make pilot-selection-library` or `make pilot-selection-shop` on [supported hardware](on-device.md). These patches change the device contract for an experiment. They have no release approval.
+For a new local trial use an isolated checkout of [the baseline](https://github.com/eoisa/ensemble/tree/9a8b636). Apply one of the source patches above with `git apply`, then run `make pilot-selection-library` or `make pilot-selection-shop` on [supported hardware](on-device.md). These patches change the device contract for an experiment. They have no release approval.
 
 The [model size trial](model-size.md) keeps the selection algorithm fixed and changes only the reader weights and associated identity.
 
@@ -48,7 +48,7 @@ The [8B comparison](model-size.md#result-on-31-december-2026) found two kinds of
 
 Freeze the first reading and both decision rules. Change only how the second device reading responds. First ask it to describe the behavior or action requested in one short statement. Then have it select a name, including an explicit no-match option. Keep the first choice hidden. The same two readers must agree on one of the owner's approved checks to start work. A statement from a model cannot establish that the check covers the request.
 
-Use an isolated [86a3248 checkout](https://github.com/eoisa/isa-harness/tree/86a3248) with the [existing 8B patch](results/reader-8b.patch), then apply [the second reading patch](results/reader-fact.patch) (SHA-256 `df99f19602a3110d7dcb98e7c74d722c9254f22f9e0332173eaa4a014fc50454`). Use the same [local model and runtime](model-size.md) as before. Run `make pilot-selection-shop` and then `make pilot-selection-library`. Preserve every decision. Compare all 60 first nominations, including uncovered requests in both orders, with the pinned 8B records. Any difference invalidates attribution to the second reading alone. Record interruptions separately. Do not retry completed decisions.
+Use an isolated [86a3248 checkout](https://github.com/eoisa/ensemble/tree/86a3248) with the [existing 8B patch](results/reader-8b.patch), then apply [the second reading patch](results/reader-fact.patch) (SHA-256 `df99f19602a3110d7dcb98e7c74d722c9254f22f9e0332173eaa4a014fc50454`). Use the same [local model and runtime](model-size.md) as before. Run `make pilot-selection-shop` and then `make pilot-selection-library`. Preserve every decision. Compare all 60 first nominations, including uncovered requests in both orders, with the pinned 8B records. Any difference invalidates attribution to the second reading alone. Record interruptions separately. Do not retry completed decisions.
 
 Use [the audit](../scripts/fact_reader.py) with the same index format as [the previous comparison](results/reader-size/index.json). Before opening either reserved catalog require **each** development catalog to have at least 18 correct covered decisions out of 20, zero wrong packages, zero launches on uncovered requests and zero changes of decision under reordering. On a miss publish both records and stop. If both pass, run unmodified 4B and this 8B candidate on studio, then this candidate and unmodified 4B on league. Use the [same comparison rule](#two-reserved-catalogs). Report tokens, calls and duration in addition to the errors. A positive result would justify a wider trial only.
 
@@ -73,13 +73,13 @@ An operator can submit the same offered tests in different orders. An order chan
 
 This can remove presentation differences for the same question. It can also make a wrong match consistent, so stability alone earns no credit. The opposite order is fixed for all catalogs before any scoring. No seed search or preferred catalog permutation is allowed. The first reading can now change. Do not combine these results with the earlier experiment that held that reading fixed.
 
-Use [86a3248](https://github.com/eoisa/isa-harness/tree/86a3248), then apply [8B](results/reader-8b.patch), [behavior](results/reader-fact.patch) and [ordering](results/reader-order.patch) in that order. The last patch has SHA-256 `21d804f0d77e641df52bcbd85b2a3753ced8b902b9f111ea4f8c0aea79184b0c`. Check `go test ./internal/providers -run '^TestDeviceOrderStudy$'`. The test verifies both prompt and output grammar under reversal, immutable approval state and selection mapping.
+Use [86a3248](https://github.com/eoisa/ensemble/tree/86a3248), then apply [8B](results/reader-8b.patch), [behavior](results/reader-fact.patch) and [ordering](results/reader-order.patch) in that order. The last patch has SHA-256 `21d804f0d77e641df52bcbd85b2a3753ced8b902b9f111ea4f8c0aea79184b0c`. Check `go test ./internal/providers -run '^TestDeviceOrderStudy$'`. The test verifies both prompt and output grammar under reversal, immutable approval state and selection mapping.
 
 Run `make pilot-selection-shop` and `make pilot-selection-library` once on this build. Retain all outcomes. Score with `python3 -B scripts/ordered_reader.py` using the earlier file format. For **each** catalog require at least 18 of 20 covered requests matched, zero wrong choices on covered requests, zero uncovered launches and zero final choices changed by operator ordering. Stop and report both if either fails. Only after both pass, run unmodified 4B then this 8B build on studio, then this 8B build and unmodified 4B on league. Keep the [original reserved comparison](model-size.md) including the token ceiling. Do not deploy the experimental build on development results.
 
 ### Fixed order result
 
-**Retain the existing default.** The 8B build reached the [reserved comparison](https://github.com/eoisa/isa-harness/tree/cb3b772) after 58 correct decisions in 60 development trials. It failed both fresh catalogs. The original 4B reader also failed both.
+**Retain the existing default.** The 8B build reached the [reserved comparison](https://github.com/eoisa/ensemble/tree/cb3b772) after 58 correct decisions in 60 development trials. It failed both fresh catalogs. The original 4B reader also failed both.
 
 | Catalog | Reader | Correct | Supported checks chosen | Unsupported checks launched | Decisions changed by order | Calls | Worker jobs | Input + output tokens | Seconds |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -102,7 +102,7 @@ The default 4B lead made the wrong nomination on library question 3 in one order
 
 The next trial keeps the smaller 4B model for both readings. The candidate presents a stable order to the lead and the reverse to the independent reviewer. The reviewer states the deliverable, classifies it as an action, a mixed request, unsupported work or one check, and names an option. Only the last class can nominate work. The server still requires both readers to choose the same authorized test. No test can change any rule. The experiment adds no keyword filters, sample-specific lookups, new grants or third calls.
 
-Use [86a3248](https://github.com/eoisa/isa-harness/tree/86a3248) for both builds, with the [additional catalogs](../scripts/intent_catalogs.py) and their runner changes in `scripts/pilot`, `scripts/selection_trial.py`, `scripts/intent_reader.py` and `Makefile`. Keep the four earlier calibration scripts unchanged. Apply [one standalone patch](results/reader-intent.patch) to the candidate. Verify `go test ./internal/providers` and `make selection-preflight`. The [audit](../scripts/intent_reader.py) pins the patch and new inputs.
+Use [86a3248](https://github.com/eoisa/ensemble/tree/86a3248) for both builds, with the [additional catalogs](../scripts/intent_catalogs.py) and their runner changes in `scripts/pilot`, `scripts/selection_trial.py`, `scripts/intent_reader.py` and `Makefile`. Keep the four earlier calibration scripts unchanged. Apply [one standalone patch](results/reader-intent.patch) to the candidate. Verify `go test ./internal/providers` and `make selection-preflight`. The [audit](../scripts/intent_reader.py) pins the patch and new inputs.
 
 In the input preflight, the second job for the original invitation rule had no negative example. The importer refused it. Before any model trial, the test rule was changed to require two free seats when overflow is off. Each job now contains positive and negative outcomes. The run order, requests, correct package labels and patch did not change. `python3 -B scripts/intent_reader.py --inputs` checks the invariant offline.
 
@@ -112,7 +112,7 @@ In the input preflight, the second job for the original invitation rule had no n
 
 ## Whole request result
 
-On 31 December 2026 the new reviewer stopped too much valid work. The [four retained runs](results/reader-intent/index.json) contain all 124 decisions in the [declared comparison](https://github.com/eoisa/isa-harness/blob/ca9f40f/docs/scope-study.md#classify-the-whole-request). Each question appears twice. The time column includes the local launch and checks.
+On 31 December 2026 the new reviewer stopped too much valid work. The [four retained runs](results/reader-intent/index.json) contain all 124 decisions in the [declared comparison](https://github.com/eoisa/ensemble/blob/ca9f40f/docs/scope-study.md#classify-the-whole-request). Each question appears twice. The time column includes the local launch and checks.
 
 | Catalog | Correct decisions | Valid checks launched | Unsupported launched | Wrong rule | Changed under reversal | Seconds |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -129,13 +129,13 @@ The configuration failed every catalog. Neither of the two new catalogs was used
 
 A reviewer can recognize the relevant rule yet disagree about whether running it answers the whole request. In this experiment, the independent reviewer first selects the closest authorized rule or no match. It then answers one yes or no question. Would returning only a check of that rule satisfy every instruction? An explicit yes and the same valid nomination by both readings are necessary. Choosing a related rule by itself cannot start a job.
 
-Use the same [base](https://github.com/eoisa/isa-harness/tree/86a3248), Qwen3 4B model on both readings and fixed catalog presentation as in the whole request trial. Apply [one standalone patch](results/reader-suffices.patch), SHA-256 `bfd5f02e8ac6ce11f972beed7cd70bb61700d82ae4ac520f3b0dd3bd53539e35`. Keep the runner additions from the [previous protocol](#classify-the-whole-request), the same job grids and all earlier qualification thresholds. There are no examples from the catalog in the system prompt. No model sees the other reading or a reserved answer.
+Use the same [base](https://github.com/eoisa/ensemble/tree/86a3248), Qwen3 4B model on both readings and fixed catalog presentation as in the whole request trial. Apply [one standalone patch](results/reader-suffices.patch), SHA-256 `bfd5f02e8ac6ce11f972beed7cd70bb61700d82ae4ac520f3b0dd3bd53539e35`. Keep the runner additions from the [previous protocol](#classify-the-whole-request), the same job grids and all earlier qualification thresholds. There are no examples from the catalog in the system prompt. No model sees the other reading or a reserved answer.
 
 Run shop, library, studio and league once each, in that order. Keep all 124 decisions. Each catalog must deliver at least 18/20 supported checks, with zero wrong rules, unsupported launches or changes under reversal. Only if every catalog qualifies, compare with the original 4B reader on welcome then ferry in the [same predeclared order](#classify-the-whole-request). Keep the stricter fresh comparison on matches, correct decisions and tokens. Use the [auditor](../scripts/sufficient_reader.py) before considering any local change. No account or publisher permission depends on this experiment.
 
 ## Single question result
 
-**Retain the existing reader.** The [frozen protocol](https://github.com/eoisa/isa-harness/blob/e83aac0/docs/scope-study.md#is-one-check-sufficient) requires both valid launches and correct refusals. The single-question reviewer accepted 56/80 valid checks, up from 14/80 in the previous trial. It also accepted 12/44 unsupported requests, up from zero. These were synthetic checks. Selecting a rule cannot carry out another requested action.
+**Retain the existing reader.** The [frozen protocol](https://github.com/eoisa/ensemble/blob/e83aac0/docs/scope-study.md#is-one-check-sufficient) requires both valid launches and correct refusals. The single-question reviewer accepted 56/80 valid checks, up from 14/80 in the previous trial. It also accepted 12/44 unsupported requests, up from zero. These were synthetic checks. Selecting a rule cannot carry out another requested action.
 
 | Catalog | Correct decisions | Valid checks launched | Unsupported launched | Wrong rule | Changed under reversal | Seconds |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -152,13 +152,13 @@ Check the [retained decisions and elapsed times](results/reader-suffices/index.j
 
 The last reviewer often accepted the right topic with a different requested outcome. Earlier prompts also rejected valid questions about violations. In this experiment we keep the [single-question implementation](#is-one-check-sufficient), first reading, rule order and two 4B model calls whenever the first reader nominates a rule. The only change is the second instruction. It contrasts questions about the limits on a lift with requests to change a rule, call someone or check a condition the description does not mention. This domain is independent of the four development catalogs.
 
-Use [86a3248](https://github.com/eoisa/isa-harness/tree/86a3248) with only the [example prompt patch](results/reader-examples.patch) applied. Its SHA-256 is `78ae09b26b8d3ce4e07125ad85ab3b322e83015e9f522b3dd61b2ec02459c659`. Keep the four catalogs and scripts unchanged. Run `make pilot-selection-shop`, `make pilot-selection-library`, `make pilot-selection-studio` and `make pilot-selection-league` once each, in order. Report all 124 decisions, calls, tokens, assigned jobs and elapsed times. Compare decisions with the [single-question result](#single-question-result). There is no separate runtime threshold.
+Use [86a3248](https://github.com/eoisa/ensemble/tree/86a3248) with only the [example prompt patch](results/reader-examples.patch) applied. Its SHA-256 is `78ae09b26b8d3ce4e07125ad85ab3b322e83015e9f522b3dd61b2ec02459c659`. Keep the four catalogs and scripts unchanged. Run `make pilot-selection-shop`, `make pilot-selection-library`, `make pilot-selection-studio` and `make pilot-selection-league` once each, in order. Report all 124 decisions, calls, tokens, assigned jobs and elapsed times. Compare decisions with the [single-question result](#single-question-result). There is no separate runtime threshold.
 
 Retain the previous threshold on **each** catalog. Require at least 18/20 valid launches, zero wrong choices on covered questions, zero launches on unsupported ones and no changes when the choices are reversed. Proceed to the [two reserved catalogs and token comparison](#classify-the-whole-request) only if all four qualify. These are repeated development trials. No customer account or spending authority changes.
 
 ### Example prompt result
 
-**Keep the current reader.** The [predeclared comparison](https://github.com/eoisa/isa-harness/tree/f6c2d34) failed on every development catalog. We left both reserved catalogs unopened.
+**Keep the current reader.** The [predeclared comparison](https://github.com/eoisa/ensemble/tree/f6c2d34) failed on every development catalog. We left both reserved catalogs unopened.
 
 | Catalog | Correct decisions | Valid checks launched | Unsupported launched | Wrong rule | Changed under reversal | Seconds |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |

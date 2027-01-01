@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eoisa/isa-harness/internal/workset"
+	"github.com/eoisa/ensemble/internal/workset"
 )
 
 const rateArchive = "../../docs/results/private-read-choice-window/"

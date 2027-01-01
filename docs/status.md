@@ -1,4 +1,4 @@
-# What the harness has demonstrated
+# What Ensemble has demonstrated
 
 The [design review](design/README.md) records the original proposal. This page separates repeatable implementation results from the remaining [release requirements](design/validation.md#release-gates-after-implementation-is-authorized). A passing test run is evidence for its own workload and environment.
 
@@ -123,7 +123,7 @@ The [builder experiment](community.md#decision-on-1-january-2027) delivered 9/18
 
 Use the [pilot checklist](first-pilot.md) to agree on scope, rehearse recovery and check the outcome before expanding access.
 
-Freeze the mission, source digest, acceptable outputs, allowed providers, cost ceilings and stop policy. Review [model assignments and shared limits](model-check.md) offline. Obtain account authorization before checking provider metadata. Verify the deployment with `isa validate` and `isa validate --worker` in the corresponding environments. For a separate publication pool also run `isa validate --publisher` in its own environment. Check [recent worker reports](worker-pools.md#check-the-worker-processes), the [capacity forecast](control-drills.md#preview-an-increase) and the [account plan](capacity.md#size-a-proposed-workload). Start with an isolated read-only trial. Keep a separate operator able to freeze each workspace.
+Freeze the mission, source digest, acceptable outputs, allowed providers, cost ceilings and stop policy. Review [model assignments and shared limits](model-check.md) offline. Obtain account authorization before checking provider metadata. Verify the deployment with `ensemble validate` and `ensemble validate --worker` in the corresponding environments. For a separate publication pool also run `ensemble validate --publisher` in its own environment. Check [recent worker reports](worker-pools.md#check-the-worker-processes), the [capacity forecast](control-drills.md#preview-an-increase) and the [account plan](capacity.md#size-a-proposed-workload). Start with an isolated read-only trial. Keep a separate operator able to freeze each workspace.
 
 Use [one linked pilot review](pilot-review.md) to check a detached change against its original plan and provider statements. On confirmed delivery, [compare the current GitHub state](github-audit.md) against the exported record. Preserve the result and time of observation.
 

@@ -14,9 +14,9 @@ import (
 	"time"
 
 	"github.com/coreos/go-oidc/v3/oidc"
-	"github.com/eoisa/isa-harness/internal/config"
-	"github.com/eoisa/isa-harness/internal/core"
-	"github.com/eoisa/isa-harness/internal/terminal"
+	"github.com/eoisa/ensemble/internal/config"
+	"github.com/eoisa/ensemble/internal/core"
+	"github.com/eoisa/ensemble/internal/terminal"
 	"golang.org/x/oauth2"
 )
 
@@ -69,7 +69,7 @@ func (a *identities) cookieName(name string) string {
 }
 func (a *identities) cookie(name, token string, timeout int) *http.Cookie {
 	c := &http.Cookie{Name: a.cookieName(name), Value: token, Path: "/", MaxAge: timeout, Secure: !a.config.Demo, HttpOnly: true, SameSite: http.SameSiteStrictMode}
-	if name == "isa_state" {
+	if name == "ensemble_state" {
 		c.SameSite = http.SameSiteLaxMode
 	}
 	return c
@@ -142,7 +142,7 @@ func (a *identities) credential(r *http.Request) (viewer, bool) {
 		}
 		return viewer{}, false
 	}
-	c, err := r.Cookie(a.cookieName("isa_session"))
+	c, err := r.Cookie(a.cookieName("ensemble_session"))
 	if err != nil || len(c.Value) > 512 || r.Header.Get("Authorization") != "" {
 		return viewer{}, false
 	}
@@ -171,7 +171,7 @@ func (a *identities) issue(w http.ResponseWriter, r *http.Request, p core.Princi
 		fail(w, err)
 		return false
 	}
-	http.SetCookie(w, a.cookie("isa_session", key, 28800))
+	http.SetCookie(w, a.cookie("ensemble_session", key, 28800))
 	return true
 }
 func (a *identities) options(w http.ResponseWriter, r *http.Request) {
@@ -231,7 +231,7 @@ func (a *identities) signin(w http.ResponseWriter, r *http.Request) {
 }
 func (a *identities) callback(w http.ResponseWriter, r *http.Request) {
 	query, parseErr := url.ParseQuery(r.URL.RawQuery)
-	cookie, err := r.Cookie(a.cookieName("isa_state"))
+	cookie, err := r.Cookie(a.cookieName("ensemble_state"))
 	if a.verifier == nil || err != nil || parseErr != nil || len(cookie.Value) > 1024 || len(query["state"]) != 1 || len(query["code"]) != 1 ||
 		query.Get("code") == "" || query.Has("error") ||
 		query.Has("iss") && (len(query["iss"]) != 1 || query.Get("iss") != a.config.OIDC.Issuer) {
@@ -276,7 +276,7 @@ func (a *identities) callback(w http.ResponseWriter, r *http.Request) {
 		fail(w, core.ErrDenied)
 		return
 	}
-	http.SetCookie(w, a.cookie("isa_state", "", -1))
+	http.SetCookie(w, a.cookie("ensemble_state", "", -1))
 	ctx := oidc.ClientContext(r.Context(), a.httpClient)
 	tok, err := a.oauth.Exchange(ctx, query.Get("code"), oauth2.VerifierOption(fields[3]))
 	if err != nil {
@@ -316,7 +316,7 @@ func (a *identities) logout(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	http.SetCookie(w, a.cookie("isa_session", "", -1))
+	http.SetCookie(w, a.cookie("ensemble_session", "", -1))
 	send(w, 200, map[string]bool{"ok": true})
 }
 

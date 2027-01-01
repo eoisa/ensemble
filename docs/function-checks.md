@@ -10,11 +10,11 @@ The same workflow is available in another terminal. Copy the returned snapshot I
 
 ```sh
 export PATH="$PWD/.local/bin:$PATH"
-isa import examples/setup.json
-ISA_SNAPSHOT=SNAPSHOT_ID isa run --device --change --forum "Make workspace setup smoother."
-isa watch MISSION_ID
-isa patch MISSION_ID > .local/setup.patch
-isa evaluate examples/setup.json .local/setup.patch
+ensemble import examples/setup.json
+ENSEMBLE_SNAPSHOT=SNAPSHOT_ID ensemble run --device --change --forum "Make workspace setup smoother."
+ensemble watch MISSION_ID
+ensemble patch MISSION_ID > .local/setup.patch
+ensemble evaluate examples/setup.json .local/setup.patch
 ```
 
 The last command needs the checker built by `make checker` or `make start-device`. It uses no service, database, inference or credentials. A positive result requires a failing original and every example passing on the candidate. A negative result or malformed patch exits unsuccessfully. Compare the returned original, candidate, suite and checker digests with the approved records. The offline output describes the local inputs. An input file can be replaced, so keep the original identifiers separately.
@@ -22,7 +22,7 @@ The last command needs the checker built by `make checker` or `make start-device
 ### Use the compiled checker for one review
 
 ```sh
-isa evaluate --compiled examples/setup.json .local/setup.patch
+ensemble evaluate --compiled examples/setup.json .local/setup.patch
 ```
 
 Choose this explicitly when you want the same compiled checker as a batch, for example to compare an expensive review with the default interpreter. Compilation can take longer than the checks for a small patch. Optional `--holdout FILE.json` uses that module with fresh instances for the owner checks. Compilation happens once for this command and the module closes on return. A timeout cannot trigger a switch or a retry. The per-invocation limit stays at six seconds. The [test notes](owner-trials.md#larger-trial-previews) describe a timeout under instrumentation.
@@ -35,7 +35,7 @@ To review several independent patches with the same operator-owned checker, prep
 umask 077
 jq -c --rawfile patch .local/setup.patch '{source: ., patch: $patch}' \
   examples/setup.json > .local/checks.ndjson
-isa evaluate --batch .local/checks.ndjson > .local/grades.json
+ensemble evaluate --batch .local/checks.ndjson > .local/grades.json
 ```
 
 Provide 1 to 512 rows, at most 32 MiB total, in a regular file. The per-row limits are 5 MiB for the line, 4 MiB for the source and 128 KiB for the patch. No network, database or model is required. The command compiles the checker once. It checks the module digest again for each row and runs every baseline and candidate in a fresh instance. Complete the candidate list **before** adding any private checks. Never return their inputs or scores to an agent that can still change its candidate.
@@ -140,14 +140,14 @@ During verification the guest reports aggregate counts and completion ordinals. 
 
 ### Reuse the checker without reusing a test instance
 
-A connected task worker prepares each distinct approved source checker before accepting work. A separate [verification map](../cmd/isa/evaluator.go) binds the compiled module to the configured workspaces. This gives a task worker no authority to run an evaluation corpus. The publisher loads its own owner checks separately. Worker startup can take longer and retain more memory when the deployment pins multiple modules.
+A connected task worker prepares each distinct approved source checker before accepting work. A separate [verification map](../cmd/ensemble/evaluator.go) binds the compiled module to the configured workspaces. This gives a task worker no authority to run an evaluation corpus. The publisher loads its own owner checks separately. Worker startup can take longer and retain more memory when the deployment pins multiple modules.
 
 When a worker already has a matching [compiled module](https://pkg.go.dev/github.com/tetratelabs/wazero#CompiledModule) open for this workspace, the verifier can use it for the original and the proposed change. Both runs still get separate, unnamed WASI instances, memory, read-only files, input, output and progress counters. The worker authenticates the current module file again and rechecks the contract and candidate. A replaced module fails even if the original compiled code remains available. Direct callers without a prepared module still open a fresh interpreter. A dedicated matrix child is never borrowed for these checks.
 
 To time the two paths after `make checker`, run this from the repository root with the local toolchain in `PATH`.
 
 ```sh
-ISA_TEST_INVITE_MODULE="$PWD/.local/inference/invitecheck.wasm" \
+ENSEMBLE_TEST_INVITE_MODULE="$PWD/.local/inference/invitecheck.wasm" \
   go test ./internal/sandbox -run '^TestIsolated(Pair|Prepared)Checker$' \
   -bench '^BenchmarkPairVerification$' -benchtime=4x -count=1 -v
 ```
@@ -186,7 +186,7 @@ These four tasks informed development. The first two passes each delivered four 
 
 ## Combining several files
 
-Import [return.json](../examples/return.json) and select **On-device model** and **Verified change**. Ask the lead to fix the onboarding failures when people come back from sign-in. In one local run the lead assigned a builder to the expiry rule and another to the destination. The individual changes passed 24 and 47 of 48 checks. The combined patch passed all 48. Download that patch from **Evidence** and use `isa evaluate examples/return.json PATH_TO_PATCH` to recheck the selected bytes. Open the source patches under **Combined changes** to see how much each one fixed by itself.
+Import [return.json](../examples/return.json) and select **On-device model** and **Verified change**. Ask the lead to fix the onboarding failures when people come back from sign-in. In one local run the lead assigned a builder to the expiry rule and another to the destination. The individual changes passed 24 and 47 of 48 checks. The combined patch passed all 48. Download that patch from **Evidence** and use `ensemble evaluate examples/return.json PATH_TO_PATCH` to recheck the selected bytes. Open the source patches under **Combined changes** to see how much each one fixed by itself.
 
 Supply the entry as before. Inside `checks` add a `helpers` array of up to three objects, each with a distinct `path` and `function`. Each helper follows the same file and function declaration limits as the entry point. The array order is significant. The checker loads those scripts into a fresh VM per case, in order, then loads the entry file and invokes only the named entry function with that case’s arguments. All scripts share the same global scope. Keep them deterministic, avoid conflicting globals and make each function independent of files outside that set. No test cases are mounted as files.
 

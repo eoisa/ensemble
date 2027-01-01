@@ -1,10 +1,10 @@
-# isa-harness
+# Ensemble
 
 **Design review · 29 December 2026 · Original design at handoff**
 
 A customer gives one lead an ambiguous objective. The lead makes reversible decisions, delegates to teams that can organize their own work, verifies the combined result and reports what actually changed. The customer retains control of authority, spend and major increases in scale.
 
-[Read the five-page brief](output/pdf/isa-harness-brief.pdf) · [Walk through the first mission](mission.md) · [Inspect the public evidence](evidence.md)
+[Read the five-page brief](output/pdf/ensemble-brief.pdf) · [Walk through the first mission](mission.md) · [Inspect the public evidence](evidence.md)
 
 ## Product decisions
 

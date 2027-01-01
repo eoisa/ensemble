@@ -28,9 +28,9 @@ Both operators receive the same profile and UTC second before either test. A mis
 
 ## Clock checks for manual workflow runs
 
-On 1 January 2027 the first [loss35000 observer](https://github.com/eoisa/isa-harness/actions/runs/53087801716/job/164392144438) received HTTP 403 before its first sample. The job stopped. There is no separate-host latency measurement for that attempt. We did not record the quota headers and cannot establish the cause. GitHub [counts unauthenticated REST calls against the originating address](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api).
+On 1 January 2027 the first [loss35000 observer](https://github.com/eoisa/ensemble/actions/runs/53087801716/job/164392144438) received HTTP 403 before its first sample. The job stopped. There is no separate-host latency measurement for that attempt. We did not record the quota headers and cannot establish the cause. GitHub [counts unauthenticated REST calls against the originating address](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api).
 
-The [peer job](../.github/workflows/test.yml) now runs four steps on the same runner. The first and third each take one clock sample using GitHub’s [job token](https://docs.github.com/en/actions/concepts/security/github_token) on the [repository metadata endpoint](https://docs.github.com/en/rest/repos/repos#get-a-repository). Only these steps set `ISA_CLOCK_TOKEN`. The URL and method are fixed. Neither request follows redirects. A missing token stops the job. Quota errors can show numeric remaining, reset and retry hints in the failure message. An access refusal still stops the test immediately.
+The [peer job](../.github/workflows/test.yml) now runs four steps on the same runner. The first and third each take one clock sample using GitHub’s [job token](https://docs.github.com/en/actions/concepts/security/github_token) on the [repository metadata endpoint](https://docs.github.com/en/rest/repos/repos#get-a-repository). Only these steps set `ENSEMBLE_CLOCK_TOKEN`. The URL and method are fixed. Neither request follows redirects. A missing token stops the job. Quota errors can show numeric remaining, reset and retry hints in the failure message. An access refusal still stops the test immediately.
 
 The second step starts the synthetic peer. The fourth validates and logs only the permitted timing fields. Both reject the clock token or an inherited GitHub CLI token. The stages check the same source digest and slot before combining evidence. A slot change, missing file or invalid time bracket fails the comparison. This separates credential use from the workload by process. The steps still share a trusted runner and checkout. Run this workflow only on reviewed code from `main`. Standalone operators still use `--github-clock` without reading a token.
 
@@ -38,9 +38,9 @@ The second step starts the synthetic peer. The fourth validates and logs only th
 
 **Only the separate workspace met its target.** The primary dropped below the required activity and the shared service exceeded the latency limit.
 
-[Primary receipt](results/private-read-two-host-minute/receipt.json) · [Worker intervals](results/private-read-two-host-minute/planned.ndjson.gz) · [Paired records](results/private-read-two-host-minute/pair.json.gz) · [Ubuntu job](https://github.com/eoisa/isa-harness/actions/runs/52909961990)
+[Primary receipt](results/private-read-two-host-minute/receipt.json) · [Worker intervals](results/private-read-two-host-minute/planned.ndjson.gz) · [Paired records](results/private-read-two-host-minute/pair.json.gz) · [Ubuntu job](https://github.com/eoisa/ensemble/actions/runs/52909961990)
 
-The run used [the same source](https://github.com/eoisa/isa-harness/tree/3998875) on an Apple Silicon Mac and an Ubuntu x86-64 runner with its own API and database. These are isolated test installations. They do not share an ingress, control service, storage or provider account.
+The run used [the same source](https://github.com/eoisa/ensemble/tree/3998875) on an Apple Silicon Mac and an Ubuntu x86-64 runner with its own API and database. These are isolated test installations. They do not share an ingress, control service, storage or provider account.
 
 | Check on 31 December 2026 | Observed | Result |
 | --- | --- | --- |
@@ -56,7 +56,7 @@ Run `make policy-audit` to validate the input matrix, assignments, grades and pe
 
 ## First two-host half hour
 
-**The primary failed during settlement.** The [diagnostic record](results/private-read-remote-stop.json) includes the four readings from [the Linux observer](https://github.com/eoisa/isa-harness/actions/runs/52913474554), the same probes on the primary host and the primary's final state. The [code](https://github.com/eoisa/isa-harness/tree/4ed428c) was the same at launch. Both services used synthetic data. The Mac also ran local model trials.
+**The primary failed during settlement.** The [diagnostic record](results/private-read-remote-stop.json) includes the four readings from [the Linux observer](https://github.com/eoisa/ensemble/actions/runs/52913474554), the same probes on the primary host and the primary's final state. The [code](https://github.com/eoisa/ensemble/tree/4ed428c) was the same at launch. Both services used synthetic data. The Mac also ran local model trials.
 
 The primary started at 06:14:03.032336 UTC on 31 December 2026. All 28,000 seats had leases at +37.629 seconds. The observation window ran from +150 to +1,950 seconds. Each p95 below is the 950th of 1,000 sorted request durations. Each host has its own baseline.
 
@@ -73,9 +73,9 @@ At 06:59:00 UTC, worker turns began timing out. Each of the 20 pools reported a 
 
 **One owner sustained 27,998 to 28,000 concurrent tool jobs throughout the scheduled half hour.** The separate customer's read and stop checks passed. The other workspace sharing the main computer exceeded its relative latency limit in all four samples.
 
-[Mission receipt](results/private-read-two-host-window/receipt.json) · [Worker intervals](results/private-read-two-host-window/planned.ndjson.gz) · [Policy and independent table](results/private-read-two-host-window/matrix.ndjson) · [Paired records](results/private-read-two-host-window/pair.json.gz) · [Separate Linux job](https://github.com/eoisa/isa-harness/actions/runs/52935952203/job/163890045302)
+[Mission receipt](results/private-read-two-host-window/receipt.json) · [Worker intervals](results/private-read-two-host-window/planned.ndjson.gz) · [Policy and independent table](results/private-read-two-host-window/matrix.ndjson) · [Paired records](results/private-read-two-host-window/pair.json.gz) · [Separate Linux job](https://github.com/eoisa/ensemble/actions/runs/52935952203/job/163890045302)
 
-This repeat used [bdfb41d](https://github.com/eoisa/isa-harness/tree/bdfb41d), including [batched settlement](lease-storage.md#settling-a-full-wave-of-grades), on 31 December 2026. The primary mission began at 09:08:01.038606 UTC. The owner simulation accepted six successive increases to 28,000 slots. The driver observed 25,000 leases at +14.362 s and 28,000 at +16.020 s. Neither observation contributes to the active count.
+This repeat used [bdfb41d](https://github.com/eoisa/ensemble/tree/bdfb41d), including [batched settlement](lease-storage.md#settling-a-full-wave-of-grades), on 31 December 2026. The primary mission began at 09:08:01.038606 UTC. The owner simulation accepted six successive increases to 28,000 slots. The driver observed 25,000 leases at +14.362 s and 28,000 at +16.020 s. Neither observation contributes to the active count.
 
 The original window ran from 09:10:31.038606 through 09:40:31.038606 UTC. Twenty dedicated checker pools processed disjoint inputs to the private discussion policy. They shared one Mac. The other host ran only the independent observer with its own API, service, worker and database. This experiment used no models, production data or external model quotas.
 
@@ -111,7 +111,7 @@ On 31 December the [on-device lead and a fresh second reading](model-lead.md) ch
 
 **No capacity credit.** The 30,000-assignment mission stopped after 80 grades covering 129,459,290 examples. The first stop reported in each of 20 worker processes was a caller deadline. The final job reported a lease renewal timeout after 1,517,538 of 1,618,241 checks. It received no grade. The driver counted 9,794 turn timeouts and 66 missed check-ins. There was no complete trace, independent replay or second clock reading from the primary. A lease does not establish that work continued.
 
-The [separate observer](https://github.com/eoisa/isa-harness/actions/runs/52979373080/job/164035200492) completed its tests after an earlier attempt could not establish the clock. The following measurements are diagnostic only. Times are milliseconds.
+The [separate observer](https://github.com/eoisa/ensemble/actions/runs/52979373080/job/164035200492) completed its tests after an earlier attempt could not establish the clock. The following measurements are diagnostic only. Times are milliseconds.
 
 | Observer | Baseline p95 | First | +600 s | +1,200 s | +1,740 s | Pause CLI | Fence | Last return |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -122,7 +122,7 @@ The [diagnostic record](results/private-read-choice-stop.json) includes the appr
 
 ## What happened on the larger grid
 
-**No capacity credit.** On 31 December 2026 the [1,024-step run](https://github.com/eoisa/isa-harness/tree/84749f9) tested whether a longer grid would leave enough work throughout the observation. The on-device lead chose the restricted thread policy twice in 1.351 s. Its two calls used 537 input and 104 output tokens. The manifest covered 68,719,476,736 cases across 30,000 disjoint jobs, each limited to 3,600 seconds without retries. The primary reached 25,000 reservations at +17.008 s and 28,000 at +18.644 s.
+**No capacity credit.** On 31 December 2026 the [1,024-step run](https://github.com/eoisa/ensemble/tree/84749f9) tested whether a longer grid would leave enough work throughout the observation. The on-device lead chose the restricted thread policy twice in 1.351 s. Its two calls used 537 input and 104 output tokens. The manifest covered 68,719,476,736 cases across 30,000 disjoint jobs, each limited to 3,600 seconds without retries. The primary reached 25,000 reservations at +17.008 s and 28,000 at +18.644 s.
 
 At 19:54:11 UTC a read-only sample found 27,473 of 27,998 assessed jobs behind the pace needed to finish. The median of all 28,000 live assignments was 64.53%. At 20:11:01 the median was 85.07% with 27,948 behind pace. These provisional counts excluded finished jobs. No activity interval or grade can be reconstructed from them alone.
 
@@ -133,13 +133,13 @@ At 20:15:15 UTC the mission blocked with no remaining leases, zero spend and zer
 | Shared | 0.910 | 5.870 | 15.146 | 14.212 | 25.817 | 28.598 | 6.686 | 978.793 |
 | Separate | 2.369 | 2.351 | 2.215 | 2.286 | 2.308 | 23.322 | 9.708 | 966.428 |
 
-All times in milliseconds. The [Linux observer](https://github.com/eoisa/isa-harness/actions/runs/53022313422/job/164178262575) stayed within its relative limit in all four samples. The shared service missed all four. Keep these as diagnostic readings. The primary lacked a completed replay and final clock check. Run `make policy-audit` to check the [stopped run](results/private-read-choice1024-stop.json) against its recorded identity and counts.
+All times in milliseconds. The [Linux observer](https://github.com/eoisa/ensemble/actions/runs/53022313422/job/164178262575) stayed within its relative limit in all four samples. The shared service missed all four. Keep these as diagnostic readings. The primary lacked a completed replay and final clock check. Run `make policy-audit` to check the [stopped run](results/private-read-choice1024-stop.json) against its recorded identity and counts.
 
 ## Letting the model choose shorter assignments
 
-At 21:34:08.075464 UTC on 31 December 2026 a single owner asked a local model team to choose an evaluation. The [declared profile](https://github.com/eoisa/isa-harness/tree/e83aac0) kept the original 48,547,233,792 examples and split them into 33,600 disjoint assignments. Each had a one-hour deadline. The 20 worker processes could take 1,400 assignments each. That left 5,600 assignments to start as workers became available.
+At 21:34:08.075464 UTC on 31 December 2026 a single owner asked a local model team to choose an evaluation. The [declared profile](https://github.com/eoisa/ensemble/tree/e83aac0) kept the original 48,547,233,792 examples and split them into 33,600 disjoint assignments. Each had a one-hour deadline. The 20 worker processes could take 1,400 assignments each. That left 5,600 assignments to start as workers became available.
 
-The [first attempt by the Linux observer](https://github.com/eoisa/isa-harness/actions/runs/53040903241/job/164239825110) stopped at 21:27:03 UTC before measuring. It could not obtain a fresh clock reading. The log does not distinguish an HTTP error from a cached response. We reran that job on the original schedule. The [second attempt](https://github.com/eoisa/isa-harness/actions/runs/53040903241/job/164240405277) returned all four samples.
+The [first attempt by the Linux observer](https://github.com/eoisa/ensemble/actions/runs/53040903241/job/164239825110) stopped at 21:27:03 UTC before measuring. It could not obtain a fresh clock reading. The log does not distinguish an HTTP error from a cached response. We reran that job on the original schedule. The [second attempt](https://github.com/eoisa/ensemble/actions/runs/53040903241/job/164240405277) returned all four samples.
 
 | Service | Idle p95 | Start | +10 min | +20 min | +29 min | Pause CLI | Fence | Return |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -183,13 +183,13 @@ The primary must start within four seconds of the agreed issue time. Score `acti
 
 ### Workspace latency during the 912-step loss test
 
-The [recovery run](uniform-loss.md#half-hour-recovery-result-on-1-january-2027) began on 1 January 2027. The [Linux job](https://github.com/eoisa/isa-harness/actions/runs/53087801716/job/164392144438) stopped at its initial clock request with HTTP 403. No second-host measurement was available. The primary trial ran as scheduled.
+The [recovery run](uniform-loss.md#half-hour-recovery-result-on-1-january-2027) began on 1 January 2027. The [Linux job](https://github.com/eoisa/ensemble/actions/runs/53087801716/job/164392144438) stopped at its initial clock request with HTTP 403. No second-host measurement was available. The primary trial ran as scheduled.
 
 The other workspace sharing the Mac took 37.207 ms to request a pause. Its p95 over 1,000 reads rose from 1.111 ms at baseline to 86.693 ms around the interruption. The next three readings were 76.307, 35.648 and 89.638 ms. This missed the co-located workspace target. The two measurements answer different questions, whether another customer can still pause work and whether their ordinary reads stay responsive.
 
 ### When useful work finishes too early
 
-The 912-tick recovery trial at [b593cc4](https://github.com/eoisa/isa-harness/tree/b593cc4) had 24,522 grades by +1,881.695 s. With at most 10,478 jobs still open it could no longer meet the 25,000-worker requirement. Completing the work is useful, but a finished job cannot count toward concurrency.
+The 912-tick recovery trial at [b593cc4](https://github.com/eoisa/ensemble/tree/b593cc4) had 24,522 grades by +1,881.695 s. With at most 10,478 jobs still open it could no longer meet the 25,000-worker requirement. Completing the work is useful, but a finished job cannot count toward concurrency.
 
 Use `loss992` for a separate, longer queue of distinct comparisons. The three clock domains expand from 912 to 992 steps. The same 35,000 jobs each cover 1,785,035 or 1,785,036 decisions, about 28.7% more. A worker now needs about 496 decisions per second on average to meet the unchanged 3,600-second limit. Get authorization for that larger input before starting. Use `make policy-loss-992` for the local version. Use the same `loss992` slot on both machines for a paired test.
 
@@ -199,7 +199,7 @@ For the [60-pool test](uniform-loss.md#what-if-the-progress-margin-is-too-small)
 
 ### Recovery with longer assignments
 
-**All 35,000 jobs finished. The minimum fell to 24,323.** At [1c7c459](https://github.com/eoisa/isa-harness/tree/1c7c459) on 1 January 2027, a local lead chose the discussion access check in two model calls. All activity counted during the half hour came from workers running that tool. The 28,000 positions filled within 73 seconds. The fixed window ran from 06:49:11.073164 through 07:19:11.073164 UTC.
+**All 35,000 jobs finished. The minimum fell to 24,323.** At [1c7c459](https://github.com/eoisa/ensemble/tree/1c7c459) on 1 January 2027, a local lead chose the discussion access check in two model calls. All activity counted during the half hour came from workers running that tool. The 28,000 positions filled within 73 seconds. The fixed window ran from 06:49:11.073164 through 07:19:11.073164 UTC.
 
 | Measure | Result |
 | --- | ---: |
@@ -213,7 +213,7 @@ The first shortfall began 8.082 seconds into the window, **before** the two proc
 
 The two processes stopped about 300 seconds after issue. The operator saw warnings for both 3.167 seconds before the first expiry. We excluded all 1,000 interrupted attempts from the activity count, discarded 161,696,964 provisional decisions and checked all replacement grades. Other processes took the jobs between 06:52:01.446 and 06:52:14.232 UTC.
 
-The [Linux observer](https://github.com/eoisa/isa-harness/actions/runs/53101921791/job/164436616991) paused its own work after the process loss and received its last return before the first expiry, including both clock margins. At least 27,000 primary tool workers were active throughout that observation. The separate host met its latency targets. The shared host missed all four read targets.
+The [Linux observer](https://github.com/eoisa/ensemble/actions/runs/53101921791/job/164436616991) paused its own work after the process loss and received its last return before the first expiry, including both clock margins. At least 27,000 primary tool workers were active throughout that observation. The separate host met its latency targets. The shared host missed all four read targets.
 
 | Service | Idle p95 | First p95 | Second p95 | Third p95 | Fourth p95 | Pause request | Fence | Return |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -242,7 +242,7 @@ printf '%s\n' "$slot"
 On the second host, build and start the observer. Use an unused output directory for each attempt.
 
 ```sh
-go build -trimpath -o .local/bin/isa ./cmd/isa
+go build -trimpath -o .local/bin/ensemble ./cmd/ensemble
 python3 -B scripts/paired_hosts.py observe "$slot" .local/second --github-clock
 ```
 

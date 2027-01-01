@@ -88,7 +88,7 @@ function taskResult(t: Task, d: Detail) {
 // The assignment detail retains the exact route for inspection.
 function teamProvider(provider: string) {
   switch (provider) {
-    case 'local/isa-qwen3-4b':
+    case 'local/ensemble-qwen3-4b':
       return 'Qwen3 4B'
     case 'local/wasi-invite-checker':
       return 'Invitation checks'

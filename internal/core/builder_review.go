@@ -98,7 +98,7 @@ func (t *Tx) explainBuilderHistory(m Mission) string {
    'parent',data->'parent','grant',jsonb_build_object('target',data->'grant'->'target'),
    'state',data->'state','attempt',data->'attempt','failures',data->'failures',
    'created',data->'created','turn',data->'turn')
-   FROM isa.live_tasks WHERE tenant=$1 AND space=$2 AND mission=$3 AND task_revision=$4
+   FROM ensemble.live_tasks WHERE tenant=$1 AND space=$2 AND mission=$3 AND task_revision=$4
    ORDER BY assigned_at,id LIMIT $5`, args...)
 	const wide = "This revision has more than 256 assignments or evidence records. I can't give a complete count of repeated file assignments."
 	if len(tasks) > limit {
@@ -107,7 +107,7 @@ func (t *Tx) explainBuilderHistory(m Mission) string {
 	evidence := list[Artifact](t, `SELECT jsonb_build_object(
    'mission',mission,'revision',evidence_revision,'kind',data->'kind',
    'task',data->'task','author',data->'author','created',data->'created')
-   FROM isa.artifacts WHERE tenant=$1 AND space=$2 AND mission=$3 AND evidence_revision=$4
+   FROM ensemble.artifacts WHERE tenant=$1 AND space=$2 AND mission=$3 AND evidence_revision=$4
    ORDER BY logged_at DESC,id DESC LIMIT $5`, args...)
 	if len(evidence) > limit {
 		return wide

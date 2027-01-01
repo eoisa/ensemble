@@ -2,7 +2,7 @@
 **
 !go.mod
 !go.sum
-!cmd/isa/*.go
+!cmd/ensemble/*.go
 !internal/**/*.go
 **/*_test.go
 !internal/core/migrations/*.sql
@@ -17,5 +17,7 @@
 !web/src/**/*.tsx
 !web/src/**/*.css
 !web/public/capture.js
-!web/public/mark.svg
+!web/public/*.svg
+!web/public/apple-touch-icon.png
+!web/public/*.ndjson
 **/* *

@@ -10,7 +10,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/eoisa/isa-harness/internal/workset"
+	"github.com/eoisa/ensemble/internal/workset"
 )
 
 func TestCheckInScope(t *testing.T) {
@@ -177,7 +177,7 @@ func TestCheckInGrading(t *testing.T) {
 }
 
 func TestCheckInPath(t *testing.T) {
-	if os.Getenv("ISA_SCALE_TEST") != "yes" {
+	if os.Getenv("ENSEMBLE_SCALE_TEST") != "yes" {
 		t.Skip("make scale")
 	}
 	s := database(t)
@@ -185,7 +185,7 @@ func TestCheckInPath(t *testing.T) {
 	id := makeMission(t, s, p, 5*Micro, false)
 	first := questionAnswer(t, s, p, id, Question{Text: "Status?", Revision: 1})
 	mustWrite(t, s, p, func(tx *Tx) error {
-		tx.exec(`INSERT INTO isa.messages(tenant,space,mission,id,data)
+		tx.exec(`INSERT INTO ensemble.messages(tenant,space,mission,id,data)
  SELECT $1,$2,$3,'msg_other'||i,jsonb_build_object(
  'author','lead','kind','answer','id','msg_other'||i,'revision',1,
  'mission',$3::text,'at',$4::timestamptz,'askedBy','other',
@@ -198,7 +198,7 @@ func TestCheckInPath(t *testing.T) {
 			tx.exec("SET LOCAL plan_cache_mode=" + strategy)
 			heapReads := func() int {
 				var n int
-				tx.read(`SELECT coalesce(idx_tup_fetch,0)+seq_tup_read FROM pg_stat_xact_user_tables WHERE schemaname='isa' AND relname='messages'`, &n)
+				tx.read(`SELECT coalesce(idx_tup_fetch,0)+seq_tup_read FROM pg_stat_xact_user_tables WHERE schemaname='ensemble' AND relname='messages'`, &n)
 				return n
 			}
 			start := heapReads()

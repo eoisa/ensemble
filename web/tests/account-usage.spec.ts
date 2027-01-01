@@ -89,11 +89,11 @@ for (const width of [375, 1440]) {
     await expect(dialog.getByRole('region', { name: 'anthropic account' })).toContainText(
       '800 in · 30 out',
     )
-    await expect(dialog.getByText('isa usage ' + id, { exact: false })).toBeVisible()
+    await expect(dialog.getByText('ensemble usage ' + id, { exact: false })).toBeVisible()
     expect(await dialog.evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThan(2)
     await refresh.click()
     await expect(dialog.getByText(/without a verified receipt/)).toBeVisible()
-    await expect(dialog.getByText(/isa usage /)).toHaveCount(0)
+    await expect(dialog.getByText(/ensemble usage /)).toHaveCount(0)
     await dialog.getByRole('button', { name: 'Hide model accounts' }).click()
     await expect(dialog.getByText('Ledger SHA-256')).toHaveCount(0)
     expect(reads()).toBe(3)

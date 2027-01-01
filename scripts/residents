@@ -3,15 +3,15 @@
 # short-lived private database clusters with no network listeners.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-unset ISA_STOP_COST ISA_RESIDENT_TEST ISA_STAGGER_TEST ISA_PEER_URL ISA_PEER_ADMIN_URL
+unset ENSEMBLE_STOP_COST ENSEMBLE_RESIDENT_TEST ENSEMBLE_STAGGER_TEST ENSEMBLE_PEER_URL ENSEMBLE_PEER_ADMIN_URL
 case "${1:-}" in
-  recall-cost) export ISA_STOP_COST=private;;
-  quick|window) export ISA_RESIDENT_TEST="$1";;
-  stagger|steady|forum-load|forum-window|forum-isolated) export ISA_STAGGER_TEST="$1";;
+  recall-cost) export ENSEMBLE_STOP_COST=private;;
+  quick|window) export ENSEMBLE_RESIDENT_TEST="$1";;
+  stagger|steady|forum-load|forum-window|forum-isolated) export ENSEMBLE_STAGGER_TEST="$1";;
   *) echo "Use scripts/residents recall-cost|quick|window|stagger|steady|forum-load|forum-window|forum-isolated" >&2; exit 2;;
 esac
 umask 077
-work=$(mktemp -d /tmp/isa-residents.XXXXXXXX)
+work=$(mktemp -d /tmp/ensemble-residents.XXXXXXXX)
 cleanup(){
   local failed=0
   for cluster in "$work/peer" "$work/main"; do
@@ -31,7 +31,7 @@ unset PGOPTIONS PGHOSTADDR PGDATABASE PGSERVICE PGSERVICEFILE
 cluster(){
   local dir="$1"
   mkdir "$dir"
-  initdb -D "$dir/data" -U isa_setup --auth-local=trust --auth-host=reject --encoding=UTF8 --locale=C >/dev/null
+  initdb -D "$dir/data" -U ensemble_setup --auth-local=trust --auth-host=reject --encoding=UTF8 --locale=C >/dev/null
   cat >>"$dir/data/postgresql.conf" <<END
 listen_addresses = ''
 unix_socket_directories = '$dir'
@@ -40,19 +40,19 @@ port = 5432
 END
   pg_ctl -D "$dir/data" -l "$dir/log" -w start >/dev/null
   base="host=$dir port=5432 dbname=postgres sslmode=disable"
-  psql -X -v ON_ERROR_STOP=1 "$base user=isa_setup" -c 'CREATE ROLE isa_runtime LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS'
+  psql -X -v ON_ERROR_STOP=1 "$base user=ensemble_setup" -c 'CREATE ROLE ensemble_runtime LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS'
 }
 cluster "$work/main"
-export ISA_ADMIN_URL="$base user=isa_setup" ISA_DATABASE_URL="$base user=isa_runtime"
-if [[ "${ISA_STAGGER_TEST:-}" == forum-isolated ]]; then
+export ENSEMBLE_ADMIN_URL="$base user=ensemble_setup" ENSEMBLE_DATABASE_URL="$base user=ensemble_runtime"
+if [[ "${ENSEMBLE_STAGGER_TEST:-}" == forum-isolated ]]; then
   cluster "$work/peer"
-  export ISA_PEER_ADMIN_URL="$base user=isa_setup" ISA_PEER_URL="$base user=isa_runtime"
+  export ENSEMBLE_PEER_ADMIN_URL="$base user=ensemble_setup" ENSEMBLE_PEER_URL="$base user=ensemble_runtime"
 fi
-if [[ -n "${ISA_STOP_COST:-}" ]]; then
+if [[ -n "${ENSEMBLE_STOP_COST:-}" ]]; then
   go test ./internal/core -run '^TestRecallCost$' -count=1 -timeout 2m -v
   exit
 fi
-if [[ -n "${ISA_STAGGER_TEST:-}" ]]; then
+if [[ -n "${ENSEMBLE_STAGGER_TEST:-}" ]]; then
   go test ./internal/execution -run '^TestStaggeredControl$' -count=1 -timeout 12m -v
   exit
 fi

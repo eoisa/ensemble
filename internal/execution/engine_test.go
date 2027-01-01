@@ -5,15 +5,15 @@ import (
 	"os"
 	"testing"
 
-	"github.com/eoisa/isa-harness/internal/core"
+	"github.com/eoisa/ensemble/internal/core"
 )
 
 func start(t *testing.T) (*Engine, core.Principal, string) {
 	t.Helper()
-	if testing.Short() || os.Getenv("ISA_DATABASE_URL") == "" {
+	if testing.Short() || os.Getenv("ENSEMBLE_DATABASE_URL") == "" {
 		t.Skip("use make test")
 	}
-	s, err := core.Open(t.Context(), os.Getenv("ISA_DATABASE_URL"))
+	s, err := core.Open(t.Context(), os.Getenv("ENSEMBLE_DATABASE_URL"))
 	if err != nil {
 		t.Fatal(err)
 	}

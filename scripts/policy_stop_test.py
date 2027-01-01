@@ -21,7 +21,7 @@ class StopSignals(unittest.TestCase):
         self.root = Path(folder.name)
         for i in range(1, 4):
             path = self.root / f"worker-{i}.log"
-            log = f"time INFO isa worker ready slots={2 if i == 1 else Two.slots} demo=true\n"
+            log = f"time INFO ensemble worker ready slots={2 if i == 1 else Two.slots} demo=true\n"
             if i != 1:
                 log += ("time INFO interrupted calls returned locally calls=1300 "
                         "signalUs=1010000 leftUs=1500000 elapsedUs=490000\n")

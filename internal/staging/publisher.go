@@ -7,8 +7,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/eoisa/isa-harness/internal/config"
-	"github.com/eoisa/isa-harness/internal/core"
+	"github.com/eoisa/ensemble/internal/config"
+	"github.com/eoisa/ensemble/internal/core"
 )
 
 func matchesLogin(w config.Workspace, login, component string) bool {

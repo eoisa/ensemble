@@ -33,7 +33,7 @@ func (t *Tx) Executors(m Mission, after string) (Page[ExecutorUsage], error) {
 	}
 	if after != "" {
 		var ok bool
-		t.read(`SELECT EXISTS(SELECT 1 FROM isa.exposures
+		t.read(`SELECT EXISTS(SELECT 1 FROM ensemble.exposures
       WHERE tenant=$1 AND space=$2 AND for_mission=$3 AND for_revision=$4
       AND coalesce(data->>'executor','legacy')=$5)`, &ok, t.Tenant, t.Space, m.ID, m.Revision, after)
 		if !ok {
@@ -48,19 +48,19 @@ func (t *Tx) Executors(m Mission, after string) (Page[ExecutorUsage], error) {
      coalesce(data->>'poolTag','legacy') AS pool,
      NULL::timestamptz AS at, NULL::text AS state, NULL::boolean AS expired,
      NULL::bigint AS charged, NULL::bigint AS reserved, false AS graded, false AS observed
-   FROM isa.exposures
+   FROM ensemble.exposures
    WHERE tenant=$1 AND space=$2 AND for_mission=$3 AND for_revision=$4
      AND coalesce(data->>'executor','legacy')>$5
    UNION ALL
    SELECT id,NULL,NULL,reserved_at,data->>'state',data->>'expired'='true',
      (data->>'charged')::bigint,(data->>'reserved')::bigint,false,false
-   FROM isa.expenses WHERE tenant=$1 AND space=$2 AND mission=$3
+   FROM ensemble.expenses WHERE tenant=$1 AND space=$2 AND mission=$3
    UNION ALL
    SELECT attempt,NULL,NULL,NULL,NULL,NULL,NULL,NULL,true,false
-   FROM isa.corpus_grades WHERE tenant=$1 AND space=$2 AND mission=$3
+   FROM ensemble.corpus_grades WHERE tenant=$1 AND space=$2 AND mission=$3
    UNION ALL
    SELECT attempt,NULL,NULL,NULL,NULL,NULL,NULL,NULL,false,true
-   FROM isa.observations WHERE tenant=$1 AND space=$2 AND mission=$3 AND revision=$4
+   FROM ensemble.observations WHERE tenant=$1 AND space=$2 AND mission=$3 AND revision=$4
  ), matched AS (
    SELECT id,max(executor) AS executor,max(pool) AS pool,max(at) AS at,
      max(state) AS state,bool_or(expired) AS expired,max(charged) AS charged,

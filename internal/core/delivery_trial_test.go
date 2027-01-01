@@ -4,8 +4,8 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
-	"github.com/eoisa/isa-harness/internal/project"
-	"github.com/eoisa/isa-harness/internal/workset"
+	"github.com/eoisa/ensemble/internal/project"
+	"github.com/eoisa/ensemble/internal/workset"
 	"strings"
 	"sync"
 	"testing"
@@ -91,7 +91,7 @@ func TestDeliveryTrial(t *testing.T) {
 		t.Helper()
 		err := s.View(ctx, p, func(tx *Tx) error {
 			var n int
-			if !tx.read("SELECT count(*) FROM isa.snapshots WHERE data ? 'deliveryPin'", &n) || n != want || len(tx.Sources()) != 2 || len(tx.Missions()) != 1+want {
+			if !tx.read("SELECT count(*) FROM ensemble.snapshots WHERE data ? 'deliveryPin'", &n) || n != want || len(tx.Sources()) != 2 || len(tx.Missions()) != 1+want {
 				t.Fatalf("orphaned or reusable source: %d %v", n, tx.failure)
 			}
 			return nil

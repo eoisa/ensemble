@@ -11,9 +11,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/eoisa/isa-harness/internal/config"
-	"github.com/eoisa/isa-harness/internal/core"
-	"github.com/eoisa/isa-harness/internal/project"
+	"github.com/eoisa/ensemble/internal/config"
+	"github.com/eoisa/ensemble/internal/core"
+	"github.com/eoisa/ensemble/internal/project"
 )
 
 // PublicationAudit is an independent, point-in-time comparison. It cannot
@@ -105,13 +105,13 @@ func auditPublication(ctx context.Context, cfg *config.Config, scope core.Scope,
 		return zero, errors.New("expected an intact GitHub delivery record for the configured workspace, repository, issue and source")
 	}
 	g := *w.GitHub
-	binding, err := json.Marshal([]any{"isa github-audit v1", scope, g, r})
+	binding, err := json.Marshal([]any{"ensemble github-audit v1", scope, g, r})
 	if err != nil {
 		return zero, err
 	}
 	plan := PublicationAudit{Mode: "offline", Workspace: scope, Mission: r.Mission, Revision: r.Revision, Snapshot: r.Snapshot,
 		Repository: g.Repository, RepositoryID: g.RepoID, Private: g.Private, App: g.App, Installation: g.Installation, Bot: g.BotID,
-		Issue: g.Issue, IssueID: g.IssueID, Base: g.Base, BaseCommit: r.Base.Commit, Branch: "isa/" + r.Mission,
+		Issue: g.Issue, IssueID: g.IssueID, Base: g.Base, BaseCommit: r.Base.Commit, Branch: "ensemble/" + r.Mission,
 		Head: r.Commits[len(r.Commits)-1].Commit, Commits: len(r.Commits), Files: len(r.Paths), Checks: g.Checks,
 		Pull: r.Pull, Comment: r.Comment, Record: r.Record, Confirmation: hashReview(binding)}
 	if confirmation == "" {

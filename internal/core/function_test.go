@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eoisa/isa-harness/internal/project"
+	"github.com/eoisa/ensemble/internal/project"
 )
 
 func TestProtectedFunctionFlow(t *testing.T) {
@@ -159,7 +159,7 @@ func protectedFunctionDelivery(t *testing.T) (*Store, Principal, Principal, proj
 		}
 		for _, table := range []string{"missions", "tasks", "exposures", "messages", "artifacts", "expenses", "posts", "events"} {
 			var leaked bool
-			if !tx.read("SELECT EXISTS(SELECT 1 FROM isa."+table+" WHERE strpos(data::text,$1)>0)", &leaked, marker) || leaked {
+			if !tx.read("SELECT EXISTS(SELECT 1 FROM ensemble."+table+" WHERE strpos(data::text,$1)>0)", &leaked, marker) || leaked {
 				t.Fatal("unexpected marker", table, tx.failure)
 			}
 		}

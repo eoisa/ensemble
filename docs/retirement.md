@@ -2,7 +2,7 @@
 
 Use `make retirement` to rehearse with synthetic records. The test owns three temporary databases on the private project cluster. It never selects a development workspace for removal.
 
-A [Linux run](https://github.com/eoisa/isa-harness/actions/runs/52847003748) stopped when the drill could not establish exclusive access. The fixture now checks from a separate database that its sessions have drained before each offline command. A negative test keeps an extra client connected. The operator command still refuses live clients and never retries a removal.
+A [Linux run](https://github.com/eoisa/ensemble/actions/runs/52847003748) stopped when the drill could not establish exclusive access. The fixture now checks from a separate database that its sessions have drained before each offline command. A negative test keeps an extra client connected. The operator command still refuses live clients and never retries a removal.
 
 **A successful retirement removes the selected workspace's logical records from one PostgreSQL database.** It also blocks the reuse of that workspace identity, its dedicated worker login names and its registered billing identities in this database. Other workspaces of the same customer remain separate. The whole database needs an offline maintenance window.
 
@@ -46,16 +46,16 @@ These routes are unavailable to terminal and service accounts. An API request ca
 
 ## Offline operator review
 
-Stop all services and consumers for this database and prevent reconnection. Fence traffic outside the application. Remove the retiring workspace from service configuration before any restart. Use a protected operator environment and set `ISA_ADMIN_URL` to the exact database with the original migration owner. Check the target installation independently. Cloned databases can share details such as names and object IDs.
+Stop all services and consumers for this database and prevent reconnection. Fence traffic outside the application. Remove the retiring workspace from service configuration before any restart. Use a protected operator environment and set `ENSEMBLE_ADMIN_URL` to the exact database with the original migration owner. Check the target installation independently. Cloned databases can share details such as names and object IDs.
 
 ```sh
 umask 077
-isa retirement inventory acme product > inventory.json
+ensemble retirement inventory acme product > inventory.json
 ```
 
 Read the entire inventory. Check the database, tenant, workspace, requester, case, request ID, expiry, blocked conditions, collections and counts. Check the configuration of every other workspace that shares the outage. Blockers include any open admission, missing configuration, pending recovery, active worker binding or lease, active mission, open incident, outstanding balance, unsettled expense, or uncertain external write. Review queued work and all external receipts even after the list is clear.
 
-The offline owner supplies a separate review, for example in `review.json`. Set each flag only after obtaining the corresponding evidence. These are operator attestations. No software check can confirm the actions taken outside Isa.
+The offline owner supplies a separate review, for example in `review.json`. Set each flag only after obtaining the corresponding evidence. These are operator attestations. No software check can confirm the actions taken outside Ensemble.
 
 ```json
 {
@@ -68,7 +68,7 @@ The offline owner supplies a separate review, for example in `review.json`. Set 
 ```
 
 ```sh
-isa retirement plan review.json > plan.json
+ensemble retirement plan review.json > plan.json
 ```
 
 Inspect the plan against the independent request. Save its `expectedReceipt` before proceeding. The approval binds the operator review, database name, OID, database login, the current request and the ordered count and digest of every collection. It includes a stream of sorted row fingerprints, so an edit with no change in count invalidates the plan. Empty tables participate. The CLI never prints the underlying records.
@@ -76,8 +76,8 @@ Inspect the plan against the independent request. Save its `expectedReceipt` bef
 Only after independent approval, use the reviewed `approval` value. **This step deletes data.** Never pipe the planner's output directly to the apply command.
 
 ```sh
-isa retirement apply review.json --approve APPROVED_DIGEST > receipt.json
-isa retirement verify acme product --proof EXPECTED_PROOF
+ensemble retirement apply review.json --approve APPROVED_DIGEST > receipt.json
+ensemble retirement verify acme product --proof EXPECTED_PROOF
 ```
 
 The expected proof comes from `expectedReceipt.proof`. Compare the returned receipt to the saved value. If a response was lost, verify first and keep the database isolated on failure. A repeated apply cannot delete a different workspace or recreate an old request.
@@ -94,7 +94,7 @@ These guards rely on the trusted database owner and service. A malicious databas
 
 The fixture creates three workspaces covering two customers. It seeds a private discussion, review grant, incident, public excerpt, model request, open spot check, credential and model account fingerprints, worker binding, sessions, tasks, a late settlement, a publication, worker recall and supporting evidence. The test exercises a live-client refusal and an active login refusal, invalid attestations, a same-count edit, an unknown table and a forced failure during deletion. It verifies rollback by regenerating the entire plan, compares every collection for the sibling and peer, attempts all four kinds of identity reuse and restores two real PostgreSQL dumps. The first copy must fail verification. The second must pass, then fail after one expected identity record is removed.
 
-A [Linux rehearsal](https://github.com/eoisa/isa-harness/actions/runs/52974443004/job/164018089823) stopped at the offline check despite three earlier local passes with per-table maintenance thresholds. The error alone does not identify a blocker. An external check for idle clients cannot guarantee that an [immediate exclusive lock](https://www.postgresql.org/docs/17/sql-lock.html) will succeed.
+A [Linux rehearsal](https://github.com/eoisa/ensemble/actions/runs/52974443004/job/164018089823) stopped at the offline check despite three earlier local passes with per-table maintenance thresholds. The error alone does not identify a blocker. An external check for idle clients cannot guarantee that an [immediate exclusive lock](https://www.postgresql.org/docs/17/sql-lock.html) will succeed.
 
 The rehearsal now creates its own PostgreSQL instance in a private temporary directory with [only a Unix socket](https://www.postgresql.org/docs/17/runtime-config-connection.html) and [ordinary automatic maintenance disabled](https://www.postgresql.org/docs/17/runtime-config-autovacuum.html) for its short lifetime. No existing database service is reconfigured. The disposable instance includes the three databases, catalog tables and test logins. Its configured server shuts down at the end of the test. On 31 December 2026 three pairs of simultaneous local runs all passed. Each rejected the extra client, exercised the rollback, counted all 47 collections, checked both unaffected workspaces and verified both backup generations. Production still requires an offline database. No deletion is retried automatically.
 

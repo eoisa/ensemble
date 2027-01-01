@@ -6,17 +6,17 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/eoisa/isa-harness/internal/config"
-	"github.com/eoisa/isa-harness/internal/core"
-	"github.com/eoisa/isa-harness/internal/project"
-	"github.com/eoisa/isa-harness/internal/sandbox"
+	"github.com/eoisa/ensemble/internal/config"
+	"github.com/eoisa/ensemble/internal/core"
+	"github.com/eoisa/ensemble/internal/project"
+	"github.com/eoisa/ensemble/internal/sandbox"
 )
 
 // The named starting edits are fixtures. Recompute their grades, ask the
 // local model to route, repair and integrate, and check the returned edits.
 func checkRedirectModel(t *testing.T, lead, builder, stopped core.Job, reversed, helper, wrong, fixed project.Edit) {
 	t.Helper()
-	d, err := OpenDevice(t.Context(), os.Getenv("ISA_DEVICE_SOCKET"), os.Getenv("ISA_DEVICE_CHECKER"))
+	d, err := OpenDevice(t.Context(), os.Getenv("ENSEMBLE_DEVICE_SOCKET"), os.Getenv("ENSEMBLE_DEVICE_CHECKER"))
 	if err != nil {
 		t.Fatal(err)
 	}

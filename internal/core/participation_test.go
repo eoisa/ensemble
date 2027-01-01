@@ -114,7 +114,7 @@ func TestDiscussionAgentPolicy(t *testing.T) {
 	}
 	if err := a.View(t.Context(), Principal{p.Scope, "sam"}, func(tx *Tx) error {
 		var count int
-		tx.read("SELECT count(*) FROM isa.posts WHERE topic_id=$1", &count, during.Mission.Topic)
+		tx.read("SELECT count(*) FROM ensemble.posts WHERE topic_id=$1", &count, during.Mission.Topic)
 		if count != 0 {
 			t.Fatal("new agent post entered paused team thread")
 		}

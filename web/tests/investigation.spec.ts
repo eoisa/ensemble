@@ -31,7 +31,7 @@ for (const width of [375, 1440]) {
       deliverable: 'report',
       result: 'Private decision text stays in the original conversation.',
       mode: local ? 'local' : 'connected',
-      localModel: local ? 'isa-qwen3-4b' : undefined,
+      localModel: local ? 'ensemble-qwen3-4b' : undefined,
       baseBudget: 2500000,
       budget: 8000000,
       spent: 1000,

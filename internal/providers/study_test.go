@@ -15,11 +15,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eoisa/isa-harness/internal/core"
-	"github.com/eoisa/isa-harness/internal/evaluation"
-	"github.com/eoisa/isa-harness/internal/execution"
-	"github.com/eoisa/isa-harness/internal/project"
-	"github.com/eoisa/isa-harness/internal/strictjson"
+	"github.com/eoisa/ensemble/internal/core"
+	"github.com/eoisa/ensemble/internal/evaluation"
+	"github.com/eoisa/ensemble/internal/execution"
+	"github.com/eoisa/ensemble/internal/project"
+	"github.com/eoisa/ensemble/internal/strictjson"
 )
 
 type judgement struct {
@@ -98,7 +98,7 @@ func studyPrompt(j core.Job, ranges bool, previous string) (string, int, error) 
 	var p strings.Builder
 	fmt.Fprintf(&p, "Request: %s\n%s\nRole: %s. %s\n", j.Mission.Goal, j.Snapshot.Files["decision.txt"], x.Role, x.Goal)
 	for _, a := range j.Artifacts {
-		if a.Baseline != nil && a.Author == "isa-system" && a.Kind == "baseline" {
+		if a.Baseline != nil && a.Author == "ensemble-system" && a.Kind == "baseline" {
 			fmt.Fprintf(&p, "Workspace measurement:\n%s\n", a.Body)
 			if ranges {
 				fmt.Fprintln(&p, core.RateSummary(*a.Baseline))
@@ -194,7 +194,7 @@ func (s *decisionSession) perform(ctx context.Context, j core.Job) core.Outcome 
 		return core.Outcome{Failure: "Unexpected authority."}
 	}
 	present := slices.ContainsFunc(j.Artifacts, func(a core.Artifact) bool {
-		return a.Baseline != nil && a.Kind == "baseline" && a.Author == "isa-system"
+		return a.Baseline != nil && a.Kind == "baseline" && a.Author == "ensemble-system"
 	})
 	if present != s.measured {
 		return core.Outcome{Failure: "Unexpected measurement state."}
@@ -290,7 +290,7 @@ type comparison struct {
 func newComparison(t *testing.T, call inference, binding string) comparison {
 	t.Helper()
 	ctx := t.Context()
-	s, err := core.Open(ctx, os.Getenv("ISA_DATABASE_URL"))
+	s, err := core.Open(ctx, os.Getenv("ENSEMBLE_DATABASE_URL"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -418,7 +418,7 @@ func (c comparison) trial(t *testing.T, n int, trial evaluation.Trial) studyRow 
 }
 
 func TestDecisionProtocol(t *testing.T) {
-	if testing.Short() || os.Getenv("ISA_DATABASE_URL") == "" {
+	if testing.Short() || os.Getenv("ENSEMBLE_DATABASE_URL") == "" {
 		t.Skip("use make test")
 	}
 	// This scripted transport has no access to the oracle or layout.
@@ -486,30 +486,30 @@ func TestDecisionProtocol(t *testing.T) {
 }
 
 func TestDecisionComparison(t *testing.T) {
-	if testing.Short() || os.Getenv("ISA_STUDY") != "yes" {
+	if testing.Short() || os.Getenv("ENSEMBLE_STUDY") != "yes" {
 		t.Skip("use make compare")
 	}
 	ctx := t.Context()
-	if err := core.Migrate(ctx, os.Getenv("ISA_ADMIN_URL")); err != nil {
+	if err := core.Migrate(ctx, os.Getenv("ENSEMBLE_ADMIN_URL")); err != nil {
 		t.Fatal(err)
 	}
-	device, err := OpenDevice(ctx, os.Getenv("ISA_DEVICE_SOCKET"), os.Getenv("ISA_DEVICE_CHECKER"))
+	device, err := OpenDevice(ctx, os.Getenv("ENSEMBLE_DEVICE_SOCKET"), os.Getenv("ENSEMBLE_DEVICE_CHECKER"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer device.Close()
-	f, err := os.OpenFile(os.Getenv("ISA_STUDY_RESULTS"), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+	f, err := os.OpenFile(os.Getenv("ENSEMBLE_STUDY_RESULTS"), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer f.Close()
 	enc := json.NewEncoder(f)
 	c := newComparison(t, device.decide, device.Binding())
-	smoke := os.Getenv("ISA_STUDY_SMOKE") == "yes"
+	smoke := os.Getenv("ENSEMBLE_STUDY_SMOKE") == "yes"
 	all := evaluation.Schedule(smoke)
 	var condition string
 	for _, key := range []string{"MEASURED", "STOP", "RANGES", "ASSESS", "SCOPE"} {
-		if os.Getenv("ISA_STUDY_"+key) == "yes" {
+		if os.Getenv("ENSEMBLE_STUDY_"+key) == "yes" {
 			if condition != "" {
 				t.Fatal("choose one intervention")
 			}

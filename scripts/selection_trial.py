@@ -20,7 +20,7 @@ def verify_choice(d, cli, save, name):
             or m.get("deviceTurns") != len(attempts) or m["held"] or m["spent"] or m.get("publish")
             or d.get("effects") or any(e["charged"] or e["reserved"] for e in d["expenses"] or [])):
         raise RuntimeError(f"Trial {name} did not end with a bounded local selection")
-    model = "local/isa-qwen3-4b"
+    model = "local/ensemble-qwen3-4b"
     calls = [e for e in d["expenses"] if e["provider"] == model]
     if (len(calls) != len(attempts) or set(attempts) != {e["attempt"] for e in calls}
             or any(not e["input"] or not e["output"] for e in calls)):
@@ -40,7 +40,7 @@ def verify_choice(d, cli, save, name):
 
 def run(env, root, out, catalog):
     def raw(*args, timeout=60):
-        return sp.check_output(["isa", *args], env=env, timeout=timeout)
+        return sp.check_output(["ensemble", *args], env=env, timeout=timeout)
 
     def cli(*args):
         return json.loads(raw(*args))

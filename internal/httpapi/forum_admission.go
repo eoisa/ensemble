@@ -6,7 +6,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/eoisa/isa-harness/internal/core"
+	"github.com/eoisa/ensemble/internal/core"
 )
 
 // An SQL post quota runs only after a writer reaches the database. Bound

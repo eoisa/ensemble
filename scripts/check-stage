@@ -24,10 +24,10 @@ for spec in api__v1 apis__apps__v1 apis__networking.k8s.io__v1; do
     fi
 done
 
-go build -trimpath -o "$dir/isa" ./cmd/isa
-python3 -B scripts/stage_capacity.py "$dir/isa"
-env -i ISA_CONFIG=examples/staging/workspace.json "$dir/isa" stage examples/staging/plan.json > "$dir/list.json"
+go build -trimpath -o "$dir/ensemble" ./cmd/ensemble
+python3 -B scripts/stage_capacity.py "$dir/ensemble"
+env -i ENSEMBLE_CONFIG=examples/staging/workspace.json "$dir/ensemble" stage examples/staging/plan.json > "$dir/list.json"
 "$py" -I -B scripts/stage_schema.py "$dir/list.json" .local/stage-schema
-env -i ISA_CONFIG=examples/staging/publication/workspace.json "$dir/isa" stage examples/staging/publication/plan.json > "$dir/publication.json"
+env -i ENSEMBLE_CONFIG=examples/staging/publication/workspace.json "$dir/ensemble" stage examples/staging/publication/plan.json > "$dir/publication.json"
 "$py" -I -B scripts/stage_schema.py "$dir/publication.json" .local/stage-schema --publication
 "$py" -I -B scripts/cluster_roles_test.py "$dir/publication.json"

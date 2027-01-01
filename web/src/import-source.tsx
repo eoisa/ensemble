@@ -173,8 +173,8 @@ export function ImportSource({ o, refresh }: { o: Overview; refresh: () => void 
         headers: {
           'Content-Type': 'application/json',
           'Idempotency-Key': key,
-          'X-Isa-View': file.view,
-          'X-Isa-Device': file.binding,
+          'X-Ensemble-View': file.view,
+          'X-Ensemble-Device': file.binding,
         },
         body: JSON.stringify({
           goal: target,
@@ -212,7 +212,7 @@ export function ImportSource({ o, refresh }: { o: Overview; refresh: () => void 
         headers: {
           'Content-Type': 'application/json',
           'Idempotency-Key': file.key,
-          'X-Isa-View': file.view,
+          'X-Ensemble-View': file.view,
         },
         body: file.bytes,
       })

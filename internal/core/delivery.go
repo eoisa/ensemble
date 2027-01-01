@@ -74,7 +74,7 @@ type DeliveryAssignment struct {
 	Role  string `json:"role"`
 }
 
-var deliveryLink = regexp.MustCompile(`^(?:local://mission_[a-z0-9]{26}/(?:1-branch|2-pull-request|3-checks|4-issue)|https://github\.com/[a-zA-Z0-9-]+/[a-zA-Z0-9_.-]+/(?:tree/isa/mission_[a-z0-9]{26}|pull/[1-9][0-9]{0,18}(?:/checks)?|issues/[1-9][0-9]{0,18}#issuecomment-[1-9][0-9]{0,18}))$`)
+var deliveryLink = regexp.MustCompile(`^(?:local://mission_[a-z0-9]{26}/(?:1-branch|2-pull-request|3-checks|4-issue)|https://github\.com/[a-zA-Z0-9-]+/[a-zA-Z0-9_.-]+/(?:tree/ensemble/mission_[a-z0-9]{26}|pull/[1-9][0-9]{0,18}(?:/checks)?|issues/[1-9][0-9]{0,18}#issuecomment-[1-9][0-9]{0,18}))$`)
 
 var gitDeliveryHead = regexp.MustCompile(`^[0-9a-f]{40}$`)
 
@@ -92,7 +92,7 @@ func matchesDelivery(m Mission, steps []Effect, i int) bool {
 	if !gitDeliveryHead.MatchString(e.Head) {
 		return false
 	}
-	repo, ok := strings.CutSuffix(steps[0].Reference, "/tree/isa/"+m.ID)
+	repo, ok := strings.CutSuffix(steps[0].Reference, "/tree/ensemble/"+m.ID)
 	if !ok || !strings.HasPrefix(repo, "https://github.com/") {
 		return false
 	}
@@ -114,11 +114,11 @@ func matchesDelivery(m Mission, steps []Effect, i int) bool {
 // reused by a repair. Look up both sets under the same database snapshot.
 const deliveryMissions = `
 SELECT mission FROM (
- SELECT mission FROM isa.effects
+ SELECT mission FROM ensemble.effects
  WHERE tenant=$1 AND space=$2 AND data ? 'reference'
  AND left(data->>'reference',512)=$3 AND data->>'reference'=$3
  UNION
- SELECT id FROM isa.missions
+ SELECT id FROM ensemble.missions
  WHERE tenant=$1 AND space=$2 AND data ? 'repairs'
  AND (data->'repairs') @> jsonb_build_array(jsonb_build_object($4::text,
                                      jsonb_build_object('reference',$3::text)))
@@ -137,7 +137,7 @@ func (t *Tx) Delivery(in DeliveryQuery) (DeliveryTrace, error) {
 	switch {
 	case strings.HasSuffix(ref, "/checks"):
 		label = "check"
-	case strings.Contains(ref, "/tree/isa/"):
+	case strings.Contains(ref, "/tree/ensemble/"):
 		label = "branch"
 	}
 	ids := list[string](t, deliveryMissions, t.Tenant, t.Space, ref, label)

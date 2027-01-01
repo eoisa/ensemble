@@ -4,13 +4,13 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/eoisa/isa-harness/internal/core"
+	"github.com/eoisa/ensemble/internal/core"
 )
 
 func hosted() Config {
 	return Config{
-		Origin: "https://harness.example.org",
-		OIDC:   &OIDC{Issuer: "https://login.example.org/realm", ClientID: "app", Secret: "ISA_IDENTITY_SECRET"},
+		Origin: "https://ensemble.example.org",
+		OIDC:   &OIDC{Issuer: "https://login.example.org/realm", ClientID: "app", Secret: "ENSEMBLE_IDENTITY_SECRET"},
 		Workspaces: []Workspace{
 			{Scope: core.Scope{Tenant: "one", Space: "space"}, Policy: core.Workspace{ID: "space", Name: "Studio", Budget: 5000, MaxWorkers: 16},
 				Accounts: []Account{

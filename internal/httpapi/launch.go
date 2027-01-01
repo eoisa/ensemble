@@ -4,8 +4,8 @@ import (
 	"net/http"
 	"slices"
 
-	"github.com/eoisa/isa-harness/internal/core"
-	"github.com/eoisa/isa-harness/internal/fixture"
+	"github.com/eoisa/ensemble/internal/core"
+	"github.com/eoisa/ensemble/internal/fixture"
 )
 
 // Use one set of deployment checks for previews and submissions. In both

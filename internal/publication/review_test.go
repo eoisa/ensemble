@@ -10,8 +10,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eoisa/isa-harness/internal/intake"
-	"github.com/eoisa/isa-harness/internal/project"
+	"github.com/eoisa/ensemble/internal/intake"
+	"github.com/eoisa/ensemble/internal/project"
 )
 
 type checkTransport struct {
@@ -126,7 +126,7 @@ func TestReviewDestination(t *testing.T) {
 				t.Fatal("used unapproved token")
 			}
 			raw, _ := json.Marshal(out)
-			for _, secret := range []string{"issuer-test-token", "private remote detail", "hidden-detail", "lib/x.js", "ISA_APP_TEST"} {
+			for _, secret := range []string{"issuer-test-token", "private remote detail", "hidden-detail", "lib/x.js", "ENSEMBLE_APP_TEST"} {
 				if strings.Contains(fmt.Sprint(string(raw), err), secret) {
 					t.Fatal("raw detail escaped")
 				}

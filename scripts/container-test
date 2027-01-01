@@ -8,7 +8,7 @@ if [[ $(uname -s) != Linux || $(id -u) == 0 ]]; then
 fi
 image=${1:?expected image ID}
 [[ "$(docker image inspect -f '{{.Config.User}}' "$image")" == 65532:65532 ]]
-work=$(mktemp -d /tmp/isa-image.XXXXXXXX)
+work=$(mktemp -d /tmp/ensemble-image.XXXXXXXX)
 socket=$work/socket
 api=''
 worker=''
@@ -31,7 +31,7 @@ trap cleanup EXIT
 # The private parent stays 0700. Only its two child directories are mounted.
 mkdir -m 755 "$socket"
 mkdir -m 777 "$work/config"
-initdb -D "$work/data" -U isa_setup --auth-local=trust --auth-host=reject --encoding=UTF8 --locale=C >/dev/null
+initdb -D "$work/data" -U ensemble_setup --auth-local=trust --auth-host=reject --encoding=UTF8 --locale=C >/dev/null
 cat >>"$work/data/postgresql.conf" <<EOF
 listen_addresses=''
 unix_socket_directories='$socket'
@@ -40,41 +40,41 @@ port=55439
 max_connections=30
 EOF
 pg_ctl -D "$work/data" -l "$work/server.log" -w start
-psql -X -v ON_ERROR_STOP=1 -h "$socket" -p 55439 -U isa_setup -d postgres \
-  -c 'CREATE ROLE isa_runtime LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS' \
-  -c 'CREATE DATABASE isa'
-dsn='host=/pg port=55439 dbname=isa sslmode=disable'
+psql -X -v ON_ERROR_STOP=1 -h "$socket" -p 55439 -U ensemble_setup -d postgres \
+  -c 'CREATE ROLE ensemble_runtime LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS' \
+  -c 'CREATE DATABASE ensemble'
+dsn='host=/pg port=55439 dbname=ensemble sslmode=disable'
 flags=(--network none --read-only --cap-drop=ALL --security-opt=no-new-privileges:true
-  --pids-limit=128 --memory=512m --env "ISA_DATABASE_URL=$dsn user=isa_runtime"
+  --pids-limit=128 --memory=512m --env "ENSEMBLE_DATABASE_URL=$dsn user=ensemble_runtime"
   --mount "type=bind,src=$socket,target=/pg,readonly")
-docker run --rm "${flags[@]}" --env "ISA_ADMIN_URL=$dsn user=isa_setup" --env ISA_TEST_NAMESPACE=image- \
-  --mount "type=bind,src=$work/config,target=/run/isa" "$image" init
+docker run --rm "${flags[@]}" --env "ENSEMBLE_ADMIN_URL=$dsn user=ensemble_setup" --env ENSEMBLE_TEST_NAMESPACE=image- \
+  --mount "type=bind,src=$work/config,target=/run/ensemble" "$image" init
 # Block the migration identity before starting the application.
-printf 'local isa isa_runtime trust\nlocal all all reject\n' >"$work/data/pg_hba.conf"
+printf 'local ensemble ensemble_runtime trust\nlocal all all reject\n' >"$work/data/pg_hba.conf"
 pg_ctl -D "$work/data" reload
 for i in {1..30}; do
-  if ! psql -X -h "$socket" -p 55439 -U isa_setup -d isa -c 'select 1' &>/dev/null; then break; fi
+  if ! psql -X -h "$socket" -p 55439 -U ensemble_setup -d ensemble -c 'select 1' &>/dev/null; then break; fi
   sleep 0.1
 done
-if psql -X -h "$socket" -p 55439 -U isa_setup -d isa -c 'select 1' &>/dev/null; then exit 1; fi
-api=$(docker run -d "${flags[@]}" --env ISA_API_ONLY=true \
-  --mount "type=bind,src=$work/config,target=/run/isa,readonly" "$image" serve)
+if psql -X -h "$socket" -p 55439 -U ensemble_setup -d ensemble -c 'select 1' &>/dev/null; then exit 1; fi
+api=$(docker run -d "${flags[@]}" --env ENSEMBLE_API_ONLY=true \
+  --mount "type=bind,src=$work/config,target=/run/ensemble,readonly" "$image" serve)
 for i in {1..30}; do
-  if docker exec "$api" /isa probe 2>/dev/null; then break; fi
+  if docker exec "$api" /ensemble probe 2>/dev/null; then break; fi
   sleep 0.3
 done
-docker exec "$api" /isa probe
-mission=$(docker exec "$api" /isa run --forum "Make onboarding better." | python3 -c 'import json,sys; print(json.load(sys.stdin)["id"])')
-docker exec "$api" /isa status "$mission" | python3 -c '
+docker exec "$api" /ensemble probe
+mission=$(docker exec "$api" /ensemble run --forum "Make onboarding better." | python3 -c 'import json,sys; print(json.load(sys.stdin)["id"])')
+docker exec "$api" /ensemble status "$mission" | python3 -c '
 import json, sys
 d=json.load(sys.stdin)
 assert d["counts"] == {"total":1,"ready":1,"accepted":0,"leased":0}
 assert not d["expenses"]
 '
-worker=$(docker run -d "${flags[@]}" --env ISA_WORKERS=4 --env ISA_DEMO_DELAY=0ms \
-  --mount "type=bind,src=$work/config/config.json,target=/run/isa/config.json,readonly" "$image" worker)
-timeout 45 docker exec "$api" /isa watch "$mission"
-docker exec "$api" /isa status "$mission" | python3 -c '
+worker=$(docker run -d "${flags[@]}" --env ENSEMBLE_WORKERS=4 --env ENSEMBLE_DEMO_DELAY=0ms \
+  --mount "type=bind,src=$work/config/config.json,target=/run/ensemble/config.json,readonly" "$image" worker)
+timeout 45 docker exec "$api" /ensemble watch "$mission"
+docker exec "$api" /ensemble status "$mission" | python3 -c '
 import json, sys
 d=json.load(sys.stdin)
 m=d["mission"]
@@ -83,8 +83,8 @@ assert d["counts"]=={"total":8,"ready":0,"leased":0,"accepted":8}
 assert len(d["effects"])==4
 assert all(e["state"]=="confirmed" and e["reference"].startswith("local://") for e in d["effects"])
 '
-docker exec "$api" /isa patch "$mission" >"$work/change.patch"
+docker exec "$api" /ensemble patch "$mission" >"$work/change.patch"
 git apply --check --directory=internal/fixture/product "$work/change.patch"
-if docker exec -e ISA_PROFILE=juniper/alex "$api" /isa status "$mission" >"$work/foreign" 2>&1; then exit 1; fi
+if docker exec -e ENSEMBLE_PROFILE=juniper/alex "$api" /ensemble status "$mission" >"$work/foreign" 2>&1; then exit 1; fi
 grep -q '404' "$work/foreign"
 echo 'Image passed isolated API, worker, console, patch and customer boundary checks.'

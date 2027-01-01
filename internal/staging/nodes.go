@@ -9,9 +9,9 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/eoisa/isa-harness/internal/config"
-	"github.com/eoisa/isa-harness/internal/strictjson"
-	"github.com/eoisa/isa-harness/internal/workset"
+	"github.com/eoisa/ensemble/internal/config"
+	"github.com/eoisa/ensemble/internal/strictjson"
+	"github.com/eoisa/ensemble/internal/workset"
 )
 
 // WorkerNodes summarizes one operator-supplied snapshot. No pod or node
@@ -99,15 +99,15 @@ func (pod workerPod) ready() bool {
 func (pod workerPod) matches(p Plan, binding string) bool {
 	m, s := pod.Metadata, pod.Spec
 	if pod.APIVersion != "v1" || pod.Kind != "Pod" || m.Namespace != p.Namespace ||
-		!strings.HasPrefix(m.Name, "isa-worker-") || !hostname(m.Name) || m.UID == "" ||
-		m.Labels[appKey] != "isa-harness" || m.Labels[partKey] != worker ||
+		!strings.HasPrefix(m.Name, "ensemble-worker-") || !hostname(m.Name) || m.UID == "" ||
+		m.Labels[appKey] != "ensemble" || m.Labels[partKey] != worker ||
 		m.DeletionTimestamp != nil || len(m.OwnerReferences) != 1 || !hostname(s.NodeName) ||
-		s.ServiceAccountName != "isa-worker" || s.NodeSelector["kubernetes.io/os"] != "linux" || len(s.Containers) != 1 {
+		s.ServiceAccountName != "ensemble-worker" || s.NodeSelector["kubernetes.io/os"] != "linux" || len(s.Containers) != 1 {
 		return false
 	}
 	owner := m.OwnerReferences[0]
 	if !owner.Controller || owner.APIVersion != "apps/v1" || owner.Kind != "ReplicaSet" || owner.UID == "" ||
-		!strings.HasPrefix(owner.Name, "isa-worker-") || !strings.HasPrefix(m.Name, owner.Name+"-") {
+		!strings.HasPrefix(owner.Name, "ensemble-worker-") || !strings.HasPrefix(m.Name, owner.Name+"-") {
 		return false
 	}
 	if p.DedicatedNodes && s.NodeSelector[placementKey] != p.nodePool(worker) {
@@ -121,17 +121,17 @@ func (pod workerPod) matches(p Plan, binding string) bool {
 		if spread.TopologyKey != "kubernetes.io/hostname" || spread.MaxSkew != 1 || spread.MinDomains != p.WorkerMinDomains ||
 			spread.WhenUnsatisfiable != "DoNotSchedule" || spread.NodeAffinityPolicy != "Honor" || spread.NodeTaintsPolicy != "Honor" ||
 			len(spread.MatchLabelKeys) > 0 || len(spread.LabelSelector.MatchExpressions) > 0 ||
-			!maps.Equal(spread.LabelSelector.MatchLabels, map[string]string{appKey: "isa-harness", partKey: worker}) {
+			!maps.Equal(spread.LabelSelector.MatchLabels, map[string]string{appKey: "ensemble", partKey: worker}) {
 			return false
 		}
 	}
 	proc := s.Containers[0]
-	if proc.Name != worker || proc.Image != p.Image || !slices.Equal(proc.Command, []string{"/isa"}) || !slices.Equal(proc.Args, []string{worker}) {
+	if proc.Name != worker || proc.Image != p.Image || !slices.Equal(proc.Command, []string{"/ensemble"}) || !slices.Equal(proc.Args, []string{worker}) {
 		return false
 	}
-	required := map[string]string{Environment: binding, "ISA_POOL_LOGIN": p.Workers.Login, "ISA_WORKERS": strconv.Itoa(p.Workers.Slots)}
+	required := map[string]string{Environment: binding, "ENSEMBLE_POOL_LOGIN": p.Workers.Login, "ENSEMBLE_WORKERS": strconv.Itoa(p.Workers.Slots)}
 	if p.Workers.MatrixThreads != 0 {
-		required["ISA_MATRIX_CHILD_THREADS"] = strconv.Itoa(p.Workers.MatrixThreads)
+		required["ENSEMBLE_MATRIX_CHILD_THREADS"] = strconv.Itoa(p.Workers.MatrixThreads)
 	}
 	seen := map[string]bool{}
 	for _, item := range proc.Env {
@@ -141,7 +141,7 @@ func (pod workerPod) matches(p Plan, binding string) bool {
 		seen[item.Name] = true
 		want, ok := required[item.Name]
 		if !ok {
-			if item.Name == "ISA_MATRIX_CHILD_THREADS" {
+			if item.Name == "ENSEMBLE_MATRIX_CHILD_THREADS" {
 				return false
 			}
 			continue

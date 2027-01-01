@@ -95,23 +95,23 @@ func (t *Tx) ProposeRelease(source string, in NewRelease) (Receipt, error) {
 	// There must be a distinct current administrator participating in this
 	// thread. An inspection purpose or case grant cannot create that authority.
 	var reviewer bool
-	t.read(`SELECT EXISTS (SELECT 1 FROM isa.members WHERE id=ANY($1) AND id<>$2
+	t.read(`SELECT EXISTS (SELECT 1 FROM ensemble.members WHERE id=ANY($1) AND id<>$2
     AND data->>'role'='admin' AND data->>'disabled'='false' AND coalesce(data->>'suspended','false')='false')`, &reviewer, ctx.Thread.Members, t.Actor.ID)
 	if !reviewer {
 		return Receipt{}, invalid("a different participating administrator is required")
 	}
 	var duplicate bool
-	t.read(`SELECT EXISTS(SELECT 1 FROM isa.releases WHERE source_id=$1 AND
+	t.read(`SELECT EXISTS(SELECT 1 FROM ensemble.releases WHERE source_id=$1 AND
    ((target_id=$2 AND data->>'state'='approved') OR (data->>'state'='pending' AND (data->>'expires')::timestamptz>$3)))`, &duplicate, source, in.Target, t.Now)
 	if duplicate {
 		return Receipt{}, ErrConflict
 	}
 	var recent int
-	t.read(`SELECT count(*) FROM isa.releases WHERE topic_id=$1 AND (data->>'created')::timestamptz>$2`, &recent, ctx.Thread.ID, t.Now.Add(-time.Minute))
+	t.read(`SELECT count(*) FROM ensemble.releases WHERE topic_id=$1 AND (data->>'created')::timestamptz>$2`, &recent, ctx.Thread.ID, t.Now.Add(-time.Minute))
 	if recent >= 12 {
 		return Receipt{}, ErrLimit
 	}
-	t.exec(`UPDATE isa.releases SET data=data||'{"state":"expired"}'::jsonb
+	t.exec(`UPDATE ensemble.releases SET data=data||'{"state":"expired"}'::jsonb
    WHERE source_id=$1 AND data->>'state'='pending' AND (data->>'expires')::timestamptz<=$2`, source, t.Now)
 	r := Release{NewRelease: in, AgentVersion: agentVersion(in.AgentSnapshot), Rendered: in.render().Text, ID: ID("release"), Source: source, Thread: ctx.Thread.ID, Destination: ctx.Destination.Title,
 		Requester: t.Actor.ID, Created: t.Now, Expires: t.Now.Add(15 * time.Minute), State: "pending"}
@@ -151,7 +151,7 @@ func (t *Tx) DecideRelease(id string, in Response) (Receipt, error) {
 		}
 		// The public event and post have a neutral service author. The source,
 		// approver and requester remain in the private review record.
-		p, err := t.post(ctx.Destination, r.render(), "isa-system", "", "")
+		p, err := t.post(ctx.Destination, r.render(), "ensemble-system", "", "")
 		if err != nil {
 			return Receipt{}, err
 		}
@@ -179,7 +179,7 @@ func (t *Tx) forumReleases(d Discussion) []Release {
 	if len(ids) == 0 {
 		return nil
 	}
-	rows := list[Release](t, `SELECT data FROM isa.releases WHERE tenant=$1 AND space=$2 AND topic_id=$3 AND source_id=ANY($4)
+	rows := list[Release](t, `SELECT data FROM ensemble.releases WHERE tenant=$1 AND space=$2 AND topic_id=$3 AND source_id=ANY($4)
    AND ($5 OR data->>'requester'=$6)
    ORDER BY (data->>'state'='pending' AND (data->>'expires')::timestamptz>$7) DESC,(data->>'created')::timestamptz DESC LIMIT 64`,
 		t.Tenant, t.Space, d.Thread.ID, ids, t.Actor.Admin(), t.Actor.ID, t.Now)

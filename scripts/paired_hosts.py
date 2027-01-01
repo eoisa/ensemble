@@ -32,7 +32,7 @@ ACTIONS = {"reserve": "policy-reserve", "window": "policy-window-large", "choice
            "loss35000": "policy-loss-reserve-window", "loss992": "policy-loss-992",
            "loss30k": "policy-loss-30k-window"}
 HEX = r"[0-9a-f]{64}"
-LOG_PREFIX = "ISA_PEER_SAMPLE "
+LOG_PREFIX = "ENSEMBLE_PEER_SAMPLE "
 LIMIT = 128 << 10
 
 
@@ -44,7 +44,7 @@ def sources():
     files = [Path(p) for p in ("go.mod", "go.sum", "Makefile")]
     files += [Path("scripts") / p for p in (*peer_cell.SCRIPTS, "paired_hosts.py", "led_policy.py", "loss_trial.py",
                                                "selection_trial.py", "selection_receipt.py", "with-device")]
-    for root in ("cmd/isa", "internal"):
+    for root in ("cmd/ensemble", "internal"):
         files.extend(p for p in Path(root).rglob("*") if p.suffix in (".go", ".sql"))
     h = hashlib.sha256()
     for path in sorted(files):
@@ -73,14 +73,14 @@ def utc_check(token=None):
 
 def clock_request(token=None):
     # No cookies, netrc, redirects or configurable destination.
-    headers = {"Cache-Control": "no-cache", "User-Agent": "isa-harness-isolation-test"}
+    headers = {"Cache-Control": "no-cache", "User-Agent": "ensemble-isolation-test"}
     if token is not None:
         headers["Authorization"] = "Bearer " + token
     conn = http.client.HTTPSConnection("api.github.com", timeout=5)
     try:
         conn.connect()
         begin, mono = time.time_ns(), time.monotonic_ns()
-        conn.request("HEAD", f"/repos/eoisa/isa-harness?check={begin}", headers=headers)
+        conn.request("HEAD", f"/repos/eoisa/ensemble?check={begin}", headers=headers)
         reply = conn.getresponse()
         end = time.time_ns()
         if reply.status != 200:
@@ -162,7 +162,7 @@ def primary(slot, dest):
     raw = corpus = None
     clock = utc_check()
     with (dest / "primary.log").open("x") as log:
-        with sp.Popen(["make", ACTIONS[spec.profile]], env=dict(os.environ, ISA_TRIAL_EPOCH=slot),
+        with sp.Popen(["make", ACTIONS[spec.profile]], env=dict(os.environ, ENSEMBLE_TRIAL_EPOCH=slot),
                       stdout=sp.PIPE, stderr=sp.STDOUT, text=True) as child:
             for line in child.stdout:
                 log.write(line)
@@ -170,9 +170,9 @@ def primary(slot, dest):
                 if result := re.fullmatch(r"Results under (\.local/corpus-[a-zA-Z0-9_-]+)\s*", line):
                     require(corpus is None, "more than one corpus")
                     corpus = Path(result[1])
-                if line.startswith("ISA_WINDOW "):
+                if line.startswith("ENSEMBLE_WINDOW "):
                     require(raw is None, "more than one launch")
-                    raw = peer_cell.read_plan(line[len("ISA_WINDOW "):])
+                    raw = peer_cell.read_plan(line[len("ENSEMBLE_WINDOW "):])
                 print(line.rstrip(), flush=True)
         require(not child.returncode and raw and corpus, "primary did not finish and replay")
     # Keep successful primary evidence even if the second host missed or
@@ -180,11 +180,11 @@ def primary(slot, dest):
     os.environ["PATH"] = str(Path(".local/bin").resolve()) + ":" + os.environ["PATH"]
     archive(corpus, dest / "trial", primary_parameters(spec))
     return dict(slot=slot, issued=raw, system=platform.system(), machine=platform.machine(),
-                binarySHA256=digest(Path(".local/bin/isa").read_bytes()), clocks=[clock, utc_check()])
+                binarySHA256=digest(Path(".local/bin/ensemble").read_bytes()), clocks=[clock, utc_check()])
 
 
 def peer_work(slot, dest):
-    args = SimpleNamespace(out=dest / "cell", binary=Path(".local/bin/isa"), cpus=None)
+    args = SimpleNamespace(out=dest / "cell", binary=Path(".local/bin/ensemble"), cpus=None)
     return peer_cell.exercise(args, slot=slot)
 
 
@@ -201,10 +201,10 @@ def job_observation(stage, slot, dest):
     if stage in ("before", "measure"):
         require(10 < spec.epoch-time.time() <= 900, "choose a start within 15 minutes")
     require(os.environ.get("GITHUB_ACTIONS") == "true"
-            and os.environ.get("GITHUB_REPOSITORY") == "eoisa/isa-harness"
+            and os.environ.get("GITHUB_REPOSITORY") == "eoisa/ensemble"
             and os.environ.get("GITHUB_REF") == "refs/heads/main"
             and os.environ.get("GITHUB_EVENT_NAME") == "workflow_dispatch", "expected the manual main workflow")
-    token = os.environ.pop("ISA_CLOCK_TOKEN", None)
+    token = os.environ.pop("ENSEMBLE_CLOCK_TOKEN", None)
     if stage == "before":
         dest.mkdir(mode=0o700, parents=True)
     source = sources()

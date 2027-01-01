@@ -5,27 +5,27 @@ cd "$(dirname "$0")/.."
 # Reuse the two private model sockets but isolate the database for each
 # owner decision. Keep this command fixed in the two-model launcher.
 if [[ "${1:-}" == hosted-split-mixed ]]; then
-  [[ $# == 1 && "${ISA_TEST_MIXED:-}" == yes && -S "${ISA_SECOND_SOCKET:-}" && -S "${ISA_DEVICE_SOCKET:-}" ]] || exit 2
-  export ISA_HOSTED_INFERENCE=yes ISA_HOSTED_SPLIT=yes
+  [[ $# == 1 && "${ENSEMBLE_TEST_MIXED:-}" == yes && -S "${ENSEMBLE_SECOND_SOCKET:-}" && -S "${ENSEMBLE_DEVICE_SOCKET:-}" ]] || exit 2
+  export ENSEMBLE_HOSTED_INFERENCE=yes ENSEMBLE_HOSTED_SPLIT=yes
   for mode in rejected changed passed; do
-    ISA_OWNER_CASE="$mode" scripts/scale hosted-holdout
+    ENSEMBLE_OWNER_CASE="$mode" scripts/scale hosted-holdout
   done
   exit
 fi
 scripts/db start
 eval "$(scripts/db env)"
-name="isa_drill_$$_$RANDOM"
-pg=( -h "$PWD/.local/pg" -p 55439 -U isa_setup )
+name="ensemble_drill_$$_$RANDOM"
+pg=( -h "$PWD/.local/ensemble/pg" -p 55439 -U ensemble_setup )
 createdb "${pg[@]}" "$name"
 cleanup() { dropdb "${pg[@]}" "$name"; }
 trap cleanup EXIT
-export ISA_DATABASE_URL="${ISA_DATABASE_URL/dbname=isa/dbname=$name}"
-export ISA_ADMIN_URL="${ISA_ADMIN_URL/dbname=isa/dbname=$name}"
+export ENSEMBLE_DATABASE_URL="${ENSEMBLE_DATABASE_URL/dbname=ensemble/dbname=$name}"
+export ENSEMBLE_ADMIN_URL="${ENSEMBLE_ADMIN_URL/dbname=ensemble/dbname=$name}"
 # Keep even the routine suites out of a developer's demo history.
 # Each process receives only the explicitly created database above.
 case "${1:-}" in
   test)
-    go run ./cmd/isa migrate
+    go run ./cmd/ensemble migrate
     go test -count=1 -race ./...
     exit
     ;;
@@ -34,100 +34,100 @@ case "${1:-}" in
     exit
     ;;
   hosted-selection)
-    go run ./cmd/isa migrate
+    go run ./cmd/ensemble migrate
     go test -race -count=1 -v -run '^Test(HostedEvaluationReadings|AccountReadings.*|ReaderRejectsMixedActions)$' ./internal/core ./internal/httpapi ./internal/providers
     exit
     ;;
   hosted-selection-model)
-    ISA_HOSTED_INFERENCE=yes go test ./internal/httpapi -run '^TestHostedEvaluationModel$' -count=1 -v -timeout 3m
+    ENSEMBLE_HOSTED_INFERENCE=yes go test ./internal/httpapi -run '^TestHostedEvaluationModel$' -count=1 -v -timeout 3m
     exit
     ;;
   inspection-drill)
-    go run ./cmd/isa migrate
-    ISA_SCALE_TEST=yes go test ./internal/core -run '^TestThreadInspectionBurst$' -count=1 -v -timeout 3m
+    go run ./cmd/ensemble migrate
+    ENSEMBLE_SCALE_TEST=yes go test ./internal/core -run '^TestThreadInspectionBurst$' -count=1 -v -timeout 3m
     exit
     ;;
   expense-drill)
-    go run ./cmd/isa migrate
-    ISA_SCALE_TEST=yes go test ./internal/core -run '^Test(ExpenseReview|AccountUsage)Burst$' -count=1 -v -timeout 3m
+    go run ./cmd/ensemble migrate
+    ENSEMBLE_SCALE_TEST=yes go test ./internal/core -run '^Test(ExpenseReview|AccountUsage)Burst$' -count=1 -v -timeout 3m
     exit
     ;;
   pace-drill)
-    go run ./cmd/isa migrate
-    ISA_SCALE_TEST=yes go test ./internal/core -run '^TestMatrixPace(Burst|ReceiptIdentity)$' -count=1 -v -timeout 3m
+    go run ./cmd/ensemble migrate
+    ENSEMBLE_SCALE_TEST=yes go test ./internal/core -run '^TestMatrixPace(Burst|ReceiptIdentity)$' -count=1 -v -timeout 3m
     exit
     ;;
   growth)
-    ISA_COLD_RECEIPTS=yes go test ./internal/core -run '^TestReceiptGrowth$' -count=1 -v -timeout 90s
+    ENSEMBLE_COLD_RECEIPTS=yes go test ./internal/core -run '^TestReceiptGrowth$' -count=1 -v -timeout 90s
     exit
     ;;
   settlement|settlement-wide|settlement-large|settlement-sustained|settlement-stop|settlement-stop-large|settlement-stop-held|settlement-stop-held-large|settlement-stop-cancel)
-    go run ./cmd/isa migrate
+    go run ./cmd/ensemble migrate
     size=small
     if [[ "$1" == settlement-wide ]]; then size=wide; fi
     if [[ "$1" == settlement-stop* ]]; then size=${1#settlement-}; fi
     if [[ "$1" == settlement-large ]]; then size=large; fi
     if [[ "$1" == settlement-sustained ]]; then size=sustained; fi
-    ISA_SETTLEMENT_TEST="$size" go test ./internal/execution -run '^TestGradeWave$' -count=1 -v -timeout 9m
+    ENSEMBLE_SETTLEMENT_TEST="$size" go test ./internal/execution -run '^TestGradeWave$' -count=1 -v -timeout 9m
     exit
     ;;
   grade-backlog)
-    go run ./cmd/isa migrate
-    ISA_GRADE_BACKLOG=yes go test ./internal/execution -run '^TestGradeBacklog$' -count=1 -race -v -timeout 165s
+    go run ./cmd/ensemble migrate
+    ENSEMBLE_GRADE_BACKLOG=yes go test ./internal/execution -run '^TestGradeBacklog$' -count=1 -race -v -timeout 165s
     exit
     ;;
   matrix-recovery)
-    : "${ISA_TEST_INVITE_MODULE:?use make checker}"
-    go run ./cmd/isa migrate
+    : "${ENSEMBLE_TEST_INVITE_MODULE:?use make checker}"
+    go run ./cmd/ensemble migrate
     go test ./internal/execution -run '^TestMatrixHostRecovery$' -count=1 -v -timeout 180s
     exit
     ;;
   analysis)
-    : "${ISA_TEST_ACTIVATION:?use make analysis}"
-    go run ./cmd/isa migrate
+    : "${ENSEMBLE_TEST_ACTIVATION:?use make analysis}"
+    go run ./cmd/ensemble migrate
     go test ./internal/core ./internal/sandbox ./internal/providers -run '^Test(ToolChild|ToolHardBounds|ToolAuthority|StrictCounts|IsolatedAnalysis|AnalysisWorkflow|IndependentCounts|IndependentRun|IndependentConsent|FocusedRun|RequiredRequest|DeviceRepeatPrompt|RequiredPrompt)$' -count=1 -race -v -timeout 120s
     exit
     ;;
   hosted-joint-model)
-    ISA_TEST_CLI="$PWD/.local/bin/isa" ISA_TEST_INVITE_MODULE="$PWD/.local/inference/invitecheck.wasm" ISA_HOSTED_PORTFOLIO=yes ISA_HOSTED_DRILL=yes ISA_HOSTED_INFERENCE=yes go test ./internal/publication -run '^TestHostedJointModel$' -count=1 -v -timeout 6m
+    ENSEMBLE_TEST_CLI="$PWD/.local/bin/ensemble" ENSEMBLE_TEST_INVITE_MODULE="$PWD/.local/inference/invitecheck.wasm" ENSEMBLE_HOSTED_PORTFOLIO=yes ENSEMBLE_HOSTED_DRILL=yes ENSEMBLE_HOSTED_INFERENCE=yes go test ./internal/publication -run '^TestHostedJointModel$' -count=1 -v -timeout 6m
     exit
     ;;
   hosted-pair-model)
-    ISA_TEST_CLI="$PWD/.local/bin/isa" ISA_TEST_INVITE_MODULE="$PWD/.local/inference/invitecheck.wasm" ISA_HOSTED_PORTFOLIO=yes ISA_HOSTED_DRILL=yes ISA_HOSTED_INFERENCE=yes go test ./internal/publication -run '^TestHostedPairModel$' -count=1 -v -timeout 6m
+    ENSEMBLE_TEST_CLI="$PWD/.local/bin/ensemble" ENSEMBLE_TEST_INVITE_MODULE="$PWD/.local/inference/invitecheck.wasm" ENSEMBLE_HOSTED_PORTFOLIO=yes ENSEMBLE_HOSTED_DRILL=yes ENSEMBLE_HOSTED_INFERENCE=yes go test ./internal/publication -run '^TestHostedPairModel$' -count=1 -v -timeout 6m
     exit
     ;;
   hosted-pair)
-    ISA_TEST_CLI="$PWD/.local/bin/isa" ISA_TEST_INVITE_MODULE="$PWD/.local/inference/invitecheck.wasm" ISA_HOSTED_PORTFOLIO=yes ISA_HOSTED_DRILL=yes go test ./internal/publication -run '^TestHostedPair$' -count=1 -v -timeout 4m
+    ENSEMBLE_TEST_CLI="$PWD/.local/bin/ensemble" ENSEMBLE_TEST_INVITE_MODULE="$PWD/.local/inference/invitecheck.wasm" ENSEMBLE_HOSTED_PORTFOLIO=yes ENSEMBLE_HOSTED_DRILL=yes go test ./internal/publication -run '^TestHostedPair$' -count=1 -v -timeout 4m
     exit
     ;;
   hosted-portfolio-model)
-    ISA_TEST_CLI="$PWD/.local/bin/isa" ISA_TEST_INVITE_MODULE="$PWD/.local/inference/invitecheck.wasm" ISA_HOSTED_PORTFOLIO=yes ISA_HOSTED_DRILL=yes ISA_HOSTED_INFERENCE=yes go test ./internal/publication -run '^TestHostedPortfolioModel$' -count=1 -v -timeout 6m
+    ENSEMBLE_TEST_CLI="$PWD/.local/bin/ensemble" ENSEMBLE_TEST_INVITE_MODULE="$PWD/.local/inference/invitecheck.wasm" ENSEMBLE_HOSTED_PORTFOLIO=yes ENSEMBLE_HOSTED_DRILL=yes ENSEMBLE_HOSTED_INFERENCE=yes go test ./internal/publication -run '^TestHostedPortfolioModel$' -count=1 -v -timeout 6m
     exit
     ;;
   hosted-holdout)
-    ISA_TEST_CLI="$PWD/.local/bin/isa" ISA_TEST_INVITE_MODULE="$PWD/.local/inference/invitecheck.wasm" ISA_HOSTED_PORTFOLIO=yes ISA_HOSTED_DRILL=yes go test ./internal/publication -run '^TestHostedOwnerChecks$' -count=1 -v -timeout 4m
+    ENSEMBLE_TEST_CLI="$PWD/.local/bin/ensemble" ENSEMBLE_TEST_INVITE_MODULE="$PWD/.local/inference/invitecheck.wasm" ENSEMBLE_HOSTED_PORTFOLIO=yes ENSEMBLE_HOSTED_DRILL=yes go test ./internal/publication -run '^TestHostedOwnerChecks$' -count=1 -v -timeout 4m
     exit
     ;;
   hosted-portfolio)
-    ISA_TEST_CLI="$PWD/.local/bin/isa" ISA_TEST_INVITE_MODULE="$PWD/.local/inference/invitecheck.wasm" ISA_HOSTED_PORTFOLIO=yes ISA_HOSTED_DRILL=yes go test ./internal/publication -run '^TestHostedPortfolio$' -count=1 -v -timeout 4m
+    ENSEMBLE_TEST_CLI="$PWD/.local/bin/ensemble" ENSEMBLE_TEST_INVITE_MODULE="$PWD/.local/inference/invitecheck.wasm" ENSEMBLE_HOSTED_PORTFOLIO=yes ENSEMBLE_HOSTED_DRILL=yes go test ./internal/publication -run '^TestHostedPortfolio$' -count=1 -v -timeout 4m
     exit
     ;;
   hosted-model)
-    ISA_HOSTED_INFERENCE=yes ISA_HOSTED_DRILL=yes go test ./internal/publication -run '^TestHostedInference$' -count=1 -v -timeout 6m
+    ENSEMBLE_HOSTED_INFERENCE=yes ENSEMBLE_HOSTED_DRILL=yes go test ./internal/publication -run '^TestHostedInference$' -count=1 -v -timeout 6m
     exit
     ;;
   hosted)
-    ISA_HOSTED_DRILL=yes go test ./internal/publication -run '^TestHostedDelivery$' -count=1 -race -v -timeout 120s
+    ENSEMBLE_HOSTED_DRILL=yes go test ./internal/publication -run '^TestHostedDelivery$' -count=1 -race -v -timeout 120s
     exit
     ;;
   pools)
-    ISA_POOLS_TEST=yes go test ./cmd/isa -run '^TestIndependentWorkerPools$' -count=1 -timeout 2m -v
+    ENSEMBLE_POOLS_TEST=yes go test ./cmd/ensemble -run '^TestIndependentWorkerPools$' -count=1 -timeout 2m -v
     exit
     ;;
 esac
 if [[ "${1:-}" == "isolation" ]]; then
-  ISA_UPGRADE_TEST=yes go test ./internal/core -run '^TestAttentionUpgrade$' -count=1 -timeout 45s -v
-  ISA_LOGIN_DRILL=yes go test ./internal/core -run '^TestLogin(Boundaries|Retirement|Policies|LockVisibility|PrivateDiscussion|Topics)$' -race -v -count=1 -timeout 90s
+  ENSEMBLE_UPGRADE_TEST=yes go test ./internal/core -run '^TestAttentionUpgrade$' -count=1 -timeout 45s -v
+  ENSEMBLE_LOGIN_DRILL=yes go test ./internal/core -run '^TestLogin(Boundaries|Retirement|Policies|LockVisibility|PrivateDiscussion|Topics)$' -race -v -count=1 -timeout 90s
   scripts/isolation
   exit
 fi
@@ -137,26 +137,26 @@ if [[ "${1:-}" == "corpus" ]]; then
   exit
 fi
 if [[ "${1:-}" == "cascade" ]]; then
-  ISA_CASCADE_TEST=yes go test ./internal/execution -run '^TestCascade$' -count=1 -timeout 14m -v
+  ENSEMBLE_CASCADE_TEST=yes go test ./internal/execution -run '^TestCascade$' -count=1 -timeout 14m -v
   exit
 fi
 if [[ "${1:-}" == "lifecycle" ]]; then
   opts=()
-  if [[ "${ISA_PROFILE:-}" == "yes" ]]; then
+  if [[ "${ENSEMBLE_PROFILE:-}" == "yes" ]]; then
     opts=(-cpuprofile "$PWD/.local/lifecycle.cpu" -blockprofile "$PWD/.local/lifecycle.block" -o "$PWD/.local/lifecycle.test")
   fi
-  ISA_LIFECYCLE_TEST=yes go test ./internal/execution -run '^TestLifecycle$' -count=1 -timeout 4m -v ${opts[@]+"${opts[@]}"}
+  ENSEMBLE_LIFECYCLE_TEST=yes go test ./internal/execution -run '^TestLifecycle$' -count=1 -timeout 4m -v ${opts[@]+"${opts[@]}"}
   exit
 fi
 if [[ "${1:-}" == "reviews" ]]; then
-  ISA_SCALE_TEST=yes go test ./internal/core -run '^TestScaleReviewBands$' -count=1 -timeout 2m -v
+  ENSEMBLE_SCALE_TEST=yes go test ./internal/core -run '^TestScaleReviewBands$' -count=1 -timeout 2m -v
   exit
 fi
 if [[ "${1:-}" == "wave" ]]; then
-  export ISA_FULL_WAVE=yes
+  export ENSEMBLE_FULL_WAVE=yes
 fi
-export ISA_SCALE_TEST=yes
-ISA_UPGRADE_TEST=yes go test ./internal/core -run '^TestAttentionUpgrade$' -count=1 -timeout 45s -v
+export ENSEMBLE_SCALE_TEST=yes
+ENSEMBLE_UPGRADE_TEST=yes go test ./internal/core -run '^TestAttentionUpgrade$' -count=1 -timeout 45s -v
 go test ./internal/core -run '^TestLeasePaths$' -count=1 -timeout 90s -v
 go test ./internal/core -run '^TestFencePaths$' -count=1 -timeout 90s -v
 go test ./internal/core -run '^TestExpenseSkew$' -count=1 -timeout 90s -v

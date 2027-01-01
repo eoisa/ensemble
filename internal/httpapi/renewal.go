@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"github.com/coreos/go-oidc/v3/oidc"
-	"github.com/eoisa/isa-harness/internal/core"
+	"github.com/eoisa/ensemble/internal/core"
 	"golang.org/x/oauth2"
 )
 
@@ -34,7 +34,7 @@ func (a *identities) authorize(w http.ResponseWriter, r *http.Request, scope cor
 		fail(w, err)
 		return
 	}
-	http.SetCookie(w, a.cookie("isa_state", envelope, 300))
+	http.SetCookie(w, a.cookie("ensemble_state", envelope, 300))
 	location := a.oauth.AuthCodeURL(state, oauth2.S256ChallengeOption(verifier), oidc.Nonce(nonce), oauth2.SetAuthURLParam("max_age", "0"))
 	result := map[string]string{"location": location}
 	if previous != "" {

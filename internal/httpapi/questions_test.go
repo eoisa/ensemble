@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eoisa/isa-harness/internal/core"
+	"github.com/eoisa/ensemble/internal/core"
 )
 
 func TestQuestionAcrossReplicas(t *testing.T) {

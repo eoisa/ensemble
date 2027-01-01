@@ -11,11 +11,11 @@ import (
 	"sync"
 	"time"
 
-	"github.com/eoisa/isa-harness/internal/config"
-	"github.com/eoisa/isa-harness/internal/observed"
-	"github.com/eoisa/isa-harness/internal/policy"
-	"github.com/eoisa/isa-harness/internal/project"
-	"github.com/eoisa/isa-harness/internal/workset"
+	"github.com/eoisa/ensemble/internal/config"
+	"github.com/eoisa/ensemble/internal/observed"
+	"github.com/eoisa/ensemble/internal/policy"
+	"github.com/eoisa/ensemble/internal/project"
+	"github.com/eoisa/ensemble/internal/workset"
 )
 
 // The built-in policy engine is approved by exact executable digest.
@@ -43,7 +43,7 @@ func PolicyDigest() (string, error) { return executableDigest() }
 func validatePolicy(c config.Evaluator) error {
 	digest, err := PolicyDigest()
 	if err != nil || c.Digest != digest || c.Engine != workset.PolicyEngine || c.Module != "" {
-		return errors.New("the approved policy evaluator must match this Isa executable")
+		return errors.New("the approved policy evaluator must match this Ensemble executable")
 	}
 	return nil
 }

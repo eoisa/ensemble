@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eoisa/isa-harness/internal/workset"
+	"github.com/eoisa/ensemble/internal/workset"
 )
 
 // Insert an entire wave without committing it. Background ANALYZE cannot
@@ -41,14 +41,14 @@ func seedPaceWave(tx *Tx, id string, n int, firstChange string) (Mission, error)
 			}
 			entries = append(entries, shard.Entry())
 		}
-		tx.exec(`INSERT INTO isa.exposures(tenant,space,id,data)
+		tx.exec(`INSERT INTO ensemble.exposures(tenant,space,id,data)
  SELECT $1,$2,'attempt_'||(b->>'number'),$3::jsonb||jsonb_build_object(
    'id','attempt_'||(b->>'number'),'attempt','attempt_'||(b->>'number'),
    'task','worker_'||(b->>'number'),'pack',b)||
    CASE WHEN b->>'number'='1' THEN $5::jsonb ELSE '{}'::jsonb END
  FROM jsonb_array_elements($4::jsonb) b WHERE NOT $6::boolean OR b->>'number'<>'1'`, tx.Tenant, tx.Space,
 			Exposure{Mission: id, Revision: m.Revision, At: tx.Now.Add(-25 * time.Minute), Provider: m.CheckProvider(), Executor: "process", PoolTag: tx.poolTag}, entries, firstChange, missing)
-		tx.exec(`INSERT INTO isa.tasks(tenant,space,id,mission,data)
+		tx.exec(`INSERT INTO ensemble.tasks(tenant,space,id,mission,data)
  SELECT $1,$2,'worker_'||n,$3,$4::jsonb||jsonb_build_object(
    'id','worker_'||n,'attempt','attempt_'||n,'epoch',1)
  FROM generate_series($5::int,$6::int) n`, tx.Tenant, tx.Space, id,
@@ -61,7 +61,7 @@ func seedPaceWave(tx *Tx, id string, n int, firstChange string) (Mission, error)
 }
 
 func TestMatrixPaceBurst(t *testing.T) {
-	if os.Getenv("ISA_SCALE_TEST") != "yes" {
+	if os.Getenv("ENSEMBLE_SCALE_TEST") != "yes" {
 		t.Skip("use make pace-drill")
 	}
 	const n = 28000
@@ -83,7 +83,7 @@ func TestMatrixPaceBurst(t *testing.T) {
 		reads := func() int64 {
 			var v int64
 			tx.read(`SELECT coalesce(sum(coalesce(seq_tup_read,0)+coalesce(idx_tup_fetch,0)),0)::bigint FROM pg_stat_xact_user_tables
-    WHERE schemaname='isa' AND relname IN ('live_leases','exposures')`, &v)
+    WHERE schemaname='ensemble' AND relname IN ('live_leases','exposures')`, &v)
 			return v
 		}
 		for _, mode := range []string{"force_custom_plan", "force_generic_plan"} {

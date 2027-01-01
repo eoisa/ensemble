@@ -8,16 +8,18 @@ import (
 	"reflect"
 	"slices"
 
-	"github.com/eoisa/isa-harness/internal/project"
-	"github.com/eoisa/isa-harness/internal/strictjson"
+	"github.com/eoisa/ensemble/internal/project"
+	"github.com/eoisa/ensemble/internal/strictjson"
 )
 
 // MatchesReceipt checks the local review reference only. The caller must
 // independently bind the bundle bytes to the owner's saved receipt digest.
 func (b Bundle) MatchesReceipt(mission string, revision int) bool {
+	// Archived reviews carry the original branch name in the saved receipt.
+	ref := fmt.Sprintf("%s-r%d", mission, revision)
 	return revision > 0 && reviewMission.MatchString(mission) && objectID.MatchString(b.Parent) &&
 		objectID.MatchString(b.Commit) && b.Parent != b.Commit && b.VerdictUnix >= 0 &&
-		b.Ref == fmt.Sprintf("refs/heads/isa-review/%s-r%d", mission, revision)
+		(b.Ref == "refs/heads/ensemble-review/"+ref || b.Ref == "refs/heads/isa-review/"+ref)
 }
 
 // CompareSurvey reproduces the ranking using the original survey and the

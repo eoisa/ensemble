@@ -4,7 +4,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/eoisa/isa-harness/internal/project"
+	"github.com/eoisa/ensemble/internal/project"
 )
 
 func TestPriorSourcePaths(t *testing.T) {

@@ -11,15 +11,15 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eoisa/isa-harness/internal/config"
-	"github.com/eoisa/isa-harness/internal/core"
-	"github.com/eoisa/isa-harness/internal/project"
+	"github.com/eoisa/ensemble/internal/config"
+	"github.com/eoisa/ensemble/internal/core"
+	"github.com/eoisa/ensemble/internal/project"
 )
 
 // The first change fixes a real role error or merely passes another
 // unused argument. The invitation helper always needs a boundary repair.
 func TestIsolatedOmissionChecker(t *testing.T) {
-	module := os.Getenv("ISA_TEST_INVITE_MODULE")
+	module := os.Getenv("ENSEMBLE_TEST_INVITE_MODULE")
 	if module == "" || testing.Short() {
 		t.Skip("use make checker")
 	}

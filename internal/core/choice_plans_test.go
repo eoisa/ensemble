@@ -6,8 +6,24 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eoisa/isa-harness/internal/capacity"
+	"github.com/eoisa/ensemble/internal/capacity"
 )
+
+func TestRecordedDeviceAlias(t *testing.T) {
+	c := &EvaluationChoice{Model: "isa-qwen3-4b"}
+	m := Mission{EvaluationChoice: c}
+	if m.validChoiceRoutes() || !m.validRecordedChoiceRoutes() {
+		t.Fatal("archived alias must only be available to offline recounts")
+	}
+	c.Allocated = 1
+	if m.validRecordedChoiceRoutes() {
+		t.Fatal("device selection cannot allocate an account reading")
+	}
+	c.Allocated, c.Model = 0, "unverified"
+	if m.validRecordedChoiceRoutes() {
+		t.Fatal("unexpected device alias")
+	}
+}
 
 // The clock starts on creation even though the lead has two model
 // decisions left. Both options have the same limits and different work.

@@ -15,30 +15,30 @@ import (
 // single lease in a different workspace. Check both row retrieval and
 // renewal before auto-analyze can see the synthetic assignments.
 func TestLeasePaths(t *testing.T) {
-	if os.Getenv("ISA_SCALE_TEST") != "yes" {
+	if os.Getenv("ENSEMBLE_SCALE_TEST") != "yes" {
 		t.Skip("make scale")
 	}
 	s := database(t)
 	ctx := t.Context()
-	admin, err := pgx.Connect(ctx, os.Getenv("ISA_ADMIN_URL"))
+	admin, err := pgx.Connect(ctx, os.Getenv("ENSEMBLE_ADMIN_URL"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer admin.Close(ctx)
-	if !strings.HasPrefix(admin.Config().Database, "isa_drill_") {
+	if !strings.HasPrefix(admin.Config().Database, "ensemble_drill_") {
 		t.Fatal("requires a disposable scale database")
 	}
 	p, q := seed(t, s), seed(t, s)
 	id := makeMission(t, s, p, Micro, false)
 	makeMission(t, s, q, Micro, false)
 	take(t, s, q, 0)
-	if _, err = admin.Exec(ctx, "ANALYZE isa.tasks,isa.live_leases"); err != nil {
+	if _, err = admin.Exec(ctx, "ANALYZE ensemble.tasks,ensemble.live_leases"); err != nil {
 		t.Fatal(err)
 	}
 	end := errors.New("end lease lookup drill")
 	err = s.Write(ctx, p, func(tx *Tx) error {
 		body := Task{Mission: id, Revision: 1, Role: "analyst", State: "running", Epoch: 1, Created: tx.Now, ReadyAt: tx.Now, Until: tx.Now.Add(Lease)}
-		tx.exec(`INSERT INTO isa.tasks(tenant,space,id,mission,data)
+		tx.exec(`INSERT INTO ensemble.tasks(tenant,space,id,mission,data)
     SELECT $1,$2,'job_'||i,$3,$4::jsonb||jsonb_build_object('id','job_'||i,'attempt','attempt_'||i)
     FROM generate_series(1,35000) i`, p.Tenant, p.Space, id, body)
 		if tx.failure != nil {
@@ -46,7 +46,7 @@ func TestLeasePaths(t *testing.T) {
 		}
 		reads := func() int64 {
 			var n int64
-			tx.read(`SELECT coalesce(idx_tup_fetch,0)+seq_tup_read FROM pg_stat_xact_user_tables WHERE schemaname='isa' AND relname='live_leases'`, &n)
+			tx.read(`SELECT coalesce(idx_tup_fetch,0)+seq_tup_read FROM pg_stat_xact_user_tables WHERE schemaname='ensemble' AND relname='live_leases'`, &n)
 			return n
 		}
 		var ids, attempts []string
@@ -93,7 +93,7 @@ func TestLeasePaths(t *testing.T) {
 				t.Error("unbounded lease extension")
 			}
 			before = after
-			expired := list[Task](tx, "SELECT * FROM isa.expired_tasks($1,$2,$3,$4)", p.Tenant, p.Space, id, tx.Now.Add(time.Minute))
+			expired := list[Task](tx, "SELECT * FROM ensemble.expired_tasks($1,$2,$3,$4)", p.Tenant, p.Space, id, tx.Now.Add(time.Minute))
 			after = reads()
 			t.Logf("%s · %d expirations via %d reads", mode, len(expired), after-before)
 			if len(expired) != 8 || after-before > 512 {

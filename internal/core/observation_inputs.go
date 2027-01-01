@@ -3,7 +3,7 @@ package core
 import (
 	"slices"
 
-	"github.com/eoisa/isa-harness/internal/fixture"
+	"github.com/eoisa/ensemble/internal/fixture"
 )
 
 // ObservationInput identifies a complete local observation in a model request.

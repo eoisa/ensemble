@@ -3,5 +3,5 @@
 -- entire ordered range once per attempt makes a pause quadratic.
 -- Keep the preference local to this function. The ranges, row locks,
 -- caller-rights checks and transition tables introduced in 046 stay.
-ALTER FUNCTION isa.fence_work(text,text,text,integer,boolean)
+ALTER FUNCTION ensemble.fence_work(text,text,text,integer,boolean)
  SET enable_material = off;

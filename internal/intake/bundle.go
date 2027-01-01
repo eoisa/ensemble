@@ -15,7 +15,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/eoisa/isa-harness/internal/project"
+	"github.com/eoisa/ensemble/internal/project"
 )
 
 // A Bundle is a private incremental Git bundle. Data contains changed
@@ -75,7 +75,7 @@ func PrepareBundle(ctx context.Context, dir, dest, mission string, revision int,
 	if err != nil {
 		return Bundle{}, errBundle
 	}
-	b := Bundle{VerdictUnix: verdictUnix, Parent: base.Base, Ref: fmt.Sprintf("refs/heads/isa-review/%s-r%d", mission, revision)}
+	b := Bundle{VerdictUnix: verdictUnix, Parent: base.Base, Ref: fmt.Sprintf("refs/heads/ensemble-review/%s-r%d", mission, revision)}
 	_, _, err = loadWith(ctx, dir, base.Base, base.Paths(), func(ctx context.Context, source reader, files map[string]string) error {
 		if !maps.Equal(files, base.Files) {
 			return errors.New("reviewed files differ from the selected Git commit")
@@ -96,7 +96,7 @@ func PrepareBundle(ctx context.Context, dir, dest, mission string, revision int,
 		message := fmt.Sprintf("Review verified change for %s (revision %d)\n\nIsa-Review: %s\nIsa-Candidate: %s\n", mission, revision, review, next.Hash())
 		// Repeated exports of one decision must have the same object ID.
 		build.commitTime = verdictUnix
-		b.Commit, err = build.oid(ctx, strings.NewReader(message), "-c", "user.name=Isa Harness", "-c", "user.email=review@isa.invalid", "-c", "commit.gpgsign=false", "commit-tree", tree, "-p", b.Parent)
+		b.Commit, err = build.oid(ctx, strings.NewReader(message), "-c", "user.name=Ensemble", "-c", "user.email=review@ensemble.invalid", "-c", "commit.gpgsign=false", "commit-tree", tree, "-p", b.Parent)
 		if err != nil {
 			return errBundle
 		}

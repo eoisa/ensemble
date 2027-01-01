@@ -13,13 +13,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eoisa/isa-harness/internal/config"
-	"github.com/eoisa/isa-harness/internal/core"
-	"github.com/eoisa/isa-harness/internal/execution"
-	"github.com/eoisa/isa-harness/internal/providers"
-	"github.com/eoisa/isa-harness/internal/sandbox"
-	"github.com/eoisa/isa-harness/internal/testkit"
-	"github.com/eoisa/isa-harness/internal/workset"
+	"github.com/eoisa/ensemble/internal/config"
+	"github.com/eoisa/ensemble/internal/core"
+	"github.com/eoisa/ensemble/internal/execution"
+	"github.com/eoisa/ensemble/internal/providers"
+	"github.com/eoisa/ensemble/internal/sandbox"
+	"github.com/eoisa/ensemble/internal/testkit"
+	"github.com/eoisa/ensemble/internal/workset"
 )
 
 type readerTransport struct {
@@ -113,7 +113,7 @@ func (m *readerTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 
 func TestHostedEvaluationReadings(t *testing.T) { hostedReadings(t, nil, false) }
 func TestHostedEvaluationModel(t *testing.T) {
-	if os.Getenv("ISA_HOSTED_INFERENCE") != "yes" {
+	if os.Getenv("ENSEMBLE_HOSTED_INFERENCE") != "yes" {
 		t.Skip("make hosted-selection-model")
 	}
 	model := testkit.NewLocalModel(t)
@@ -122,15 +122,15 @@ func TestHostedEvaluationModel(t *testing.T) {
 }
 func hostedReadings(t *testing.T, model *testkit.LocalModel, decline bool) {
 	t.Helper()
-	database := os.Getenv("ISA_DATABASE_URL")
-	if testing.Short() || database == "" || os.Getenv("ISA_ADMIN_URL") == "" {
+	database := os.Getenv("ENSEMBLE_DATABASE_URL")
+	if testing.Short() || database == "" || os.Getenv("ENSEMBLE_ADMIN_URL") == "" {
 		t.Skip("requires isolated database")
 	}
 	ctx := t.Context()
-	if err := core.Migrate(ctx, os.Getenv("ISA_ADMIN_URL")); err != nil {
+	if err := core.Migrate(ctx, os.Getenv("ENSEMBLE_ADMIN_URL")); err != nil {
 		t.Fatal(err)
 	}
-	const base = "https://harness.example.org"
+	const base = "https://ensemble.example.org"
 	idp := testkit.NewIdentity(t, base)
 	digest, err := sandbox.PolicyDigest()
 	if err != nil {
@@ -238,7 +238,7 @@ func hostedReadings(t *testing.T, model *testkit.LocalModel, decline bool) {
 			t.Fatal("login redirect")
 		}
 		path := idp.Callback(t, location.Location, mode)
-		return cookie(call(cookie(r, "isa_state"), path, nil, "", 303), "isa_session")
+		return cookie(call(cookie(r, "ensemble_state"), path, nil, "", 303), "ensemble_session")
 	}
 	owner, member := login("valid"), login("listedWrong")
 	for _, who := range []*http.Cookie{owner, member} {

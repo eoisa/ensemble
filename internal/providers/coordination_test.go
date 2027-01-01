@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eoisa/isa-harness/internal/core"
-	"github.com/eoisa/isa-harness/internal/project"
+	"github.com/eoisa/ensemble/internal/core"
+	"github.com/eoisa/ensemble/internal/project"
 )
 
 func jointJob(t *testing.T) core.Job {
@@ -414,7 +414,7 @@ func TestRedirectAfterJointLossOfHelper(t *testing.T) {
 	if err != nil || !allowedAction(blocked, `{"kind":"block","category":"outside_scope","text":"Distinct proposals exhausted."}`) {
 		t.Fatal(err)
 	}
-	if os.Getenv("ISA_REDIRECT_LIVE") == "yes" {
+	if os.Getenv("ENSEMBLE_REDIRECT_LIVE") == "yes" {
 		checkRedirectModel(t, j, local, stopped, reversed, helperEdit, wrong, correct)
 	}
 	add("correct", 47, correct)

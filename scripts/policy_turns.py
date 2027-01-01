@@ -66,6 +66,14 @@ def source_for(turn):
     return variant
 
 
+def archived_source(text):
+    # Reproduce the original file hashes while still checking every line of logic.
+    return (text.replace("github.com/eoisa/ensemble/", "github.com/eoisa/isa-harness/")
+            .replace("this Ensemble executable", "this Isa executable")
+            .replace("ENSEMBLE_TEST_POLICY_TURNS", "ISA_TEST_POLICY_TURNS")
+            .replace("ENSEMBLE_TURNS", "ISA_TURNS").encode())
+
+
 def verify(filename):
     data = filename.read_bytes()
     require(sha256(data).hexdigest() == "cdbc8a7c2de0f5f07cf8e7beb445f6eb5b8d253a36d5e8f272ba978283426dcb",
@@ -74,9 +82,9 @@ def verify(filename):
     require(set(doc) == {"arch", "system", "threads", "compiler", "sources", "samples", "comparison"}
             and (doc["system"], doc["arch"], doc["threads"], doc["compiler"]) ==
             ("Darwin", "arm64", 1, "go1.27.5"), "different study environment")
-    require(doc["sources"] == {str(n): sha256(source_for(n).encode()).hexdigest() for n in STRIDES},
+    require(doc["sources"] == {str(n): sha256(archived_source(source_for(n))).hexdigest() for n in STRIDES},
             "different checker code")
-    require(sha256((PACKAGE / "policy_turns_test.go").read_bytes()).hexdigest() ==
+    require(sha256(archived_source((PACKAGE / "policy_turns_test.go").read_text())).hexdigest() ==
             "16e934efdf501f473554a389d21de772f59b093697f0bfa9c068e55ba0a73cc1" and
             sha256((ROOT / "web/public/private-policy.ndjson").read_bytes()).hexdigest() ==
             "1d66eaf43e5ef3db63e9767faa7e386b30f807bae05a5fb0891bf4d65f43337d", "different driver or input")
@@ -104,13 +112,13 @@ def run():
         result = dict(arch=platform.machine(), system=platform.system(), threads=1,
                       compiler=sp.check_output(["go", "env", "GOVERSION"], cwd=ROOT).decode().strip(),
                       sources={n: digest for n, (_, digest) in variants.items()}, samples=[])
-        env = dict(os.environ, GOMAXPROCS="1", ISA_TEST_POLICY_TURNS="yes")
+        env = dict(os.environ, GOMAXPROCS="1", ENSEMBLE_TEST_POLICY_TURNS="yes")
         for order in permutations(STRIDES):
             for turn in order:
                 raw = sp.check_output([variants[turn][0], "-test.run=^TestOnePolicyExecutor$",
                                        "-test.count=1", "-test.v"], cwd=PACKAGE, env=env, timeout=120)
-                entry, = [json.loads(v.removeprefix(b"ISA_TURNS ")) for v in raw.splitlines()
-                          if v.startswith(b"ISA_TURNS ")]
+                entry, = [json.loads(v.removeprefix(b"ENSEMBLE_TURNS ")) for v in raw.splitlines()
+                          if v.startswith(b"ENSEMBLE_TURNS ")]
                 result["samples"].append(dict(turn=turn, **entry))
                 print(f"{turn} comparisons per turn · {entry['elapsedNs']/1e9:.3f}s · "
                       f"p95 {entry['maxGapNsByRank'][474]/1e6:.3f} ms", file=sys.stderr, flush=True)

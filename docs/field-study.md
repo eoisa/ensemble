@@ -4,7 +4,7 @@
 
 This is a reserved comparison of two proposed changes to the local team. It tests transfer to different small programs. It does not measure work in a customer repository. Program shapes and failure types recur. We wrote these products after developing the proposals, without changing either proposal or asking a model to solve them. Do not tune a proposal after seeing these scores and then count these cases as fresh.
 
-Use the same [base code](https://github.com/eoisa/isa-harness/tree/86a3248), Qwen3 4B model, budget, checker and goal “Make onboarding better.” in each run. Keep every observed mission, including those that stop. Use the same assignment of the forum flag in each run. Run a candidate only if it meets its own development criteria.
+Use the same [base code](https://github.com/eoisa/ensemble/tree/86a3248), Qwen3 4B model, budget, checker and goal “Make onboarding better.” in each run. Keep every observed mission, including those that stop. Use the same assignment of the forum flag in each run. Run a candidate only if it meets its own development criteria.
 
 - **Control** uses the unmodified model code.
 - **Forum** applies the [team discussion patch](results/forum-local.patch) alone. The goal is to share fewer repeated and truncated findings while preserving team delivery. Use the [same decision rule](forum-study.md#decision-rule) on new cases. Also require at least ten deliveries from the 16 teams with discussion.
@@ -37,7 +37,7 @@ Report all changed outcomes. A delivery requires all protected and reserve check
 
 ## Reserved results
 
-On 31 December 2026 both individual changes passed the [original protocol](https://github.com/eoisa/isa-harness/blob/813d742/docs/field-study.md). The trial ran in the declared order without a restart or replacement. The 96 missions used synthetic inputs and the same 4B model. All 68 deliveries passed a separate replay on 3,642 protected and 3,642 reserve inputs. Each of 60 component patches from two-part solutions was also replayed on its own and fell short.
+On 31 December 2026 both individual changes passed the [original protocol](https://github.com/eoisa/ensemble/blob/813d742/docs/field-study.md). The trial ran in the declared order without a restart or replacement. The 96 missions used synthetic inputs and the same 4B model. All 68 deliveries passed a separate replay on 3,642 protected and 3,642 reserve inputs. Each of 60 component patches from two-part solutions was also replayed on its own and fell short.
 
 | Setting | Control | Forum | Brief |
 | --- | ---: | ---: | ---: |
@@ -80,7 +80,7 @@ Run `python3 -B scripts/field_archive.py --joint JOINT.ndjson JOINT-posts.ndjson
 
 ## Default after the combined trial
 
-**Use the edit suggestions from Brief alone.** The [predeclared rule](https://github.com/eoisa/isa-harness/blob/1703dd5/docs/field-study.md#combining-the-proposals) required the combination to preserve the delivery count and stay within 5% of the tokens per delivery. It missed both conditions. This final comparison used the same products and one pass in order. The results are descriptive.
+**Use the edit suggestions from Brief alone.** The [predeclared rule](https://github.com/eoisa/ensemble/blob/1703dd5/docs/field-study.md#combining-the-proposals) required the combination to preserve the delivery count and stay within 5% of the tokens per delivery. It missed both conditions. This final comparison used the same products and one pass in order. The results are descriptive.
 
 | Measurement | Brief | Both changes |
 | --- | ---: | ---: |

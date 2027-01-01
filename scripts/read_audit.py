@@ -81,7 +81,7 @@ def audit(name, folder):
     # Recount intervals and grades with the production CLI. The archive
     # carries the original full replay result. This audit does not rerun
     # the 719 million policy checks.
-    args = ["isa", "capacity", "recount", "--plan-id", plan["id"], "--corpus", "matrix.ndjson"]
+    args = ["ensemble", "capacity", "recount", "--plan-id", plan["id"], "--corpus", "matrix.ndjson"]
     env = dict(PATH=os.environ["PATH"])
     trace = sp.run([*args, "--trace", "planned.ndjson"], env=env, cwd=folder,
                    capture_output=True, timeout=120)

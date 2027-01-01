@@ -73,7 +73,7 @@ func TestRequestAndInputDiffer(t *testing.T) {
 			}
 			mustWrite(t, s, p, func(tx *Tx) error {
 				var rows int
-				tx.read("SELECT (SELECT count(*) FROM isa.model_starts)+(SELECT count(*) FROM isa.model_requests)", &rows)
+				tx.read("SELECT (SELECT count(*) FROM ensemble.model_starts)+(SELECT count(*) FROM ensemble.model_requests)", &rows)
 				if rows != 0 {
 					t.Fatal("orphaned reservation approval")
 				}
@@ -147,14 +147,14 @@ func TestRequestAndInputDiffer(t *testing.T) {
 	})
 	mustWrite(t, db, other, func(tx *Tx) error {
 		var n int
-		tx.read("SELECT count(*) FROM isa.model_requests", &n)
+		tx.read("SELECT count(*) FROM ensemble.model_requests", &n)
 		if n != 0 {
 			t.Fatal("cross tenant receipt")
 		}
 		return nil
 	})
 	if err := s.Write(ctx, p, func(tx *Tx) error {
-		tx.exec("UPDATE isa.model_requests SET data='{}'::jsonb")
+		tx.exec("UPDATE ensemble.model_requests SET data='{}'::jsonb")
 		return tx.failure
 	}); err == nil {
 		t.Fatal("mutable request record")
@@ -226,7 +226,7 @@ func TestAtomicRequestBatch(t *testing.T) {
 	}
 	mustWrite(t, s, p, func(tx *Tx) error {
 		var n int
-		tx.read(`SELECT count(*) FROM isa.model_requests r JOIN isa.model_starts s ON r.id=s.attempt`, &n)
+		tx.read(`SELECT count(*) FROM ensemble.model_requests r JOIN ensemble.model_starts s ON r.id=s.attempt`, &n)
 		if n != 3 {
 			t.Fatal("unexpected starts", n)
 		}

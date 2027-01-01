@@ -5,7 +5,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/eoisa/isa-harness/internal/capacity"
+	"github.com/eoisa/ensemble/internal/capacity"
 )
 
 // The pool reuses connections across callers. A page may be empty, fail

@@ -58,7 +58,7 @@ func (t *Tx) holdForOwner(m *Mission, explicit bool, text string) error {
 
 func (t *Tx) dispatchOrWait(m Mission) error {
 	if m.WaitForOwner {
-		t.say(m, "isa-system", "blocked", m.Result)
+		t.say(m, "ensemble-system", "blocked", m.Result)
 		return t.failure
 	}
 	return t.startLead(m)

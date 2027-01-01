@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eoisa/isa-harness/internal/project"
+	"github.com/eoisa/ensemble/internal/project"
 )
 
 func TestMeasurementIsolation(t *testing.T) {
@@ -35,7 +35,7 @@ func TestMeasurementIsolation(t *testing.T) {
 		t.Fatal("cross-workspace data")
 	}
 	j := take(t, s, p, 1)
-	if len(j.Artifacts) != 1 || j.Artifacts[0].Author != "isa-system" || j.Artifacts[0].Baseline == nil || j.Artifacts[0].Baseline.Rates[0].Percent != "67.00%" || j.Artifacts[0].Baseline.Digest != Digest([]byte(in.Measurements[0].CSV)) {
+	if len(j.Artifacts) != 1 || j.Artifacts[0].Author != "ensemble-system" || j.Artifacts[0].Baseline == nil || j.Artifacts[0].Baseline.Rates[0].Percent != "67.00%" || j.Artifacts[0].Baseline.Digest != Digest([]byte(in.Measurements[0].CSV)) {
 		t.Fatal(j.Artifacts)
 	}
 	b, err := json.Marshal(j)
@@ -89,7 +89,7 @@ func TestMeasurementIsolation(t *testing.T) {
 	if err = s.View(t.Context(), p, func(tx *Tx) error {
 		for _, table := range []string{"snapshots", "messages", "artifacts", "events", "tasks", "exposures", "receipts", "missions", "expenses"} {
 			var raw bool
-			tx.read("SELECT EXISTS(SELECT 1 FROM isa."+table+" AS r WHERE position($1 in row_to_json(r)::text)>0)", &raw, marker)
+			tx.read("SELECT EXISTS(SELECT 1 FROM ensemble."+table+" AS r WHERE position($1 in row_to_json(r)::text)>0)", &raw, marker)
 			if raw {
 				t.Fatal("raw dataset row persisted in", table)
 			}
@@ -144,7 +144,7 @@ func TestRankedMeasurement(t *testing.T) {
 			t.Fatal(err)
 		}
 		b := out[0]
-		a := Artifact{Kind: "baseline", Base: b.Digest, Author: "isa-system", Baseline: &b, Body: b.Summary()}
+		a := Artifact{Kind: "baseline", Base: b.Digest, Author: "ensemble-system", Baseline: &b, Body: b.Summary()}
 		if got := a.RankedMeasurement(); !strings.HasPrefix(got, a.Body+"\n") || !strings.Contains(got, tc.expected) {
 			t.Fatal(got)
 		}

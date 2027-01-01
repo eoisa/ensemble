@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eoisa/isa-harness/internal/config"
+	"github.com/eoisa/ensemble/internal/config"
 )
 
 // Preserve the actual selector, container and binding emitted by stage.
@@ -28,8 +28,8 @@ func placedPods(t *testing.T, c *config.Config, p Plan, counts ...int) []byte {
 			}
 			pod["kind"], pod["apiVersion"] = "Pod", "v1"
 			m := pod["metadata"].(object)
-			m["name"], m["namespace"], m["uid"] = fmt.Sprintf("isa-worker-test-%d", len(pods)), p.Namespace, fmt.Sprintf("uid-%d", len(pods))
-			m["ownerReferences"] = []object{{"apiVersion": "apps/v1", "kind": "ReplicaSet", "name": "isa-worker-test", "controller": true, "uid": "fixture-set"}}
+			m["name"], m["namespace"], m["uid"] = fmt.Sprintf("ensemble-worker-test-%d", len(pods)), p.Namespace, fmt.Sprintf("uid-%d", len(pods))
+			m["ownerReferences"] = []object{{"apiVersion": "apps/v1", "kind": "ReplicaSet", "name": "ensemble-worker-test", "controller": true, "uid": "fixture-set"}}
 			pod["spec"].(object)["nodeName"] = fmt.Sprintf("restricted-node-%d", node)
 			pod["status"] = object{
 				"phase": "Running", "conditions": []object{{"type": "Ready", "status": "True"}},
@@ -57,7 +57,7 @@ func TestWorkerNodes(t *testing.T) {
 		t.Fatal(err, r)
 	}
 	data, _ := json.Marshal(r)
-	for _, private := range []string{"restricted-node", p.Namespace, p.Workers.Login, p.Image, "fixture-set", "uid-", "isa-worker-test"} {
+	for _, private := range []string{"restricted-node", p.Namespace, p.Workers.Login, p.Image, "fixture-set", "uid-", "ensemble-worker-test"} {
 		if private != "" && bytes.Contains(data, []byte(private)) {
 			t.Fatal("operator details in output")
 		}
@@ -94,15 +94,15 @@ func TestWorkerNodesRejectsUnsettledPlacement(t *testing.T) {
 		{`"uid":"uid-0"`, `"uid":"uid-1"`},
 		{`"uid":"uid-0"`, `"uid":"uid-0","deletionTimestamp":"now"`},
 		{`"uid":"fixture-set"`, `"uid":"other-set"`},
-		{`"name":"isa-worker-test-0"`, `"name":"isa-worker-test-1"`},
+		{`"name":"ensemble-worker-test-0"`, `"name":"ensemble-worker-test-1"`},
 		{`"nodeName":"restricted-node-0"`, `"nodeName":""`},
 		{`"namespace":"` + p.Namespace + `"`, `"namespace":"another-workspace"`},
 		{p.Image, "other:tag"},
 		{`"maxSkew":1`, `"maxSkew":3`},
 		{`"minDomains":4`, `"minDomains":2`},
 		{`"app.kubernetes.io/component":"worker"`, `"app.kubernetes.io/component":"api"`},
-		{`"name":"ISA_STAGE_BINDING"`, `"name":"SOME_OTHER_BINDING"`},
-		{`"name":"ISA_WORKERS","value":"1300"`, `"name":"ISA_WORKERS","value":"1000"`},
+		{`"name":"ENSEMBLE_STAGE_BINDING"`, `"name":"SOME_OTHER_BINDING"`},
+		{`"name":"ENSEMBLE_WORKERS","value":"1300"`, `"name":"ENSEMBLE_WORKERS","value":"1000"`},
 	} {
 		moved := strings.Replace(b, change[0], change[1], 1)
 		if moved == b {

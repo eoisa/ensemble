@@ -30,13 +30,13 @@ type ForumTraffic struct {
 const trafficQuery = `WITH issued AS MATERIALIZED (
  SELECT e.id AS attempt,e.data->>'task' AS task,x.role,
         split_part(e.data->>'provider','/',1) AS provider,r.forum
- FROM isa.exposures e
+ FROM ensemble.exposures e
  CROSS JOIN LATERAL (
-    SELECT data->'forum' AS forum FROM isa.model_requests
+    SELECT data->'forum' AS forum FROM ensemble.model_requests
     WHERE (tenant,space,id)=($1,$2,e.id) OFFSET 0
  ) r
  CROSS JOIN LATERAL (
-    SELECT data->>'role' AS role FROM isa.tasks
+    SELECT data->>'role' AS role FROM ensemble.tasks
     WHERE (tenant,space,id)=($1,$2,e.data->>'task') AND mission=$3 AND task_revision=$4 OFFSET 0
  ) x
  WHERE (e.tenant,e.space,e.for_mission,e.for_revision)=($1,$2,$3,$4)
@@ -47,7 +47,7 @@ const trafficQuery = `WITH issued AS MATERIALIZED (
 ), authors AS MATERIALIZED (
  SELECT src.post,p.author FROM (SELECT DISTINCT post FROM parts WHERE post IS NOT NULL) src
  CROSS JOIN LATERAL (
-    SELECT data->>'author' AS author FROM isa.posts
+    SELECT data->>'author' AS author FROM ensemble.posts
     WHERE (tenant,space,id)=($1,$2,src.post) AND data->>'mission'=$3 OFFSET 0
  ) p
 )

@@ -206,7 +206,7 @@ func TestExpenseReviewRejectsMissingBacking(t *testing.T) {
 	// row and approve a different set instead.
 	mustWrite(t, a, p, func(tx *Tx) error {
 		key := ID("attempt")
-		tx.exec(`INSERT INTO isa.expenses(tenant,space,id,mission,data)
+		tx.exec(`INSERT INTO ensemble.expenses(tenant,space,id,mission,data)
   VALUES($1,$2,$3,$4,$5)`, p.Tenant, p.Space, key, id, Expense{
 			ID: key, Attempt: key, Mission: id, Task: jobs[1].Task.ID, Provider: "test/other", At: tx.Now, State: "unknown",
 		})

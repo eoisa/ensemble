@@ -5,7 +5,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/eoisa/isa-harness/internal/project"
+	"github.com/eoisa/ensemble/internal/project"
 )
 
 // Delivery is built by the runtime. An individual permission can never be
@@ -41,10 +41,10 @@ func (t *Tx) eligible(ids []string, to delivery) bool {
     'legacy',jsonb_agg(p.id) FILTER(WHERE $2 AND (p.data->>'screenVersion') IS DISTINCT FROM $9))
   FROM unnest($1::text[]) wanted(id)
   CROSS JOIN LATERAL (
-     SELECT id,topic_id,data,agent_source FROM isa.posts
+     SELECT id,topic_id,data,agent_source FROM ensemble.posts
        WHERE tenant=$7 AND space=$8 AND id=wanted.id OFFSET 0
   ) p CROSS JOIN LATERAL (
-     SELECT data FROM isa.threads
+     SELECT data FROM ensemble.threads
        WHERE tenant=$7 AND space=$8 AND id=p.topic_id OFFSET 0
   ) th
   WHERE p.data->>'held'='false'

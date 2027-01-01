@@ -17,14 +17,14 @@ For the loopback CLI, inspect the exact file and its manifest before importing. 
 ```sh
 export PATH="$PWD/.local/bin:$PATH"
 source_file=web/public/invitation-matrix.ndjson
-isa corpus check "$source_file"
-isa corpus import "$source_file"
-isa run --corpus SOURCE_ID --matrix-id MANIFEST_DIGEST "Check invitation eligibility"
-isa watch MISSION_ID
-isa mismatches MISSION_ID
-isa intervals MISSION_ID > .local/invitations.trace
-isa capacity recount --corpus "$source_file" .local/invitations.trace
-isa corpus replay --progress --matrix-id MANIFEST_DIGEST "$source_file" .local/invitations.trace
+ensemble corpus check "$source_file"
+ensemble corpus import "$source_file"
+ensemble run --corpus SOURCE_ID --matrix-id MANIFEST_DIGEST "Check invitation eligibility"
+ensemble watch MISSION_ID
+ensemble mismatches MISSION_ID
+ensemble intervals MISSION_ID > .local/invitations.trace
+ensemble capacity recount --corpus "$source_file" .local/invitations.trace
+ensemble corpus replay --progress --matrix-id MANIFEST_DIGEST "$source_file" .local/invitations.trace
 ```
 
 The API uses the [same endpoints](evaluations.md#controls-and-receipts) and adds `matrixId` to the launch body. Neither a checker digest, a program digest nor the hash of the input rules alone starts a run. Replacing the product source in the console clears the confirmation. The terminal pairing flow cannot authorize this work. For a predeclared measurement use `--planned` on the export and `--plan-id PLAN_ID` on recount and replay.
@@ -62,13 +62,13 @@ For JavaScript, set `"objectInput": true` inside `matrix` to pass a single flat 
 
 ## Follow unfinished jobs
 
-The console, `isa watch MISSION_ID` and questions such as “How many cases are in progress?” show provisional counts during longer jobs. The worker reports the most recent complete page at lease renewal, ordinarily every ten seconds. These are counts of attempts at checking cases. They disclose no grades or inputs. They can lag, especially around a crash. The browser combines this provisional figure with already graded cases in the **Cases checked** bar.
+The console, `ensemble watch MISSION_ID` and questions such as “How many cases are in progress?” show provisional counts during longer jobs. The worker reports the most recent complete page at lease renewal, ordinarily every ten seconds. These are counts of attempts at checking cases. They disclose no grades or inputs. They can lag, especially around a crash. The browser combines this provisional figure with already graded cases in the **Cases checked** bar.
 
 The counter is scoped to the current executor and attempt. It can only advance to a valid page boundary before the final grade. Equal reports change nothing. A regression, a partial page or an invalid lease rejects the whole renewal group. Once a job settles its provisional count leaves the total in the same transaction. An interruption can decrease the count. Pausing discards unfinished progress. Only complete grades contribute to **Evidence** and **Activity**.
 
 ### Check whether unfinished jobs could run out of time
 
-On a running matrix mission, choose **Check job pace** or run `isa pace MISSION`. The mission owner, an administrator or a security reviewer can take this sample. `GET /v1/missions/{id}/pace` accepts no query options. The browser does not repeat the scan in the background.
+On a running matrix mission, choose **Check job pace** or run `ensemble pace MISSION`. The mission owner, an administrator or a security reviewer can take this sample. `GET /v1/missions/{id}/pace` accepts no query options. The browser does not repeat the scan in the background.
 
 * A mission with a declared activity window also reports `supply` while measurement is scheduled or underway. Its `plan` identifies the owner's request, `phase` is `scheduled` or `counting`, `open` is the number of distinct jobs still without an accepted grade and `shortBy` is the positive part of `target - open`. The display warns when every remaining job is needed, then shows the minimum shortfall. After a pause changes the generation, a revision changes or the window ends, ordinary pace readings continue without applying an old target.
 * For example, 10,001 accepted grades out of 35,000 jobs leave at most 24,999 jobs for a target of 25,000. Even perfect execution cannot sustain that target for the rest of the window. An open job can be awaiting verification, unassigned or expired. Seeing enough open jobs proves nothing about concurrency. Retried jobs count once. The sample never requests new work, delays a grade, changes an approval or adjusts the evidence window.
@@ -79,7 +79,7 @@ On a running matrix mission, choose **Check job pace** or run `isa pace MISSION`
 
 #### Example with 28,000 unfinished checks
 
-At 19:54:11.512 UTC on 31 December 2026 a model-led run on [84749f9](https://github.com/eoisa/isa-harness/tree/84749f9) had nine accepted grades, 1,991 unassigned jobs and 28,000 unexpired checker assignments. A read-only database sample captured the following **provisional** signal.
+At 19:54:11.512 UTC on 31 December 2026 a model-led run on [84749f9](https://github.com/eoisa/ensemble/tree/84749f9) had nine accepted grades, 1,991 unassigned jobs and 28,000 unexpired checker assignments. A read-only database sample captured the following **provisional** signal.
 
 | Observation | Result |
 | --- | ---: |
@@ -93,17 +93,17 @@ This reading was collected during development by a separate query. The [fixture]
 
 ### Check deadlines during a burst of assignments
 
-A first `isa pace` request during the 33,600-job trial timed out after 15 seconds. The application log showed a canceled database statement. A new reading 74 seconds into the run succeeded and found 28,000 unexpired leases. Background statistics changed during that interval. The service had no captured execution plan for the original timeout.
+A first `ensemble pace` request during the 33,600-job trial timed out after 15 seconds. The application log showed a canceled database statement. A new reading 74 seconds into the run succeeded and found 28,000 unexpired leases. Background statistics changed during that interval. The service had no captured execution plan for the original timeout.
 
 `make pace-drill` inserts 28,000 leases and 28,000 matching receipts **in the reading transaction** on a disposable database. This keeps the new rows invisible to a concurrent [statistics update](https://www.postgresql.org/docs/17/routine-vacuuming.html#VACUUM-FOR-STATISTICS). It forces [custom and generic planning](https://www.postgresql.org/docs/17/runtime-config-query.html#GUC-PLAN-CACHE-MODE) in turn, checks progress and compares [transaction-local row counts](https://www.postgresql.org/docs/17/monitoring-stats.html#MONITORING-PG-STAT-ALL-TABLES-VIEW) on the two tables. Those counts cover sequential rows read plus index rows fetched. They exclude page reads and other tables. This drill exercises a particular growth pattern, with a single reader. It does not impose a latency guarantee on an active service.
 
-With the [old query](https://github.com/eoisa/isa-harness/blob/e83aac0/internal/core/pace.go), this drill reached the 15-second statement timeout in the first, custom-plan reading. On the same Mac, the new query took 169 ms with the custom plan and 161 ms with the generic plan, each reading 56,000 rows across these two tables. A second run took 544 and 182 ms respectively, with the same row counts. Every reading accounted for all leases, with half the examples reported in each case. The tests also rejected a missing receipt and seven changes to its identity or range. These observations come from separate disposable databases during other local work.
+With the [old query](https://github.com/eoisa/ensemble/blob/e83aac0/internal/core/pace.go), this drill reached the 15-second statement timeout in the first, custom-plan reading. On the same Mac, the new query took 169 ms with the custom plan and 161 ms with the generic plan, each reading 56,000 rows across these two tables. A second run took 544 and 182 ms respectively, with the same row counts. Every reading accounted for all leases, with half the examples reported in each case. The tests also rejected a missing receipt and seven changes to its identity or range. These observations come from separate disposable databases during other local work.
 
 The deadline query looks up the unique attempted assignment [for each lease](https://www.postgresql.org/docs/17/queries-table-expressions.html#QUERIES-LATERAL). It verifies the receipt's mission, revision, task, attempt, checker and range before including progress. A missing or mismatched receipt rejects the reading. No new grants, time extensions or partial successes result from this check.
 
 ### Compare worker pools
 
-An administrator or security reviewer can select **Check job pace** then **Compare worker pools**. Each of these buttons reads the active workspace once. **Refresh job pace** keeps the breakdown visible. The same view is available via `isa pace --pools MISSION` or `GET /v1/missions/MISSION/pace?pools=1`. A mission owner without one of those roles can still see aggregate pace. The extra view exposes executor pool tags, so the server checks the role on every request.
+An administrator or security reviewer can select **Check job pace** then **Compare worker pools**. Each of these buttons reads the active workspace once. **Refresh job pace** keeps the breakdown visible. The same view is available via `ensemble pace --pools MISSION` or `GET /v1/missions/MISSION/pace?pools=1`. A mission owner without one of those roles can still see aggregate pace. The extra view exposes executor pool tags, so the server checks the role on every request.
 
 Select **Watch pools** to check immediately and then five seconds after each response while this tab stays visible. **Stop watching** leaves the most recent sample on screen. The panel retains the most recent deadline warning during that watch, including which pools appeared in the reading. The next quiet sample marks it as an earlier warning. The counts apply to a single reading. Adding them would double-count leases.
 
@@ -159,7 +159,7 @@ Only fully accepted worker grades can contribute to the [activity ledger](capaci
 
 For a separate trial with process loss and recovery during the window, see [37,044,000 protected checks](resilience.md).
 
-On December 30, 2026 a single Apple M5 Max ran the [queue example](results/queue-matrix.ndjson) at revision [cdf8acd](https://github.com/eoisa/isa-harness/tree/cdf8acd). Each of four separate worker assignments completed 3,796,416 checks using the pinned WASI tool. No model calls contributed. A second workspace completed the small onboarding exercise in 0.782 seconds including polling.
+On December 30, 2026 a single Apple M5 Max ran the [queue example](results/queue-matrix.ndjson) at revision [cdf8acd](https://github.com/eoisa/ensemble/tree/cdf8acd). Each of four separate worker assignments completed 3,796,416 checks using the pinned WASI tool. No model calls contributed. A second workspace completed the small onboarding exercise in 0.782 seconds including polling.
 
 | Observation | Target | Minimum | Mean | Peak | Time below target |
 | --- | ---: | ---: | ---: | ---: | ---: |

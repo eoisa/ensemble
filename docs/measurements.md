@@ -1,16 +1,16 @@
 # Comparing measured rates
 
-Give the harness a workspace-approved CSV of disjoint sample counts and declare the numerator, denominator and grouping columns. The import service calculates the rates before a worker runs. An agent can choose an interpretation, suggest a test or question the data. Its opinion cannot change the measured record.
+Give Ensemble a workspace-approved CSV of disjoint sample counts and declare the numerator, denominator and grouping columns. The import service calculates the rates before a worker runs. An agent can choose an interpretation, suggest a test or question the data. Its opinion cannot change the measured record.
 
 ## Try it locally
 
 The [worked example](../examples/measurements.json) compares first project creation in the first 24 hours. Choose **Workspace → Import JSON snapshot**, review the selected file and click **Import to workspace**. You can also [prepare a Git snapshot](intake.md) with the same aggregate data. On the mission page choose **Practice run → Product source → First project by channel**, then **Compare rates** and the send button. Inspect the two measurement tables under **Evidence**. You can also use the CLI.
 
 ```sh
-isa import examples/measurements.json
+ensemble import examples/measurements.json
 # Use the id in the receipt.
-ISA_SNAPSHOT=SOURCE_ID isa run "Compare rates across the measured groups."
-isa ask MISSION_ID "What are the measured rates?"
+ENSEMBLE_SNAPSHOT=SOURCE_ID ensemble run "Compare rates across the measured groups."
+ensemble ask MISSION_ID "What are the measured rates?"
 ```
 
 | Channel | First period | Last period | Both periods pooled |
@@ -54,7 +54,7 @@ The server attaches new evidence records to each mission revision and records th
 
 The service links only complete observations and workspace tables in the reporting lead’s final approved request. A source may appear among team records, in a separate list of verified measurements, or in the fixed two-record invitation exercise. For the exercise, the adapter checks the whole question and choice list before assigning each of the two facts to its original source. For local tables, the first issued record with each title owns that title. A clipped body, a copied finding and an identically titled later observation receive no credit.
 
-`isa inputs ATTEMPT_ID` shows `request.observations` for local observations and `request.measurements` for structured tables. Both identify the artifact, unescaped UTF-8 byte count and SHA-256 digest. The body excludes the title. A ranked measurement includes its one-line summary. A sample from untrusted product code remains a sample even if all its bytes match.
+`ensemble inputs ATTEMPT_ID` shows `request.observations` for local observations and `request.measurements` for structured tables. Both identify the artifact, unescaped UTF-8 byte count and SHA-256 digest. The body excludes the title. A ranked measurement includes its one-line summary. A sample from untrusted product code remains a sample even if all its bytes match.
 
 A proposed check requires its own cited observation. The service fixes the list of choices before filtering by the final request. If the first of two tables drops out, `rate_1` becomes unavailable and `rate_2` still means the second table. A source excerpt alone can support a free-form interpretation. The service identifies the exact byte range and rejects a measurement choice based on the omitted table. Approved analysis results have their own receipts. A report lacking any of these inputs must obtain a source or stop.
 
@@ -66,4 +66,4 @@ For a connected mission that ends with a report, the service checks the last app
 
 The result starts with the complete measurement tables supplied to that request and links to their records. Server-calculated rankings accompany the tables. Any cited file ranges use zero-based offsets into the original UTF-8 bytes. The lead's interpretation appears separately. These checks establish what material was in the authorized input. They cannot establish that the model understood it, that a selected excerpt was sufficient, or that its conclusions are true.
 
-An authorized reviewer can open **Inspect inputs** or run `isa inputs ATTEMPT_ID`. Each `request.measurements` entry has an artifact ID, byte count and SHA-256 digest of the displayed table. `ranked` means the request also included the server's ranking summary. `turn` records the retrieval turn for an explicit complete evidence read. A missing or null list means that the adapter supplied no measurement trace. An empty list means no complete table matched. The on-device recommendation exercise has its own [evidence rules](recommendations.md).
+An authorized reviewer can open **Inspect inputs** or run `ensemble inputs ATTEMPT_ID`. Each `request.measurements` entry has an artifact ID, byte count and SHA-256 digest of the displayed table. `ranked` means the request also included the server's ranking summary. `turn` records the retrieval turn for an explicit complete evidence read. A missing or null list means that the adapter supplied no measurement trace. An empty list means no complete table matched. The on-device recommendation exercise has its own [evidence rules](recommendations.md).

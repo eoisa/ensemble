@@ -51,11 +51,11 @@ def run(binary):
         accepted = inspect(True)
         require(not accepted["findings"] and accepted["current"] == other and
                 other["allRoles"]["connections"] == 432, "layout changed on the second reading")
-        rendered = json.loads(sp.check_output([binary, "stage", spec], env={"ISA_CONFIG": str(cfg)}))
+        rendered = json.loads(sp.check_output([binary, "stage", spec], env={"ENSEMBLE_CONFIG": str(cfg)}))
         workers, = (r["spec"] for r in rendered["items"]
-                    if r["kind"] == "Deployment" and r["metadata"]["name"] == "isa-worker")
+                    if r["kind"] == "Deployment" and r["metadata"]["name"] == "ensemble-worker")
         container, = workers["template"]["spec"]["containers"]
-        require(workers["replicas"] == 52 and any(e["name"] == "ISA_WORKERS" and e["value"] == "500"
+        require(workers["replicas"] == 52 and any(e["name"] == "ENSEMBLE_WORKERS" and e["value"] == "500"
                 for e in container["env"]), "renderer disagrees with proposed worker layout")
         print(json.dumps(candidate, indent=2))
         print("52 × 500 rendered. 25,000 slots remain after losing two replicas. No activity measured.")
@@ -94,9 +94,9 @@ def run(binary):
         reserve = inspect(True)
         require(reserve["current"]["allRoles"]["connections"] == 128 and
                 reserve["current"]["uninterrupted"] == 27000, "wrong reserve arithmetic")
-        rendered = json.loads(sp.check_output([binary, "stage", spec], env={"ISA_CONFIG": str(cfg)}))
+        rendered = json.loads(sp.check_output([binary, "stage", spec], env={"ENSEMBLE_CONFIG": str(cfg)}))
         workload, = (r for r in rendered["items"] if r["kind"] == "Deployment"
-                     and r["metadata"]["name"] == "isa-worker")
+                     and r["metadata"]["name"] == "ensemble-worker")
         template = workload["spec"]["template"]
         spread, = template["spec"]["topologySpreadConstraints"]
         require(spread["minDomains"] == 28 and spread["maxSkew"] == 1
@@ -112,8 +112,8 @@ def run(binary):
                                containerStatuses=[dict(name="worker", ready=True,
                                state=dict(running=dict(startedAt="2026-12-01T10:00:00Z")))]))
                     pod["metadata"].update(namespace=plan["namespace"], uid=f"opaque-{len(pods)}",
-                        name=f"isa-worker-demo-p{len(pods)}", ownerReferences=[dict(controller=True,
-                        apiVersion="apps/v1", kind="ReplicaSet", name="isa-worker-demo", uid="opaque-set")])
+                        name=f"ensemble-worker-demo-p{len(pods)}", ownerReferences=[dict(controller=True,
+                        apiVersion="apps/v1", kind="ReplicaSet", name="ensemble-worker-demo", uid="opaque-set")])
                     pod["spec"]["nodeName"] = f"synthetic-worker-{node}"
                     pods.append(pod)
             data = json.dumps(dict(kind="List", apiVersion="v1", items=pods)).encode()

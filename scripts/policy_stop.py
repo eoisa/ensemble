@@ -59,15 +59,15 @@ class PolicyStop(PolicyCapacity):
         # Join the actual returned IDs, rather than relying solely on counters.
         query = f"""
         BEGIN READ ONLY;
-        SET LOCAL isa.tenant = 'evaluation-northstar';
-        SET LOCAL isa.space = 'product';
+        SET LOCAL ensemble.tenant = 'evaluation-northstar';
+        SET LOCAL ensemble.space = 'product';
         SELECT json_build_object(
             'assignments', count(*), 'partitions', count(DISTINCT x.data->'pack'->>'number'),
             'checks', sum((x.data->'pack'->>'count')::bigint),
             'observed', count(o.attempt), 'graded', count(g.attempt))
-          FROM isa.recalled_work w JOIN isa.exposures x ON x.id=w.attempt AND x.for_mission=w.mission
-          LEFT JOIN isa.observations o ON o.attempt=x.id
-          LEFT JOIN isa.corpus_grades g ON g.mission=x.for_mission AND g.task=x.data->>'task'
+          FROM ensemble.recalled_work w JOIN ensemble.exposures x ON x.id=w.attempt AND x.for_mission=w.mission
+          LEFT JOIN ensemble.observations o ON o.attempt=x.id
+          LEFT JOIN ensemble.corpus_grades g ON g.mission=x.for_mission AND g.task=x.data->>'task'
          WHERE w.mission='{mid}' AND w.generation=2 AND w.returned_at IS NOT NULL;
         COMMIT;
         """
@@ -126,8 +126,8 @@ def local_reports(directory, scale):
     for index, file in enumerate(files):
         log = file.read_text()
         size = scale.slots if index else 2
-        require(log.count(" INFO isa worker ready slots=") == 1
-                and f" INFO isa worker ready slots={size} demo=true" in log, "wrong worker")
+        require(log.count(" INFO ensemble worker ready slots=") == 1
+                and f" INFO ensemble worker ready slots={size} demo=true" in log, "wrong worker")
         lines = [line for line in log.splitlines() if "interrupted calls returned locally" in line]
         require(len(lines) == int(index != 0), "need one complete local report per primary process")
         for line in lines:

@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/eoisa/isa-harness/internal/core"
+	"github.com/eoisa/ensemble/internal/core"
 )
 
 // Only interactive, same-origin sessions may open a microphone stream. Retain
@@ -16,7 +16,7 @@ func (s *Server) offer(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	cfg := s.Config.Workspace(v.p.Scope)
-	_, err := r.Cookie(s.auth.cookieName("isa_session"))
+	_, err := r.Cookie(s.auth.cookieName("ensemble_session"))
 	if err != nil || r.Header.Get("Authorization") != "" || s.Voice == nil || cfg == nil || (!s.Config.Demo && !cfg.Voice) {
 		fail(w, core.ErrDenied)
 		return

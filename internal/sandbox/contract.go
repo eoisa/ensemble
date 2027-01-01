@@ -9,14 +9,14 @@ import (
 	"os"
 	"regexp"
 
-	"github.com/eoisa/isa-harness/internal/config"
-	"github.com/eoisa/isa-harness/internal/core"
-	"github.com/eoisa/isa-harness/internal/project"
-	"github.com/eoisa/isa-harness/internal/strictjson"
-	"github.com/eoisa/isa-harness/internal/workset"
+	"github.com/eoisa/ensemble/internal/config"
+	"github.com/eoisa/ensemble/internal/core"
+	"github.com/eoisa/ensemble/internal/project"
+	"github.com/eoisa/ensemble/internal/strictjson"
+	"github.com/eoisa/ensemble/internal/workset"
 )
 
-const contractVersion = "isa-function-v1"
+const contractVersion = "ensemble-function-v1"
 const contractLimit = 1 << 20
 
 var errContract = errors.New("the private function tests or their approved source, checker or baseline do not match")

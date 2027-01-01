@@ -27,7 +27,7 @@ type GitHubCommit struct {
 // establish the origin separately, just as for a snapshot receipt.
 func (r GitHubRecord) Digest() string {
 	r.Record = ""
-	return fingerprint([]any{"isa-github-record-v1", r})
+	return fingerprint([]any{"ensemble-github-record-v1", r})
 }
 
 func (t *Tx) GitHubRecord(m Mission) (GitHubRecord, error) {

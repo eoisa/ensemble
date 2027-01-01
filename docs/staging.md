@@ -1,6 +1,6 @@
 # Stage one customer workspace
 
-`isa stage` renders a Kubernetes JSON List for review. Each workspace has its own existing namespace, policy, API, worker pool, database identities and customer credentials. Repeat with distinct values for each customer. No credential lookup, cluster access, provisioning, database change or paid request occurs during rendering.
+`ensemble stage` renders a Kubernetes JSON List for review. Each workspace has its own existing namespace, policy, API, worker pool, database identities and customer credentials. Repeat with distinct values for each customer. No credential lookup, cluster access, provisioning, database change or paid request occurs during rendering.
 
 The default example below uses two roles. For publication isolation follow the [three-role example](separate-publication.md#kubernetes). It adds a publisher Deployment, ServiceAccount and NetworkPolicy. In that plan, only the publisher has the GitHub App key. The task worker never mounts the extra owner examples.
 
@@ -14,7 +14,7 @@ After [setup](../README.md#run-locally), use the local executable or put `.local
 
 ```sh
 umask 077
-ISA_CONFIG=examples/staging/workspace.json .local/bin/isa stage examples/staging/plan.json > .local/staging.json
+ENSEMBLE_CONFIG=examples/staging/workspace.json .local/bin/ensemble stage examples/staging/plan.json > .local/staging.json
 make stage-check
 make stage-admission
 make stage-smoke
@@ -33,7 +33,7 @@ The [policy](../examples/staging/workspace.json) and [plan](../examples/staging/
 | `make stage-smoke` | Builds the console and worker. Creates a disposable loopback PostgreSQL cluster with a fresh test certificate, SCRAM logins, separate socket-only administrator access and the actual migrations. Renders a derivative of the example with ephemeral credentials, no checker volume and one pod of each type exercised. Checks a changed and an omitted CA. Runs both a normal worker and a second [private policy exercise](policy-checks.md) with the API, worker and child built into the same race-instrumented test executable. The latter must identify all six incorrect permissions through the signed-in HTTPS API. |
 | `make hosted` | Exercises a connected change with protected checks and two customers. Model and GitHub transports are simulated. See the [handoff drill](connected.md#rehearse-without-credentials). |
 
-The smoke test resolves the rendered Secret references from temporary test values. The API runs in the test process. A loopback listener substitutes for the pod socket and a temporary directory stands in for the policy mount. The worker runs as a separate `isa worker` process. A local HTTPS proxy and signed OIDC issuer exercise sign-in. Two identical submissions produce one local onboarding mission with eight accepted tasks and four simulated GitHub effects. The test checks `pg_stat_ssl` for both logins, retires the worker login, waits for worker exit and probes the API again. The split variant adds the third login and a separate publisher process. It waits for the task handoff, starts the publisher and then retires it. A second mission reaches publication with only the task process running. See [the split test boundaries](separate-publication.md#evidence-and-limits) for its simulated effects and checker relocation. Kubernetes admission and actual network enforcement require separate tests.
+The smoke test resolves the rendered Secret references from temporary test values. The API runs in the test process. A loopback listener substitutes for the pod socket and a temporary directory stands in for the policy mount. The worker runs as a separate `ensemble worker` process. A local HTTPS proxy and signed OIDC issuer exercise sign-in. Two identical submissions produce one local onboarding mission with eight accepted tasks and four simulated GitHub effects. The test checks `pg_stat_ssl` for both logins, retires the worker login, waits for worker exit and probes the API again. The split variant adds the third login and a separate publisher process. It waits for the task handoff, starts the publisher and then retires it. A second mission reaches publication with only the task process running. See [the split test boundaries](separate-publication.md#evidence-and-limits) for its simulated effects and checker relocation. Kubernetes admission and actual network enforcement require separate tests.
 
 ### Local Kubernetes admission
 
@@ -49,13 +49,13 @@ The admission-only [test control plane](https://book.kubebuilder.io/reference/en
 
 For larger worker pools, [check the cost of losing a whole node](stage-capacity.md#check-a-node-outage-against-actual-placement) and consider the optional `workerMinDomains` spread rule. Dedicated nodes separate roles and tenants. Several task replicas can still share a node.
 
-The example sets `dedicatedNodes` to `true`. Each Deployment needs a Linux node whose `node-restriction.kubernetes.io/isa-pool` label matches that workspace and role. Its single pool toleration uses the same key and value with `Equal` and `NoSchedule`. The value depends on the namespace, tenant, workspace and role, so rotations and replica changes preserve placement. Omit the option for the original shared Linux placement.
+The example sets `dedicatedNodes` to `true`. Each Deployment needs a Linux node whose `node-restriction.kubernetes.io/ensemble-pool` label matches that workspace and role. Its single pool toleration uses the same key and value with `Equal` and `NoSchedule`. The value depends on the namespace, tenant, workspace and role, so rotations and replica changes preserve placement. Omit the option for the original shared Linux placement.
 
 Read the assignments from the rendered list before provisioning either pool.
 
 ```sh
 jq -r '.items[] | select(.kind=="Deployment") |
-  [.metadata.name,.spec.template.spec.nodeSelector["node-restriction.kubernetes.io/isa-pool"]] |
+  [.metadata.name,.spec.template.spec.nodeSelector["node-restriction.kubernetes.io/ensemble-pool"]] |
   @tsv' .local/staging.json
 ```
 
@@ -107,14 +107,14 @@ Create uniquely named, [immutable, versioned Secrets](https://kubernetes.io/docs
 
 | Plan field | Required contents |
 | --- | --- |
-| `configSecret` | `config.json` mounted at `/run/isa/config/config.json` for both roles. Optional `database-ca.pem` in the same directory if `database.caSha256` is set to the SHA-256 of its exact PEM bytes. |
-| `api.secret` | `ISA_DATABASE_URL` for the API login and the key named by `oidc.secretEnv`. |
-| `workers.secret` | `ISA_DATABASE_URL` for the worker login, every distinct route's `secretEnv` and the GitHub App `keyEnv` only if publishing. |
+| `configSecret` | `config.json` mounted at `/run/ensemble/config/config.json` for both roles. Optional `database-ca.pem` in the same directory if `database.caSha256` is set to the SHA-256 of its exact PEM bytes. |
+| `api.secret` | `ENSEMBLE_DATABASE_URL` for the API login and the key named by `oidc.secretEnv`. |
+| `workers.secret` | `ENSEMBLE_DATABASE_URL` for the worker login, every distinct route's `secretEnv` and the GitHub App `keyEnv` only if publishing. |
 | `workers.slots` | 1–512 per replica, or up to 4,096 for a [dedicated policy pool](checker-process.md#larger-policy-pools). All replicas together must fit the workspace cap. |
 | `workers.matrixChildThreads` | Optional parallelism from 1 to 512 for a [dedicated matrix checker](checker-process.md). Requires a configured matrix budget. Mandatory for [CEL](policy-checks.md). The API rejects this option. |
-| `checkersClaim` | Read-only files directly under `/run/isa/checks` for the worker only. Required exactly when there are WebAssembly modules to mount. A built-in CEL evaluator alone uses no volume. Match each module's digest, allow the worker UID to read it and select storage compatible with the intended placement. |
+| `checkersClaim` | Read-only files directly under `/run/ensemble/checks` for the worker only. Required exactly when there are WebAssembly modules to mount. A built-in CEL evaluator alone uses no volume. Match each module's digest, allow the worker UID to read it and select storage compatible with the intended placement. |
 
-Set each database URL to a single host with the exact database name, port, user, `pool_max_conns` and `sslmode=verify-full`. Use the system roots or set `sslrootcert=/run/isa/config/database-ca.pem` with `caSha256`. For a pinned CA, the process checks the mounted file and compares the resulting trust pool with the driver's configured roots. Protect hostnames as well as credentials when rotating. The service validates `ISA_STAGE_BINDING` before opening a pool. This detects drift in the mounted policy, component, limits and database destination. Anyone who can replace the deployment can also replace this binding. It is not a signature.
+Set each database URL to a single host with the exact database name, port, user, `pool_max_conns` and `sslmode=verify-full`. Use the system roots or set `sslrootcert=/run/ensemble/config/database-ca.pem` with `caSha256`. For a pinned CA, the process checks the mounted file and compares the resulting trust pool with the driver's configured roots. Protect hostnames as well as credentials when rotating. The service validates `ENSEMBLE_STAGE_BINDING` before opening a pool. This detects drift in the mounted policy, component, limits and database destination. Anyone who can replace the deployment can also replace this binding. It is not a signature.
 
 For a [connected portfolio](connected-portfolio.md), the same read-only worker mount must also hold the detached tests. Pin the suite and source review independently. The API has the policy digests but carries no suite volume.
 

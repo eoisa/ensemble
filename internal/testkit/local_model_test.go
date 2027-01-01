@@ -15,7 +15,7 @@ import (
 func TestTwoLocalModelIdentities(t *testing.T) {
 	serve := func(name string) string {
 		t.Helper()
-		dir, err := os.MkdirTemp("/tmp", "isa-model.*")
+		dir, err := os.MkdirTemp("/tmp", "ensemble-model.*")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -43,7 +43,7 @@ func TestTwoLocalModelIdentities(t *testing.T) {
 			}
 			reply := name
 			if in.Messages[1].Content == "wrong identity" {
-				reply = "isa-qwen3-4b"
+				reply = "ensemble-qwen3-4b"
 			}
 			fmt.Fprintf(w, `{"model":%q,"choices":[{"message":{"content":"{}"},"finish_reason":"stop"}],"usage":{"prompt_tokens":12,"completion_tokens":2}}`, reply)
 		})}
@@ -57,8 +57,8 @@ func TestTwoLocalModelIdentities(t *testing.T) {
 		})
 		return address
 	}
-	t.Setenv("ISA_DEVICE_SOCKET", serve("isa-qwen3-4b"))
-	t.Setenv("ISA_SECOND_SOCKET", serve("isa-qwen3-8b"))
+	t.Setenv("ENSEMBLE_DEVICE_SOCKET", serve("ensemble-qwen3-4b"))
+	t.Setenv("ENSEMBLE_SECOND_SOCKET", serve("ensemble-qwen3-8b"))
 	first, second := NewLocalModel(t), NewSecondLocalModel(t)
 	for _, m := range []*LocalModel{first, second} {
 		s, i, o, err := m.Infer(t.Context(), "system", "example", 4, false)

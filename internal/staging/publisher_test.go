@@ -12,8 +12,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eoisa/isa-harness/internal/config"
-	"github.com/eoisa/isa-harness/internal/strictjson"
+	"github.com/eoisa/ensemble/internal/config"
+	"github.com/eoisa/ensemble/internal/strictjson"
 )
 
 func splitExample(t *testing.T) (*config.Config, Plan) {
@@ -42,7 +42,7 @@ func TestPublisherIsolation(t *testing.T) {
 	keys := []string{c.OIDC.Secret, "ACME_ANTHROPIC_TOKEN", "ACME_OPENAI_TOKEN", w.GitHub.Key}
 	nodes := map[string]bool{}
 	for kind, pool := range map[string]Pool{api: p.API, worker: p.Workers, publisher: *p.Publisher} {
-		name := "isa-" + kind
+		name := "ensemble-" + kind
 		d := list["Deployment/"+name]
 		pod := at(d, "spec", "template", "spec")
 		expect(t, pod, "serviceAccountName", name, "automountServiceAccountToken", false)
@@ -63,14 +63,14 @@ func TestPublisherIsolation(t *testing.T) {
 			if entry["valueFrom"] != nil {
 				expect(t, at(entry, "valueFrom", "secretKeyRef"), "name", pool.Secret, "key", k)
 				env[k] = "fixture"
-				if k != "ISA_DATABASE_URL" && !slices.Contains(keys, k) {
+				if k != "ENSEMBLE_DATABASE_URL" && !slices.Contains(keys, k) {
 					t.Fatal("unexpected credential reference", kind, k)
 				}
 			} else {
 				env[k] = entry["value"].(string)
 			}
 		}
-		env["ISA_DATABASE_URL"] = dsn(p, pool)
+		env["ENSEMBLE_DATABASE_URL"] = dsn(p, pool)
 		command := proc["args"].([]any)[0].(string)
 		check := func(e map[string]string) error {
 			return Check(c, command, e[Environment], func(k string) string { return e[k] })
@@ -98,10 +98,10 @@ func TestPublisherIsolation(t *testing.T) {
 		if kind == worker {
 			other = *p.Publisher
 		}
-		altered["ISA_POOL_LOGIN"] = other.Login
-		altered["ISA_DATABASE_URL"] = dsn(p, other)
+		altered["ENSEMBLE_POOL_LOGIN"] = other.Login
+		altered["ENSEMBLE_DATABASE_URL"] = dsn(p, other)
 		altered[Environment] = p.binding(c.Installation()[0].Digest, kind, other)
-		altered["ISA_WORKERS"] = strconv.Itoa(other.Slots)
+		altered["ENSEMBLE_WORKERS"] = strconv.Itoa(other.Slots)
 		if check(altered) == nil {
 			t.Fatal("accepted wrong database role", kind)
 		}
@@ -148,7 +148,7 @@ func TestPublisherIsolation(t *testing.T) {
 	}
 	c.Workspaces[0].Sandbox.Function.Holdout = nil
 	p.OwnerChecksClaim = ""
-	pub := at(manifest(t, c, p)["Deployment/isa-publisher"], "spec", "template", "spec")
+	pub := at(manifest(t, c, p)["Deployment/ensemble-publisher"], "spec", "template", "spec")
 	if len(pub["volumes"].([]any)) != 1 || len(row(pub, "containers")["volumeMounts"].([]any)) != 1 {
 		t.Fatal("unnecessary publication mount")
 	}
@@ -156,12 +156,12 @@ func TestPublisherIsolation(t *testing.T) {
 
 func TestPublisherPlanRejections(t *testing.T) {
 	for label, edit := range map[string]func(*config.Workspace, *Plan){
-		"login mismatch": func(w *config.Workspace, p *Plan) { p.Publisher.Login = "isa_pool_other" },
+		"login mismatch": func(w *config.Workspace, p *Plan) { p.Publisher.Login = "ensemble_pool_other" },
 		"duplicate login": func(w *config.Workspace, p *Plan) {
 			p.Publisher.Login = p.API.Login
 			w.ProcessLogins.Publisher = p.API.Login
 		},
-		"wrong tasks":          func(w *config.Workspace, p *Plan) { p.Workers.Login = "isa_pool_other" },
+		"wrong tasks":          func(w *config.Workspace, p *Plan) { p.Workers.Login = "ensemble_pool_other" },
 		"no binding":           func(w *config.Workspace, p *Plan) { w.ProcessLogins = nil },
 		"no pool":              func(w *config.Workspace, p *Plan) { p.Publisher = nil },
 		"no provider":          func(w *config.Workspace, p *Plan) { p.Providers = nil },

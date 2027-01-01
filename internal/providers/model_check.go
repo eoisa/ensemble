@@ -13,9 +13,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/eoisa/isa-harness/internal/config"
-	"github.com/eoisa/isa-harness/internal/core"
-	"github.com/eoisa/isa-harness/internal/strictjson"
+	"github.com/eoisa/ensemble/internal/config"
+	"github.com/eoisa/ensemble/internal/core"
+	"github.com/eoisa/ensemble/internal/strictjson"
 )
 
 // A pool is a display number within one review. Never print account IDs,
@@ -74,7 +74,7 @@ func reviewModels(ctx context.Context, cfg *config.Config, scope core.Scope, pin
 	}
 	// Include all configured roles, account identifiers, credential bindings,
 	// rates and limits, including fields omitted from the operator summary.
-	raw, err := json.Marshal([]any{"isa-model-review-v1", cfg.Origin, scope, w.Routes})
+	raw, err := json.Marshal([]any{"ensemble-model-review-v1", cfg.Origin, scope, w.Routes})
 	if err != nil {
 		return zero, errors.New("could not bind model review")
 	}

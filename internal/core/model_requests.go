@@ -111,7 +111,7 @@ func (t *Tx) sealRequests(jobs []Job, selected []leaseRow) error {
 	}
 	var count int
 	if !t.read(`WITH saved AS (
-   INSERT INTO isa.model_requests(tenant,space,id,approved_at,data)
+   INSERT INTO ensemble.model_requests(tenant,space,id,approved_at,data)
    SELECT $1,$2,value->>'attempt',$3,value->'record' FROM jsonb_array_elements($4::jsonb)
    ON CONFLICT DO NOTHING RETURNING 1)
    SELECT count(*) FROM saved`, &count, t.Tenant, t.Space, t.Now, rows) {

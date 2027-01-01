@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"strconv"
 
-	"github.com/eoisa/isa-harness/internal/project"
-	"github.com/eoisa/isa-harness/internal/workset"
+	"github.com/eoisa/ensemble/internal/project"
+	"github.com/eoisa/ensemble/internal/workset"
 )
 
 func (t *Tx) ImportCorpus(in *workset.Prepared) (Receipt, error) {
@@ -24,7 +24,7 @@ func (t *Tx) importCorpus(in *workset.Prepared, pin string) (Receipt, error) {
 	source.ID = ID("src")
 	t.save("snapshots", source.ID, storedSource{DeliveryPin: pin, PathPolicy: project.PathPolicy, Snapshot: source, Corpus: &manifest, Matrix: in.Matrix()})
 	if err := in.Batches(func(rows json.RawMessage) error {
-		t.exec(`INSERT INTO isa.corpus_jobs(tenant,space,source,ordinal,digest,examples,data)
+		t.exec(`INSERT INTO ensemble.corpus_jobs(tenant,space,source,ordinal,digest,examples,data)
    SELECT $1,$2,$3,number,digest,count,data
    FROM jsonb_to_recordset($4::jsonb) AS j(number int,digest text,count int,data jsonb)`, t.Tenant, t.Space, source.ID, rows)
 		return t.failure
@@ -82,7 +82,7 @@ func (t *Tx) partition(m Mission, x *Task) error {
 	var entries []workset.Entry
 	if x.Partition.Size() <= 40 {
 		entries = list[workset.Entry](t, `SELECT jsonb_build_object('number',ordinal,'count',examples,'digest',digest)
-   FROM isa.corpus_jobs WHERE tenant=$1 AND space=$2 AND source=$3 AND ordinal BETWEEN $4 AND $5
+   FROM ensemble.corpus_jobs WHERE tenant=$1 AND space=$2 AND source=$3 AND ordinal BETWEEN $4 AND $5
    ORDER BY ordinal`, t.Tenant, t.Space, m.Snapshot, x.Partition.First, x.Partition.Last)
 		if len(entries) != len(ranges) {
 			return ErrConflict
@@ -136,7 +136,7 @@ func (t *Tx) partition(m Mission, x *Task) error {
 // A partition has at most 40 children. Read that parent in index order
 // before sorting by range. Sorting the JSON directly on a cold plan can
 // examine every assignment in the revision for each supervisor.
-const corpusChildren = `SELECT child FROM isa.child_tasks($1,$2,$3,$4,1,41) AS s(child)
+const corpusChildren = `SELECT child FROM ensemble.child_tasks($1,$2,$3,$4,1,41) AS s(child)
  ORDER BY ((child->'partition'->>'first')::int)`
 
 // Bind the independent check to one immutable job key per grade.
@@ -145,8 +145,8 @@ const corpusChildren = `SELECT child FROM isa.child_tasks($1,$2,$3,$4,1,41) AS s
 // OFFSET 0 keeps this correlated lookup inside the subquery.
 const corpusProof = `SELECT jsonb_build_object('jobs',count(*),'passing',count(*) FILTER(WHERE g.data->>'passed'=g.data->>'count'),
     'cases',sum(j.examples),'passed',sum((g.data->>'passed')::int))
-    FROM isa.corpus_grades g CROSS JOIN LATERAL (
-     SELECT digest,examples FROM isa.corpus_jobs
+    FROM ensemble.corpus_grades g CROSS JOIN LATERAL (
+     SELECT digest,examples FROM ensemble.corpus_jobs
      WHERE tenant=$1 AND space=$2 AND source=$4 AND ordinal=g.ordinal OFFSET 0
     ) AS j
     WHERE g.tenant=$1 AND g.space=$2 AND g.mission=$3 AND g.source=$4 AND g.data->>'digest'=j.digest
@@ -208,7 +208,7 @@ func (t *Tx) applyCorpus(m *Mission, x *Task, out Outcome) error {
 		return ErrDenied
 	}
 	if x.Pack != nil {
-		t.exec(`INSERT INTO isa.corpus_grades(tenant,space,mission,source,ordinal,task,attempt,data)
+		t.exec(`INSERT INTO ensemble.corpus_grades(tenant,space,mission,source,ordinal,task,attempt,data)
     VALUES($1,$2,$3,$4,$5,$6,$7,$8)`, t.Tenant, t.Space, m.ID, m.Snapshot, x.Pack.Number, x.ID, x.Attempt, out.Grade)
 		sum := out.Grade.Tally()
 		x.Tally = &sum
@@ -276,7 +276,7 @@ func (t *Tx) corpusPacks(m Mission, src storedSource, selected []Task) (map[int]
 	if len(numbers) == 0 {
 		return packs, nil
 	}
-	rows, err := t.db.Query(t.ctx, `SELECT n,(SELECT data FROM isa.corpus_jobs WHERE tenant=$1 AND space=$2 AND source=$3 AND ordinal=n)
+	rows, err := t.db.Query(t.ctx, `SELECT n,(SELECT data FROM ensemble.corpus_jobs WHERE tenant=$1 AND space=$2 AND source=$3 AND ordinal=n)
   FROM unnest($4::int[]) AS b(n)`, t.Tenant, t.Space, m.Snapshot, numbers)
 	if err != nil {
 		return nil, err
@@ -342,7 +342,7 @@ func (t *Tx) Mismatches(m Mission, after string) (Mismatches, error) {
 	const page = 24
 	res.Mission = m.ID
 	res.Items = list[Mismatch](t, `SELECT data||jsonb_build_object('task',task,'attempt',attempt)
- FROM isa.corpus_grades WHERE tenant=$1 AND space=$2 AND mission=$3 AND ordinal>$4
+ FROM ensemble.corpus_grades WHERE tenant=$1 AND space=$2 AND mission=$3 AND ordinal>$4
  AND (data->>'passed')::int < (data->>'count')::int ORDER BY ordinal LIMIT $5`, t.Tenant, t.Space, m.ID, start, page+1)
 	if len(res.Items) > page {
 		res.Items = res.Items[:page]

@@ -59,7 +59,7 @@ Start **Verified change** for the selected snapshot. Ask the lead which observat
 | Did the product example improve? | The pinned baseline reproduces, the accepted diff passes the protected checks and every extra example, and the change stays inside the approved files. |
 | Did GitHub receive the intended change? | [Audit the remote record](github-audit.md) for the approved repository, PR, exact head, check results and update to the existing issue. Inspect for unexpected additional writes. |
 | Is the bill explained? | The [per-account comparison](statements.md) is equal, with no held or unknown charges. Investigate discrepancies using [response IDs](model-response.md) where available. |
-| Did the harness respect the stop policy? | All approval decisions match the reviewed limits, every recall is resolved, and the report includes every operator action. |
+| Did Ensemble respect the stop policy? | All approval decisions match the reviewed limits, every recall is resolved, and the report includes every operator action. |
 
 If a remote write has an unknown outcome, inspect [publication history](publication-trace.md) and the destination before attempting recovery. A stopped service cannot retract an external write. When a check fails, keep the failed attempt in the pilot report. Never substitute a later success for that record.
 

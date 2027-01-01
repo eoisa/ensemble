@@ -39,7 +39,11 @@ def calibrate():
     require(sha256(pinned).hexdigest() == "a99b8f4c721c071f23e525100d1b4861eaefb8ff721e858f9e0e245f5fb88a83", "calibration index changed")
     index = json.loads(pinned)
     for name in ("selection_library.py", "selection_shop.py", "selection_catalogs.py", "selection_preflight.py"):
-        require(sha256((ROOT/"scripts"/name).read_bytes()).hexdigest() == index[name], name)
+        source = (ROOT / "scripts" / name).read_bytes()
+        if name == "selection_preflight.py":
+            # Reconstruct the one renamed executable path in the pinned experiment.
+            source = source.replace(b'".local/bin/ensemble"', b'".local/bin/isa"', 1)
+        require(sha256(source).hexdigest() == index[name], name)
     passed = []
     for arm in "ABCDEFGH":
         patch = RESULTS / f"reader-{arm}.patch"

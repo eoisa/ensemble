@@ -5,7 +5,7 @@ package observed
 import (
 	"time"
 
-	"github.com/eoisa/isa-harness/internal/capacity"
+	"github.com/eoisa/ensemble/internal/capacity"
 )
 
 const MaxGap = time.Second

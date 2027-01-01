@@ -10,9 +10,9 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/eoisa/isa-harness/internal/config"
-	"github.com/eoisa/isa-harness/internal/core"
-	"github.com/eoisa/isa-harness/internal/publication"
+	"github.com/eoisa/ensemble/internal/config"
+	"github.com/eoisa/ensemble/internal/core"
+	"github.com/eoisa/ensemble/internal/publication"
 )
 
 type Plan struct {
@@ -62,7 +62,7 @@ type Gateway struct {
 	Application string `json:"application"`
 }
 
-const checksDir = "/run/isa/checks"
+const checksDir = "/run/ensemble/checks"
 
 var (
 	label     = regexp.MustCompile(`^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$`)
@@ -132,7 +132,7 @@ func module(file, hash string) bool {
 // Do not let a secret name override a connection setting, proxy, loader,
 // Go runtime environment variable or an operator control.
 func safeName(name string) bool {
-	for _, prefix := range []string{"ISA_", "PG", "GO", "LD_", "DYLD_", "SSL_", "KUBERNETES_", "XDG_"} {
+	for _, prefix := range []string{"ENSEMBLE_", "PG", "GO", "LD_", "DYLD_", "SSL_", "KUBERNETES_", "XDG_"} {
 		if strings.HasPrefix(name, prefix) {
 			return false
 		}

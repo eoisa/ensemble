@@ -28,7 +28,7 @@ func retirementAuthorization(s Scope, w Workspace, p configPin, actor Member, id
 	return fingerprint([]any{"retirement-v1", s, w.Revision, p, actor.ID, actor.Revision, id, ticket})
 }
 
-const retirementLatest = `SELECT data FROM isa.events WHERE tenant=$1 AND space=$2
+const retirementLatest = `SELECT data FROM ensemble.events WHERE tenant=$1 AND space=$2
  AND data->>'kind' IN ('retirement.requested','retirement.withdrawn') ORDER BY seq DESC LIMIT 1`
 
 func retirementStatus(s Scope, w Workspace, p configPin, e Event, actor Member, now time.Time) RetirementStatus {

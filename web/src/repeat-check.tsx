@@ -125,7 +125,7 @@ function Approval({
         '/v1/workspaces/' + o.workspace.id + '/missions',
         {
           mode: local ? 'local' : 'connected',
-          localModel: local ? 'isa-qwen3-4b' : undefined,
+          localModel: local ? 'ensemble-qwen3-4b' : undefined,
           budget: local ? undefined : micros,
           deliverable: 'report',
           snapshot: p.agentSnapshot,

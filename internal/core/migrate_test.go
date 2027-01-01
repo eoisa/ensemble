@@ -16,7 +16,7 @@ func TestMigrationCurrentWithWriter(t *testing.T) {
 	err := s.Write(t.Context(), p, func(*Tx) error {
 		ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
 		defer cancel()
-		return Migrate(ctx, os.Getenv("ISA_ADMIN_URL"))
+		return Migrate(ctx, os.Getenv("ENSEMBLE_ADMIN_URL"))
 	})
 	if err != nil {
 		t.Fatal(err)

@@ -65,7 +65,7 @@ func (t *Tx) openReport(p Post, th Thread, category, actor string, unposted bool
 		return Receipt{}, t.failure
 	}
 	i := Incident{Unposted: unposted, ID: ID("incident"), Source: p.ID, Category: category, Reason: title, Actor: actor, State: "open", Created: t.Now, Missions: []string{}}
-	tag, err := t.db.Exec(t.ctx, `INSERT INTO isa.incidents(tenant,space,id,data)
+	tag, err := t.db.Exec(t.ctx, `INSERT INTO ensemble.incidents(tenant,space,id,data)
  VALUES ($1,$2,$3,$4) ON CONFLICT DO NOTHING`, t.Tenant, t.Space, i.ID, i)
 	if err != nil {
 		t.fail(err)
@@ -93,9 +93,9 @@ func (t *Tx) InspectIncident(id string) (Post, error) {
 }
 
 func (t *Tx) notifyReviewers(th Thread) {
-	t.exec(`UPDATE isa.members SET forum_cursor=forum_cursor+1 WHERE data->>'role'='security'
+	t.exec(`UPDATE ensemble.members SET forum_cursor=forum_cursor+1 WHERE data->>'role'='security'
     AND (NOT $1 OR id=ANY($2) OR id IN (
-       SELECT reviewer FROM isa.reviews WHERE topic_id=$3 AND valid_until>$4))`,
+       SELECT reviewer FROM ensemble.reviews WHERE topic_id=$3 AND valid_until>$4))`,
 		th.Private, th.Members, th.ID, t.Now)
 }
 
@@ -103,7 +103,7 @@ func (t *Tx) caseSource(id, purpose string) (Post, error) {
 	var source string
 	var p Post
 	var th Thread
-	if !t.Actor.Security() || !t.read(`SELECT reported_source FROM isa.incidents WHERE tenant=$1 AND space=$2 AND id=$3`, &source, t.Tenant, t.Space, id) ||
+	if !t.Actor.Security() || !t.read(`SELECT reported_source FROM ensemble.incidents WHERE tenant=$1 AND space=$2 AND id=$3`, &source, t.Tenant, t.Space, id) ||
 		!t.get("posts", source, &p) || !t.get("threads", p.Thread, &th) ||
 		!t.inspect(th, purpose+id, "incident") {
 		return Post{}, ErrMissing

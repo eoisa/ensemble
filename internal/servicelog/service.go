@@ -10,7 +10,7 @@ import (
 	"log/slog"
 	"net"
 
-	"github.com/eoisa/isa-harness/internal/core"
+	"github.com/eoisa/ensemble/internal/core"
 	"github.com/jackc/pgx/v5/pgconn"
 )
 

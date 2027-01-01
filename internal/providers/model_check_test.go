@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eoisa/isa-harness/internal/config"
-	"github.com/eoisa/isa-harness/internal/core"
+	"github.com/eoisa/ensemble/internal/config"
+	"github.com/eoisa/ensemble/internal/core"
 )
 
 const openMetadata = `{"object":"model","id":"demo-open","created":1,"owned_by":"synthetic-private","shutdown_date":null}`
@@ -133,7 +133,7 @@ func TestModelReviewBindsAllRolesBeforeContact(t *testing.T) {
 	ctx := t.Context()
 	lead := w.Routes["lead"]
 	r := w.Routes["reviewer"]
-	r.Secret = "ISA_TEST_OTHER_KEY"
+	r.Secret = "ENSEMBLE_TEST_OTHER_KEY"
 	w.Routes["reviewer"] = r
 	t.Setenv(r.Secret, "")
 	contacted := false
@@ -162,10 +162,10 @@ func TestModelReviewBindsAllRolesBeforeContact(t *testing.T) {
 	reject(cancelled, w.Scope, pin)
 	for _, change := range []func(*config.Route){
 		func(r *config.Route) { r.InputRate++ }, func(r *config.Route) { r.Model = "other" }, func(r *config.Route) { r.ReceiptModel = "pinned" },
-		func(r *config.Route) { r.MaxOutput++ }, func(r *config.Route) { r.Secret = "ISA_TEST_ANOTHER_OPEN" },
+		func(r *config.Route) { r.MaxOutput++ }, func(r *config.Route) { r.Secret = "ENSEMBLE_TEST_ANOTHER_OPEN" },
 		func(r *config.Route) { r.Stream = true }, func(r *config.Route) { r.Model = "../different" },
 	} {
-		t.Setenv("ISA_TEST_ANOTHER_OPEN", "synthetic-open")
+		t.Setenv("ENSEMBLE_TEST_ANOTHER_OPEN", "synthetic-open")
 		edited := lead
 		change(&edited)
 		w.Routes["lead"] = edited
@@ -298,12 +298,12 @@ func TestModelReviewSeparatesWorkspaceAndKey(t *testing.T) {
 	// A second key on the same account needs separate verification,
 	// but does not entitle the team to a second rate allowance.
 	r := w.Routes["lead"]
-	r.Secret = "ISA_TEST_SECOND_OPEN"
+	r.Secret = "ENSEMBLE_TEST_SECOND_OPEN"
 	t.Setenv(r.Secret, "another-open")
 	r.KeyDigest = core.Digest([]byte("another-open"))
 	w.Routes["lead"] = r
 	peer := config.Workspace{Scope: core.Scope{Tenant: "peer", Space: w.Space}, Routes: map[string]config.Route{}}
-	r.Secret = "ISA_TEST_INACCESSIBLE_PEER"
+	r.Secret = "ENSEMBLE_TEST_INACCESSIBLE_PEER"
 	r.AccountID = "peer-account"
 	r.KeyDigest = core.Digest([]byte("other-secret"))
 	peer.Routes["lead"] = r

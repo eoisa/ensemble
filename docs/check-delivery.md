@@ -2,7 +2,7 @@
 
 An owner asks “Make onboarding better.” The local team changes a checklist so completing the last required step reaches Ready. The first 54 examples pass, along with 12 private examples on the reviewing machine. Should the owner accept the change?
 
-With `isa solve --fleet`, a separate evaluation runs against the **exact selected files**. The reviewer replays every job on the local checker. A single disagreement blocks that command from exporting a Git bundle.
+With `ensemble solve --fleet`, a separate evaluation runs against the **exact selected files**. The reviewer replays every job on the local checker. A single disagreement blocks that command from exporting a Git bundle.
 
 ![Two additional evaluations of one change](screenshots/delivery-checks.png)
 
@@ -10,7 +10,7 @@ With `isa solve --fleet`, a separate evaluation runs against the **exact selecte
 
 ## Replay the example without a model
 
-From a [prepared checkout](../README.md#run-locally), run `make delivery-audit`. No account, server or database is needed for this target. It builds the local WASI guest and [tests the recorded handoff](../cmd/isa/delivery_archive_test.go). It reconstructs the original selection, applies the one-line edit, checks the receipt and input digests, recounts each assignment, and executes all 96 checklist jobs. It also checks the [invitation flow](#check-a-change-across-two-files) across two files and 72 jobs. If your local build has a different identity, the audit reports that difference and checks the synthetic data with your build. A live review still requires the approved checker byte for byte.
+From a [prepared checkout](../README.md#run-locally), run `make delivery-audit`. No account, server or database is needed for this target. It builds the local WASI guest and [tests the recorded handoff](../cmd/ensemble/delivery_archive_test.go). It reconstructs the original selection, applies the one-line edit, checks the receipt and input digests, recounts each assignment, and executes all 96 checklist jobs. It also checks the [invitation flow](#check-a-change-across-two-files) across two files and 72 jobs. If your local build has a different identity, the audit reports that difference and checks the synthetic data with your build. A live review still requires the approved checker byte for byte.
 
 | Run | Original checks | Private owner examples | Additional jobs | Additional examples | Local Git bundle |
 | --- | ---: | ---: | ---: | ---: | --- |
@@ -21,7 +21,7 @@ These two runs on 31 December 2026 share one delivery, one verdict and one progr
 
 The screenshot also records an incorrect working assumption. The lead suggested that `setupStatus` was the wrong target. The team subsequently changed that function. Only the exact edit and independent test results establish what happened. The run did not measure live onboarding.
 
-This exercise shows the effect of a bad expectation. A disagreement requires the owner to investigate the requirement, input and implementation. The harness must never automatically replace a failing answer key. Neither a passing grade nor the number of assigned jobs establishes business impact or concurrent capacity.
+This exercise shows the effect of a bad expectation. A disagreement requires the owner to investigate the requirement, input and implementation. Ensemble must never automatically replace a failing answer key. Neither a passing grade nor the number of assigned jobs establishes business impact or concurrent capacity.
 
 The [new review view](assumptions.md#compare-the-plan-with-the-result) puts that statement next to the file, tested function and passing counts in a fresh run. The screenshot above preserves what the owner saw in the first run.
 
@@ -36,11 +36,11 @@ export PATH="$PWD/.local/bin:$PATH"
 umask 077
 work=$(mktemp -d)
 python3 -B scripts/delivery_trial.py --jobs 48 > "$work/additional.ndjson"
-isa corpus check "$work/additional.ndjson"
+ensemble corpus check "$work/additional.ndjson"
 args=(--repo . --commit "$(git rev-parse HEAD)" --plan examples/intake/setup-plan.json
       --team-only --holdout examples/holdouts/setup.json
       --fleet "$work/additional.ndjson" --out "$work/setup.bundle")
-isa solve "${args[@]}" "Make onboarding better." > "$work/preview.json"
+ensemble solve "${args[@]}" "Make onboarding better." > "$work/preview.json"
 jq '{source,actor,workspace,goal,checker,fleet,holdout,approval}' "$work/preview.json"
 ```
 
@@ -48,7 +48,7 @@ Read the selected file and all three sets of requirements. The [sample additiona
 
 ```sh
 approval=$(jq -er .approval "$work/preview.json")
-isa solve "${args[@]}" --approve "$approval" "Make onboarding better." > "$work/receipt.json" &&
+ensemble solve "${args[@]}" --approve "$approval" "Make onboarding better." > "$work/receipt.json" &&
   jq -e '.verified and .holdout.passed and .fleet.passed' "$work/receipt.json" &&
   git bundle verify "$work/setup.bundle"
 ```
@@ -76,11 +76,11 @@ To try the two-file case from your own local service, use the same local setup a
 umask 077
 work=$(mktemp -d)
 python3 -B scripts/delivery_trial.py --return-flow --jobs 36 > "$work/additional.ndjson"
-isa corpus check "$work/additional.ndjson"
+ensemble corpus check "$work/additional.ndjson"
 args=(--repo . --commit "$(git rev-parse HEAD)" --portfolio examples/intake/portfolio.json
       --team-only --holdout examples/holdouts/return.json
       --fleet "$work/additional.ndjson" --out "$work/invitation.bundle")
-isa solve "${args[@]}" "Make onboarding better." > "$work/preview.json"
+ensemble solve "${args[@]}" "Make onboarding better." > "$work/preview.json"
 jq '{source,actor,workspace,goal,checker,fleet,holdout,approval}' "$work/preview.json"
 ```
 
@@ -110,11 +110,11 @@ export PATH="$PWD/.local/bin:$PATH"
 umask 077
 work=$(mktemp -d)
 python3 -B scripts/delivery_trial.py --finish-matrix --jobs 64 > "$work/additional.ndjson"
-isa corpus check "$work/additional.ndjson"
+ensemble corpus check "$work/additional.ndjson"
 args=(--repo . --commit "$(git rev-parse HEAD)" --portfolio examples/intake/finish-portfolio.json
       --team-only --holdout examples/holdouts/finish.json
       --fleet "$work/additional.ndjson" --out "$work/checklist.bundle")
-isa solve "${args[@]}" "Make onboarding better." > "$work/preview.json"
+ensemble solve "${args[@]}" "Make onboarding better." > "$work/preview.json"
 jq '{source,actor,workspace,goal,checker,fleet,holdout,approval}' "$work/preview.json"
 ```
 

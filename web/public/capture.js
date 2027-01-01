@@ -1,5 +1,5 @@
 // Keep raw voice data off disk. The browser requests a 16 kHz AudioContext.
-class ISACapture extends AudioWorkletProcessor {
+class EnsembleCapture extends AudioWorkletProcessor {
   constructor() {
     super()
     this.data = new Int16Array(1600)
@@ -25,4 +25,4 @@ class ISACapture extends AudioWorkletProcessor {
     return true
   }
 }
-registerProcessor('isa-capture', ISACapture)
+registerProcessor('ensemble-capture', EnsembleCapture)

@@ -42,7 +42,7 @@ type ResponseMatch struct {
 
 const responsePage = 20
 
-const responseLookupSQL = `SELECT id,data FROM isa.expenses
+const responseLookupSQL = `SELECT id,data FROM ensemble.expenses
  WHERE response_digest=$1 AND tenant=$2 AND space=$3 AND response_digest IS NOT NULL
    AND split_part(data->>'provider','/',1)=$4
  ORDER BY id LIMIT $5`

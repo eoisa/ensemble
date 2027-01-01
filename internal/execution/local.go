@@ -7,8 +7,8 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/eoisa/isa-harness/internal/core"
-	"github.com/eoisa/isa-harness/internal/fixture"
+	"github.com/eoisa/ensemble/internal/core"
+	"github.com/eoisa/ensemble/internal/fixture"
 )
 
 func LocalPricing(_ core.Scope, m core.Mission, x core.Task) (core.Quote, error) {

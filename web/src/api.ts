@@ -622,7 +622,7 @@ export class ApiError extends Error {
 }
 export class NeedsRenewal extends ApiError {}
 export function requestConfirmation() {
-  window.dispatchEvent(new Event('isa:confirm'))
+  window.dispatchEvent(new Event('ensemble:confirm'))
 }
 // Scope of the currently rendered console in this tab. The server still
 // authenticates the cookie and rechecks every request in its transaction.
@@ -642,7 +642,7 @@ export async function api<T>(url: string, options: RequestInit = {}): Promise<T>
     (url.startsWith('/v1/') && url !== '/v1/overview') ||
     ['/auth/terminal/approve', '/auth/confirm', '/auth/logout'].includes(url)
   ) {
-    if (!headers.has('X-Isa-View')) headers.set('X-Isa-View', displayed || 'unbound')
+    if (!headers.has('X-Ensemble-View')) headers.set('X-Ensemble-View', displayed || 'unbound')
   }
   const res = await fetch(url, {
     ...options,
@@ -652,7 +652,7 @@ export async function api<T>(url: string, options: RequestInit = {}): Promise<T>
   })
   const data = await res.json().catch(() => ({}))
   if (res.status === 409 && data.code === 'view_changed') {
-    window.dispatchEvent(new Event('isa:view-changed'))
+    window.dispatchEvent(new Event('ensemble:view-changed'))
   }
   if (res.status === 403 && data.code === 'reauthenticate') {
     requestConfirmation()

@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eoisa/isa-harness/internal/project"
+	"github.com/eoisa/ensemble/internal/project"
 )
 
 func TestReviewBundle(t *testing.T) {
@@ -71,7 +71,7 @@ func TestReviewBundle(t *testing.T) {
 	if _, err := os.Stat(dest); !os.IsNotExist(err) {
 		t.Fatal("released bundle before final authorization")
 	}
-	if b.Parent != sub.Base || !objectID.MatchString(b.Commit) || b.Ref != "refs/heads/isa-review/"+mission+"-r2" || bytes.Contains(b.Data, []byte("Original subject")) {
+	if b.Parent != sub.Base || !b.MatchesReceipt(mission, 2) || !objectID.MatchString(b.Commit) || b.Ref != "refs/heads/ensemble-review/"+mission+"-r2" || bytes.Contains(b.Data, []byte("Original subject")) {
 		t.Fatal("incorrect review identity or metadata")
 	}
 	if original != before() {
@@ -107,7 +107,7 @@ func TestReviewBundle(t *testing.T) {
 		}
 		if kind == "commit" {
 			text := rawGit("cat-file", "commit", id)
-			if id != b.Commit || strings.Count(text, "<review@isa.invalid> 1712312345 +0000\n") != 2 || strings.Contains(text, "Other author") || !strings.Contains(text, "author Isa Harness <review@isa.invalid>") || strings.Contains(text, "Internal brief") {
+			if id != b.Commit || strings.Count(text, "<review@ensemble.invalid> 1712312345 +0000\n") != 2 || strings.Contains(text, "Other author") || !strings.Contains(text, "author Ensemble <review@ensemble.invalid>") || strings.Contains(text, "Internal brief") {
 				t.Fatal("unexpected commit")
 			}
 		}

@@ -32,7 +32,7 @@ The customer pays the provider. The service must still prevent uncontrolled spen
 
 For scale, the root assigns disjoint grants of spend and worker slots to pools. Each transfer has a unique ID and generation. Debit the parent before enabling a child. A pool uses atomic local reservations and periodically settles totals. Expiry closes further use. Do not recycle an unreachable pool’s funds or slots until its generation is fenced and outstanding reservations are reconciled. A failed transfer can strand capacity temporarily. Double allocation is the more serious error.
 
-A separate rate controller tracks provider-specific request, input, output, concurrency, daily and spend limits across all missions using a customer account. Limit bursts per second where necessary. Respect retry delays and vendor responses. When a different application can use the same provider account, expose that uncertainty. The local ceiling bounds the harness’s authorized requests. It cannot guarantee the customer’s entire vendor invoice. Use dedicated provider projects and provider-side controls where supported.
+A separate rate controller tracks provider-specific request, input, output, concurrency, daily and spend limits across all missions using a customer account. Limit bursts per second where necessary. Respect retry delays and vendor responses. When a different application can use the same provider account, expose that uncertainty. The local ceiling bounds Ensemble’s authorized requests. It cannot guarantee the customer’s entire vendor invoice. Use dedicated provider projects and provider-side controls where supported.
 
 ## What happens at a consequential write
 

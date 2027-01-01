@@ -11,11 +11,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/eoisa/isa-harness/internal/core"
+	"github.com/eoisa/ensemble/internal/core"
 	"golang.org/x/oauth2"
 )
 
-const Prefix = "isa-cli-v1/"
+const Prefix = "ensemble-cli-v1/"
 
 type Request struct {
 	core.Principal
@@ -54,7 +54,7 @@ func (r Request) Valid() bool {
 }
 
 func (r Request) Digest(origin string) string {
-	data, _ := json.Marshal([]any{"isa.terminal.v1", origin, r})
+	data, _ := json.Marshal([]any{"ensemble.terminal.v1", origin, r})
 	return core.Digest(data)
 }
 

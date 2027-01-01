@@ -5,7 +5,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/eoisa/isa-harness/internal/core"
+	"github.com/eoisa/ensemble/internal/core"
 )
 
 // A deterministic task for customer-supplied aggregates. Only the server
@@ -22,7 +22,7 @@ func compareRates(j core.Job) core.Outcome {
 		if b == nil {
 			continue
 		}
-		if a.Kind != "baseline" || a.Author != "isa-system" || a.Mission != j.Mission.ID || a.Revision != j.Mission.Revision || a.Body != b.Summary() || len(b.Rates) == 0 || a.Base != b.Digest {
+		if a.Kind != "baseline" || a.Author != "ensemble-system" || a.Mission != j.Mission.ID || a.Revision != j.Mission.Revision || a.Body != b.Summary() || len(b.Rates) == 0 || a.Base != b.Digest {
 			return fail()
 		}
 		goal := "Compare all groups for " + a.ID

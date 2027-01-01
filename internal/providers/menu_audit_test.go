@@ -7,14 +7,14 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eoisa/isa-harness/internal/project"
+	"github.com/eoisa/ensemble/internal/project"
 )
 
 // TestFrozenMenus is an offline measurement of one menu in one controlled
 // state. No protected inputs, expected values, previous patches or model
 // outputs are available to this generator.
 func TestFrozenMenus(t *testing.T) {
-	root := os.Getenv("ISA_MENU_TRIAL")
+	root := os.Getenv("ENSEMBLE_MENU_TRIAL")
 	if root == "" {
 		t.Skip("use make menu-audit")
 	}

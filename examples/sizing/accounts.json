@@ -1,6 +1,6 @@
 {
   "demo": false,
-  "origin": "https://harness.example.invalid",
+  "origin": "https://ensemble.example.invalid",
   "oidc": {
     "issuer": "https://login.example.invalid",
     "clientId": "sizing",

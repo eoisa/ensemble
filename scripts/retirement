@@ -5,14 +5,14 @@ umask 077
 cd "$(dirname "$0")/.."
 # Give the rehearsal its own socket-only server, including the catalog
 # tables. Never touch the demo cluster, even for an administrative query.
-prefix="isa_retirement_$$_$RANDOM"
+prefix="ensemble_retirement_$$_$RANDOM"
 src="${prefix}_source"
 old="${prefix}_before"
 clean="${prefix}_after"
 owner="${prefix}_owner"
-dir="$(mktemp -d /tmp/isa-retirement.XXXXXXXX)"
+dir="$(mktemp -d /tmp/ensemble-retirement.XXXXXXXX)"
 cluster="$dir/store"
-pg=( -h "$dir" -p 55439 -U isa_setup )
+pg=( -h "$dir" -p 55439 -U ensemble_setup )
 cleanup(){
  if [[ -s "$cluster/postmaster.pid" ]]; then
    pg_ctl -D "$cluster" -m fast -w stop >/dev/null || return 1
@@ -20,7 +20,7 @@ cleanup(){
  rm -rf -- "$dir"
 }
 trap cleanup EXIT
-initdb -D "$cluster" -U isa_setup --auth-local=trust --auth-host=reject --encoding=UTF8 --locale=C >/dev/null
+initdb -D "$cluster" -U ensemble_setup --auth-local=trust --auth-host=reject --encoding=UTF8 --locale=C >/dev/null
 # Keep the fixture offline between commands. This setting exists only for
 # the lifetime of the generated cluster. Never retry a destructive call.
 cat >> "$cluster/postgresql.conf" <<CONF
@@ -30,18 +30,18 @@ port = 55439
 autovacuum = off
 CONF
 pg_ctl -D "$cluster" -l "$dir/service.log" -w start >/dev/null
-createuser "${pg[@]}" --login --no-superuser --no-createdb --no-createrole --no-replication --no-bypassrls isa_runtime
+createuser "${pg[@]}" --login --no-superuser --no-createdb --no-createrole --no-replication --no-bypassrls ensemble_runtime
 # Exercise the exact migration owner without superuser or row-security bypass.
 createuser "${pg[@]}" --login --no-superuser --no-createdb --no-createrole --no-replication --no-bypassrls "$owner"
 createdb "${pg[@]}" -O "$owner" "$src"
 createdb "${pg[@]}" "$old"
 createdb "${pg[@]}" "$clean"
-export ISA_CONFIG="$dir/config.json" ISA_TEST_NAMESPACE=retirement- ISA_ORIGIN=http://127.0.0.1:7310
-export ISA_DATABASE_URL="host='$dir' port=55439 dbname=$src user=isa_runtime sslmode=disable"
-export ISA_ADMIN_URL="host='$dir' port=55439 dbname=$src user=$owner sslmode=disable"
-go build -o "$dir/isa" ./cmd/isa
-"$dir/isa" init
-ISA_RETIREMENT_STEP=seed go test ./internal/core -run '^TestRetirementFixture$' -count=1 -timeout 2m -v
+export ENSEMBLE_CONFIG="$dir/config.json" ENSEMBLE_TEST_NAMESPACE=retirement- ENSEMBLE_ORIGIN=http://127.0.0.1:7310
+export ENSEMBLE_DATABASE_URL="host='$dir' port=55439 dbname=$src user=ensemble_runtime sslmode=disable"
+export ENSEMBLE_ADMIN_URL="host='$dir' port=55439 dbname=$src user=$owner sslmode=disable"
+go build -o "$dir/ensemble" ./cmd/ensemble
+"$dir/ensemble" init
+ENSEMBLE_RETIREMENT_STEP=seed go test ./internal/core -run '^TestRetirementFixture$' -count=1 -timeout 2m -v
 export PATH="$dir:$PATH"
 target=(retirement-northstar product)
 # A client process exiting does not imply its PostgreSQL backend has
@@ -53,7 +53,7 @@ offline() {
     busy="$(psql -X -v ON_ERROR_STOP=1 -qAt "${pg[@]}" postgres -c \
       "SELECT count(*) FROM pg_stat_activity WHERE datname IN ('$src','$old','$clean')")" || exit 1
     if [[ $busy == 0 ]]; then
-      isa retirement "$@"
+      ensemble retirement "$@"
       return $?
     fi
     sleep 0.05
@@ -70,7 +70,7 @@ with sp.Popen(["psql", "-XqAt", "-v", "ON_ERROR_STOP=1", *sys.argv[2:], sys.argv
     db.stdin.write("SELECT 1;\n")
     db.stdin.flush()
     assert db.stdout.readline().strip()=="1"
-    result = sp.run(["isa", "retirement", "inventory", "retirement-northstar", "product"],
+    result = sp.run(["ensemble", "retirement", "inventory", "retirement-northstar", "product"],
                     capture_output=True, text=True, timeout=10)
     assert result.returncode and "stop all other clients" in result.stderr, result.returncode
     db.stdin.close()
@@ -110,9 +110,9 @@ PY
 
 review="$dir/review.json"
 reject offline plan "$review"
-isa db-access revoke isa_pool_fixture retirement-review >"$dir/revoked.json"
+ensemble db-access revoke ensemble_pool_fixture retirement-review >"$dir/revoked.json"
 reject offline plan "$dir/incomplete.json"
-reject env ISA_ADMIN_URL="$ISA_DATABASE_URL" isa retirement plan "$review"
+reject env ENSEMBLE_ADMIN_URL="$ENSEMBLE_DATABASE_URL" ensemble retirement plan "$review"
 offline plan "$review" >"$dir/plan.json"
 field(){ python3 -c "import json; print(json.load(open('$dir/plan.json'))$1)"; }
 approval="$(field "['approval']")"
@@ -126,20 +126,20 @@ offline inventory retirement-juniper product >"$dir/peer.json"
 offline inventory retirement-northstar finance >"$dir/sibling.json"
 pg_dump "${pg[@]}" --format=custom --file="$dir/pre.pg" "$src"
 # Drift with no change in count. Disallow the request and all erasure.
-sql "UPDATE isa.workspaces SET data=jsonb_set(data,'{name}',to_jsonb((data->>'name')||'!')) WHERE tenant='retirement-northstar' AND space='product'"
+sql "UPDATE ensemble.workspaces SET data=jsonb_set(data,'{name}',to_jsonb((data->>'name')||'!')) WHERE tenant='retirement-northstar' AND space='product'"
 reject remove
 grep -q 'does not match' "$dir/rejected"
-sql "UPDATE isa.workspaces SET data=jsonb_set(data,'{name}',to_jsonb(left(data->>'name',-1))) WHERE tenant='retirement-northstar' AND space='product'"
-sql "CREATE TABLE isa.new_private_data(id text)"
+sql "UPDATE ensemble.workspaces SET data=jsonb_set(data,'{name}',to_jsonb(left(data->>'name',-1))) WHERE tenant='retirement-northstar' AND space='product'"
+sql "CREATE TABLE ensemble.new_private_data(id text)"
 reject remove
-sql "DROP TABLE isa.new_private_data"
+sql "DROP TABLE ensemble.new_private_data"
 # Force a constraint failure during a delete trigger. The already-removed
 # rows and the reserved identities must all roll back in the same commit.
-sql "ALTER TABLE isa.threads ADD CONSTRAINT test_rollback CHECK(post_count>0) NOT VALID"
+sql "ALTER TABLE ensemble.threads ADD CONSTRAINT test_rollback CHECK(post_count>0) NOT VALID"
 reject remove
 grep -q 'offline database operation failed' "$dir/rejected"
-[[ $(sql 'SELECT count(*) FROM isa.retired_ids') == 0 ]]
-sql "ALTER TABLE isa.threads DROP CONSTRAINT test_rollback"
+[[ $(sql 'SELECT count(*) FROM ensemble.retired_ids') == 0 ]]
+sql "ALTER TABLE ensemble.threads DROP CONSTRAINT test_rollback"
 offline plan "$review" >"$dir/repeated.json"
 cmp "$dir/plan.json" "$dir/repeated.json"
 remove >"$dir/removed.json"
@@ -161,23 +161,23 @@ assert receipt==json.loads((d/"plan.json").read_text())["expectedReceipt"]
 assert receipt["guards"]==4
 print("Recounted all 47 collections. Peer and sibling inventories are unchanged. Verified rollback and the four identity guards.")
 PY
-reject sql "INSERT INTO isa.workspaces(tenant,space,data) SELECT 'retirement-northstar',space,data FROM isa.workspaces WHERE tenant='retirement-juniper' AND space='product'"
+reject sql "INSERT INTO ensemble.workspaces(tenant,space,data) SELECT 'retirement-northstar',space,data FROM ensemble.workspaces WHERE tenant='retirement-juniper' AND space='product'"
 grep -q 'retired identifier' "$dir/rejected"
-reject sql "INSERT INTO isa.pool_logins(principal,principal_oid,database_oid,tenant,space,version,digest,incarnation,approval) VALUES('isa_pool_fixture',0,0,'retirement-juniper','product',1,repeat('c',64),'','replay')"
+reject sql "INSERT INTO ensemble.pool_logins(principal,principal_oid,database_oid,tenant,space,version,digest,incarnation,approval) VALUES('ensemble_pool_fixture',0,0,'retirement-juniper','product',1,repeat('c',64),'','replay')"
 grep -q 'retired identifier' "$dir/rejected"
-reject sql "INSERT INTO isa.provider_accounts VALUES('retirement-juniper','product',repeat('a',64))"
+reject sql "INSERT INTO ensemble.provider_accounts VALUES('retirement-juniper','product',repeat('a',64))"
 grep -q 'retired identifier' "$dir/rejected"
-sql "BEGIN;INSERT INTO isa.provider_accounts VALUES('retirement-juniper','product',repeat('c',64));ROLLBACK"
-reject sql "BEGIN;INSERT INTO isa.provider_accounts VALUES('retirement-juniper','product',repeat('c',64));INSERT INTO isa.provider_keys VALUES('retirement-juniper','product',repeat('c',64),repeat('b',64));ROLLBACK"
+sql "BEGIN;INSERT INTO ensemble.provider_accounts VALUES('retirement-juniper','product',repeat('c',64));ROLLBACK"
+reject sql "BEGIN;INSERT INTO ensemble.provider_accounts VALUES('retirement-juniper','product',repeat('c',64));INSERT INTO ensemble.provider_keys VALUES('retirement-juniper','product',repeat('c',64),repeat('b',64));ROLLBACK"
 grep -q 'retired identifier' "$dir/rejected"
 pg_dump "${pg[@]}" --format=custom --file="$dir/post.pg" "$src"
 pg_restore "${pg[@]}" --exit-on-error --single-transaction --dbname="$old" "$dir/pre.pg"
 pg_restore "${pg[@]}" --exit-on-error --single-transaction --dbname="$clean" "$dir/post.pg"
-ISA_ADMIN_URL="${ISA_ADMIN_URL/$src/$old}" reject check
+ENSEMBLE_ADMIN_URL="${ENSEMBLE_ADMIN_URL/$src/$old}" reject check
 grep -q 'Keep it isolated' "$dir/rejected"
-ISA_ADMIN_URL="${ISA_ADMIN_URL/$src/$clean}" check >"$dir/restored.json"
+ENSEMBLE_ADMIN_URL="${ENSEMBLE_ADMIN_URL/$src/$clean}" check >"$dir/restored.json"
 cmp "$dir/verified.json" "$dir/restored.json"
-psql -X -v ON_ERROR_STOP=1 -qAt "${pg[@]}" "$clean" -c "DELETE FROM isa.retired_ids WHERE kind='login'"
-ISA_ADMIN_URL="${ISA_ADMIN_URL/$src/$clean}" reject check
+psql -X -v ON_ERROR_STOP=1 -qAt "${pg[@]}" "$clean" -c "DELETE FROM ensemble.retired_ids WHERE kind='login'"
+ENSEMBLE_ADMIN_URL="${ENSEMBLE_ADMIN_URL/$src/$clean}" reject check
 grep -q 'Keep it isolated' "$dir/rejected"
 echo "The prior backup failed verification. The later backup passed until a single guard was removed."

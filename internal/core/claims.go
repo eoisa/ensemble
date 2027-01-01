@@ -4,7 +4,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/eoisa/isa-harness/internal/project"
+	"github.com/eoisa/ensemble/internal/project"
 )
 
 const (
@@ -70,9 +70,9 @@ func (t *Tx) challengeStates(posts []Post) {
 	}
 	var states map[string]string
 	t.read(`SELECT jsonb_object_agg(w.id,CASE
-  WHEN EXISTS(SELECT 1 FROM isa.objections o WHERE o.tenant=$1 AND o.space=$2 AND o.claim=w.id AND (o.answer IS NULL OR o.suppressed)) THEN 'open'
-  WHEN EXISTS(SELECT 1 FROM isa.objections o WHERE o.tenant=$1 AND o.space=$2 AND o.claim=w.id AND (o.answer IS NULL OR o.suppressed OR o.disposition IN ('corrected','inconclusive'))) THEN 'limited'
-  WHEN EXISTS(SELECT 1 FROM isa.objections o WHERE o.tenant=$1 AND o.space=$2 AND o.claim=w.id) THEN 'answered'
+  WHEN EXISTS(SELECT 1 FROM ensemble.objections o WHERE o.tenant=$1 AND o.space=$2 AND o.claim=w.id AND (o.answer IS NULL OR o.suppressed)) THEN 'open'
+  WHEN EXISTS(SELECT 1 FROM ensemble.objections o WHERE o.tenant=$1 AND o.space=$2 AND o.claim=w.id AND (o.answer IS NULL OR o.suppressed OR o.disposition IN ('corrected','inconclusive'))) THEN 'limited'
+  WHEN EXISTS(SELECT 1 FROM ensemble.objections o WHERE o.tenant=$1 AND o.space=$2 AND o.claim=w.id) THEN 'answered'
   ELSE '' END) FROM unnest($3::text[]) w(id)`, &states, t.Tenant, t.Space, ids)
 	for i := range posts {
 		posts[i].Challenges = states[posts[i].ID]
@@ -159,7 +159,7 @@ func (t *Tx) claimTrails(posts []Post) []claimWalk {
 			break
 		}
 		level = list[Post](t, `SELECT p.data FROM unnest($3::text[],$4::text[]) w(id,thread)
-    CROSS JOIN LATERAL (SELECT data FROM isa.posts WHERE tenant=$1 AND space=$2 AND id=w.id AND topic_id=w.thread OFFSET 0) p`, t.Tenant, t.Space, ids, threads)
+    CROSS JOIN LATERAL (SELECT data FROM ensemble.posts WHERE tenant=$1 AND space=$2 AND id=w.id AND topic_id=w.thread OFFSET 0) p`, t.Tenant, t.Space, ids, threads)
 	}
 	return walks
 }
@@ -187,7 +187,7 @@ func (t *Tx) claimCheck(p Post) *ClaimCheck {
 		return nil
 	}
 	var revision int
-	if !t.read("SELECT for_revision FROM isa.exposures WHERE tenant=$1 AND space=$2 AND id=$3 AND for_mission=$4 AND for_revision IS NOT NULL AND data->>'task'=$5", &revision, t.Tenant, t.Space, p.Attempt, m.ID, p.Author) || revision != m.Revision {
+	if !t.read("SELECT for_revision FROM ensemble.exposures WHERE tenant=$1 AND space=$2 AND id=$3 AND for_mission=$4 AND for_revision IS NOT NULL AND data->>'task'=$5", &revision, t.Tenant, t.Space, p.Attempt, m.ID, p.Author) || revision != m.Revision {
 		return nil
 	}
 	if _, err := t.sourceRecord(m.Snapshot); err != nil {
@@ -216,7 +216,7 @@ func (t *Tx) Claim(q ClaimQuery) (ClaimHistory, error) {
 	h.Check = t.claimCheck(p)
 	h.Objections = []Objection{}
 	before := newestCursor()
-	if q.Before != "" && !t.read(`SELECT raised_at FROM isa.objections WHERE tenant=$1 AND space=$2 AND claim=$3 AND objection=$4`, &before, t.Tenant, t.Space, p.ID, q.Before) {
+	if q.Before != "" && !t.read(`SELECT raised_at FROM ensemble.objections WHERE tenant=$1 AND space=$2 AND claim=$3 AND objection=$4`, &before, t.Tenant, t.Space, p.ID, q.Before) {
 		return ClaimHistory{}, ErrMissing
 	}
 	filter := ""
@@ -231,7 +231,7 @@ func (t *Tx) Claim(q ClaimQuery) (ClaimHistory, error) {
 		Suppressed  bool
 	}
 	const selectRows = `SELECT jsonb_build_object('id',objection,'answer',answer,'disposition',disposition,'proof',proof,'suppressed',suppressed)
-    FROM isa.objections WHERE tenant=$1 AND space=$2 AND claim=$3 `
+    FROM ensemble.objections WHERE tenant=$1 AND space=$2 AND claim=$3 `
 	rows := list[record](t, selectRows+filter+` AND (raised_at,objection)<($4,$5)
        ORDER BY raised_at DESC,objection DESC LIMIT $6`, t.Tenant, t.Space, p.ID, before, q.Before, objectionPageSize+1)
 	if len(rows) > objectionPageSize {
@@ -295,7 +295,7 @@ func (t *Tx) AnswerChallenge(id string, in Disposition) (Receipt, error) {
 		return Receipt{}, ErrDenied
 	}
 	var pending bool
-	if !t.read("SELECT answer IS NULL FROM isa.objections WHERE tenant=$1 AND space=$2 AND claim=$3 AND objection=$4", &pending, t.Tenant, t.Space, claim.ID, id) || !pending {
+	if !t.read("SELECT answer IS NULL FROM ensemble.objections WHERE tenant=$1 AND space=$2 AND claim=$3 AND objection=$4", &pending, t.Tenant, t.Space, claim.ID, id) || !pending {
 		return Receipt{}, ErrConflict
 	}
 	if in.Proof != "" {
@@ -318,7 +318,7 @@ func (t *Tx) AnswerChallenge(id string, in Disposition) (Receipt, error) {
 		return Receipt{}, err
 	}
 	var updated bool
-	if !t.read(`UPDATE isa.objections SET answer=$5,disposition=$6,proof=nullif($7,'')
+	if !t.read(`UPDATE ensemble.objections SET answer=$5,disposition=$6,proof=nullif($7,'')
     WHERE tenant=$1 AND space=$2 AND claim=$3 AND objection=$4 AND answer IS NULL RETURNING true`, &updated, t.Tenant, t.Space, claim.ID, id, answer.ID, in.Outcome, in.Proof) || !updated {
 		return Receipt{}, ErrConflict
 	}

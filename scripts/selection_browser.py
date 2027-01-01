@@ -7,13 +7,13 @@ from selection_trial import verify_choice
 
 def run(env, root, out):
     def raw(*args):
-        return sp.check_output(["isa", *args], env=env, timeout=90)
+        return sp.check_output(["ensemble", *args], env=env, timeout=90)
 
     for name in ("seats", "waitlist"):
         flags = ["--waitlist", "--jobs", "48"] if name == "waitlist" else ["--jobs", "4"]
         (out / f"{name}.ndjson").write_bytes(raw("corpus", "example", *flags, "--cases", "8"))
     public = {key: env[key] for key in ("PATH", "HOME")}
-    sp.run(["node", "web/scripts/selection-pilot.mjs", env["ISA_ORIGIN"], out], env=public,
+    sp.run(["node", "web/scripts/selection-pilot.mjs", env["ENSEMBLE_ORIGIN"], out], env=public,
            cwd=root, check=True, timeout=600)
     launch, refusal = json.loads((out / "browser.json").read_text())
     for mid in (launch, refusal):

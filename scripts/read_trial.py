@@ -43,7 +43,7 @@ class ReadTrial(PolicyTrial):
     def review(cls, directory, sustained):
         super().review(directory, sustained)
         planned = json.loads((directory / "issued.json").read_bytes())["measurement"]
-        cmd = ["isa", "capacity", "recount", "--plan-id", planned["id"],
+        cmd = ["ensemble", "capacity", "recount", "--plan-id", planned["id"],
                "--corpus", "matrix.ndjson", "--quiet-reads", "quiet.json",
                "--busy-reads", "busy.json", "planned.ndjson"]
         result = sp.run(cmd, cwd=directory, env={"PATH": os.environ["PATH"]},

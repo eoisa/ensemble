@@ -15,7 +15,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/eoisa/isa-harness/internal/core"
+	"github.com/eoisa/ensemble/internal/core"
 	"github.com/nats-io/nats.go"
 	"github.com/nats-io/nats.go/jetstream"
 )
@@ -82,7 +82,7 @@ func (b *Bridge) Run(ctx context.Context) {
 	}
 }
 func (b *Bridge) connected(ctx context.Context) error {
-	opts := []nats.Option{nats.Name("isa-" + b.cfg.Namespace), nats.NoReconnect(), nats.Timeout(3 * time.Second), nats.ErrorHandler(func(*nats.Conn, *nats.Subscription, error) {})}
+	opts := []nats.Option{nats.Name("ensemble-" + b.cfg.Namespace), nats.NoReconnect(), nats.Timeout(3 * time.Second), nats.ErrorHandler(func(*nats.Conn, *nats.Subscription, error) {})}
 	if !b.cfg.Local {
 		opts = append(opts, nats.Secure(&tls.Config{MinVersion: tls.VersionTLS12}), nats.UserCredentials(b.cfg.Credentials))
 	}
@@ -97,9 +97,9 @@ func (b *Bridge) connected(ctx context.Context) error {
 	}
 	setup, cancel := context.WithTimeout(ctx, 6*time.Second)
 	defer cancel()
-	subject := "isa." + b.cfg.Namespace + ".work"
+	subject := "ensemble." + b.cfg.Namespace + ".work"
 	stream, err := js.CreateStream(setup, jetstream.StreamConfig{
-		Name: "ISA_" + b.cfg.Namespace, Subjects: []string{subject}, MaxAge: time.Hour, MaxBytes: 64 << 20,
+		Name: "ENSEMBLE_" + b.cfg.Namespace, Subjects: []string{subject}, MaxAge: time.Hour, MaxBytes: 64 << 20,
 		MaxMsgSize: 4096, Replicas: b.cfg.Replicas, Storage: jetstream.FileStorage, Duplicates: 3 * time.Minute,
 	})
 	if err != nil {
@@ -170,7 +170,7 @@ func (b *Bridge) publish(ctx context.Context, js publisher, subject string) erro
 		if err != nil {
 			return err
 		}
-		if ack == nil || ack.Stream != "ISA_"+b.cfg.Namespace || ack.Sequence == 0 {
+		if ack == nil || ack.Stream != "ENSEMBLE_"+b.cfg.Namespace || ack.Sequence == 0 {
 			return fmt.Errorf("invalid broker receipt")
 		}
 		if err = b.store.ConfirmHint(ctx, scope, seq); err != nil {

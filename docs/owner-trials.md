@@ -2,7 +2,7 @@
 
 Before relying on a team, choose a small set of changes you would actually want. For each one, pin the starting Git commit, write an ordinary protected test and reserve additional examples that the agents cannot see. Decide what counts as success before seeing any result. Include the difficult requests.
 
-`isa trial` runs up to 32 independent [local solves](intake.md#one-command-after-review) sequentially. Review the whole set once. One goal can use a [portfolio of measured outcomes](portfolio.md), another a plan that already specifies the files. Each accepted result is a separate verified Git bundle based on its pinned commit. The command never combines branches, contacts GitHub, starts hosted models or installs packages.
+`ensemble trial` runs up to 32 independent [local solves](intake.md#one-command-after-review) sequentially. Review the whole set once. One goal can use a [portfolio of measured outcomes](portfolio.md), another a plan that already specifies the files. Each accepted result is a separate verified Git bundle based on its pinned commit. The command never combines branches, contacts GitHub, starts hosted models or installs packages.
 
 The [learning community study](community.md) uses this same command on a twelve-file product. It includes a healthy area with many drop-offs, another with a higher drop-off rate, and changes that need up to four coordinated edits.
 
@@ -40,7 +40,7 @@ cat > "$work/goals.json" <<EOF
   ]
 }
 EOF
-isa trial --repo . --suite "$work/goals.json" --out "$work/result" > "$work/preview.json"
+ensemble trial --repo . --suite "$work/goals.json" --out "$work/result" > "$work/preview.json"
 jq . "$work/preview.json"
 ```
 
@@ -50,7 +50,7 @@ Only after reviewing it, pass the top-level approval digest.
 
 ```sh
 approval=$(jq -er '.approval' "$work/preview.json")
-isa trial --repo . --suite "$work/goals.json" --out "$work/result" --approve "$approval"
+ensemble trial --repo . --suite "$work/goals.json" --out "$work/result" --approve "$approval"
 jq . "$work/result/report.json"
 ```
 
@@ -59,7 +59,7 @@ jq . "$work/result/report.json"
 * Keep the suite and each referenced JSON file together in a private directory. Use simple adjacent filenames. Each case has a unique ID, a full lowercase commit ID, a goal and exactly one [plan](intake.md) or [portfolio](portfolio.md). Keep [additional owner checks](owner-checks.md) separate. They are required for every proposed change. An ineligible portfolio can omit them.
 * Use a dedicated demo workspace and approved synthetic or de-identified material. The demo has development credentials. The workspace sees the goal, selected source and protected suite. The model sees its authorized inputs. `teamOnly` includes the team's discussion, visible in the workspace, and excludes other discussions. Omit it for no thread.
 * The preview, approval and output receipts can reveal goals, paths, aggregates or group names. The local holdout inputs and their digest never enter a model request, mission or service idempotency key. For a meaningful estimate, reserve fresh products and fixtures. Avoid repeated questions with cosmetic variations. Keep old attempts in the denominator.
-* The output path must be new with an existing writable parent outside the repository. The command checks all inputs again and binds them to the approval before submitting any work. No approval carries over to another workspace, account or changed review. Record the harness commit separately. The protocol binds source and model profile, and does not attest to the server binary.
+* The output path must be new with an existing writable parent outside the repository. The command checks all inputs again and binds them to the approval before submitting any work. No approval carries over to another workspace, account or changed review. Record Ensemble commit separately. The protocol binds source and model profile, and does not attest to the server binary.
 
 ## Read the result
 
@@ -81,7 +81,7 @@ Use `accepted / plannedMissions` for the fraction of planned changes delivered. 
 Retain the **Report SHA-256** printed on standard error in a separate trusted place at the time of the trial. A later reviewer needs the suite, original input files and Git objects, result directory and matching local checker. No service, credentials or model are needed. Supply the saved value as `report_sha`.
 
 ```sh
-isa trial-replay --repo . --suite "$work/goals.json" --results "$work/result" --report-sha256 "$report_sha"
+ensemble trial-replay --repo . --suite "$work/goals.json" --results "$work/result" --report-sha256 "$report_sha"
 ```
 
 The replay matches the report to the original plan. It reconstructs the source selection for each accepted result, checks the receipt, diff and bundle digests, reapplies the saved diff, and reruns the original and additional private examples. The replay verifies the bundle by its recorded digest. It does not import it. A digest alone cannot authenticate a report obtained from an untrusted source.
@@ -93,7 +93,7 @@ The replay requires at least one accepted case. It returns nonzero if any accept
 Add `--check-files` to a replay to see what the supplied examples demand. For each accepted delivery, the CLI first requires a full successful replay. It then restores each changed file to the original **one at a time**, keeping every other change. When there is only one changed file the protected baseline from the replay is the answer.
 
 ```sh
-isa trial-replay --check-files --repo . --suite "$work/goals.json" \
+ensemble trial-replay --check-files --repo . --suite "$work/goals.json" \
   --results "$work/result" --report-sha256 "$report_sha" > "$work/files.json"
 jq -r '.fileChecks[] | .id as $case | .files[] |
        select(.stillPasses) | [$case, .omitted] | @tsv' "$work/files.json"
@@ -109,7 +109,7 @@ This costs up to four additional local reviews per accepted case. The result con
 
 ## What a real local trial returned
 
-On 31 December 2026 a single Qwen3 4B device ran the two synthetic requests above on [6da9607](https://github.com/eoisa/isa-harness/tree/6da9607), with the study name `adoption-sample`. Both bundles passed `git bundle verify`. An offline replay confirmed 102 protected and 30 additional examples across the two deliveries. The two missions recorded 28 model turns in total.
+On 31 December 2026 a single Qwen3 4B device ran the two synthetic requests above on [6da9607](https://github.com/eoisa/ensemble/tree/6da9607), with the study name `adoption-sample`. Both bundles passed `git bundle verify`. An offline replay confirmed 102 protected and 30 additional examples across the two deliveries. The two missions recorded 28 model turns in total.
 
 | Request | Additional examples before | After | First run | With one changed expectation |
 | --- | ---: | ---: | --- | --- |
@@ -124,7 +124,7 @@ The second trial returned a nonzero exit code with both original mission IDs. It
 
 A trial of four or more cases compiles the protected WebAssembly checker once within that CLI process. An offline replay does the same for four or more accepted cases. The CLI authenticates the checker again for each survey, each protected review and each set of owner checks. Closing the trial releases the module. Each invocation gets fresh guest state. No answer, score or model call is cached. Small trials still use the interpreter.
 
-On one Apple silicon laptop we ran the first 20, 10 and 4 cases of the learning community study against one disposable loopback service. The earlier CLI came from [3319ee2](https://github.com/eoisa/isa-harness/tree/3319ee2), with the same checker bytes, checkout, workspace, case order and destination. Each row used the earlier CLI, the updated CLI twice, then the earlier CLI again. Each comparison required byte-identical preview output including the approval digest. No mission was authorized.
+On one Apple silicon laptop we ran the first 20, 10 and 4 cases of the learning community study against one disposable loopback service. The earlier CLI came from [3319ee2](https://github.com/eoisa/ensemble/tree/3319ee2), with the same checker bytes, checkout, workspace, case order and destination. Each row used the earlier CLI, the updated CLI twice, then the earlier CLI again. Each comparison required byte-identical preview output including the approval digest. No mission was authorized.
 
 | Cases | Earlier seconds | Updated seconds | Reduction in mean wall time |
 | ---: | ---: | ---: | ---: |
@@ -141,7 +141,7 @@ The compiled checker also passed a race-instrumented test covering failed change
 Run the same suite again with a fresh study ID. Keep the case IDs, order, commits, plans, product counts, owner examples, discussion settings, workspace, caller and model profile fixed. Review and approve both previews separately. Save each report digest away from the results it protects.
 
 ```sh
-isa trial-compare --repo . \
+ensemble trial-compare --repo . \
   --suite "$work/first/goals.json" --after-suite "$work/second/goals.json" \
   --before "$work/first/result" --before-sha256 "$first_digest" \
   --after "$work/second/result" --after-sha256 "$second_digest" \

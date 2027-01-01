@@ -8,24 +8,24 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eoisa/isa-harness/internal/config"
-	"github.com/eoisa/isa-harness/internal/core"
-	"github.com/eoisa/isa-harness/internal/project"
-	"github.com/eoisa/isa-harness/internal/testkit"
+	"github.com/eoisa/ensemble/internal/config"
+	"github.com/eoisa/ensemble/internal/core"
+	"github.com/eoisa/ensemble/internal/project"
+	"github.com/eoisa/ensemble/internal/testkit"
 )
 
 // Bind two independent API pools to a hosted installation. Both owners
 // sign in against a local test issuer. Neither server runs a worker.
 func TestSinglePilotOnTwoServers(t *testing.T) {
 	ctx := t.Context()
-	db := os.Getenv("ISA_DATABASE_URL")
-	if testing.Short() || db == "" || os.Getenv("ISA_ADMIN_URL") == "" {
+	db := os.Getenv("ENSEMBLE_DATABASE_URL")
+	if testing.Short() || db == "" || os.Getenv("ENSEMBLE_ADMIN_URL") == "" {
 		t.Skip("requires isolated database")
 	}
-	if err := core.Migrate(ctx, os.Getenv("ISA_ADMIN_URL")); err != nil {
+	if err := core.Migrate(ctx, os.Getenv("ENSEMBLE_ADMIN_URL")); err != nil {
 		t.Fatal(err)
 	}
-	const base = "https://harness.example.org"
+	const base = "https://ensemble.example.org"
 	idp := testkit.NewIdentity(t, base)
 	w := config.Workspace{Scope: core.Scope{Tenant: core.ID("customer"), Space: "product"},
 		Policy: core.Workspace{ID: "product", Name: "Studio", Budget: 5 * core.Micro, MaxWorkers: 16},
@@ -133,9 +133,9 @@ func TestSinglePilotOnTwoServers(t *testing.T) {
 		if json.Unmarshal(start.Body.Bytes(), &v) != nil || v.Location == "" {
 			t.Fatal("missing redirect")
 		}
-		complete := send(servers[1], cookie(start, "isa_state"), "GET", idp.Callback(t, v.Location, mode), "")
+		complete := send(servers[1], cookie(start, "ensemble_state"), "GET", idp.Callback(t, v.Location, mode), "")
 		expect(t, complete, 303)
-		return cookie(complete, "isa_session")
+		return cookie(complete, "ensemble_session")
 	}
 	admin, member := login("valid"), login("other")
 	const submit = "/v1/workspaces/product/missions"

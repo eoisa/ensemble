@@ -30,9 +30,9 @@ func TestQueueLookupScope(t *testing.T) {
 			tx.read(pendingSibling, &pending, id, lead.Task.ID, p.Tenant, p.Space)
 			ready := list[Task](tx, readyBatch, id, 1, future, MaxBatch, p.Tenant, p.Space)
 			children := list[Task](tx, corpusChildren, p.Tenant, p.Space, id, lead.Task.ID)
-			expired := list[Task](tx, "SELECT * FROM isa.expired_tasks($1,$2,$3,$4)", p.Tenant, p.Space, id, future)
+			expired := list[Task](tx, "SELECT * FROM ensemble.expired_tasks($1,$2,$3,$4)", p.Tenant, p.Space, id, future)
 			var receipts int
-			tx.read("SELECT r FROM isa.window_edge($1,$2,$3,$4)", &receipts, p.Tenant, p.Space, "one", at)
+			tx.read("SELECT r FROM ensemble.window_edge($1,$2,$3,$4)", &receipts, p.Tenant, p.Space, "one", at)
 			tx.read("SHOW enable_sort", &after)
 			if tx.failure != nil {
 				return tx.failure

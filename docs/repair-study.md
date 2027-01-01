@@ -2,7 +2,7 @@
 
 ## Decision frozen before the trial
 
-To reproduce the original decision, use [ad4e77a](https://github.com/eoisa/isa-harness/tree/ad4e77a) with the baseline from [029267f](https://github.com/eoisa/isa-harness/tree/029267f) and the trial driver from that freeze. A single goal, “Make onboarding better.”, goes to one local Qwen team with two worker slots, 96 model turns and no outside writes. The lead can inspect the supplied brief, delegate, request independent checks, combine eligible statements and deliver a patch. Count a success only if the delivered bytes improve the original on **both** the protected examples and the separate reserve. Require every example to pass. Retain all blocked attempts, failures and regressions.
+To reproduce the original decision, use [ad4e77a](https://github.com/eoisa/ensemble/tree/ad4e77a) with the baseline from [029267f](https://github.com/eoisa/ensemble/tree/029267f) and the trial driver from that freeze. A single goal, “Make onboarding better.”, goes to one local Qwen team with two worker slots, 96 model turns and no outside writes. The lead can inspect the supplied brief, delegate, request independent checks, combine eligible statements and deliver a patch. Count a success only if the delivered bytes improve the original on **both** the protected examples and the separate reserve. Require every example to pass. Retain all blocked attempts, failures and regressions.
 
 | Arm | Builder behavior | Frozen changes |
 | --- | --- | --- |
@@ -48,7 +48,7 @@ Ten missed requests from the earlier options trial informed development. Replayi
 
 ## Decision on 31 December 2026
 
-**Adopt One.** On [the frozen schedule](https://github.com/eoisa/isa-harness/tree/ad4e77a), filling more slots in the retry menu and submitting one proposal helped the team finish three more requests. Comparing two proposals finished four more than Current. It did not meet the final requirement to replace One.
+**Adopt One.** On [the frozen schedule](https://github.com/eoisa/ensemble/tree/ad4e77a), filling more slots in the retry menu and submitting one proposal helped the team finish three more requests. Comparing two proposals finished four more than Current. It did not meet the final requirement to replace One.
 
 | Delivery record | All | Single fault | Paired faults | Board | No board | Model calls | Tokens | Tokens per pass | Assignments |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -76,7 +76,7 @@ The archived edits are limited to the small synthetic products. The crossover ra
 
 This is a second experiment using the [two model builds](model-size.md). Score this experiment independently of dispatch quality. A model can be effective at editing inside an approved scope and still assign the wrong work. These are development cases seen during earlier experiments.
 
-Use the same [base revision](https://github.com/eoisa/isa-harness/tree/86a3248) and the existing 32-case schedule. For the 8B build only, apply the [8B patch](results/reader-8b.patch) and the [mission receipt patch](results/repair-size.patch) (SHA-256 `7608bdd1211ada5e1624413dbc19d7bdf16079531e9de6672339c84643e9e124`). The second patch changes the expected model name in three checks. There are no changes to the task prompts, offered edits, protected cases, reserve answers, budget, forum settings or retry rules. The default 4B build is unmodified. Keep both checkouts outside the running service.
+Use the same [base revision](https://github.com/eoisa/ensemble/tree/86a3248) and the existing 32-case schedule. For the 8B build only, apply the [8B patch](results/reader-8b.patch) and the [mission receipt patch](results/repair-size.patch) (SHA-256 `7608bdd1211ada5e1624413dbc19d7bdf16079531e9de6672339c84643e9e124`). The second patch changes the expected model name in three checks. There are no changes to the task prompts, offered edits, protected cases, reserve answers, budget, forum settings or retry rules. The default 4B build is unmodified. Keep both checkouts outside the running service.
 
 Run `make db build device` in each checkout. Export `PATH="$PWD/.local/bin:$PATH"` in each shell. Run `make comparison-controls` on the default build. Alternate the order between halves, using one model server at a time and the following commands in sequence.
 
@@ -90,7 +90,7 @@ Use the previous 32-case rule. Require at least three additional deliveries, at 
 
 ### Model size result
 
-**Keep the 4B model for repairs.** On 31 December 2026 the 8B team delivered a subset of the smaller team's successful changes. It lost 17 requests and gained none. It fails the [rule set before running](https://github.com/eoisa/isa-harness/tree/9b245b3). The cases are familiar, so the repeat success of the smaller model tells us about this schedule only.
+**Keep the 4B model for repairs.** On 31 December 2026 the 8B team delivered a subset of the smaller team's successful changes. It lost 17 requests and gained none. It fails the [rule set before running](https://github.com/eoisa/ensemble/tree/9b245b3). The cases are familiar, so the repeat success of the smaller model tells us about this schedule only.
 
 | Team | Delivered | Single | Paired | With forum | Quiet | Stopped | Reserve failures |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |

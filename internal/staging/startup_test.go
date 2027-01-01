@@ -36,7 +36,7 @@ func TestStartupChecksInRenderedPods(t *testing.T) {
 		ordinary.Startup = nil
 		before := manifest(t, c, ordinary)
 		for i, kind := range kinds {
-			name := "Deployment/isa-" + kind
+			name := "Deployment/ensemble-" + kind
 			pod := at(checked[name], "spec", "template", "spec")
 			if len(pod["initContainers"].([]any)) != 1 {
 				t.Fatal("unexpected other init containers")
@@ -48,7 +48,7 @@ func TestStartupChecksInRenderedPods(t *testing.T) {
 				t.Fatalf("unexpected access or resources in %s", kind)
 			}
 			expect(t, init, "image", p.Image, "name", "check-isolation")
-			if !reflect.DeepEqual(init["command"], []any{"/isa"}) || !reflect.DeepEqual(init["args"], []any{"check-isolation"}) {
+			if !reflect.DeepEqual(init["command"], []any{"/ensemble"}) || !reflect.DeepEqual(init["args"], []any{"check-isolation"}) {
 				t.Fatal("unexpected command")
 			}
 			env := row(init, "env")

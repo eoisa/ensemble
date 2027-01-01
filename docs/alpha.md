@@ -25,8 +25,8 @@ Use a trusted computer and one participant at a time. The launch link works only
 After the [local prerequisites](../README.md#run-locally), use a fresh checkout. The first setup needs a network connection.
 
 ```sh
-git clone https://github.com/eoisa/isa-harness.git
-cd isa-harness
+git clone https://github.com/eoisa/ensemble.git
+cd ensemble
 make bootstrap
 make alpha
 ```

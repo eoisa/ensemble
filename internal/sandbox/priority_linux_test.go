@@ -11,7 +11,7 @@ import (
 )
 
 func TestCheckerPriority(t *testing.T) {
-	if value := os.Getenv("ISA_TEST_CHECKER_NICE"); value != "" {
+	if value := os.Getenv("ENSEMBLE_TEST_CHECKER_NICE"); value != "" {
 		want, err := strconv.Atoi(value)
 		if err != nil {
 			t.Fatal(err)
@@ -49,7 +49,7 @@ func TestCheckerPriority(t *testing.T) {
 	}
 	for i := 0; i < 2; i++ {
 		cmd := exec.Command(os.Args[0], "-test.run=^TestCheckerPriority$")
-		cmd.Env = []string{"ISA_TEST_CHECKER_NICE=" + strconv.Itoa(max(10, 20-before)), "GOMAXPROCS=4"}
+		cmd.Env = []string{"ENSEMBLE_TEST_CHECKER_NICE=" + strconv.Itoa(max(10, 20-before)), "GOMAXPROCS=4"}
 		var log bytes.Buffer
 		cmd.Stdout, cmd.Stderr = &log, &log
 		if err := startCheckerProcess(cmd); err != nil {

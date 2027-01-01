@@ -7,8 +7,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/eoisa/isa-harness/internal/observed"
-	"github.com/eoisa/isa-harness/internal/workset"
+	"github.com/eoisa/ensemble/internal/observed"
+	"github.com/eoisa/ensemble/internal/workset"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 )
@@ -69,9 +69,9 @@ func canReport(x Task, text string) bool {
 }
 
 const leaseRows = `SELECT
-   coalesce((SELECT data FROM isa.live_tasks WHERE tenant=$3 AND space=$4 AND id=b.task),'{}'::jsonb),
-   coalesce((SELECT data FROM isa.exposures WHERE tenant=$3 AND space=$4 AND id=b.attempt),'{}'::jsonb),
-   coalesce((SELECT data FROM isa.expenses WHERE tenant=$3 AND space=$4 AND id=b.attempt),'{}'::jsonb)
+   coalesce((SELECT data FROM ensemble.live_tasks WHERE tenant=$3 AND space=$4 AND id=b.task),'{}'::jsonb),
+   coalesce((SELECT data FROM ensemble.exposures WHERE tenant=$3 AND space=$4 AND id=b.attempt),'{}'::jsonb),
+   coalesce((SELECT data FROM ensemble.expenses WHERE tenant=$3 AND space=$4 AND id=b.attempt),'{}'::jsonb)
    FROM unnest($1::text[],$2::text[]) AS b(task,attempt)`
 
 type leaseRow struct {
@@ -282,23 +282,23 @@ func (t *Tx) reports(m Mission, selected []leaseRow, out []Outcome) error {
 		}
 	}
 	t.storeObservations(m, timings)
-	t.exec(`INSERT INTO isa.expenses(tenant,space,id,mission,data)
+	t.exec(`INSERT INTO ensemble.expenses(tenant,space,id,mission,data)
    SELECT $1,$2,value->>'id',$3,value FROM jsonb_array_elements($4::jsonb)
    ON CONFLICT(tenant,space,id) DO UPDATE SET data=excluded.data`, t.Tenant, t.Space, m.ID, charges)
 	if m.Mode == Evaluation {
-		t.exec(`INSERT INTO isa.corpus_grades(tenant,space,mission,source,ordinal,task,attempt,data)
+		t.exec(`INSERT INTO ensemble.corpus_grades(tenant,space,mission,source,ordinal,task,attempt,data)
     SELECT $1,$2,$3,$4,(grade->>'number')::int,task,attempt,grade
     FROM jsonb_to_recordset($5::jsonb) AS j(task text,attempt text,grade jsonb)`, t.Tenant, t.Space, m.ID, m.Snapshot, grades)
 	} else {
-		t.exec(`INSERT INTO isa.artifacts(tenant,space,id,mission,data)
+		t.exec(`INSERT INTO ensemble.artifacts(tenant,space,id,mission,data)
    SELECT $1,$2,value->>'id',$3,value FROM jsonb_array_elements($4::jsonb)`, t.Tenant, t.Space, m.ID, artifacts)
 	}
 	t.putTasks(m.ID, tasks)
 	// Test all siblings after the batch is visible. A parent with even one
 	// outstanding assignment or a different revision cannot be made ready.
-	t.exec(`UPDATE isa.tasks p SET data=p.data || jsonb_build_object('state','ready','readyAt',$3::text)
+	t.exec(`UPDATE ensemble.tasks p SET data=p.data || jsonb_build_object('state','ready','readyAt',$3::text)
    WHERE p.tenant=$5 AND p.space=$6 AND p.mission=$1 AND p.id=ANY($2) AND p.worker_state='waiting' AND p.task_revision=$4
-    AND NOT isa.pending_child($5,$6,p.mission,p.id)`, m.ID, parents, t.Now.Format(time.RFC3339Nano), m.Revision, t.Tenant, t.Space)
+    AND NOT ensemble.pending_child($5,$6,p.mission,p.id)`, m.ID, parents, t.Now.Format(time.RFC3339Nano), m.Revision, t.Tenant, t.Space)
 	t.batchEvents(m.ID, events)
 	t.unlock(m, tasks)
 	t.putMission(&m)
@@ -326,7 +326,7 @@ func (t *Tx) advanceLeases(tasks []Task, progress map[string]int) error {
 	batch := &pgx.Batch{}
 	for _, x := range tasks {
 		next := max(x.Partial, progress[x.ID])
-		batch.Queue(`UPDATE isa.live_leases SET lease_end=$1,partial=$2
+		batch.Queue(`UPDATE ensemble.live_leases SET lease_end=$1,partial=$2
    WHERE tenant=$3 AND space=$4 AND id=$5 AND attempt=$6 AND epoch=$7
     AND lease_end>$8 AND lease_end<=$1 AND partial=$9`, t.Now.Add(Lease), next, t.Tenant, t.Space, x.ID, x.Attempt, x.Epoch, t.Now, x.Partial).Exec(func(tag pgconn.CommandTag) error {
 			if tag.RowsAffected() != 1 {
@@ -357,10 +357,10 @@ func (t *Tx) matrixParents(selected []leaseRow, chain map[string]Task) error {
   SELECT DISTINCT unnest($3::text[]),1
   UNION
   SELECT p.parent_id,w.level+1 FROM wanted w CROSS JOIN LATERAL (
-     SELECT parent_id FROM isa.tasks WHERE tenant=$1 AND space=$2 AND id=w.id OFFSET 0
+     SELECT parent_id FROM ensemble.tasks WHERE tenant=$1 AND space=$2 AND id=w.id OFFSET 0
   ) p WHERE w.level<$4 AND p.parent_id IS NOT NULL AND p.parent_id<>''
  )
- SELECT w.id, coalesce((SELECT data FROM isa.live_tasks
+ SELECT w.id, coalesce((SELECT data FROM ensemble.live_tasks
    WHERE tenant=$1 AND space=$2 AND id=w.id),'{}'::jsonb) FROM wanted w`, t.Tenant, t.Space, ids, MaxDepth)
 	if err != nil {
 		return err

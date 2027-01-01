@@ -17,7 +17,7 @@ func TestLeaseStorage(t *testing.T) {
 	var initial string
 	version := func(tx *Tx) string {
 		var v string
-		if !tx.read("SELECT xmin::text FROM isa.tasks WHERE id=$1", &v, j.Task.ID) {
+		if !tx.read("SELECT xmin::text FROM ensemble.tasks WHERE id=$1", &v, j.Task.ID) {
 			t.Fatal(tx.failure)
 		}
 		return v
@@ -32,7 +32,7 @@ func TestLeaseStorage(t *testing.T) {
 			t.Fatal("renewal changed assignment or failed to advance", tx.failure)
 		}
 		expired := func(at time.Time) bool {
-			for _, x := range list[Task](tx, "SELECT * FROM isa.expired_tasks($1,$2,$3,$4)", p.Tenant, p.Space, id, at) {
+			for _, x := range list[Task](tx, "SELECT * FROM ensemble.expired_tasks($1,$2,$3,$4)", p.Tenant, p.Space, id, at) {
 				if x.ID == j.Task.ID {
 					return true
 				}
@@ -47,7 +47,7 @@ func TestLeaseStorage(t *testing.T) {
 	if err := s.View(ctx, q, func(tx *Tx) error {
 		for _, table := range []string{"live_tasks", "live_leases"} {
 			var n int
-			if !tx.read("SELECT count(*) FROM isa."+table+" WHERE tenant=$1", &n, p.Tenant) || n != 0 {
+			if !tx.read("SELECT count(*) FROM ensemble."+table+" WHERE tenant=$1", &n, p.Tenant) || n != 0 {
 				t.Fatal("foreign lease", table, n, tx.failure)
 			}
 		}
@@ -61,7 +61,7 @@ func TestLeaseStorage(t *testing.T) {
 	runCommand(t, s, p, id, Control{Action: "pause"})
 	mustWrite(t, s, p, func(tx *Tx) error {
 		var n int
-		if !tx.read("SELECT count(*) FROM isa.live_leases WHERE mission=$1", &n, id) || n != 0 {
+		if !tx.read("SELECT count(*) FROM ensemble.live_leases WHERE mission=$1", &n, id) || n != 0 {
 			t.Fatal("lease survived invalidation", n)
 		}
 		return tx.failure
@@ -73,10 +73,10 @@ func TestLeaseStorage(t *testing.T) {
 
 func TestInconsistentLeaseRejected(t *testing.T) {
 	for _, stmt := range []string{
-		"DELETE FROM isa.live_leases WHERE id=$1",
-		"UPDATE isa.live_leases SET epoch=epoch+1 WHERE id=$1",
-		"UPDATE isa.live_leases SET attempt='foreign' WHERE id=$1",
-		"UPDATE isa.live_leases SET mission='foreign' WHERE id=$1",
+		"DELETE FROM ensemble.live_leases WHERE id=$1",
+		"UPDATE ensemble.live_leases SET epoch=epoch+1 WHERE id=$1",
+		"UPDATE ensemble.live_leases SET attempt='foreign' WHERE id=$1",
+		"UPDATE ensemble.live_leases SET mission='foreign' WHERE id=$1",
 	} {
 		s := database(t)
 		p := seed(t, s)

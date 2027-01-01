@@ -17,13 +17,13 @@ Use an approved synthetic workspace and a delivered mission whose result is stab
 ```sh
 umask 077
 timings=$(mktemp -d)
-isa responsiveness sample "$MISSION" > "$timings/quiet.json"
+ensemble responsiveness sample "$MISSION" > "$timings/quiet.json"
 
 # Repeat during the workload, after the quiet reading has completed.
-isa responsiveness sample "$MISSION" > "$timings/busy.json"
+ensemble responsiveness sample "$MISSION" > "$timings/busy.json"
 
 # Compare the two local files without signing in or contacting either service.
-isa responsiveness compare "$timings/quiet.json" "$timings/busy.json"
+ensemble responsiveness compare "$timings/quiet.json" "$timings/busy.json"
 ```
 
 The sampler checks the signed-in identity before and after the batch. It makes 1,000 serial GETs of the same delivered mission, waiting 50 ms **after** each reply before the next request. The recorded times run from the client request through reading the full body. They exclude the delay and local validation. A request over five seconds, a batch over three minutes, a response over 512 KiB, a redirect, missing `no-store`, a changed identity or even a byte change in the mission response invalidates the batch. Choose a quiet observer mission with no pending follow-up. If the command fails, keep the failure with your trial notes. It emits no partial sample.
@@ -39,7 +39,7 @@ This paced check uses a different cadence from the continuous local reads below.
 On a machine authorized to hold both measurements, use the primary run's original plan digest, input and exported planned intervals. Do not copy raw missions or credentials between workspaces. Use the same selection flags as the [normal recount](capacity.md#find-a-shortfall) when the lead chose a program.
 
 ```sh
-isa capacity recount --plan-id "$PLAN_ID" --corpus "$CORPUS" \
+ensemble capacity recount --plan-id "$PLAN_ID" --corpus "$CORPUS" \
   --quiet-reads "$timings/quiet.json" --busy-reads "$timings/busy.json" \
   "$PLANNED_INTERVALS" > "$timings/comparison.json"
 ```
@@ -138,4 +138,4 @@ On Linux add `--cpus 14,15` to the observer command to restrict its processes to
 
 The optional `--binary` flag on `run` selects a locally built peer binary. For a comparison of two builds, start two observers with different output directories and the same fresh log path. Wait for both before launching the primary. To check a paired stop, run `python3 -B scripts/peer_cell.py record-stop DIRECTORY FIRST/peer.json NEW.json.gz --candidate SECOND/peer.json`. The two active samples must overlap.
 
-The observer waits up to fifteen minutes for one complete `ISA_WINDOW` line in a regular file. It accepts a fresh schedule for `policy-stop`, `policy-stop-scale`, `policy-reserve`, `policy-capacity` or `policy-window`. For a half hour it also samples at +600, +1,200 and +1,740 seconds. A VM can forward its console to the watched log. Synchronize clocks first. For separate machines, forward only the synthetic schedule line. Both services must be trusted test builds. If the primary fails, discard the comparison for isolation claims. The observer has no authority to check the remote mission or stop it.
+The observer waits up to fifteen minutes for one complete `ENSEMBLE_WINDOW` line in a regular file. It accepts a fresh schedule for `policy-stop`, `policy-stop-scale`, `policy-reserve`, `policy-capacity` or `policy-window`. For a half hour it also samples at +600, +1,200 and +1,740 seconds. A VM can forward its console to the watched log. Synchronize clocks first. For separate machines, forward only the synthetic schedule line. Both services must be trusted test builds. If the primary fails, discard the comparison for isolation claims. The observer has no authority to check the remote mission or stop it.

@@ -38,7 +38,7 @@ const inspectionLogRows = `SELECT jsonb_build_object(
             CASE WHEN data->'inspection'->>'participant'='true' THEN 'participant_admin' ELSE 'admin' END
         WHEN data->'inspection'->>'role'='security' AND data->'inspection' ? 'grant' THEN 'case'
         ELSE 'unknown' END)
- FROM isa.events WHERE tenant=$1 AND space=$2 AND mission='' AND data ? 'private'
+ FROM ensemble.events WHERE tenant=$1 AND space=$2 AND mission='' AND data ? 'private'
  AND seq<$3 AND data->>'kind'=`
 const inspectionLogOrder = ` ORDER BY seq DESC LIMIT $4`
 
@@ -158,7 +158,7 @@ func (t *Tx) InspectionRecord(q InspectionRecordQuery) (InspectionRecord, error)
 		return out, ErrInvalid
 	}
 	var e Event
-	if !t.read(`SELECT data FROM isa.events WHERE tenant=$1 AND space=$2 AND seq=$3 AND mission='' AND data ? 'private'`,
+	if !t.read(`SELECT data FROM ensemble.events WHERE tenant=$1 AND space=$2 AND seq=$3 AND mission='' AND data ? 'private'`,
 		&e, t.Tenant, t.Space, seq) || e.Seq != seq || e.Mission != "" || !e.Private || !inspectionKind(e.Kind) {
 		return out, ErrMissing
 	}

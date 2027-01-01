@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/eoisa/isa-harness/internal/core"
-	"github.com/eoisa/isa-harness/internal/strictjson"
+	"github.com/eoisa/ensemble/internal/core"
+	"github.com/eoisa/ensemble/internal/strictjson"
 )
 
 // A 429 can mean either a temporary rate limit or an exhausted billing

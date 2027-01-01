@@ -9,9 +9,9 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/eoisa/isa-harness/internal/config"
-	"github.com/eoisa/isa-harness/internal/core"
-	"github.com/eoisa/isa-harness/internal/project"
+	"github.com/eoisa/ensemble/internal/config"
+	"github.com/eoisa/ensemble/internal/core"
+	"github.com/eoisa/ensemble/internal/project"
 )
 
 // Validate every link to the original destination. The store separately
@@ -32,7 +32,7 @@ func authorizedRound(d core.Dispatch, g config.GitHub) bool {
 	root := "https://github.com/" + g.Repository
 	for i, r := range m.Repairs {
 		b, p, h := r.Branch, r.Pull, r.Check
-		if b.Reference != root+"/tree/isa/"+m.ID || !sha.MatchString(b.Head) || !strings.HasPrefix(p.Reference, root+"/pull/") ||
+		if b.Reference != root+"/tree/ensemble/"+m.ID || !sha.MatchString(b.Head) || !strings.HasPrefix(p.Reference, root+"/pull/") ||
 			p.Reference != m.Repairs[0].Pull.Reference || h.Reference != p.Reference+"/checks" || b.Artifact == "" || b.Artifact == e.Artifact || b.Verdict == "" ||
 			b.Target != "1-branch" || p.Target != "2-pull-request" || h.Target != "3-checks" ||
 			b.State != "confirmed" || p.State != "confirmed" || h.State != "failed" || !core.ValidFailures(h.FailedChecks) {

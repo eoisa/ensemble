@@ -31,15 +31,15 @@ class Fleet:
     def __init__(self, env, out):
         self.out = out
         self.env = env
-        self.admin = os.environ["ISA_ADMIN_URL"]
-        self.runtime = env["ISA_DATABASE_URL"]
-        expected = f"host='{out.parent}/pg' port=55439 dbname=isa_drill_"
+        self.admin = os.environ["ENSEMBLE_ADMIN_URL"]
+        self.runtime = env["ENSEMBLE_DATABASE_URL"]
+        expected = f"host='{out.parent}/ensemble/pg' port=55439 dbname=ensemble_drill_"
         require(self.runtime.startswith(expected) and self.admin.startswith(expected)
-                and "user=isa_setup" in self.admin and "user=isa_runtime" in self.runtime,
+                and "user=ensemble_setup" in self.admin and "user=ensemble_runtime" in self.runtime,
                 "requires private scripts/scale corpus database")
         self.boot = json.loads((out / "config.json").read_bytes())
-        self.origin = urlsplit(env["ISA_ORIGIN"])
-        require(self.boot["demo"] and self.boot["origin"] == env["ISA_ORIGIN"]
+        self.origin = urlsplit(env["ENSEMBLE_ORIGIN"])
+        require(self.boot["demo"] and self.boot["origin"] == env["ENSEMBLE_ORIGIN"]
                 and self.origin.scheme == "http" and self.origin.hostname == "127.0.0.1"
                 and self.origin.port and self.origin.port != 7310, "disposable demo only")
         self.processes = {}
@@ -56,17 +56,17 @@ class Fleet:
                                input=stmt.encode(), timeout=20).decode().strip()
 
     def access(self, action, name, case, config=None):
-        opts = dict(self.env, ISA_ADMIN_URL=self.admin)
+        opts = dict(self.env, ENSEMBLE_ADMIN_URL=self.admin)
         if config:
-            opts["ISA_CONFIG"] = str(config)
-        return json.loads(sp.check_output(["isa", "db-access", action, name, case],
+            opts["ENSEMBLE_CONFIG"] = str(config)
+        return json.loads(sp.check_output(["ensemble", "db-access", action, name, case],
                                           env=opts, timeout=30))
 
     def launch(self, customer, *, slots=None):
-        name = "isa_pool_drill_" + secrets.token_hex(10)
+        name = "ensemble_pool_drill_" + secrets.token_hex(10)
         self.sql(f"CREATE ROLE {name} LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS INHERIT;", True)
         self.roles.append(name)
-        self.sql(f"GRANT isa_runtime TO {name} WITH INHERIT TRUE, SET FALSE;", True)
+        self.sql(f"GRANT ensemble_runtime TO {name} WITH INHERIT TRUE, SET FALSE;", True)
         index = len(self.roles)
         file = self.out / f"worker-{index}.json"
         self.paths.append(file)
@@ -77,22 +77,22 @@ class Fleet:
         require(tag not in self.tags and grant["identityMatches"], "pool identity mismatch")
         self.tags[tag] = name
         # The worker has no administrative connection or API credentials.
-        opts = dict(self.env, ISA_CONFIG=str(file), ISA_POOL_LOGIN=name,
-                    ISA_DATABASE_URL=self.runtime.replace("user=isa_runtime", "user="+name),
-                    ISA_WORKERS=str((self.slots if slots is None else slots) if not customer else 2),
-                    ISA_DEMO_DELAY=self.peer_delay if customer else "0ms")
+        opts = dict(self.env, ENSEMBLE_CONFIG=str(file), ENSEMBLE_POOL_LOGIN=name,
+                    ENSEMBLE_DATABASE_URL=self.runtime.replace("user=ensemble_runtime", "user="+name),
+                    ENSEMBLE_WORKERS=str((self.slots if slots is None else slots) if not customer else 2),
+                    ENSEMBLE_DEMO_DELAY=self.peer_delay if customer else "0ms")
         if self.limit > 24:
             # Give authorization checks and renewals room to run even when
             # every assigned worker is inside a CPU-intensive guest.
             opts["GOMAXPROCS"] = str(2 if customer else self.worker_threads or self.slots + 2)
         if self.max_connections and not customer:
-            opts["ISA_DATABASE_URL"] += " pool_max_conns=" + str(self.max_connections)
+            opts["ENSEMBLE_DATABASE_URL"] += " pool_max_conns=" + str(self.max_connections)
         if self.child_threads and not customer:
-            opts["ISA_MATRIX_CHILD_THREADS"] = str(self.child_threads)
+            opts["ENSEMBLE_MATRIX_CHILD_THREADS"] = str(self.child_threads)
         log = self.out / f"worker-{index}.log"
         with log.open("wb") as stream:
             priority = ["nice", "-n", str(self.worker_nice)] if not customer and self.worker_nice else []
-            self.processes[tag] = sp.Popen(priority+["isa", "worker"], env=opts, stdout=stream, stderr=stream)
+            self.processes[tag] = sp.Popen(priority+["ensemble", "worker"], env=opts, stdout=stream, stderr=stream)
         return tag
 
     def __enter__(self):
@@ -158,7 +158,7 @@ class Fleet:
         else:
             raise RuntimeError("no scale suggestion at saturation")
         d, = detail["decisions"]
-        require(d["requester"] == "isa-system" and d["kind"] == "scale" and d["state"] == "pending"
+        require(d["requester"] == "ensemble-system" and d["kind"] == "scale" and d["state"] == "pending"
                 and d["proposed"] == d["reviewThrough"] == self.limit and detail["mission"]["slots"] == 16
                 and detail["mission"]["scaleReview"]["pending"] == d["id"]
                 and d["forecast"]["fits"] == self.limit - 16 and d["forecast"]["leased"] == 16
@@ -271,19 +271,19 @@ class Fleet:
         # every expired input to map to a distinct accepted grade elsewhere.
         sql = f"""
         BEGIN READ ONLY;
-        SET LOCAL isa.tenant = 'evaluation-northstar';
-        SET LOCAL isa.space = 'product';
+        SET LOCAL ensemble.tenant = 'evaluation-northstar';
+        SET LOCAL ensemble.space = 'product';
         SELECT coalesce(json_agg(json_build_object('before',x.id,'after',g.attempt)),'[]')
-          FROM isa.exposures x
-          JOIN isa.expenses e ON e.id=x.id AND e.mission=x.for_mission
-          JOIN isa.corpus_grades g ON g.mission=x.for_mission AND g.task=x.data->>'task'
-          JOIN isa.exposures z ON z.id=g.attempt AND z.for_mission=x.for_mission
+          FROM ensemble.exposures x
+          JOIN ensemble.expenses e ON e.id=x.id AND e.mission=x.for_mission
+          JOIN ensemble.corpus_grades g ON g.mission=x.for_mission AND g.task=x.data->>'task'
+          JOIN ensemble.exposures z ON z.id=g.attempt AND z.for_mission=x.for_mission
          WHERE x.for_mission='{mid}' AND e.data->>'expired'='true'
            AND x.id<>g.attempt AND x.data->'pack'=z.data->'pack'
            AND x.data->>'executor'<>z.data->>'executor'
            AND x.data->>'poolTag'<>z.data->>'poolTag'
            AND x.data->>'revision'=z.data->>'revision'
-           AND NOT EXISTS(SELECT 1 FROM isa.observations WHERE attempt=x.id);
+           AND NOT EXISTS(SELECT 1 FROM ensemble.observations WHERE attempt=x.id);
         COMMIT;
         """
         pairs = json.loads(self.sql(sql))

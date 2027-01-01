@@ -112,7 +112,7 @@ class PolicyTrial(Fleet):
             else:
                 raise RuntimeError(f"no scale suggestion above {current} slots")
             d, = pending
-            require(d["requester"] == "isa-system" and d["kind"] == "scale"
+            require(d["requester"] == "ensemble-system" and d["kind"] == "scale"
                     and d["proposed"] == proposed and d["reviewThrough"] == self.limit
                     and detail["mission"]["scaleReview"]["pending"] == d["id"]
                     and d["forecast"]["fits"] == proposed - current and d["forecast"]["leased"] == current

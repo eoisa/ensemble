@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eoisa/isa-harness/internal/project"
+	"github.com/eoisa/ensemble/internal/project"
 )
 
 func holdoutCandidate(t *testing.T, s *Store, p Principal, id string, replacement string) string {

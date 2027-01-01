@@ -8,34 +8,34 @@ import (
 )
 
 // Share the projections and order of each first page with cursor reads.
-const taskPageQuery = `SELECT data-'history'-'reads' FROM isa.live_tasks WHERE tenant=$1 AND space=$2 AND mission=$3 AND task_revision=$4`
+const taskPageQuery = `SELECT data-'history'-'reads' FROM ensemble.live_tasks WHERE tenant=$1 AND space=$2 AND mission=$3 AND task_revision=$4`
 
 var taskPageOrder = " ORDER BY assigned_at,id LIMIT " + strconv.Itoa(PageSize+1)
 
-const artifactPageQuery = `SELECT data-'edits' FROM isa.artifacts WHERE tenant=$1 AND space=$2 AND mission=$3 AND evidence_revision=$4`
+const artifactPageQuery = `SELECT data-'edits' FROM ensemble.artifacts WHERE tenant=$1 AND space=$2 AND mission=$3 AND evidence_revision=$4`
 
 var artifactPageOrder = " ORDER BY logged_at DESC,id DESC LIMIT " + strconv.Itoa(EvidencePageSize+1)
 
-const messagePageQuery = `SELECT data FROM isa.messages WHERE tenant=$1 AND space=$2 AND mission=$3 AND message_revision>$4`
+const messagePageQuery = `SELECT data FROM ensemble.messages WHERE tenant=$1 AND space=$2 AND mission=$3 AND message_revision>$4`
 
 var messagePageOrder = " ORDER BY logged_at DESC,is_answer DESC,id DESC LIMIT " + strconv.Itoa(PageSize+1)
 
-const expensePageQuery = `SELECT data-'account' FROM isa.expenses WHERE tenant=$1 AND space=$2 AND mission=$3`
+const expensePageQuery = `SELECT data-'account' FROM ensemble.expenses WHERE tenant=$1 AND space=$2 AND mission=$3`
 
 var expensePageOrder = " ORDER BY unresolved DESC,reserved_at DESC,id DESC LIMIT " + strconv.Itoa(PageSize+1)
 
 const countsQuery = `SELECT jsonb_build_object('total',total,'leased',leased,'ready',ready,'accepted',accepted)
-       FROM isa.task_counts WHERE mission=$1 AND revision=$2`
+       FROM ensemble.task_counts WHERE mission=$1 AND revision=$2`
 
 // Public sequence numbers prevent gaps from exposing private activity.
 // Retain the withheld event but remove its detail and subject.
 const activityQuery = `SELECT jsonb_set(
       CASE WHEN seq<=$2 THEN (data-'subject') || '{"detail":"Withheld"}'::jsonb ELSE data END,
-      '{seq}',to_jsonb(public_seq)) FROM isa.events WHERE tenant=$3 AND space=$4 AND mission=$1 AND public_seq IS NOT NULL
+      '{seq}',to_jsonb(public_seq)) FROM ensemble.events WHERE tenant=$3 AND space=$4 AND mission=$1 AND public_seq IS NOT NULL
       ORDER BY seq DESC LIMIT 200`
-const decisionsQuery = `SELECT data FROM isa.decisions WHERE mission=$1 ORDER BY
+const decisionsQuery = `SELECT data FROM ensemble.decisions WHERE mission=$1 ORDER BY
   (data->>'state'='pending' AND (data->>'expires')::timestamptz>$2) DESC,(data->>'expires')::timestamptz DESC,id LIMIT 100`
-const effectsQuery = "SELECT data FROM isa.effects WHERE mission=$1 ORDER BY (data->>'target')"
+const effectsQuery = "SELECT data FROM ensemble.effects WHERE mission=$1 ORDER BY (data->>'target')"
 
 // Queue independent reads in the existing authorized transaction. Rows
 // are consumed in order and any query, scan or close error invalidates

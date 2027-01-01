@@ -75,7 +75,7 @@ func TestScreenSpan(t *testing.T) {
 		}
 	}
 	for _, change := range []func(*Post){
-		func(p *Post) { p.Author = "isa-system" }, func(p *Post) { p.Mission = "other" }, func(p *Post) { p.Held = true },
+		func(p *Post) { p.Author = "ensemble-system" }, func(p *Post) { p.Mission = "other" }, func(p *Post) { p.Held = true },
 		func(p *Post) { p.Screening = "identity" }, func(p *Post) { p.Thread = "elsewhere" },
 		func(p *Post) { p.AgentSnapshot = "unrelated" }, func(p *Post) { p.Route = "openai" },
 		func(p *Post) { p.AllowAgents = false }, func(p *Post) { p.Created = now.Add(-screenInterval - time.Nanosecond) },
@@ -106,7 +106,7 @@ func TestScreenContributorBoundaries(t *testing.T) {
 	for _, edit := range []func(*Post){
 		func(m *Post) { m.Held = true },
 		func(m *Post) { m.AllowAgents = false },
-		func(m *Post) { m.Author = "isa-system" },
+		func(m *Post) { m.Author = "ensemble-system" },
 		func(m *Post) { m.AgentVersion = "other" },
 		func(m *Post) { m.Route = "openai" },
 		func(m *Post) { m.AgentSnapshot = "other" },

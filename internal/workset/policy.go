@@ -4,8 +4,8 @@ import (
 	"errors"
 	"strings"
 
-	"github.com/eoisa/isa-harness/internal/policy"
-	"github.com/eoisa/isa-harness/internal/project"
+	"github.com/eoisa/ensemble/internal/policy"
+	"github.com/eoisa/ensemble/internal/project"
 )
 
 // A CEL policy is a separate, read-only matrix engine. The file is the

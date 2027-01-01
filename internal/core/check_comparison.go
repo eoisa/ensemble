@@ -11,7 +11,7 @@ import (
 // large mission back to its first assignment just to fill four positions.
 const recentChecksQuery = `SELECT jsonb_build_object('id',id,'passed',data->'passed','verifies',data->'verifies','scores',data->'scores','base',data->'base')
  FROM (
-   SELECT id,data,logged_at FROM isa.artifacts
+   SELECT id,data,logged_at FROM ensemble.artifacts
    WHERE tenant=$1 AND space=$2 AND mission=$3 AND evidence_revision=$4 AND is_proof
    ORDER BY logged_at DESC,id LIMIT 16
  ) recent WHERE data->>'kind'='verdict' ORDER BY logged_at DESC,id DESC LIMIT 4`

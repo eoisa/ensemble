@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/eoisa/isa-harness/internal/project"
-	"github.com/eoisa/isa-harness/internal/workset"
+	"github.com/eoisa/ensemble/internal/project"
+	"github.com/eoisa/ensemble/internal/workset"
 )
 
 // DeliveryLink belongs to a separate read-only evaluation. Pin includes
@@ -179,7 +179,7 @@ func (t *Tx) deliveryChecks(m Mission) []DeliveryCheck {
 		m.Verifies != nil || m.Withheld >= m.Revision || m.Candidate == "" {
 		return nil
 	}
-	ids := list[string](t, `SELECT data->>'detail' FROM isa.events
+	ids := list[string](t, `SELECT data->>'detail' FROM ensemble.events
      WHERE tenant=$1 AND space=$2 AND mission=$3 AND seq>$4 AND data->>'kind'='delivery.evaluation_started'
      ORDER BY seq DESC LIMIT 6`, t.Tenant, t.Space, m.ID, m.WithheldSeq)
 	if len(ids) == 0 {

@@ -35,7 +35,7 @@ func (t *Tx) StartAuthenticatedSession(id, binding, role string, authenticated t
 			return err
 		}
 	}
-	t.exec(`INSERT INTO isa.sessions(tenant,space,id,member,role,binding,created,expires,fresh_until)
+	t.exec(`INSERT INTO ensemble.sessions(tenant,space,id,member,role,binding,created,expires,fresh_until)
  VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`, t.Tenant, t.Space, id, t.Actor.ID, t.Actor.Role, binding, t.Now, t.Now.Add(8*time.Hour), authenticated.Add(10*time.Minute))
 	kind := "session.opened"
 	if prior != "" {
@@ -46,7 +46,7 @@ func (t *Tx) StartAuthenticatedSession(id, binding, role string, authenticated t
 }
 func (t *Tx) CheckSession(id, binding string, fresh bool) error {
 	var recent bool
-	if !t.read(`SELECT fresh_until>$5 FROM isa.sessions WHERE id=$1 AND member=$2 AND role=$3 AND binding=$4 AND expires>$5 AND revoked IS NULL`, &recent, id, t.Actor.ID, t.Actor.Role, binding, t.Now) {
+	if !t.read(`SELECT fresh_until>$5 FROM ensemble.sessions WHERE id=$1 AND member=$2 AND role=$3 AND binding=$4 AND expires>$5 AND revoked IS NULL`, &recent, id, t.Actor.ID, t.Actor.Role, binding, t.Now) {
 		return ErrSignIn
 	}
 	if fresh && !recent {
@@ -56,7 +56,7 @@ func (t *Tx) CheckSession(id, binding string, fresh bool) error {
 }
 func (t *Tx) EndSession(id string) error {
 	var closed bool
-	if t.read(`UPDATE isa.sessions SET revoked=$1 WHERE id=$2 AND member=$3 AND revoked IS NULL RETURNING true`, &closed, t.Now, id, t.Actor.ID) {
+	if t.read(`UPDATE ensemble.sessions SET revoked=$1 WHERE id=$2 AND member=$3 AND revoked IS NULL RETURNING true`, &closed, t.Now, id, t.Actor.ID) {
 		t.record(Event{Kind: "session.closed", Private: true})
 	}
 	return t.failure
@@ -84,7 +84,7 @@ func (t *Tx) Safety(c SafetyChange) (Receipt, error) {
 		}
 		t.signalStop("freeze")
 		t.Workspace.Frozen = true
-		for _, m := range list[Mission](t, `SELECT data FROM isa.missions WHERE data->>'state' NOT IN ('cancelled','delivered','failed','archived')`) {
+		for _, m := range list[Mission](t, `SELECT data FROM ensemble.missions WHERE data->>'state' NOT IN ('cancelled','delivered','failed','archived')`) {
 			t.invalidate(&m, "paused", "Workspace admission suspended")
 		}
 	case "reopen":
@@ -146,13 +146,13 @@ func (t *Tx) ChangeAccess(id string, c SafetyChange) (Receipt, error) {
 	return Receipt{ID: id, State: c.Action}, nil
 }
 func (t *Tx) revokeAuthority(user string) {
-	t.exec(`UPDATE isa.sessions SET revoked=$1 WHERE member=$2 AND revoked IS NULL`, t.Now, user)
-	for _, grant := range list[Review](t, `SELECT data FROM isa.reviews WHERE (data->>'reviewer'=$1 OR data->>'approver'=$1) AND (data->>'expires')::timestamptz>$2`, user, t.Now) {
+	t.exec(`UPDATE ensemble.sessions SET revoked=$1 WHERE member=$2 AND revoked IS NULL`, t.Now, user)
+	for _, grant := range list[Review](t, `SELECT data FROM ensemble.reviews WHERE (data->>'reviewer'=$1 OR data->>'approver'=$1) AND (data->>'expires')::timestamptz>$2`, user, t.Now) {
 		grant.Expires = t.Now
 		t.save("reviews", grant.ID, grant)
 		t.notifyViewer(grant.Reviewer)
 	}
-	for _, m := range list[Mission](t, `SELECT data FROM isa.missions WHERE data->>'owner'=$1 AND data->>'state' NOT IN ('cancelled','delivered','failed','archived')`, user) {
+	for _, m := range list[Mission](t, `SELECT data FROM ensemble.missions WHERE data->>'owner'=$1 AND data->>'state' NOT IN ('cancelled','delivered','failed','archived')`, user) {
 		t.invalidate(&m, "paused", "Mission owner's access changed")
 	}
 }

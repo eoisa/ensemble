@@ -4,21 +4,21 @@ package core
 // deliveries. Reads and audit inspections never trigger another board pull.
 func (t *Tx) BoardHead() int64 {
 	var head int64
-	t.read(`SELECT w.forum_cursor + coalesce((SELECT m.forum_cursor FROM isa.members m WHERE id=$1),0)
- FROM isa.workspaces w`, &head, t.Actor.ID)
+	t.read(`SELECT w.forum_cursor + coalesce((SELECT m.forum_cursor FROM ensemble.members m WHERE id=$1),0)
+ FROM ensemble.workspaces w`, &head, t.Actor.ID)
 	return head
 }
 func (t *Tx) notifyThread(th Thread) {
 	if !th.Private {
-		t.exec("UPDATE isa.workspaces SET forum_cursor=forum_cursor+1")
+		t.exec("UPDATE ensemble.workspaces SET forum_cursor=forum_cursor+1")
 		return
 	}
-	t.exec(`UPDATE isa.members SET forum_cursor=forum_cursor+1 WHERE data->>'role'<>'service' AND (id=ANY($1)
- OR id IN (SELECT reviewer FROM isa.reviews
+	t.exec(`UPDATE ensemble.members SET forum_cursor=forum_cursor+1 WHERE data->>'role'<>'service' AND (id=ANY($1)
+ OR id IN (SELECT reviewer FROM ensemble.reviews
   WHERE topic_id=$2 AND valid_until>$3))`, th.Members, th.ID, t.Now)
 }
 func (t *Tx) notifyViewer(user string) {
-	t.exec("UPDATE isa.members SET forum_cursor=forum_cursor+1 WHERE id=$1", user)
+	t.exec("UPDATE ensemble.members SET forum_cursor=forum_cursor+1 WHERE id=$1", user)
 }
 
 func (t *Tx) RevokeReview(id, reason string) (Receipt, error) {

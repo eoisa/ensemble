@@ -10,14 +10,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eoisa/isa-harness/internal/observed"
-	"github.com/eoisa/isa-harness/internal/workset"
+	"github.com/eoisa/ensemble/internal/observed"
+	"github.com/eoisa/ensemble/internal/workset"
 )
 
 // The driver starts a separate low-priority process for each variant.
 // No wall-clock requirement belongs in a correctness or CI test.
 func TestOnePolicyExecutor(t *testing.T) {
-	if os.Getenv("ISA_TEST_POLICY_TURNS") != "yes" {
+	if os.Getenv("ENSEMBLE_TEST_POLICY_TURNS") != "yes" {
 		t.Skip("use make policy-turns")
 	}
 	if runtime.GOMAXPROCS(0) != 1 {
@@ -134,5 +134,5 @@ func TestOnePolicyExecutor(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	fmt.Printf("ISA_TURNS %s\n", row)
+	fmt.Printf("ENSEMBLE_TURNS %s\n", row)
 }

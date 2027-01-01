@@ -10,9 +10,9 @@ Use an otherwise empty, disposable Linux amd64 or arm64 machine. Use a standard 
 make stage-cluster
 ```
 
-In this public repository, the manual **Test harness** workflow also accepts `cluster` as the `slot` on `main`. It starts the existing image job on an ephemeral Linux runner. The cluster job has a separate concurrency group from capacity measurements. Pushes and pull requests continue to run the ordinary image test.
+In this public repository, the manual **Test Ensemble** workflow also accepts `cluster` as the `slot` on `main`. It starts the existing image job on an ephemeral Linux runner. The cluster job has a separate concurrency group from capacity measurements. Pushes and pull requests continue to run the ordinary image test.
 
-The [driver](../scripts/stage-cluster) downloads a checksum-pinned [kind v0.33.0](https://github.com/kubernetes-sigs/kind/releases/tag/v0.33.0) executable and uses the published Kubernetes v1.37.0 node digest. The test image includes a pinned [PostgreSQL 17 image](https://github.com/docker-library/postgres/blob/master/17/bookworm/Dockerfile) and a [fixture test binary](../cmd/isa/cluster_fixture_test.go). On each worker the driver checks that the container runtime can resolve the selected service by digest. A missing digest on the first probe stopped [one five-node attempt](https://github.com/eoisa/isa-harness/actions/runs/53012810815/job/164146606872) before deployment. Allow up to 20 retries at half-second intervals for that same digest. Never fall back to a tag. No registry credentials, user kubeconfig or application data are needed. The driver generates a private kubeconfig, runs kubectl inside the new control plane and tears down the cluster and its two transient image tags in a finally block. The ordinary build and dependency caches can remain. Discard the host if the test is interrupted.
+The [driver](../scripts/stage-cluster) downloads a checksum-pinned [kind v0.33.0](https://github.com/kubernetes-sigs/kind/releases/tag/v0.33.0) executable and uses the published Kubernetes v1.37.0 node digest. The test image includes a pinned [PostgreSQL 17 image](https://github.com/docker-library/postgres/blob/master/17/bookworm/Dockerfile) and a [fixture test binary](../cmd/ensemble/cluster_fixture_test.go). On each worker the driver checks that the container runtime can resolve the selected service by digest. A missing digest on the first probe stopped [one five-node attempt](https://github.com/eoisa/ensemble/actions/runs/53012810815/job/164146606872) before deployment. Allow up to 20 retries at half-second intervals for that same digest. Never fall back to a tag. No registry credentials, user kubeconfig or application data are needed. The driver generates a private kubeconfig, runs kubectl inside the new control plane and tears down the cluster and its two transient image tags in a finally block. The ordinary build and dependency caches can remain. Discard the host if the test is interrupted.
 
 ## What must work
 
@@ -34,9 +34,9 @@ The last two rows use credential-free probe pods on the corresponding role nodes
 
 ## What failed at startup
 
-In the [first cluster run](https://github.com/eoisa/isa-harness/actions/runs/52986087706), the gateway received HTTP 502 on login and exited. The later issuer probes could no longer reach a listening process. The driver now checks the proxy path before login and after replacement. It cannot establish the exact cause of the earlier response.
+In the [first cluster run](https://github.com/eoisa/ensemble/actions/runs/52986087706), the gateway received HTTP 502 on login and exited. The later issuer probes could no longer reach a listening process. The driver now checks the proxy path before login and after replacement. It cannot establish the exact cause of the earlier response.
 
-In the [second run](https://github.com/eoisa/isa-harness/actions/runs/52988008476), login, onboarding and the policy exercise completed. Both ingress restrictions held in both rounds. On their first outbound checks, **both newly started role probes connected to a forbidden address**. The API probe reached the fake provider. The worker probe reached the synthetic issuer. Both probes failed in their first second. The probes exchanged no credentials or user data.
+In the [second run](https://github.com/eoisa/ensemble/actions/runs/52988008476), login, onboarding and the policy exercise completed. Both ingress restrictions held in both rounds. On their first outbound checks, **both newly started role probes connected to a forbidden address**. The API probe reached the fake provider. The worker probe reached the synthetic issuer. Both probes failed in their first second. The probes exchanged no credentials or user data.
 
 A possible explanation is a delay between pod creation and recognition by the enforcement plugin. The [kind daemon](https://github.com/kubernetes-sigs/kind/blob/v0.33.0/images/kindnetd/cmd/kindnetd/main.go) obtains pod identities through an informer. The [policy engine](https://github.com/kubernetes-sigs/kube-network-policies/blob/f67f0fb35e2b/pkg/networkpolicy/engine.go) looks up the source address. Its [policy selection](https://github.com/kubernetes-sigs/kube-network-policies/blob/f67f0fb35e2b/pkg/networkpolicy/networkpolicy.go) returns no policies for an unknown pod. These observations alone cannot attribute a failed connection check to one component. Kubernetes documents [the expected isolation behavior and policy propagation limits](https://kubernetes.io/docs/concepts/services-networking/network-policies/#pod-lifecycle).
 
@@ -46,9 +46,9 @@ In the kindnet exercise the [test driver](../scripts/stage-cluster) adds a crede
 
 This is a test overlay. The init container has only synthetic addresses, no mounted volumes, service token, application configuration or provider account. Keep the trial image out of a customer cluster. The production renderer does not supply these fixture addresses. A pass would establish the behavior after this test guard on those destinations. **Keep the unguarded startup failure open** until the target deployment separately proves first-packet protection throughout rollouts and plugin outages.
 
-The [first guarded trial](https://github.com/eoisa/isa-harness/actions/runs/52991002210) stopped before admission. The fixture binary was executable only by its own user inside the fixture image. Neither application could start it with the service identity. The driver now builds a separate scratch image with one executable and tests it offline using both non-root identities before cluster creation. Service permissions are unchanged.
+The [first guarded trial](https://github.com/eoisa/ensemble/actions/runs/52991002210) stopped before admission. The fixture binary was executable only by its own user inside the fixture image. Neither application could start it with the service identity. The driver now builds a separate scratch image with one executable and tests it offline using both non-root identities before cluster creation. Service permissions are unchanged.
 
-In the [guarded kindnet run](https://github.com/eoisa/isa-harness/actions/runs/52993457908/job/164081601347), five of six pods made an early connection on a forbidden path. The replacement API pod connected three times. All four application starts waited until the two required checks passed. The gateway confirmed that the same login, delivery and effect IDs survived replacement and verified a second evaluation. No credentials were sent over the probe connections.
+In the [guarded kindnet run](https://github.com/eoisa/ensemble/actions/runs/52993457908/job/164081601347), five of six pods made an early connection on a forbidden path. The replacement API pod connected three times. All four application starts waited until the two required checks passed. The gateway confirmed that the same login, delivery and effect IDs survived replacement and verified a second evaluation. No credentials were sent over the probe connections.
 
 | Pod using the guard | Early connections | Rounds to admission | Time inside guard |
 | --- | ---: | ---: | ---: |
@@ -71,7 +71,7 @@ The plugin can return after its 30-second wait expires. A timeout alone cannot a
 
 ## First connection result with Calico
 
-The [initial Calico run](https://github.com/eoisa/isa-harness/actions/runs/52993464927/job/164081625876) at [the same revision](https://github.com/eoisa/isa-harness/tree/9a66e77) passed using the test-only guard in every pod. Every guard saw the permitted path succeed and the forbidden path time out in **both rounds**. There were zero early connections across six pods. Guard times were 3.852 and 3.852 seconds for the initial API and worker, 3.852 and 3.851 for the role probes, and 3.853 and 3.852 after replacement. These times exclude scheduling and CNI setup.
+The [initial Calico run](https://github.com/eoisa/ensemble/actions/runs/52993464927/job/164081625876) at [the same revision](https://github.com/eoisa/ensemble/tree/9a66e77) passed using the test-only guard in every pod. Every guard saw the permitted path succeed and the forbidden path time out in **both rounds**. There were zero early connections across six pods. Guard times were 3.852 and 3.852 seconds for the initial API and worker, 3.852 and 3.851 for the role probes, and 3.853 and 3.852 after replacement. These times exclude scheduling and CNI setup.
 
 Both negative ingress probes were denied while their positive controls succeeded. Onboarding delivered with eight accepted tasks and four simulated effects. After both pods were replaced, the gateway verified the same login, candidate, mission and effect identities and completed another checker run.
 
@@ -79,7 +79,7 @@ Use this configuration as a candidate for further testing. The runs used differe
 
 ## Result with the service image
 
-The [next Calico run](https://github.com/eoisa/isa-harness/actions/runs/52995806297/job/164089478320) used [the service binary and renderer](https://github.com/eoisa/isa-harness/tree/3c6cb50) in all four application init containers. Both initial guards passed their two checks in 3.852 seconds. Both replacement guards took 3.853 seconds. No init or application container restarted. Each independent role probe passed its first two rounds with zero early connections. Authentication, onboarding, role restrictions, state retention and the second evaluation all passed.
+The [next Calico run](https://github.com/eoisa/ensemble/actions/runs/52995806297/job/164089478320) used [the service binary and renderer](https://github.com/eoisa/ensemble/tree/3c6cb50) in all four application init containers. Both initial guards passed their two checks in 3.852 seconds. Both replacement guards took 3.853 seconds. No init or application container restarted. Each independent role probe passed its first two rounds with zero early connections. Authentication, onboarding, role restrictions, state retention and the second evaluation all passed.
 
 This tests the opt-in deployment path, including real container startup, on two application roles. The publisher's third path has [rendering and failure tests](../internal/staging/startup_test.go). The next trial adds the third role. Lost enforcement after admission and unavailable listeners remain separate operational tests.
 
@@ -97,7 +97,7 @@ The checker mounts exercise provisioning and startup validation. The mission use
 
 ## Result with a delayed publisher
 
-The [four-node Calico run](https://github.com/eoisa/isa-harness/actions/runs/52998882360/job/164099793111) at [c0a9abf](https://github.com/eoisa/isa-harness/tree/c0a9abf) passed on 31 December 2026. All three initial pods and their three replacements passed the two startup checks on their first attempt. Each credential-free init process took 7.454–7.455 seconds, excluding scheduling. Each separate probe saw both forbidden paths time out in both rounds with no early successful connection.
+The [four-node Calico run](https://github.com/eoisa/ensemble/actions/runs/52998882360/job/164099793111) at [c0a9abf](https://github.com/eoisa/ensemble/tree/c0a9abf) passed on 31 December 2026. All three initial pods and their three replacements passed the two startup checks on their first attempt. Each credential-free init process took 7.454–7.455 seconds, excluding scheduling. Each separate probe saw both forbidden paths time out in both rounds with no early successful connection.
 
 | Client | Identity | Provider | Publication | API |
 | --- | --- | --- | --- | --- |
@@ -127,15 +127,15 @@ Run `make stage-cluster-neighbors` on a disposable Linux host, or use `cluster-n
 | API policy probe | Own database and identity | Own provider, peer database, identity and provider |
 | Worker policy probe | Own database and provider | Own identity, peer database, identity and provider |
 
-Across the two customers the planned 88 probes include 44 expected successes and 44 expected denials. Of those denials, 28 target the other customer. The [gateway fixture](../cmd/isa/cluster_neighbors_test.go) checks the authenticated responses separately. The [offline controls](../scripts/cluster_roles_test.py) reject crossed endpoint data, a bad port, duplicate or malformed IDs and an early pod replacement.
+Across the two customers the planned 88 probes include 44 expected successes and 44 expected denials. Of those denials, 28 target the other customer. The [gateway fixture](../cmd/ensemble/cluster_neighbors_test.go) checks the authenticated responses separately. The [offline controls](../scripts/cluster_roles_test.py) reject crossed endpoint data, a bad port, duplicate or malformed IDs and an early pod replacement.
 
 The control-plane host and disposable cluster are shared. Gateway client URLs are pod-local test listeners. Clients have separate cookie jars. The real deployment needs distinct browser hosts, admission control on gateway labels and [tenant network isolation](https://kubernetes.io/docs/concepts/security/multi-tenancy/#network-isolation). Sampled reads of the neighboring customer cannot establish continuous availability, latency under load or availability for the customer being restarted. The [strict deployment review](stage-review.md) and a production exercise remain separate requirements.
 
 ### Two-customer result
 
-The [five-node Linux rerun](https://github.com/eoisa/isa-harness/actions/runs/53015172475/job/164154480300) passed on [a5a45f1](https://github.com/eoisa/isa-harness/tree/a5a45f1). A worker resolved the approved image digest on probe two. The procedure retained the original digest on all four workers. The control plane, network and host were shared. All eight real service starts passed both isolation checks, including the replacements. The four policy test pods reported zero early connections to forbidden destinations.
+The [five-node Linux rerun](https://github.com/eoisa/ensemble/actions/runs/53015172475/job/164154480300) passed on [a5a45f1](https://github.com/eoisa/ensemble/tree/a5a45f1). A worker resolved the approved image digest on probe two. The procedure retained the original digest on all four workers. The control plane, network and host were shared. All eight real service starts passed both isolation checks, including the replacements. The four policy test pods reported zero early connections to forbidden destinations.
 
-The 88 subsequent probes matched all 44 required connections and 44 denials, including all 28 across customers. Both authenticated administrators received a generic 404 for the other mission before and after the restarts. The [restart observer](../cmd/isa/cluster_neighbors_test.go) checked the original mission, delivered candidate and four publication records with the same session each time.
+The 88 subsequent probes matched all 44 required connections and 44 denials, including all 28 across customers. Both authenticated administrators received a generic 404 for the other mission before and after the restarts. The [restart observer](../cmd/ensemble/cluster_neighbors_test.go) checked the original mission, delivered candidate and four publication records with the same session each time.
 
 | Customer being replaced | Neighbor reading its own delivery | Successful samples | Observation span | p95 | Maximum |
 | --- | --- | ---: | ---: | ---: | ---: |

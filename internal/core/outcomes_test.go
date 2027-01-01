@@ -187,7 +187,7 @@ func TestChangeOutcomeReadCost(t *testing.T) {
 		read := func() int64 {
 			var n int64
 			tx.read(`SELECT sum(coalesce(idx_tup_fetch,0)+seq_tup_read)::bigint FROM pg_stat_xact_user_tables
-                    WHERE schemaname='isa' AND relname='events'`, &n)
+                    WHERE schemaname='ensemble' AND relname='events'`, &n)
 			return n
 		}
 		before := read()

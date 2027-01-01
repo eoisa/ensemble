@@ -10,9 +10,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eoisa/isa-harness/internal/capacity"
-	"github.com/eoisa/isa-harness/internal/project"
-	"github.com/eoisa/isa-harness/internal/workset"
+	"github.com/eoisa/ensemble/internal/capacity"
+	"github.com/eoisa/ensemble/internal/project"
+	"github.com/eoisa/ensemble/internal/workset"
 )
 
 func prepareCorpus(t *testing.T, jobs, size int) *workset.Prepared {
@@ -58,7 +58,7 @@ func TestCorpusRegistration(t *testing.T) {
 			t.Fatal(err)
 		}
 		var n int
-		if !tx.read("SELECT count(*) FROM isa.corpus_jobs WHERE source=$1", &n, id) || n != 1028 {
+		if !tx.read("SELECT count(*) FROM ensemble.corpus_jobs WHERE source=$1", &n, id) || n != 1028 {
 			t.Fatal("missing groups", n)
 		}
 		for _, mode := range []string{"", Local, Connected} {
@@ -70,7 +70,7 @@ func TestCorpusRegistration(t *testing.T) {
 	})
 	mustWrite(t, s, other, func(tx *Tx) error {
 		var n int
-		if !tx.read("SELECT count(*) FROM isa.corpus_jobs WHERE source=$1", &n, id) || n != 0 {
+		if !tx.read("SELECT count(*) FROM ensemble.corpus_jobs WHERE source=$1", &n, id) || n != 0 {
 			t.Fatal(n)
 		}
 		if _, err := tx.sourceRecord(id); !errors.Is(err, ErrMissing) {
@@ -78,7 +78,7 @@ func TestCorpusRegistration(t *testing.T) {
 		}
 		return nil
 	})
-	for _, stmt := range []string{"UPDATE isa.corpus_jobs SET examples=2", "DELETE FROM isa.corpus_jobs"} {
+	for _, stmt := range []string{"UPDATE ensemble.corpus_jobs SET examples=2", "DELETE FROM ensemble.corpus_jobs"} {
 		if err := s.Write(t.Context(), p, func(tx *Tx) error {
 			tx.exec(stmt+" WHERE source=$1", id)
 			return tx.failure
@@ -88,7 +88,7 @@ func TestCorpusRegistration(t *testing.T) {
 	}
 }
 func TestLargeCorpusImport(t *testing.T) {
-	if os.Getenv("ISA_CORPUS_IMPORT") != "1" {
+	if os.Getenv("ENSEMBLE_CORPUS_IMPORT") != "1" {
 		t.Skip("full import drill")
 	}
 	s := database(t)
@@ -99,7 +99,7 @@ func TestLargeCorpusImport(t *testing.T) {
 	elapsed := time.Since(start)
 	mustWrite(t, s, p, func(tx *Tx) error {
 		var n int
-		if !tx.read("SELECT sum(examples) FROM isa.corpus_jobs WHERE source=$1", &n, id) || n != 560000 {
+		if !tx.read("SELECT sum(examples) FROM ensemble.corpus_jobs WHERE source=$1", &n, id) || n != 560000 {
 			t.Fatal(n)
 		}
 		return nil
@@ -110,7 +110,7 @@ func TestLargeCorpusImport(t *testing.T) {
 // Exercise the production lookup statements in one uncommitted bulk load,
 // before the first planner sample. The entire fixture rolls back.
 func TestBurstLookups(t *testing.T) {
-	if os.Getenv("ISA_SCALE_TEST") != "yes" {
+	if os.Getenv("ENSEMBLE_SCALE_TEST") != "yes" {
 		t.Skip("make scale")
 	}
 	s := database(t)
@@ -129,14 +129,14 @@ func TestBurstLookups(t *testing.T) {
 		}
 		m := Mission{ID: ID("mission"), Revision: 1, Snapshot: r.ID, Mode: Evaluation, Corpus: &workset.Profile{Manifest: set.Manifest()}}
 		tx.putMission(&m)
-		tx.exec(`INSERT INTO isa.tasks(tenant,space,id,mission,data)
+		tx.exec(`INSERT INTO ensemble.tasks(tenant,space,id,mission,data)
     SELECT $1,$2,'task_'||n,$3,jsonb_build_object('id','task_'||n,'mission',$3::text,'state','ready','parent','group_'||((n-1)/40),
      'created',$4::timestamptz,'until',$4,'readyAt',$4,'revision',1,'role','analyst','pack',jsonb_build_object('number',n),'goal',repeat('x',650))
     FROM generate_series(1,35000) n`, p.Tenant, p.Space, m.ID, tx.Now)
 		reads := func(table string) int64 {
 			var n int64
 			tx.read(`SELECT coalesce(idx_tup_fetch,0)+seq_tup_read FROM pg_stat_xact_user_tables
-     WHERE schemaname='isa' AND relname=$1`, &n, table)
+     WHERE schemaname='ensemble' AND relname=$1`, &n, table)
 			return n
 		}
 		if tx.failure != nil {
@@ -170,18 +170,18 @@ func TestBurstLookups(t *testing.T) {
 		// Guard the lead's last query in the same uncommitted import. The
 		// three incompatible proofs must not count. A valid partial grade
 		// contributes one pass, without becoming a passing job.
-		tx.exec(`INSERT INTO isa.exposures(tenant,space,id,data)
+		tx.exec(`INSERT INTO ensemble.exposures(tenant,space,id,data)
  SELECT $1,$2,'proof_'||i,$3::jsonb||jsonb_build_object(
    'id','proof_'||i,'attempt','proof_'||i,'task','task_'||i)
  FROM generate_series(1,35000) i`, p.Tenant, p.Space, Exposure{Mission: m.ID, Revision: 1, Provider: "local/drill", At: tx.Now})
 		checker := strings.Repeat("c", 64)
-		tx.exec(`INSERT INTO isa.corpus_grades(tenant,space,mission,source,ordinal,task,attempt,data)
+		tx.exec(`INSERT INTO ensemble.corpus_grades(tenant,space,mission,source,ordinal,task,attempt,data)
  SELECT $1,$2,$3,$4,ordinal,'task_'||ordinal,'proof_'||ordinal,
   jsonb_build_object('number',ordinal,'count',examples+(ordinal=2)::int,
    'passed',examples-(ordinal=4)::int,
    'digest',CASE WHEN ordinal=1 THEN repeat('a',64) ELSE digest END,
    'checker',CASE WHEN ordinal=3 THEN repeat('b',64) ELSE $5::text END)
- FROM isa.corpus_jobs WHERE tenant=$1 AND space=$2 AND source=$4`, p.Tenant, p.Space, m.ID, m.Snapshot, checker)
+ FROM ensemble.corpus_jobs WHERE tenant=$1 AND space=$2 AND source=$4`, p.Tenant, p.Space, m.ID, m.Snapshot, checker)
 		if tx.failure != nil {
 			return tx.failure
 		}

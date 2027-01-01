@@ -1,6 +1,6 @@
 -- An original group always stores all cases. A matrix job instead stores
 -- a bound range. Only the authenticated checker expands its approved table.
-ALTER TABLE isa.corpus_jobs
+ALTER TABLE ensemble.corpus_jobs
  DROP CONSTRAINT corpus_jobs_examples_check,
  DROP CONSTRAINT corpus_jobs_check,
  ADD CONSTRAINT corpus_jobs_shape CHECK ((
@@ -15,7 +15,7 @@ ALTER TABLE isa.corpus_jobs
      AND data->>'matrix' ~ '^[0-9a-f]{64}$' AND (data->>'number')::int=ordinal
      AND (data->>'first')::bigint>=0 AND (data->>'count')::int=examples)
  ) IS TRUE);
-ALTER TABLE isa.corpus_grades
+ALTER TABLE ensemble.corpus_grades
  DROP CONSTRAINT corpus_grades_check,
  ADD CONSTRAINT corpus_grades_shape CHECK ((
    data ?& ARRAY['number','count','passed','digest','checker']

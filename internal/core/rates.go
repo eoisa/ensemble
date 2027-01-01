@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/eoisa/isa-harness/internal/project"
+	"github.com/eoisa/ensemble/internal/project"
 )
 
 // RateSummary describes both ends of a measured distribution. Use exact
@@ -47,7 +47,7 @@ func RateSummary(b project.Baseline) string {
 // Keep the original table unchanged in the immutable evidence record.
 func (a Artifact) RankedMeasurement() string {
 	b := a.Baseline
-	if a.Author != "isa-system" || a.Kind != "baseline" || b == nil || len(b.Rates) == 0 || a.Body != b.Summary() || a.Base != b.Digest || a.Base == "" {
+	if a.Author != "ensemble-system" || a.Kind != "baseline" || b == nil || len(b.Rates) == 0 || a.Body != b.Summary() || a.Base != b.Digest || a.Base == "" {
 		return a.Body
 	}
 	return a.Body + "\n" + RateSummary(*b)

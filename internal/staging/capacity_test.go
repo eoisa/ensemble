@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eoisa/isa-harness/internal/config"
-	"github.com/eoisa/isa-harness/internal/workset"
+	"github.com/eoisa/ensemble/internal/config"
+	"github.com/eoisa/ensemble/internal/workset"
 )
 
 func lossProfile(t *testing.T) (*config.Config, Plan, *workset.Prepared) {

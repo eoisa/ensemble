@@ -8,9 +8,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eoisa/isa-harness/internal/config"
-	"github.com/eoisa/isa-harness/internal/core"
-	"github.com/eoisa/isa-harness/internal/fixture"
+	"github.com/eoisa/ensemble/internal/config"
+	"github.com/eoisa/ensemble/internal/core"
+	"github.com/eoisa/ensemble/internal/fixture"
 )
 
 func TestStrictCounts(t *testing.T) {
@@ -36,7 +36,7 @@ func TestStrictCounts(t *testing.T) {
 }
 
 func TestIsolatedAnalysis(t *testing.T) {
-	program := os.Getenv("ISA_TEST_ACTIVATION")
+	program := os.Getenv("ENSEMBLE_TEST_ACTIVATION")
 	if program == "" {
 		t.Skip("use make analysis")
 	}

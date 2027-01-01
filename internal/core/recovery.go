@@ -17,7 +17,7 @@ func (s *Store) QuarantineRestore(ctx context.Context, scope Scope, caseID strin
 	}
 	return s.system(ctx, scope, func(t *Tx) error {
 		var previous string
-		t.read("SELECT recovery_case FROM isa.workspaces", &previous)
+		t.read("SELECT recovery_case FROM ensemble.workspaces", &previous)
 		if t.pin().Pending {
 			if previous == caseID {
 				return nil
@@ -29,20 +29,20 @@ func (s *Store) QuarantineRestore(ctx context.Context, scope Scope, caseID strin
 		}
 		t.Workspace.Frozen = true
 		t.Workspace.Revision++
-		t.exec(`UPDATE isa.workspaces SET recovery_case=$1, recovery_pending=true,
+		t.exec(`UPDATE ensemble.workspaces SET recovery_case=$1, recovery_pending=true,
      config_version=config_version+1,incarnation=$2,recovery_receipt=''`, caseID, ID("restore"))
-		t.exec("DELETE FROM isa.login_challenges")
-		t.exec("UPDATE isa.sessions SET revoked=$1 WHERE revoked IS NULL", t.Now)
-		t.exec(`UPDATE isa.reviews SET data=jsonb_set(data,'{expires}',to_jsonb($1::timestamptz))
+		t.exec("DELETE FROM ensemble.login_challenges")
+		t.exec("UPDATE ensemble.sessions SET revoked=$1 WHERE revoked IS NULL", t.Now)
+		t.exec(`UPDATE ensemble.reviews SET data=jsonb_set(data,'{expires}',to_jsonb($1::timestamptz))
           WHERE (data->>'expires')::timestamptz>$1`, t.Now)
-		t.exec("UPDATE isa.members SET forum_cursor=forum_cursor+1")
-		for _, m := range list[Mission](t, `SELECT data FROM isa.missions WHERE data->>'state' NOT IN ('cancelled','delivered','failed','archived')`) {
+		t.exec("UPDATE ensemble.members SET forum_cursor=forum_cursor+1")
+		for _, m := range list[Mission](t, `SELECT data FROM ensemble.missions WHERE data->>'state' NOT IN ('cancelled','delivered','failed','archived')`) {
 			t.invalidate(&m, "archived", "Archived during restore. Reconcile external records before starting new work.")
 		}
-		t.exec(`UPDATE isa.effects SET data=data||'{"state":"unknown","detail":"Check external records after restore"}'::jsonb
+		t.exec(`UPDATE ensemble.effects SET data=data||'{"state":"unknown","detail":"Check external records after restore"}'::jsonb
         WHERE data->>'state'<>'confirmed'`)
-		t.exec(`UPDATE isa.decisions SET data=data||'{"state":"superseded"}'::jsonb WHERE data->>'state'='pending'`)
-		t.exec("UPDATE isa.outbox SET sent=true WHERE NOT sent")
+		t.exec(`UPDATE ensemble.decisions SET data=data||'{"state":"superseded"}'::jsonb WHERE data->>'state'='pending'`)
+		t.exec("UPDATE ensemble.outbox SET sent=true WHERE NOT sent")
 		t.record(Event{Kind: "recovery.quarantined", Private: true, Subject: caseID, Detail: "Archived unfinished work and invalidated old grants"})
 		return t.failure
 	})
@@ -76,8 +76,8 @@ func (s *Store) ClearRestore(ctx context.Context, d Deployment, r RestoreReview)
 			return ErrConfiguration
 		}
 		var previous, receipt string
-		t.read("SELECT recovery_case FROM isa.workspaces", &previous)
-		t.read("SELECT recovery_receipt FROM isa.workspaces", &receipt)
+		t.read("SELECT recovery_case FROM ensemble.workspaces", &previous)
+		t.read("SELECT recovery_receipt FROM ensemble.workspaces", &receipt)
 		if r.Case != previous {
 			return ErrConflict
 		}
@@ -92,8 +92,8 @@ func (s *Store) ClearRestore(ctx context.Context, d Deployment, r RestoreReview)
 		}
 		t.Workspace.Spent += *r.AdditionalMicros
 		t.Workspace.Revision++
-		t.exec("UPDATE isa.workspaces SET recovery_pending=false,recovery_receipt=$1 WHERE recovery_pending", fingerprint(r))
-		t.exec("UPDATE isa.outbox SET sent=true WHERE NOT sent")
+		t.exec("UPDATE ensemble.workspaces SET recovery_pending=false,recovery_receipt=$1 WHERE recovery_pending", fingerprint(r))
+		t.exec("UPDATE ensemble.outbox SET sent=true WHERE NOT sent")
 		t.record(Event{Kind: "recovery.reviewed", Private: true, Subject: r.Case, Detail: fmt.Sprintf("Evidence %s · accounted %d additional microdollars · admission remains frozen", r.Evidence, *r.AdditionalMicros)})
 		return t.failure
 	})

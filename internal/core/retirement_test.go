@@ -76,11 +76,11 @@ func TestRetirementAuthority(t *testing.T) {
 }
 
 func TestRetirementFixture(t *testing.T) {
-	if os.Getenv("ISA_RETIREMENT_STEP") != "seed" {
+	if os.Getenv("ENSEMBLE_RETIREMENT_STEP") != "seed" {
 		t.Skip("run make retirement")
 	}
-	for _, key := range []string{"ISA_DATABASE_URL", "ISA_ADMIN_URL"} {
-		if !strings.Contains(os.Getenv(key), "dbname=isa_retirement_") || os.Getenv("ISA_TEST_NAMESPACE") != "retirement-" {
+	for _, key := range []string{"ENSEMBLE_DATABASE_URL", "ENSEMBLE_ADMIN_URL"} {
+		if !strings.Contains(os.Getenv(key), "dbname=ensemble_retirement_") || os.Getenv("ENSEMBLE_TEST_NAMESPACE") != "retirement-" {
 			t.Fatal("requires scripts/retirement")
 		}
 	}
@@ -118,7 +118,7 @@ func TestRetirementFixture(t *testing.T) {
 				if err != nil {
 					return err
 				}
-				tx.exec(`INSERT INTO isa.model_requests(tenant,space,id,approved_at,data) VALUES($1,$2,$3,$4,$5)`,
+				tx.exec(`INSERT INTO ensemble.model_requests(tenant,space,id,approved_at,data) VALUES($1,$2,$3,$4,$5)`,
 					p.Tenant, p.Space, j.Task.Attempt, tx.Now, ModelRequest{Bytes: 100, Digest: Digest([]byte(body)), Forum: []PostRange{{ID: post.ID, Total: len(body), Bytes: len(body)}}})
 				return tx.failure
 			})
@@ -187,7 +187,7 @@ func TestRetirementFixture(t *testing.T) {
 			}
 		}
 	}
-	admin := os.Getenv("ISA_ADMIN_URL")
+	admin := os.Getenv("ENSEMBLE_ADMIN_URL")
 	if _, err := InspectRetirement(ctx, admin, a.Scope); !errors.Is(err, errRetirementOffline) {
 		t.Fatal("ignored online service", err)
 	}
@@ -201,12 +201,12 @@ func TestRetirementFixture(t *testing.T) {
 	defer conn.Close(ctx)
 	if err = pgx.BeginFunc(ctx, conn, func(tx pgx.Tx) error {
 		for _, q := range []string{
-			"SELECT set_config('isa.tenant',$1,true),set_config('isa.space',$2,true)",
-			`INSERT INTO isa.provider_accounts SELECT $1,$2,repeat('a',64)`,
-			`INSERT INTO isa.provider_keys SELECT $1,$2,repeat('a',64),repeat('b',64)`,
-			`INSERT INTO isa.pool_logins(principal,principal_oid,database_oid,tenant,space,version,digest,incarnation,approval)
-      SELECT 'isa_pool_fixture',0,(SELECT oid FROM pg_database WHERE datname=current_database()),tenant,space,config_version,config_digest,incarnation,'exercise'
-      FROM isa.workspaces WHERE tenant=$1 AND space=$2`,
+			"SELECT set_config('ensemble.tenant',$1,true),set_config('ensemble.space',$2,true)",
+			`INSERT INTO ensemble.provider_accounts SELECT $1,$2,repeat('a',64)`,
+			`INSERT INTO ensemble.provider_keys SELECT $1,$2,repeat('a',64),repeat('b',64)`,
+			`INSERT INTO ensemble.pool_logins(principal,principal_oid,database_oid,tenant,space,version,digest,incarnation,approval)
+      SELECT 'ensemble_pool_fixture',0,(SELECT oid FROM pg_database WHERE datname=current_database()),tenant,space,config_version,config_digest,incarnation,'exercise'
+      FROM ensemble.workspaces WHERE tenant=$1 AND space=$2`,
 		} {
 			if _, err := tx.Exec(ctx, q, a.Tenant, a.Space); err != nil {
 				return err

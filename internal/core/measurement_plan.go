@@ -3,9 +3,9 @@ package core
 import (
 	"time"
 
-	"github.com/eoisa/isa-harness/internal/capacity"
-	"github.com/eoisa/isa-harness/internal/observed"
-	"github.com/eoisa/isa-harness/internal/workset"
+	"github.com/eoisa/ensemble/internal/capacity"
+	"github.com/eoisa/ensemble/internal/observed"
+	"github.com/eoisa/ensemble/internal/workset"
 )
 
 func (t *Tx) measurementOwner(m Mission) capacity.Owner {

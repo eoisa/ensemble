@@ -38,13 +38,13 @@ The [runner and verifier](../scripts/loss_trial.py) share named profiles. The re
 
 ## First rehearsal on 1 January 2027
 
-At [43c39d4](https://github.com/eoisa/isa-harness/tree/43c39d4), the on-device lead selected the private-read check. All 27,000 slots were leased 75.436 seconds after the mission started. We signaled the first two 500-slot workers at +165.011 seconds, 0.135 ms apart. Both held 500 unexpired grants. One process had a positive provisional count for every grant. The other had 468 positive counts and **32 zeroes**. The first evidence check stopped the rehearsal before replacement. The 66,141,760 reported provisional checks earn no credit. There is no activity measurement for this run.
+At [43c39d4](https://github.com/eoisa/ensemble/tree/43c39d4), the on-device lead selected the private-read check. All 27,000 slots were leased 75.436 seconds after the mission started. We signaled the first two 500-slot workers at +165.011 seconds, 0.135 ms apart. Both held 500 unexpired grants. One process had a positive provisional count for every grant. The other had 468 positive counts and **32 zeroes**. The first evidence check stopped the rehearsal before replacement. The 66,141,760 reported provisional checks earn no credit. There is no activity measurement for this run.
 
 `make policy-audit` rechecks the [saved interruption](results/private-read-uniform-gap.json.gz) against the original profile. It cannot say whether the 32 had recently started. Each stored expiry can move at renewal and we did not save the original grant times. On subsequent runs we also retain those times. The worker [samples progress](../internal/execution/engine.go) at each renewal, normally every ten seconds. An assignment granted less than ten seconds before interruption may have had no renewal yet. A grant time alone does not establish that work began. The positive-count requirement applies at every age.
 
 ## Second rehearsal on 1 January 2027
 
-At [3df6783](https://github.com/eoisa/isa-harness/tree/3df6783) we repeated the one-minute profile with original grant timestamps. The lead used the same private-thread decision problem. We kept the measured minute fixed at +150 to +210 seconds. **All interrupted jobs recovered. The activity minimum missed the target.**
+At [3df6783](https://github.com/eoisa/ensemble/tree/3df6783) we repeated the one-minute profile with original grant timestamps. The lead used the same private-thread decision problem. We kept the measured minute fixed at +150 to +210 seconds. **All interrupted jobs recovered. The activity minimum missed the target.**
 
 | Observation | Result |
 | --- | ---: |
@@ -79,7 +79,7 @@ Run `make policy-loss-reserve` for a one-minute rehearsal or `make policy-loss-r
 
 ## First reserve rehearsal on 1 January 2027
 
-At [1e86b47](https://github.com/eoisa/isa-harness/tree/1e86b47) the lead selected the private discussion policy. The first 28,000 slots filled after 44.064 seconds. We interrupted two 500-slot processes at +165.006 seconds, 0.152 ms apart. They held 1,000 current assignments. **968** had reported progress and **32** had zero counters. The runner stopped before replacement. The 93,632,223 provisional decisions have no grade or activity credit. There is no staff warning or peer latency result.
+At [1e86b47](https://github.com/eoisa/ensemble/tree/1e86b47) the lead selected the private discussion policy. The first 28,000 slots filled after 44.064 seconds. We interrupted two 500-slot processes at +165.006 seconds, 0.152 ms apart. They held 1,000 current assignments. **968** had reported progress and **32** had zero counters. The runner stopped before replacement. The 93,632,223 provisional decisions have no grade or activity credit. There is no staff warning or peer latency result.
 
 Unlike the earlier stop on 54 processes, the [saved interruption](results/private-read-reserve-gap.json.gz) includes the grant times. All 32 missing reports were from the same process, on grants only **5.520 to 6.756 seconds old**. The first scheduled renewal was at ten seconds. These grants could have been doing work without reporting it yet. The evidence cannot establish that they were. Run `make policy-audit` to check both early stops.
 
@@ -87,7 +87,7 @@ The next rehearsal uses the [earlier first report](lease-storage.md#when-a-repla
 
 ## Recovery during a full minute
 
-On 1 January 2027 the model again chose private discussion access at [e3b0484](https://github.com/eoisa/isa-harness/tree/e3b0484). The trial filled 28,000 slots in 56.15 seconds. It interrupted two processes at +165.001 seconds, during the planned minute from +150 to +210. Independent replay agreed on all 5,159,780,352 decisions across 35,000 jobs. [Read the receipt](results/private-read-reserve-recovery/receipt.json) or [download the intervals](results/private-read-reserve-recovery/planned.ndjson.gz). Run `make policy-audit` for the recount.
+On 1 January 2027 the model again chose private discussion access at [e3b0484](https://github.com/eoisa/ensemble/tree/e3b0484). The trial filled 28,000 slots in 56.15 seconds. It interrupted two processes at +165.001 seconds, during the planned minute from +150 to +210. Independent replay agreed on all 5,159,780,352 decisions across 35,000 jobs. [Read the receipt](results/private-read-reserve-recovery/receipt.json) or [download the intervals](results/private-read-reserve-recovery/planned.ndjson.gz). Run `make policy-audit` for the recount.
 
 **At least 26,618 workers made qualifying tool progress throughout the minute** under the 500 ms rule. The mean was 27,240.6 and the peak was 28,000. This is time-shared work on synthetic access decisions. Tightening the limit reduces the minimum to 23,775 at 450 ms and 13,295 at 400 ms. Including startup and drain, the entire 334.61-second run spent 132.62 seconds below the target.
 
@@ -99,7 +99,7 @@ The first staff snapshot flagged 320 and 180 grants on the missing processes. It
 
 ## Half-hour recovery result on 1 January 2027
 
-**All work recovered. The continuous worker target was missed.** At [b593cc4](https://github.com/eoisa/isa-harness/tree/b593cc4) the local lead chose the private discussion policy for a 912-step grid. The mission began at 04:27:03.023708 UTC. The first 28,000 positions filled within 47 seconds. We scored activity from 04:29:33.023708 to 04:59:33.023708 using the same 500 ms rule throughout.
+**All work recovered. The continuous worker target was missed.** At [b593cc4](https://github.com/eoisa/ensemble/tree/b593cc4) the local lead chose the private discussion policy for a 912-step grid. The mission began at 04:27:03.023708 UTC. The first 28,000 positions filled within 47 seconds. We scored activity from 04:29:33.023708 to 04:59:33.023708 using the same 500 ms rule throughout.
 
 | Observation | Result |
 | --- | ---: |

@@ -38,20 +38,20 @@ func retirementLock(ctx context.Context, tx pgx.Tx, scope Scope) error {
 	if err := tx.QueryRow(ctx, `SELECT current_user=session_user AND pg_get_userbyid(relowner)=session_user
     AND NOT pg_is_in_recovery() AND current_setting('session_replication_role')='origin'
     AND pg_try_advisory_xact_lock(5830101)
-    FROM pg_class WHERE oid='isa.migrations'::regclass`).Scan(&ok); err != nil || !ok {
+    FROM pg_class WHERE oid='ensemble.migrations'::regclass`).Scan(&ok); err != nil || !ok {
 		return errRetirementOffline
 	}
 	if err := retirementOffline(ctx, tx); err != nil {
 		return err
 	}
-	if _, err := tx.Exec(ctx, "SELECT set_config('isa.tenant',$1,true),set_config('isa.space',$2,true)", scope.Tenant, scope.Space); err != nil {
+	if _, err := tx.Exec(ctx, "SELECT set_config('ensemble.tenant',$1,true),set_config('ensemble.space',$2,true)", scope.Tenant, scope.Space); err != nil {
 		return err
 	}
 	// Require an explicit outage for the one database. These are names
 	// compiled into the binary. Never build this list from a user or catalog.
 	names := []string{"migrations", "retired_ids"}
 	names = append(names, retirementTables...)
-	if _, err := tx.Exec(ctx, "LOCK TABLE isa."+strings.Join(names, ",isa.")+" IN ACCESS EXCLUSIVE MODE NOWAIT"); err != nil {
+	if _, err := tx.Exec(ctx, "LOCK TABLE ensemble."+strings.Join(names, ",ensemble.")+" IN ACCESS EXCLUSIVE MODE NOWAIT"); err != nil {
 		return errRetirementOffline
 	}
 	all, err := migrationSet()
@@ -69,7 +69,7 @@ func retirementLock(ctx context.Context, tx pgx.Tx, scope Scope) error {
 	// Also refuse an incoming foreign key from an unreviewed schema.
 	err = tx.QueryRow(ctx, `WITH tables AS (
    SELECT oid,relname,relkind,relowner FROM pg_class
-   WHERE relnamespace='isa'::regnamespace AND relkind IN ('r','p','m','f')
+   WHERE relnamespace='ensemble'::regnamespace AND relkind IN ('r','p','m','f')
  )
  SELECT (SELECT count(*)=cardinality($1::text[]) AND count(DISTINCT relname)=cardinality($1)
    AND bool_and(relkind='r' AND relname=ANY($1) AND pg_get_userbyid(relowner)=session_user) FROM tables)
@@ -77,10 +77,10 @@ func retirementLock(ctx context.Context, tx pgx.Tx, scope Scope) error {
    AND NOT EXISTS(SELECT FROM pg_rewrite WHERE ev_class IN(SELECT oid FROM tables))
    AND NOT EXISTS(SELECT FROM pg_constraint WHERE contype='f' AND confrelid IN(SELECT oid FROM tables)
      AND (conrelid NOT IN(SELECT oid FROM tables)
-       OR (confdeltype NOT IN ('a','r') AND NOT (confdeltype='c' AND conrelid='isa.live_leases'::regclass AND confrelid='isa.tasks'::regclass))))
+       OR (confdeltype NOT IN ('a','r') AND NOT (confdeltype='c' AND conrelid='ensemble.live_leases'::regclass AND confrelid='ensemble.tasks'::regclass))))
    AND NOT EXISTS(SELECT FROM pg_trigger WHERE NOT tgisinternal AND tgrelid IN(SELECT oid FROM tables)
-     AND (tgtype & 8)<>0 AND NOT (tgrelid='isa.posts'::regclass AND tgname='count_posts_delete'
-       AND tgfoid='isa.count_posts()'::regprocedure AND tgtype=8 AND tgenabled IN ('O','A')))`, names).Scan(&ok)
+     AND (tgtype & 8)<>0 AND NOT (tgrelid='ensemble.posts'::regclass AND tgname='count_posts_delete'
+       AND tgfoid='ensemble.count_posts()'::regprocedure AND tgtype=8 AND tgenabled IN ('O','A')))`, names).Scan(&ok)
 	if err != nil {
 		return err
 	}
@@ -120,7 +120,7 @@ func retirementInventory(ctx context.Context, tx pgx.Tx, s Scope) ([]RetirementC
 	for _, table := range retirementTables {
 		// Stream fixed-size row fingerprints in a stable order. No row bytes or
 		// individual row digests leave the inspection process in its receipt.
-		rows, err := tx.Query(ctx, `SELECT sha256(convert_to(to_jsonb(d)::text,'UTF8')) FROM ONLY isa.`+table+` AS d
+		rows, err := tx.Query(ctx, `SELECT sha256(convert_to(to_jsonb(d)::text,'UTF8')) FROM ONLY ensemble.`+table+` AS d
     WHERE tenant=$1 AND space=$2 ORDER BY 1`, s.Tenant, s.Space)
 		if err != nil {
 			return nil, 0, err

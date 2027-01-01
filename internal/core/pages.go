@@ -175,7 +175,7 @@ func (t *Tx) Detail(id string) (Detail, error) {
 	// Resolve only selected public thread labels for human navigation.
 	// The title is never part of a worker's source selection or prompt.
 	if len(m.Follow) > 0 {
-		t.read(`SELECT coalesce(jsonb_object_agg(id,data->>'title'),'{}'::jsonb) FROM isa.threads
+		t.read(`SELECT coalesce(jsonb_object_agg(id,data->>'title'),'{}'::jsonb) FROM ensemble.threads
             WHERE tenant=$1 AND space=$2 AND id=ANY($3) AND data->>'private'='false'`, &d.TopicNames, t.Tenant, t.Space, m.Follow)
 	}
 	for i := range d.Effects {
@@ -202,16 +202,16 @@ func (t *Tx) LatestEvents(limit int) []Event {
 		return []Event{}
 	}
 	return list[Event](t, `WITH tail AS MATERIALIZED (
-  SELECT seq,mission,data FROM isa.events
+  SELECT seq,mission,data FROM ensemble.events
   WHERE $1 OR public_seq IS NOT NULL OR data->>'actor'=$2 ORDER BY seq DESC LIMIT $3
  ), head AS (
   SELECT CASE WHEN $1 THEN cursor ELSE public_cursor+(
-    SELECT count(*) FROM isa.events WHERE public_seq IS NULL AND data->>'actor'=$2
-  ) END AS total FROM isa.workspaces
+    SELECT count(*) FROM ensemble.events WHERE public_seq IS NULL AND data->>'actor'=$2
+  ) END AS total FROM ensemble.workspaces
  )
  SELECT jsonb_set(
    CASE WHEN e.seq<=coalesce((m.data->>'withheldSeq')::bigint,0)
          THEN (e.data-'subject') || '{"detail":"Withheld"}'::jsonb ELSE e.data END,
    '{seq}',to_jsonb(h.total+1-row_number() OVER (ORDER BY e.seq DESC)))
- FROM tail e CROSS JOIN head h LEFT JOIN isa.missions m ON m.id=e.mission ORDER BY e.seq`, t.Actor.Admin(), t.Actor.ID, limit)
+ FROM tail e CROSS JOIN head h LEFT JOIN ensemble.missions m ON m.id=e.mission ORDER BY e.seq`, t.Actor.Admin(), t.Actor.ID, limit)
 }

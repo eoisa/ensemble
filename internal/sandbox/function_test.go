@@ -6,13 +6,13 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eoisa/isa-harness/internal/config"
-	"github.com/eoisa/isa-harness/internal/core"
-	"github.com/eoisa/isa-harness/internal/project"
+	"github.com/eoisa/ensemble/internal/config"
+	"github.com/eoisa/ensemble/internal/core"
+	"github.com/eoisa/ensemble/internal/project"
 )
 
 func TestIsolatedFunctionChecker(t *testing.T) {
-	module := os.Getenv("ISA_TEST_INVITE_MODULE")
+	module := os.Getenv("ENSEMBLE_TEST_INVITE_MODULE")
 	if module == "" || testing.Short() {
 		t.Skip("use make checker")
 	}

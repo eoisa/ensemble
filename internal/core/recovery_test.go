@@ -71,12 +71,12 @@ func TestRestoreFenceAndReceipt(t *testing.T) {
 // scripts/recovery takes the backup and runs each stage in a separate
 // process. Refuse to touch anything except its named scratch databases.
 func TestRecoveryFixture(t *testing.T) {
-	phase := os.Getenv("ISA_RECOVERY_STEP")
+	phase := os.Getenv("ENSEMBLE_RECOVERY_STEP")
 	if phase == "" {
 		t.Skip("run make recovery")
 	}
-	if !strings.Contains(os.Getenv("ISA_DATABASE_URL"), "dbname=isa_recovery_") || !strings.Contains(os.Getenv("ISA_ADMIN_URL"), "dbname=isa_recovery_") ||
-		os.Getenv("ISA_TEST_NAMESPACE") != "recovery-" {
+	if !strings.Contains(os.Getenv("ENSEMBLE_DATABASE_URL"), "dbname=ensemble_recovery_") || !strings.Contains(os.Getenv("ENSEMBLE_ADMIN_URL"), "dbname=ensemble_recovery_") ||
+		os.Getenv("ENSEMBLE_TEST_NAMESPACE") != "recovery-" {
 		t.Fatal("must use scripts/recovery")
 	}
 	s := database(t)
@@ -157,9 +157,9 @@ func TestRecoveryFixture(t *testing.T) {
 			}
 			if principal == p {
 				var uncertain, revoked, charges int
-				tx.read("SELECT count(*) FROM isa.effects WHERE data->>'state'='unknown'", &uncertain)
-				tx.read("SELECT count(*) FROM isa.decisions WHERE data->>'state'='superseded'", &revoked)
-				tx.read("SELECT count(*) FROM isa.expenses WHERE data->>'state'='unknown'", &charges)
+				tx.read("SELECT count(*) FROM ensemble.effects WHERE data->>'state'='unknown'", &uncertain)
+				tx.read("SELECT count(*) FROM ensemble.decisions WHERE data->>'state'='superseded'", &revoked)
+				tx.read("SELECT count(*) FROM ensemble.expenses WHERE data->>'state'='unknown'", &charges)
 				if uncertain != 2 || revoked != 1 || charges != 1 || tx.Workspace.Held != 99 {
 					t.Fatalf("effects %d decisions %d expenses %d held %d", uncertain, revoked, charges, tx.Workspace.Held)
 				}

@@ -16,7 +16,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/eoisa/isa-harness/internal/project"
+	"github.com/eoisa/ensemble/internal/project"
 )
 
 var objectID = regexp.MustCompile("^[0-9a-f]{40}$")
@@ -165,7 +165,7 @@ func loadCommit(ctx context.Context, dir, commit string, read func(context.Conte
 	if err != nil || !filepath.IsAbs(binary) {
 		return "", nil, errors.New("install Git on an absolute PATH")
 	}
-	tmp, err := os.MkdirTemp("", "isa-source-")
+	tmp, err := os.MkdirTemp("", "ensemble-source-")
 	if err != nil {
 		return "", nil, errors.New("could not create private scratch directory")
 	}

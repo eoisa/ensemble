@@ -153,16 +153,16 @@ class Recall(Expansion):
         # and verify neither the input partition nor its owner changed.
         sql = f"""
         BEGIN READ ONLY;
-        SET LOCAL isa.tenant = 'evaluation-northstar';
-        SET LOCAL isa.space = 'product';
+        SET LOCAL ensemble.tenant = 'evaluation-northstar';
+        SET LOCAL ensemble.space = 'product';
         SELECT coalesce(json_agg(json_build_object('before',w.attempt,'after',g.attempt,'task',g.task)), '[]')
-          FROM isa.recalled_work w JOIN isa.exposures x ON x.id=w.attempt AND x.for_mission=w.mission
-          JOIN isa.corpus_grades g ON g.mission=x.for_mission AND g.task=x.data->>'task'
-          JOIN isa.exposures y ON y.id=g.attempt AND y.for_mission=x.for_mission
+          FROM ensemble.recalled_work w JOIN ensemble.exposures x ON x.id=w.attempt AND x.for_mission=w.mission
+          JOIN ensemble.corpus_grades g ON g.mission=x.for_mission AND g.task=x.data->>'task'
+          JOIN ensemble.exposures y ON y.id=g.attempt AND y.for_mission=x.for_mission
          WHERE w.mission='{mid}' AND w.generation=2 AND w.returned_at IS NOT NULL
            AND x.id<>g.attempt AND x.data->'pack'=y.data->'pack'
            AND x.data->>'revision'=y.data->>'revision'
-           AND NOT EXISTS(SELECT 1 FROM isa.observations WHERE attempt=x.id);
+           AND NOT EXISTS(SELECT 1 FROM ensemble.observations WHERE attempt=x.id);
         COMMIT;
         """
         pairs = save("pairs.json", json.loads(self.sql(sql)))
@@ -232,7 +232,7 @@ if __name__ == "__main__":
             and all(p["graded"] == 12 and p["settled"] == p["issued"] and p["outstanding"] == 0
                     and p["expired"] == p["reserved"] == p["charged"] == p["unknown"] == 0 for p in final)
             and sum(p["issued"] for p in final) == 74, "unexpected process ledger")
-    computed = json.loads(sp.check_output(["isa", "capacity", "recount", "--corpus",
+    computed = json.loads(sp.check_output(["ensemble", "capacity", "recount", "--corpus",
                                           str(folder / "matrix.ndjson"), str(folder / "elapsed.ndjson")]))
     require(computed["result"] == summary and saved("replayed")["source"] == "replayed_grades_unverified_timing",
             "different independent recount")

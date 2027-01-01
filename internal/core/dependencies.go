@@ -119,7 +119,7 @@ func (t *Tx) unlock(m Mission, completed []Task) {
 	if len(ids) == 0 || t.failure != nil {
 		return
 	}
-	candidates := list[Task](t, `SELECT data FROM isa.tasks WHERE tenant=$1 AND space=$2 AND mission=$3
+	candidates := list[Task](t, `SELECT data FROM ensemble.tasks WHERE tenant=$1 AND space=$2 AND mission=$3
      AND task_revision=$4 AND worker_state='pending' AND id=ANY($5) ORDER BY id`, t.Tenant, t.Space, m.ID, m.Revision, ids)
 	cache := map[string]Task{}
 	var ready []Task
@@ -130,7 +130,7 @@ func (t *Tx) unlock(m Mission, completed []Task) {
 			x.State = "ready"
 			x.ReadyAt = t.Now
 			ready = append(ready, x)
-			events = append(events, Event{Kind: "task.unlocked", Mission: m.ID, Subject: x.ID, Detail: x.Name, Actor: "isa-system"})
+			events = append(events, Event{Kind: "task.unlocked", Mission: m.ID, Subject: x.ID, Detail: x.Name, Actor: "ensemble-system"})
 		}
 	}
 	if len(ready) > 0 {

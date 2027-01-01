@@ -2,18 +2,18 @@
 
 An operator can compare a reviewed Git selection with a configured GitHub App destination. Start with the small selection **receipt** from [Git intake](intake.md#review-a-selection). Leave the full submission, checker cases, database credentials and model keys outside the review environment.
 
-This command is separate from `isa validate`. Ordinary validation and the first pass below stay offline. It cannot run inside a role-restricted staging container.
+This command is separate from `ensemble validate`. Ordinary validation and the first pass below stay offline. It cannot run inside a role-restricted staging container.
 
 Once a mission delivers, [compare the PR and issue with the recorded change](github-audit.md). That uses a separate export and approval.
 
 ## Review offline
 
-Use a connected policy with a GitHub block. Supply the actual tenant and workspace IDs. Keep both receipts private. If the selection is already prepared, use its existing receipt or get a new one with `isa snapshot check` against the same commit.
+Use a connected policy with a GitHub block. Supply the actual tenant and workspace IDs. Keep both receipts private. If the selection is already prepared, use its existing receipt or get a new one with `ensemble snapshot check` against the same commit.
 
 ```sh
-export ISA_CONFIG=/path/to/connected-workspace.json
+export ENSEMBLE_CONFIG=/path/to/connected-workspace.json
 umask 077
-isa github-check acme/product .local/selection-receipt.json > .local/github-review.json
+ensemble github-check acme/product .local/selection-receipt.json > .local/github-review.json
 cat .local/github-review.json
 ```
 
@@ -27,7 +27,7 @@ Only after approval, provide the App private key using the configured environmen
 
 ```sh
 review=$(jq -er 'select(.mode == "offline") | .reviewSHA256' .local/github-review.json)
-isa github-check acme/product .local/selection-receipt.json --contact-github "$review"
+ensemble github-check acme/product .local/selection-receipt.json --contact-github "$review"
 ```
 
 The operator authorizes these operations for this check only.
@@ -42,4 +42,4 @@ Look for `mode: verified`, `checkedAt` and `tokenRevoked: true`. The output excl
 
 This compares a local receipt with GitHub at a point in time. It does not read the deployed database, confirm the actual import, validate CI safety, test write permission, check protected branch rules or approve a launch. Publication repeats its own checks under the assignment and cost limits. Verify bills, CI ownership, actual PR and comment readbacks and recovery in a separately authorized trial.
 
-[Transport tests](../internal/publication/review_test.go) cover a second file, changed content, size and digest errors, branch movement, a broader grant, redirects, cancellation and refused revocation. [Command tests](../cmd/isa/github_check_test.go) exercise the public example, mismatched reviews and invalid inputs. Automated tests do not contact GitHub.
+[Transport tests](../internal/publication/review_test.go) cover a second file, changed content, size and digest errors, branch movement, a broader grant, redirects, cancellation and refused revocation. [Command tests](../cmd/ensemble/github_check_test.go) exercise the public example, mismatched reviews and invalid inputs. Automated tests do not contact GitHub.

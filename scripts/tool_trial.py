@@ -12,29 +12,29 @@ CASES = (
 
 
 def configure(env, root):
-    name = Path(env["ISA_CONFIG"])
+    name = Path(env["ENSEMBLE_CONFIG"])
     data = json.loads(name.read_text())
-    if not data["demo"] or not env["ISA_TEST_NAMESPACE"] or len(data["workspaces"]) != 2:
+    if not data["demo"] or not env["ENSEMBLE_TEST_NAMESPACE"] or len(data["workspaces"]) != 2:
         raise RuntimeError("expected only the disposable local pilot workspaces")
     module = root / ".local/inference/activation.wasm"
-    entry = json.loads(sp.check_output(["isa", "tools", "example", module], env=env))
+    entry = json.loads(sp.check_output(["ensemble", "tools", "example", module], env=env))
     if entry["spec"]["sha256"] != hashlib.sha256(module.read_bytes()).hexdigest():
         raise RuntimeError("local module changed")
     data["workspaces"][0]["tools"] = [entry]
     name.write_text(json.dumps(data))
-    sp.run(["isa", "sync"], env=env, check=True)
+    sp.run(["ensemble", "sync"], env=env, check=True)
     return entry["spec"]
 
 
 def catalog(env, policy):
-    current, = json.loads(sp.check_output(["isa", "tools"], env=env))
-    peer = dict(env, ISA_PROFILE="juniper/alex")
-    if json.loads(sp.check_output(["isa", "tools"], env=peer)):
+    current, = json.loads(sp.check_output(["ensemble", "tools"], env=env))
+    peer = dict(env, ENSEMBLE_PROFILE="juniper/alex")
+    if json.loads(sp.check_output(["ensemble", "tools"], env=peer)):
         raise RuntimeError("tool visible outside workspace")
     if current != dict(policy, id=current["id"]):
         raise RuntimeError("unexpected tool projection")
     for identity, key in [(env, "0" * 64), (peer, current["id"])]:
-        call = sp.run(["isa", "run", "--device", "--tool", key, "Do not grant."],
+        call = sp.run(["ensemble", "run", "--device", "--tool", key, "Do not grant."],
                       env=identity, capture_output=True, timeout=15)
         if not call.returncode or b"403" not in call.stderr:
             raise RuntimeError("wrong digest or audience did not fail closed")
@@ -92,16 +92,16 @@ REPEAT_GOAL = ("Use the activation tool to compare missed first projects for dir
 
 
 def repeat(env, out, tool, verify_requests, required=False):
-    if not env["ISA_TEST_NAMESPACE"] or not json.loads(Path(env["ISA_CONFIG"]).read_text())["demo"]:
+    if not env["ENSEMBLE_TEST_NAMESPACE"] or not json.loads(Path(env["ENSEMBLE_CONFIG"]).read_text())["demo"]:
         raise RuntimeError("expected an isolated demonstration")
 
     def cli(*args):
-        return json.loads(sp.check_output(["isa", *args], env=env, timeout=30))
+        return json.loads(sp.check_output(["ensemble", *args], env=env, timeout=30))
 
     def run(number, *args):
         mission = cli("run", "--device", "--tool", tool["id"], *args)["id"]
         try:
-            sp.run(["isa", "watch", mission], env=env, stdout=sp.DEVNULL,
+            sp.run(["ensemble", "watch", mission], env=env, stdout=sp.DEVNULL,
                    stderr=sp.PIPE, timeout=240, check=False)
         except sp.TimeoutExpired:
             cli("stop", mission)
@@ -139,7 +139,7 @@ def repeat(env, out, tool, verify_requests, required=False):
             or c["state"] != "proposed" or c["origin"] != source["id"] or c["thread"] != thread):
         raise RuntimeError("invalid proposal or unexpected data")
     # The second mission cannot preempt the human review.
-    denied = sp.run(["isa", "run", "--device", "--tool", tool["id"], "--repeat", post],
+    denied = sp.run(["ensemble", "run", "--device", "--tool", tool["id"], "--repeat", post],
                     env=env, capture_output=True, timeout=15)
     if not denied.returncode or b"404" not in denied.stderr:
         raise RuntimeError("adoption before approval did not fail closed")
@@ -163,7 +163,7 @@ def repeat(env, out, tool, verify_requests, required=False):
     if (request["issued"] != [post] or request["request"]["forum"] != [dict(id=post, bytes=size, total=size)]
             or any(request["request"].get(k) for k in ("files", "tools", "measurements"))):
         raise RuntimeError("comparison received extra context")
-    answer = sp.check_output(["isa", "ask", dest["id"], "Did the repeated counts agree?"], env=env, timeout=30).decode()
+    answer = sp.check_output(["ensemble", "ask", dest["id"], "Did the repeated counts agree?"], env=env, timeout=30).decode()
     if "identical counts" not in answer or result["result"] not in answer:
         raise RuntimeError("missing comparison in the human response")
     replies = cli("analysis", source["id"])["items"][0].get("replies")

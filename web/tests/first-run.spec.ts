@@ -100,7 +100,7 @@ test('device choice is explicit and retries use the original submission', async 
   expect(requests[1]).toEqual(requests[0])
   expect(JSON.parse(requests[0].body)).toMatchObject({
     mode: 'local',
-    localModel: 'isa-qwen3-4b',
+    localModel: 'ensemble-qwen3-4b',
     snapshot: 'studio-demo',
     deliverable: 'change',
     forum: true,

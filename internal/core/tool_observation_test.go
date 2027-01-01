@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eoisa/isa-harness/internal/fixture"
+	"github.com/eoisa/ensemble/internal/fixture"
 )
 
 // Deterministic receipt exercise. The separate WASI test checks real host

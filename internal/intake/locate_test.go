@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eoisa/isa-harness/internal/project"
+	"github.com/eoisa/ensemble/internal/project"
 )
 
 func locatedFixture(t *testing.T) (string, string, func(...string) string, func(string, string), Portfolio) {

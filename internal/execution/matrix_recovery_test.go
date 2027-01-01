@@ -8,18 +8,18 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eoisa/isa-harness/internal/config"
-	"github.com/eoisa/isa-harness/internal/core"
-	"github.com/eoisa/isa-harness/internal/observed"
-	"github.com/eoisa/isa-harness/internal/sandbox"
-	"github.com/eoisa/isa-harness/internal/workset"
+	"github.com/eoisa/ensemble/internal/config"
+	"github.com/eoisa/ensemble/internal/core"
+	"github.com/eoisa/ensemble/internal/observed"
+	"github.com/eoisa/ensemble/internal/sandbox"
+	"github.com/eoisa/ensemble/internal/workset"
 )
 
 // Exercise real preflight, settlement and re-admission. Hold the workspace
 // writer across a scheduled heartbeat. In the exhaustion trial, combine
 // an injected read timeout with a separate blocked renewal.
 func TestMatrixHostRecovery(t *testing.T) {
-	module, db := os.Getenv("ISA_TEST_INVITE_MODULE"), os.Getenv("ISA_DATABASE_URL")
+	module, db := os.Getenv("ENSEMBLE_TEST_INVITE_MODULE"), os.Getenv("ENSEMBLE_DATABASE_URL")
 	if module == "" || db == "" || testing.Short() {
 		t.Skip("make checker")
 	}

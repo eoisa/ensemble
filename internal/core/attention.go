@@ -28,7 +28,7 @@ type AttentionPage struct {
 	Now   time.Time      `json:"now"`
 }
 
-const ownAttention = ` FROM isa.owner_attention
+const ownAttention = ` FROM ensemble.owner_attention
  WHERE tenant=$1 AND space=$2 AND owner_id=$3 `
 
 func (t *Tx) NeedsAttention() bool {
@@ -109,7 +109,7 @@ func (t *Tx) Attention(kind, after string) (AttentionPage, error) {
   'charges',p.bills,'reserved',p.bill_limit,'writes',p.writes)
  FROM page p CROSS JOIN LATERAL (
   SELECT data,coalesce((data->>'withheldThrough')::int >= (data->>'revision')::int,false) AS redacted
-  FROM isa.missions WHERE tenant=$1 AND space=$2 AND id=p.mission AND data->>'owner'=$3 OFFSET 0
+  FROM ensemble.missions WHERE tenant=$1 AND space=$2 AND id=p.mission AND data->>'owner'=$3 OFFSET 0
  ) m ORDER BY p.lane,p.point,p.mission`, args...)
 	if len(out.Items) > InboxLimit {
 		out.Items = out.Items[:InboxLimit]

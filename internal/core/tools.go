@@ -7,7 +7,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/eoisa/isa-harness/internal/project"
+	"github.com/eoisa/ensemble/internal/project"
 )
 
 const (
@@ -38,7 +38,7 @@ func (s ToolSpec) Digest() string {
 		ABI                    string
 		Attempts, Seconds, MiB int
 		Spec                   ToolSpec
-	}{"isa.counts.v1", ToolAttempts, ToolSeconds, ToolMemoryMiB, s})
+	}{"ensemble.counts.v1", ToolAttempts, ToolSeconds, ToolMemoryMiB, s})
 }
 
 func validToolList(values []string, limit int, test func(string) bool) bool {

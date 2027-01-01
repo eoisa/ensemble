@@ -3,7 +3,7 @@ package core
 import (
 	"slices"
 
-	"github.com/eoisa/isa-harness/internal/project"
+	"github.com/eoisa/ensemble/internal/project"
 )
 
 type PatchExport struct {

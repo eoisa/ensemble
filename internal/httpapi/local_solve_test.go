@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eoisa/isa-harness/internal/config"
-	"github.com/eoisa/isa-harness/internal/core"
+	"github.com/eoisa/ensemble/internal/config"
+	"github.com/eoisa/ensemble/internal/core"
 )
 
 func TestLocalSolvePinsAndRollback(t *testing.T) {
@@ -40,7 +40,7 @@ func TestLocalSolvePinsAndRollback(t *testing.T) {
 	}
 	post := func(handler http.Handler, actor *http.Cookie, in localSolve, v, device string, want int) core.Receipt {
 		t.Helper()
-		return expect(t, request(handler, actor, "POST", path, encode(in), "Idempotency-Key", "one_solve", "X-Isa-View", v, "X-Isa-Device", device), want)
+		return expect(t, request(handler, actor, "POST", path, encode(in), "Idempotency-Key", "one_solve", "X-Ensemble-View", v, "X-Ensemble-Device", device), want)
 	}
 	counts := func() (int, int) {
 		var o struct {
@@ -55,8 +55,8 @@ func TestLocalSolvePinsAndRollback(t *testing.T) {
 		return len(o.Sources), len(o.Missions)
 	}
 	ns, nm := counts()
-	expect(t, request(h, a.admin, "POST", path, encode(input), "X-Isa-Device", profile), 409)
-	expect(t, request(h, a.admin, "POST", path, encode(input), "X-Isa-View", view), 409)
+	expect(t, request(h, a.admin, "POST", path, encode(input), "X-Ensemble-Device", profile), 409)
+	expect(t, request(h, a.admin, "POST", path, encode(input), "X-Ensemble-View", view), 409)
 	post(h, a.admin, input, view, "other", 409)
 	post(h, a.admin, input, view+"other", profile, 409)
 	post(h, a.user, input, view, profile, 409)

@@ -65,14 +65,14 @@ func (s *Store) ReportWorker(ctx context.Context, scope Scope, slots, assigned i
 		return ErrInvalid
 	}
 	return s.system(ctx, scope, func(t *Tx) error {
-		t.exec(`INSERT INTO isa.worker_checkins(tenant,space,executor,pool_tag,config_version,incarnation,slots,shared,assigned,process_role)
+		t.exec(`INSERT INTO ensemble.worker_checkins(tenant,space,executor,pool_tag,config_version,incarnation,slots,shared,assigned,process_role)
     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
     ON CONFLICT(tenant,space,executor) DO UPDATE SET config_version=excluded.config_version,
      incarnation=excluded.incarnation,slots=excluded.slots,shared=excluded.shared,assigned=excluded.assigned,process_role=excluded.process_role`,
 			scope.Tenant, scope.Space, t.executor, t.poolTag, pin.Version, pin.Incarnation, slots, len(s.pins) > 1, assigned, s.process)
 		// Keep cleanup bounded even when a host returns after a long outage.
-		t.exec(`DELETE FROM isa.worker_checkins WHERE tenant=$1 AND space=$2 AND executor IN (
-     SELECT executor FROM isa.worker_checkins WHERE tenant=$1 AND space=$2 AND seen_at < $3::timestamptz - interval '10 minutes'
+		t.exec(`DELETE FROM ensemble.worker_checkins WHERE tenant=$1 AND space=$2 AND executor IN (
+     SELECT executor FROM ensemble.worker_checkins WHERE tenant=$1 AND space=$2 AND seen_at < $3::timestamptz - interval '10 minutes'
      ORDER BY seen_at LIMIT 16)`, scope.Tenant, scope.Space, t.Now)
 		return t.failure
 	})
@@ -100,15 +100,15 @@ func (t *Tx) Fleet(after string) (Fleet, error) {
 	var f Fleet
 	t.read(`WITH visible AS MATERIALIZED (
    SELECT executor, pool_tag, process_role, slots, shared, assigned, seen_at, seen_at > $5::timestamptz - interval '30 seconds' AS recent
-   FROM isa.worker_checkins
+   FROM ensemble.worker_checkins
    WHERE tenant=$1 AND space=$2 AND config_version=$3 AND incarnation=$4
      AND seen_at > $5::timestamptz - interval '10 minutes' AND seen_at <= $5
   ), samples AS (SELECT * FROM visible WHERE executor>$6 ORDER BY executor LIMIT $7)
   SELECT jsonb_build_object(
    'demand',jsonb_build_object('cap',$8::int,
-     'running',(SELECT count(*) FROM (SELECT 1 FROM isa.missions
+     'running',(SELECT count(*) FROM (SELECT 1 FROM ensemble.missions
        WHERE tenant=$1 AND space=$2 AND data->>'state'='running' LIMIT $8) r),
-     'publishing',(SELECT count(*) FROM (SELECT 1 FROM isa.missions
+     'publishing',(SELECT count(*) FROM (SELECT 1 FROM ensemble.missions
        WHERE tenant=$1 AND space=$2 AND data->>'state'='publishing' LIMIT $8) p)),
    'recent',count(*) FILTER(WHERE recent),'quiet',count(*) FILTER(WHERE NOT recent),
    'exclusiveSlots',coalesce(sum(slots) FILTER(WHERE recent AND NOT shared AND process_role<>'publisher'),0),

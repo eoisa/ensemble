@@ -148,7 +148,7 @@ func (r *Relay) Answer(key, id, sdp string, authorized func(context.Context) boo
 	})
 	var taken atomic.Bool
 	pc.OnDataChannel(func(dc *webrtc.DataChannel) {
-		if dc.Label() != "isa-voice-v1" || !dc.Ordered() || !taken.CompareAndSwap(false, true) {
+		if dc.Label() != "ensemble-voice-v1" || !dc.Ordered() || !taken.CompareAndSwap(false, true) {
 			cancel()
 			return
 		}

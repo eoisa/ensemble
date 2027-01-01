@@ -1,6 +1,6 @@
 package core
 
-import "github.com/eoisa/isa-harness/internal/fixture"
+import "github.com/eoisa/ensemble/internal/fixture"
 
 // Imported products have a new workspace-local ID on every import. The
 // embedded product has a stable name across upgrades, so pin its file
@@ -17,7 +17,7 @@ func agentVersion(id string) string {
 	return ""
 }
 
-// Keep this encoding in step with isa.posts.agent_source. Identifiers
+// Keep this encoding in step with ensemble.posts.agent_source. Identifiers
 // cannot contain a colon. An empty scope matches unbound posts only.
 func boardSnapshot(id string) string {
 	if v := agentVersion(id); v != "" {
@@ -72,7 +72,7 @@ func (t *Tx) inheritBoardAudience(p *Post, m Mission) error {
    'agentSnapshot',v.data->'agentSnapshot','agentVersion',v.data->'agentVersion')
  FROM unnest($3::text[]) w(id)
  CROSS JOIN LATERAL (
-   SELECT data FROM isa.posts WHERE tenant=$1 AND space=$2 AND id=w.id OFFSET 0
+   SELECT data FROM ensemble.posts WHERE tenant=$1 AND space=$2 AND id=w.id OFFSET 0
  ) v`, t.Tenant, t.Space, m.Context)
 	if t.failure != nil {
 		return t.failure

@@ -6,14 +6,14 @@ The [staggered drill](staggered-renewals.md) supplies 35,000 synthetic assignmen
 
 ## What moved
 
-* [Migration 042](../internal/core/migrations/042_live_leases.sql) adds a short row for each running task. A trigger inserts the deadline on assignment and removes it when work leaves the running state. The original task document keeps the terms at issuance. The current deadline and provisional count come from `isa.live_tasks`, a [caller-rights view](https://www.postgresql.org/docs/17/sql-createview.html) over the two tables. Both tables enforce workspace and process boundaries. Follow the [upgrade procedure](connected.md#change-an-existing-deployment) before using this version.
+* [Migration 042](../internal/core/migrations/042_live_leases.sql) adds a short row for each running task. A trigger inserts the deadline on assignment and removes it when work leaves the running state. The original task document keeps the terms at issuance. The current deadline and provisional count come from `ensemble.live_tasks`, a [caller-rights view](https://www.postgresql.org/docs/17/sql-createview.html) over the two tables. Both tables enforce workspace and process boundaries. Follow the [upgrade procedure](connected.md#change-an-existing-deployment) before using this version.
 * The [heartbeat transaction](../internal/core/returns.go) still checks authorization, source access, generation, ancestry, assignment, inputs and billing. It pipelines at most 32 keyed updates under the same lock. Every update must match a live, unexpired attempt. One missing match rolls the group back. The normal retry path can then evaluate each caller separately.
 * A missing or mismatched clock confers no authority. The [lease tests](../internal/core/leases_test.go) cover that failure, transaction rollback, pause, cross-tenant access and expiry at the exact renewed deadline. Treat clock corruption as an incident. Freeze the affected workspace and reconcile its holds before recovery. The scheduler cannot infer a missing deadline.
 * Provisional evaluator counts are still observations. An interrupted attempt contributes no grade or verified interval. The completed check and final ledger entry decide what counts.
 
 ## Comparing the two representations
 
-The order was **A1, B1, B2, A2**, with a fresh socket-only cluster each time. A uses the [prior implementation](https://github.com/eoisa/isa-harness/tree/74be860d02ee4017b27d08c1b1287ac9bc78f227) with the same measurement code as B. B uses the first version with separate lease rows. Each measurement used PostgreSQL 17 on one Apple M5 Max, `GOMAXPROCS=3` in the test process and the same continuous local evaluation replay in a separate process.
+The order was **A1, B1, B2, A2**, with a fresh socket-only cluster each time. A uses the [prior implementation](https://github.com/eoisa/ensemble/tree/74be860d02ee4017b27d08c1b1287ac9bc78f227) with the same measurement code as B. B uses the first version with separate lease rows. Each measurement used PostgreSQL 17 on one Apple M5 Max, `GOMAXPROCS=3` in the test process and the same continuous local evaluation replay in a separate process.
 
 The [meter](../internal/execution/stagger_test.go) samples PostgreSQL's [write-ahead log insertion position and total relation size](https://www.postgresql.org/docs/17/functions-admin.html) through a separate connection. Differences in log position are **cluster-wide** and include the second customer and background work. They do not measure physical device writes. Storage sizes include the indexes on tasks and clocks. Sizes use decimal MB. The counters for requested and timed checkpoints are included in each file.
 
@@ -84,7 +84,7 @@ A separate [prepared statement test](../internal/core/skew_test.go) measures **d
 
 ## Checking the same operation on PostgreSQL 16 and 17
 
-The [first Linux run](https://github.com/eoisa/isa-harness/actions/runs/52732937422) on PostgreSQL 16.16 failed the one-job pause test. The same 72,415 and 72,414 row reads reproduced on a local build of 16.16. The inner queries found the target IDs. In the update, only the workspace prefix of the key became an index condition. PostgreSQL filtered the ID array after reading the rest of the workspace. A join still read 37,400 other expense rows. Individual keyed updates inside one server function reduced the counts to 14 and 13, with one application round trip for the function.
+The [first Linux run](https://github.com/eoisa/ensemble/actions/runs/52732937422) on PostgreSQL 16.16 failed the one-job pause test. The same 72,415 and 72,414 row reads reproduced on a local build of 16.16. The inner queries found the target IDs. In the update, only the workspace prefix of the key became an index condition. PostgreSQL filtered the ID array after reading the rest of the workspace. A join still read 37,400 other expense rows. Individual keyed updates inside one server function reduced the counts to 14 and 13, with one application round trip for the function.
 
 Adding 2,400 accepted tasks on the target mission exposed a further 2,400 reads with a generic plan. [Migration 045](../internal/core/migrations/045_scope_pause.sql) adds a partial index for unfinished tasks, selects running work separately for a pause and checks the full key and state on every update. The database still holds the same transaction and writer lock. The new index adds write cost on task transitions.
 
@@ -111,7 +111,7 @@ One run of `make wave` used 350,132 cumulative row reads to insert 35,005 synthe
 
 ## Freezing the whole workspace
 
-The one-row update loop in 045 fixed the small pause and [timed out during a 35,000-job freeze](https://github.com/eoisa/isa-harness/actions/runs/52735717726). A local 16.16 run also hit the 15-second statement deadline while updating charges. Each single-row update invoked the statement triggers that maintain account totals, owner attention and task counts.
+The one-row update loop in 045 fixed the small pause and [timed out during a 35,000-job freeze](https://github.com/eoisa/ensemble/actions/runs/52735717726). A local 16.16 run also hit the 15-second statement deadline while updating charges. Each single-row update invoked the statement triggers that maintain account totals, owner attention and task counts.
 
 A development branch switched to a set-based update above 32 targets. A full freeze completed in 9.820 seconds. On the other hand, pausing just 33 jobs beside 35,000 unrelated jobs cost 37,643 row reads. Combining the task ranges in a single union left the generic plan prone to reading the entire workspace. These observations informed the [final query](../internal/core/migrations/046_grouped_pause.sql).
 
@@ -233,7 +233,7 @@ The [cold import test](../internal/core/corpus_test.go) loads 35,000 grades insi
 
 One settlement transaction now loads parent records for the whole matrix batch. It still validates each worker's ancestry, issued input, authority and current lease. It also writes qualifying observations in a single ordered insert. A repeated provider receipt still contributes at most one observation. A valid grade with an elapsed interval shorter than its clock uncertainty may have no observation.
 
-The following local measurements used the same proof query and four Go scheduling threads. The individual variant used [the earlier return path](https://github.com/eoisa/isa-harness/blob/dcc7102/internal/core/returns.go) and [observation writes](https://github.com/eoisa/isa-harness/blob/dcc7102/internal/core/activity.go). The order was reversed for the second pair. All four runs used 452,984,832 comparisons. Each settled 28,000 grades in 880 grade statements and reported 29,442 settlements, zero retries, zero remaining leases and no charges.
+The following local measurements used the same proof query and four Go scheduling threads. The individual variant used [the earlier return path](https://github.com/eoisa/ensemble/blob/dcc7102/internal/core/returns.go) and [observation writes](https://github.com/eoisa/ensemble/blob/dcc7102/internal/core/activity.go). The order was reversed for the second pair. All four runs used 452,984,832 comparisons. Each settled 28,000 grades in 880 grade statements and reported 29,442 settlements, zero retries, zero remaining leases and no charges.
 
 | In order | Timed jobs | Timing inserts | Release to delivery | Exclusive lock request p95 | Final proof |
 | --- | ---: | ---: | ---: | ---: | ---: |

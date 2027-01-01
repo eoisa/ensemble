@@ -5,7 +5,7 @@ import (
 	"errors"
 	"time"
 
-	"github.com/eoisa/isa-harness/internal/project"
+	"github.com/eoisa/ensemble/internal/project"
 )
 
 type Dispatch struct {
@@ -42,8 +42,8 @@ func (t *Tx) validEffect(m Mission, e Effect) (Artifact, Artifact, bool) {
 	return a, v, ok && t.ownerAuthorized(m)
 }
 
-const publishingExists = "SELECT EXISTS(SELECT 1 FROM isa.missions WHERE data->>'state'='publishing')"
-const publishingMissions = "SELECT data FROM isa.missions WHERE data->>'state'='publishing' ORDER BY data->>'updated'"
+const publishingExists = "SELECT EXISTS(SELECT 1 FROM ensemble.missions WHERE data->>'state'='publishing')"
+const publishingMissions = "SELECT data FROM ensemble.missions WHERE data->>'state'='publishing' ORDER BY data->>'updated'"
 
 func (s *Store) NextEffect(ctx context.Context, scope Scope) (Dispatch, error) {
 	if !s.HandlesPublication() {
@@ -288,7 +288,7 @@ func (s *Store) AuthorizeRelease(ctx context.Context, d Dispatch) error {
 func (t *Tx) candidate(m Mission, id string) (Artifact, Artifact, error) {
 	var a, v Artifact
 	if id == "" {
-		ids := list[string](t, `SELECT id FROM isa.artifacts WHERE mission=$1 AND
+		ids := list[string](t, `SELECT id FROM ensemble.artifacts WHERE mission=$1 AND
       (data->>'revision')::int=$2 AND data->>'kind'='patch' LIMIT 2`, m.ID, m.Revision)
 		switch len(ids) {
 		case 0:
@@ -313,7 +313,7 @@ func (t *Tx) assessed(m Mission, id string) (Artifact, Artifact, error) {
 	if !t.get("artifacts", id, &a) || a.Mission != m.ID || a.Revision != m.Revision || a.Kind != "patch" || a.Revision <= m.Withheld {
 		return a, v, invalid("select a patch from this revision")
 	}
-	verdicts := list[Artifact](t, `SELECT data FROM isa.artifacts WHERE mission=$1 AND data->>'verifies'=$2
+	verdicts := list[Artifact](t, `SELECT data FROM ensemble.artifacts WHERE mission=$1 AND data->>'verifies'=$2
      AND data->>'kind'='verdict' LIMIT 2`, m.ID, id)
 	if len(verdicts) != 1 {
 		return a, v, invalid("expected one independent verdict for this patch")
@@ -352,7 +352,7 @@ func (t *Tx) finishPublication(m *Mission) bool {
 		}
 	}
 	var report string
-	if !t.read(`SELECT data->>'output' FROM isa.tasks WHERE mission=$1 AND
+	if !t.read(`SELECT data->>'output' FROM ensemble.tasks WHERE mission=$1 AND
    (data->>'revision')::int=$2 AND data->>'role'='lead' AND data->>'state'='accepted'`, &report, m.ID, m.Revision) || report == "" {
 		t.fail(ErrConflict)
 		return false

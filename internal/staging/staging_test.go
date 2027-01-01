@@ -13,9 +13,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eoisa/isa-harness/internal/config"
-	"github.com/eoisa/isa-harness/internal/strictjson"
-	"github.com/eoisa/isa-harness/internal/workset"
+	"github.com/eoisa/ensemble/internal/config"
+	"github.com/eoisa/ensemble/internal/strictjson"
+	"github.com/eoisa/ensemble/internal/workset"
 )
 
 func example(t *testing.T) (*config.Config, Plan) {
@@ -45,7 +45,7 @@ func manifest(t *testing.T, c *config.Config, p Plan) map[string]object {
 	if err := Render(&again, c, p); err != nil || !bytes.Equal(first.Bytes(), again.Bytes()) {
 		t.Fatal("unstable rendering")
 	}
-	for _, s := range []string{"example-issuer-subject", c.Origin, c.OIDC.Issuer, c.OIDC.ClientID, "ISA_ADMIN_URL", "envFrom", "hostNetwork", "hostPath", "NodePort", "LoadBalancer", "ACME_FAKE_SECRET", strings.Repeat("a", 64), strings.Repeat("b", 64)} {
+	for _, s := range []string{"example-issuer-subject", c.Origin, c.OIDC.Issuer, c.OIDC.ClientID, "ENSEMBLE_ADMIN_URL", "envFrom", "hostNetwork", "hostPath", "NodePort", "LoadBalancer", "ACME_FAKE_SECRET", strings.Repeat("a", 64), strings.Repeat("b", 64)} {
 		if bytes.Contains(first.Bytes(), []byte(s)) {
 			t.Fatal("sensitive content or unexpected exposure", s)
 		}
@@ -94,11 +94,11 @@ func TestComponents(t *testing.T) {
 	c, p := example(t)
 	t.Setenv("ACME_OPENAI_TOKEN", "ACME_FAKE_SECRET")
 	items := manifest(t, c, p)
-	svc := at(items["Service/isa-api"], "spec")
+	svc := at(items["Service/ensemble-api"], "spec")
 	expect(t, svc, "type", "ClusterIP", "selector", labels(api))
 	expect(t, row(svc, "ports"), "targetPort", "http", "port", 7310.0)
 	for kind, pool := range map[string]Pool{api: p.API, worker: p.Workers} {
-		name := "isa-" + kind
+		name := "ensemble-" + kind
 		expect(t, items["ServiceAccount/"+name], "automountServiceAccountToken", false)
 		d := at(items["Deployment/"+name], "spec")
 		expect(t, d, "selector", selector(kind), "replicas", float64(pool.Replicas))
@@ -114,9 +114,9 @@ func TestComponents(t *testing.T) {
 		expect(t, at(proc, "securityContext", "capabilities"), "drop", []any{"ALL"})
 		expect(t, at(proc, "resources"), "limits", at(proc, "resources", "requests"))
 		expect(t, at(row(pod, "volumes"), "secret"), "secretName", p.ConfigSecret, "defaultMode", float64(0440))
-		wanted := []string{"ISA_DATABASE_URL", "ACME_OIDC_SECRET"}
+		wanted := []string{"ENSEMBLE_DATABASE_URL", "ACME_OIDC_SECRET"}
 		if kind == worker {
-			wanted = []string{"ISA_DATABASE_URL", "ACME_ANTHROPIC_TOKEN", "ACME_OPENAI_TOKEN"}
+			wanted = []string{"ENSEMBLE_DATABASE_URL", "ACME_ANTHROPIC_TOKEN", "ACME_OPENAI_TOKEN"}
 		}
 		var names []string
 		env := map[string]string{}
@@ -137,7 +137,7 @@ func TestComponents(t *testing.T) {
 		if !slices.Equal(names, wanted) {
 			t.Fatal("credentials crossed roles", kind, names)
 		}
-		env["ISA_DATABASE_URL"] = dsn(p, pool)
+		env["ENSEMBLE_DATABASE_URL"] = dsn(p, pool)
 		command := proc["args"].([]any)[0].(string)
 		get := func(key string) string { return env[key] }
 		if err := Check(c, command, env[Environment], get); err != nil {
@@ -149,7 +149,7 @@ func TestComponents(t *testing.T) {
 			if command != "serve" || len(pod["volumes"].([]any)) != 1 || Check(c, "probe", env[Environment], get) != nil {
 				t.Fatal("API isolation")
 			}
-			expect(t, at(proc, "readinessProbe", "exec"), "command", []any{"/isa", "probe"})
+			expect(t, at(proc, "readinessProbe", "exec"), "command", []any{"/ensemble", "probe"})
 			peers := row(net, "ingress")["from"].([]any)
 			if len(peers) != 1 {
 				t.Fatal("gateway selectors must be conjunctive")
@@ -200,10 +200,10 @@ func TestStageRejections(t *testing.T) {
 		"default":           func(_ *config.Config, p *Plan) { p.Namespace = "default" },
 		"system":            func(_ *config.Config, p *Plan) { p.Namespace = "kube-system" },
 		"gateway":           func(_ *config.Config, p *Plan) { p.Gateway.Namespace = p.Namespace },
-		"tag":               func(_ *config.Config, p *Plan) { p.Image = "registry.example.org/product/isa:latest" },
+		"tag":               func(_ *config.Config, p *Plan) { p.Image = "registry.example.org/product/ensemble:latest" },
 		"registry":          func(_ *config.Config, p *Plan) { p.Image = strings.Replace(p.Image, "registry.example.org/", "", 1) },
 		"digest":            func(_ *config.Config, p *Plan) { p.Image += "a" },
-		"privileged pool":   func(_ *config.Config, p *Plan) { p.Workers.Login = "isa_admin" },
+		"privileged pool":   func(_ *config.Config, p *Plan) { p.Workers.Login = "ensemble_admin" },
 		"shared pool":       func(_ *config.Config, p *Plan) { p.API.Login = p.Workers.Login },
 		"shared secret":     func(_ *config.Config, p *Plan) { p.API.Secret = p.Workers.Secret },
 		"config secret":     func(_ *config.Config, p *Plan) { p.ConfigSecret = p.API.Secret },
@@ -223,7 +223,7 @@ func TestStageRejections(t *testing.T) {
 		"link local":        func(_ *config.Config, p *Plan) { p.Providers[0] = netip.MustParsePrefix("169.254.169.254/32") },
 		"missing claim":     func(_ *config.Config, p *Plan) { p.CheckersClaim = "" },
 		"wrong module": func(c *config.Config, _ *Plan) {
-			c.Workspaces[0].Sandbox.Module = "/run/isa/checks/../config/config.json"
+			c.Workspaces[0].Sandbox.Module = "/run/ensemble/checks/../config/config.json"
 		},
 		"wrong snapshot": func(c *config.Config, _ *Plan) { c.Workspaces[0].Sandbox.Snapshot = "" },
 		"publication": func(c *config.Config, _ *Plan) {
@@ -233,7 +233,7 @@ func TestStageRejections(t *testing.T) {
 		"voice":            func(c *config.Config, _ *Plan) { c.Workspaces[0].Voice = true },
 		"proxy":            func(c *config.Config, _ *Plan) { c.OIDC.Secret = "HTTPS_PROXY" },
 		"pool override":    func(c *config.Config, _ *Plan) { c.OIDC.Secret = "PGHOST" },
-		"command override": func(c *config.Config, _ *Plan) { c.OIDC.Secret = "ISA_ADMIN_URL" },
+		"command override": func(c *config.Config, _ *Plan) { c.OIDC.Secret = "ENSEMBLE_ADMIN_URL" },
 	} {
 		t.Run(name, func(t *testing.T) {
 			c, p := example(t)
@@ -258,7 +258,7 @@ func TestStageCapabilities(t *testing.T) {
 	p.Providers = nil
 	p.DNS = append(p.DNS, netip.MustParsePrefix("2001:db8::53/128"))
 	data := manifest(t, c, p)
-	if len(at(data["NetworkPolicy/isa-worker"], "spec")["egress"].([]any)) != 2 {
+	if len(at(data["NetworkPolicy/ensemble-worker"], "spec")["egress"].([]any)) != 2 {
 		t.Fatal("unnecessary worker egress")
 	}
 	c, p = example(t)
@@ -267,7 +267,7 @@ func TestStageCapabilities(t *testing.T) {
 	t.Setenv(w.GitHub.Key, "ACME_FAKE_SECRET")
 	items := manifest(t, c, p)
 	for _, role := range []string{"api", "worker"} {
-		b, err := json.Marshal(items["Deployment/isa-"+role])
+		b, err := json.Marshal(items["Deployment/ensemble-"+role])
 		if err != nil || bytes.Contains(b, []byte(w.GitHub.Key)) != (role == "worker") {
 			t.Fatal("worker-only GitHub credential")
 		}
@@ -279,7 +279,7 @@ func TestStagePins(t *testing.T) {
 	pool := p.Workers
 	raw := p.binding(c.Installation()[0].Digest, worker, pool)
 	db := dsn(p, pool)
-	env := map[string]string{"ISA_WORKERS": strconv.Itoa(pool.Slots), "ISA_DATABASE_URL": db, "ISA_POOL_LOGIN": pool.Login, "ACME_OPENAI_TOKEN": "SYNTHETIC", "ACME_ANTHROPIC_TOKEN": "SYNTHETIC"}
+	env := map[string]string{"ENSEMBLE_WORKERS": strconv.Itoa(pool.Slots), "ENSEMBLE_DATABASE_URL": db, "ENSEMBLE_POOL_LOGIN": pool.Login, "ACME_OPENAI_TOKEN": "SYNTHETIC", "ACME_ANTHROPIC_TOKEN": "SYNTHETIC"}
 	check := func(cmd, pin string, changes map[string]string) error {
 		e := maps.Clone(env)
 		maps.Copy(e, changes)
@@ -293,11 +293,11 @@ func TestStagePins(t *testing.T) {
 		t.Fatal(err)
 	}
 	for i, bad := range []string{"", "invalid,SYNTHETIC", db + " user=other", db + " dbname=other", db + " host=other.example.org", db + " port=2200", db + " sslmode=disable", db + " sslmode=require", db + " host=" + p.Database.Host + ",another.example.org", db + " pool_max_conns=12", db + " pool_min_conns=20", db + " pool_min_idle_conns=20"} {
-		if check("worker", raw, map[string]string{"ISA_DATABASE_URL": bad}) == nil {
+		if check("worker", raw, map[string]string{"ENSEMBLE_DATABASE_URL": bad}) == nil {
 			t.Fatalf("database substitution %d", i)
 		}
 	}
-	for k, v := range map[string]string{"ISA_API_ONLY": "true", "ISA_LISTEN": "127.0.0.1:7310", "ISA_POOL_LOGIN": p.API.Login, "ISA_ADMIN_URL": "SYNTHETIC", "ACME_OIDC_SECRET": "SYNTHETIC", "ACME_OPENAI_TOKEN": "", "ISA_WORKERS": "7", "ISA_DEVICE_SOCKET": "/tmp/test", "ISA_NATS_URL": "SYNTHETIC"} {
+	for k, v := range map[string]string{"ENSEMBLE_API_ONLY": "true", "ENSEMBLE_LISTEN": "127.0.0.1:7310", "ENSEMBLE_POOL_LOGIN": p.API.Login, "ENSEMBLE_ADMIN_URL": "SYNTHETIC", "ACME_OIDC_SECRET": "SYNTHETIC", "ACME_OPENAI_TOKEN": "", "ENSEMBLE_WORKERS": "7", "ENSEMBLE_DEVICE_SOCKET": "/tmp/test", "ENSEMBLE_NATS_URL": "SYNTHETIC"} {
 		if check("worker", raw, map[string]string{k: v}) == nil {
 			t.Fatalf("accepted environment drift %s", k)
 		}
@@ -325,7 +325,7 @@ func TestAnalysisMount(t *testing.T) {
 	w.Sandbox = nil
 	data := manifest(t, c, p)
 	for _, role := range []string{"worker", "api"} {
-		b, err := json.Marshal(data["Deployment/isa-"+role])
+		b, err := json.Marshal(data["Deployment/ensemble-"+role])
 		if err != nil || bytes.Contains(b, []byte(checksDir)) != (role == "worker") || bytes.Contains(b, []byte(p.CheckersClaim)) != (role == "worker") {
 			t.Fatal("wrong analysis mount", role, err)
 		}
@@ -369,7 +369,7 @@ func TestMatrixBinding(t *testing.T) {
 	p.CheckersClaim = ""
 	items := manifest(t, c, p)
 	for kind, pool := range map[string]Pool{worker: p.Workers, api: p.API} {
-		pod := at(items["Deployment/isa-"+kind], "spec", "template", "spec")
+		pod := at(items["Deployment/ensemble-"+kind], "spec", "template", "spec")
 		if len(pod["volumes"].([]any)) != 1 {
 			t.Fatal("unneeded evaluator volume")
 		}
@@ -383,14 +383,14 @@ func TestMatrixBinding(t *testing.T) {
 				env[name] = "SYNTHETIC"
 			}
 		}
-		env["ISA_DATABASE_URL"] = dsn(p, pool)
+		env["ENSEMBLE_DATABASE_URL"] = dsn(p, pool)
 		command := "worker"
 		want := "2"
 		if kind == api {
 			command = "serve"
 			want = ""
 		}
-		if env["ISA_MATRIX_CHILD_THREADS"] != want {
+		if env["ENSEMBLE_MATRIX_CHILD_THREADS"] != want {
 			t.Fatal("wrong matrix configuration")
 		}
 		check := func() error { return Check(c, command, env[Environment], func(k string) string { return env[k] }) }
@@ -401,13 +401,13 @@ func TestMatrixBinding(t *testing.T) {
 			if bad == want {
 				continue
 			}
-			env["ISA_MATRIX_CHILD_THREADS"] = bad
+			env["ENSEMBLE_MATRIX_CHILD_THREADS"] = bad
 			if check() == nil {
 				t.Fatal("accepted changed process limit", kind, bad)
 			}
 		}
-		env["ISA_MATRIX_CHILD_THREADS"] = want
-		env["ISA_DEVICE_CHECKER"] = "/different"
+		env["ENSEMBLE_MATRIX_CHILD_THREADS"] = want
+		env["ENSEMBLE_DEVICE_CHECKER"] = "/different"
 		if check() == nil {
 			t.Fatal("unexpected checker override")
 		}
@@ -433,7 +433,7 @@ func TestWidePolicyBinding(t *testing.T) {
 	p.Workers.Replicas, p.Workers.Slots, p.Workers.MatrixThreads = 20, 1300, 1
 	p.Database.Connections = p.API.Connections*p.API.Replicas + p.Workers.Connections*p.Workers.Replicas
 	_ = manifest(t, c, p)
-	env := map[string]string{"ISA_MATRIX_CHILD_THREADS": "1", "ISA_WORKERS": "1300", "ISA_POOL_LOGIN": p.Workers.Login, "ISA_DATABASE_URL": dsn(p, p.Workers)}
+	env := map[string]string{"ENSEMBLE_MATRIX_CHILD_THREADS": "1", "ENSEMBLE_WORKERS": "1300", "ENSEMBLE_POOL_LOGIN": p.Workers.Login, "ENSEMBLE_DATABASE_URL": dsn(p, p.Workers)}
 	check := func() error {
 		raw := p.binding(c.Installation()[0].Digest, worker, p.Workers)
 		return Check(c, "worker", raw, func(k string) string { return env[k] })
@@ -441,11 +441,11 @@ func TestWidePolicyBinding(t *testing.T) {
 	if err := check(); err != nil {
 		t.Fatal(err)
 	}
-	env["ISA_WORKERS"] = "1301"
+	env["ENSEMBLE_WORKERS"] = "1301"
 	if err := check(); err == nil {
 		t.Fatal("worker exceeded reviewed allocation")
 	}
-	env["ISA_WORKERS"] = "1300"
+	env["ENSEMBLE_WORKERS"] = "1300"
 	invalid := func() {
 		t.Helper()
 		var out bytes.Buffer
@@ -457,13 +457,13 @@ func TestWidePolicyBinding(t *testing.T) {
 	invalid()
 	p.Workers.Replicas = 1
 	p.Workers.MatrixThreads = 2
-	env["ISA_MATRIX_CHILD_THREADS"] = "2"
+	env["ENSEMBLE_MATRIX_CHILD_THREADS"] = "2"
 	invalid()
 	if err := check(); err == nil {
 		t.Fatal("worker exceeded single-thread scope")
 	}
 	p.Workers.MatrixThreads = 1
-	env["ISA_MATRIX_CHILD_THREADS"] = "1"
+	env["ENSEMBLE_MATRIX_CHILD_THREADS"] = "1"
 	w.Routes = routes
 	invalid()
 	if err := check(); err == nil {
@@ -471,7 +471,7 @@ func TestWidePolicyBinding(t *testing.T) {
 	}
 	w.Routes = nil
 	p.Workers.Slots = 4097
-	env["ISA_WORKERS"] = "4097"
+	env["ENSEMBLE_WORKERS"] = "4097"
 	invalid()
 	if err := check(); err == nil {
 		t.Fatal("too many policy slots")
@@ -489,7 +489,7 @@ func TestDedicatedNodePlacement(t *testing.T) {
 	ordinary := manifest(t, c, mode)
 	seen := map[string]bool{}
 	for _, kind := range []string{api, worker} {
-		name := "Deployment/isa-" + kind
+		name := "Deployment/ensemble-" + kind
 		pool := p.nodePool(kind)
 		if !label.MatchString(pool) || seen[pool] {
 			t.Fatal("invalid or shared label", pool)

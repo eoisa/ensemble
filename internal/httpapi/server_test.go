@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eoisa/isa-harness/internal/config"
-	"github.com/eoisa/isa-harness/internal/core"
+	"github.com/eoisa/ensemble/internal/config"
+	"github.com/eoisa/ensemble/internal/core"
 )
 
 const origin = "http://127.0.0.1:7310"
@@ -51,14 +51,14 @@ func expect(t *testing.T, w *httptest.ResponseRecorder, code int) core.Receipt {
 }
 func setup(t *testing.T) testAPI {
 	t.Helper()
-	url := os.Getenv("ISA_DATABASE_URL")
-	if testing.Short() || url == "" || os.Getenv("ISA_ADMIN_URL") == "" {
+	url := os.Getenv("ENSEMBLE_DATABASE_URL")
+	if testing.Short() || url == "" || os.Getenv("ENSEMBLE_ADMIN_URL") == "" {
 		t.Skip("requires isolated database")
 	}
-	if err := core.Migrate(t.Context(), os.Getenv("ISA_ADMIN_URL")); err != nil {
+	if err := core.Migrate(t.Context(), os.Getenv("ENSEMBLE_ADMIN_URL")); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("ISA_TEST_NAMESPACE", core.ID("api")+"-")
+	t.Setenv("ENSEMBLE_TEST_NAMESPACE", core.ID("api")+"-")
 	f := filepath.Join(t.TempDir(), "config.json")
 	if err := config.InitDemo(f, origin); err != nil {
 		t.Fatal(err)
@@ -228,7 +228,7 @@ func TestEmergencyFreeze(t *testing.T) {
 func TestDeviceAvailableOnlyToAuthorizedDemoAdmin(t *testing.T) {
 	a := setup(t)
 	path := "/v1/workspaces/product/missions"
-	input := `{"localModel":"isa-qwen3-4b","goal":"Analyze activation"}`
+	input := `{"localModel":"ensemble-qwen3-4b","goal":"Analyze activation"}`
 	expect(t, request(a.first, a.admin, "POST", path, input), 403)
 	cfg := &config.Config{Demo: true, Origin: origin, Workspaces: []config.Workspace{a.workspace}}
 	h, err := (&Server{Config: cfg, Store: a.store, DeviceBinding: "checked-module"}).Handler(t.Context())
@@ -237,7 +237,7 @@ func TestDeviceAvailableOnlyToAuthorizedDemoAdmin(t *testing.T) {
 	}
 	for _, actor := range []*http.Cookie{a.user, a.reviewer} {
 		expect(t, request(h, actor, "POST", path, input), 403)
-		expect(t, request(h, actor, "POST", path, input, "X-Isa-Device", "checked-module"), 403)
+		expect(t, request(h, actor, "POST", path, input, "X-Ensemble-Device", "checked-module"), 403)
 		if strings.Contains(request(h, actor, "GET", "/v1/overview", "").Body.String(), "checked-module") {
 			t.Fatal("device approval offered to unauthorized account")
 		}
@@ -247,10 +247,10 @@ func TestDeviceAvailableOnlyToAuthorizedDemoAdmin(t *testing.T) {
 	if !strings.Contains(request(h, a.admin, "GET", "/v1/overview", "").Body.String(), "checked-module") {
 		t.Fatal("no local profile binding")
 	}
-	expect(t, request(h, a.admin, "POST", path, input, "X-Isa-Device", "stale", "Idempotency-Key", "device_trial"), 409)
-	r := expect(t, request(h, a.admin, "POST", path, input, "X-Isa-Device", "checked-module", "Idempotency-Key", "device_trial"), 200)
-	expect(t, request(h, a.admin, "POST", path, input, "X-Isa-Device", "stale", "Idempotency-Key", "device_trial"), 409)
-	same := expect(t, request(h, a.admin, "POST", path, input, "X-Isa-Device", "checked-module", "Idempotency-Key", "device_trial"), 200)
+	expect(t, request(h, a.admin, "POST", path, input, "X-Ensemble-Device", "stale", "Idempotency-Key", "device_trial"), 409)
+	r := expect(t, request(h, a.admin, "POST", path, input, "X-Ensemble-Device", "checked-module", "Idempotency-Key", "device_trial"), 200)
+	expect(t, request(h, a.admin, "POST", path, input, "X-Ensemble-Device", "stale", "Idempotency-Key", "device_trial"), 409)
+	same := expect(t, request(h, a.admin, "POST", path, input, "X-Ensemble-Device", "checked-module", "Idempotency-Key", "device_trial"), 200)
 	if same != r {
 		t.Fatal("duplicate device mission")
 	}

@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/eoisa/isa-harness/internal/strictjson"
+	"github.com/eoisa/ensemble/internal/strictjson"
 )
 
 // Test listeners are owned by the operator. They need no application
@@ -21,7 +21,7 @@ type StartupCheck struct {
 	Publication *netip.Addr `json:"publication,omitempty"`
 }
 
-const StartupEnvironment = "ISA_STARTUP_CHECK"
+const StartupEnvironment = "ENSEMBLE_STARTUP_CHECK"
 
 type startupTargets struct {
 	Role string `json:"role"`
@@ -81,7 +81,7 @@ func (p Plan) initCheck(kind string, resources object) object {
 	data, _ := json.Marshal(startupTargets{Role: kind, StartupCheck: *p.Startup})
 	return object{
 		"name": "check-isolation", "image": p.Image, "imagePullPolicy": "IfNotPresent",
-		"command": []string{"/isa"}, "args": []string{"check-isolation"},
+		"command": []string{"/ensemble"}, "args": []string{"check-isolation"},
 		"env": []object{{"name": StartupEnvironment, "value": string(data)}},
 		"securityContext": object{"allowPrivilegeEscalation": false, "readOnlyRootFilesystem": true,
 			"capabilities": object{"drop": []string{"ALL"}}},

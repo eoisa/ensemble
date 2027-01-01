@@ -27,26 +27,26 @@ type LocalModel struct {
 // NewLocalModel only connects to the private Unix socket prepared by scripts/with-device.
 func NewLocalModel(t *testing.T) *LocalModel {
 	t.Helper()
-	return privateModel(t, os.Getenv("ISA_DEVICE_SOCKET"), "isa-qwen3-4b")
+	return privateModel(t, os.Getenv("ENSEMBLE_DEVICE_SOCKET"), "ensemble-qwen3-4b")
 }
 
 // NewSecondLocalModel uses a second private socket and a distinct model identity.
 // This test helper never accepts a remote endpoint or provider credentials.
 func NewSecondLocalModel(t *testing.T) *LocalModel {
 	t.Helper()
-	address := os.Getenv("ISA_SECOND_SOCKET")
-	first, err := os.Lstat(os.Getenv("ISA_DEVICE_SOCKET"))
+	address := os.Getenv("ENSEMBLE_SECOND_SOCKET")
+	first, err := os.Lstat(os.Getenv("ENSEMBLE_DEVICE_SOCKET"))
 	second, other := os.Lstat(address)
 	if err != nil || other != nil || os.SameFile(first, second) {
 		t.Fatal("expected two distinct inference sockets")
 	}
-	return privateModel(t, address, "isa-qwen3-8b")
+	return privateModel(t, address, "ensemble-qwen3-8b")
 }
 
 func privateModel(t *testing.T, address, name string) *LocalModel {
 	t.Helper()
 	dir := filepath.Dir(address)
-	if !filepath.IsAbs(address) || filepath.Clean(address) != address || filepath.Base(address) != "inference.sock" || !strings.HasPrefix(filepath.Base(dir), "isa-model.") {
+	if !filepath.IsAbs(address) || filepath.Clean(address) != address || filepath.Base(address) != "inference.sock" || !strings.HasPrefix(filepath.Base(dir), "ensemble-model.") {
 		t.Fatal("run with scripts/with-device")
 	}
 	for _, part := range []string{dir, address} {

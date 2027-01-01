@@ -11,9 +11,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eoisa/isa-harness/internal/config"
-	"github.com/eoisa/isa-harness/internal/core"
-	"github.com/eoisa/isa-harness/internal/project"
+	"github.com/eoisa/ensemble/internal/config"
+	"github.com/eoisa/ensemble/internal/core"
+	"github.com/eoisa/ensemble/internal/project"
 )
 
 type remoteCI struct {
@@ -83,11 +83,11 @@ func (c *remoteCI) respond(f *fake, req *http.Request, path string) (any, error,
 			v.ClientID = "mismatched-id"
 		}
 		return obj{"data": obj{"createCommitOnBranch": obj{"clientMutationId": v.ClientID, "commit": obj{"oid": roundID(c.round)}}}}, nil, true
-	case "/git/ref/heads/isa/" + f.mission:
+	case "/git/ref/heads/ensemble/" + f.mission:
 		if !f.branch {
 			return nil, nil, false
 		}
-		name := "refs/heads/isa/" + f.mission
+		name := "refs/heads/ensemble/" + f.mission
 		if mode == "ref" {
 			name += "2"
 		}
@@ -109,7 +109,7 @@ func (c *remoteCI) respond(f *fake, req *http.Request, path string) (any, error,
 		if mode == "deleted" {
 			return []pull{}, nil, true
 		}
-		return []pull{{Number: num, User: actor{42}, State: "open", Body: f.created, Head: tip{"isa/" + f.mission, head, actor{5}}, Base: tip{"main", baseID, actor{5}}}}, nil, true
+		return []pull{{Number: num, User: actor{42}, State: "open", Body: f.created, Head: tip{"ensemble/" + f.mission, head, actor{5}}, Base: tip{"main", baseID, actor{5}}}}, nil, true
 	case "/commits/" + head + "/check-runs":
 		if req.URL.Query().Get("filter") != "latest" {
 			f.t.Fatal("check query")

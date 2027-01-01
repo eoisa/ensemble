@@ -13,40 +13,40 @@ All three also need the reviewed policy and any database trust roots. Each proce
 ## Set up the three logins
 
 1. Start with [the example workspace](../examples/staging/publication/workspace.json) and [matching plan](../examples/staging/publication/plan.json). They have fictitious accounts, addresses, identifiers and hashes. Pin the real source, allowed paths, exact repo, issue, App, installation, protected checks, provider accounts and limits through [connected setup](connected.md). The [owner gate](connected-portfolio.md#require-extra-owner-checks-before-github-contact) is optional.
-2. Set `processLogins.api`, `processLogins.tasks` and `processLogins.publisher` to distinct new dedicated login names. Validate offline with `isa validate`. Configure one connected workspace with `isa init` or the reviewed [sync procedure](connected.md#change-an-existing-deployment). Use separate offline credentials for migration, initialization and granting access. The long-lived processes refuse `ISA_ADMIN_URL`.
+2. Set `processLogins.api`, `processLogins.tasks` and `processLogins.publisher` to distinct new dedicated login names. Validate offline with `ensemble validate`. Configure one connected workspace with `ensemble init` or the reviewed [sync procedure](connected.md#change-an-existing-deployment). Use separate offline credentials for migration, initialization and granting access. The long-lived processes refuse `ENSEMBLE_ADMIN_URL`.
 3. Create and register each physical role following [database identity](database-identity.md). The operator uses the exact deployed configuration and an attributable case reference. A role name, flag, board message or proposed tool action cannot grant access.
 4. Check the three receipts and provision the corresponding runtime secrets. The process opens the connection under the assigned login and compares the active grant against the workspace policy digest. No role-switching pooler or shared runtime login can stand in for these identities.
 
 ```sh
-# Offline administrator with ISA_ADMIN_URL and ISA_CONFIG
-isa db-access allow isa_pool_acme_api CHANGE-246
-isa db-access allow isa_pool_acme_workers CHANGE-246
-isa db-access allow isa_pool_acme_publisher CHANGE-246
-isa db-access show isa_pool_acme_publisher
+# Offline administrator with ENSEMBLE_ADMIN_URL and ENSEMBLE_CONFIG
+ensemble db-access allow ensemble_pool_acme_api CHANGE-246
+ensemble db-access allow ensemble_pool_acme_workers CHANGE-246
+ensemble db-access allow ensemble_pool_acme_publisher CHANGE-246
+ensemble db-access show ensemble_pool_acme_publisher
 ```
 
-Run each command below **in its own environment**, with `ISA_DATABASE_URL` matching `ISA_POOL_LOGIN`. The sample uses six task slots and two publication slots per replica. On a staged pod the renderer supplies these settings. Run the separate offline validation command from the corresponding secret environment before rollout.
+Run each command below **in its own environment**, with `ENSEMBLE_DATABASE_URL` matching `ENSEMBLE_POOL_LOGIN`. The sample uses six task slots and two publication slots per replica. On a staged pod the renderer supplies these settings. Run the separate offline validation command from the corresponding secret environment before rollout.
 
 ```sh
 # API
-ISA_POOL_LOGIN=isa_pool_acme_api ISA_API_ONLY=true isa serve
+ENSEMBLE_POOL_LOGIN=ensemble_pool_acme_api ENSEMBLE_API_ONLY=true ensemble serve
 ```
 
 ```sh
 # Tasks
-isa validate --worker
-ISA_POOL_LOGIN=isa_pool_acme_workers ISA_WORKERS=6 isa worker
+ensemble validate --worker
+ENSEMBLE_POOL_LOGIN=ensemble_pool_acme_workers ENSEMBLE_WORKERS=6 ensemble worker
 ```
 
 ```sh
 # Publication
-isa validate --publisher
-ISA_POOL_LOGIN=isa_pool_acme_publisher ISA_WORKERS=2 isa worker
+ensemble validate --publisher
+ENSEMBLE_POOL_LOGIN=ensemble_pool_acme_publisher ENSEMBLE_WORKERS=2 ensemble worker
 ```
 
 Both back-end processes use the same binary. A task poll cannot take a publication lease. A publication poll cannot claim tasks or complete their charges. A blocked or missing publisher leaves publication work in the existing queue. Keep at least one of each role healthy and monitor the original mission deadlines. The workspace check-in panel separates recent task and publisher slots and warns about missing reports. Check-ins are recent process samples. Use the actual execution intervals for concurrency measurements.
 
-With an optional [JetStream bridge](worker-pools.md), the default consumer groups for split workers are `tasks` and `publisher`. Use different groups for those roles if overriding `ISA_WORKER_GROUP`. An outbox message can wake the process. It carries no authority and database polling remains available. The example Kubernetes plan uses polling.
+With an optional [JetStream bridge](worker-pools.md), the default consumer groups for split workers are `tasks` and `publisher`. Use different groups for those roles if overriding `ENSEMBLE_WORKER_GROUP`. An outbox message can wake the process. It carries no authority and database polling remains available. The example Kubernetes plan uses polling.
 
 ## What PostgreSQL enforces
 
@@ -69,7 +69,7 @@ Apply [migration 059](../internal/core/migrations/059_private_forum.sql) with th
 | Check whether a mission is under an open hold | Allowed | Allowed |
 | Remove a hold or change the affected list | Denied | Denied |
 
-**A private source can still stop publication.** A workspace member may have used an approved public summary in a mission. If a moderator later withdraws its source, the service traces the affected work. Each open case affecting a mission has one record in `isa.incident_blocks` with its workspace, case ID and affected mission IDs. It carries no report body, source ID, reporter or decision note. A database [trigger](https://www.postgresql.org/docs/17/sql-createtrigger.html) copies the affected list in the case transaction. It runs with the caller's permissions. A write requires a readable, matching case. Resolution clears that list, preserves the case history and leaves the original material withdrawn. Older open holds enter the same index during migration. Reports without a hold create no entries.
+**A private source can still stop publication.** A workspace member may have used an approved public summary in a mission. If a moderator later withdraws its source, the service traces the affected work. Each open case affecting a mission has one record in `ensemble.incident_blocks` with its workspace, case ID and affected mission IDs. It carries no report body, source ID, reporter or decision note. A database [trigger](https://www.postgresql.org/docs/17/sql-createtrigger.html) copies the affected list in the case transaction. It runs with the caller's permissions. A write requires a readable, matching case. Resolution clears that list, preserves the case history and leaves the original material withdrawn. Older open holds enter the same index during migration. Reports without a hold create no entries.
 
 **Reporting stays independent.** Workers can warn a person about content they received. The existing unique index on an open source and category handles concurrent reports. The reporting worker needs no access to the inbox. Only the API can inspect or resolve cases, subject to the member's privileges. Retiring a workspace covers both the original reports and the mission lists.
 
@@ -94,8 +94,8 @@ Without `processLogins`, the existing combined worker, API and loopback modes re
 Render the [ten resources](staging.md) for review. The extra three are a ServiceAccount, NetworkPolicy and Deployment for the publisher. There is one inbound API Service. Never apply the fictitious example directly.
 
 ```sh
-ISA_CONFIG=examples/staging/publication/workspace.json \
-  isa stage examples/staging/publication/plan.json > publication-list.json
+ENSEMBLE_CONFIG=examples/staging/publication/workspace.json \
+  ensemble stage examples/staging/publication/plan.json > publication-list.json
 ```
 
 * Use different Secret names for the configuration, API, tasks and publisher. The generator enumerates individual keys and disables service account tokens. Follow [Kubernetes Secret access guidance](https://kubernetes.io/docs/concepts/configuration/secret/#information-security-for-secrets).
@@ -105,7 +105,7 @@ ISA_CONFIG=examples/staging/publication/workspace.json \
 
 ## Rotate or retire
 
-Grant removal stops new work. It cannot retract a request already delivered to GitHub. Keep the existing uncertain-write handling and inspect the remote state before retrying. The operator can revoke a single publisher login with `isa db-access revoke LOGIN CASE` without revoking task or API access. If only a password changes, keep the same approved physical role and refresh its credentials. For a configuration change, including a change to the login names, reserve fresh names for **all** three roles. Sync retires the previous grants and pauses unfinished work. Recheck the new grants before resuming. Switching between combined and separated publication changes the mission's authority binding. Renaming the three logins while retaining separation does not by itself change the approved destination.
+Grant removal stops new work. It cannot retract a request already delivered to GitHub. Keep the existing uncertain-write handling and inspect the remote state before retrying. The operator can revoke a single publisher login with `ensemble db-access revoke LOGIN CASE` without revoking task or API access. If only a password changes, keep the same approved physical role and refresh its credentials. For a configuration change, including a change to the login names, reserve fresh names for **all** three roles. Sync retires the previous grants and pauses unfinished work. Recheck the new grants before resuming. Switching between combined and separated publication changes the mission's authority binding. Renaming the three logins while retaining separation does not by itself change the approved destination.
 
 ## Evidence and limits
 

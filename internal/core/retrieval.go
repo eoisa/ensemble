@@ -7,7 +7,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/eoisa/isa-harness/internal/project"
+	"github.com/eoisa/ensemble/internal/project"
 )
 
 // ReadResult is local to the task. Its receipt is visible to oversight
@@ -93,7 +93,7 @@ func (t *Tx) retrieve(m Mission, x *Task, a Action) error {
 				return ErrInvalid
 			}
 			// A catalog position counts records, unlike text byte offsets.
-			q := `SELECT data-'body'-'edits' FROM isa.artifacts
+			q := `SELECT data-'body'-'edits' FROM ensemble.artifacts
              WHERE mission=$1 AND (data->>'revision')::int=$2`
 			args := []any{m.ID, m.Revision, a.Offset}
 			if scoped {

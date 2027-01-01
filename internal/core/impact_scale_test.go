@@ -12,23 +12,23 @@ import (
 // scan look cheap when a long tail of unrelated leaves arrives immediately
 // afterwards. Exercise both settings and ensure the caller's choice survives.
 func TestImpactSkew(t *testing.T) {
-	if os.Getenv("ISA_SCALE_TEST") != "yes" {
+	if os.Getenv("ENSEMBLE_SCALE_TEST") != "yes" {
 		t.Skip("make scale")
 	}
 	s := database(t)
 	p := seed(t, s)
 	ctx := t.Context()
-	admin, err := pgx.Connect(ctx, os.Getenv("ISA_ADMIN_URL"))
+	admin, err := pgx.Connect(ctx, os.Getenv("ENSEMBLE_ADMIN_URL"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer admin.Close(ctx)
-	if !strings.HasPrefix(admin.Config().Database, "isa_drill_") {
+	if !strings.HasPrefix(admin.Config().Database, "ensemble_drill_") {
 		t.Fatal("requires the disposable scale database")
 	}
 	var root, thread string
 	add := func(tx *Tx, first, last int) {
-		tx.exec(`INSERT INTO isa.posts(tenant,space,id,data)
+		tx.exec(`INSERT INTO ensemble.posts(tenant,space,id,data)
     SELECT $1,$2,'stat_'||i,$3::jsonb||jsonb_build_object(
       'id','stat_'||i,'references',jsonb_build_array(CASE WHEN i<=32 THEN $4::text ELSE 'stat_'||(i-32) END))
     FROM generate_series($5::int,$6::int) i`, p.Tenant, p.Space, Post{Thread: thread, Text: "Example", Intent: "result", Created: tx.Now}, root, first, last)
@@ -44,7 +44,7 @@ func TestImpactSkew(t *testing.T) {
 		return tx.failure
 	})
 	id := impactAlert(t, s, p, root)
-	if _, err := admin.Exec(ctx, "ANALYZE isa.post_links"); err != nil {
+	if _, err := admin.Exec(ctx, "ANALYZE ensemble.post_links"); err != nil {
 		t.Fatal(err)
 	}
 	mustWrite(t, s, p, func(tx *Tx) error {
@@ -54,7 +54,7 @@ func TestImpactSkew(t *testing.T) {
 		tx.exec("SET LOCAL plan_cache_mode=force_generic_plan")
 		reads := func() int {
 			var v int
-			tx.read(`SELECT coalesce(idx_tup_fetch,0)+seq_tup_read FROM pg_stat_xact_user_tables WHERE schemaname='isa' AND relname='post_links'`, &v)
+			tx.read(`SELECT coalesce(idx_tup_fetch,0)+seq_tup_read FROM pg_stat_xact_user_tables WHERE schemaname='ensemble' AND relname='post_links'`, &v)
 			return v
 		}
 		for _, setting := range []string{"on", "off", "on"} {
@@ -76,7 +76,7 @@ func TestImpactSkew(t *testing.T) {
 	})
 	// Collect statistics without any of the following workspace's posts.
 	// TestTopicBurst then inserts that workspace and queries in one transaction.
-	if _, err := admin.Exec(ctx, "ANALYZE isa.posts; ANALYZE isa.threads"); err != nil {
+	if _, err := admin.Exec(ctx, "ANALYZE ensemble.posts; ANALYZE ensemble.threads"); err != nil {
 		t.Fatal(err)
 	}
 	t.Run("DifferentWorkspace", TestTopicBurst)
@@ -84,21 +84,21 @@ func TestImpactSkew(t *testing.T) {
 	// workspace. Their route is common. A workspace-wide route lookup
 	// appears cheap until one thread grows in a fresh tenant.
 	mustWrite(t, s, p, func(tx *Tx) error {
-		tx.exec(`INSERT INTO isa.threads(tenant,space,id,data,accepted_at)
+		tx.exec(`INSERT INTO ensemble.threads(tenant,space,id,data,accepted_at)
 			SELECT $1,$2,'room_'||i,jsonb_build_object('id','room_'||i,'private',false),$3::timestamptz
 			FROM generate_series(1,10043) i`, p.Tenant, p.Space, tx.Now)
 		threadReads := func() int64 {
 			var n int64
 			tx.read(`SELECT (coalesce(idx_tup_fetch,0)+seq_tup_read)::bigint FROM pg_stat_xact_user_tables
-				WHERE schemaname='isa' AND relname='threads'`, &n)
+				WHERE schemaname='ensemble' AND relname='threads'`, &n)
 			return n
 		}
 		before := threadReads()
-		tx.exec(`INSERT INTO isa.posts(tenant,space,id,data,accepted_at)
+		tx.exec(`INSERT INTO ensemble.posts(tenant,space,id,data,accepted_at)
 			SELECT $1,$2,'branch_'||i,(src.data-'references')||jsonb_build_object(
 			'id','branch_'||i,'thread','room_'||i,'allowAgents',true,'held',false,'author','alex',
 			'intent','finding','text','synthetic branch'),$3::timestamptz
-			FROM isa.posts src CROSS JOIN generate_series(1,10043) i
+			FROM ensemble.posts src CROSS JOIN generate_series(1,10043) i
 			WHERE src.tenant=$1 AND src.space=$2 AND src.id='stat_1'`, p.Tenant, p.Space, tx.Now)
 		if tx.failure != nil {
 			return tx.failure
@@ -109,19 +109,19 @@ func TestImpactSkew(t *testing.T) {
 			t.Fatalf("unbounded thread updates: %d", delta)
 		}
 		var count int
-		if !tx.read(`SELECT count(*) FROM isa.threads WHERE starts_with(id,'room_') AND post_count=1`, &count) || count != 10043 {
+		if !tx.read(`SELECT count(*) FROM ensemble.threads WHERE starts_with(id,'room_') AND post_count=1`, &count) || count != 10043 {
 			t.Fatal("missing topic skew", count, tx.failure)
 		}
 		return tx.failure
 	})
-	if _, err := admin.Exec(ctx, "ANALYZE isa.posts"); err != nil {
+	if _, err := admin.Exec(ctx, "ANALYZE ensemble.posts"); err != nil {
 		t.Fatal(err)
 	}
 	t.Run("ManySmallThreads", TestTopicBurst)
 	// Exercise the first topic page before and after the planner learns
 	// about the larger workspace. This probe uses a fresh tenant each time.
 	t.Run("ColdTopicList", testNewWorkspaceTopic)
-	if _, err := admin.Exec(ctx, "ANALYZE isa.threads"); err != nil {
+	if _, err := admin.Exec(ctx, "ANALYZE ensemble.threads"); err != nil {
 		t.Fatal(err)
 	}
 	t.Run("WarmTopicList", testNewWorkspaceTopic)
@@ -138,7 +138,7 @@ func testNewWorkspaceTopic(t *testing.T) {
 		citePost(t, tx, th.ID, "finding", "One reading")
 		reads := func() int64 {
 			var n int64
-			tx.read(`SELECT sum(coalesce(idx_tup_fetch,0)+seq_tup_read)::bigint FROM pg_stat_xact_user_tables WHERE schemaname='isa' AND relname IN ('posts','threads')`, &n)
+			tx.read(`SELECT sum(coalesce(idx_tup_fetch,0)+seq_tup_read)::bigint FROM pg_stat_xact_user_tables WHERE schemaname='ensemble' AND relname IN ('posts','threads')`, &n)
 			return n
 		}
 		for _, mode := range []string{"force_generic_plan", "force_custom_plan"} {

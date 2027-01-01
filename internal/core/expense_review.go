@@ -66,9 +66,9 @@ func (t *Tx) reviewExpenses(id string) (ExpenseReview, Mission, error) {
 	rows := list[row](t, `SELECT jsonb_build_object('key',e.id,'value',e.data,'revision',
   (SELECT CASE WHEN x.for_mission=$3 AND x.data->>'id'=e.id AND x.data->>'attempt'=e.id
      AND x.data->>'task'=e.data->>'task' AND x.data->>'provider'=e.data->>'provider'
-     THEN x.for_revision END FROM isa.exposures x
+     THEN x.for_revision END FROM ensemble.exposures x
     WHERE x.tenant=$1 AND x.space=$2 AND x.id=e.id))
- FROM isa.expenses e WHERE tenant=$1 AND space=$2 AND mission=$3 AND unresolved
+ FROM ensemble.expenses e WHERE tenant=$1 AND space=$2 AND mission=$3 AND unresolved
  ORDER BY reserved_at DESC,id DESC LIMIT $4`, t.Tenant, t.Space, m.ID, ExpenseReviewLimit+1)
 	if t.failure != nil {
 		return r, m, t.failure
@@ -119,7 +119,7 @@ func (t *Tx) ReconcileExpenses(id string, in ExpenseAcceptance) (Receipt, error)
 	// Every selected row, the stop ledger, the two budgets and the audit
 	// record change together. Never change worker return timestamps.
 	if !t.read(`WITH settled AS (
-  UPDATE isa.expenses e SET data=e.data || jsonb_build_object(
+  UPDATE ensemble.expenses e SET data=e.data || jsonb_build_object(
    'state','settled','charged',e.data->'reserved','reference',$5::text)
   WHERE e.tenant=$1 AND e.space=$2 AND e.mission=$3 AND e.id=ANY($4::text[]) AND e.unresolved
   RETURNING e.id
@@ -150,12 +150,12 @@ func (t *Tx) ReconcileExpenses(id string, in ExpenseAcceptance) (Receipt, error)
 // The assignment pages are immutable and may refer to a previous
 // generation. A timeout outside a recall needs no new stop record.
 func (t *Tx) resolveMaximums(id string, keys []string) {
-	t.exec(`INSERT INTO isa.recalled_work AS r(tenant,space,mission,generation,attempt,resolved_at,resolution)
+	t.exec(`INSERT INTO ensemble.recalled_work AS r(tenant,space,mission,generation,attempt,resolved_at,resolution)
  SELECT $1,$2,$3,source.generation,k.id,statement_timestamp(),'maximum'
  FROM unnest($4::text[]) k(id) CROSS JOIN LATERAL (
-   SELECT generation FROM isa.recalls c
+   SELECT generation FROM ensemble.recalls c
    WHERE tenant=$1 AND space=$2 AND mission=$3 AND assigned>0
-   AND (SELECT k.id=ANY(attempts) FROM isa.recall_pages WHERE tenant=$1 AND space=$2 AND mission=$3
+   AND (SELECT k.id=ANY(attempts) FROM ensemble.recall_pages WHERE tenant=$1 AND space=$2 AND mission=$3
       AND generation=c.generation AND last_attempt>=k.id ORDER BY last_attempt LIMIT 1)
    ORDER BY generation DESC LIMIT 1
  ) source ORDER BY source.generation,k.id

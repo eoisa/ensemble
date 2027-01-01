@@ -5,14 +5,14 @@ umask 077
 cd "$(dirname "$0")/.."
 scripts/db start
 eval "$(scripts/db env)"
-name="isa_comparison_$$_$RANDOM"
-pg=( -h "$PWD/.local/pg" -p 55439 -U isa_setup )
+name="ensemble_comparison_$$_$RANDOM"
+pg=( -h "$PWD/.local/ensemble/pg" -p 55439 -U ensemble_setup )
 createdb "${pg[@]}" "$name"
 cleanup() { dropdb "${pg[@]}" "$name"; }
 trap cleanup EXIT
-export ISA_DATABASE_URL="${ISA_DATABASE_URL/dbname=isa/dbname=$name}"
-export ISA_ADMIN_URL="${ISA_ADMIN_URL/dbname=isa/dbname=$name}"
+export ENSEMBLE_DATABASE_URL="${ENSEMBLE_DATABASE_URL/dbname=ensemble/dbname=$name}"
+export ENSEMBLE_ADMIN_URL="${ENSEMBLE_ADMIN_URL/dbname=ensemble/dbname=$name}"
 dest="$(mktemp -d "$PWD/.local/comparison-XXXXXXXX")"
-export ISA_STUDY_RESULTS="$dest/rows.ndjson"
+export ENSEMBLE_STUDY_RESULTS="$dest/rows.ndjson"
 echo "Writing synthetic choices in .local/${dest##*/}/rows.ndjson"
-ISA_STUDY=yes go test ./internal/providers -run '^TestDecisionComparison$' -count=1 -timeout 3h -v
+ENSEMBLE_STUDY=yes go test ./internal/providers -run '^TestDecisionComparison$' -count=1 -timeout 3h -v

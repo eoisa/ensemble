@@ -18,8 +18,8 @@ def scope_sql(mid, query):
     require(re.fullmatch(r"mission_[a-z0-9]+", mid), "invalid trial ID")
     return f"""
     BEGIN READ ONLY;
-    SET LOCAL isa.tenant = 'evaluation-northstar';
-    SET LOCAL isa.space = 'product';
+    SET LOCAL ensemble.tenant = 'evaluation-northstar';
+    SET LOCAL ensemble.space = 'product';
     {query.replace("@mission", "'" + mid + "'")};
     COMMIT;
     """
@@ -33,18 +33,18 @@ SELECT coalesce(json_agg(json_build_object(
    'number', x.data->'pack'->'number', 'digest', x.data->'pack'->>'digest',
    'lost', x.data->>'poolTag', 'successor', z.data->>'poolTag',
    'takenAt', z.data->>'at') ORDER BY x.id), '[]')
- FROM isa.expenses e
- JOIN isa.exposures x ON x.for_mission=e.mission AND x.id=e.id
- JOIN isa.corpus_grades g ON g.mission=x.for_mission AND g.task=x.data->>'task'
- JOIN isa.exposures z ON z.id=g.attempt AND z.for_mission=x.for_mission
+ FROM ensemble.expenses e
+ JOIN ensemble.exposures x ON x.for_mission=e.mission AND x.id=e.id
+ JOIN ensemble.corpus_grades g ON g.mission=x.for_mission AND g.task=x.data->>'task'
+ JOIN ensemble.exposures z ON z.id=g.attempt AND z.for_mission=x.for_mission
  WHERE e.mission=@mission AND e.data->>'expired'='true'
    AND x.id<>g.attempt AND x.data->'pack'=z.data->'pack'
    AND x.data->>'task'=z.data->>'task'
    AND x.data->>'executor'<>z.data->>'executor'
    AND x.data->>'poolTag'<>z.data->>'poolTag'
    AND x.data->>'revision'='1' AND z.data->>'revision'='1'
-   AND NOT EXISTS(SELECT 1 FROM isa.observations WHERE attempt=x.id)
-   AND NOT EXISTS(SELECT 1 FROM isa.corpus_grades WHERE attempt=x.id)
+   AND NOT EXISTS(SELECT 1 FROM ensemble.observations WHERE attempt=x.id)
+   AND NOT EXISTS(SELECT 1 FROM ensemble.corpus_grades WHERE attempt=x.id)
 """
 
 
@@ -162,8 +162,8 @@ class ShortLoss(Selection, PolicyCapacity):
             'first', l.attempt, 'grantedAt', x.data->>'at', 'task', l.id, 'partial', l.partial, 'until', l.lease_end,
             'lost', x.data->>'poolTag', 'number', x.data->'pack'->'number',
             'digest', x.data->'pack'->>'digest') ORDER BY l.attempt), '[]')
-          FROM isa.live_leases l
-          JOIN isa.exposures x ON x.id=l.attempt AND x.for_mission=l.mission
+          FROM ensemble.live_leases l
+          JOIN ensemble.exposures x ON x.id=l.attempt AND x.for_mission=l.mission
          WHERE l.mission=@mission AND l.epoch=1 AND l.lease_end>now()
            AND x.data->>'task'=l.id AND x.data->>'revision'='1'
            AND x.data->>'poolTag' IN ('{tags[0]}','{tags[1]}')
@@ -176,8 +176,8 @@ class ShortLoss(Selection, PolicyCapacity):
         SELECT coalesce(json_agg(json_build_object(
             'pool', x.data->>'poolTag', 'attempt', g.attempt, 'task', g.task,
             'number', g.ordinal, 'digest', x.data->'pack'->>'digest') ORDER BY g.attempt), '[]')
-          FROM isa.corpus_grades g
-          JOIN isa.exposures x ON x.for_mission=g.mission AND x.id=g.attempt
+          FROM ensemble.corpus_grades g
+          JOIN ensemble.exposures x ON x.for_mission=g.mission AND x.id=g.attempt
          WHERE g.mission=@mission AND x.data->>'task'=g.task AND x.data->>'revision'='1'
            AND x.data->>'poolTag' IN ('{tags[0]}','{tags[1]}')
         """

@@ -63,9 +63,9 @@ def verify(path, folder, publication):
             sys.exit("schema ignored the unknown-field control")
         print(*name, "passed")
     roles = ("api", "worker", "publisher") if publication else ("api", "worker")
-    required = {(kind, "isa-" + role) for role in roles
+    required = {(kind, "ensemble-" + role) for role in roles
                 for kind in ("Deployment", "ServiceAccount", "NetworkPolicy")}
-    if seen != required | {("Service", "isa-api")}:
+    if seen != required | {("Service", "ensemble-api")}:
         sys.exit("missing or unexpected Kubernetes object")
 
 

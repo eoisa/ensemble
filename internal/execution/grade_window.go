@@ -4,7 +4,7 @@ import (
 	"context"
 	"sync"
 
-	"github.com/eoisa/isa-harness/internal/core"
+	"github.com/eoisa/ensemble/internal/core"
 )
 
 // Admit two full receipt batches per workspace per process. A checker

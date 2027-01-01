@@ -7,7 +7,7 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/eoisa/isa-harness/internal/config"
+	"github.com/eoisa/ensemble/internal/config"
 )
 
 // A StageInput is one independently provisioned workspace on a common cluster.

@@ -47,6 +47,7 @@ func DeclareWork(owner Owner, r Request, created time.Time, revision, generation
 		return Plan{}, errors.New("invalid measurement context")
 	}
 	p := Plan{Work: work, Request: r, Revision: revision, Generation: generation, Created: created.UTC().Format(time.RFC3339Nano), Context: context, MaxGapNS: gap.Nanoseconds()}
+	// This v1 digest tag is part of the archived evidence format.
 	data, err := json.Marshal([]any{"isa.capacity.plan.v1", owner, p})
 	if err != nil {
 		return Plan{}, err

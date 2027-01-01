@@ -12,14 +12,14 @@ From a linked administrator's terminal, pass one identifier on standard input. F
 
 ```sh
 umask 077
-isa model-response openai - < response-id.txt > match.json
+ensemble model-response openai - < response-id.txt > match.json
 jq '{multiple,more,matches}' match.json
 ```
 
-For the Messages adapter, replace `openai` with `anthropic`. The CLI hashes the case-sensitive identifier before contacting the harness. It never fetches a stored provider response. The identifier must pass the same ID format the gateway accepts.
+For the Messages adapter, replace `openai` with `anthropic`. The CLI hashes the case-sensitive identifier before contacting Ensemble. It never fetches a stored provider response. The identifier must pass the same ID format the gateway accepts.
 
 1. Check the workspace, owner, revision and model on each match. Follow `chain` from the lead through any coordinators to the assignment. The attempt identifies a particular execution, even if a task later retried.
-2. Use `isa inputs ATTEMPT` to check the recorded [inputs](incident-trace.md). A `requestSHA256` identifies the serialized model request if recorded. The `responseSHA256` identifies the response object ID. Neither is a digest of returned text.
+2. Use `ensemble inputs ATTEMPT` to check the recorded [inputs](incident-trace.md). A `requestSHA256` identifies the serialized model request if recorded. The `responseSHA256` identifies the response object ID. Neither is a digest of returned text.
 3. Compare the charged amount and reservation with [mission account totals](statements.md). An expired attempt can still incur a charge. An accepted model response can still lead to an unsuccessful task or a rejected edit.
 4. If `multiple` is true, examine all listed attempts before reconciling. When `more` is true, the result is limited to 20 of at least 21 matches in attempt ID order. A repeated ID may warrant investigation. It does not prove duplicate billing and never adjusts a charge.
 

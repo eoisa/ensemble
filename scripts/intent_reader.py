@@ -55,7 +55,7 @@ def exercise_examples():
     checker = sha256(module.read_bytes()).hexdigest()
 
     def corpus(*args):
-        return json.loads(sp.check_output([root / ".local/bin/isa", "corpus", *args], cwd=root, timeout=90))
+        return json.loads(sp.check_output([root / ".local/bin/ensemble", "corpus", *args], cwd=root, timeout=90))
 
     with TemporaryDirectory(dir=root / ".local") as tmp:
         seen = set()

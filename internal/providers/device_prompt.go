@@ -7,9 +7,9 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/eoisa/isa-harness/internal/core"
-	"github.com/eoisa/isa-harness/internal/fixture"
-	"github.com/eoisa/isa-harness/internal/project"
+	"github.com/eoisa/ensemble/internal/core"
+	"github.com/eoisa/ensemble/internal/fixture"
+	"github.com/eoisa/ensemble/internal/project"
 )
 
 type schema = map[string]any
@@ -69,7 +69,7 @@ func devicePrompt(j core.Job) ([]byte, []schema, error) {
 	var failed bool
 	first := x.FirstObservation(m)
 	if first && (len(j.Posts) > 0 || len(j.Messages) > 0 || slices.ContainsFunc(j.Artifacts, func(a core.Artifact) bool {
-		return a.Baseline == nil || a.Author != "isa-system" || a.Kind != "baseline"
+		return a.Baseline == nil || a.Author != "ensemble-system" || a.Kind != "baseline"
 	})) {
 		return nil, nil, errors.New("peer material supplied before first observation")
 	}

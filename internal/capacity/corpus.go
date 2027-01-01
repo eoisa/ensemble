@@ -6,7 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 
-	"github.com/eoisa/isa-harness/internal/workset"
+	"github.com/eoisa/ensemble/internal/workset"
 )
 
 // An assignment can be issued without finishing, or finish without
@@ -28,6 +28,7 @@ func (w Window) Commitment() string {
 	if w.Corpus == (workset.Profile{}) {
 		return ""
 	}
+	// This v1 digest tag is part of the archived evidence format.
 	data, _ := json.Marshal([]any{"isa.capacity.work.v1", w.Corpus})
 	sum := sha256.Sum256(data)
 	return hex.EncodeToString(sum[:])

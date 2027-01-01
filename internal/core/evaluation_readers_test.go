@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eoisa/isa-harness/internal/capacity"
+	"github.com/eoisa/ensemble/internal/capacity"
 )
 
 func readerFixture(t *testing.T) (*Store, Principal, NewMission, Pricing) {

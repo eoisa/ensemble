@@ -6,7 +6,7 @@ This option controls one local export. It does not change the service verdict, b
 
 To apply extra examples to **every GitHub publication** on an approved snapshot, configure the [publisher’s owner check](connected-portfolio.md#require-extra-owner-checks-before-github-contact). This separate option places an operator-approved copy on the authorized worker. The local `--holdout` option does not upload that file.
 
-For a separate team of checkers, use [`isa solve --fleet`](check-delivery.md). These extra cases go to the local workspace after your private checks pass. Only `--holdout` stays on the reviewing machine.
+For a separate team of checkers, use [`ensemble solve --fleet`](check-delivery.md). These extra cases go to the local workspace after your private checks pass. Only `--holdout` stays on the reviewing machine.
 
 ## Run with a local team
 
@@ -17,7 +17,7 @@ export PATH="$PWD/.local/bin:$PATH"
 umask 077
 work=$(mktemp -d)
 revision=$(git rev-parse HEAD)
-isa solve --repo . --commit "$revision" --portfolio examples/intake/portfolio.json \
+ensemble solve --repo . --commit "$revision" --portfolio examples/intake/portfolio.json \
   --holdout examples/holdouts/return.json --team-only --out "$work/change.bundle" \
   "Make onboarding better." > "$work/preview.json"
 jq '{source,goal,visibility,holdout,approval}' "$work/preview.json"
@@ -29,7 +29,7 @@ Check the tenant, workspace, actor, goal, source, model and release rule. If the
 
 ```sh
 approval=$(jq -er .approval "$work/preview.json")
-isa solve --repo . --commit "$revision" --portfolio examples/intake/portfolio.json \
+ensemble solve --repo . --commit "$revision" --portfolio examples/intake/portfolio.json \
   --holdout examples/holdouts/return.json --team-only --out "$work/change.bundle" \
   --approve "$approval" "Make onboarding better." > "$work/result.json"
 ```
@@ -56,14 +56,14 @@ The checker runs the JavaScript in the existing WASI guest. Each case sees only 
 For a previously delivered change, use the original reviewed snapshot and its exact digest. The [review command](intake.md) checks the selected patch twice over the authenticated API.
 
 ```sh
-isa review --repo . --snapshot "$source" --sha256 "$source_sha256" \
+ensemble review --repo . --snapshot "$source" --sha256 "$source_sha256" \
   --holdout "$examples" --out "$work/review.bundle" "$mission"
 ```
 
 With a local snapshot and an exported patch, no API or provider account is needed.
 
 ```sh
-isa evaluate --holdout "$examples" "$source" "$patch"
+ensemble evaluate --holdout "$examples" "$source" "$patch"
 ```
 
 On this path `verified` requires the original verdict and the additional examples. If the original suite fails, the CLI stops there. The offline result can never approve a mission or earn worker activity credit.
@@ -77,4 +77,4 @@ Run `make portfolio-report` to reconstruct the two original Git trees, rerun the
 | Invitation return | 23/48 → 48/48 | 24/48 → 48/48 | 10/18 → 18/18 |
 | Workspace setup | 46/54 → 54/54 | 36/48 → 48/48 | 10/12 → 12/12 |
 
-In a separate live review of the invitation delivery, changing one expected result reduced the candidate to 17/18. The export was withheld. Both original decisions stayed delivered, with no new task, charge or publication. The [tests](../cmd/isa/solve_test.go) also cover a lost command acknowledgement, a mismatched approval, duplicate options and retrying an existing mission with a new local review.
+In a separate live review of the invitation delivery, changing one expected result reduced the candidate to 17/18. The export was withheld. Both original decisions stayed delivered, with no new task, charge or publication. The [tests](../cmd/ensemble/solve_test.go) also cover a lost command acknowledgement, a mismatched approval, duplicate options and retrying an existing mission with a new local review.

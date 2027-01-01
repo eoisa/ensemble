@@ -300,7 +300,7 @@ def audit_approval(approval, window):
     at = datetime.fromisoformat(capacity["at"].replace("Z", "+00:00"))
     start = datetime.fromisoformat(plan["created"].replace("Z", "+00:00"))
     expires = datetime.fromisoformat(notice["expires"].replace("Z", "+00:00"))
-    require(notice["requester"] == "isa-system" and notice["responder"] == window["principal"] == "alex"
+    require(notice["requester"] in ("ensemble-system", "isa-system") and notice["responder"] == window["principal"] == "alex"
             and notice["kind"] == "scale" and notice["state"] == "approved"
             and notice["proposed"] == notice["reviewThrough"] == jobs
             and capacity["slots"] == jobs and capacity["leased"] == 16
@@ -467,7 +467,7 @@ def audit(directory, record, *, sustained=True, published=False, profile=Recover
                 row = receipts[p["after"]]
                 require(row["id"] == p["task"] and row["job"]["number"] == p["job"]
                         and row["job"]["digest"] == p["digest"], "substituted replacement job")
-        args = ["isa", "capacity", "recount", "--corpus", str(manifest)]
+        args = ["ensemble", "capacity", "recount", "--corpus", str(manifest)]
         if mode == "planned":
             args.extend(["--plan-id", plan["id"]])
             require(header["target"] == target and header["durationNs"] == duration * 10**9,

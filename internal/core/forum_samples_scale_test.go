@@ -13,7 +13,7 @@ func seedReviewSources(tx *Tx) error {
 	const key = "review_thread"
 	tx.save("threads", key, Thread{ID: key, Owner: "sam", Created: tx.Now})
 	for lo := 1; lo <= 35000; lo += 5000 {
-		tx.exec(`INSERT INTO isa.posts(tenant,space,id,data,accepted_at)
+		tx.exec(`INSERT INTO ensemble.posts(tenant,space,id,data,accepted_at)
   SELECT $1,$2,'review_post_'||i,jsonb_build_object('id','review_post_'||i,
     'thread','review_thread','author','sam','held',false,'allowAgents',true,
     'intent','finding','text','evidence','screenVersion',$3::int,'created',$4::timestamptz),$4
@@ -30,7 +30,7 @@ func checkReviewDraw(t *testing.T, tx *Tx, strategy string) error {
 	reads := func() int64 {
 		var n int64
 		tx.read(`SELECT sum(coalesce(idx_tup_fetch,0)+seq_tup_read)::bigint FROM pg_stat_xact_user_tables
-   WHERE schemaname='isa' AND relname IN ('posts','threads','forum_samples','forum_positions','model_requests')`, &n)
+   WHERE schemaname='ensemble' AND relname IN ('posts','threads','forum_samples','forum_positions','model_requests')`, &n)
 		return n
 	}
 	before := reads()

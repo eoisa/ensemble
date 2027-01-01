@@ -3,7 +3,7 @@ package core
 import (
 	"strings"
 
-	"github.com/eoisa/isa-harness/internal/workset"
+	"github.com/eoisa/ensemble/internal/workset"
 )
 
 // EvaluationReader discloses a role, provider/model, input plus output

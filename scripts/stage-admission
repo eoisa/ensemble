@@ -98,7 +98,7 @@ def trust(tmp, env):
                                   "basicConstraints=critical,CA:TRUE\nkeyUsage=critical,keyCertSign,cRLSign\n"
                                   "subjectKeyIdentifier=hash\n")
     generate("req", "-x509", "-nodes", "-newkey", "rsa:2048", "-keyout", "ca.key", "-out", "ca.crt",
-             "-subj", "/CN=isa-rehearsal", "-days", "1", "-config", "root.cnf")
+             "-subj", "/CN=ensemble-rehearsal", "-days", "1", "-config", "root.cnf")
     generate("genrsa", "-out", "account.key", "2048")
     for name, subject, usage in (("server", "/CN=localhost", "serverAuth, clientAuth"),
                                   ("client", "/CN=operator/O=system:masters", "clientAuth"),
@@ -250,7 +250,7 @@ def exercise(ctx, api, objects, publication):
 def placement(tmp, env, ctx, api, objects, publication):
     """Run the release scheduler against synthetic Nodes. No controllers, kubelets or container runtime."""
     ns = "acme-staging"
-    key = "node-restriction.kubernetes.io/isa-pool"
+    key = "node-restriction.kubernetes.io/ensemble-pool"
     namespaced = f"/api/v1/namespaces/{ns}/"
     routes = {"Node": "/api/v1/nodes", "PersistentVolume": "/api/v1/persistentvolumes",
               "PersistentVolumeClaim": namespaced + "persistentvolumeclaims", "Pod": namespaced + "pods"}
@@ -303,9 +303,9 @@ def placement(tmp, env, ctx, api, objects, publication):
                     and "nodeName" not in spec, "unbounded node selection")
             pools[role] = pool
             specs[role] = template
-    expected = {"isa-api", "isa-worker"}
+    expected = {"ensemble-api", "ensemble-worker"}
     if publication:
-        expected.add("isa-publisher")
+        expected.add("ensemble-publisher")
     require(set(pools) == expected and len(set(pools.values())) == len(expected), "pools overlap")
 
     def launch(role, name, *, without_toleration=False, general=False):
@@ -337,7 +337,7 @@ def placement(tmp, env, ctx, api, objects, publication):
         raise RuntimeError(f"No placement decision for {name}: {str(conditions)[:560]}")
 
     # Pre-bind a virtual claim for the protected checkers. Nothing mounts it.
-    for disk in (["checks", "owner-checks"] if "isa-publisher" in specs else ["checks"]):
+    for disk in (["checks", "owner-checks"] if "ensemble-publisher" in specs else ["checks"]):
         claim = "acme-" + disk + "-v1"
         size = {"storage": "1Gi"}
         mode = dict(accessModes=["ReadOnlyMany"], storageClassName="", volumeMode="Filesystem")
@@ -359,7 +359,7 @@ def placement(tmp, env, ctx, api, objects, publication):
     status, data = request(kubelet, api, path, current, method="PUT")
     require(status == 200, "test node cannot update an ordinary label")
     denied = json.loads(data)
-    denied["metadata"]["labels"][key] = pools["isa-worker"]
+    denied["metadata"]["labels"][key] = pools["ensemble-worker"]
     status, data = request(kubelet, api, path, denied, method="PUT")
     require(status == 403 and key in json.loads(data)["message"],
             "node attempted to claim a protected reservation without an explicit denial")
@@ -368,7 +368,7 @@ def placement(tmp, env, ctx, api, objects, publication):
             "node acquired the protected label")
     print("Ordinary node label accepted. Protected reservation change denied.")
     node("other-workspace", "reserved-for-another-tenant")
-    node("control", pools["isa-api"])
+    node("control", pools["ensemble-api"])
 
     config = dict(apiVersion="v1", kind="Config", clusters=[dict(name="local", cluster={
         "server": f"https://{HOST}:{api}", "certificate-authority": str(tmp / "ca.crt")})],
@@ -381,32 +381,32 @@ def placement(tmp, env, ctx, api, objects, publication):
             "--tls-cert-file=server.crt", "--tls-private-key-file=server.key", "--kubeconfig=scheduler.json",
             "--authentication-kubeconfig=scheduler.json", "--authorization-kubeconfig=scheduler.json"]
     with process(tmp, env, ctx, "kube-scheduler", args, port, "/readyz"):
-        launch("isa-api", "control-test")
+        launch("ensemble-api", "control-test")
         verify("control-test", "control")
-        launch("isa-worker", "ordinary-test", general=True)
+        launch("ensemble-worker", "ordinary-test", general=True)
         verify("ordinary-test", "open")
-        launch("isa-worker", "worker-test")
+        launch("ensemble-worker", "worker-test")
         verify("worker-test", None)
-        node("compute", pools["isa-worker"])
+        node("compute", pools["ensemble-worker"])
         verify("worker-test", "compute")
         if not publication:
             # One eligible node has resources for two worker pods. The
             # second needs another hostname under the rendered spread rule.
-            spread, = specs["isa-worker"]["spec"]["topologySpreadConstraints"]
+            spread, = specs["ensemble-worker"]["spec"]["topologySpreadConstraints"]
             require(spread["minDomains"] == 2 and spread["maxSkew"] == 1, "wrong worker spread")
-            launch("isa-worker", "second-worker")
+            launch("ensemble-worker", "second-worker")
             verify("second-worker", None)
-            node("compute-two", pools["isa-worker"])
+            node("compute-two", pools["ensemble-worker"])
             verify("second-worker", "compute-two")
             verify("worker-test", "compute")
-        launch("isa-worker", "no-toleration", without_toleration=True)
+        launch("ensemble-worker", "no-toleration", without_toleration=True)
         verify("no-toleration", None)
-        if "isa-publisher" in specs:
-            launch("isa-publisher", "publisher-test")
+        if "ensemble-publisher" in specs:
+            launch("ensemble-publisher", "publisher-test")
             verify("publisher-test", None)
-            node("release", pools["isa-publisher"])
+            node("release", pools["ensemble-publisher"])
             verify("publisher-test", "release")
-            launch("isa-publisher", "publisher-no-toleration", without_toleration=True)
+            launch("ensemble-publisher", "publisher-no-toleration", without_toleration=True)
             verify("publisher-no-toleration", None)
         print("Dedicated placement checked with the Kubernetes scheduler. No containers executed.")
 
@@ -420,7 +420,7 @@ def main():
     example = ROOT / "examples/staging"
     if publication:
         example /= "publication"
-    env = {"ISA_CONFIG": str(example / "workspace.json")}
+    env = {"ENSEMBLE_CONFIG": str(example / "workspace.json")}
     with tempfile.TemporaryDirectory(dir=CACHE) as folder:
         tmp = Path(folder)
         plan = example / "plan.json"
@@ -429,7 +429,7 @@ def main():
             settings["workerMinDomains"] = 2
             plan = tmp / "spread.json"
             plan.write_text(json.dumps(settings))
-        objects = json.loads(sp.check_output([ROOT / ".local/bin/isa", "stage", plan], env=env, timeout=30))
+        objects = json.loads(sp.check_output([ROOT / ".local/bin/ensemble", "stage", plan], env=env, timeout=30))
         binaries(tmp, schedule)
         clean = {"HOME": str(tmp), "PATH": os.environ["PATH"], "GOMAXPROCS": "2"}
         control_plane(tmp, clean, trust(tmp, clean), objects, schedule, publication)

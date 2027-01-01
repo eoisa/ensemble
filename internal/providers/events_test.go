@@ -5,15 +5,15 @@ import (
 	"testing"
 )
 
-const localStream = `data: {"choices":[{"index":0,"delta":{"role":"assistant","content":null}}],"id":"receipt_1","model":"isa-qwen3-4b","object":"chat.completion.chunk"}
+const localStream = `data: {"choices":[{"index":0,"delta":{"role":"assistant","content":null}}],"id":"receipt_1","model":"ensemble-qwen3-4b","object":"chat.completion.chunk"}
 
-data: {"choices":[{"index":0,"delta":{"content":"{\"kind\":\"read\","}}],"id":"receipt_1","model":"isa-qwen3-4b","object":"chat.completion.chunk"}
+data: {"choices":[{"index":0,"delta":{"content":"{\"kind\":\"read\","}}],"id":"receipt_1","model":"ensemble-qwen3-4b","object":"chat.completion.chunk"}
 
-data: {"choices":[{"index":0,"delta":{"content":"\"path\":\"src/invite.js\"}"}}],"id":"receipt_1","model":"isa-qwen3-4b","object":"chat.completion.chunk"}
+data: {"choices":[{"index":0,"delta":{"content":"\"path\":\"src/invite.js\"}"}}],"id":"receipt_1","model":"ensemble-qwen3-4b","object":"chat.completion.chunk"}
 
-data: {"choices":[{"index":0,"delta":{},"finish_reason":"stop"}],"id":"receipt_1","model":"isa-qwen3-4b","object":"chat.completion.chunk"}
+data: {"choices":[{"index":0,"delta":{},"finish_reason":"stop"}],"id":"receipt_1","model":"ensemble-qwen3-4b","object":"chat.completion.chunk"}
 
-data: {"choices":[],"id":"receipt_1","model":"isa-qwen3-4b","object":"chat.completion.chunk","usage":{"prompt_tokens":250,"completion_tokens":12,"total_tokens":262}}
+data: {"choices":[],"id":"receipt_1","model":"ensemble-qwen3-4b","object":"chat.completion.chunk","usage":{"prompt_tokens":250,"completion_tokens":12,"total_tokens":262}}
 
 data: [DONE]
 
@@ -46,7 +46,7 @@ func TestLocalStreamIdentityAndTerminalReceipt(t *testing.T) {
 	for _, bad := range []string{
 		strings.Replace(localStream, "receipt_1", "receipt_2", 1),
 		strings.Replace(localStream, `"index":0`, `"index":1`, 1),
-		strings.Replace(localStream, "isa-qwen3-4b", "unapproved", 1),
+		strings.Replace(localStream, "ensemble-qwen3-4b", "unapproved", 1),
 		strings.Replace(localStream, `"content":null`, `"tool_calls":[]`, 1),
 		strings.Replace(localStream, `"content":null`, `"content":"a","content":null`, 1),
 		strings.Replace(localStream, "262", "253", 1),

@@ -79,20 +79,20 @@ def prepare(env, out, sustained, recovery=None):
         data = definition(78 if sustained else 10, 3600 if sustained else 60)
     if recovery or sustained:
         # Only the disposable northstar workspace opts into the exact job.
-        cfg = Path(env["ISA_CONFIG"])
+        cfg = Path(env["ENSEMBLE_CONFIG"])
         current = json.loads(cfg.read_text())
-        module = Path(env["ISA_EVALUATOR"])
+        module = Path(env["ENSEMBLE_EVALUATOR"])
         limit = data["matrix"]["jobSeconds"]
         calls = data["jobs"] + data["matrix"].get("retries", 0)
         settings = dict(cases=data["cases"], jobSeconds=limit, workerSeconds=limit * calls)
         tenant = next(w for w in current["workspaces"] if w["tenant"] == "evaluation-northstar")
         if data["matrix"].get("engine") == "cel-v1":
-            evaluator = json.loads(sp.check_output(["isa", "corpus", "policy-digest"], env=env, timeout=20))
+            evaluator = json.loads(sp.check_output(["ensemble", "corpus", "policy-digest"], env=env, timeout=20))
         else:
             evaluator = dict(module=str(module), sha256=hashlib.sha256(module.read_bytes()).hexdigest())
         tenant["evaluator"] = dict(evaluator, matrix=settings)
         cfg.write_text(json.dumps(current))
-        sp.run(["isa", "sync"], env=env, check=True, timeout=30)
+        sp.run(["ensemble", "sync"], env=env, check=True, timeout=30)
     path = out / "matrix.ndjson"
     path.write_text(json.dumps(data, separators=(",", ":")) + "\n")
     return path
@@ -188,9 +188,9 @@ def exercise(path, sustained, run, save, require, fleet=None, *, stop_only=False
         require(led and not stop_only, "choose a selection rehearsal")
     if fleet and hasattr(fleet, "baseline") and not selection_only:
         fleet.baseline(run, save)
-    if "ISA_TRIAL_EPOCH" in os.environ:
+    if "ENSEMBLE_TRIAL_EPOCH" in os.environ:
         from peer_cell import align_primary
-        align_primary(os.environ["ISA_TRIAL_EPOCH"], manifest, target, offset, duration, led=led, seats=slots)
+        align_primary(os.environ["ENSEMBLE_TRIAL_EPOCH"], manifest, target, offset, duration, led=led, seats=slots)
     started = time.monotonic()
     if led:
         initial = fleet.select(run, save, src, params, alternate)
@@ -207,7 +207,7 @@ def exercise(path, sustained, run, save, require, fleet=None, *, stop_only=False
         # observer. Do not copy any endpoint, credential or configuration.
         keys = ("id", "created", "generation", "revision", "target", "afterSeconds", "durationSeconds")
         schedule = {k: initial["measurement"][k] for k in keys}
-        print("ISA_WINDOW " + json.dumps(dict(id=mid, measurement=schedule), separators=(",", ":")), flush=True)
+        print("ENSEMBLE_WINDOW " + json.dumps(dict(id=mid, measurement=schedule), separators=(",", ":")), flush=True)
     require(initial["corpus"]["digest"] == digest, "matrix changed")
     run("status", mid, failure="404", profile="juniper/alex")
     other = "juniper/alex"
@@ -440,7 +440,7 @@ def audit_trace(mode, activity):
            and activity["settledAttempts"] == 6 and activity["recordedAttempts"] == 4
            and activity["testAttempts"] == 4 and stats["meanWorkersOnModels"] == 0
            and stats["meanWorkersOnTools"] == stats["averageActive"], "unexpected coverage")
-    args = ["isa", "capacity", "recount", "--corpus", str(source)]
+    args = ["ensemble", "capacity", "recount", "--corpus", str(source)]
     if planned:
         ensure(activity["phase"] == "complete" and header["plan"]["id"] == PLAN
                and header["target"] == 3 and header["durationNs"] == 1800 * 10**9

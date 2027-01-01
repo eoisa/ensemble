@@ -10,7 +10,7 @@ if ! git cat-file -e "$first^{commit}" 2>/dev/null || [[ -z "$second" ]]; then
  echo 'Use a clone with history through migration 052' >&2
  exit 1
 fi
-work=$(mktemp -d /tmp/isa-stop.XXXXXXXX)
+work=$(mktemp -d /tmp/ensemble-stop.XXXXXXXX)
 trap 'rm -rf -- "$work"' EXIT
 for key in a b; do
  rev=$first

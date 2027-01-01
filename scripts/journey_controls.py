@@ -44,7 +44,7 @@ def main(study=COMMUNITY):
         body = "".join(json.dumps(obj)+"\n" for obj, _ in rows).encode()
         batch = folder / "test.ndjson"
         batch.write_bytes(body)
-        run = sp.run(["isa", "evaluate", "--batch", batch], stdout=sp.PIPE, stderr=sp.PIPE,
+        run = sp.run(["ensemble", "evaluate", "--batch", batch], stdout=sp.PIPE, stderr=sp.PIPE,
                      env={"PATH": os.environ["PATH"]}, timeout=600)
         # Expected nonzero exit because there are deliberate incomplete repairs.
         if not run.stdout or run.returncode <= 0:

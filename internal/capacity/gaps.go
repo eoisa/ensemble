@@ -6,7 +6,7 @@ import (
 	"io"
 	"slices"
 
-	"github.com/eoisa/isa-harness/internal/workset"
+	"github.com/eoisa/ensemble/internal/workset"
 )
 
 // GapAnalysis only narrows the predeclared rule. Removing whole spans

@@ -1,6 +1,6 @@
 # Recover private access checks when two workers disappear
 
-The question is whether a running team can lose two entire processes, finish all their work and still meet its original activity target. This checks the read-only, deterministic part of the harness. Retrying a model request or a GitHub write has different costs and risks. See [the publishing audit](github-audit.md) for external effects.
+The question is whether a running team can lose two entire processes, finish all their work and still meet its original activity target. This checks the read-only, deterministic part of Ensemble. Retrying a model request or a GitHub write has different costs and risks. See [the publishing audit](github-audit.md) for external effects.
 
 ## Short result
 
@@ -71,7 +71,7 @@ At five minutes both interrupted processes had 500 unfinished assignments apiece
 
 ## Full repetition with both pools replaced
 
-The second run used the same [code and original protocol](https://github.com/eoisa/isa-harness/tree/f410bcc). An on-device Qwen3 4B lead chose the same private-thread policy on both readings of the menu, covering 48,547,233,792 distinct access decisions. The fixture signed in to approve each increase under the single owner's authority. The team of 19 larger processes and two smaller ones reached 27,600 assigned slots after 63.918 seconds. The 30-minute measurement covered +150 to +1,950 seconds from creation on 1 January 2027 at 01:22:36.734 UTC.
+The second run used the same [code and original protocol](https://github.com/eoisa/ensemble/tree/f410bcc). An on-device Qwen3 4B lead chose the same private-thread policy on both readings of the menu, covering 48,547,233,792 distinct access decisions. The fixture signed in to approve each increase under the single owner's authority. The team of 19 larger processes and two smaller ones reached 27,600 assigned slots after 63.918 seconds. The 30-minute measurement covered +150 to +1,950 seconds from creation on 1 January 2027 at 01:22:36.734 UTC.
 
 Signals to the first two 500-slot pools were 0.191 ms apart. Both processes had exited by +300.025 seconds. They had returned no grades and held 1,000 live assignments. **All 283,102,118 provisional checks on those attempts were discarded.** The test harness retired both identities and launched two fresh workers.
 

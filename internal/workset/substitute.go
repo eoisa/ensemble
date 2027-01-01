@@ -6,7 +6,7 @@ import (
 	"errors"
 	"slices"
 
-	"github.com/eoisa/isa-harness/internal/project"
+	"github.com/eoisa/ensemble/internal/project"
 )
 
 var errTrial = errors.New("provide JavaScript examples with the original entry point and the exact declared helpers in order, or a single-file JavaScript matrix")

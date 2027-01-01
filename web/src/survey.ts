@@ -110,7 +110,7 @@ export async function inspectSurvey(
     'selected snapshot digest and commit',
   )
   requireMatch(
-    hash(s.checker) && (await sha256('isa-qwen3-4b\n' + s.checker)) === binding,
+    hash(s.checker) && (await sha256('ensemble-qwen3-4b\n' + s.checker)) === binding,
     'local checker profile',
   )
   requireMatch(

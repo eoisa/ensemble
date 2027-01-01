@@ -46,7 +46,7 @@ class Schedule(unittest.TestCase):
     def test_freshness(self):
         with tempfile.TemporaryDirectory() as work:
             path = Path(work)/"primary"
-            line = "ISA_WINDOW " + json.dumps(self.base) + "\r\n"
+            line = "ENSEMBLE_WINDOW " + json.dumps(self.base) + "\r\n"
             path.write_text("Leased\n"+line)
             earliest = time.time_ns()-3*10**9
             self.assertEqual(peer_cell.observe(path, earliest)["primary"], self.base)
@@ -56,7 +56,7 @@ class Schedule(unittest.TestCase):
             alias.symlink_to(path)
             with self.assertRaises(OSError):
                 peer_cell.observe(alias, earliest)
-            for raw in (line+line, "ISA_WINDOW "+"x"*2000+"\n", line.replace(
+            for raw in (line+line, "ENSEMBLE_WINDOW "+"x"*2000+"\n", line.replace(
                     self.base["measurement"]["created"], self.at(-121)), line.replace(
                     self.base["measurement"]["created"], self.at(20))):
                 path.write_text(raw)

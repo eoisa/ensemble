@@ -17,8 +17,8 @@ export function Renewal({ o, rotated }: { o: Overview; rotated: () => void }) {
     function request() {
       show(true)
     }
-    window.addEventListener('isa:confirm', request)
-    return () => window.removeEventListener('isa:confirm', request)
+    window.addEventListener('ensemble:confirm', request)
+    return () => window.removeEventListener('ensemble:confirm', request)
   }, [])
   return open ? <Review o={o} close={() => show(false)} rotated={rotated} /> : null
 }

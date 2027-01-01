@@ -8,8 +8,8 @@ import (
 	"testing"
 
 	"github.com/dop251/goja"
-	"github.com/eoisa/isa-harness/internal/core"
-	"github.com/eoisa/isa-harness/internal/fixture"
+	"github.com/eoisa/ensemble/internal/core"
+	"github.com/eoisa/ensemble/internal/fixture"
 )
 
 // Only test code can install this workload. The two programs come from the

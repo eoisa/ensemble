@@ -3,14 +3,14 @@ package core
 import (
 	"time"
 
-	"github.com/eoisa/isa-harness/internal/capacity"
-	"github.com/eoisa/isa-harness/internal/observed"
-	"github.com/eoisa/isa-harness/internal/project"
-	"github.com/eoisa/isa-harness/internal/workset"
+	"github.com/eoisa/ensemble/internal/capacity"
+	"github.com/eoisa/ensemble/internal/observed"
+	"github.com/eoisa/ensemble/internal/project"
+	"github.com/eoisa/ensemble/internal/workset"
 )
 
 const (
-	DeviceModel       = "isa-qwen3-4b"
+	DeviceModel       = "ensemble-qwen3-4b"
 	DeviceCalls       = 96
 	Local             = "local"
 	Evaluation        = "evaluation"
@@ -19,6 +19,12 @@ const (
 	MaxDepth          = 6
 	MaxTurn           = 32
 )
+
+// RecordedDeviceModel recognizes both names found in saved trial evidence.
+// Live requests and dispatch must always use DeviceModel.
+func RecordedDeviceModel(model string) bool {
+	return model == DeviceModel || model == "isa-qwen3-4b"
+}
 
 // DeviceBinding is a compatibility check for a local model profile and
 // the operator's checker. It is not a user credential.

@@ -23,13 +23,13 @@ Use a demo administrator with [the device service](on-device.md) running. This e
 
 ```sh
 export PATH="$PWD/.local/bin:$PATH"
-isa preview --device --change --team-only "Make onboarding better."
+ensemble preview --device --change --team-only "Make onboarding better."
 ```
 
-To start, copy the returned `id` and keep all options, source, identity and goal the same. Choose a unique `ISA_REQUEST_ID` for this submission. Reuse that key and identical body on a lost response.
+To start, copy the returned `id` and keep all options, source, identity and goal the same. Choose a unique `ENSEMBLE_REQUEST_ID` for this submission. Reuse that key and identical body on a lost response.
 
 ```sh
-ISA_REQUEST_ID=onboarding_trial_01 isa run --device --preview-id "$DIGEST" \
+ENSEMBLE_REQUEST_ID=onboarding_trial_01 ensemble run --device --preview-id "$DIGEST" \
   --change --team-only "Make onboarding better."
 ```
 

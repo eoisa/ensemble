@@ -4,9 +4,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/eoisa/isa-harness/internal/capacity"
-	"github.com/eoisa/isa-harness/internal/observed"
-	"github.com/eoisa/isa-harness/internal/workset"
+	"github.com/eoisa/ensemble/internal/capacity"
+	"github.com/eoisa/ensemble/internal/observed"
+	"github.com/eoisa/ensemble/internal/workset"
 )
 
 type checkObservation struct {
@@ -100,7 +100,7 @@ func (t *Tx) observe(m Mission, x Task, r Outcome) {
 	if !ok {
 		return
 	}
-	t.exec(`INSERT INTO isa.observations(tenant,space,mission,revision,task,attempt,epoch,receipt,data)
+	t.exec(`INSERT INTO ensemble.observations(tenant,space,mission,revision,task,attempt,epoch,receipt,data)
   VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT DO NOTHING`,
 		t.Tenant, t.Space, m.ID, m.Revision, x.ID, x.Attempt, x.Epoch, row.Receipt, row.Data)
 }
@@ -112,7 +112,7 @@ func (t *Tx) storeObservations(m Mission, rows []checkObservation) {
 	if len(rows) == 0 {
 		return
 	}
-	t.exec(`INSERT INTO isa.observations(tenant,space,mission,revision,task,attempt,epoch,receipt,data)
+	t.exec(`INSERT INTO ensemble.observations(tenant,space,mission,revision,task,attempt,epoch,receipt,data)
  SELECT $1,$2,$3,$4,item->'data'->>'worker',item->>'attempt',(item->'data'->>'generation')::integer,
         item->>'receipt',item->'data'
  FROM jsonb_array_elements($5::jsonb) WITH ORDINALITY AS r(item,idx)
@@ -181,11 +181,11 @@ func (t *Tx) eachAssignment(m Mission, w capacity.Window, after string, limit in
 	// Bound both scans by the requested page. A row with NULL epoch is the
 	// assignment itself, so no orphan observation can add a new worker.
 	rows, err := t.db.Query(t.ctx, `WITH selected AS MATERIALIZED (
-   SELECT id FROM isa.tasks WHERE tenant=$5 AND space=$6 AND mission=$1 AND task_revision=$2 AND id>$3 ORDER BY id LIMIT $4
+   SELECT id FROM ensemble.tasks WHERE tenant=$5 AND space=$6 AND mission=$1 AND task_revision=$2 AND id>$3 ORDER BY id LIMIT $4
   ), evidence AS (
     SELECT id,NULL::int AS epoch,NULL::jsonb AS data FROM selected
     UNION ALL
-    SELECT task,epoch,data FROM isa.observations
+    SELECT task,epoch,data FROM ensemble.observations
     WHERE tenant=$5 AND space=$6 AND mission=$1 AND revision=$2
       AND task>$3 AND task<=(SELECT max(id) FROM selected)
   )
@@ -216,9 +216,9 @@ func (t *Tx) eachAssignment(m Mission, w capacity.Window, after string, limit in
 func (t *Tx) settledAttempts(m Mission) int {
 	var n int
 	t.read(`SELECT count(*) FROM (
-   SELECT id FROM isa.expenses WHERE tenant=$1 AND space=$2 AND mission=$3 AND data->>'state'='settled'
+   SELECT id FROM ensemble.expenses WHERE tenant=$1 AND space=$2 AND mission=$3 AND data->>'state'='settled'
    INTERSECT
-   SELECT id FROM isa.exposures WHERE tenant=$1 AND space=$2 AND for_mission=$3 AND for_revision=$4
+   SELECT id FROM ensemble.exposures WHERE tenant=$1 AND space=$2 AND for_mission=$3 AND for_revision=$4
  ) AS verified`, &n, t.Tenant, t.Space, m.ID, m.Revision)
 	return n
 }
@@ -319,11 +319,11 @@ func (t *Tx) evaluations(m Mission, w capacity.Window, after string, limit int, 
 	defer t.preferRange()()
 	rows, err := t.db.Query(t.ctx, `WITH selected AS (
   SELECT id,data->'pack' AS pack,data->>'attempt' AS attempt,(data->>'epoch')::int AS epoch,worker_state
-  FROM isa.tasks WHERE tenant=$5 AND space=$6 AND mission=$1 AND task_revision=$2 AND id>$3 ORDER BY id LIMIT $4
+  FROM ensemble.tasks WHERE tenant=$5 AND space=$6 AND mission=$1 AND task_revision=$2 AND id>$3 ORDER BY id LIMIT $4
  )
  SELECT s.id,s.pack,coalesce(s.attempt,''),s.epoch,s.worker_state='accepted',
-  (SELECT g.data FROM isa.corpus_grades g WHERE g.task=s.id AND g.tenant=$5 AND g.space=$6 AND g.mission=$1 AND g.attempt=s.attempt),
-  (SELECT o.data FROM isa.observations o WHERE o.tenant=$5 AND o.space=$6 AND o.mission=$1 AND o.revision=$2 AND o.attempt=s.attempt AND o.task=s.id)
+  (SELECT g.data FROM ensemble.corpus_grades g WHERE g.task=s.id AND g.tenant=$5 AND g.space=$6 AND g.mission=$1 AND g.attempt=s.attempt),
+  (SELECT o.data FROM ensemble.observations o WHERE o.tenant=$5 AND o.space=$6 AND o.mission=$1 AND o.revision=$2 AND o.attempt=s.attempt AND o.task=s.id)
   FROM selected s ORDER BY s.id`, m.ID, m.Revision, after, limit, t.Tenant, t.Space)
 	if err != nil {
 		return err

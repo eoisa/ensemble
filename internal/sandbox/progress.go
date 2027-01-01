@@ -5,7 +5,7 @@ import (
 	"runtime"
 	"time"
 
-	"github.com/eoisa/isa-harness/internal/observed"
+	"github.com/eoisa/ensemble/internal/observed"
 	"github.com/tetratelabs/wazero"
 )
 
@@ -42,7 +42,7 @@ func (s *suite) finish(expected int) observed.Capture {
 // No guest memory, source data, clocks, files or other host capabilities
 // cross this boundary. The import receives a single ordinal and returns void.
 func registerProgress(ctx context.Context, r wazero.Runtime) error {
-	_, err := r.NewHostModuleBuilder("isa_checker").NewFunctionBuilder().WithFunc(func(call context.Context, ordinal uint32) {
+	_, err := r.NewHostModuleBuilder("ensemble_checker").NewFunctionBuilder().WithFunc(func(call context.Context, ordinal uint32) {
 		if s, ok := call.Value(progressKey{}).(*suite); ok {
 			s.mark(ordinal, time.Now())
 		}

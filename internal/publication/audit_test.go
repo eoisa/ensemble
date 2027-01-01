@@ -10,8 +10,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eoisa/isa-harness/internal/config"
-	"github.com/eoisa/isa-harness/internal/core"
+	"github.com/eoisa/ensemble/internal/config"
+	"github.com/eoisa/ensemble/internal/core"
 )
 
 func sampleGitHubRecord(d core.Dispatch) core.GitHubRecord {
@@ -37,7 +37,7 @@ func TestAuditBindsRecord(t *testing.T) {
 		return auditPublication(t.Context(), p.Config, d.Scope, r, pin, f)
 	}
 	original, err := run(r, "")
-	if err != nil || original.Mode != "offline" || original.Record != r.Record || original.Head != afterID || original.BaseCommit != baseID || original.RepositoryID != 5 || original.IssueID != 71 || original.Branch != "isa/"+r.Mission || !receiptDigest.MatchString(original.Confirmation) {
+	if err != nil || original.Mode != "offline" || original.Record != r.Record || original.Head != afterID || original.BaseCommit != baseID || original.RepositoryID != 5 || original.IssueID != 71 || original.Branch != "ensemble/"+r.Mission || !receiptDigest.MatchString(original.Confirmation) {
 		t.Fatal(original, err)
 	}
 	for _, change := range []func(*core.GitHubRecord){
@@ -107,7 +107,7 @@ func (a *auditTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 		res.Body = io.NopCloser(strings.NewReader(strings.Replace(string(b), before, after, 1)))
 	}
 	switch p {
-	case "/git/ref/heads/isa/" + a.mission:
+	case "/git/ref/heads/ensemble/" + a.mission:
 		a.headReads++
 		if a.scenario == "late push" && a.headReads == 2 {
 			replace(afterID, baseID)
@@ -202,7 +202,7 @@ func TestAuditPublication(t *testing.T) {
 				t.Fatal("grant or cleanup", f.calls, f.permissions, transport.revoked)
 			}
 			raw, _ := json.Marshal(out)
-			for _, secret := range []string{"issuer-test-token", "private source", "private result", "app.js", "ISA_APP_TEST"} {
+			for _, secret := range []string{"issuer-test-token", "private source", "private result", "app.js", "ENSEMBLE_APP_TEST"} {
 				if strings.Contains(fmt.Sprint(string(raw), err), secret) {
 					t.Fatal("raw detail escaped")
 				}

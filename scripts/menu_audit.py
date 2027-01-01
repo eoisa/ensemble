@@ -20,7 +20,7 @@ def menus(work, cases):
                            function=checks["function"], pair=checks.get("pairStatements", False)))
     write(work / "public.json", public)
     sp.run(["go", "test", "./internal/providers", "-count=1", "-run", "^TestFrozenMenus$"],
-           env=dict(os.environ, ISA_MENU_TRIAL=str(work)), check=True, timeout=180)
+           env=dict(os.environ, ENSEMBLE_MENU_TRIAL=str(work)), check=True, timeout=180)
     return json.loads((work / "menus.json").read_bytes())
 
 
@@ -39,7 +39,7 @@ def frozen_grades(work, cases, proposed):
         group = requests[start:start+256]
         raw = b"".join(canonical(item) + b"\n" for item in group)
         path.write_bytes(raw)
-        proc = sp.run(["isa", "evaluate", "--batch", path], timeout=720, capture_output=True)
+        proc = sp.run(["ensemble", "evaluate", "--batch", path], timeout=720, capture_output=True)
         require(proc.stdout and proc.returncode in (0, 1), "no valid offline batch")
         report = json.loads(proc.stdout)
         rows = report["grades"]

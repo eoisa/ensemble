@@ -162,7 +162,7 @@ func testEarlierDiscussion(t *testing.T, version int) {
 			}
 			tx.save("posts", post.ID, post)
 		}
-		tx.exec("UPDATE isa.posts SET accepted_at=$1 WHERE tenant=$2 AND space=$3 AND topic_id=$4", tx.Now, tx.Tenant, tx.Space, th.ID)
+		tx.exec("UPDATE ensemble.posts SET accepted_at=$1 WHERE tenant=$2 AND space=$3 AND topic_id=$4", tx.Now, tx.Tenant, tx.Space, th.ID)
 		if !tx.sourcesClear(Mission{Forum: true, Context: []string{"a", "c"}}) || tx.sourcesClear(Mission{Forum: true, Context: []string{"b"}}) {
 			t.Fatal("wrong legacy boundaries", tx.failure)
 		}

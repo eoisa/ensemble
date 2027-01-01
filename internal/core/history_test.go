@@ -16,7 +16,7 @@ func TestHistoryScopeAndContinuation(t *testing.T) {
 	mustWrite(t, s, p, func(tx *Tx) error {
 		attentionHistory(tx, 260)
 		// Exercise stable ties, last updates, masking, and literal Unicode search.
-		tx.exec(`UPDATE isa.missions SET data=data||jsonb_build_object(
+		tx.exec(`UPDATE ensemble.missions SET data=data||jsonb_build_object(
         'state',CASE WHEN id='job_100' THEN 'publishing' ELSE 'running' END,
         'mode','local','localModel',CASE WHEN id='job_2' THEN 'test' ELSE '' END,
         'goal',CASE WHEN id='job_1' THEN 'Title withdrawn' ELSE 'Équipe 20%_OFF' END,
@@ -26,7 +26,7 @@ func TestHistoryScopeAndContinuation(t *testing.T) {
 			m := Mission{ID: fmt.Sprintf("tie_%02d", i), State: "delivered", Revision: 1, Owner: p.User, Snapshot: "product_b", Goal: "Repeated start", Mode: Local, Created: tx.Now}
 			tx.putMission(&m)
 		}
-		tx.exec(`UPDATE isa.missions SET data=data||'{"verifies":{"mission":"delivery_1"}}'::jsonb WHERE id='tie_00'`)
+		tx.exec(`UPDATE ensemble.missions SET data=data||'{"verifies":{"mission":"delivery_1"}}'::jsonb WHERE id='tie_00'`)
 		return tx.failure
 	})
 	read := func(as Principal, query HistoryQuery) HistoryPage {
@@ -133,10 +133,10 @@ func TestHistoryScopeAndContinuation(t *testing.T) {
 	// Exercise removal and restoration in place. Even a stale projection
 	// must not make a withheld mission discoverable by its prior source.
 	mustWrite(t, s, p, func(tx *Tx) error {
-		tx.exec(`UPDATE isa.missions SET data=data||jsonb_build_object(
+		tx.exec(`UPDATE ensemble.missions SET data=data||jsonb_build_object(
         'withheldThrough', (data->>'revision')::int) WHERE id='tie_17'`)
 		var hidden int
-		if !tx.read(`SELECT count(*) FROM isa.owner_attention WHERE mission IN ('job_1','tie_00','tie_17') AND source_id=''`, &hidden) || hidden != 3 {
+		if !tx.read(`SELECT count(*) FROM ensemble.owner_attention WHERE mission IN ('job_1','tie_00','tie_17') AND source_id=''`, &hidden) || hidden != 3 {
 			t.Fatal("hidden source remained in index", hidden, tx.failure)
 		}
 		var masked int
@@ -151,14 +151,14 @@ func TestHistoryScopeAndContinuation(t *testing.T) {
 		if masked != 2 {
 			t.Fatal("incomplete recent coverage", masked)
 		}
-		tx.exec(`UPDATE isa.owner_attention SET source_id='product_b' WHERE mission='tie_17'`)
+		tx.exec(`UPDATE ensemble.owner_attention SET source_id='product_b' WHERE mission='tie_17'`)
 		return tx.failure
 	})
 	if page := read(p, HistoryQuery{Source: "product_b"}); page.Items[0].ID != "tie_16" {
 		t.Fatal("stale index exposed a held mission")
 	}
 	mustWrite(t, s, p, func(tx *Tx) error {
-		tx.exec(`UPDATE isa.missions SET data=(data-'withheldThrough')||'{"snapshot":"product_c"}'::jsonb WHERE id='tie_17'`)
+		tx.exec(`UPDATE ensemble.missions SET data=(data-'withheldThrough')||'{"snapshot":"product_c"}'::jsonb WHERE id='tie_17'`)
 		return tx.failure
 	})
 	if page := read(p, HistoryQuery{Source: "product_c"}); len(page.Items) != 1 || page.Items[0].ID != "tie_17" {
@@ -167,7 +167,7 @@ func TestHistoryScopeAndContinuation(t *testing.T) {
 }
 
 func TestHistoryBurst(t *testing.T) {
-	if os.Getenv("ISA_SCALE_TEST") != "yes" {
+	if os.Getenv("ENSEMBLE_SCALE_TEST") != "yes" {
 		t.Skip("make scale")
 	}
 	s := database(t)
@@ -176,14 +176,14 @@ func TestHistoryBurst(t *testing.T) {
 	err := s.Write(t.Context(), p, func(tx *Tx) error {
 		tx.exec("SET LOCAL plan_cache_mode=force_generic_plan")
 		attentionHistory(tx, 35000)
-		tx.exec(`UPDATE isa.missions SET data=data||'{"snapshot":"older_product"}'::jsonb WHERE id IN ('job_1','job_2','job_40','job_100')`)
-		tx.exec(`UPDATE isa.missions SET data=data||'{"state":"running"}'::jsonb WHERE id IN ('job_2','job_100','job_34000')`)
+		tx.exec(`UPDATE ensemble.missions SET data=data||'{"snapshot":"older_product"}'::jsonb WHERE id IN ('job_1','job_2','job_40','job_100')`)
+		tx.exec(`UPDATE ensemble.missions SET data=data||'{"state":"running"}'::jsonb WHERE id IN ('job_2','job_100','job_34000')`)
 		if tx.failure != nil {
 			return tx.failure
 		}
 		read := func() int64 {
 			var n int64
-			tx.read(`SELECT sum(coalesce(idx_tup_fetch,0)+seq_tup_read)::bigint FROM pg_stat_xact_user_tables WHERE schemaname='isa' AND relname IN ('missions','owner_attention')`, &n)
+			tx.read(`SELECT sum(coalesce(idx_tup_fetch,0)+seq_tup_read)::bigint FROM pg_stat_xact_user_tables WHERE schemaname='ensemble' AND relname IN ('missions','owner_attention')`, &n)
 			return n
 		}
 		before := read()

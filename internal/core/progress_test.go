@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eoisa/isa-harness/internal/workset"
+	"github.com/eoisa/ensemble/internal/workset"
 )
 
 func TestMatrixHeartbeat(t *testing.T) {
@@ -89,7 +89,7 @@ func TestMatrixHeartbeat(t *testing.T) {
 			t.Fatal("duplicate count")
 		}
 		var n int
-		if !tx.read("SELECT count(*) FROM isa.events WHERE mission=$1 AND data->>'kind'='evaluation.progress'", &n, id) || n != 1 {
+		if !tx.read("SELECT count(*) FROM ensemble.events WHERE mission=$1 AND data->>'kind'='evaluation.progress'", &n, id) || n != 1 {
 			t.Fatal("events", n)
 		}
 		summary, _ := tx.answer(m, "How many cases are in progress?")

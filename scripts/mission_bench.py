@@ -60,7 +60,7 @@ def launch_survey(env, directory, case):
     (repo / "untouched.md").write_text("Excluded file\n")
     git(repo, "init", "-q", "--template=", "--object-format=sha1", "-b", "main")
     git(repo, "add", "--all")
-    git(repo, "-c", "user.name=Sample", "-c", "user.email=demo@isa.invalid", "commit", "-qm",
+    git(repo, "-c", "user.name=Sample", "-c", "user.email=demo@ensemble.invalid", "commit", "-qm",
         "First session", stamp="1700000000 +0000")
     base = git(repo, "rev-parse", "HEAD")
     args = ["--repo", repo, "--commit", base]
@@ -88,7 +88,7 @@ def graded(env, root, source, change, suffix):
     patch = root / (suffix + ".patch")
     patch.write_text(change)
     input_file = write(root / (suffix + ".json"), source)
-    p = sp.run(["isa", "evaluate", input_file, patch], env=env, capture_output=True, timeout=30)
+    p = sp.run(["ensemble", "evaluate", input_file, patch], env=env, capture_output=True, timeout=30)
     if not p.stdout:
         raise RuntimeError("no independent grade for " + root.name + " " + suffix + " " + p.stderr[:160].decode())
     grade = json.loads(p.stdout)
@@ -121,10 +121,10 @@ def run_code(env, root, case, forum, rec):
                 "unexpected attempt to change the product")
         return None
     require(dict(preview["source"], action="created") == rec and preview["goal"] == case["goal"] and preview["teamOnly"] == forum
-            and preview["origin"] == env["ISA_ORIGIN"] and preview["profile"] == "isa-qwen3-4b",
+            and preview["origin"] == env["ENSEMBLE_ORIGIN"] and preview["profile"] == "ensemble-qwen3-4b",
             "local launch terms changed")
     # Only for a locally generated exercise in the pilot's socket-only database.
-    result = sp.run(["isa", *options, "--approve", preview["approval"], case["goal"]],
+    result = sp.run(["ensemble", *options, "--approve", preview["approval"], case["goal"]],
                     env=env, capture_output=True, timeout=360, text=True)
     mid, = re.findall(r"/#mission/(mission_[a-z2-7]+)", result.stderr)
     detail = cli(env, "status", mid)
@@ -141,7 +141,7 @@ def run_code(env, root, case, forum, rec):
 
 
 def cli_bytes(env, *args):
-    return sp.check_output(["isa", *args], env=env, timeout=30)
+    return sp.check_output(["ensemble", *args], env=env, timeout=30)
 
 
 def verify_bundle(root, rec, receipt, change):
@@ -171,11 +171,11 @@ def launch(env, root, case, forum):
     if source:
         path = write(root / "product.json", source)
         sid = cli(env, "import", "--sha256", digest(path.read_bytes()), path)["id"]
-        env = dict(env, ISA_SNAPSHOT=sid)
+        env = dict(env, ENSEMBLE_SNAPSHOT=sid)
     mode = "--report" if case["group"] == "research" else "--change"
     mid = cli(env, "run", "--device", mode, *(["--team-only"] if forum else []), case["goal"])["id"]
     try:
-        sp.run(["isa", "watch", mid], env=env, stdout=sp.DEVNULL, stderr=sp.PIPE, timeout=240, check=False)
+        sp.run(["ensemble", "watch", mid], env=env, stdout=sp.DEVNULL, stderr=sp.PIPE, timeout=240, check=False)
     except sp.TimeoutExpired:
         cli(env, "stop", mid)
     return source, cli(env, "status", mid)
@@ -272,7 +272,7 @@ def repair_activity(requests, detail):
 
 def local_usage(mission, ledger, requests, *, count_invalidated=False):
     """Match every approved local attempt to a charge, even when a sibling stopped the team."""
-    turns = [c for c in ledger if c["provider"] == "local/isa-qwen3-4b"]
+    turns = [c for c in ledger if c["provider"] == "local/ensemble-qwen3-4b"]
     attempts = [item["attempt"] for item in requests]
     require(len(turns) == len(set(attempts)) == len(attempts) == mission["deviceTurns"]
             and {c["attempt"] for c in turns} == set(attempts), "model usage missing from ledger")
@@ -311,7 +311,7 @@ def measure(call, root, goal, forum, detail, verify_requests, verify_discussion,
     write(root / "detail.json", detail)
     ledger = detail["expenses"]
     require(mission["goal"] == goal and mission["mode"] == "local"
-            and mission["localModel"] == "isa-qwen3-4b" and mission["slots"] == 2
+            and mission["localModel"] == "ensemble-qwen3-4b" and mission["slots"] == 2
             and not mission["publish"] and not mission["spent"] and not mission["held"]
             and not detail.get("effects") and mission["revision"] == 1
             and bool(mission.get("teamOnly")) == bool(mission.get("forum")) == forum

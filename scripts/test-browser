@@ -2,8 +2,8 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 run="$(mktemp -d "$PWD/.local/browser-XXXXXX")"
-export ISA_CONFIG="$run/config.json" ISA_ORIGIN=http://127.0.0.1:7312 ISA_DEMO_DELAY=330ms
-export ISA_TEST_NAMESPACE="ui-$(basename "$run")-"
+export ENSEMBLE_CONFIG="$run/config.json" ENSEMBLE_ORIGIN=http://127.0.0.1:7312 ENSEMBLE_DEMO_DELAY=330ms
+export ENSEMBLE_TEST_NAMESPACE="ui-$(basename "$run")-"
 export PATH="$PWD/.local/bin:$PATH"
 # npm test builds the terminal client before Playwright starts its
 # HTTP readiness clock. Retain the direct Playwright invocation path.
@@ -17,13 +17,13 @@ fi
 if [[ "${1:-}" == "--controls" ]]; then
   # The worker-free test tenant keeps a mission active without racing
   # real transcription against completion of the fast demo.
-  export ISA_API_ONLY=true ISA_ORIGIN=http://127.0.0.1:7313
+  export ENSEMBLE_API_ONLY=true ENSEMBLE_ORIGIN=http://127.0.0.1:7313
 else
-  export ISA_EVALUATOR="$PWD/.local/inference/invitecheck.wasm"
+  export ENSEMBLE_EVALUATOR="$PWD/.local/inference/invitecheck.wasm"
 fi
 echo "Initializing a fresh browser database after ${SECONDS}s" >&2
-isa init
-unset ISA_ADMIN_URL
+ensemble init
+unset ENSEMBLE_ADMIN_URL
 echo "Starting the server and WASI evaluator after ${SECONDS}s" >&2
-export ISA_VOICE_BIN="$PWD/scripts/test-transcriber" ISA_VOICE_MODEL="$PWD/scripts/test-transcriber"
-exec isa serve
+export ENSEMBLE_VOICE_BIN="$PWD/scripts/test-transcriber" ENSEMBLE_VOICE_MODEL="$PWD/scripts/test-transcriber"
+exec ensemble serve

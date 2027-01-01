@@ -5,8 +5,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/eoisa/isa-harness/internal/capacity"
-	"github.com/eoisa/isa-harness/internal/workset"
+	"github.com/eoisa/ensemble/internal/capacity"
+	"github.com/eoisa/ensemble/internal/workset"
 )
 
 // Each option is individually authorized. The owner pins the entire
@@ -185,7 +185,7 @@ func (t *Tx) chooseEvaluation(m *Mission, x *Task, out Outcome) error {
 		return ErrDenied
 	}
 	var recorded bool
-	if !t.read("SELECT EXISTS(SELECT 1 FROM isa.model_requests WHERE tenant=$1 AND space=$2 AND id=$3)", &recorded, t.Tenant, t.Space, x.Attempt) || !recorded {
+	if !t.read("SELECT EXISTS(SELECT 1 FROM ensemble.model_requests WHERE tenant=$1 AND space=$2 AND id=$3)", &recorded, t.Tenant, t.Space, x.Attempt) || !recorded {
 		return ErrDenied
 	}
 	c := m.EvaluationChoice
@@ -196,8 +196,8 @@ func (t *Tx) chooseEvaluation(m *Mission, x *Task, out Outcome) error {
 		// Even a current lease cannot reuse a first-pass model request.
 		var distinct bool
 		if !t.read(`SELECT EXISTS (
-        SELECT 1 FROM isa.model_requests first_call
-        JOIN isa.model_requests second_call USING (tenant,space)
+        SELECT 1 FROM ensemble.model_requests first_call
+        JOIN ensemble.model_requests second_call USING (tenant,space)
         WHERE first_call.tenant=$1 AND first_call.space=$2 AND first_call.id=$3 AND second_call.id=$4
           AND first_call.data->>'digest' <> second_call.data->>'digest')`, &distinct, t.Tenant, t.Space, c.First.Attempt, x.Attempt) || !distinct {
 			return ErrDenied

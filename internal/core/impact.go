@@ -16,13 +16,13 @@ import (
 const impactGraph = `WITH RECURSIVE reach(id,kind) AS (
   SELECT $3::text,NULL::text
   UNION SELECT l.child,l.kind FROM reach a CROSS JOIN LATERAL (
-    SELECT child,kind FROM isa.post_links e WHERE e.tenant=$1 AND e.space=$2 AND e.source=a.id
-    AND (e.topic=$4 OR EXISTS(SELECT 1 FROM isa.threads th WHERE th.tenant=$1 AND th.space=$2
+    SELECT child,kind FROM ensemble.post_links e WHERE e.tenant=$1 AND e.space=$2 AND e.source=a.id
+    AND (e.topic=$4 OR EXISTS(SELECT 1 FROM ensemble.threads th WHERE th.tenant=$1 AND th.space=$2
       AND th.id=e.topic AND th.data->>'private'='false')) OFFSET 0
    ) l
  ), affected AS (SELECT DISTINCT id FROM reach), touched AS (
    SELECT a.id AS source,c.mission,c.revision FROM affected a CROSS JOIN LATERAL (
-     SELECT mission,revision FROM isa.post_consumers WHERE tenant=$1 AND space=$2 AND source=a.id OFFSET 0
+     SELECT mission,revision FROM ensemble.post_consumers WHERE tenant=$1 AND space=$2 AND source=a.id OFFSET 0
     ) c
  )`
 
@@ -110,14 +110,14 @@ func (t *Tx) InspectImpact(id, after string) (Impact, error) {
       'withheld',s.revision<=coalesce((m.data->>'withheldThrough')::int,0),
       'decisions',coalesce((SELECT jsonb_agg(to_jsonb(d) ORDER BY d.kind,d.state) FROM (
         SELECT data->>'kind' AS kind,data->>'state' AS state,count(*) AS count
-        FROM isa.decisions WHERE tenant=$1 AND space=$2 AND mission=s.mission AND (data->>'revision')::int=s.revision
+        FROM ensemble.decisions WHERE tenant=$1 AND space=$2 AND mission=s.mission AND (data->>'revision')::int=s.revision
         GROUP BY 1,2) d),'[]'::jsonb),
       'effects',coalesce((SELECT jsonb_agg(to_jsonb(e) ORDER BY e.kind,e.state) FROM (
         SELECT data->>'target' AS kind,data->>'state' AS state,count(*) AS count
-        FROM isa.effects WHERE tenant=$1 AND space=$2 AND mission=s.mission AND (data->>'revision')::int=s.revision
+        FROM ensemble.effects WHERE tenant=$1 AND space=$2 AND mission=s.mission AND (data->>'revision')::int=s.revision
         GROUP BY 1,2) e),'[]'::jsonb)
      ) ORDER BY s.mission,s.revision) FROM selected s
-       JOIN isa.missions m ON m.tenant=$1 AND m.space=$2 AND m.id=s.mission),'[]'::jsonb)
+       JOIN ensemble.missions m ON m.tenant=$1 AND m.space=$2 AND m.id=s.mission),'[]'::jsonb)
  )`, &out, t.Tenant, t.Space, p.ID, p.Thread, mission, rev, ImpactPageSize+1)
 	out.At = t.Now
 	out.Held = p.Held
@@ -194,9 +194,9 @@ func (t *Tx) ImpactDeliveries(id, mission string, revision int, after string) (I
      CASE split_part(e.data->>'provider','/',1) WHEN 'openai' THEN 'openai'
        WHEN 'anthropic' THEN 'anthropic' WHEN 'wasi' THEN 'wasi' WHEN 'local' THEN 'local'
        ELSE 'other' END AS provider
-   FROM isa.exposures e WHERE e.tenant=$1 AND e.space=$2 AND e.for_mission=$3
+   FROM ensemble.exposures e WHERE e.tenant=$1 AND e.space=$2 AND e.for_mission=$3
     AND (e.for_revision=$4 OR (e.for_revision IS NULL AND EXISTS(
-      SELECT 1 FROM isa.tasks x WHERE x.tenant=$1 AND x.space=$2 AND x.id=e.data->>'task' AND x.task_revision=$4)))
+      SELECT 1 FROM ensemble.tasks x WHERE x.tenant=$1 AND x.space=$2 AND x.id=e.data->>'task' AND x.task_revision=$4)))
     AND e.data->'sources' ?| $6
  ), affected AS (
    SELECT l.*,s.attempt IS NOT NULL AS gate,c.data->>'state' AS cost,
@@ -209,19 +209,19 @@ func (t *Tx) ImpactDeliveries(id, mission string, revision int, after string) (I
      CASE WHEN c.data->>'state' IN ('held','unknown') THEN (c.data->>'reserved')::bigint ELSE 0 END AS reserved
    FROM linked l
    LEFT JOIN LATERAL (
-     SELECT mission,data FROM isa.expenses WHERE tenant=$1 AND space=$2 AND id=l.id OFFSET 0
+     SELECT mission,data FROM ensemble.expenses WHERE tenant=$1 AND space=$2 AND id=l.id OFFSET 0
    ) c ON c.mission=$3
    LEFT JOIN LATERAL (
-     SELECT attempt FROM isa.model_starts WHERE tenant=$1 AND space=$2 AND attempt=l.id OFFSET 0
+     SELECT attempt FROM ensemble.model_starts WHERE tenant=$1 AND space=$2 AND attempt=l.id OFFSET 0
    ) s ON true
    LEFT JOIN LATERAL (
-     SELECT id,data FROM isa.model_requests WHERE tenant=$1 AND space=$2 AND id=l.id OFFSET 0
+     SELECT id,data FROM ensemble.model_requests WHERE tenant=$1 AND space=$2 AND id=l.id OFFSET 0
    ) req ON true
  ), facts AS (
    SELECT id AS attempt,true AS received,NULL::text AS kind,false AS passed FROM linked
    UNION ALL
    SELECT data->>'author',false,data->>'kind',coalesce((data->>'passed')::boolean,false)
-   FROM isa.artifacts WHERE tenant=$1 AND space=$2 AND mission=$3 AND evidence_revision=$4
+   FROM ensemble.artifacts WHERE tenant=$1 AND space=$2 AND mission=$3 AND evidence_revision=$4
  ), outputs AS (
    SELECT attempt,kind,passed FROM (
      SELECT *,bool_or(received) OVER (PARTITION BY attempt) AS included FROM facts
@@ -242,7 +242,7 @@ func (t *Tx) ImpactDeliveries(id, mission string, revision int, after string) (I
      'attempt',s.id,'at',s.at,'role',x.data->>'role','link',s.link,'provider',s.provider,
      'request',s.request,'usage',s.usage,'gate',s.gate,'cost',s.cost,'charged',s.charged,'reserved',s.reserved,
      'outputs',coalesce((SELECT jsonb_agg(o.kind ORDER BY o.kind) FROM outputs o WHERE o.attempt=s.id),'[]'::jsonb)
-   ) ORDER BY s.id) FROM selected s JOIN isa.tasks x ON x.tenant=$1 AND x.space=$2 AND x.id=s.task AND x.mission=$3),'[]'::jsonb)
+   ) ORDER BY s.id) FROM selected s JOIN ensemble.tasks x ON x.tenant=$1 AND x.space=$2 AND x.id=s.task AND x.mission=$3),'[]'::jsonb)
  ) FROM affected`, &out, t.Tenant, t.Space, mission, revision, p.ID, sources, after, DeliveryPageSize+1)
 	out.At = t.Now
 	out.Page = page(out.Items, DeliveryPageSize, revision, func(d ImpactDelivery) string { return d.Attempt })

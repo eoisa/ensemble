@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eoisa/isa-harness/internal/capacity"
+	"github.com/eoisa/ensemble/internal/capacity"
 )
 
 // A scripted transport here isolates accounting. This test contributes no
@@ -167,7 +167,7 @@ func TestObservedActivity(t *testing.T) {
 	}
 	if err := s.View(ctx, q, func(tx *Tx) error {
 		var n int
-		if !tx.read("SELECT count(*) FROM isa.observations WHERE mission=$1", &n, id) || n != 0 {
+		if !tx.read("SELECT count(*) FROM ensemble.observations WHERE mission=$1", &n, id) || n != 0 {
 			t.Fatal("another tenant saw telemetry")
 		}
 		return nil

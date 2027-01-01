@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eoisa/isa-harness/internal/fixture"
+	"github.com/eoisa/ensemble/internal/fixture"
 )
 
 func executorInput(t *testing.T, s *Store, p Principal, j Job) Exposure {

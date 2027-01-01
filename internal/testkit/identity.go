@@ -16,7 +16,7 @@ import (
 	"time"
 
 	"github.com/coreos/go-oidc/v3/oidc"
-	"github.com/eoisa/isa-harness/internal/config"
+	"github.com/eoisa/ensemble/internal/config"
 	"github.com/go-jose/go-jose/v4"
 	"github.com/golang-jwt/jwt/v5"
 	"golang.org/x/oauth2"
@@ -59,9 +59,9 @@ func StartIdentity(t *testing.T, origin string, provider *httptest.Server) *Iden
 
 	const client = "test-client"
 	secret := rand.Text()
-	t.Setenv("ISA_OIDC_FIXTURE", secret)
+	t.Setenv("ENSEMBLE_OIDC_FIXTURE", secret)
 
-	id := &Identity{server: provider, origin: origin, settings: &config.OIDC{Issuer: issuer, ClientID: client, Secret: "ISA_OIDC_FIXTURE"}}
+	id := &Identity{server: provider, origin: origin, settings: &config.OIDC{Issuer: issuer, ClientID: client, Secret: "ENSEMBLE_OIDC_FIXTURE"}}
 	mux.HandleFunc("GET /.well-known/openid-configuration", func(w http.ResponseWriter, r *http.Request) {
 		send(w, 200, map[string]any{"issuer": issuer, "authorization_endpoint": issuer + "/authorize", "token_endpoint": issuer + "/token", "jwks_uri": issuer + "/keys", "id_token_signing_alg_values_supported": []string{"RS256"}})
 	})

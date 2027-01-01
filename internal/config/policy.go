@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"slices"
 
-	"github.com/eoisa/isa-harness/internal/core"
+	"github.com/eoisa/ensemble/internal/core"
 )
 
 // Installation builds one deployment record per configured workspace. Hash
@@ -16,14 +16,14 @@ func (c *Config) Installation() []core.Deployment {
 	for _, w := range c.Workspaces {
 		w.Accounts = slices.Clone(w.Accounts)
 		slices.SortFunc(w.Accounts, func(a, b Account) int { return cmp.Compare(a.ID, b.ID) })
-		record, _ := json.Marshal([]any{"isa-policy-v1", c.Demo, c.Origin, c.OIDC, w})
+		record, _ := json.Marshal([]any{"ensemble-policy-v1", c.Demo, c.Origin, c.OIDC, w})
 		d := core.Deployment{ProcessLogins: w.ProcessLogins, Scope: w.Scope, Policy: w.Policy, Digest: core.Digest(record), Binding: w.Binding(), Demo: c.Demo, Principals: map[string]string{}}
 		if len(w.Routes) > 0 {
 			d.ProviderKeys = map[string]string{}
 			d.Prices = map[string]core.Quote{}
 			for role, r := range w.Routes {
 				d.Prices[role] = r.Quote()
-				d.ProviderKeys[core.Digest([]byte("isa-provider-key-v1\x00"+r.KeyDigest))] = r.QuotaID()
+				d.ProviderKeys[core.Digest([]byte("ensemble-provider-key-v1\x00"+r.KeyDigest))] = r.QuotaID()
 			}
 		}
 		for _, a := range w.Accounts {

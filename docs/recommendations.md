@@ -12,9 +12,9 @@ A useful next check would count **all valid invitation attempts completing sign-
 With [local inference](on-device.md) running, try the following commands.
 
 ```sh
-isa run --device --report --team-only "Review the invitation policy. What goes wrong after a login and how could we measure a fix?"
-isa watch MISSION_ID
-isa open MISSION_ID
+ensemble run --device --report --team-only "Review the invitation policy. What goes wrong after a login and how could we measure a fix?"
+ensemble watch MISSION_ID
+ensemble open MISSION_ID
 ```
 
 Choose **View 2 sources** under the result. The first is the observation supporting the suggested check. The second lets you distinguish the routing result from the activation rates. The result labels the proposal as unrun. A report cannot create a patch, run an experiment or publish anything.
@@ -30,9 +30,9 @@ The server resolves the selected key again within the delivery transaction. A re
 When two or more tables measure the **same rate** over the same file, a precise instruction can restrict which one the on-device lead recommends. For the [sample](../examples/measurements.json), import the file and replace `SOURCE_ID` with its receipt’s ID.
 
 ```sh
-isa import examples/measurements.json
-ISA_SNAPSHOT=SOURCE_ID isa run --device --report "Which rate should we track? Use all rows."
-ISA_SNAPSHOT=SOURCE_ID isa run --device --report "Which rate should we track? Use only rows where period = late."
+ensemble import examples/measurements.json
+ENSEMBLE_SNAPSHOT=SOURCE_ID ensemble run --device --report "Which rate should we track? Use all rows."
+ENSEMBLE_SNAPSHOT=SOURCE_ID ensemble run --device --report "Which rate should we track? Use only rows where period = late."
 ```
 
 Under **Eligible group**, a constrained report shows the requested population and how many supplied rows it covers. Both tables can still provide context. The first source must support the recommendation. In the API the report’s `proposedCheck.populationFixed` is true when the constraint applies.

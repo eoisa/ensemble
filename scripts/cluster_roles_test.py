@@ -89,8 +89,8 @@ def neighbor_controls(module):
         check(a, b)
     for own, other in [(a, b), (b, a)]:
         if own.transferred != "/tmp/peer-" + other.name or own.peers != {
-                "ISA_TEST_DB_PORT": own.port, "ISA_PEER_DB_PORT": other.port,
-                "ISA_PEER_ISSUER": other.issuer, "ISA_PEER_PROVIDER": other.canary}:
+                "ENSEMBLE_TEST_DB_PORT": own.port, "ENSEMBLE_PEER_DB_PORT": other.port,
+                "ENSEMBLE_PEER_ISSUER": other.issuer, "ENSEMBLE_PEER_PROVIDER": other.canary}:
             raise RuntimeError("wrong peer direction")
     for field in ("port", "id", "endpoint", "malformed", "restarted"):
         a, b = Site(1), Site(2)

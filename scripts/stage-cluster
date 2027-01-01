@@ -23,7 +23,7 @@ RELEASE = {
 }
 NODE = "kindest/node:v1.37.0@sha256:a1ed56cfb0e7b93589bdf97c8cd566405a265939e3620fc4f5de89adff580ae5"
 PG = "postgres:17-bookworm@sha256:b05ed042e6779f57c6a9b67eb475035c254a7ac8b6dfb1280491aa5bd83da3b8"
-POOL = "node-restriction.kubernetes.io/isa-pool"
+POOL = "node-restriction.kubernetes.io/ensemble-pool"
 APP = "app.kubernetes.io/name"
 ROLE = "app.kubernetes.io/component"
 NS = "acme-staging"
@@ -81,8 +81,8 @@ def prepare_checks(home, context, env, repo):
         check=True,
         timeout=210,
     )
-    binary = home / "isa"
-    sp.run(["go", "build", "-trimpath", "-o", binary, "./cmd/isa"], env=env, check=True, timeout=240)
+    binary = home / "ensemble"
+    sp.run(["go", "build", "-trimpath", "-o", binary, "./cmd/ensemble"], env=env, check=True, timeout=240)
 
     def cli(*args):
         return sp.run(
@@ -130,7 +130,7 @@ def verify_role(spec, role):
             "bulk Secret reference or repeated variable")
     refs = {e["name"]: e["valueFrom"]["secretKeyRef"] for e in container["env"] if "valueFrom" in e}
     secret, keys = CREDENTIALS[role]
-    require(refs == {key: {"name": secret, "key": key} for key in keys | {"ISA_DATABASE_URL"}},
+    require(refs == {key: {"name": secret, "key": key} for key in keys | {"ENSEMBLE_DATABASE_URL"}},
             "unexpected credential references for " + role)
     claims = [v for v in spec["volumes"] if "persistentVolumeClaim" in v]
     expected = []
@@ -143,12 +143,12 @@ def verify_role(spec, role):
             and all(item["key"] == item["path"] in ("config.json", "database-ca.pem")
                     for item in config["secret"]["items"]), "unexpected service configuration")
     (mount,) = [m for m in container["volumeMounts"] if m["name"] != "checks"]
-    require(mount["name"] == "config" and mount["mountPath"] == "/run/isa/config"
+    require(mount["name"] == "config" and mount["mountPath"] == "/run/ensemble/config"
             and mount["readOnly"], "different config mount")
     selected = [m for m in container["volumeMounts"] if m["name"] == "checks"]
     require(len(selected) == len(CHECK_FILES[role])
             and {m["subPath"] for m in selected} == CHECK_FILES[role]
-            and all(m["readOnly"] and m["mountPath"] == "/run/isa/checks/" + m["subPath"]
+            and all(m["readOnly"] and m["mountPath"] == "/run/ensemble/checks/" + m["subPath"]
                     for m in selected), "unexpected mounted files for " + role)
 
 
@@ -194,7 +194,7 @@ class Trial:
         self.home = path
         self.source = source
         self.guard_seen = set()
-        self.name = "isa-" + secrets.token_hex(6)
+        self.name = "ensemble-" + secrets.token_hex(6)
         self.control = self.name + "-control-plane"
         self.nodes = [self.name + "-worker", self.name + "-worker2"]
         if self.publisher:
@@ -295,7 +295,7 @@ class Trial:
                 "-tags=clusterfixture",
                 "-o",
                 context / "suite.test",
-                "./cmd/isa",
+                "./cmd/ensemble",
             ],
             env=env,
             timeout=300,
@@ -315,7 +315,7 @@ class Trial:
         require(
             self.docker("image", "inspect", "-f", "{{.Config.User}}", self.source).stdout.strip()
             == b"65532:65532",
-            "expected the locally built Isa image",
+            "expected the locally built Ensemble image",
         )
         base = "localhost/" + self.name + "-base:trial"
         self.docker("tag", self.source, base)
@@ -323,7 +323,7 @@ class Trial:
             # The only change to the service image is a test trust store for
             # this fixture's short-lived issuer. Keep the executable intact.
             for image, file in [
-                (self.app, f"FROM {base}\nENV SSL_CERT_FILE=/run/isa/config/database-ca.pem\n"),
+                (self.app, f"FROM {base}\nENV SSL_CERT_FILE=/run/ensemble/config/database-ca.pem\n"),
                 (
                     self.guard,
                     """FROM scratch
@@ -336,9 +336,9 @@ ENTRYPOINT ["/check-isolation"]
                     self.fixture,
                     f"""FROM {base} AS service
 FROM {PG}
-COPY --from=service /isa /isa
+COPY --from=service /ensemble /ensemble
 COPY --chown=999:999 . /trial/
-WORKDIR /trial/cmd/isa
+WORKDIR /trial/cmd/ensemble
 USER 999:999
 ENTRYPOINT ["/trial/suite.test"]
 """,
@@ -527,12 +527,12 @@ ENTRYPOINT ["/trial/suite.test"]
             "command": ["/check-isolation"],
             "args": ["-test.run=^TestDisposableCluster$", "-test.v", "-test.timeout=50s"],
             "env": [
-                {"name": "ISA_FIXTURE_ROLE", "value": "gate-" + role},
-                {"name": "ISA_TEST_ISSUER", "value": self.issuer},
-                {"name": "ISA_TEST_PROVIDER", "value": self.canary},
+                {"name": "ENSEMBLE_FIXTURE_ROLE", "value": "gate-" + role},
+                {"name": "ENSEMBLE_TEST_ISSUER", "value": self.issuer},
+                {"name": "ENSEMBLE_TEST_PROVIDER", "value": self.canary},
                 *[{"name": name, "value": value} for name, value in self.peers.items()],
                 {
-                    "name": "ISA_POD_IPV4",
+                    "name": "ENSEMBLE_POD_IPV4",
                     "valueFrom": {"fieldRef": {"apiVersion": "v1", "fieldPath": "status.podIP"}},
                 },
             ],
@@ -552,16 +552,16 @@ ENTRYPOINT ["/trial/suite.test"]
         (env,) = init["env"]
         expected = {"role": role, "identity": self.issuer, "providers": self.canary}
         if self.publisher:
-            expected["publication"] = self.peers["ISA_TEST_PUBLICATION"]
+            expected["publication"] = self.peers["ENSEMBLE_TEST_PUBLICATION"]
         require(
             init["name"] == "check-isolation"
             and init["image"] == self.approved
-            and init["command"] == ["/isa"]
+            and init["command"] == ["/ensemble"]
             and init["args"] == ["check-isolation"]
             and init["securityContext"] == spec["containers"][0]["securityContext"]
             and not init.get("volumeMounts")
             and not init.get("envFrom")
-            and env["name"] == "ISA_STARTUP_CHECK"
+            and env["name"] == "ENSEMBLE_STARTUP_CHECK"
             and json.loads(env["value"]) == expected,
             "different rendered init container or unexpected credentials",
         )
@@ -631,9 +631,9 @@ ENTRYPOINT ["/trial/suite.test"]
                 place[field] = target[field]
             # Probe the policy selector without becoming a ready endpoint.
             place["initContainers"] = [self.gate(role)]
-            place["readinessGates"] = [{"conditionType": "trial.isa/never-serve"}]
-        values = [{"name": "ISA_POD_IPV4", "valueFrom": {"fieldRef": {"fieldPath": "status.podIP"}}}]
-        for key, value in dict(ISA_FIXTURE_ROLE=role, ISA_TEST_SITE=self.site, **env).items():
+            place["readinessGates"] = [{"conditionType": "trial.ensemble/never-serve"}]
+        values = [{"name": "ENSEMBLE_POD_IPV4", "valueFrom": {"fieldRef": {"fieldPath": "status.podIP"}}}]
+        for key, value in dict(ENSEMBLE_FIXTURE_ROLE=role, ENSEMBLE_TEST_SITE=self.site, **env).items():
             values.append({"name": key, "value": value})
         pod_security = {
             "runAsNonRoot": True,
@@ -695,17 +695,17 @@ ENTRYPOINT ["/trial/suite.test"]
         if self.publisher:
             self.pod(self.edge, "publication", {}, {})
             self.wait(self.edge, "publication", "Running")
-            self.peers = {"ISA_TEST_PUBLICATION": self.get("pod", "publication", self.edge)["status"]["podIP"]}
+            self.peers = {"ENSEMBLE_TEST_PUBLICATION": self.get("pod", "publication", self.edge)["status"]["podIP"]}
         self.pod(
             self.edge,
             "gateway",
             {APP: "gateway"},
             {
                 **self.peers,
-                "ISA_TEST_IMAGE": self.approved,
-                "ISA_TEST_DNS": self.dns,
-                "ISA_TEST_PROVIDER": self.canary,
-                "ISA_TEST_GUARD": "rendered" if self.calico else "observing",
+                "ENSEMBLE_TEST_IMAGE": self.approved,
+                "ENSEMBLE_TEST_DNS": self.dns,
+                "ENSEMBLE_TEST_PROVIDER": self.canary,
+                "ENSEMBLE_TEST_GUARD": "rendered" if self.calico else "observing",
             },
         )
         self.checkpoint("inputs")
@@ -733,7 +733,7 @@ ENTRYPOINT ["/trial/suite.test"]
             require(
                 role in self.roles
                 and role not in self.deployments
-                and re.fullmatch("isa-" + role + "-[0-9a-f]{40}", pool)
+                and re.fullmatch("ensemble-" + role + "-[0-9a-f]{40}", pool)
                 and spec["containers"][0]["image"] == self.approved,
                 "unexpected deployment",
             )
@@ -771,7 +771,7 @@ ENTRYPOINT ["/trial/suite.test"]
         ids = set()
         for role in roles:
             node, _ = self.deployments[role]
-            self.cli("-n", self.ns, "rollout", "status", "deployment/isa-" + role, "--timeout=105s")
+            self.cli("-n", self.ns, "rollout", "status", "deployment/ensemble-" + role, "--timeout=105s")
             pods = json.loads(
                 self.cli("-n", self.ns, "get", "pods", "-l", ROLE + "=" + role, "-o", "json").stdout
             )
@@ -816,7 +816,7 @@ ENTRYPOINT ["/trial/suite.test"]
                 ns = self.wrong_edge if role == "wrong-namespace" else self.edge
                 labels = {APP: "other" if role == "wrong-label" else "gateway"}
             self.pod(
-                ns, role, labels, {"ISA_TEST_ISSUER": self.issuer, "ISA_TEST_PROVIDER": self.canary, **self.peers}, target
+                ns, role, labels, {"ENSEMBLE_TEST_ISSUER": self.issuer, "ENSEMBLE_TEST_PROVIDER": self.canary, **self.peers}, target
             )
             probes.append((ns, role))
         for ns, name in probes:
@@ -841,7 +841,7 @@ ENTRYPOINT ["/trial/suite.test"]
 
     def restart(self):
         for role in self.deployments:
-            self.cli("-n", self.ns, "rollout", "restart", "deployment/isa-" + role)
+            self.cli("-n", self.ns, "rollout", "restart", "deployment/ensemble-" + role)
         newer = self.ready()
         require(self.initial.isdisjoint(newer), "expected fresh deployment pods")
         return newer
@@ -883,7 +883,7 @@ ENTRYPOINT ["/trial/suite.test"]
                 "-n",
                 self.ns,
                 "logs",
-                "deployment/isa-" + role,
+                "deployment/ensemble-" + role,
                 "-c",
                 "check-isolation",
                 "--tail=12",
@@ -893,7 +893,7 @@ ENTRYPOINT ["/trial/suite.test"]
             for line in gate.stdout.decode(errors="replace").splitlines():
                 if line.startswith("    cluster_gate_test.go:"):
                     print(role, line[:240], flush=True)
-            log = self.cli("-n", self.ns, "logs", "deployment/isa-" + role, "--tail=8", check=False, timeout=10)
+            log = self.cli("-n", self.ns, "logs", "deployment/ensemble-" + role, "--tail=8", check=False, timeout=10)
             for line in log.stdout.decode(errors="replace").splitlines():
                 if not any(
                     k in line.lower() for k in ("secret=", "postgres:", "password=", "token=", "key=")
@@ -940,10 +940,10 @@ def check_neighbors(first, second):
     for i, site in enumerate(sites):
         other = sites[1 - i]
         site.peers = {
-            "ISA_TEST_DB_PORT": targets[i][1],
-            "ISA_PEER_DB_PORT": targets[1 - i][1],
-            "ISA_PEER_ISSUER": other.issuer,
-            "ISA_PEER_PROVIDER": other.canary,
+            "ENSEMBLE_TEST_DB_PORT": targets[i][1],
+            "ENSEMBLE_PEER_DB_PORT": targets[1 - i][1],
+            "ENSEMBLE_PEER_ISSUER": other.issuer,
+            "ENSEMBLE_PEER_PROVIDER": other.canary,
         }
         # The opaque mission ID is the only application data crossing
         # between these two synthetic fixtures. No credential is copied.
@@ -987,7 +987,7 @@ def main():
     )
     require(re.fullmatch("sha256:[0-9a-f]{64}", args.image), "need the immutable local image ID")
     os.umask(0o077)
-    with tempfile.TemporaryDirectory(prefix="isa-pods-") as path:
+    with tempfile.TemporaryDirectory(prefix="ensemble-pods-") as path:
         trial = Trial(Path(path), args.image, args.calico, args.publisher, args.neighbors)
         sites = [trial]
         try:

@@ -16,7 +16,7 @@ export function canInvestigate(m: Mission, o: Overview) {
     (m.withheldThrough ?? 0) < m.revision &&
     (m.baseBudget ?? 0) > 0 &&
     o.sources.some((src) => src.id === m.snapshot) &&
-    ((m.mode === 'local' && m.localModel === 'isa-qwen3-4b' && !!o.device) ||
+    ((m.mode === 'local' && m.localModel === 'ensemble-qwen3-4b' && !!o.device) ||
       (m.mode === 'connected' && !!o.routes.lead))
   )
 }

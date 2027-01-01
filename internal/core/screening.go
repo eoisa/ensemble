@@ -78,7 +78,7 @@ func (t *Tx) saveScreened(th Thread, p Post) error {
 	}
 	t.save("posts", p.ID, p)
 	if p.Screening != "" {
-		_, err := t.alert(p, th, p.Screening, "isa-system")
+		_, err := t.alert(p, th, p.Screening, "ensemble-system")
 		return err
 	}
 	return t.failure

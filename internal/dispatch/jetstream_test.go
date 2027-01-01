@@ -6,7 +6,7 @@ import (
 	"os"
 	"testing"
 
-	"github.com/eoisa/isa-harness/internal/core"
+	"github.com/eoisa/ensemble/internal/core"
 	"github.com/nats-io/nats.go/jetstream"
 )
 
@@ -43,14 +43,14 @@ func (c capture) Publish(ctx context.Context, key string, b []byte, opts ...jets
 }
 
 func TestOutboxReplaysWithoutPayload(t *testing.T) {
-	if testing.Short() || os.Getenv("ISA_ADMIN_URL") == "" || os.Getenv("ISA_DATABASE_URL") == "" {
+	if testing.Short() || os.Getenv("ENSEMBLE_ADMIN_URL") == "" || os.Getenv("ENSEMBLE_DATABASE_URL") == "" {
 		t.Skip("requires isolated database")
 	}
 	ctx := t.Context()
-	if err := core.Migrate(ctx, os.Getenv("ISA_ADMIN_URL")); err != nil {
+	if err := core.Migrate(ctx, os.Getenv("ENSEMBLE_ADMIN_URL")); err != nil {
 		t.Fatal(err)
 	}
-	store, err := core.Open(ctx, os.Getenv("ISA_DATABASE_URL"))
+	store, err := core.Open(ctx, os.Getenv("ENSEMBLE_DATABASE_URL"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -93,7 +93,7 @@ func TestOutboxReplaysWithoutPayload(t *testing.T) {
 	outage := errors.New("broker unavailable")
 	deliveries := 0
 	js := capture(func(ctx context.Context, key string, body []byte, opts ...jetstream.PublishOpt) (*jetstream.PubAck, error) {
-		if key != "isa.test.work" || len(body) != 0 || len(opts) != 1 {
+		if key != "ensemble.test.work" || len(body) != 0 || len(opts) != 1 {
 			t.Fatal("unexpected message")
 		}
 		deliveries++
@@ -107,19 +107,19 @@ func TestOutboxReplaysWithoutPayload(t *testing.T) {
 				return nil, err
 			}
 		}
-		return &jetstream.PubAck{Stream: "ISA_test", Sequence: uint64(deliveries), Duplicate: true}, nil
+		return &jetstream.PubAck{Stream: "ENSEMBLE_test", Sequence: uint64(deliveries), Duplicate: true}, nil
 	})
-	if err = b.publish(ctx, js, "isa.test.work"); !errors.Is(err, outage) || pending() != seq {
+	if err = b.publish(ctx, js, "ensemble.test.work"); !errors.Is(err, outage) || pending() != seq {
 		t.Fatal("lost message on outage")
 	}
-	if err = b.publish(ctx, js, "isa.test.work"); err == nil || pending() != seq {
+	if err = b.publish(ctx, js, "ensemble.test.work"); err == nil || pending() != seq {
 		t.Fatal("unrelated acknowledgment accepted")
 	}
-	if err = b.publish(ctx, js, "isa.test.work"); err != nil || pending() <= seq {
+	if err = b.publish(ctx, js, "ensemble.test.work"); err != nil || pending() <= seq {
 		t.Fatal("concurrent event lost", err)
 	}
 	for range 2 {
-		if err = b.publish(ctx, js, "isa.test.work"); err != nil {
+		if err = b.publish(ctx, js, "ensemble.test.work"); err != nil {
 			t.Fatal(err)
 		}
 	}

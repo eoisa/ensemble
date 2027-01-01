@@ -43,9 +43,9 @@ class CollectorTest(unittest.TestCase):
 class UsageTest(unittest.TestCase):
     def setUp(self):
         self.mission = dict(state="blocked", deviceTurns=2)
-        self.normal = dict(attempt="one", provider="local/isa-qwen3-4b", reference="reply",
+        self.normal = dict(attempt="one", provider="local/ensemble-qwen3-4b", reference="reply",
                            charged=0, reserved=0, state="settled", input=320, output=55)
-        self.void = dict(attempt="two", provider="local/isa-qwen3-4b",
+        self.void = dict(attempt="two", provider="local/ensemble-qwen3-4b",
                          reference="unpaid local attempt invalidated", charged=0, reserved=0,
                          state="settled")
         self.requests = [dict(attempt="one"), dict(attempt="two")]
@@ -125,7 +125,7 @@ class DiagnosticTest(unittest.TestCase):
     def test_capture_is_bound_to_trial(self):
         from journey_diagnostics import observe
         row = dict(mission="one", modelTurns=5, missionState="blocked")
-        detail = dict(mission=dict(id="one", mode="local", revision=1, localModel="isa-qwen3-4b",
+        detail = dict(mission=dict(id="one", mode="local", revision=1, localModel="ensemble-qwen3-4b",
                                    deviceTurns=5, state="blocked", goal="private"),
                       tasks=[dict(role="builder", revision=1, failures=3, mission="one", output="private")],
                       artifacts=[dict(kind="verdict", mission="one", revision=1, passed=True,
@@ -184,7 +184,7 @@ class ReassignmentTest(unittest.TestCase):
         import copy
         from journey_returns import project
         row = dict(mission="one", modelTurns=4, missionState="blocked")
-        detail = dict(mission=dict(id="one", mode="local", revision=1, localModel="isa-qwen3-4b",
+        detail = dict(mission=dict(id="one", mode="local", revision=1, localModel="ensemble-qwen3-4b",
                                    deviceTurns=4, state="blocked", goal="private"),
                       next=dict(tasks="", artifacts=""),
                       tasks=[dict(id="one", parent="ab", grant=dict(target="private.js"), state="accepted",

@@ -16,11 +16,11 @@ The browser labels the snapshot time. It discards the result within one minute o
 
 ## From a linked terminal
 
-Both terminal scopes allow the check for an administrator. A participating administrator may use `isa thread-readers THREAD`. For an administrator outside the thread, supply a short purpose on standard input. Do not include private evidence in the purpose.
+Both terminal scopes allow the check for an administrator. A participating administrator may use `ensemble thread-readers THREAD`. For an administrator outside the thread, supply a short purpose on standard input. Do not include private evidence in the purpose.
 
 ```sh
 printf '%s\n' 'Confirm who retains access after case closure' |
-  isa thread-readers "$THREAD" -
+  ensemble thread-readers "$THREAD" -
 ```
 
 The CLI posts the ID and purpose in the body to `/v1/workspaces/{space}/thread-readers`. The service checks the authenticated account, current workspace, restriction and inspection purpose. It uses every live grant for this thread, even those outside the first page of the review inbox. It records `private.inspected` and `private.readers_reviewed` before returning an authorized snapshot.
@@ -40,11 +40,11 @@ From a linked administrator terminal, pipe the purpose with a trailing `-`. Omit
 
 ```sh
 printf '%s\n' 'Reconstruct access during case review' |
-  isa thread-inspections "$THREAD" -
+  ensemble thread-inspections "$THREAD" -
 
 # Repeat with the next value returned by the first call.
 printf '%s\n' 'Reconstruct access during case review' |
-  isa thread-inspections "$THREAD" "$BEFORE" -
+  ensemble thread-inspections "$THREAD" "$BEFORE" -
 ```
 
 `POST /v1/workspaces/{space}/thread-inspections` accepts `thread`, an optional `purpose` of up to 180 bytes and an optional `before` string. Copy `next` into `before` without converting it to a floating point number. The page excludes the new inspection of this request. Results use the original private sequence. Concurrent inspections cannot push older items off subsequent pages. No page token confers access.
@@ -71,10 +71,10 @@ Each page is a new, logged request. The console clears the displayed results whe
 
 ```sh
 # Use a linked administrator terminal. Use a pipe for the example reasons.
-printf '%s\n' 'Check access during the release' | isa inspection-log -
-printf '%s\n' 'Continue the same review' | isa inspection-log "$BEFORE" -
-printf '%s\n' 'Check handling of this review' | isa inspection-log --viewers -
-printf '%s\n' 'Read the original reason' | isa inspection-record "$RECORD" -
+printf '%s\n' 'Check access during the release' | ensemble inspection-log -
+printf '%s\n' 'Continue the same review' | ensemble inspection-log "$BEFORE" -
+printf '%s\n' 'Check handling of this review' | ensemble inspection-log --viewers -
+printf '%s\n' 'Read the original reason' | ensemble inspection-record "$RECORD" -
 ```
 
 * `POST /v1/workspaces/{space}/inspection-log` accepts `purpose`, an optional boolean `viewers` and the optional `before` cursor. Newest first, at most twelve per page. The access type is `admin`, `participant_admin`, `case` or `unknown`. No role is inferred from current membership.
@@ -84,7 +84,7 @@ printf '%s\n' 'Read the original reason' | isa inspection-record "$RECORD" -
 
 [Migration 067](../internal/core/migrations/067_inspection_log.sql) builds two [partial indexes](https://www.postgresql.org/docs/17/indexes-partial.html) on workspace and sequence. Plan a maintenance window for the [standard index builds](https://www.postgresql.org/docs/17/sql-createindex.html), which can block event writes. The first combined index needed 955 buffer visits to check an empty list of log readers. Local PostgreSQL 17 tests with separate predicates used two for that empty page and four for thirteen candidate inspections, including the lookahead row. The original thread lookup used four. `make inspection-drill` checks the log limits for custom and generic plans before and after refreshing statistics in a disposable database. Buffer counts describe this fixture and planner. Repeat with representative tenant distributions before deployment.
 
-An upgrade rehearsal on 1 January 2027 started with the [previous release](https://github.com/eoisa/isa-harness/tree/b593cc4), created 35,000 synthetic events in each of two workspaces and applied 067. Both workspaces kept their row counts, sequence sums, JSON text sizes and the original table file identifier. Both new indexes were present. Applying migrations again succeeded without changing those checks. This exercise used local storage without concurrent writers.
+An upgrade rehearsal on 1 January 2027 started with the [previous release](https://github.com/eoisa/ensemble/tree/b593cc4), created 35,000 synthetic events in each of two workspaces and applied 067. Both workspaces kept their row counts, sequence sums, JSON text sizes and the original table file identifier. Both new indexes were present. Applying migrations again succeeded without changing those checks. This exercise used local storage without concurrent writers.
 
 ## Team discussions are different
 
