@@ -8,7 +8,13 @@ import (
 // A follow-up is observable work, not a judgment about whether it was
 // necessary. Scope it to the same parent and file in the same revision.
 type fileAssignment struct{ parent, path string }
+type repeatedFindings struct {
+	Reports, Followups, Turns, Again int
+}
+
 type builderReview struct {
+	NoFailures                                         repeatedFindings
+	Shared                                             int
 	Scoped, Unscoped, Reports, Followups, Turns, Again int
 }
 
@@ -30,6 +36,23 @@ func builderHistory(m Mission, tasks []Task, evidence []Artifact) builderReview 
 		builders[x.ID] = x
 	}
 	r.Scoped = len(builders)
+	stalled, stalledTasks := followFindings(m, builders, evidence, func(n int) bool { return n >= 2 })
+	r.Reports, r.Followups, r.Turns, r.Again = stalled.Reports, stalled.Followups, stalled.Turns, stalled.Again
+	quiet, quietTasks := followFindings(m, builders, evidence, func(n int) bool { return n == 0 })
+	r.NoFailures = quiet
+	for id := range quietTasks {
+		if stalledTasks[id] {
+			r.Shared++
+		}
+	}
+	return r
+}
+
+// A later assignment can follow both kinds of findings. Count it only once
+// in each group and report their overlap instead of adding the groups.
+func followFindings(m Mission, builders map[string]Task, evidence []Artifact, failures func(int) bool) (repeatedFindings, map[string]bool) {
+	var r repeatedFindings
+	later := map[string]bool{}
 	reports := map[string]bool{}
 	first := map[fileAssignment]time.Time{}
 	for _, a := range evidence {
@@ -37,7 +60,7 @@ func builderHistory(m Mission, tasks []Task, evidence []Artifact) builderReview 
 			continue
 		}
 		x, ok := builders[a.Task]
-		if !ok || x.State != "accepted" || x.Attempt != a.Author || x.Failures < 2 || a.Created.Before(x.Created) {
+		if !ok || x.State != "accepted" || x.Attempt != a.Author || !failures(x.Failures) || x.Created.IsZero() || a.Created.Before(x.Created) {
 			continue
 		}
 		reports[x.ID] = true
@@ -52,13 +75,14 @@ func builderHistory(m Mission, tasks []Task, evidence []Artifact) builderReview 
 		if !ok || !x.Created.After(when) {
 			continue
 		}
+		later[x.ID] = true
 		r.Followups++
 		r.Turns += x.Turn
 		if reports[x.ID] {
 			r.Again++
 		}
 	}
-	return r
+	return r, later
 }
 
 func (t *Tx) explainBuilderHistory(m Mission) string {
@@ -109,6 +133,19 @@ func (r builderReview) explanation() string {
 		result += " No lead assigned the same file again after such a report."
 	} else {
 		result += fmt.Sprintf(" I found %s for the same file from the same lead after such a report. That work used %s. %d also ended in a finding after repeated failures. A new assignment may be useful if the evidence changed.", assignmentCount(r.Followups, "later assignment"), assignmentCount(r.Turns, "recorded builder turn"), r.Again)
+	}
+	if v := r.NoFailures; v.Reports != 0 {
+		result += fmt.Sprintf(" I also found %s with no recorded failures.", assignmentCount(v.Reports, "finding"))
+		if v.Followups == 0 {
+			result += " No lead reassigned a file after one of those findings."
+		} else {
+			result += fmt.Sprintf(" I counted %s for the same file from the same lead after those findings. That work used %s. %d also ended in a finding with no recorded failures.", assignmentCount(v.Followups, "later assignment"), assignmentCount(v.Turns, "recorded builder turn"), v.Again)
+		}
+		if r.Shared == 1 {
+			result += " One later assignment appears in both groups."
+		} else if r.Shared > 1 {
+			result += fmt.Sprintf(" %d later assignments appear in both groups.", r.Shared)
+		}
 	}
 	if r.Unscoped != 0 {
 		result += fmt.Sprintf(" I excluded %s missing a file or a parent.", assignmentCount(r.Unscoped, "builder assignment"))

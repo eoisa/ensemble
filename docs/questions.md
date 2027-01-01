@@ -10,7 +10,21 @@ Ask **What assumption and alternative guided the plan?** to see a [working assum
 
 Ask **Are builders repeating themselves?** in a change mission or run `isa ask MISSION_ID "Did builders get stuck?"`. The lead counts individual file assignments, reports after two or more failures, and later assignments for that same file by the same parent. The answer includes the recorded builder turns on those later assignments and how often the builder reported another finding after repeated failures. An additional attempt can be useful when the team has new evidence. If it keeps reaching the same outcome, pause and change the scope or evidence before spending more.
 
+The lead separately checks findings from builders with **zero recorded failures**. A finding can be a useful confirmation that a file needs no change. Watch for the same lead repeatedly asking about it without fresh evidence. Each group counts a later assignment once, even after several matching findings. The answer identifies any assignments counted in both groups. A finding after exactly one failure belongs to neither group.
+
 The count uses only the current revision. A report must come from the accepted attempt and predate the next assignment. Work on a different file or for a different parent does not count as a repeat. A later assignment counts once even if several earlier reports qualify. Work without an individual file and parent is excluded. The query reads assignment and evidence metadata without retrieving message bodies, findings or source text. Its answer omits filenames and worker identities. It declines to give an incomplete count on a hidden revision, a stale snapshot or a revision with over 256 tasks or 256 evidence records.
+
+### When a builder keeps confirming a file
+
+[Recount the trials](../scripts/ordinary_reports.py) with `python3 -B scripts/ordinary_reports.py`. These are three synthetic products with the same local repair strategy. Each run attempted 18 repairs and checked two healthy controls. The new projection uses the same assignment starts, parent and file groupings, turn counts and failure counts as the earlier evidence. It includes the order of findings with zero recorded failures without their text.
+
+| Trial | Builder assignments | Findings without failures | Later assignments | Later turns | Missions with repeats |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| [Community](results/community-once-no-failures.json) | 97 | 0 | 0 | 0 | 0 |
+| [Media](results/community-media-once-no-failures.json) | 132 | 18 | 15 | 30 | 3 |
+| [Calendar](results/community-calendar-once-no-failures.json) | 118 | 14 | 12 | 24 | 2 |
+
+All 27 later assignments returned another finding with no recorded failures. Their five missions stopped. The 54 turns measure repeated work. We cannot infer the savings from skipping it because the lead might have used those turns on a different file.
 
 ## Ask for a new investigation
 

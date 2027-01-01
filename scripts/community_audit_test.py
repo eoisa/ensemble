@@ -142,6 +142,21 @@ class DiagnosticTest(unittest.TestCase):
 
 
 class ReassignmentTest(unittest.TestCase):
+    def test_findings_without_failures(self):
+        from journey_returns import count
+        from ordinary_reports import starts
+        events = [[1, 1, 2, 0, 2], [2, 1, 2, 0, 0], [3, 1, 2, 0, 4], [3, 2, 4, 2, 0]]
+        self.assertEqual(count(events, [3, 0, 1, 0], 10, ordinary=True),
+                         dict(assignments=4, reports=2, repeats=1, turns=2, reportedAgain=1, affected=1))
+        with self.assertRaises(RuntimeError):
+            count(events, [3, 0, 1, 0], 10)
+        other = [[1, 1, 2, 0, 0], [2, 1, 2, 0, 0], [3, 1, 2, 0, 0], [3, 2, 4, 2, 4]]
+        self.assertEqual(starts(events), starts(other))
+        with self.assertRaises(RuntimeError):
+            count(other, [3, 0, 1, 0], 10, ordinary=True)
+        other[1][0] = 3
+        self.assertNotEqual(starts(events), starts(other))
+
     def test_returned_file_attempts(self):
         import json
         from journey_returns import check

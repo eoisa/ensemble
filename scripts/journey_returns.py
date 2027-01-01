@@ -13,7 +13,7 @@ def instant(item):
     return value
 
 
-def project(row, detail):
+def project(row, detail, *, ordinary=False):
     observed = observe(row, detail)
     require(not detail["next"]["tasks"] and not detail["next"]["artifacts"], "incomplete assignment history")
     builders = {}
@@ -35,7 +35,7 @@ def project(row, detail):
         require(item["mission"] == row["mission"] and item["revision"] == task["revision"]
                 and item["author"] and item["author"] == task["attempt"]
                 and task["state"] == "accepted" and instant(item) >= start, "unmatched builder report")
-        if task["failures"] >= 2:
+        if (task["failures"] == 0 if ordinary else task["failures"] >= 2):
             require(key not in reports, "duplicate builder report")
             reports[key] = instant(item)
     # Equal timestamps share an ordinal. A new task has to start strictly
@@ -44,17 +44,17 @@ def project(row, detail):
     order = {time: ordinal for ordinal, time in enumerate(sorted(times), 1)}
     events = sorted([order[start], group, task["turn"], task["failures"], order.get(reports.get(key), 0)]
                     for key, (group, task, start) in builders.items())
-    count(events, observed["failures"], row["modelTurns"])
+    count(events, observed["failures"], row["modelTurns"], ordinary=ordinary)
     return events
 
 
-def count(events, histogram, turns):
+def count(events, histogram, turns, *, ordinary=False):
     require(isinstance(events, list) and len(events) == sum(histogram) <= 64
             and all(isinstance(e, list) and len(e) == 5 and all(type(n) is int for n in e) for e in events)
             and events == sorted(events), "invalid assignment sequence")
     n = len(events)
     require(all(0 < start <= 2*n and 0 < group <= n and 0 <= failures <= min(cost, 3)
-                and (report == 0 or start <= report <= 2*n and failures == 2)
+                and (report == 0 or start <= report <= 2*n and failures == (0 if ordinary else 2))
                 for start, group, cost, failures, report in events), "invalid assignment event")
     times = {e[i] for e in events for i in (0, 4) if e[i]}
     groups = {e[1] for e in events}
@@ -67,18 +67,18 @@ def count(events, histogram, turns):
                    reportedAgain=sum(bool(e[4]) for e in later), affected=int(bool(later)))
 
 
-def collect(base):
+def collect(base, *, ordinary=False):
     source = base / "result/report.json"
     cases = json.loads(source.read_bytes())["cases"]
     rows = []
     for i, row in enumerate(cases, 1):
         if row.get("mission"):
             entry = base / f"activity-{i:02d}/detail.json"
-            rows.append(dict(index=i, events=project(row, json.loads(entry.read_bytes()))))
+            rows.append(dict(index=i, events=project(row, json.loads(entry.read_bytes()), ordinary=ordinary)))
     return dict(report=digest(source), rows=rows)
 
 
-def check(source, notes, receipt):
+def check(source, notes, receipt, *, ordinary=False):
     cases = json.loads(source.read_bytes())["cases"]
     rows = [(i, r) for i, r in enumerate(cases, 1) if r.get("mission")]
     require(set(receipt) == {"report", "rows"} and receipt["report"] == notes["report"] == digest(source)
@@ -87,5 +87,5 @@ def check(source, notes, receipt):
     for (i, row), obs, record in zip(rows, notes["observations"], receipt["rows"], strict=True):
         require(set(record) == {"index", "events"} and type(record["index"]) is int
                 and i == obs["index"] == record["index"], "wrong mission index")
-        summary.update(count(record["events"], obs["failures"], row["modelTurns"]))
+        summary.update(count(record["events"], obs["failures"], row["modelTurns"], ordinary=ordinary))
     return dict(summary)
