@@ -1,13 +1,43 @@
 """Synthetic negative controls for the learning community delivery archive."""
 
+import contextlib
+from io import StringIO
+import json
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from community_audit import decision, snapshot, verify_tree
 from handoff import git
 from mission_bench import local_usage
-from product_journeys import digest
+from product_journeys import check_collector, digest, measure_all
+
+
+class CollectorTest(unittest.TestCase):
+    def test_incompatible_exporter_before_approval(self):
+        def old(a, b, c, d, e, f, g):
+            pass
+
+        check_collector(lambda a,b,c,d: None, lambda a,b,c,d,e: None)
+        with patch("mission_bench.measure", old), self.assertRaisesRegex(RuntimeError, "before dispatch"):
+            check_collector(lambda *v: None, lambda *v: None)
+        with self.assertRaisesRegex(RuntimeError, "before dispatch"):
+            check_collector(lambda a: None, lambda *v: None)
+
+    def test_local_rows_survive_one_bad_ledger_without_claiming_a_total(self):
+        plan = {"cases": [{"solve": {"teamOnly": True, "goal": "Check onboarding"}}] * 3}
+        report = {"cases": [dict(id="case"+k, mission=k, modelTurns=3, missionState="blocked")
+                            for k in ("a", "b", "c")]}
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp)
+            with (patch("handoff.cli", return_value={"mission": {"state": "blocked"}}),
+                  patch("mission_bench.measure", side_effect=[{"calls": 3}, {"calls": 2}, {"calls": 3}]),
+                  contextlib.redirect_stdout(StringIO()), self.assertRaisesRegex(RuntimeError, "caseb")):
+                measure_all({}, out, plan, report, None, None)
+            self.assertFalse((out / "usage.json").exists())
+            rows = [json.loads(p.read_bytes()) for p in sorted(out.glob("activity-*/verified-usage.json"))]
+            self.assertEqual([(r["mission"], r["calls"]) for r in rows], [("a", 3), ("c", 3)])
 
 
 class UsageTest(unittest.TestCase):

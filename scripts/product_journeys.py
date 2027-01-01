@@ -341,6 +341,21 @@ def replay(repo, suite, target, report, env):
     print("Independent replay", json.dumps(row, sort_keys=True), flush=True)
 
 
+def check_collector(verify_requests, verify_discussion):
+    """Check all usage call signatures before the first local model turn."""
+    from inspect import signature
+    from mission_bench import measure
+    from handoff import cli
+
+    for fn, n, options in ((measure, 7, {"count_invalidated": True}), (cli, 3, {}),
+                           (verify_requests, 4, {}), (verify_discussion, 5, {})):
+        try:
+            signature(fn).bind(*([None] * n), **options)
+        except (TypeError, ValueError) as error:
+            raise RuntimeError("incompatible trial collector before dispatch. "
+                               "Use matching versions of pilot, handoff, product_journeys and mission_bench") from error
+
+
 def measure_all(env, out, plan, report, verify_requests, verify_discussion):
     from handoff import cli
     from mission_bench import measure
@@ -362,7 +377,11 @@ def measure_all(env, out, plan, report, verify_requests, verify_discussion):
                                verify_requests, verify_discussion, count_invalidated=True)
             require(activity["calls"] == row["modelTurns"] and
                     detail["mission"]["state"] == row["missionState"], "usage or final state differs")
-            observed.append(dict(id=row["id"], mission=row["mission"], teamOnly=mode, **activity))
+            # Keep each verified usage row before moving to the next mission.
+            # Only a complete, validated run produces the top-level usage file.
+            value = dict(id=row["id"], mission=row["mission"], teamOnly=mode, **activity)
+            dump(root / "verified-usage.json", value)
+            observed.append(value)
         except Exception as error:
             # Collect the remaining rows before the disposable workspace is removed.
             errors.append(f"{row['id']} ({error})")
@@ -382,6 +401,7 @@ def run(env, out, verify_requests, verify_discussion, *, preview, study=COMMUNIT
     validate(plan, suite, truth, env["ISA_ORIGIN"], study)
     if preview:
         return
+    check_collector(verify_requests, verify_discussion)
     print("Starting the frozen 18-mission trial on the disposable local service", flush=True)
     with (out / "trial.json").open("xb") as f:
         run = sp.run([*command, "--approve", plan["approval"]], env=env, stdout=f, timeout=10800)
@@ -392,5 +412,9 @@ def run(env, out, verify_requests, verify_discussion, *, preview, study=COMMUNIT
             (out / "trial.json").read_bytes() == (target / "report.json").read_bytes() and
             plan == json.loads((target / "plan.json").read_bytes()), "unexpected trial status or changed plan")
     summarize(target, plan, report, truth)
-    replay(repo, suite, target, report, env)
-    measure_all(env, out, plan, report, verify_requests, verify_discussion)
+    # The disposable database goes away at exit. Preserve the usage
+    # evidence even when offline replay fails, and vice versa.
+    try:
+        measure_all(env, out, plan, report, verify_requests, verify_discussion)
+    finally:
+        replay(repo, suite, target, report, env)
