@@ -32,6 +32,8 @@ Two successor pools took 24 assignments each. Reassignment happened 264 to 432 m
 
 The second workspace stopped and resumed its own work. Its pause took 31.548 ms. Its p95 rose from 1.920 ms to 2.376 ms, 1.238× the baseline, missing the 1.2× limit.
 
+A separate [failure accounting exercise](failed-checks.md#when-another-writer-holds-the-workspace) reproduced missing return receipts under a held workspace lock. It now covers both an application deadline and database statement cancellation, including 28,000 authorized failures on the corrected path. This tests the shutdown of a failed job, independently of the throughput and process losses measured here.
+
 ## Reproduce or audit
 
 Run `make policy-audit` for the offline review, including the [receipt](results/private-read-recovery/receipt.json), [input](results/private-read-recovery/matrix.ndjson) and [compressed trace](results/private-read-recovery/planned.ndjson.gz). Recounting uses the stored measurements. Repeating live execution requires the [local model](model-lead.md) and a fresh disposable database.

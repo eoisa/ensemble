@@ -227,17 +227,15 @@ func (e *Engine) turn(ctx context.Context, j core.Job) error {
 		return core.ErrStale
 	}
 	out.Clock = clock
-	settle := func() error {
-		end, finish := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
-		defer finish()
-		return e.persist(end, j, &out, nil)
-	}
+	write := func(end context.Context) error { return e.persist(end, j, &out, nil) }
 	// A synchronized checker deadline can otherwise create thousands
 	// of concurrent, exclusive writes against a single workspace.
 	if gated && e.Slots > 1 && canJoinMatrixStop(j, out) {
-		return e.stops.settle(j, func() error { return e.confirmReturn(ctx, j) }, settle)
+		return e.stops.settle(j, func() error { return e.confirmReturn(ctx, j) }, func() error { return recordMatrixStop(ctx, write) })
 	}
-	return settle()
+	end, finish := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+	defer finish()
+	return write(end)
 }
 
 func freeReturn(j core.Job, out core.Outcome) bool {

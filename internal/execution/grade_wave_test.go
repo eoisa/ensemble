@@ -26,6 +26,15 @@ import (
 // pool and writer scheduler. The engines share one Go process.
 func TestGradeWave(t *testing.T) {
 	size := os.Getenv("ISA_SETTLEMENT_TEST")
+	var delay time.Duration
+	switch size {
+	case "stop-held", "stop-held-large":
+		delay = 11 * time.Second
+		size = strings.Replace(size, "-held", "", 1)
+	case "stop-cancel":
+		delay = 16 * time.Second
+		size = "stop"
+	}
 	stopping := size == "stop" || size == "stop-large"
 	if size == "stop" {
 		size = "small"
@@ -161,7 +170,7 @@ func TestGradeWave(t *testing.T) {
 	defer func() { stop(); release(); wg.Wait() }()
 	began := time.Now()
 	if stopping {
-		checkFailedReturns(t, run, stop, &wg, engines, s, p, mid, snapshot, workers, &trace)
+		checkFailedReturns(t, run, stop, &wg, engines, s, p, mid, snapshot, workers, &trace, delay)
 		return
 	}
 	for _, e := range engines {
@@ -275,6 +284,8 @@ func (t *waveTrace) TraceQueryStart(ctx context.Context, _ *pgx.Conn, d pgx.Trac
 	}
 	kind := ""
 	switch {
+	case strings.Contains(d.SQL, "SELECT isa.fence_work("):
+		kind = "fence"
 	case strings.Contains(d.SQL, "pg_advisory_xact_lock_shared($3::int"):
 		kind = "shared"
 	case strings.Contains(d.SQL, "pg_advisory_xact_lock($3::int"):
@@ -351,7 +362,7 @@ func describeLock(times []time.Duration) string {
 // Exercise the real dispatch gate, settlement, recall and return paths.
 // The adapter returns an injected permanent failure after all approvals.
 // No successful check or activity credit belongs to this experiment.
-func checkFailedReturns(t *testing.T, run context.Context, stop context.CancelFunc, wg *sync.WaitGroup, engines []*Engine, s *core.Store, p core.Principal, mid string, snapshot func() core.Detail, workers int, trace *waveTrace) {
+func checkFailedReturns(t *testing.T, run context.Context, stop context.CancelFunc, wg *sync.WaitGroup, engines []*Engine, s *core.Store, p core.Principal, mid string, snapshot func() core.Detail, workers int, trace *waveTrace, delay time.Duration) {
 	t.Helper()
 	const reason = "Injected simultaneous matrix deadline"
 	var held atomic.Int64
@@ -388,9 +399,39 @@ func checkFailedReturns(t *testing.T, run context.Context, stop context.CancelFu
 	if d := snapshot(); d.Counts.Leased != workers || held.Load() != int64(workers) || d.Mission.State != "running" {
 		t.Fatal("unexpected admission", held.Load(), d.Counts)
 	}
-	start := time.Now()
-	trace.record.Store(true)
-	close(gate)
+	var start time.Time
+	release := func() {
+		start = time.Now()
+		trace.record.Store(true)
+		close(gate)
+	}
+	if delay > 0 {
+		// Hold the same workspace writer through the first ten seconds of
+		// terminal accounting. The barrier opens only after lock acquisition.
+		if err := s.Write(run, p, func(tx *core.Tx) error {
+			release()
+			// Read from the same transaction halfway through. Only the worker
+			// queries should time out, never the deliberately slow writer.
+			for i := range 2 {
+				select {
+				case <-time.After(delay / 2):
+				case <-run.Done():
+					return run.Err()
+				}
+				if i == 0 {
+					if _, err := tx.Mission(mid); err != nil {
+						return err
+					}
+				}
+			}
+			return nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+		t.Logf("Released workspace after %s", time.Since(start))
+	} else {
+		release()
+	}
 	var recall core.Recall
 	for {
 		d := snapshot()
@@ -411,9 +452,11 @@ func checkFailedReturns(t *testing.T, run context.Context, stop context.CancelFu
 		}
 		time.Sleep(50 * time.Millisecond)
 	}
+	elapsed := time.Since(start)
 	trace.record.Store(false)
 	stop()
 	wg.Wait()
+	t.Logf("Stop visible with all returns after %s including any writer hold", elapsed)
 	d := snapshot()
 	m := d.Mission
 	if m.State != "blocked" || m.Result != reason || m.Held != 0 || m.Spent != 0 || m.MatrixRetries != 0 || m.Partial != nil ||
@@ -423,4 +466,10 @@ func checkFailedReturns(t *testing.T, run context.Context, stop context.CancelFu
 		t.Fatalf("unexpected settlement %s %s, %+v, %d of %d returned", m.State, m.Result, d.Counts, recall.Returned, recall.Assigned)
 	}
 	t.Logf("One blocking result, all %d other returns in %s, %d exclusive locks, no grades or retries", recall.Returned, recall.LastReturn.Sub(recall.StartedAt), len(trace.exclusive))
+	if delay > 15*time.Second && trace.timings["exclusive_failed"].calls == 0 {
+		t.Fatal("did not exercise a cancelled write")
+	}
+	if delay > 0 && len(trace.exclusive) > 8*len(engines)+32 {
+		t.Errorf("excessive writer fan-out after delay: %d locks for %d engines", len(trace.exclusive), len(engines))
+	}
 }

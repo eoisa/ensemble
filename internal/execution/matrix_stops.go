@@ -1,7 +1,10 @@
 package execution
 
 import (
+	"context"
 	"sync"
+
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/eoisa/isa-harness/internal/core"
 )
@@ -56,4 +59,19 @@ func (s *matrixStops) settle(j core.Job, confirm, commit func() error) error {
 		return core.ErrStale
 	}
 	return commit()
+}
+
+// recordMatrixStop runs after the checker and its renewal loop have
+// exited. Give the failure the same accounting window as a return. A
+// PostgreSQL query cancellation can roll back the first write even with
+// time left. Repeat only that database write, at most once, under the
+// original deadline. Complete must recheck the original input and lease.
+func recordMatrixStop(ctx context.Context, write func(context.Context) error) error {
+	end, finish := context.WithTimeout(context.WithoutCancel(ctx), core.Lease)
+	defer finish()
+	err := write(end)
+	if db, ok := err.(*pgconn.PgError); ok && db.Code == "57014" && end.Err() == nil {
+		return write(end)
+	}
+	return err
 }

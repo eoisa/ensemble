@@ -126,6 +126,9 @@ jobs:
       - name: Account for 1,280 simultaneous checker failures
         if: matrix.suite == 'capacity'
         run: make settlement-stop
+      - name: Recover terminal accounting after PostgreSQL cancels the first writes
+        if: matrix.suite == 'capacity'
+        run: make settlement-stop-cancel
       - name: Exercise large synthetic workspace pause
         if: matrix.suite == 'capacity'
         run: make scale

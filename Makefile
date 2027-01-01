@@ -141,8 +141,8 @@ isolation:
 	go build -trimpath -o .local/bin/isa ./cmd/isa
 	scripts/scale isolation
 
-.PHONY: settlement settlement-wide settlement-large settlement-sustained settlement-stop settlement-stop-large
-settlement settlement-wide settlement-large settlement-sustained settlement-stop settlement-stop-large:
+.PHONY: settlement settlement-wide settlement-large settlement-sustained settlement-stop settlement-stop-large settlement-stop-held settlement-stop-held-large settlement-stop-cancel
+settlement settlement-wide settlement-large settlement-sustained settlement-stop settlement-stop-large settlement-stop-held settlement-stop-held-large settlement-stop-cancel:
 	scripts/scale $@
 
 .PHONY: grade-backlog
