@@ -64,8 +64,14 @@ def main(study=COMMUNITY):
 
 if __name__ == "__main__":
     options = argparse.ArgumentParser(description=__doc__)
-    options.add_argument("--media", action="store_true", help="use the independent media editor study")
-    if options.parse_args().media:
+    study = options.add_mutually_exclusive_group()
+    study.add_argument("--calendar", action="store_true", help="use the independent calendar study")
+    study.add_argument("--media", action="store_true", help="use the independent media editor study")
+    args = options.parse_args()
+    if args.calendar:
+        from calendar_journeys import CALENDAR
+        main(CALENDAR)
+    elif args.media:
         from media_journeys import MEDIA
         main(MEDIA)
     else:

@@ -1,6 +1,7 @@
 """Synthetic four-file changes for the ordinary local owner trial."""
 
 from collections import Counter
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from itertools import product
 import hashlib
@@ -23,6 +24,26 @@ class Files:
     def owner(self):
         path, name, _ = self.files(())[0]
         return dict(path=path, function=name, groups=[dict(name="offsite", cases=list(self.examples(True)))])
+
+
+@dataclass(frozen=True)
+class ScenarioArea(Files):
+    name: str
+    brief: str
+    route: str
+    programs: tuple[tuple[str, str, str, str, str], ...]
+    examples: Callable[[bool], Iterator[dict]]
+
+    def files(self, changes):
+        result = []
+        for i, (name, args, body, replacement, wrong) in enumerate(self.programs):
+            if body.count(replacement) != 1:
+                raise ValueError("the editable expression must be unique")
+            if i in changes:
+                body = body.replace(replacement, wrong)
+            js = f"function {name}({args}) {{\n  " + "\n  ".join(body.splitlines()) + "\n}\n"
+            result.append((f"src/{self.route}/{name}.js", name, js))
+        return result
 
 
 @dataclass(frozen=True)

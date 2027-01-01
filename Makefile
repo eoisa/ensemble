@@ -495,12 +495,13 @@ community-audit: community-controls media-controls
 	python3 -B scripts/community_audit.py
 
 .PHONY: community-controls community-plan pilot-community media-controls media-plan pilot-media
+.PHONY: calendar-controls calendar-plan pilot-calendar
 .PHONY: journey-checker
 journey-checker: .local/inference/invitecheck.wasm
 	go build -trimpath -o .local/bin/isa ./cmd/isa
-community-controls media-controls: journey-checker
-	python3 -B scripts/journey_controls.py $(if $(filter media-controls,$@),--media)
-community-plan pilot-community media-plan pilot-media: db build device
+community-controls media-controls calendar-controls: journey-checker
+	python3 -B scripts/journey_controls.py $(if $(filter-out community-controls,$@),--$(patsubst %-controls,%,$@))
+community-plan pilot-community media-plan pilot-media calendar-plan pilot-calendar: db build device
 	scripts/with-device scripts/pilot --$(patsubst pilot-%,%,$@)
 
 .PHONY: first-day

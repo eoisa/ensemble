@@ -1,30 +1,8 @@
 """Fresh product for confirming a candidate chosen on the community study."""
 
-from collections.abc import Callable, Iterator
-from dataclasses import dataclass
 from itertools import product
 
-from product_journeys import Files, Study
-
-
-@dataclass(frozen=True)
-class MediaArea(Files):
-    name: str
-    brief: str
-    route: str
-    programs: tuple[tuple[str, str, str, str, str], ...]
-    examples: Callable[[bool], Iterator[dict]]
-
-    def files(self, changes):
-        result = []
-        for i, (name, args, body, replacement, wrong) in enumerate(self.programs):
-            if body.count(replacement) != 1:
-                raise ValueError("the editable expression must be unique")
-            if i in changes:
-                body = body.replace(replacement, wrong)
-            js = f"function {name}({args}) {{\n  " + "\n  ".join(body.splitlines()) + "\n}\n"
-            result.append((f"src/{self.route}/{name}.js", name, js))
-        return result
+from product_journeys import ScenarioArea, Study
 
 
 def import_cases(private):
@@ -81,7 +59,7 @@ def render_cases(private):
         yield dict(args=args, expect=answer)
 
 
-INGEST = MediaArea(
+INGEST = ScenarioArea(
     "Import",
     "A paid account or a trial is required. Otherwise return subscribe. A pending import also uses "
     "a slot. With no remaining slot return upgrade. Then return renew for a link over 14 days old. "
@@ -98,7 +76,7 @@ INGEST = MediaArea(
      ("expired", "days", "return days > 14;", ">", ">=")),
     import_cases)
 
-CANVAS = MediaArea(
+CANVAS = ScenarioArea(
     "Canvas",
     "Only shared templates require a connection. Return connect if it is missing. Return confirm if "
     "confirmation is missing. Return restore if there are broken or missing references. Return shrink "
@@ -115,7 +93,7 @@ CANVAS = MediaArea(
      ("totalErrors", "broken, missing", "return broken + missing;", " + missing", "")),
     canvas_cases)
 
-RENDER = MediaArea(
+RENDER = ScenarioArea(
     "Export",
     "Only video requires payment. Return unlock when required payment is missing. Return render if "
     "less than 30 seconds elapsed. Then return clean if export count reached the limit. A draft gets "
