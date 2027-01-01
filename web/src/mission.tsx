@@ -1028,7 +1028,7 @@ export function MissionPage({ id, o, refresh }: { id: string; o: Overview; refre
         (canEdit || o.actor.role === 'security') &&
         (m.withheldThrough ?? 0) < m.revision && (
           <MatrixPace
-            key={[scope, m.generation, o.actor.id, o.actor.role].join('/')}
+            key={[scope, m.generation, m.measurement?.id, o.actor.id, o.actor.role].join('/')}
             m={m}
             canAudit={['admin', 'security'].includes(o.actor.role)}
           />

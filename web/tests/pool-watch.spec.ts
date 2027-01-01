@@ -6,7 +6,7 @@ import type { Detail, Overview } from '../src/api'
 const id = 'mission_watch_test'
 const pool = '73d89ca6-74ab-4f4f-855b-0e22ba6b03ed'
 const route = '/v1/missions/' + id
-async function open(page: Page, role = 'admin') {
+async function open(page: Page, role = 'admin', timed = false) {
   await page.clock.install()
   await page.goto('/')
   const identity = page.getByLabel('Demo identity')
@@ -59,6 +59,19 @@ async function open(page: Page, role = 'admin') {
     decisions: [],
     expenses: [],
   }
+  const plan = 'a'.repeat(64)
+  if (timed)
+    detail.mission.measurement = {
+      created: detail.mission.created,
+      afterSeconds: 5,
+      durationSeconds: 20,
+      target: 1,
+      revision: 1,
+      generation: 1,
+      id: plan,
+    }
+  let graded = 0
+  let tamper = ''
   await page.route('**' + route, (r) => r.fulfill({ json: detail }))
   let grouped = 0
   let next: 'clear' | 'warning' | 'wrong' | 'repeat' | 'fail' | 'hold' = 'clear'
@@ -82,6 +95,27 @@ async function open(page: Page, role = 'admin') {
       assignedCases: 384,
       progress: { p10: 5000, p50: 5000, p90: 5000 },
       at: new Date(start).toISOString(),
+    }
+    if (!params && timed) {
+      const open = 2 - graded
+      const elapsed = tamper === 'late' || tamper === 'end' ? 26 : graded * 5
+      const supply = {
+        plan: tamper === 'plan' ? 'f'.repeat(64) : plan,
+        phase: elapsed < 5 ? 'scheduled' : 'counting',
+        target: 1,
+        open: tamper === 'open' ? 2 : open,
+        shortBy: tamper === 'short' ? 0 : Math.max(0, 1 - open),
+      }
+      return request.fulfill({
+        json: {
+          ...reading,
+          at: new Date(start + elapsed * 1000).toISOString(),
+          graded,
+          unexpired: open,
+          assessed: open,
+          supply: tamper === 'end' ? undefined : supply,
+        },
+      })
     }
     if (!params) return request.fulfill({ json: reading })
     expect(params).toBe('?pools=1')
@@ -137,6 +171,10 @@ async function open(page: Page, role = 'admin') {
       firstDueMillis = ms
     },
     release: () => release?.(),
+    grades: (n: number, change = '') => {
+      graded = n
+      tamper = change
+    },
   }
 }
 
@@ -284,4 +322,33 @@ test('tiny, missing and out-of-range deadlines are distinguished', async ({ page
   await page.clock.fastForward(5200)
   await expect(v.panel).toContainText('A current sample is unavailable')
   await expect(v.panel).not.toContainText(pool)
+})
+
+test('the available job count warns before a shortfall and rejects a different measurement', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 812 })
+  const v = await open(page, 'admin', true)
+  await v.button('Check job pace').click()
+  await expect(v.panel).toContainText('At most 2 jobs remain')
+  await expect(v.panel).toContainText('Before measurement')
+  v.grades(1)
+  await v.button('Refresh job pace').click()
+  await expect(v.panel).toContainText('Every remaining job is needed')
+  await expect(v.panel).toContainText('During measurement')
+  v.grades(2)
+  await v.button('Refresh job pace').click()
+  await expect(v.panel).toContainText('short by at least 1 job')
+  await expect(v.panel).toContainText('Active workers require verified progress')
+  expect(await v.panel.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
+  for (const [i, tamper] of ['short', 'open', 'plan', 'late'].entries()) {
+    v.grades(2, tamper)
+    await v.button(i ? 'Check job pace' : 'Refresh job pace').click()
+    await expect(v.panel).toContainText('sample is unavailable')
+    await expect(v.panel).not.toContainText('At most')
+  }
+  v.grades(2, 'end')
+  await v.button('Check job pace').click()
+  await expect(v.panel).toContainText('2 graded')
+  await expect(v.panel).not.toContainText('At most')
 })

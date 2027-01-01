@@ -4,30 +4,32 @@ import (
 	"slices"
 	"time"
 
+	"github.com/eoisa/isa-harness/internal/capacity"
 	"github.com/eoisa/isa-harness/internal/workset"
 )
 
 // MatrixPace is an on-demand warning for a single read snapshot. The
 // scheduler, the verifier and the activity ledger never consume the result.
 type MatrixPace struct {
-	Pools         *PoolTiming `json:"pools,omitempty"`
-	Mission       string      `json:"mission"`
-	Revision      int         `json:"revision"`
-	Generation    int         `json:"generation"`
-	At            time.Time   `json:"at"`
-	JobSeconds    int         `json:"jobSeconds"`
-	Jobs          int         `json:"jobs"`
-	Graded        int         `json:"graded"`
-	Unassigned    int         `json:"unassigned"`
-	Expired       int         `json:"expired"`
-	Unexpired     int         `json:"unexpired"`
-	NoPage        int         `json:"noPage"`
-	Reported      int         `json:"reportedCases"`
-	AssignedCases int         `json:"assignedCases"`
-	OldestMS      int64       `json:"oldestMillis"`
-	Assessed      int         `json:"assessed"`
-	Behind        int         `json:"behind"`
-	PastBudget    int         `json:"pastBudget"`
+	Supply        *MatrixSupply `json:"supply,omitempty"`
+	Pools         *PoolTiming   `json:"pools,omitempty"`
+	Mission       string        `json:"mission"`
+	Revision      int           `json:"revision"`
+	Generation    int           `json:"generation"`
+	At            time.Time     `json:"at"`
+	JobSeconds    int           `json:"jobSeconds"`
+	Jobs          int           `json:"jobs"`
+	Graded        int           `json:"graded"`
+	Unassigned    int           `json:"unassigned"`
+	Expired       int           `json:"expired"`
+	Unexpired     int           `json:"unexpired"`
+	NoPage        int           `json:"noPage"`
+	Reported      int           `json:"reportedCases"`
+	AssignedCases int           `json:"assignedCases"`
+	OldestMS      int64         `json:"oldestMillis"`
+	Assessed      int           `json:"assessed"`
+	Behind        int           `json:"behind"`
+	PastBudget    int           `json:"pastBudget"`
 	// Nearest-rank fractions of assigned cases, in basis points. Include
 	// unexpired attempts with no completed page, and omit the grade totals.
 	Progress *PageFractions `json:"progress,omitempty"`
@@ -181,5 +183,47 @@ func (t *Tx) readPace(m Mission, grouped bool) (MatrixPace, error) {
 	if grouped {
 		s.Pools = pools.finish()
 	}
-	return s.finish()
+	pace, err := s.finish()
+	if err != nil {
+		return zero, err
+	}
+	if err := t.attachSupply(m, &pace); err != nil {
+		return zero, err
+	}
+	return pace, nil
+}
+
+// MatrixSupply is an upper bound on distinct jobs that could still contribute
+// work. An ungraded job can be queued, expired, awaiting verification or
+// in flight. None of those states by itself proves activity.
+type MatrixSupply struct {
+	Plan    string `json:"plan"`
+	Phase   string `json:"phase"`
+	Target  int    `json:"target"`
+	Open    int    `json:"open"`
+	ShortBy int    `json:"shortBy"`
+}
+
+func (t *Tx) attachSupply(m Mission, pace *MatrixPace) error {
+	p := m.Measurement
+	if p == nil || p.Revision != m.Revision || p.Generation != m.Generation {
+		return nil
+	}
+	// Rebind the request to this owner, creation time and exact chosen work.
+	// Avoid scanning tasks or rebuilding an evidence ledger on each poll.
+	w := capacity.Window{Corpus: *m.Corpus}
+	plan, err := capacity.DeclareWork(t.measurementOwner(m), p.Request, m.Created, m.Revision, m.Generation,
+		p.Context, time.Duration(p.MaxGapNS), w.Commitment())
+	if err != nil || plan != *p || !t.matchActivity(m, plan) {
+		return ErrConflict
+	}
+	if t.failure != nil {
+		return t.failure
+	}
+	phase := measurementPhase(m, pace.At)
+	if phase == "counting" || phase == "scheduled" {
+		open := pace.Jobs - pace.Graded
+		pace.Supply = &MatrixSupply{Plan: p.ID, Phase: phase, Target: p.Target, Open: open, ShortBy: max(0, p.Target-open)}
+	}
+	return nil
 }

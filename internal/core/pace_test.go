@@ -9,6 +9,9 @@ import (
 	"os"
 	"testing"
 	"time"
+
+	"github.com/eoisa/isa-harness/internal/capacity"
+	"github.com/eoisa/isa-harness/internal/workset"
 )
 
 func TestMatrixPaceWarnings(t *testing.T) {
@@ -67,7 +70,7 @@ func TestMatrixPaceAccess(t *testing.T) {
 				return err
 			}
 			r, err := tx.MatrixPace(m)
-			if err == nil && (r.Unassigned != 4 || r.Unexpired != 0 || r.Progress != nil) {
+			if err == nil && (r.Unassigned != 4 || r.Unexpired != 0 || r.Progress != nil || r.Supply != nil) {
 				t.Fatal(r)
 			}
 			return err
@@ -119,5 +122,154 @@ func TestMatrixPaceRecordedWindow(t *testing.T) {
 	if err != nil || r.Unexpired != 28000 || r.Unassigned != 1991 || r.NoPage != 0 || r.Expired != 0 || r.Assessed != 27998 || r.Behind != 27473 || r.PastBudget != 0 ||
 		r.Reported != 41429393632 || r.AssignedCases != 64138178289 || r.OldestMS != 2420621 || r.Progress == nil || *r.Progress != (PageFractions{6376, 6453, 6526}) {
 		t.Fatal("wrong reading", r, err)
+	}
+}
+
+func TestMatrixPaceSupply(t *testing.T) {
+	s := database(t)
+	p := seed(t, s)
+	id, _ := registerMatrixWindow(t, s, p, &capacity.Request{Target: 3, After: 5, Seconds: 10})
+	check := func(offset time.Duration, phase string, open, short int) {
+		t.Helper()
+		err := s.View(t.Context(), p, func(tx *Tx) error {
+			m, err := tx.Mission(id)
+			if err != nil {
+				return err
+			}
+			tx.Now = m.Created.Add(offset)
+			for _, read := range []func(Mission) (MatrixPace, error){tx.MatrixPace, tx.PoolPace} {
+				got, err := read(m)
+				if err != nil {
+					return err
+				}
+				if phase == "" {
+					if got.Supply != nil {
+						t.Fatal("stale warning", got.Supply)
+					}
+					continue
+				}
+				want := MatrixSupply{Plan: m.Measurement.ID, Phase: phase, Target: 3, Open: open, ShortBy: short}
+				if got.Supply == nil || *got.Supply != want || got.Supply.Open != got.Unexpired+got.Expired+got.Unassigned {
+					t.Fatalf("got %+v want %+v", got.Supply, want)
+				}
+			}
+			return nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	check(5*time.Second-time.Nanosecond, "scheduled", 4, 0)
+	jobs, err := s.ClaimBatch(t.Context(), p.Scope, evaluationPrice, 4)
+	if err != nil || len(jobs) != 4 {
+		t.Fatal(len(jobs), err)
+	}
+	check(5*time.Second, "counting", 4, 0)
+	for i, job := range jobs[:2] {
+		single := []Job{job}
+		stamp, err := s.CheckIn(t.Context(), single)
+		if err != nil {
+			t.Fatal(err)
+		}
+		pack := *job.Task.Pack
+		out := Outcome{Clock: stamp, Action: Action{Kind: "grade"}, Grade: &workset.Grade{Entry: pack, Checker: job.Mission.Corpus.Checker, Passed: pack.Count}}
+		for range pack.Count {
+			out.Tests[0].Output(time.Now())
+		}
+		if err := s.CompleteGrades(t.Context(), single, []Outcome{out}); err != nil {
+			t.Fatal(err)
+		}
+		check(15*time.Second-time.Nanosecond, "counting", 3-i, i)
+	}
+	check(15*time.Second, "", 0, 0)
+
+	// A replacement request cannot start a second window, even with its own
+	// correctly recomputed hash. Only the original event has authority.
+	err = s.View(t.Context(), p, func(tx *Tx) error {
+		m, err := tx.Mission(id)
+		if err != nil {
+			return err
+		}
+		tx.Now = m.Created.Add(time.Second)
+		plan := *m.Measurement
+		plan.Target--
+		m.Measurement = &plan
+		if _, err := tx.MatrixPace(m); !errors.Is(err, ErrConflict) {
+			t.Fatalf("unbound target: %v", err)
+		}
+		plan, err = capacity.DeclareWork(tx.measurementOwner(m), plan.Request, m.Created, m.Revision, m.Generation, plan.Context, time.Duration(plan.MaxGapNS), plan.Work)
+		if err != nil {
+			return err
+		}
+		if _, err := tx.PoolPace(m); !errors.Is(err, ErrConflict) {
+			t.Fatalf("replacement target: %v", err)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	runCommand(t, s, p, id, Control{Action: "pause"})
+	runCommand(t, s, p, id, Control{Action: "resume"})
+	check(6*time.Second, "", 0, 0)
+}
+
+func TestMatrixPaceSelectedPlan(t *testing.T) {
+	s := database(t)
+	p := seed(t, s)
+	in := NewMission{
+		Mode: Evaluation, Binding: "profile", ChoiceBinding: DeviceBinding(Digest([]byte("demo"))),
+		Evaluator: Digest([]byte("checker")), Goal: "Compare the supplied test fixtures",
+		Measurement:  &capacity.Request{Target: 4, After: 600, Seconds: 1800},
+		MatrixLimits: workset.MatrixLimits{Cases: 1536, JobSeconds: 30, WorkerSeconds: 150},
+	}
+	body, err := os.ReadFile("../../web/public/invitation-matrix.ndjson")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"First rule", "Second rule"} {
+		set, err := workset.Parse(bytes.NewReader(bytes.Replace(body, []byte("Invitation eligibility"), []byte(name), 1)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		in.EvaluationOffers = append(in.EvaluationOffers, EvaluationOffer{Source: registerCorpus(t, s, p, set), Digest: set.Manifest().Digest})
+	}
+	id, j := chooseLaunch(t, s, p, in)
+	choose := decisionChoice(in.EvaluationOffers[1].Source)
+	for i := range 2 {
+		if i == 1 {
+			j = confirmJob(t, s, p, j, 2)
+		}
+		chooseStart(t, s, j)
+		if err := s.Complete(t.Context(), j, choose); err != nil {
+			t.Fatal(err)
+		}
+	}
+	err = s.View(t.Context(), p, func(tx *Tx) error {
+		m, err := tx.Mission(id)
+		if err != nil {
+			return err
+		}
+		c := m.EvaluationChoice
+		if c == nil || len(c.Plans) != 2 {
+			t.Fatal("missing alternatives")
+		}
+		sample, err := tx.PoolPace(m)
+		if err != nil {
+			return err
+		}
+		if sample.Supply == nil || sample.Supply.Plan != c.Plans[1].ID || sample.Supply.Open != 4 || sample.Supply.ShortBy != 0 {
+			t.Fatal("wrong choice", sample.Supply)
+		}
+		m.Measurement = &c.Plans[0]
+		m.Snapshot = c.Options[0].Source
+		m.Corpus = &c.Options[0].Profile
+		if _, err := tx.MatrixPace(m); !errors.Is(err, ErrConflict) {
+			t.Fatal("accepted other authorized option", err)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
 	}
 }

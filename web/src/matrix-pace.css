@@ -69,6 +69,19 @@
   flex-wrap: wrap;
   gap: 5px;
 }
+.jobSupply {
+  display: grid;
+  gap: 3px;
+  padding: 10px 12px;
+  border-radius: 6px;
+  border-left: 3px solid var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.jobSupply[data-low='true'] {
+  border-color: #a45017;
+  background: #fff4e8;
+  color: #733609;
+}
 .paceFigures {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(126px, 100%), 1fr));

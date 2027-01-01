@@ -3,7 +3,16 @@ import { Activity } from 'lucide-react'
 import { api, type Mission } from './api'
 import './matrix-pace.css'
 
+type Supply = {
+  plan: string
+  phase: 'scheduled' | 'counting'
+  open: number
+  target: number
+  shortBy: number
+}
+
 type Pace = {
+  supply?: Supply
   pools?: Pools
   mission: string
   revision: number
@@ -157,6 +166,64 @@ function PoolRows({ data }: { data: Pools }) {
   )
 }
 
+function consistentSupply(m: Mission, r: Pace) {
+  const s = r.supply
+  if (s === undefined) return true
+  const p = m.measurement
+  if (
+    !s ||
+    !p ||
+    !p.id ||
+    s.plan !== p.id ||
+    p.revision !== m.revision ||
+    p.generation !== m.generation ||
+    s.target !== p.target ||
+    !Number.isSafeInteger(s.target) ||
+    s.target < 1 ||
+    s.open !== r.jobs - r.graded ||
+    s.shortBy !== Math.max(0, s.target - s.open)
+  )
+    return false
+  // The service retains nanoseconds. Allow either side of a boundary only
+  // within the same millisecond, and never rely on the operator's clock.
+  const at = Date.parse(r.at)
+  const start = Date.parse(p.created) + p.afterSeconds * 1000
+  const end = start + p.durationSeconds * 1000
+  return (
+    Date.parse(p.created) === Date.parse(m.created) &&
+    ((s.phase === 'scheduled' && at <= start) ||
+      (s.phase === 'counting' && at >= start && at <= end))
+  )
+}
+
+function JobSupply({ sample: s }: { sample: Supply }) {
+  const margin = s.open - s.target
+  return (
+    <div className="jobSupply" role="status" data-low={margin <= 0}>
+      <strong>
+        {s.shortBy > 0
+          ? 'Too few jobs left for the target'
+          : margin === 0
+            ? 'Every remaining job is needed'
+            : 'Jobs available for the target'}
+      </strong>
+      <p>
+        At most {count(s.open)} {s.open === 1 ? 'job remains' : 'jobs remain'} for a target of{' '}
+        {count(s.target)} active {s.target === 1 ? 'worker' : 'workers'}.{' '}
+        {s.shortBy > 0
+          ? `The run is short by at least ${count(s.shortBy)} ${s.shortBy === 1 ? 'job' : 'jobs'}.`
+          : margin === 0
+            ? 'The next grade takes the run below that limit.'
+            : `Up to ${count(margin)} more ${margin === 1 ? 'job can' : 'jobs can'} finish before every remaining job is needed.`}
+      </p>
+      <p>
+        {s.phase === 'scheduled' ? 'Before measurement.' : 'During measurement.'} This upper bound
+        includes queued and expired work. Active workers require verified progress.
+      </p>
+    </div>
+  )
+}
+
 async function readPace(m: Mission, grouped: boolean, signal: AbortSignal) {
   const began = performance.now()
   const wall = Date.now()
@@ -177,6 +244,7 @@ async function readPace(m: Mission, grouped: boolean, signal: AbortSignal) {
     r.behind > r.assessed ||
     r.assessed > r.unexpired ||
     r.noPage > r.unexpired ||
+    !consistentSupply(m, r) ||
     !consistentPools(r, grouped)
   )
     throw Error()
@@ -422,6 +490,7 @@ export function MatrixPace({ m, canAudit }: { m: Mission; canAudit: boolean }) {
             </strong>
             <small>As of {new Date(result.at).toLocaleTimeString()}</small>
           </div>
+          {result.supply && <JobSupply sample={result.supply} />}
           <div className="paceFigures">
             <div>
               <span>Median progress</span>

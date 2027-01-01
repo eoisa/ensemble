@@ -15,6 +15,11 @@ import (
 
 func registerMatrix(t *testing.T, s *Store, p Principal) (string, *workset.Prepared) {
 	t.Helper()
+	return registerMatrixWindow(t, s, p, nil)
+}
+
+func registerMatrixWindow(t *testing.T, s *Store, p Principal, plan *capacity.Request) (string, *workset.Prepared) {
+	t.Helper()
 	f, err := os.Open("../../web/public/invitation-matrix.ndjson")
 	if err != nil {
 		t.Fatal(err)
@@ -25,7 +30,7 @@ func registerMatrix(t *testing.T, s *Store, p Principal) (string, *workset.Prepa
 		t.Fatal(err)
 	}
 	src := registerCorpus(t, s, p, set)
-	in := NewMission{Mode: Evaluation, Binding: "test-profile", Goal: "Evaluate every invitation", Evaluator: Digest([]byte("matrix checker")), Snapshot: src, MatrixID: set.Manifest().Digest, MatrixLimits: workset.MatrixLimits{Cases: 1536, JobSeconds: 30, WorkerSeconds: 150}}
+	in := NewMission{Mode: Evaluation, Measurement: plan, Binding: "test-profile", Goal: "Evaluate every invitation", Evaluator: Digest([]byte("matrix checker")), Snapshot: src, MatrixID: set.Manifest().Digest, MatrixLimits: workset.MatrixLimits{Cases: 1536, JobSeconds: 30, WorkerSeconds: 150}}
 	var id string
 	mustWrite(t, s, p, func(tx *Tx) error {
 		for i, change := range []func(*NewMission){
