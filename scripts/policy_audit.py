@@ -429,6 +429,37 @@ def check_incomplete_returns(root):
     print("Blocked after two pool losses and 3,193 grades. 16 of 24 process rows retained. No activity credited.")
 
 
+def check_uniform_gap(results):
+    """Preserve the first uniform stop even though process recovery never began."""
+    from collections import Counter
+    from loss_trial import ShortUniformLoss as profile
+    from recall import stamp
+    raw = (results / "private-read-uniform-gap.json.gz").read_bytes()
+    require(hashlib.sha256(raw).hexdigest() == "77421e9b0218e629fede7e6bd4dc919e83cfd4bb5de7c9d3ea324298e84d945d",
+            "changed incomplete uniform trial")
+    item = json.loads(gzip.decompress(raw))
+    plan, source, stop, leases = (item[k] for k in ("plan", "corpus", "stop", "leases"))
+    start = stamp(plan["created"]).timestamp()
+    require(item["source"] == "43c39d4" and source["retries"] == 1000 and source["jobs"] == 35000
+            and source["jobSeconds"] == profile.seconds and source["cases"] == 64 * profile.ticks ** 3
+            and (plan["target"], plan["afterSeconds"], plan["durationSeconds"]) == profile.plan
+            and plan["maxGapNs"] == 500_000_000 and item["ramp"][-1]["leased"] == profile.limit
+            and item["ramp"][-1]["after"] < plan["afterSeconds"]
+            and start+profile.cut <= stop["before"]/1e9 <= stop["after"]/1e9 < start+profile.cut+2
+            and 0 <= stop["span"] < 10**9, "inconsistent uniform interruption")
+    lost = Counter(a["lost"] for a in leases)
+    require(len(lost) == 2 and all(n == profile.lost_slots for n in lost.values())
+            and all(len({a[k] for a in leases}) == len(leases) for k in ("first", "task", "number"))
+            and all(type(a["partial"]) is int and a["partial"] >= 0
+                    and stamp(a["until"]).timestamp() > stop["after"]/1e9 for a in leases),
+            "missing or duplicated interrupted assignments")
+    missing = Counter(a["lost"] for a in leases if not a["partial"])
+    require(list(missing.values()) == [32] and sum(a["partial"] for a in leases) == 66_141_760
+            and item["reason"] == "expected provisional work for each interrupted assignment",
+            "unexpected provisional work")
+    print("Uniform stop before recovery. 32 of 1,000 interrupted leases without progress. No credit.")
+
+
 def check_loss_stops(results):
     """These trials failed before replacement. Never feed their counts to the activity verifier."""
     from collections import Counter
@@ -656,6 +687,7 @@ if __name__ == "__main__":
         linux_receipt(args.linux)
         raise SystemExit(0)
     check_window_start(Path(__file__).resolve().parents[1] / "docs" / "results")
+    check_uniform_gap(Path(__file__).resolve().parents[1] / "docs" / "results")
     check_loss_stops(Path(__file__).resolve().parents[1] / "docs" / "results")
     check_incomplete_returns(Path(__file__).resolve().parents[1] / "docs" / "results")
     check_capacity_stops(Path(__file__).resolve().parents[1] / "docs" / "results")

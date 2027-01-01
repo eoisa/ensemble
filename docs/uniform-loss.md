@@ -35,3 +35,9 @@ make policy-loss-uniform-window
 ```
 
 The [runner and verifier](../scripts/loss_trial.py) share named profiles. The rehearsal can expose process, database and recovery limits before a long run. Even a successful rehearsal cannot establish sustained half-hour capacity.
+
+## First rehearsal on 1 January 2027
+
+At [43c39d4](https://github.com/eoisa/isa-harness/tree/43c39d4), the on-device lead selected the private-read check. All 27,000 slots were leased 75.436 seconds after the mission started. We signaled the first two 500-slot workers at +165.011 seconds, 0.135 ms apart. Both held 500 unexpired grants. One process had a positive provisional count for every grant. The other had 468 positive counts and **32 zeroes**. The first evidence check stopped the rehearsal before replacement. The 66,141,760 reported provisional checks earn no credit. There is no activity measurement for this run.
+
+`make policy-audit` rechecks the [saved interruption](results/private-read-uniform-gap.json.gz) against the original profile. It cannot say whether the 32 had recently started. Each stored expiry can move at renewal and we did not save the original grant times. On subsequent runs we also retain those times. The worker [samples progress](../internal/execution/engine.go) at each renewal, normally every ten seconds. An assignment granted less than ten seconds before interruption may have had no renewal yet. A grant time alone does not establish that work began. The positive-count requirement applies at every age.

@@ -11,6 +11,27 @@ from loss_trial import FullLoss, UniformLoss, ShortLoss, ShortUniformLoss, check
 FIXTURE = Path(__file__).resolve().parents[1] / "docs" / "results" / "private-read-recovery"
 
 
+class TestGrantAge(unittest.TestCase):
+    def counts(self, *rows):
+        from loss_trial import grant_ages
+        return grant_ages(rows, {"created": "1970-01-01T00:00:00Z"}, 20_000_000_000)
+
+    def test_strictly_under_one_renewal_period(self):
+        young = dict(grantedAt="1970-01-01T01:00:10.000001+01:00", partial=0)
+        boundary = dict(grantedAt="1970-01-01T00:00:10Z", partial=0)
+        positive = dict(grantedAt="1970-01-01T00:00:04Z", partial=123)
+        self.assertEqual(self.counts(young, boundary, positive), {"reported": 1, "young": 1, "older": 1})
+
+    def test_unknown_grant_time_and_progress(self):
+        for row in (dict(partial=6), dict(grantedAt="1970-01-01T00:00:15Z", partial=True),
+                    dict(grantedAt="1970-01-01T00:00:10Z", partial=-1),
+                    dict(grantedAt="1969-12-31T23:59:59Z", partial=0),
+                    dict(grantedAt="1970-01-01T00:00:20.000001Z", partial=1),
+                    dict(grantedAt="1970-01-01T00:00:00", partial=4)):
+            with self.assertRaises(RuntimeError):
+                self.counts(row)
+
+
 class TestPaceWarning(unittest.TestCase):
     def setUp(self):
         self.header = dict(mission="mission_1", plan=dict(revision=1, generation=2))

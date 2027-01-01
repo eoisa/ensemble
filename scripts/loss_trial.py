@@ -48,6 +48,28 @@ SELECT coalesce(json_agg(json_build_object(
 """
 
 
+def grant_ages(active, plan, before):
+    """Report durable grants. Neither a grant nor a zero counter proves execution."""
+    from collections import Counter
+    minimum = stamp(plan["created"])
+    epoch = stamp("1970-01-01T00:00:00Z")
+    counts = Counter()
+    for entry in active:
+        require(isinstance(entry.get("grantedAt"), str) and type(entry.get("partial")) is int
+                and entry["partial"] >= 0, "missing original grant or progress")
+        start = stamp(entry["grantedAt"])
+        require(start.tzinfo is not None and start >= minimum, "invalid original grant")
+        age_ns = before - ((start-epoch) // timedelta(microseconds=1)) * 1000
+        require(age_ns >= 0, "grant after first signal")
+        if entry["partial"] > 0:
+            counts["reported"] += 1
+        elif age_ns < 10 * 10**9:
+            counts["young"] += 1
+        else:
+            counts["older"] += 1
+    return counts
+
+
 class ShortLoss(Selection, PolicyCapacity):
     # Two smaller pools fit under the 1,000-retry ceiling even in the full
     # run. Each process has its own pool login and its own checker process.
@@ -80,7 +102,7 @@ class ShortLoss(Selection, PolicyCapacity):
         require(len(tags) == 2 and all(re.fullmatch("[a-f0-9-]{36}", t) for t in tags), "invalid pool identity")
         sql = f"""
         SELECT coalesce(json_agg(json_build_object(
-            'first', l.attempt, 'task', l.id, 'partial', l.partial, 'until', l.lease_end,
+            'first', l.attempt, 'grantedAt', x.data->>'at', 'task', l.id, 'partial', l.partial, 'until', l.lease_end,
             'lost', x.data->>'poolTag', 'number', x.data->'pack'->'number',
             'digest', x.data->'pack'->>'digest') ORDER BY l.attempt), '[]')
           FROM isa.live_leases l
@@ -118,6 +140,11 @@ class ShortLoss(Selection, PolicyCapacity):
         require(before >= round((created+self.cut)*1e9) and after-before < 2*10**9
                 and 0 <= self.signal_span < 10**9, "process stop timing")
         active = save("lost-leases.json", self.lost_leases(mid, tags))
+        if self.uniform:
+            counts = grant_ages(active, plan, before)
+            print(f"Interrupted grants · {counts['reported']} with progress · "
+                  f"{counts['young']} under 10s without progress · {counts['older']} older without progress",
+                  flush=True)
         require(len(active) == 2*self.lost_slots and all(v["partial"] > 0 for v in active),
                 "expected provisional work for each interrupted assignment")
         snapshot = save("loss-processes.json", self.executors(run, mid, include_lead=True))["items"]
@@ -306,6 +333,8 @@ def check_recovery(receipt, header, rows, params):
             "lost attempts credited, duplicate recovery or missing assignments")
     origin = stamp(plan["created"]) + timedelta(seconds=plan["afterSeconds"])
     if cls.uniform:
+        require(grant_ages(leases.values(), plan, clock["before"])["reported"] == n,
+                "missing provisional progress")
         # The relative trace clock uses nanoseconds from the planned start.
         epoch = stamp("1970-01-01T00:00:00Z")
         cut_ns = clock["before"] - ((origin - epoch) // timedelta(microseconds=1)) * 1000
