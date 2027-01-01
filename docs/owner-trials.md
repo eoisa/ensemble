@@ -88,6 +88,23 @@ The replay matches the report to the original plan. It reconstructs the source s
 
 The replay requires at least one accepted case. It returns nonzero if any accepted result cannot be independently reproduced. Read `allAccepted` separately. Replaying all accepted results can succeed even when a team failed other cases. Failed changes have no exported patch. This procedure cannot regrade them or detect a later withdrawal in the service.
 
+### Which changed files mattered?
+
+Add `--check-files` to a replay to see what the supplied examples demand. For each accepted delivery, the CLI first requires a full successful replay. It then restores each changed file to the original **one at a time**, keeping every other change. When there is only one changed file the protected baseline from the replay is the answer.
+
+```sh
+isa trial-replay --check-files --repo . --suite "$work/goals.json" \
+  --results "$work/result" --report-sha256 "$report_sha" > "$work/files.json"
+jq -r '.fileChecks[] | .id as $case | .files[] |
+       select(.stillPasses) | [$case, .omitted] | @tsv' "$work/files.json"
+```
+
+- A false `protectedPassed` means at least one original check failed without that edit. Private checks are skipped and `privatePassed` is absent.
+- A true `protectedPassed` followed by a false `privatePassed` means the additional owner examples caught a difference.
+- A true `stillPasses` means **both suites still passed without this edit**. Ask what requirement it serves and whether a further example is needed. Passing one omission at a time cannot establish that two edits are safe to remove together.
+
+This costs up to four additional local reviews per accepted case. The result contains case IDs, hashes, paths and pass flags. It adds no new patch, changes no historical acceptance and makes no service call. Missing evidence, a checker error or a changed input prevents a complete report. A successful command can find edits that deserve review.
+
 ## What a real local trial returned
 
 On 31 December 2026 a single Qwen3 4B device ran the two synthetic requests above on [6da9607](https://github.com/eoisa/isa-harness/tree/6da9607), with the study name `adoption-sample`. Both bundles passed `git bundle verify`. An offline replay confirmed 102 protected and 30 additional examples across the two deliveries. The two missions recorded 28 model turns in total.

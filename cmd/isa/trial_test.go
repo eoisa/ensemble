@@ -153,12 +153,28 @@ func exerciseTrial(t *testing.T, c apiClient, repo, base, goal string, plan []by
 		t.Fatal("overwrote a trial")
 	}
 	pin := core.Digest(read("accepted/report.json"))
-	replay := func(pin string) error {
+	replay := func(pin string, options ...string) error {
 		out.Reset()
-		return trialReplay(t.Context(), []string{"--repo", repo, "--suite", filepath.Join(dir, "requests.json"), "--results", filepath.Join(dir, "accepted"), "--report-sha256", pin}, &out)
+		args := []string{"--repo", repo, "--suite", filepath.Join(dir, "requests.json"), "--results", filepath.Join(dir, "accepted"), "--report-sha256", pin}
+		return trialReplay(t.Context(), append(args, options...), &out)
 	}
 	if err := replay(pin); err != nil || !strings.Contains(out.String(), `"replayed":1`) || !strings.Contains(out.String(), `"privateExamples":5`) {
 		t.Fatal("offline replay", err)
+	}
+	if strings.Contains(out.String(), `"fileChecks"`) {
+		t.Fatal("unexpected file review")
+	}
+	if err := replay(pin, "--check-files"); err != nil {
+		t.Fatal("review changed files", err)
+	}
+	var inspected struct {
+		Checks []omissionReview `json:"fileChecks"`
+	}
+	if json.Unmarshal(out.Bytes(), &inspected) != nil || len(inspected.Checks) != 1 || inspected.Checks[0].Patch != row.Patch || len(inspected.Checks[0].Files) != 1 || inspected.Checks[0].Files[0].Protected || inspected.Checks[0].Files[0].Private != nil || inspected.Checks[0].Files[0].StillPasses {
+		t.Fatal("omitting only change should reproduce the baseline")
+	}
+	if replay(pin, "--check-files", "--check-files") == nil || out.Len() != 0 {
+		t.Fatal("duplicate flag")
 	}
 	if replay(core.Digest(raw)) == nil || out.Len() > 0 {
 		t.Fatal("unreviewed report")

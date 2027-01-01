@@ -168,7 +168,7 @@ func recheckResults(ctx context.Context, repo string, trial savedTrial, totals *
 		row, job := trial.report.Cases[i], trial.plan.Cases[i]
 		bad := fmt.Errorf("case %d: %w", i+1, errTrialReplay)
 		if row.Status == "accepted" {
-			n, err := replayTrialCase(ctx, repo, trial.input, trial.dir, i, test, job, row, b)
+			n, err := replayTrialCase(ctx, repo, trial.input, trial.dir, i, test, job, row, b, nil)
 			if err != nil {
 				return bad
 			}

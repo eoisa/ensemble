@@ -75,7 +75,7 @@ const help = `isa · mission control
                                            Preview or write selected committed files
   isa snapshot check [--portfolio] [--repo DIR] [--commit FULL_ID] PLAN.json SNAPSHOT.json
                                            Rebuild and compare without any upload
-  isa trial-replay --repo DIR --suite FILE.json --results DIR --report-sha256 DIGEST
+  isa trial-replay [--check-files] --repo DIR --suite FILE.json --results DIR --report-sha256 DIGEST
   isa trial-compare --repo DIR --suite FILE.json [--after-suite FILE.json]
       --before DIR --before-sha256 DIGEST --after DIR --after-sha256 DIGEST
                                           Recheck accepted changes offline

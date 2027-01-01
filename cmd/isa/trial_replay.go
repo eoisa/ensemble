@@ -23,10 +23,16 @@ var errTrialReplay = errors.New("the local evidence does not match the retained 
 // It never connects to a service, opens a supplied Git pack or consumes any
 // path from a receipt. It cannot certify withdrawn or unconfirmed work.
 func trialReplay(ctx context.Context, args []string, out io.Writer) error {
-	usage := errors.New("use isa trial-replay --repo DIR --suite FILE.json --results DIR --report-sha256 DIGEST")
+	usage := errors.New("use isa trial-replay [--check-files] --repo DIR --suite FILE.json --results DIR --report-sha256 DIGEST")
 	var dir, repo, suiteFile, digest string
+	var checkFiles bool
 	flags := map[string]*string{"--repo": &repo, "--suite": &suiteFile, "--results": &dir, "--report-sha256": &digest}
 	for len(args) > 0 {
+		if args[0] == "--check-files" && !checkFiles {
+			checkFiles = true
+			args = args[1:]
+			continue
+		}
 		to := flags[args[0]]
 		if len(args) < 2 || to == nil || *to != "" || args[1] == "" {
 			return usage
@@ -43,18 +49,23 @@ func trialReplay(ctx context.Context, args []string, out io.Writer) error {
 	}
 	suite, p, r := validated.suite, validated.plan, validated.report
 	type replay struct {
-		Report      string `json:"reportSHA256"`
-		Planned     int    `json:"plannedMissions"`
-		Accepted    int    `json:"accepted"`
-		Replayed    int    `json:"replayed"`
-		Protected   int    `json:"protectedExamples"`
-		Private     int    `json:"privateExamples"`
-		Withheld    int    `json:"withheld"`
-		Stopped     int    `json:"stopped"`
-		Unassessed  int    `json:"unassessed"`
-		AllAccepted bool   `json:"allAccepted"`
+		Report      string           `json:"reportSHA256"`
+		Planned     int              `json:"plannedMissions"`
+		Accepted    int              `json:"accepted"`
+		Replayed    int              `json:"replayed"`
+		Protected   int              `json:"protectedExamples"`
+		Private     int              `json:"privateExamples"`
+		Withheld    int              `json:"withheld"`
+		Stopped     int              `json:"stopped"`
+		Unassessed  int              `json:"unassessed"`
+		AllAccepted bool             `json:"allAccepted"`
+		FileChecks  []omissionReview `json:"fileChecks,omitempty"`
 	}
 	result := replay{Report: digest, Planned: r.Planned, Accepted: r.Accepted, Withheld: r.Withheld, Stopped: r.Stopped, Unassessed: r.Unassessed, AllAccepted: r.AllAccepted}
+	var reviews *[]omissionReview
+	if checkFiles {
+		reviews = &result.FileChecks
+	}
 	b, err := openTrialChecker(ctx, r.Accepted)
 	if err != nil {
 		return err
@@ -70,7 +81,10 @@ func trialReplay(ctx context.Context, args []string, out io.Writer) error {
 		if row.Status != "accepted" {
 			continue
 		}
-		checks, err := replayTrialCase(ctx, repo, filepath.Dir(suiteFile), dir, i, test, job, row, b)
+		checks, err := replayTrialCase(ctx, repo, filepath.Dir(suiteFile), dir, i, test, job, row, b, reviews)
+		if errors.Is(err, errFileChecks) {
+			return fmt.Errorf("case %d: %w", i+1, errFileChecks)
+		}
 		if err != nil {
 			return fmt.Errorf("case %d: %w", i+1, errTrialReplay)
 		}
@@ -139,7 +153,7 @@ func trialEvidence(dir, name, digest string, v any) error {
 	return strictjson.Decode(bytes.NewReader(raw), v, 32<<20)
 }
 
-func replayTrialCase(ctx context.Context, repo, input, dir string, index int, spec trialCase, job trialJob, row trialResult, b *batchChecker) (int, error) {
+func replayTrialCase(ctx context.Context, repo, input, dir string, index int, spec trialCase, job trialJob, row trialResult, b *batchChecker, reviews *[]omissionReview) (int, error) {
 	stem := fmt.Sprintf("case-%02d", index+1)
 	var diff []byte
 	var receipt reviewReceipt
@@ -192,6 +206,14 @@ func replayTrialCase(ctx context.Context, repo, input, dir string, index int, sp
 	}
 	if baseline != row.Baseline {
 		return 0, errTrialReplay
+	}
+	if reviews != nil {
+		pass.Holdout = score
+		info, err := checkOmissions(ctx, row.ID, sub, pass, edits, h)
+		if err != nil {
+			return 0, err
+		}
+		*reviews = append(*reviews, info)
 	}
 	return pass.Checks.Count, nil
 }
