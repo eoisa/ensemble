@@ -48,6 +48,63 @@ SELECT coalesce(json_agg(json_build_object(
 """
 
 
+def sample_interrupt(run, save, mid, active, peer, *, separate):
+    """Launch the same two read-only probes even while a neighbor is busy."""
+    deadlines = [stamp(a["until"]).timestamp() for a in active]
+    first = min(deadlines)
+    last = max(deadlines)
+
+    def sample():
+        readings, clocks = [], []
+        for when in (first-4, last+6):
+            time.sleep(max(0, when-time.time()))
+            start = time.time_ns()
+            reading = run("pace", "--pools", mid)
+            end = time.time_ns()
+            readings.append(reading)
+            clocks.append(dict(requested=start, received=end))
+            save("loss-pace.json", readings)
+            if separate:
+                save("loss-observer.json", clocks)
+
+    if not separate:
+        elapsed = peer()
+        sample()
+        return elapsed
+    # The neighbor's 1,000 latency probes may outlast a whole lease.
+    # An operator in another terminal can still ask about expiring jobs.
+    from concurrent.futures import ThreadPoolExecutor
+    with ThreadPoolExecutor(max_workers=1) as observer:
+        checks = observer.submit(sample)
+        elapsed = peer()
+        checks.result()
+        return elapsed
+
+
+def observer_times(trial):
+    """A warning in a database snapshot may reach the caller too late."""
+    def ns(t):
+        return ((stamp(t) - stamp("1970-01-01T00:00:00Z")) // timedelta(microseconds=1)) * 1000
+
+    readings = trial["pace"]
+    clocks = trial["observer"]
+    deadlines = [ns(e["until"]) for e in trial["leases"]]
+    require(len(readings) == len(clocks) == 2 and deadlines and
+            all(isinstance(c, dict) and set(c) == {"requested", "received"}
+                and all(type(n) is int for n in c.values()) for c in clocks), "missing observer readings")
+    previous = trial["starts"]["started"]
+    for i, (clock, reading) in enumerate(zip(clocks, readings, strict=True)):
+        planned = min(deadlines)-4_000_000_000 if i == 0 else max(deadlines)+6_000_000_000
+        # The database stores microseconds and scheduling uses Unix
+        # seconds. Allow a microsecond only on the scheduled boundary.
+        require(previous <= clock["requested"] <= ns(reading["at"]) <= clock["received"]
+                and clock["requested"] >= planned - 1000, "observer timing does not match the sample")
+        previous = clock["received"]
+    margin = min(deadlines) - clocks[0]["received"]
+    print(f"First staff response preceded the earliest expiry by {margin/1e9:+.3f}s")
+    return margin
+
+
 def grant_ages(active, plan, before):
     """Report durable grants. Neither a grant nor a zero counter proves execution."""
     from collections import Counter
@@ -164,15 +221,9 @@ class ShortLoss(Selection, PolicyCapacity):
         retirements = [self.retire(row) for row in dead]
         fresh = [self.launch(0) for _ in dead]
         save("loss-starts.json", dict(retired=tags, retirements=retirements, fresh=fresh, started=time.time_ns()))
-        elapsed = self.interrupt_peer(run, save, time.time(), mid)
-        # Observe both disappearing pools using the ordinary staff CLI.
-        # Neither reading grants work, renews a lease or changes the clock.
-        deadlines = [stamp(a["until"]).timestamp() for a in active]
-        readings = []
-        for when in (min(deadlines)-4, max(deadlines)+6):
-            time.sleep(max(0, when-time.time()))
-            readings.append(run("pace", "--pools", mid))
-            save("loss-pace.json", readings)
+        elapsed = sample_interrupt(run, save, mid, active,
+                                   lambda: self.interrupt_peer(run, save, time.time(), mid),
+                                   separate=self.uniform)
         if self.plan[2] == 1800:
             at = created + plan["afterSeconds"]
             peer = json.loads((self.out / "peer.json").read_bytes())
@@ -232,6 +283,21 @@ class UniformLoss(ShortUniformLoss):
     ticks, seconds = 912, 3600
 
 
+class ShortReserveLoss(ShortUniformLoss):
+    # After two complete process losses, keep 2,000 more slots than
+    # the minimum. Every job still needs verified tool progress.
+    workers, slots, lost_slots = 56, 500, 500
+    limit = workers * slots
+    additional_jobs = 35000 - limit
+    supervisors = supervisors(limit + additional_jobs)
+
+
+class ReserveLoss(ShortReserveLoss):
+    plan = 25000, 150, 1800
+    cut = 300
+    ticks, seconds = 912, 3600
+
+
 def check_earlier(entries, counts, lost, leases, accepted, cut_ns):
     """Earlier grades need distinct assignments and a recorded return before the signal."""
     from collections import Counter
@@ -254,7 +320,7 @@ def check_earlier(entries, counts, lost, leases, accepted, cut_ns):
 def check_recovery(receipt, header, rows, params):
     """Join expired and accepted receipts before counting any activity."""
     from collections import Counter
-    profiles = (ShortLoss, FullLoss, ShortUniformLoss, UniformLoss)
+    profiles = (ShortLoss, FullLoss, ShortUniformLoss, UniformLoss, ShortReserveLoss, ReserveLoss)
     cls = next((profile for profile in profiles if params == profile.parameters()), None)
     require(cls is not None, "unrecognized recovery protocol")
     require(("earlier" in receipt["recovery"]) == cls.uniform, "wrong protocol for earlier grades")
@@ -361,6 +427,11 @@ def check_recovery(receipt, header, rows, params):
     require(not cls.uniform or "pace" in trial, "missing staff readings")
     if "pace" in trial:
         check_pool_pace(trial["pace"], header, trial["leases"], set(ledger)-{"shared"}, params["jobs"])
+    require(cls not in (UniformLoss, ShortReserveLoss, ReserveLoss) or "observer" in trial,
+            "missing staff response times")
+    if "observer" in trial:
+        require(cls.uniform, "unexpected observer clock on earlier profile")
+        observer_times(trial)
     discarded = sum(a["partial"] for a in leases.values())
     print(f"Two lost pools at +{cut-created:.3f}s · {discarded:,} provisional checks discarded · "
           f"{n:,} recovered jobs, no lost attempts counted")

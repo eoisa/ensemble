@@ -38,6 +38,8 @@ def read_session(directory):
             extra["recovery"]["earlier"] = load(directory / "loss-earlier.json")
         if (directory / "loss-pace.json").exists():
             extra["recovery"]["pace"] = load(directory / "loss-pace.json")
+        if (directory / "loss-observer.json").exists():
+            extra["recovery"]["observer"] = load(directory / "loss-observer.json")
     if (directory / "placement.json").exists():
         extra["placement"] = load(directory / "placement.json")
     if (directory / "consent.json").exists():
@@ -159,6 +161,40 @@ def check_peer(receipt, plan):
     return passed
 
 
+def at_minimum(rows, at, expected):
+    """Explain one instant from independently_count, after checking every interval.
+
+    Count only a final accepted grant. Original interrupted attempts, even
+    those with recorded progress, cannot be used to fill in missing time.
+    """
+    from collections import Counter
+    counts = Counter()
+    for row in rows:
+        if "job" not in row:
+            continue
+        attempt, = row["attempts"]
+        if not attempt["grantedNs"] <= at < attempt["untilNs"]:
+            continue
+        spans = attempt["spans"]
+        if at < spans[0]["startNs"]:
+            state = "beforeProgress"
+        elif at >= spans[-1]["endNs"]:
+            state = "afterProgress"
+        else:
+            state = "betweenSpans"
+            for span in spans:
+                if span["startNs"] <= at < span["endNs"]:
+                    uncertainty = span["uncertaintyNs"]
+                    lo = max(span["startNs"], attempt["grantedNs"]) + uncertainty
+                    hi = min(span["endNs"], attempt["untilNs"]) - uncertainty
+                    state = "active" if lo <= at < hi else "clockMargin"
+                    break
+        counts[state] += 1
+    require(counts["active"] == expected, "minimum disagrees with interval classification")
+    print(f"At +{at/1e9:.9f}s · {sum(counts.values()):,} accepted grants in force ·", dict(counts))
+    return counts
+
+
 def analyze(header, rows, activity, directory, source, mode, *, led=False, recovered=frozenset()):
     jobs = header["corpus"]["jobs"]
     stats = activity["summary"]
@@ -181,11 +217,13 @@ def analyze(header, rows, activity, directory, source, mode, *, led=False, recov
             "service result changed during recount")
     require(len({r["job"]["attempt"] for r in rows if "job" in r}) == jobs
             and all(r.get("planId") == plan.get("id") for r in rows), "duplicate attempt or wrong plan")
+    minimum_at = []
     independent = independently_count(header, rows, jobs_expected=jobs, batch=None, supervisors=supervisors(jobs),
-                                      recovered=recovered)
+                                      recovered=recovered, minimum_at=minimum_at)
     for k, v in independent.items():
         require(abs(stats[k] - v) < 1e-8, f"different {k}")
     if mode == "planned":
+        at_minimum(rows, minimum_at[0], stats["minimumActive"])
         lower = []
         thresholds = [100, 200, 250, 350, 400, 420, 500]
         if header["maxGapNs"] == 500_000_000:

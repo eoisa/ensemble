@@ -11,6 +11,72 @@ from loss_trial import FullLoss, UniformLoss, ShortLoss, ShortUniformLoss, check
 FIXTURE = Path(__file__).resolve().parents[1] / "docs" / "results" / "private-read-recovery"
 
 
+class TestMinimumExplanation(unittest.TestCase):
+    def test_half_open_ranges_and_clock_margins(self):
+        from policy_audit import at_minimum
+        def row(start=0, end=20, pieces=((3,12),), margin=0):
+            spans = [dict(startNs=a, endNs=b, uncertaintyNs=margin) for a,b in pieces]
+            return dict(job={}, attempts=[dict(grantedNs=start, untilNs=end, spans=spans)])
+
+        rows = [row(), row(start=5), row(end=5), row(start=6), row(margin=3),
+                row(pieces=((5,15),)), row(pieces=((3,5),(7,10))),
+                row(pieces=((6,14),)), row(pieces=((2,5),)), dict(attempts=[])]
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(at_minimum(rows, 5, 3),
+                             dict(active=3, afterProgress=1, clockMargin=1, beforeProgress=1, betweenSpans=1))
+            with self.assertRaises(RuntimeError):
+                at_minimum(rows, 5, 4)
+
+
+class TestIndependentObserver(unittest.TestCase):
+    def trial(self):
+        return dict(starts=dict(started=1_000_000_000),
+                    leases=[dict(until="1970-01-01T00:00:20Z"),dict(until="1970-01-01T00:00:22Z")],
+                    pace=[dict(at="1970-01-01T00:00:16.5Z"),dict(at="1970-01-01T00:00:28.5Z")],
+                    observer=[dict(requested=16_000_000_000,received=17_000_000_000),
+                              dict(requested=28_000_000_000,received=29_000_000_000)])
+
+    def test_return_is_distinct_from_snapshot(self):
+        from loss_trial import observer_times
+        with contextlib.redirect_stdout(io.StringIO()):
+            trial=self.trial()
+            self.assertEqual(observer_times(trial),3_000_000_000)
+            trial["observer"][0]["received"]=21_000_000_000
+            self.assertEqual(observer_times(trial),-1_000_000_000)
+            for change in (lambda tr:tr["observer"].pop(),lambda tr:tr["observer"][0].update(requested=0),
+                           lambda tr:tr["observer"][0].update(received=16_100_000_000),
+                           lambda tr:tr["observer"][1].update(requested=28_900_000_000)):
+                trial=self.trial()
+                change(trial)
+                with self.assertRaises(RuntimeError):
+                    observer_times(trial)
+
+    def test_slow_peer_does_not_hold_sampling(self):
+        from threading import Event
+        from loss_trial import sample_interrupt
+        done=Event()
+        seen={}
+        def save(name, value):
+            seen[name]=list(value)
+            if name=="loss-observer.json" and len(value)==2:
+                done.set()
+
+        def run(*args):
+            self.assertEqual(args, ("pace","--pools","trial"))
+            return dict(mission="trial")
+
+        def peer():
+            self.assertTrue(done.wait(5))
+            return 12
+        self.assertEqual(sample_interrupt(run,save,"trial",self.trial()["leases"],peer,separate=True),12)
+        self.assertEqual(len(seen["loss-pace.json"]),2)
+        self.assertEqual(len(seen["loss-observer.json"]),2)
+        with self.assertRaisesRegex(RuntimeError, "lost observer"):
+            def fail(*args):
+                raise RuntimeError("lost observer")
+            sample_interrupt(fail,save,"trial",self.trial()["leases"],lambda:0,separate=True)
+
+
 class TestGrantAge(unittest.TestCase):
     def counts(self, *rows):
         from loss_trial import grant_ages
@@ -167,6 +233,16 @@ class TestReassignment(unittest.TestCase):
         self.assertEqual(self.verify(), {p["last"] for p in self.loss["pairs"]})
         self.assertEqual(FullLoss.parameters(), dict(ticks=912, jobs=33600, pools=21, seats=27600,
                          limit=3600, target=25000, offset=150, duration=1800, led=True, loss=1000))
+
+    def test_reserve_profile(self):
+        from loss_trial import ReserveLoss, ShortReserveLoss
+        for base, profile in [(ShortUniformLoss, ShortReserveLoss), (UniformLoss, ReserveLoss)]:
+            p = profile.parameters()
+            self.assertEqual(p, dict(base.parameters(), seats=28000, pools=56))
+            self.assertEqual(profile.cut, base.cut)
+            self.assertEqual(profile.limit - 2*profile.lost_slots - profile.plan[0], 2000)
+            self.assertEqual(profile.slots * profile.workers, profile.limit)
+            self.assertEqual(profile.additional_jobs, 7000)
 
     def test_uniform_is_separate(self):
         params = dict(ticks=912, jobs=35000, pools=54, seats=27000, limit=3600, target=25000,
