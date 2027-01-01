@@ -51,9 +51,10 @@ func evaluate(ctx context.Context, args []string, out io.Writer) error {
 	}
 	flags := flag.NewFlagSet("evaluate", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
+	compiled := flags.Bool("compiled", false, "use the compiled checker for this offline review")
 	path := holdoutFlag(flags)
 	if flags.Parse(args) != nil || flags.NArg() != 2 {
-		return errors.New("use isa evaluate [--holdout FILE.json] SNAPSHOT.json CANDIDATE.patch or isa evaluate --batch CASES.ndjson")
+		return errors.New("use isa evaluate [--compiled] [--holdout FILE.json] SNAPSHOT.json CANDIDATE.patch or isa evaluate --batch CASES.ndjson")
 	}
 	args = flags.Args()
 	b, err := boundedFile(args[0], 4<<20)
@@ -68,12 +69,20 @@ func evaluate(ctx context.Context, args []string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	receipt, edits, err := recheck(ctx, sub, string(diff))
+	var batch *batchChecker
+	if *compiled {
+		batch, err = openCompiledChecker(ctx)
+		if err != nil {
+			return err
+		}
+		defer batch.close()
+	}
+	receipt, edits, err := verifyOffline(ctx, sub, string(diff), batch)
 	if err != nil {
 		return err
 	}
 	if *path != "" && receipt.Verified {
-		h, err := openHoldout(ctx, *path, sub, receipt.Checker, nil)
+		h, err := openHoldout(ctx, *path, sub, receipt.Checker, batch)
 		if err != nil {
 			return err
 		}
@@ -118,10 +127,6 @@ func (r checkReceipt) requirePass() error {
 
 // Reconstruct the canonical edit set before running the independent
 // checker. A failing grade is still a valid result for isa evaluate.
-func recheck(ctx context.Context, sub project.Submission, diff string) (checkReceipt, []project.Edit, error) {
-	return verifyOffline(ctx, sub, diff, nil)
-}
-
 func verifyOffline(ctx context.Context, sub project.Submission, diff string, b *batchChecker) (checkReceipt, []project.Edit, error) {
 	values, err := sub.Prepare()
 	if err != nil {

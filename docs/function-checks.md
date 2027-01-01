@@ -19,6 +19,14 @@ isa evaluate examples/setup.json .local/setup.patch
 
 The last command needs the checker built by `make checker` or `make start-device`. It uses no service, database, inference or credentials. A positive result requires a failing original and every example passing on the candidate. A negative result or malformed patch exits unsuccessfully. Compare the returned original, candidate, suite and checker digests with the approved records. The offline output describes the local inputs. An input file can be replaced, so keep the original identifiers separately.
 
+### Use the compiled checker for one review
+
+```sh
+isa evaluate --compiled examples/setup.json .local/setup.patch
+```
+
+Choose this explicitly when you want the same compiled checker as a batch, for example to compare an expensive review with the default interpreter. Compilation can take longer than the checks for a small patch. Optional `--holdout FILE.json` uses that module with fresh instances for the owner checks. Compilation happens once for this command and the module closes on return. A timeout cannot trigger a switch or a retry. The per-invocation limit stays at six seconds. The [test notes](owner-trials.md#larger-trial-previews) describe a timeout under instrumentation.
+
 ### Recheck a local set of patches
 
 To review several independent patches with the same operator-owned checker, prepare one JSON object per line. Each line contains a complete `source` and the literal text of one `patch`. A filename inside the request never loads another file.

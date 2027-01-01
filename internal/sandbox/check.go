@@ -180,6 +180,9 @@ func (e *Evaluator) Verify(ctx context.Context, c config.Sandbox, j core.Job) co
 		patchedRun = context.WithValue(deadline, progressKey{}, &patchedSuite)
 	}
 	before, err := invoke(baseRun, r, module, j.Snapshot, j.Checks)
+	if errors.Is(err, errPageTimeout) {
+		return core.Outcome{Failure: "Protected baseline checks reached the six-second execution limit without a grade"}
+	}
 	if err != nil {
 		return core.Outcome{Failure: "Protected baseline checks did not return valid evidence"}
 	}
@@ -187,6 +190,9 @@ func (e *Evaluator) Verify(ctx context.Context, c config.Sandbox, j core.Job) co
 		return core.Outcome{Failure: errContract.Error()}
 	}
 	after, err := invoke(patchedRun, r, module, candidate, j.Checks)
+	if errors.Is(err, errPageTimeout) {
+		return core.Outcome{Action: core.Action{Kind: "verdict", Text: "The candidate reached the six-second execution limit without a grade"}}
+	}
 	if err != nil {
 		return core.Outcome{Action: core.Action{Kind: "verdict", Text: "The candidate failed to return valid evidence"}}
 	}

@@ -115,7 +115,7 @@ On one Apple silicon laptop we ran the first 20, 10 and 4 cases of the learning 
 
 These are short local measurements under concurrent load. They describe plan review only. Model inference and hosted work were outside the timer. Both historical two-case trials above retained their original offline outcomes.
 
-The compiled checker also passed a race-instrumented test covering failed changes, cancellation, a replaced checker and use after close. A separate experiment running the entire one-off setup evaluation with Go race instrumentation and the real guest failed to obtain valid baseline evidence under concurrent load. We reproduced that on the earlier CLI too. The evaluation withheld the result. The ordinary guest tests passed with the existing time limits.
+The compiled checker also passed a race-instrumented test covering failed changes, cancellation, a replaced checker and use after close. A separate experiment running the entire one-off setup evaluation with Go race instrumentation and the real guest failed to obtain valid baseline evidence under concurrent load. We reproduced that on the earlier CLI too. It withheld the result again with our other large workloads stopped. A diagnostic run identified the six-second baseline execution limit. With the same guest and time limits the [compiled single review](function-checks.md#use-the-compiled-checker-for-one-review) passed under race instrumentation, including the 54 setup examples and five owner examples. The ordinary guest tests passed without instrumentation.
 
 ## Compare two runs offline
 

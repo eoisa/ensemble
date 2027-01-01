@@ -2,7 +2,9 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -97,5 +99,51 @@ func TestEvaluateFunction(t *testing.T) {
 			}
 			t.Log("verified", row.Checks.Function, row.Checks.Count)
 		})
+	}
+}
+
+func TestEvaluateCompiled(t *testing.T) {
+	root, digest := prepareFunctionChecker(t)
+	file := filepath.Join(root, "setup.json")
+	raw, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var sub project.Submission
+	if err := json.Unmarshal(raw, &sub); err != nil {
+		t.Fatal(err)
+	}
+	next, patch, err := sub.Apply([]project.Edit{{Path: sub.Checks.Path, Before: "completed <= required", After: "completed < required"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = os.WriteFile("candidate.patch", []byte(patch), 0600); err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	extra := saveHoldout(t, privateChecks)
+	args := []string{"--compiled", "--holdout", extra, file, "candidate.patch"}
+	if err := evaluate(t.Context(), args, &out); err != nil {
+		t.Fatal(err)
+	}
+	var r checkReceipt
+	if err := json.Unmarshal(out.Bytes(), &r); err != nil || r.Mode != "offline" || r.Base != sub.Hash() ||
+		r.Candidate != next.Hash() || r.Patch != core.Digest([]byte(patch)) || r.Checker != digest ||
+		!r.Verified || r.Scores == nil || r.Scores.Total != 54 || r.Scores.Candidate != 54 ||
+		r.Scores.Baseline >= r.Scores.Candidate || r.Holdout == nil || r.Holdout.Passed == nil ||
+		!*r.Holdout.Passed || r.Holdout.SHA256 != core.Digest([]byte(privateChecks)) ||
+		r.Holdout.Total != 5 || strings.Contains(out.String(), `"args"`) {
+		t.Fatal("invalid compiled review", err)
+	}
+	out.Reset()
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if err := evaluate(ctx, args, &out); !errors.Is(err, context.Canceled) || out.Len() != 0 {
+		t.Fatal("canceled review produced a result", err)
+	}
+	for _, bad := range [][]string{{"--compiled", "--batch", "cases"}, {"--batch", "--compiled", "cases"}} {
+		if err := evaluate(t.Context(), bad, &out); err == nil || out.Len() != 0 {
+			t.Fatal("combined single and batch forms")
+		}
 	}
 }

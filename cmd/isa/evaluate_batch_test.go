@@ -41,12 +41,12 @@ func exerciseOfflineBatch(t *testing.T, data []byte, diff, checker string) {
 	}
 	// The ordinary CLI uses a separate interpreter. Require complete
 	// receipt equivalence, including a regression between two successes.
-	good, _, err := recheck(t.Context(), first, diff)
+	good, _, err := verifyOffline(t.Context(), first, diff, nil)
 	if err != nil || !good.Verified || good.Checker != checker {
 		t.Fatal("positive control", err)
 	}
 	wrong := strings.Replace(diff, "completed < required", "completed > required", 1)
-	negative, _, err := recheck(t.Context(), first, wrong)
+	negative, _, err := verifyOffline(t.Context(), first, wrong, nil)
 	if err != nil || negative.Verified {
 		t.Fatal("negative control", err)
 	}
@@ -121,11 +121,15 @@ func TestTrialChecker(t *testing.T) {
 	}
 	var good checkReceipt
 	for i, patch := range []string{fix, broken, fix} {
-		r, _, err := verifyOffline(ctx, src, patch, b)
+		r, edits, err := verifyOffline(ctx, src, patch, b)
 		if err != nil || r.Verified != (i != 1) || r.Checker != digest {
 			t.Fatal("unexpected grade", i, err)
 		}
 		if i == 0 {
+			rejected, err := h.grade(ctx, src.Snapshot, edits, r)
+			if err != nil || rejected == nil || rejected.Passed == nil || *rejected.Passed || rejected.Total != 5 {
+				t.Fatal("unexpected acceptance of private regression", err)
+			}
 			good = r
 		}
 		if i == 2 && !reflect.DeepEqual(r, good) {

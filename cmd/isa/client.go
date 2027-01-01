@@ -84,7 +84,7 @@ const help = `isa · mission control
   isa solve --repo DIR (--plan PLAN.json | --portfolio FILE.json) --out NEW.bundle [--team-only] [--holdout FILE.json] [--fleet FILE.ndjson] [--approve DIGEST] GOAL
   isa review --repo DIR --snapshot SOURCE.json --sha256 DIGEST --out NEW.bundle [--holdout FILE.json] MISSION
                                           Recheck a delivered function patch and build a private Git bundle
-  isa evaluate [--holdout FILE.json] SOURCE.json CANDIDATE.patch  Recheck a local function patch offline
+  isa evaluate [--compiled] [--holdout FILE.json] SOURCE.json CANDIDATE.patch  Recheck one patch offline
   isa evaluate --batch CASES.ndjson         Recheck a set of independent patches offline
   isa watch MISSION                         Follow status through delivery
   isa pilot-plan TENANT/SPACE DIR MAX_MICROS

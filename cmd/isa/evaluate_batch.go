@@ -101,6 +101,15 @@ func openTrialChecker(ctx context.Context, size int) (*batchChecker, error) {
 	if size < 4 {
 		return nil, nil
 	}
+	return openCompiledChecker(ctx)
+}
+
+// Explicit use in a single offline review has the same lifetime and
+// authentication rules. Never retry a failed or timed out trial here.
+func openCompiledChecker(ctx context.Context) (*batchChecker, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	c, err := localChecker()
 	if err != nil {
 		return nil, err
