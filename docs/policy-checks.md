@@ -111,3 +111,19 @@ Open [Inspect by second](capacity.md#find-a-shortfall) on a completed, measured 
 3. **Too little verified progress.** Enough grants overlap, but fewer workers have qualifying activity. Check gaps in work and clock uncertainty.
 
 The sweep uses nanoseconds on the original timeline. A grant ending at a boundary stops counting there. A replacement starting at that boundary counts immediately toward grants and needs its own progress to count toward activity. The three times must sum exactly to the missed interval total. They describe the recorded evidence. Determining why workers stalled still takes a separate investigation.
+
+### Should a worker yield more often?
+
+Keep the current eight decisions between voluntary yields. A four-decision turn shortened the median p95 gap by 29% but completed only 91.08% as many comparisons per second. It fell short of the 92% throughput floor set before the test.
+
+| Decisions between yields | p95 gap | p99 gap | Worst gap | Comparisons per second |
+| ---: | ---: | ---: | ---: | ---: |
+| 8 | 169.620 ms | 169.669 ms | 169.685 ms | 809,367 |
+| 4 | 120.639 ms | 120.647 ms | 121.265 ms | 737,205 |
+| 2 | 173.725 ms | 173.747 ms | 173.750 ms | 526,886 |
+
+Each cell is the median of six samples. In each sample, 500 workers started together on one low-priority executor with `GOMAXPROCS=1`. They covered 2,097,152 distinct comparisons. We timed the release through the last return, then ranked each worker’s longest gap between verified comparisons using Go’s [monotonic clock](https://pkg.go.dev/time#hdr-Monotonic_Clocks). All six orders of the three variants ran once on the same Mac, alongside a replay and local inference. No worker in these small trials saw a gap over 500 ms. A full interruption run also has competing pools, lost leases, delayed starts and uncertainty in clock alignment.
+
+The promotion rule required at least a 15% reduction in p95, no increase in p99 or worst gap, 92% or more of baseline throughput and no lost comparisons or excessive gaps. A qualifying variant would still need a rehearsal and a full capacity trial.
+
+`make policy-turns > fresh.json` uses a temporary [Go build overlay](https://pkg.go.dev/cmd/go#hdr-Compile_packages_and_dependencies) to vary only the interval between [scheduler yields](https://pkg.go.dev/runtime#Gosched). `make policy-audit` verifies the [recorded samples](results/policy-turns.json), input, driver, three source digests and the resulting decision without rerunning the benchmark.

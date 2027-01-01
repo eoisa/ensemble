@@ -407,6 +407,7 @@ policy-browser: build
 policy-audit:
 	go build -trimpath -o .local/bin/isa ./cmd/isa
 	python3 -B scripts/policy_cases.py
+	python3 -B scripts/policy_turns.py --verify docs/results/policy-turns.json
 	python3 -B scripts/placement_test.py
 	python3 -B scripts/peer_cell_test.py
 	python3 -B scripts/paired_hosts_test.py
@@ -641,3 +642,7 @@ comparison-report: mission-report
 	$(MAKE) policy-audit
 	$(MAKE) recall-audit
 	cat docs/results/tables.md
+
+.PHONY: policy-turns
+policy-turns:
+	@python3 -B scripts/policy_turns.py
