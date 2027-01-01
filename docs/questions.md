@@ -32,6 +32,24 @@ The count uses only the current revision. A report must come from the accepted a
 
 All 27 later assignments returned another finding with no recorded failures. Their five missions stopped. The 54 turns measure repeated work. We cannot infer the savings from skipping it because the lead might have used those turns on a different file.
 
+### Would stopping after two findings help?
+
+**Keep the current team.** On 1 January 2027 the [candidate](results/two-findings.patch) cut repeated assignments from 27 to 5 but lost one request that the current team completed. Both teams delivered 29 of 54 repairs across three sample products. The reliability rule required retaining every earlier success.
+
+We tested one change against [1c7c459](https://github.com/eoisa/isa-harness/tree/1c7c459), with the same local 4B model and checker. The lead stopped suggesting a third review of a file after two builders on the same revision and under the same lead returned findings without failures. The second review had to start after the first finding. The rule used the recorded assignments and authors, ignored the contents of the messages and left existing edits available.
+
+| Sample product | Delivered before and after | Prior successes retained | Calls before → after | Later assignments before → after |
+| --- | ---: | ---: | ---: | ---: |
+| [Community](results/community/community-twice/report.json) | 12 of 18 | 11 of 12 | 494 → 483 | 0 → 0 |
+| [Media](results/community/media-twice/report.json) | 7 of 18 | 7 of 7 | 629 → 602 | 15 → 3 |
+| [Calendar](results/community/calendar-twice/report.json) | 10 of 18 | 10 of 10 | 613 → 572 | 12 → 2 |
+
+The candidate fixed [four enrollment files](results/community/community-twice/case-05.patch) but stopped for missing input on `showcase_2_team` after 12 calls. It had [assigned no builder](results/community-community-twice-no-failures.json) on that request. The new limit could not have intervened there. One run per product cannot distinguish effects of the change from ordinary variation. We kept the first results.
+
+[Recount the decision](../scripts/review_limit.py) with `python3 -B scripts/review_limit.py`. Including stops, total calls fell from 1,736 to 1,657 and input plus output tokens from 2,188,602 to 2,071,327. Neither measure per delivery could rise by more than 5% on any product or rise at all overall. The limit was ten later assignments, none after a second finding and none after the existing two-failure cutoff. All those limits held. Each of the six healthy controls avoided a launch.
+
+`make community-audit` also checks the scope of every delivery, replays the protected and private examples, removes each edited file in turn and reviews deleted direct calls. The candidate passed both suites on all 29 deliveries. Of the 28 requests delivered by both teams, 26 had identical patches. Two calendar changes used a zero default for a missing break. The scored inputs supply break durations, so those checks do not establish how missing data should behave.
+
 ## Ask for a new investigation
 
 **Ask lead** answers from the mission record without model work. Use **New investigation** on a delivered model mission when you want a team to examine the original source again. For example, after a team diagnoses a broken invitation redirect, ask “How many invited and direct signups opened a first project within 24 hours?” The dialog starts with your unsent question. Check the source, execution mode and recipients. You can edit or dictate the question, or cancel without starting work.

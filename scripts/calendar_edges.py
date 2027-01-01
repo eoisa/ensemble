@@ -38,7 +38,7 @@ def boundaries(feature):
 
 def requests(root):
     tasks = {n: (CALENDAR.areas[i], defects) for n, i, defects, _ in schedule(CALENDAR)}
-    for arm in ("calendar", "calendar-once", "calendar-flags"):
+    for arm in ("calendar", "calendar-once", "calendar-flags", "calendar-twice"):
         folder = Path("docs/results/community") / arm
         raw = (folder / "report.json").read_bytes()
         require(sha256(raw).hexdigest() == ARCHIVES[arm][1], "different calendar report")
@@ -71,7 +71,7 @@ def main():
         proc = sp.run([Path(".local/bin/isa").resolve(), "evaluate", "--batch", batch], cwd=root,
                       capture_output=True, timeout=600, env={"PATH": os.environ["PATH"]})
         report = json.loads(proc.stdout)
-        require(len(rows) == 26 and sha256(data).hexdigest() == report["inputSHA256"], "wrong input")
+        require(len(rows) == 36 and sha256(data).hexdigest() == report["inputSHA256"], "wrong input")
         for row, receipt in zip(rows, report["grades"], strict=True):
             scores = receipt["scores"]
             require(scores["total"] == 96 and receipt["patch"] == sha256(row["patch"].encode()).hexdigest(),
@@ -80,7 +80,7 @@ def main():
         require(proc.returncode == 0 and report["verified"] == len(rows) and
                 all(x["verified"] and x["scores"]["baseline"] < 96 and x["scores"]["candidate"] == 96 for x in report["grades"]),
                 "additional calendar examples failed")
-        print("26 saved changes passed 96 additional examples each.")
+        print("36 saved changes passed 96 additional examples each.")
 
 
 if __name__ == "__main__":

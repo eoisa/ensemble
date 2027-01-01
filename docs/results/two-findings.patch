@@ -1,0 +1,54 @@
+diff --git a/internal/providers/coordination.go b/internal/providers/coordination.go
+--- a/internal/providers/coordination.go
++++ b/internal/providers/coordination.go
+@@ -429,9 +429,49 @@
+ 	return reports
+ }
+ 
++// Two independent file reviews may confirm the existing code. Stop
++// suggesting another review on this revision only if the second builder
++// started after the first result. Keep every existing edit available for
++// integration. Neither report text nor a peer's claims can close a file.
++func reviewedTwice(j core.Job, reports map[string]bool) map[string]bool {
++	if len(reports) < 2 {
++		return nil
++	}
++	returned := map[string]core.Artifact{}
++	for _, a := range j.Artifacts {
++		if reports[a.Task] && a.Kind == "finding" && a.ID != "" && a.Author != "" && a.Mission == j.Mission.ID && a.Revision == j.Mission.Revision && !a.Created.IsZero() {
++			returned[a.Task] = a
++		}
++	}
++	var reviews []core.Task
++	var closed map[string]bool
++	for _, c := range j.Children {
++		a, ok := returned[c.ID]
++		if !ok || c.State != "accepted" || c.Role != "builder" || c.Parent != j.Task.ID || c.Mission != j.Mission.ID || c.Revision != j.Mission.Revision ||
++			c.Grant.Target == "" || !c.Grant.Read || !c.Grant.Edit || len(c.Enables) != 0 || c.Failures != 0 ||
++			c.Created.IsZero() || a.Created.Before(c.Created) || c.Attempt != a.Author {
++			continue
++		}
++		for _, prev := range reviews {
++			if prev.ID == c.ID || prev.Attempt == c.Attempt || prev.Grant.Target != c.Grant.Target || returned[prev.ID].ID == a.ID {
++				continue
++			}
++			if c.Created.After(returned[prev.ID].Created) || prev.Created.After(a.Created) {
++				if closed == nil {
++					closed = map[string]bool{}
++				}
++				closed[c.Grant.Target] = true
++				break
++			}
++		}
++		reviews = append(reviews, c)
++	}
++	return closed
++}
++
+ func exhaustedTargets(j core.Job) map[string]bool {
+-	var exits map[string]bool
+ 	reports := finalFileReports(j)
++	exits := reviewedTwice(j, reports)
+ 	for _, c := range j.Children {
+ 		returned := reports[c.ID] && c.Failures == 2 && c.Grant.Edit && c.Grant.Read && len(c.Enables) == 0
+ 		if (c.DuplicateExit || returned) && c.State == "accepted" && c.Role == "builder" && c.Grant.Target != "" && c.Parent == j.Task.ID &&

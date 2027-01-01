@@ -268,5 +268,47 @@ class AuditTest(unittest.TestCase):
             snapshot(archive, pins, target)
 
 
+class ReviewLimitTest(unittest.TestCase):
+    def test_strictly_sequential_findings(self):
+        from review_limit import after_two
+        a, b = [1, 1, 2, 0, 3], [4, 1, 2, 0, 6]
+        for events in (
+            [a, [3, 1, 2, 0, 5], [6, 1, 2, 0, 0]],  # start ties first finding
+            [a, b, [6, 1, 2, 0, 0]],  # ties second
+            [a, [2, 1, 2, 0, 4], [6, 1, 2, 0, 0]],  # parallel
+            [a, [4, 1, 2, 0, 0], [7, 1, 2, 0, 0]],  # no second finding
+            [a, b, [7, 2, 2, 0, 0]],  # other group
+        ):
+            self.assertEqual(after_two(events), 0)
+        self.assertEqual(after_two([a, b, [7, 1, 2, 0, 0]]), 1)
+        # Only the earliest completed pair matters. Count each later job
+        # once, even when it follows several different completed pairs.
+        self.assertEqual(after_two([a, b, [5, 1, 2, 0, 9], [7, 1, 2, 0, 8],
+                                    [8, 1, 2, 0, 9], [10, 1, 2, 0, 0]]), 3)
+
+    def test_rates_include_the_delivery_denominator(self):
+        from review_limit import failures
+        old = dict(calls=40, tokens=400, accepted=4)
+        new = dict(calls=63, tokens=630, accepted=6)
+        self.assertEqual(failures(old, new, 105), [])
+        self.assertEqual(failures(old, new, 100), ["calls", "tokens"])
+        self.assertEqual(failures(old, dict(new, tokens=631), 105), ["tokens"])
+        self.assertEqual(failures(old, dict(new, calls=64), 105), ["calls"])
+
+    def test_new_successes_cannot_offset_losses_or_new_loops(self):
+        from collections import Counter
+        from review_limit import evaluate
+        before = Counter(accepted=29, calls=100, tokens=1000, repeats=27)
+        after = Counter(accepted=30, calls=101, tokens=1001, repeats=10)
+        pair = (set(range(29)), before), (set(range(30)), after)
+        self.assertEqual(evaluate({"trial": pair})[-1], [])
+        pair[1][0].remove(0)
+        pair[1][0].add(30)
+        after.update(repeats=1, third=1, high=1)
+        self.assertEqual(evaluate({"trial": pair})[-1], [
+            ("trial", "retention"), ("combined", "repeats"),
+            ("combined", "third"), ("combined", "high")])
+
+
 if __name__ == "__main__":
     unittest.main()

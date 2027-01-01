@@ -17,6 +17,18 @@ from product_journeys import COMMUNITY, digest, prepare, require, summarize, val
 
 # SHA-256 of every named file and the independently retained trial report.
 ARCHIVES = {
+    "community-twice": (
+        "b0978b17b713b6ca459cd3e195b542a80bf8c67a003cc9f03fcf90f3008d0460",
+        "33884cb4d1ca795701551bb2105b306ddf10a8d0a7f548690cd4b7d2fac940d4",
+    ),
+    "media-twice": (
+        "67d6593e949222d47c067f9f39c8c8621a2e06bc867339d7b0634a4326c84a9e",
+        "d8a0ff165023b0458f95776acb3cdbab4dbfa2a5625e669a5653f9dba3fbe48a",
+    ),
+    "calendar-twice": (
+        "b77d60f1cb107f21da30bc8aca43d1a19e58a4bd8cdec7bea165271399405ff3",
+        "cade2c038c91d29dec28bee5aeabba5f43c97e7eb804a8cd7b8d66c4a034e951",
+    ),
     "media-flags": (
         "d8842a71f25f524124d02c599193be9454e87bb9d5da760599ace43632fce2b6",
         "b93f95c79433cc09b99f13af6bba88f34e896c81530402dc0aae80124420e3a8",
@@ -93,6 +105,9 @@ NAME = re.compile(r"(?:usage\.json|plan\.json|report\.json|case-(?:0[1-9]|1[0-8]
 INCOMPLETE_EXPORT = {"first", "lean", "once-partial"}
 
 ASSIGNMENTS = {
+    "community-twice": "0799caf738e7a4bbaa35bc7f88fd43225ce06df790fdd39eb07e3fe0a899d2b0",
+    "media-twice": "786d7bd5f885bfde43694a13772dd0455364cd31b770acba5f2623f2f4308b70",
+    "calendar-twice": "7ca9756844f95315b67599f28885a28283efe8576d573331ccbaaf178ddb4326",
     "media-flags": "2f941b34ec91e458e754d477cc4be81cb29031bb657bf34dbe366a601b6efcba",
     "calendar-flags": "0c86ed87b655f6dd01183c2cdf96c52146ea0e576f9bf42e080852e8d63e61c1",
     "calendar-once": "cc9916fb1d972bf06ae9b466c1c9d62dcc2bb707c6499b3154950fba76dcc301",
@@ -110,6 +125,9 @@ ASSIGNMENTS = {
 }
 
 DIAGNOSTICS = {
+    "community-twice": "01721ebd335aebf01d2ee51dbd9e1b38e2071ab4c80642f2d8001dccd884c5ef",
+    "media-twice": "4b2f350401ca9c2201fbeb65fff10cf185ae76e2f0813f2a85fde4cd11b8fdb8",
+    "calendar-twice": "f24a4b1bb51fae1b031345331854808ebc8ba825d32795fcad8c1a3623cdea60",
     "media-flags": "3fb00e33b7c5a32746b1d628a954f2cabe30b4645ab18148bda15fde1bcdae12",
     "calendar-flags": "43f342aa2ae1a1173c2852c9c2b93f3d5bad56d75acd7470d830d920f5013d24",
     "calendar-once": "3fecdd74f3f8b6a9e6c376e6a7cbc6cd5b9cf409d507349679a9a6671ccd404f",
@@ -427,10 +445,15 @@ def group(root, env, study, baselines, expected, later=None):
         followup(root, repo, suite, env, studies, previous, current, errors, required)
 
 
+LATER_COMMUNITY = {
+    "community-twice": ("once", 0, ["retention"]),
+}
 LATER_CALENDAR = {
+    "calendar-twice": ("calendar-once", 0, []),
     "calendar-flags": ("calendar-once", 2, ["gain"]),
 }
 LATER_MEDIA = {
+    "media-twice": ("media-once", 0, []),
     "media-flags": ("media-once", 0, []),
 }
 
@@ -454,6 +477,9 @@ MEDIA_TRIALS = {
 }
 # Original names and function calls, sorted as (case ID, path[, function]).
 FILE_CHECKS = {
+    "community-twice": ([], []),
+    "media-twice": ([], []),
+    "calendar-twice": ([], []),
     "media-flags": ([], []),
     "calendar-flags": ([], []),
     "calendar-once": ([], []),
@@ -472,6 +498,7 @@ FILE_CHECKS = {
     ),
 }
 PATCHES = {
+    "two-findings": "cc1eb4975ac1cd2ebaae8384655f20efda1af47c0bd628762b30e64bf788313f",
     "return-flags": "1d3e2542ccd36c622548bdff979bb5ada407108db4039b1e50a0f6d8c00be11a",
     "one-report": "fbbc4b3ff740214abbba7363258ebd66cdd86432763fe05ddc958c68052a1e20",
     "narrow-choices": "7d240a58a22267a5d60eceed687ce4a521b2c73717674a1d4a8c950211dceda5",
@@ -492,13 +519,13 @@ if __name__ == "__main__":
         media = ("media",)
         calendar = ("calendar",)
         candidates = [*COMMUNITY_TRIALS, *MEDIA_TRIALS, *CALENDAR_TRIALS,
-                      *LATER_CALENDAR, *LATER_MEDIA]
+                      *LATER_COMMUNITY, *LATER_CALENDAR, *LATER_MEDIA]
         names = [*community, *media, *calendar, *candidates]
         require(len(names) == len(set(names)) and set(ARCHIVES) == set(names)
                 and set(DIAGNOSTICS) == set(ASSIGNMENTS) == set(names) - INCOMPLETE_EXPORT, "unexamined trials")
         require(set(FILE_CHECKS) == (set(candidates) - {"review"}) | set(calendar), "unexamined changes")
         for patch, sha in PATCHES.items():
             require(digest(Path(f"docs/results/{patch}.patch")) == sha, "changed experiment")
-        group(root, env, COMMUNITY, community, COMMUNITY_TRIALS)
+        group(root, env, COMMUNITY, community, COMMUNITY_TRIALS, LATER_COMMUNITY)
         group(root, env, MEDIA, media, MEDIA_TRIALS, LATER_MEDIA)
         group(root, env, CALENDAR, calendar, CALENDAR_TRIALS, LATER_CALENDAR)

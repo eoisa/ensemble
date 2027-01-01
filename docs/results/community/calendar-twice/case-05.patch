@@ -1,0 +1,31 @@
+--- a/src/publish/closed.js
++++ b/src/publish/closed.js
+@@ -1,3 +1,3 @@
+ function closed(daysLeft) {
+-  return daysLeft <= 0;
++  return daysLeft < 0;
+ }
+--- a/src/publish/publish.js
++++ b/src/publish/publish.js
+@@ -2,6 +2,6 @@
+   if (!ready(active, zoned)) return "settings";
+   if (usable(start, end, pause) < 30) return "extend";
+   if (closed(daysLeft)) return "expired";
+-  if (!draft) return "preview";
++  if (draft) return "preview";
+   return "live";
+ }
+--- a/src/publish/ready.js
++++ b/src/publish/ready.js
+@@ -1,3 +1,3 @@
+ function ready(active, zoned) {
+-  return active || zoned;
++  return active && zoned;
+ }
+--- a/src/publish/usable.js
++++ b/src/publish/usable.js
+@@ -1,3 +1,3 @@
+ function usable(start, end, pause) {
+-  return end - start;
++  return Math.max(0, end - start - pause);
+ }

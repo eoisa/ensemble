@@ -1,0 +1,18 @@
+--- a/src/enroll/enroll.js
++++ b/src/enroll/enroll.js
+@@ -2,6 +2,6 @@
+   if (!mayAttend(registered, agreed)) return "confirm";
+   if (!validOffer(hours)) return "expired";
+   if (!roomLeft(attendance, seats)) return "waitlist";
+-  if (paused) return "enrolled";
++  if (paused) return "paused";
+   return "enrolled";
+ }
+--- a/src/enroll/mayAttend.js
++++ b/src/enroll/mayAttend.js
+@@ -1,4 +1,4 @@
+ function mayAttend(registered, agreed) {
+-  if (!registered && !agreed) return false;
++  if (!registered || !agreed) return false;
+   return true;
+ }

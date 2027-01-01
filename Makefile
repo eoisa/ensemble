@@ -527,6 +527,7 @@ pilot-delivery-checks: db build device
 community-audit: community-controls media-controls calendar-controls
 	python3 -B scripts/community_audit_test.py
 	python3 -B scripts/ordinary_reports.py
+	python3 -B scripts/review_limit.py
 	python3 -B scripts/community_audit.py
 	python3 -B scripts/calendar_edges.py
 

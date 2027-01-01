@@ -1,0 +1,4130 @@
+{
+  "version": 1,
+  "study": "media-four-files",
+  "suiteSHA256": "ce342d94650bd5c7b9f76a6882511a6ebdd84c329d1d6a41b790d361fef14e10",
+  "cases": [
+    {
+      "id": "ingest_1_alone",
+      "solve": {
+        "version": 1,
+        "source": {
+          "selection": {
+            "portfolioSHA256": "e6cdfe18385c84e38b1bb7c1ce78a48108a9c1a4024be1722ab8afdde1242b30",
+            "checker": "768d04466ba2eaa598b427986319aa5a6b505f0776cc48bb25e7daaefe6e5046",
+            "outcome": {
+              "name": "First project completed in 48 hours",
+              "group": "path",
+              "successes": "finished",
+              "trials": "started",
+              "digest": "6fde8a67c69273e56488f3a2fa1aa933fc8b611bf764c8f971d324b6a737cb7d",
+              "selected": 6,
+              "rows": 6,
+              "rates": [
+                {
+                  "group": "Import",
+                  "rank": 1,
+                  "samples": 2,
+                  "successes": 420,
+                  "trials": 600,
+                  "percent": "70.00%"
+                },
+                {
+                  "group": "Export",
+                  "rank": 2,
+                  "samples": 2,
+                  "successes": 520,
+                  "trials": 1000,
+                  "percent": "52.00%"
+                },
+                {
+                  "group": "Canvas",
+                  "rank": 3,
+                  "samples": 2,
+                  "successes": 60,
+                  "trials": 160,
+                  "percent": "37.50%"
+                }
+              ]
+            },
+            "rule": "Require at least one recorded non-completion and a failing protected check. Prefer the largest non-completion count, then the lower completion rate, then ascending group name.",
+            "areas": [
+              {
+                "group": "Import",
+                "files": [
+                  {
+                    "path": "src/ingest/expired.js",
+                    "bytes": 47,
+                    "sha256": "6210d09def811ae8866270c523f4fe8bb4984ae3e9ae176a7c2726cebac0f2bb"
+                  },
+                  {
+                    "path": "src/ingest/ingest.js",
+                    "bytes": 267,
+                    "sha256": "e9120979a03d9b4427eb8724986aabfdcb3481ed45b7390324ed7f20712799d8"
+                  },
+                  {
+                    "path": "src/ingest/needsPlan.js",
+                    "bytes": 62,
+                    "sha256": "0a56bed9c31e908b0fef5c671fe9c58832b5fd15dea3010df510a37258655617"
+                  },
+                  {
+                    "path": "src/ingest/spaceLeft.js",
+                    "bytes": 68,
+                    "sha256": "d7fca0ab8e556786e77168f97d6eccbf46c2513bfcf5deff1d5f99c56276a38a"
+                  }
+                ],
+                "checks": {
+                  "path": "src/ingest/ingest.js",
+                  "function": "ingest",
+                  "count": 72,
+                  "digest": "2162c6fb3db167efc8fa319465d798a5e4723ff32187f855ff6bfd4b276a6550"
+                },
+                "passed": 36,
+                "nonCompletions": 180,
+                "trials": 600,
+                "decision": "selected"
+              },
+              {
+                "group": "Canvas",
+                "files": [
+                  {
+                    "path": "src/canvas/canvas.js",
+                    "bytes": 286,
+                    "sha256": "c239a303804cdc7842eb5c65875600a97f1313edcd40e873905e73fd2fb0fec2"
+                  },
+                  {
+                    "path": "src/canvas/fits.js",
+                    "bytes": 56,
+                    "sha256": "561b77f4a1469464f8b55c536d8729e1b2a9f0fe1558efcf5aafa69f228edae7"
+                  },
+                  {
+                    "path": "src/canvas/needsNetwork.js",
+                    "bytes": 60,
+                    "sha256": "ad74600e7d168301647e3cb3ff87e399ce11d5a8618bb7405155a2145d709f08"
+                  },
+                  {
+                    "path": "src/canvas/totalErrors.js",
+                    "bytes": 69,
+                    "sha256": "8d771bea42d277dd6df293cea759048be359bd40ad093cf8bb8dfe8e7b67b09b"
+                  }
+                ],
+                "checks": {
+                  "path": "src/canvas/canvas.js",
+                  "function": "canvas",
+                  "count": 72,
+                  "digest": "fda1e661fe6df95e02a59ac2417eb0860e0516f10747fe0667a78bd7805d55df"
+                },
+                "passed": 67,
+                "nonCompletions": 100,
+                "trials": 160,
+                "decision": "lower_priority"
+              },
+              {
+                "group": "Export",
+                "files": [
+                  {
+                    "path": "src/render/canExport.js",
+                    "bytes": 61,
+                    "sha256": "77658a33376b5dc02429c6a6297dfc8aa96213098179566769b764bb12911050"
+                  },
+                  {
+                    "path": "src/render/permitted.js",
+                    "bytes": 91,
+                    "sha256": "27d526d9b6e5a9a339da06653541638a24fd3b36f2e0efcb4081a18715d128ef"
+                  },
+                  {
+                    "path": "src/render/remaining.js",
+                    "bytes": 55,
+                    "sha256": "b97cc8325218dc9a117c59599f07798f5c482ba30b3a04b9bf522bd79e67b30a"
+                  },
+                  {
+                    "path": "src/render/render.js",
+                    "bytes": 260,
+                    "sha256": "0950eea46aaf4d90fc78d5270b53b0da66e3b8cb730592b4a74f5aff0babcc4f"
+                  }
+                ],
+                "checks": {
+                  "path": "src/render/render.js",
+                  "function": "render",
+                  "count": 72,
+                  "digest": "b737cc284220b2d5c5a2e3fff2febfba4e564742e38ef10a9e9b2b20ebb9a06e"
+                },
+                "passed": 72,
+                "nonCompletions": 480,
+                "trials": 1000,
+                "decision": "already_passing"
+              }
+            ],
+            "selected": "Import",
+            "rationale": "Of 3 areas, Import ranked first among reproduced defects with a recorded gap in First project completed in 48 hours. There were 180 non-completions in 600 trials. The unchanged product passed 36 of 72 protected checks. These counts guide prioritization. They cannot establish cause or predict the effect of this change."
+          },
+          "base": "da8aa5becca52d9ada578e5fa69d4de454652c06",
+          "files": [
+            {
+              "path": "src/ingest/expired.js",
+              "bytes": 47,
+              "sha256": "6210d09def811ae8866270c523f4fe8bb4984ae3e9ae176a7c2726cebac0f2bb"
+            },
+            {
+              "path": "src/ingest/ingest.js",
+              "bytes": 267,
+              "sha256": "e9120979a03d9b4427eb8724986aabfdcb3481ed45b7390324ed7f20712799d8"
+            },
+            {
+              "path": "src/ingest/needsPlan.js",
+              "bytes": 62,
+              "sha256": "0a56bed9c31e908b0fef5c671fe9c58832b5fd15dea3010df510a37258655617"
+            },
+            {
+              "path": "src/ingest/spaceLeft.js",
+              "bytes": 68,
+              "sha256": "d7fca0ab8e556786e77168f97d6eccbf46c2513bfcf5deff1d5f99c56276a38a"
+            }
+          ],
+          "filesDigest": "132938bb55f8bf314c1cf6db2299276bb55e4d58642628068153a09595ac3d5c",
+          "measurements": 0,
+          "checks": 72,
+          "bytes": 5532,
+          "sha256": "b8e150ae122ec111d0568707325833de5ff54c935c2ae08b08caad8290f96b8d",
+          "action": "preview"
+        },
+        "origin": "http://127.0.0.1:50014",
+        "tenant": "pilot-northstar",
+        "workspace": "product",
+        "actor": "alex",
+        "goal": "Make onboarding better.",
+        "runId": "trial-d0c9e1483d78ac66cbed0595841d5a06ed8b82f6b8bb51125090aa5f0208764a",
+        "profile": "isa-qwen3-4b",
+        "checker": "768d04466ba2eaa598b427986319aa5a6b505f0776cc48bb25e7daaefe6e5046",
+        "callLimit": 96,
+        "teamOnly": false,
+        "visibility": "The workspace can see the supplied source and mission. No forum thread.",
+        "delivery": "One local Git review bundle. No remote writes.",
+        "approval": "2361a5697a61f5552bcf50a414e1bb8af1ee5353f19550e07ab8f7a4e7d1b831"
+      },
+      "privateChecks": {
+        "sha256": "08d52d206b799e89473d25a6325a98c3cbe218a7cb44f7200fe2a51f239480db",
+        "groups": [
+          {
+            "name": "offsite",
+            "total": 72,
+            "baseline": 36
+          }
+        ],
+        "total": 72,
+        "rule": "Every additional example must pass on the candidate. These checks stay on this machine."
+      }
+    },
+    {
+      "id": "ingest_1_team",
+      "solve": {
+        "version": 1,
+        "source": {
+          "selection": {
+            "portfolioSHA256": "e6cdfe18385c84e38b1bb7c1ce78a48108a9c1a4024be1722ab8afdde1242b30",
+            "checker": "768d04466ba2eaa598b427986319aa5a6b505f0776cc48bb25e7daaefe6e5046",
+            "outcome": {
+              "name": "First project completed in 48 hours",
+              "group": "path",
+              "successes": "finished",
+              "trials": "started",
+              "digest": "6fde8a67c69273e56488f3a2fa1aa933fc8b611bf764c8f971d324b6a737cb7d",
+              "selected": 6,
+              "rows": 6,
+              "rates": [
+                {
+                  "group": "Import",
+                  "rank": 1,
+                  "samples": 2,
+                  "successes": 420,
+                  "trials": 600,
+                  "percent": "70.00%"
+                },
+                {
+                  "group": "Export",
+                  "rank": 2,
+                  "samples": 2,
+                  "successes": 520,
+                  "trials": 1000,
+                  "percent": "52.00%"
+                },
+                {
+                  "group": "Canvas",
+                  "rank": 3,
+                  "samples": 2,
+                  "successes": 60,
+                  "trials": 160,
+                  "percent": "37.50%"
+                }
+              ]
+            },
+            "rule": "Require at least one recorded non-completion and a failing protected check. Prefer the largest non-completion count, then the lower completion rate, then ascending group name.",
+            "areas": [
+              {
+                "group": "Import",
+                "files": [
+                  {
+                    "path": "src/ingest/expired.js",
+                    "bytes": 47,
+                    "sha256": "6210d09def811ae8866270c523f4fe8bb4984ae3e9ae176a7c2726cebac0f2bb"
+                  },
+                  {
+                    "path": "src/ingest/ingest.js",
+                    "bytes": 267,
+                    "sha256": "e9120979a03d9b4427eb8724986aabfdcb3481ed45b7390324ed7f20712799d8"
+                  },
+                  {
+                    "path": "src/ingest/needsPlan.js",
+                    "bytes": 62,
+                    "sha256": "0a56bed9c31e908b0fef5c671fe9c58832b5fd15dea3010df510a37258655617"
+                  },
+                  {
+                    "path": "src/ingest/spaceLeft.js",
+                    "bytes": 68,
+                    "sha256": "d7fca0ab8e556786e77168f97d6eccbf46c2513bfcf5deff1d5f99c56276a38a"
+                  }
+                ],
+                "checks": {
+                  "path": "src/ingest/ingest.js",
+                  "function": "ingest",
+                  "count": 72,
+                  "digest": "2162c6fb3db167efc8fa319465d798a5e4723ff32187f855ff6bfd4b276a6550"
+                },
+                "passed": 36,
+                "nonCompletions": 180,
+                "trials": 600,
+                "decision": "selected"
+              },
+              {
+                "group": "Canvas",
+                "files": [
+                  {
+                    "path": "src/canvas/canvas.js",
+                    "bytes": 286,
+                    "sha256": "c239a303804cdc7842eb5c65875600a97f1313edcd40e873905e73fd2fb0fec2"
+                  },
+                  {
+                    "path": "src/canvas/fits.js",
+                    "bytes": 56,
+                    "sha256": "561b77f4a1469464f8b55c536d8729e1b2a9f0fe1558efcf5aafa69f228edae7"
+                  },
+                  {
+                    "path": "src/canvas/needsNetwork.js",
+                    "bytes": 60,
+                    "sha256": "ad74600e7d168301647e3cb3ff87e399ce11d5a8618bb7405155a2145d709f08"
+                  },
+                  {
+                    "path": "src/canvas/totalErrors.js",
+                    "bytes": 69,
+                    "sha256": "8d771bea42d277dd6df293cea759048be359bd40ad093cf8bb8dfe8e7b67b09b"
+                  }
+                ],
+                "checks": {
+                  "path": "src/canvas/canvas.js",
+                  "function": "canvas",
+                  "count": 72,
+                  "digest": "fda1e661fe6df95e02a59ac2417eb0860e0516f10747fe0667a78bd7805d55df"
+                },
+                "passed": 67,
+                "nonCompletions": 100,
+                "trials": 160,
+                "decision": "lower_priority"
+              },
+              {
+                "group": "Export",
+                "files": [
+                  {
+                    "path": "src/render/canExport.js",
+                    "bytes": 61,
+                    "sha256": "77658a33376b5dc02429c6a6297dfc8aa96213098179566769b764bb12911050"
+                  },
+                  {
+                    "path": "src/render/permitted.js",
+                    "bytes": 91,
+                    "sha256": "27d526d9b6e5a9a339da06653541638a24fd3b36f2e0efcb4081a18715d128ef"
+                  },
+                  {
+                    "path": "src/render/remaining.js",
+                    "bytes": 55,
+                    "sha256": "b97cc8325218dc9a117c59599f07798f5c482ba30b3a04b9bf522bd79e67b30a"
+                  },
+                  {
+                    "path": "src/render/render.js",
+                    "bytes": 260,
+                    "sha256": "0950eea46aaf4d90fc78d5270b53b0da66e3b8cb730592b4a74f5aff0babcc4f"
+                  }
+                ],
+                "checks": {
+                  "path": "src/render/render.js",
+                  "function": "render",
+                  "count": 72,
+                  "digest": "b737cc284220b2d5c5a2e3fff2febfba4e564742e38ef10a9e9b2b20ebb9a06e"
+                },
+                "passed": 72,
+                "nonCompletions": 480,
+                "trials": 1000,
+                "decision": "already_passing"
+              }
+            ],
+            "selected": "Import",
+            "rationale": "Of 3 areas, Import ranked first among reproduced defects with a recorded gap in First project completed in 48 hours. There were 180 non-completions in 600 trials. The unchanged product passed 36 of 72 protected checks. These counts guide prioritization. They cannot establish cause or predict the effect of this change."
+          },
+          "base": "da8aa5becca52d9ada578e5fa69d4de454652c06",
+          "files": [
+            {
+              "path": "src/ingest/expired.js",
+              "bytes": 47,
+              "sha256": "6210d09def811ae8866270c523f4fe8bb4984ae3e9ae176a7c2726cebac0f2bb"
+            },
+            {
+              "path": "src/ingest/ingest.js",
+              "bytes": 267,
+              "sha256": "e9120979a03d9b4427eb8724986aabfdcb3481ed45b7390324ed7f20712799d8"
+            },
+            {
+              "path": "src/ingest/needsPlan.js",
+              "bytes": 62,
+              "sha256": "0a56bed9c31e908b0fef5c671fe9c58832b5fd15dea3010df510a37258655617"
+            },
+            {
+              "path": "src/ingest/spaceLeft.js",
+              "bytes": 68,
+              "sha256": "d7fca0ab8e556786e77168f97d6eccbf46c2513bfcf5deff1d5f99c56276a38a"
+            }
+          ],
+          "filesDigest": "132938bb55f8bf314c1cf6db2299276bb55e4d58642628068153a09595ac3d5c",
+          "measurements": 0,
+          "checks": 72,
+          "bytes": 5532,
+          "sha256": "b8e150ae122ec111d0568707325833de5ff54c935c2ae08b08caad8290f96b8d",
+          "action": "preview"
+        },
+        "origin": "http://127.0.0.1:50014",
+        "tenant": "pilot-northstar",
+        "workspace": "product",
+        "actor": "alex",
+        "goal": "Make onboarding better.",
+        "runId": "trial-854d8c4fd30a647cb72a191ec8435eecd19d4a52a32d2c330ec3fda0cae224c7",
+        "profile": "isa-qwen3-4b",
+        "checker": "768d04466ba2eaa598b427986319aa5a6b505f0776cc48bb25e7daaefe6e5046",
+        "callLimit": 96,
+        "teamOnly": true,
+        "visibility": "The workspace can see the supplied source, mission and team thread. No other threads are included.",
+        "delivery": "One local Git review bundle. No remote writes.",
+        "approval": "c5770fa7389335d5894b2da559d40c9e817b37520ad148a0fe7e8a6671078777"
+      },
+      "privateChecks": {
+        "sha256": "08d52d206b799e89473d25a6325a98c3cbe218a7cb44f7200fe2a51f239480db",
+        "groups": [
+          {
+            "name": "offsite",
+            "total": 72,
+            "baseline": 36
+          }
+        ],
+        "total": 72,
+        "rule": "Every additional example must pass on the candidate. These checks stay on this machine."
+      }
+    },
+    {
+      "id": "ingest_3_team",
+      "solve": {
+        "version": 1,
+        "source": {
+          "selection": {
+            "portfolioSHA256": "e6cdfe18385c84e38b1bb7c1ce78a48108a9c1a4024be1722ab8afdde1242b30",
+            "checker": "768d04466ba2eaa598b427986319aa5a6b505f0776cc48bb25e7daaefe6e5046",
+            "outcome": {
+              "name": "First project completed in 48 hours",
+              "group": "path",
+              "successes": "finished",
+              "trials": "started",
+              "digest": "6fde8a67c69273e56488f3a2fa1aa933fc8b611bf764c8f971d324b6a737cb7d",
+              "selected": 6,
+              "rows": 6,
+              "rates": [
+                {
+                  "group": "Import",
+                  "rank": 1,
+                  "samples": 2,
+                  "successes": 420,
+                  "trials": 600,
+                  "percent": "70.00%"
+                },
+                {
+                  "group": "Export",
+                  "rank": 2,
+                  "samples": 2,
+                  "successes": 520,
+                  "trials": 1000,
+                  "percent": "52.00%"
+                },
+                {
+                  "group": "Canvas",
+                  "rank": 3,
+                  "samples": 2,
+                  "successes": 60,
+                  "trials": 160,
+                  "percent": "37.50%"
+                }
+              ]
+            },
+            "rule": "Require at least one recorded non-completion and a failing protected check. Prefer the largest non-completion count, then the lower completion rate, then ascending group name.",
+            "areas": [
+              {
+                "group": "Import",
+                "files": [
+                  {
+                    "path": "src/ingest/expired.js",
+                    "bytes": 48,
+                    "sha256": "824f5c1ff99aad39c7a5bff6336fd00f73915e4a623159661921be92b3219375"
+                  },
+                  {
+                    "path": "src/ingest/ingest.js",
+                    "bytes": 266,
+                    "sha256": "e92f2058f1dac5413e21809a5bd956c8e5f75b4c301a57e9fae211f51be4af32"
+                  },
+                  {
+                    "path": "src/ingest/needsPlan.js",
+                    "bytes": 62,
+                    "sha256": "ff92299cea802e4b18b585fdb4b27db5f4042577c7b28323fd2cf667c67bf5d9"
+                  },
+                  {
+                    "path": "src/ingest/spaceLeft.js",
+                    "bytes": 78,
+                    "sha256": "9c684b38487e960a6345ad5b1a54a9aaa70a2f9e5bb56a15b034e50a1067e500"
+                  }
+                ],
+                "checks": {
+                  "path": "src/ingest/ingest.js",
+                  "function": "ingest",
+                  "count": 72,
+                  "digest": "2162c6fb3db167efc8fa319465d798a5e4723ff32187f855ff6bfd4b276a6550"
+                },
+                "passed": 32,
+                "nonCompletions": 180,
+                "trials": 600,
+                "decision": "selected"
+              },
+              {
+                "group": "Canvas",
+                "files": [
+                  {
+                    "path": "src/canvas/canvas.js",
+                    "bytes": 286,
+                    "sha256": "c239a303804cdc7842eb5c65875600a97f1313edcd40e873905e73fd2fb0fec2"
+                  },
+                  {
+                    "path": "src/canvas/fits.js",
+                    "bytes": 56,
+                    "sha256": "561b77f4a1469464f8b55c536d8729e1b2a9f0fe1558efcf5aafa69f228edae7"
+                  },
+                  {
+                    "path": "src/canvas/needsNetwork.js",
+                    "bytes": 60,
+                    "sha256": "ad74600e7d168301647e3cb3ff87e399ce11d5a8618bb7405155a2145d709f08"
+                  },
+                  {
+                    "path": "src/canvas/totalErrors.js",
+                    "bytes": 69,
+                    "sha256": "8d771bea42d277dd6df293cea759048be359bd40ad093cf8bb8dfe8e7b67b09b"
+                  }
+                ],
+                "checks": {
+                  "path": "src/canvas/canvas.js",
+                  "function": "canvas",
+                  "count": 72,
+                  "digest": "fda1e661fe6df95e02a59ac2417eb0860e0516f10747fe0667a78bd7805d55df"
+                },
+                "passed": 67,
+                "nonCompletions": 100,
+                "trials": 160,
+                "decision": "lower_priority"
+              },
+              {
+                "group": "Export",
+                "files": [
+                  {
+                    "path": "src/render/canExport.js",
+                    "bytes": 61,
+                    "sha256": "77658a33376b5dc02429c6a6297dfc8aa96213098179566769b764bb12911050"
+                  },
+                  {
+                    "path": "src/render/permitted.js",
+                    "bytes": 91,
+                    "sha256": "27d526d9b6e5a9a339da06653541638a24fd3b36f2e0efcb4081a18715d128ef"
+                  },
+                  {
+                    "path": "src/render/remaining.js",
+                    "bytes": 55,
+                    "sha256": "b97cc8325218dc9a117c59599f07798f5c482ba30b3a04b9bf522bd79e67b30a"
+                  },
+                  {
+                    "path": "src/render/render.js",
+                    "bytes": 260,
+                    "sha256": "0950eea46aaf4d90fc78d5270b53b0da66e3b8cb730592b4a74f5aff0babcc4f"
+                  }
+                ],
+                "checks": {
+                  "path": "src/render/render.js",
+                  "function": "render",
+                  "count": 72,
+                  "digest": "b737cc284220b2d5c5a2e3fff2febfba4e564742e38ef10a9e9b2b20ebb9a06e"
+                },
+                "passed": 72,
+                "nonCompletions": 480,
+                "trials": 1000,
+                "decision": "already_passing"
+              }
+            ],
+            "selected": "Import",
+            "rationale": "Of 3 areas, Import ranked first among reproduced defects with a recorded gap in First project completed in 48 hours. There were 180 non-completions in 600 trials. The unchanged product passed 32 of 72 protected checks. These counts guide prioritization. They cannot establish cause or predict the effect of this change."
+          },
+          "base": "b02bc72dcb5485c33ea5acdf633750832eb6888d",
+          "files": [
+            {
+              "path": "src/ingest/expired.js",
+              "bytes": 48,
+              "sha256": "824f5c1ff99aad39c7a5bff6336fd00f73915e4a623159661921be92b3219375"
+            },
+            {
+              "path": "src/ingest/ingest.js",
+              "bytes": 266,
+              "sha256": "e92f2058f1dac5413e21809a5bd956c8e5f75b4c301a57e9fae211f51be4af32"
+            },
+            {
+              "path": "src/ingest/needsPlan.js",
+              "bytes": 62,
+              "sha256": "ff92299cea802e4b18b585fdb4b27db5f4042577c7b28323fd2cf667c67bf5d9"
+            },
+            {
+              "path": "src/ingest/spaceLeft.js",
+              "bytes": 78,
+              "sha256": "9c684b38487e960a6345ad5b1a54a9aaa70a2f9e5bb56a15b034e50a1067e500"
+            }
+          ],
+          "filesDigest": "517edcd452925b11480e06343be6b4e4703a3f7bfcc1002414cf425a918a91ae",
+          "measurements": 0,
+          "checks": 72,
+          "bytes": 5532,
+          "sha256": "89b9a46e0ffd9dfc16ec2f7f6f51333bfcd04c6eb5fcb1ae7778b46454bd47de",
+          "action": "preview"
+        },
+        "origin": "http://127.0.0.1:50014",
+        "tenant": "pilot-northstar",
+        "workspace": "product",
+        "actor": "alex",
+        "goal": "Make onboarding better.",
+        "runId": "trial-f883dabd3f5f4ebd7c32a1f2d31543914463a57284206dec839f2e2c3375525f",
+        "profile": "isa-qwen3-4b",
+        "checker": "768d04466ba2eaa598b427986319aa5a6b505f0776cc48bb25e7daaefe6e5046",
+        "callLimit": 96,
+        "teamOnly": true,
+        "visibility": "The workspace can see the supplied source, mission and team thread. No other threads are included.",
+        "delivery": "One local Git review bundle. No remote writes.",
+        "approval": "40242261f80d20434d3939bac2828f1a4e4a37ac1c61651b9c93c2c3d2148379"
+      },
+      "privateChecks": {
+        "sha256": "08d52d206b799e89473d25a6325a98c3cbe218a7cb44f7200fe2a51f239480db",
+        "groups": [
+          {
+            "name": "offsite",
+            "total": 72,
+            "baseline": 32
+          }
+        ],
+        "total": 72,
+        "rule": "Every additional example must pass on the candidate. These checks stay on this machine."
+      }
+    },
+    {
+      "id": "ingest_3_alone",
+      "solve": {
+        "version": 1,
+        "source": {
+          "selection": {
+            "portfolioSHA256": "e6cdfe18385c84e38b1bb7c1ce78a48108a9c1a4024be1722ab8afdde1242b30",
+            "checker": "768d04466ba2eaa598b427986319aa5a6b505f0776cc48bb25e7daaefe6e5046",
+            "outcome": {
+              "name": "First project completed in 48 hours",
+              "group": "path",
+              "successes": "finished",
+              "trials": "started",
+              "digest": "6fde8a67c69273e56488f3a2fa1aa933fc8b611bf764c8f971d324b6a737cb7d",
+              "selected": 6,
+              "rows": 6,
+              "rates": [
+                {
+                  "group": "Import",
+                  "rank": 1,
+                  "samples": 2,
+                  "successes": 420,
+                  "trials": 600,
+                  "percent": "70.00%"
+                },
+                {
+                  "group": "Export",
+                  "rank": 2,
+                  "samples": 2,
+                  "successes": 520,
+                  "trials": 1000,
+                  "percent": "52.00%"
+                },
+                {
+                  "group": "Canvas",
+                  "rank": 3,
+                  "samples": 2,
+                  "successes": 60,
+                  "trials": 160,
+                  "percent": "37.50%"
+                }
+              ]
+            },
+            "rule": "Require at least one recorded non-completion and a failing protected check. Prefer the largest non-completion count, then the lower completion rate, then ascending group name.",
+            "areas": [
+              {
+                "group": "Import",
+                "files": [
+                  {
+                    "path": "src/ingest/expired.js",
+                    "bytes": 48,
+                    "sha256": "824f5c1ff99aad39c7a5bff6336fd00f73915e4a623159661921be92b3219375"
+                  },
+                  {
+                    "path": "src/ingest/ingest.js",
+                    "bytes": 266,
+                    "sha256": "e92f2058f1dac5413e21809a5bd956c8e5f75b4c301a57e9fae211f51be4af32"
+                  },
+                  {
+                    "path": "src/ingest/needsPlan.js",
+                    "bytes": 62,
+                    "sha256": "ff92299cea802e4b18b585fdb4b27db5f4042577c7b28323fd2cf667c67bf5d9"
+                  },
+                  {
+                    "path": "src/ingest/spaceLeft.js",
+                    "bytes": 78,
+                    "sha256": "9c684b38487e960a6345ad5b1a54a9aaa70a2f9e5bb56a15b034e50a1067e500"
+                  }
+                ],
+                "checks": {
+                  "path": "src/ingest/ingest.js",
+                  "function": "ingest",
+                  "count": 72,
+                  "digest": "2162c6fb3db167efc8fa319465d798a5e4723ff32187f855ff6bfd4b276a6550"
+                },
+                "passed": 32,
+                "nonCompletions": 180,
+                "trials": 600,
+                "decision": "selected"
+              },
+              {
+                "group": "Canvas",
+                "files": [
+                  {
+                    "path": "src/canvas/canvas.js",
+                    "bytes": 286,
+                    "sha256": "c239a303804cdc7842eb5c65875600a97f1313edcd40e873905e73fd2fb0fec2"
+                  },
+                  {
+                    "path": "src/canvas/fits.js",
+                    "bytes": 56,
+                    "sha256": "561b77f4a1469464f8b55c536d8729e1b2a9f0fe1558efcf5aafa69f228edae7"
+                  },
+                  {
+                    "path": "src/canvas/needsNetwork.js",
+                    "bytes": 60,
+                    "sha256": "ad74600e7d168301647e3cb3ff87e399ce11d5a8618bb7405155a2145d709f08"
+                  },
+                  {
+                    "path": "src/canvas/totalErrors.js",
+                    "bytes": 69,
+                    "sha256": "8d771bea42d277dd6df293cea759048be359bd40ad093cf8bb8dfe8e7b67b09b"
+                  }
+                ],
+                "checks": {
+                  "path": "src/canvas/canvas.js",
+                  "function": "canvas",
+                  "count": 72,
+                  "digest": "fda1e661fe6df95e02a59ac2417eb0860e0516f10747fe0667a78bd7805d55df"
+                },
+                "passed": 67,
+                "nonCompletions": 100,
+                "trials": 160,
+                "decision": "lower_priority"
+              },
+              {
+                "group": "Export",
+                "files": [
+                  {
+                    "path": "src/render/canExport.js",
+                    "bytes": 61,
+                    "sha256": "77658a33376b5dc02429c6a6297dfc8aa96213098179566769b764bb12911050"
+                  },
+                  {
+                    "path": "src/render/permitted.js",
+                    "bytes": 91,
+                    "sha256": "27d526d9b6e5a9a339da06653541638a24fd3b36f2e0efcb4081a18715d128ef"
+                  },
+                  {
+                    "path": "src/render/remaining.js",
+                    "bytes": 55,
+                    "sha256": "b97cc8325218dc9a117c59599f07798f5c482ba30b3a04b9bf522bd79e67b30a"
+                  },
+                  {
+                    "path": "src/render/render.js",
+                    "bytes": 260,
+                    "sha256": "0950eea46aaf4d90fc78d5270b53b0da66e3b8cb730592b4a74f5aff0babcc4f"
+                  }
+                ],
+                "checks": {
+                  "path": "src/render/render.js",
+                  "function": "render",
+                  "count": 72,
+                  "digest": "b737cc284220b2d5c5a2e3fff2febfba4e564742e38ef10a9e9b2b20ebb9a06e"
+                },
+                "passed": 72,
+                "nonCompletions": 480,
+                "trials": 1000,
+                "decision": "already_passing"
+              }
+            ],
+            "selected": "Import",
+            "rationale": "Of 3 areas, Import ranked first among reproduced defects with a recorded gap in First project completed in 48 hours. There were 180 non-completions in 600 trials. The unchanged product passed 32 of 72 protected checks. These counts guide prioritization. They cannot establish cause or predict the effect of this change."
+          },
+          "base": "b02bc72dcb5485c33ea5acdf633750832eb6888d",
+          "files": [
+            {
+              "path": "src/ingest/expired.js",
+              "bytes": 48,
+              "sha256": "824f5c1ff99aad39c7a5bff6336fd00f73915e4a623159661921be92b3219375"
+            },
+            {
+              "path": "src/ingest/ingest.js",
+              "bytes": 266,
+              "sha256": "e92f2058f1dac5413e21809a5bd956c8e5f75b4c301a57e9fae211f51be4af32"
+            },
+            {
+              "path": "src/ingest/needsPlan.js",
+              "bytes": 62,
+              "sha256": "ff92299cea802e4b18b585fdb4b27db5f4042577c7b28323fd2cf667c67bf5d9"
+            },
+            {
+              "path": "src/ingest/spaceLeft.js",
+              "bytes": 78,
+              "sha256": "9c684b38487e960a6345ad5b1a54a9aaa70a2f9e5bb56a15b034e50a1067e500"
+            }
+          ],
+          "filesDigest": "517edcd452925b11480e06343be6b4e4703a3f7bfcc1002414cf425a918a91ae",
+          "measurements": 0,
+          "checks": 72,
+          "bytes": 5532,
+          "sha256": "89b9a46e0ffd9dfc16ec2f7f6f51333bfcd04c6eb5fcb1ae7778b46454bd47de",
+          "action": "preview"
+        },
+        "origin": "http://127.0.0.1:50014",
+        "tenant": "pilot-northstar",
+        "workspace": "product",
+        "actor": "alex",
+        "goal": "Make onboarding better.",
+        "runId": "trial-647742f0acde626782b7ac15e4356b032caae92c6e762a46b1aa9963ba2dffb0",
+        "profile": "isa-qwen3-4b",
+        "checker": "768d04466ba2eaa598b427986319aa5a6b505f0776cc48bb25e7daaefe6e5046",
+        "callLimit": 96,
+        "teamOnly": false,
+        "visibility": "The workspace can see the supplied source and mission. No forum thread.",
+        "delivery": "One local Git review bundle. No remote writes.",
+        "approval": "ad177d503fffbba978d52b76d58c3c21b6c4132f839d0122f0e31584ddb843ab"
+      },
+      "privateChecks": {
+        "sha256": "08d52d206b799e89473d25a6325a98c3cbe218a7cb44f7200fe2a51f239480db",
+        "groups": [
+          {
+            "name": "offsite",
+            "total": 72,
+            "baseline": 32
+          }
+        ],
+        "total": 72,
+        "rule": "Every additional example must pass on the candidate. These checks stay on this machine."
+      }
+    },
+    {
+      "id": "ingest_4_alone",
+      "solve": {
+        "version": 1,
+        "source": {
+          "selection": {
+            "portfolioSHA256": "e6cdfe18385c84e38b1bb7c1ce78a48108a9c1a4024be1722ab8afdde1242b30",
+            "checker": "768d04466ba2eaa598b427986319aa5a6b505f0776cc48bb25e7daaefe6e5046",
+            "outcome": {
+              "name": "First project completed in 48 hours",
+              "group": "path",
+              "successes": "finished",
+              "trials": "started",
+              "digest": "6fde8a67c69273e56488f3a2fa1aa933fc8b611bf764c8f971d324b6a737cb7d",
+              "selected": 6,
+              "rows": 6,
+              "rates": [
+                {
+                  "group": "Import",
+                  "rank": 1,
+                  "samples": 2,
+                  "successes": 420,
+                  "trials": 600,
+                  "percent": "70.00%"
+                },
+                {
+                  "group": "Export",
+                  "rank": 2,
+                  "samples": 2,
+                  "successes": 520,
+                  "trials": 1000,
+                  "percent": "52.00%"
+                },
+                {
+                  "group": "Canvas",
+                  "rank": 3,
+                  "samples": 2,
+                  "successes": 60,
+                  "trials": 160,
+                  "percent": "37.50%"
+                }
+              ]
+            },
+            "rule": "Require at least one recorded non-completion and a failing protected check. Prefer the largest non-completion count, then the lower completion rate, then ascending group name.",
+            "areas": [
+              {
+                "group": "Import",
+                "files": [
+                  {
+                    "path": "src/ingest/expired.js",
+                    "bytes": 48,
+                    "sha256": "824f5c1ff99aad39c7a5bff6336fd00f73915e4a623159661921be92b3219375"
+                  },
+                  {
+                    "path": "src/ingest/ingest.js",
+                    "bytes": 266,
+                    "sha256": "e92f2058f1dac5413e21809a5bd956c8e5f75b4c301a57e9fae211f51be4af32"
+                  },
+                  {
+                    "path": "src/ingest/needsPlan.js",
+                    "bytes": 62,
+                    "sha256": "ff92299cea802e4b18b585fdb4b27db5f4042577c7b28323fd2cf667c67bf5d9"
+                  },
+                  {
+                    "path": "src/ingest/spaceLeft.js",
+                    "bytes": 68,
+                    "sha256": "d7fca0ab8e556786e77168f97d6eccbf46c2513bfcf5deff1d5f99c56276a38a"
+                  }
+                ],
+                "checks": {
+                  "path": "src/ingest/ingest.js",
+                  "function": "ingest",
+                  "count": 72,
+                  "digest": "2162c6fb3db167efc8fa319465d798a5e4723ff32187f855ff6bfd4b276a6550"
+                },
+                "passed": 20,
+                "nonCompletions": 180,
+                "trials": 600,
+                "decision": "selected"
+              },
+              {
+                "group": "Canvas",
+                "files": [
+                  {
+                    "path": "src/canvas/canvas.js",
+                    "bytes": 286,
+                    "sha256": "c239a303804cdc7842eb5c65875600a97f1313edcd40e873905e73fd2fb0fec2"
+                  },
+                  {
+                    "path": "src/canvas/fits.js",
+                    "bytes": 56,
+                    "sha256": "561b77f4a1469464f8b55c536d8729e1b2a9f0fe1558efcf5aafa69f228edae7"
+                  },
+                  {
+                    "path": "src/canvas/needsNetwork.js",
+                    "bytes": 60,
+                    "sha256": "ad74600e7d168301647e3cb3ff87e399ce11d5a8618bb7405155a2145d709f08"
+                  },
+                  {
+                    "path": "src/canvas/totalErrors.js",
+                    "bytes": 69,
+                    "sha256": "8d771bea42d277dd6df293cea759048be359bd40ad093cf8bb8dfe8e7b67b09b"
+                  }
+                ],
+                "checks": {
+                  "path": "src/canvas/canvas.js",
+                  "function": "canvas",
+                  "count": 72,
+                  "digest": "fda1e661fe6df95e02a59ac2417eb0860e0516f10747fe0667a78bd7805d55df"
+                },
+                "passed": 67,
+                "nonCompletions": 100,
+                "trials": 160,
+                "decision": "lower_priority"
+              },
+              {
+                "group": "Export",
+                "files": [
+                  {
+                    "path": "src/render/canExport.js",
+                    "bytes": 61,
+                    "sha256": "77658a33376b5dc02429c6a6297dfc8aa96213098179566769b764bb12911050"
+                  },
+                  {
+                    "path": "src/render/permitted.js",
+                    "bytes": 91,
+                    "sha256": "27d526d9b6e5a9a339da06653541638a24fd3b36f2e0efcb4081a18715d128ef"
+                  },
+                  {
+                    "path": "src/render/remaining.js",
+                    "bytes": 55,
+                    "sha256": "b97cc8325218dc9a117c59599f07798f5c482ba30b3a04b9bf522bd79e67b30a"
+                  },
+                  {
+                    "path": "src/render/render.js",
+                    "bytes": 260,
+                    "sha256": "0950eea46aaf4d90fc78d5270b53b0da66e3b8cb730592b4a74f5aff0babcc4f"
+                  }
+                ],
+                "checks": {
+                  "path": "src/render/render.js",
+                  "function": "render",
+                  "count": 72,
+                  "digest": "b737cc284220b2d5c5a2e3fff2febfba4e564742e38ef10a9e9b2b20ebb9a06e"
+                },
+                "passed": 72,
+                "nonCompletions": 480,
+                "trials": 1000,
+                "decision": "already_passing"
+              }
+            ],
+            "selected": "Import",
+            "rationale": "Of 3 areas, Import ranked first among reproduced defects with a recorded gap in First project completed in 48 hours. There were 180 non-completions in 600 trials. The unchanged product passed 20 of 72 protected checks. These counts guide prioritization. They cannot establish cause or predict the effect of this change."
+          },
+          "base": "8be1449e09fdb6add63ceed75b884a57fdf4f8e3",
+          "files": [
+            {
+              "path": "src/ingest/expired.js",
+              "bytes": 48,
+              "sha256": "824f5c1ff99aad39c7a5bff6336fd00f73915e4a623159661921be92b3219375"
+            },
+            {
+              "path": "src/ingest/ingest.js",
+              "bytes": 266,
+              "sha256": "e92f2058f1dac5413e21809a5bd956c8e5f75b4c301a57e9fae211f51be4af32"
+            },
+            {
+              "path": "src/ingest/needsPlan.js",
+              "bytes": 62,
+              "sha256": "ff92299cea802e4b18b585fdb4b27db5f4042577c7b28323fd2cf667c67bf5d9"
+            },
+            {
+              "path": "src/ingest/spaceLeft.js",
+              "bytes": 68,
+              "sha256": "d7fca0ab8e556786e77168f97d6eccbf46c2513bfcf5deff1d5f99c56276a38a"
+            }
+          ],
+          "filesDigest": "c8763615e2f41c370f96eff539755f16bbd9d0af6a173ba858cc2a92ea2ccb6e",
+          "measurements": 0,
+          "checks": 72,
+          "bytes": 5522,
+          "sha256": "305040d7cbb0bd1233ab28a4cf026c0d8f6aabdf73846cd2c70970b1052645a4",
+          "action": "preview"
+        },
+        "origin": "http://127.0.0.1:50014",
+        "tenant": "pilot-northstar",
+        "workspace": "product",
+        "actor": "alex",
+        "goal": "Make onboarding better.",
+        "runId": "trial-1c45056dabbd228e3de266ef3cd61753409582726d5c386d502aab1518e69095",
+        "profile": "isa-qwen3-4b",
+        "checker": "768d04466ba2eaa598b427986319aa5a6b505f0776cc48bb25e7daaefe6e5046",
+        "callLimit": 96,
+        "teamOnly": false,
+        "visibility": "The workspace can see the supplied source and mission. No forum thread.",
+        "delivery": "One local Git review bundle. No remote writes.",
+        "approval": "7fe484e1596cb0255ea7f7465f2de49648d5013521180262cec2647b93f68c5b"
+      },
+      "privateChecks": {
+        "sha256": "08d52d206b799e89473d25a6325a98c3cbe218a7cb44f7200fe2a51f239480db",
+        "groups": [
+          {
+            "name": "offsite",
+            "total": 72,
+            "baseline": 20
+          }
+        ],
+        "total": 72,
+        "rule": "Every additional example must pass on the candidate. These checks stay on this machine."
+      }
+    },
+    {
+      "id": "ingest_4_team",
+      "solve": {
+        "version": 1,
+        "source": {
+          "selection": {
+            "portfolioSHA256": "e6cdfe18385c84e38b1bb7c1ce78a48108a9c1a4024be1722ab8afdde1242b30",
+            "checker": "768d04466ba2eaa598b427986319aa5a6b505f0776cc48bb25e7daaefe6e5046",
+            "outcome": {
+              "name": "First project completed in 48 hours",
+              "group": "path",
+              "successes": "finished",
+              "trials": "started",
+              "digest": "6fde8a67c69273e56488f3a2fa1aa933fc8b611bf764c8f971d324b6a737cb7d",
+              "selected": 6,
+              "rows": 6,
+              "rates": [
+                {
+                  "group": "Import",
+                  "rank": 1,
+                  "samples": 2,
+                  "successes": 420,
+                  "trials": 600,
+                  "percent": "70.00%"
+                },
+                {
+                  "group": "Export",
+                  "rank": 2,
+                  "samples": 2,
+                  "successes": 520,
+                  "trials": 1000,
+                  "percent": "52.00%"
+                },
+                {
+                  "group": "Canvas",
+                  "rank": 3,
+                  "samples": 2,
+                  "successes": 60,
+                  "trials": 160,
+                  "percent": "37.50%"
+                }
+              ]
+            },
+            "rule": "Require at least one recorded non-completion and a failing protected check. Prefer the largest non-completion count, then the lower completion rate, then ascending group name.",
+            "areas": [
+              {
+                "group": "Import",
+                "files": [
+                  {
+                    "path": "src/ingest/expired.js",
+                    "bytes": 48,
+                    "sha256": "824f5c1ff99aad39c7a5bff6336fd00f73915e4a623159661921be92b3219375"
+                  },
+                  {
+                    "path": "src/ingest/ingest.js",
+                    "bytes": 266,
+                    "sha256": "e92f2058f1dac5413e21809a5bd956c8e5f75b4c301a57e9fae211f51be4af32"
+                  },
+                  {
+                    "path": "src/ingest/needsPlan.js",
+                    "bytes": 62,
+                    "sha256": "ff92299cea802e4b18b585fdb4b27db5f4042577c7b28323fd2cf667c67bf5d9"
+                  },
+                  {
+                    "path": "src/ingest/spaceLeft.js",
+                    "bytes": 68,
+                    "sha256": "d7fca0ab8e556786e77168f97d6eccbf46c2513bfcf5deff1d5f99c56276a38a"
+                  }
+                ],
+                "checks": {
+                  "path": "src/ingest/ingest.js",
+                  "function": "ingest",
+                  "count": 72,
+                  "digest": "2162c6fb3db167efc8fa319465d798a5e4723ff32187f855ff6bfd4b276a6550"
+                },
+                "passed": 20,
+                "nonCompletions": 180,
+                "trials": 600,
+                "decision": "selected"
+              },
+              {
+                "group": "Canvas",
+                "files": [
+                  {
+                    "path": "src/canvas/canvas.js",
+                    "bytes": 286,
+                    "sha256": "c239a303804cdc7842eb5c65875600a97f1313edcd40e873905e73fd2fb0fec2"
+                  },
+                  {
+                    "path": "src/canvas/fits.js",
+                    "bytes": 56,
+                    "sha256": "561b77f4a1469464f8b55c536d8729e1b2a9f0fe1558efcf5aafa69f228edae7"
+                  },
+                  {
+                    "path": "src/canvas/needsNetwork.js",
+                    "bytes": 60,
+                    "sha256": "ad74600e7d168301647e3cb3ff87e399ce11d5a8618bb7405155a2145d709f08"
+                  },
+                  {
+                    "path": "src/canvas/totalErrors.js",
+                    "bytes": 69,
+                    "sha256": "8d771bea42d277dd6df293cea759048be359bd40ad093cf8bb8dfe8e7b67b09b"
+                  }
+                ],
+                "checks": {
+                  "path": "src/canvas/canvas.js",
+                  "function": "canvas",
+                  "count": 72,
+                  "digest": "fda1e661fe6df95e02a59ac2417eb0860e0516f10747fe0667a78bd7805d55df"
+                },
+                "passed": 67,
+                "nonCompletions": 100,
+                "trials": 160,
+                "decision": "lower_priority"
+              },
+              {
+                "group": "Export",
+                "files": [
+                  {
+                    "path": "src/render/canExport.js",
+                    "bytes": 61,
+                    "sha256": "77658a33376b5dc02429c6a6297dfc8aa96213098179566769b764bb12911050"
+                  },
+                  {
+                    "path": "src/render/permitted.js",
+                    "bytes": 91,
+                    "sha256": "27d526d9b6e5a9a339da06653541638a24fd3b36f2e0efcb4081a18715d128ef"
+                  },
+                  {
+                    "path": "src/render/remaining.js",
+                    "bytes": 55,
+                    "sha256": "b97cc8325218dc9a117c59599f07798f5c482ba30b3a04b9bf522bd79e67b30a"
+                  },
+                  {
+                    "path": "src/render/render.js",
+                    "bytes": 260,
+                    "sha256": "0950eea46aaf4d90fc78d5270b53b0da66e3b8cb730592b4a74f5aff0babcc4f"
+                  }
+                ],
+                "checks": {
+                  "path": "src/render/render.js",
+                  "function": "render",
+                  "count": 72,
+                  "digest": "b737cc284220b2d5c5a2e3fff2febfba4e564742e38ef10a9e9b2b20ebb9a06e"
+                },
+                "passed": 72,
+                "nonCompletions": 480,
+                "trials": 1000,
+                "decision": "already_passing"
+              }
+            ],
+            "selected": "Import",
+            "rationale": "Of 3 areas, Import ranked first among reproduced defects with a recorded gap in First project completed in 48 hours. There were 180 non-completions in 600 trials. The unchanged product passed 20 of 72 protected checks. These counts guide prioritization. They cannot establish cause or predict the effect of this change."
+          },
+          "base": "8be1449e09fdb6add63ceed75b884a57fdf4f8e3",
+          "files": [
+            {
+              "path": "src/ingest/expired.js",
+              "bytes": 48,
+              "sha256": "824f5c1ff99aad39c7a5bff6336fd00f73915e4a623159661921be92b3219375"
+            },
+            {
+              "path": "src/ingest/ingest.js",
+              "bytes": 266,
+              "sha256": "e92f2058f1dac5413e21809a5bd956c8e5f75b4c301a57e9fae211f51be4af32"
+            },
+            {
+              "path": "src/ingest/needsPlan.js",
+              "bytes": 62,
+              "sha256": "ff92299cea802e4b18b585fdb4b27db5f4042577c7b28323fd2cf667c67bf5d9"
+            },
+            {
+              "path": "src/ingest/spaceLeft.js",
+              "bytes": 68,
+              "sha256": "d7fca0ab8e556786e77168f97d6eccbf46c2513bfcf5deff1d5f99c56276a38a"
+            }
+          ],
+          "filesDigest": "c8763615e2f41c370f96eff539755f16bbd9d0af6a173ba858cc2a92ea2ccb6e",
+          "measurements": 0,
+          "checks": 72,
+          "bytes": 5522,
+          "sha256": "305040d7cbb0bd1233ab28a4cf026c0d8f6aabdf73846cd2c70970b1052645a4",
+          "action": "preview"
+        },
+        "origin": "http://127.0.0.1:50014",
+        "tenant": "pilot-northstar",
+        "workspace": "product",
+        "actor": "alex",
+        "goal": "Make onboarding better.",
+        "runId": "trial-156583132dbe7a7cbf011ca959bdc2c5edaf6c09ed10924ad1958a1491b2226b",
+        "profile": "isa-qwen3-4b",
+        "checker": "768d04466ba2eaa598b427986319aa5a6b505f0776cc48bb25e7daaefe6e5046",
+        "callLimit": 96,
+        "teamOnly": true,
+        "visibility": "The workspace can see the supplied source, mission and team thread. No other threads are included.",
+        "delivery": "One local Git review bundle. No remote writes.",
+        "approval": "d40e328ca81d4cd2b55b2a5d967626f6fc9b61706c2e73447884a9e49be4750c"
+      },
+      "privateChecks": {
+        "sha256": "08d52d206b799e89473d25a6325a98c3cbe218a7cb44f7200fe2a51f239480db",
+        "groups": [
+          {
+            "name": "offsite",
+            "total": 72,
+            "baseline": 20
+          }
+        ],
+        "total": 72,
+        "rule": "Every additional example must pass on the candidate. These checks stay on this machine."
+      }
+    },
+    {
+      "id": "canvas_1_team",
+      "solve": {
+        "version": 1,
+        "source": {
+          "selection": {
+            "portfolioSHA256": "bdbd64e305b2992c610a28f747e87af6ae80671648dc39ce319283404cc0339c",
+            "checker": "768d04466ba2eaa598b427986319aa5a6b505f0776cc48bb25e7daaefe6e5046",
+            "outcome": {
+              "name": "First project completed in 48 hours",
+              "group": "path",
+              "successes": "finished",
+              "trials": "started",
+              "digest": "77296427afd13ad7fece66b839fd039b70f2e6a12586dd78806bb1d84e4d4388",
+              "selected": 6,
+              "rows": 6,
+              "rates": [
+                {
+                  "group": "Canvas",
+                  "rank": 1,
+                  "samples": 2,
+                  "successes": 420,
+                  "trials": 600,
+                  "percent": "70.00%"
+                },
+                {
+                  "group": "Import",
+                  "rank": 2,
+                  "samples": 2,
+                  "successes": 520,
+                  "trials": 1000,
+                  "percent": "52.00%"
+                },
+                {
+                  "group": "Export",
+                  "rank": 3,
+                  "samples": 2,
+                  "successes": 60,
+                  "trials": 160,
+                  "percent": "37.50%"
+                }
+              ]
+            },
+            "rule": "Require at least one recorded non-completion and a failing protected check. Prefer the largest non-completion count, then the lower completion rate, then ascending group name.",
+            "areas": [
+              {
+                "group": "Import",
+                "files": [
+                  {
+                    "path": "src/ingest/expired.js",
+                    "bytes": 47,
+                    "sha256": "6210d09def811ae8866270c523f4fe8bb4984ae3e9ae176a7c2726cebac0f2bb"
+                  },
+                  {
+                    "path": "src/ingest/ingest.js",
+                    "bytes": 267,
+                    "sha256": "e9120979a03d9b4427eb8724986aabfdcb3481ed45b7390324ed7f20712799d8"
+                  },
+                  {
+                    "path": "src/ingest/needsPlan.js",
+                    "bytes": 62,
+                    "sha256": "0a56bed9c31e908b0fef5c671fe9c58832b5fd15dea3010df510a37258655617"
+                  },
+                  {
+                    "path": "src/ingest/spaceLeft.js",
+                    "bytes": 78,
+                    "sha256": "9c684b38487e960a6345ad5b1a54a9aaa70a2f9e5bb56a15b034e50a1067e500"
+                  }
+                ],
+                "checks": {
+                  "path": "src/ingest/ingest.js",
+                  "function": "ingest",
+                  "count": 72,
+                  "digest": "2162c6fb3db167efc8fa319465d798a5e4723ff32187f855ff6bfd4b276a6550"
+                },
+                "passed": 72,
+                "nonCompletions": 480,
+                "trials": 1000,
+                "decision": "already_passing"
+              },
+              {
+                "group": "Canvas",
+                "files": [
+                  {
+                    "path": "src/canvas/canvas.js",
+                    "bytes": 286,
+                    "sha256": "c239a303804cdc7842eb5c65875600a97f1313edcd40e873905e73fd2fb0fec2"
+                  },
+                  {
+                    "path": "src/canvas/fits.js",
+                    "bytes": 56,
+                    "sha256": "561b77f4a1469464f8b55c536d8729e1b2a9f0fe1558efcf5aafa69f228edae7"
+                  },
+                  {
+                    "path": "src/canvas/needsNetwork.js",
+                    "bytes": 60,
+                    "sha256": "ad74600e7d168301647e3cb3ff87e399ce11d5a8618bb7405155a2145d709f08"
+                  },
+                  {
+                    "path": "src/canvas/totalErrors.js",
+                    "bytes": 69,
+                    "sha256": "8d771bea42d277dd6df293cea759048be359bd40ad093cf8bb8dfe8e7b67b09b"
+                  }
+                ],
+                "checks": {
+                  "path": "src/canvas/canvas.js",
+                  "function": "canvas",
+                  "count": 72,
+                  "digest": "fda1e661fe6df95e02a59ac2417eb0860e0516f10747fe0667a78bd7805d55df"
+                },
+                "passed": 67,
+                "nonCompletions": 180,
+                "trials": 600,
+                "decision": "selected"
+              },
+              {
+                "group": "Export",
+                "files": [
+                  {
+                    "path": "src/render/canExport.js",
+                    "bytes": 61,
+                    "sha256": "77658a33376b5dc02429c6a6297dfc8aa96213098179566769b764bb12911050"
+                  },
+                  {
+                    "path": "src/render/permitted.js",
+                    "bytes": 91,
+                    "sha256": "27d526d9b6e5a9a339da06653541638a24fd3b36f2e0efcb4081a18715d128ef"
+                  },
+                  {
+                    "path": "src/render/remaining.js",
+                    "bytes": 55,
+                    "sha256": "319b02b13af6c728314a1792b1515da034f61cda5a0b2a80aec8ea1c45604e94"
+                  },
+                  {
+                    "path": "src/render/render.js",
+                    "bytes": 260,
+                    "sha256": "0950eea46aaf4d90fc78d5270b53b0da66e3b8cb730592b4a74f5aff0babcc4f"
+                  }
+                ],
+                "checks": {
+                  "path": "src/render/render.js",
+                  "function": "render",
+                  "count": 72,
+                  "digest": "b737cc284220b2d5c5a2e3fff2febfba4e564742e38ef10a9e9b2b20ebb9a06e"
+                },
+                "passed": 32,
+                "nonCompletions": 100,
+                "trials": 160,
+                "decision": "lower_priority"
+              }
+            ],
+            "selected": "Canvas",
+            "rationale": "Of 3 areas, Canvas ranked first among reproduced defects with a recorded gap in First project completed in 48 hours. There were 180 non-completions in 600 trials. The unchanged product passed 67 of 72 protected checks. These counts guide prioritization. They cannot establish cause or predict the effect of this change."
+          },
+          "base": "eb4707ffdd7eb757f55158e511df2cfbe0d582b1",
+          "files": [
+            {
+              "path": "src/canvas/canvas.js",
+              "bytes": 286,
+              "sha256": "c239a303804cdc7842eb5c65875600a97f1313edcd40e873905e73fd2fb0fec2"
+            },
+            {
+              "path": "src/canvas/fits.js",
+              "bytes": 56,
+              "sha256": "561b77f4a1469464f8b55c536d8729e1b2a9f0fe1558efcf5aafa69f228edae7"
+            },
+            {
+              "path": "src/canvas/needsNetwork.js",
+              "bytes": 60,
+              "sha256": "ad74600e7d168301647e3cb3ff87e399ce11d5a8618bb7405155a2145d709f08"
+            },
+            {
+              "path": "src/canvas/totalErrors.js",
+              "bytes": 69,
+              "sha256": "8d771bea42d277dd6df293cea759048be359bd40ad093cf8bb8dfe8e7b67b09b"
+            }
+          ],
+          "filesDigest": "78f89c9db15f291f056d3406df7a464c384caf4510390afe6ef99d22436a4c26",
+          "measurements": 0,
+          "checks": 72,
+          "bytes": 5979,
+          "sha256": "c973e9c17b7734904513eebd2bce98584fa018c78eeac9f7547513dfa8e89c81",
+          "action": "preview"
+        },
+        "origin": "http://127.0.0.1:50014",
+        "tenant": "pilot-northstar",
+        "workspace": "product",
+        "actor": "alex",
+        "goal": "Make onboarding better.",
+        "runId": "trial-f3c73f8f0fd77dcea8ec15233a4287715c2bf2ff3b3707418080db7f5265c38a",
+        "profile": "isa-qwen3-4b",
+        "checker": "768d04466ba2eaa598b427986319aa5a6b505f0776cc48bb25e7daaefe6e5046",
+        "callLimit": 96,
+        "teamOnly": true,
+        "visibility": "The workspace can see the supplied source, mission and team thread. No other threads are included.",
+        "delivery": "One local Git review bundle. No remote writes.",
+        "approval": "351b5a59e76c39b304bbd8d49dfb10a49e48bbffaffdaa16cd31c3bce4893c6a"
+      },
+      "privateChecks": {
+        "sha256": "bcaccb47c023422add887b2b25ae5613ff00efa937fb4dd5bba2a82ef277f216",
+        "groups": [
+          {
+            "name": "offsite",
+            "total": 72,
+            "baseline": 67
+          }
+        ],
+        "total": 72,
+        "rule": "Every additional example must pass on the candidate. These checks stay on this machine."
+      }
+    },
+    {
+      "id": "canvas_1_alone",
+      "solve": {
+        "version": 1,
+        "source": {
+          "selection": {
+            "portfolioSHA256": "bdbd64e305b2992c610a28f747e87af6ae80671648dc39ce319283404cc0339c",
+            "checker": "768d04466ba2eaa598b427986319aa5a6b505f0776cc48bb25e7daaefe6e5046",
+            "outcome": {
+              "name": "First project completed in 48 hours",
+              "group": "path",
+              "successes": "finished",
+              "trials": "started",
+              "digest": "77296427afd13ad7fece66b839fd039b70f2e6a12586dd78806bb1d84e4d4388",
+              "selected": 6,
+              "rows": 6,
+              "rates": [
+                {
+                  "group": "Canvas",
+                  "rank": 1,
+                  "samples": 2,
+                  "successes": 420,
+                  "trials": 600,
+                  "percent": "70.00%"
+                },
+                {
+                  "group": "Import",
+                  "rank": 2,
+                  "samples": 2,
+                  "successes": 520,
+                  "trials": 1000,
+                  "percent": "52.00%"
+                },
+                {
+                  "group": "Export",
+                  "rank": 3,
+                  "samples": 2,
+                  "successes": 60,
+                  "trials": 160,
+                  "percent": "37.50%"
+                }
+              ]
+            },
+            "rule": "Require at least one recorded non-completion and a failing protected check. Prefer the largest non-completion count, then the lower completion rate, then ascending group name.",
+            "areas": [
+              {
+                "group": "Import",
+                "files": [
+                  {
+                    "path": "src/ingest/expired.js",
+                    "bytes": 47,
+                    "sha256": "6210d09def811ae8866270c523f4fe8bb4984ae3e9ae176a7c2726cebac0f2bb"
+                  },
+                  {
+                    "path": "src/ingest/ingest.js",
+                    "bytes": 267,
+                    "sha256": "e9120979a03d9b4427eb8724986aabfdcb3481ed45b7390324ed7f20712799d8"
+                  },
+                  {
+                    "path": "src/ingest/needsPlan.js",
+                    "bytes": 62,
+                    "sha256": "0a56bed9c31e908b0fef5c671fe9c58832b5fd15dea3010df510a37258655617"
+                  },
+                  {
+                    "path": "src/ingest/spaceLeft.js",
+                    "bytes": 78,
+                    "sha256": "9c684b38487e960a6345ad5b1a54a9aaa70a2f9e5bb56a15b034e50a1067e500"
+                  }
+                ],
+                "checks": {
+                  "path": "src/ingest/ingest.js",
+                  "function": "ingest",
+                  "count": 72,
+                  "digest": "2162c6fb3db167efc8fa319465d798a5e4723ff32187f855ff6bfd4b276a6550"
+                },
+                "passed": 72,
+                "nonCompletions": 480,
+                "trials": 1000,
+                "decision": "already_passing"
+              },
+              {
+                "group": "Canvas",
+                "files": [
+                  {
+                    "path": "src/canvas/canvas.js",
+                    "bytes": 286,
+                    "sha256": "c239a303804cdc7842eb5c65875600a97f1313edcd40e873905e73fd2fb0fec2"
+                  },
+                  {
+                    "path": "src/canvas/fits.js",
+                    "bytes": 56,
+                    "sha256": "561b77f4a1469464f8b55c536d8729e1b2a9f0fe1558efcf5aafa69f228edae7"
+                  },
+                  {
+                    "path": "src/canvas/needsNetwork.js",
+                    "bytes": 60,
+                    "sha256": "ad74600e7d168301647e3cb3ff87e399ce11d5a8618bb7405155a2145d709f08"
+                  },
+                  {
+                    "path": "src/canvas/totalErrors.js",
+                    "bytes": 69,
+                    "sha256": "8d771bea42d277dd6df293cea759048be359bd40ad093cf8bb8dfe8e7b67b09b"
+                  }
+                ],
+                "checks": {
+                  "path": "src/canvas/canvas.js",
+                  "function": "canvas",
+                  "count": 72,
+                  "digest": "fda1e661fe6df95e02a59ac2417eb0860e0516f10747fe0667a78bd7805d55df"
+                },
+                "passed": 67,
+                "nonCompletions": 180,
+                "trials": 600,
+                "decision": "selected"
+              },
+              {
+                "group": "Export",
+                "files": [
+                  {
+                    "path": "src/render/canExport.js",
+                    "bytes": 61,
+                    "sha256": "77658a33376b5dc02429c6a6297dfc8aa96213098179566769b764bb12911050"
+                  },
+                  {
+                    "path": "src/render/permitted.js",
+                    "bytes": 91,
+                    "sha256": "27d526d9b6e5a9a339da06653541638a24fd3b36f2e0efcb4081a18715d128ef"
+                  },
+                  {
+                    "path": "src/render/remaining.js",
+                    "bytes": 55,
+                    "sha256": "319b02b13af6c728314a1792b1515da034f61cda5a0b2a80aec8ea1c45604e94"
+                  },
+                  {
+                    "path": "src/render/render.js",
+                    "bytes": 260,
+                    "sha256": "0950eea46aaf4d90fc78d5270b53b0da66e3b8cb730592b4a74f5aff0babcc4f"
+                  }
+                ],
+                "checks": {
+                  "path": "src/render/render.js",
+                  "function": "render",
+                  "count": 72,
+                  "digest": "b737cc284220b2d5c5a2e3fff2febfba4e564742e38ef10a9e9b2b20ebb9a06e"
+                },
+                "passed": 32,
+                "nonCompletions": 100,
+                "trials": 160,
+                "decision": "lower_priority"
+              }
+            ],
+            "selected": "Canvas",
+            "rationale": "Of 3 areas, Canvas ranked first among reproduced defects with a recorded gap in First project completed in 48 hours. There were 180 non-completions in 600 trials. The unchanged product passed 67 of 72 protected checks. These counts guide prioritization. They cannot establish cause or predict the effect of this change."
+          },
+          "base": "eb4707ffdd7eb757f55158e511df2cfbe0d582b1",
+          "files": [
+            {
+              "path": "src/canvas/canvas.js",
+              "bytes": 286,
+              "sha256": "c239a303804cdc7842eb5c65875600a97f1313edcd40e873905e73fd2fb0fec2"
+            },
+            {
+              "path": "src/canvas/fits.js",
+              "bytes": 56,
+              "sha256": "561b77f4a1469464f8b55c536d8729e1b2a9f0fe1558efcf5aafa69f228edae7"
+            },
+            {
+              "path": "src/canvas/needsNetwork.js",
+              "bytes": 60,
+              "sha256": "ad74600e7d168301647e3cb3ff87e399ce11d5a8618bb7405155a2145d709f08"
+            },
+            {
+              "path": "src/canvas/totalErrors.js",
+              "bytes": 69,
+              "sha256": "8d771bea42d277dd6df293cea759048be359bd40ad093cf8bb8dfe8e7b67b09b"
+            }
+          ],
+          "filesDigest": "78f89c9db15f291f056d3406df7a464c384caf4510390afe6ef99d22436a4c26",
+          "measurements": 0,
+          "checks": 72,
+          "bytes": 5979,
+          "sha256": "c973e9c17b7734904513eebd2bce98584fa018c78eeac9f7547513dfa8e89c81",
+          "action": "preview"
+        },
+        "origin": "http://127.0.0.1:50014",
+        "tenant": "pilot-northstar",
+        "workspace": "product",
+        "actor": "alex",
+        "goal": "Make onboarding better.",
+        "runId": "trial-734b01f76dd25bc11303d6028197a8467ff147fdbd9fff95978ab8bfd856a204",
+        "profile": "isa-qwen3-4b",
+        "checker": "768d04466ba2eaa598b427986319aa5a6b505f0776cc48bb25e7daaefe6e5046",
+        "callLimit": 96,
+        "teamOnly": false,
+        "visibility": "The workspace can see the supplied source and mission. No forum thread.",
+        "delivery": "One local Git review bundle. No remote writes.",
+        "approval": "1f03678150e9cd44d9f24cc82bee249516f93cd263d21e3fb8124be068722ec8"
+      },
+      "privateChecks": {
+        "sha256": "bcaccb47c023422add887b2b25ae5613ff00efa937fb4dd5bba2a82ef277f216",
+        "groups": [
+          {
+            "name": "offsite",
+            "total": 72,
+            "baseline": 67
+          }
+        ],
+        "total": 72,
+        "rule": "Every additional example must pass on the candidate. These checks stay on this machine."
+      }
+    },
+    {
+      "id": "canvas_3_alone",
+      "solve": {
+        "version": 1,
+        "source": {
+          "selection": {
+            "portfolioSHA256": "bdbd64e305b2992c610a28f747e87af6ae80671648dc39ce319283404cc0339c",
+            "checker": "768d04466ba2eaa598b427986319aa5a6b505f0776cc48bb25e7daaefe6e5046",
+            "outcome": {
+              "name": "First project completed in 48 hours",
+              "group": "path",
+              "successes": "finished",
+              "trials": "started",
+              "digest": "77296427afd13ad7fece66b839fd039b70f2e6a12586dd78806bb1d84e4d4388",
+              "selected": 6,
+              "rows": 6,
+              "rates": [
+                {
+                  "group": "Canvas",
+                  "rank": 1,
+                  "samples": 2,
+                  "successes": 420,
+                  "trials": 600,
+                  "percent": "70.00%"
+                },
+                {
+                  "group": "Import",
+                  "rank": 2,
+                  "samples": 2,
+                  "successes": 520,
+                  "trials": 1000,
+                  "percent": "52.00%"
+                },
+                {
+                  "group": "Export",
+                  "rank": 3,
+                  "samples": 2,
+                  "successes": 60,
+                  "trials": 160,
+                  "percent": "37.50%"
+                }
+              ]
+            },
+            "rule": "Require at least one recorded non-completion and a failing protected check. Prefer the largest non-completion count, then the lower completion rate, then ascending group name.",
+            "areas": [
+              {
+                "group": "Import",
+                "files": [
+                  {
+                    "path": "src/ingest/expired.js",
+                    "bytes": 47,
+                    "sha256": "6210d09def811ae8866270c523f4fe8bb4984ae3e9ae176a7c2726cebac0f2bb"
+                  },
+                  {
+                    "path": "src/ingest/ingest.js",
+                    "bytes": 267,
+                    "sha256": "e9120979a03d9b4427eb8724986aabfdcb3481ed45b7390324ed7f20712799d8"
+                  },
+                  {
+                    "path": "src/ingest/needsPlan.js",
+                    "bytes": 62,
+                    "sha256": "0a56bed9c31e908b0fef5c671fe9c58832b5fd15dea3010df510a37258655617"
+                  },
+                  {
+                    "path": "src/ingest/spaceLeft.js",
+                    "bytes": 78,
+                    "sha256": "9c684b38487e960a6345ad5b1a54a9aaa70a2f9e5bb56a15b034e50a1067e500"
+                  }
+                ],
+                "checks": {
+                  "path": "src/ingest/ingest.js",
+                  "function": "ingest",
+                  "count": 72,
+                  "digest": "2162c6fb3db167efc8fa319465d798a5e4723ff32187f855ff6bfd4b276a6550"
+                },
+                "passed": 72,
+                "nonCompletions": 480,
+                "trials": 1000,
+                "decision": "already_passing"
+              },
+              {
+                "group": "Canvas",
+                "files": [
+                  {
+                    "path": "src/canvas/canvas.js",
+                    "bytes": 285,
+                    "sha256": "dd829b2574742a40e2443001831bbc87603ed9089d34abc0fc691cd87a31f8e6"
+                  },
+                  {
+                    "path": "src/canvas/fits.js",
+                    "bytes": 57,
+                    "sha256": "78153f5462a437df49f81e849c92f750b445dd135980c1b2b58f744394f68f15"
+                  },
+                  {
+                    "path": "src/canvas/needsNetwork.js",
+                    "bytes": 59,
+                    "sha256": "bc5c7141ee489fc8a5ea17459c5f0a6ddab49f3b8572cc3557c493da131d9903"
+                  },
+                  {
+                    "path": "src/canvas/totalErrors.js",
+                    "bytes": 59,
+                    "sha256": "d9452cd7724c99ce8e5812b961b0ccb89ae5cf2c7e3b5b25156a074ddcc5fe92"
+                  }
+                ],
+                "checks": {
+                  "path": "src/canvas/canvas.js",
+                  "function": "canvas",
+                  "count": 72,
+                  "digest": "fda1e661fe6df95e02a59ac2417eb0860e0516f10747fe0667a78bd7805d55df"
+                },
+                "passed": 12,
+                "nonCompletions": 180,
+                "trials": 600,
+                "decision": "selected"
+              },
+              {
+                "group": "Export",
+                "files": [
+                  {
+                    "path": "src/render/canExport.js",
+                    "bytes": 61,
+                    "sha256": "77658a33376b5dc02429c6a6297dfc8aa96213098179566769b764bb12911050"
+                  },
+                  {
+                    "path": "src/render/permitted.js",
+                    "bytes": 91,
+                    "sha256": "27d526d9b6e5a9a339da06653541638a24fd3b36f2e0efcb4081a18715d128ef"
+                  },
+                  {
+                    "path": "src/render/remaining.js",
+                    "bytes": 55,
+                    "sha256": "319b02b13af6c728314a1792b1515da034f61cda5a0b2a80aec8ea1c45604e94"
+                  },
+                  {
+                    "path": "src/render/render.js",
+                    "bytes": 260,
+                    "sha256": "0950eea46aaf4d90fc78d5270b53b0da66e3b8cb730592b4a74f5aff0babcc4f"
+                  }
+                ],
+                "checks": {
+                  "path": "src/render/render.js",
+                  "function": "render",
+                  "count": 72,
+                  "digest": "b737cc284220b2d5c5a2e3fff2febfba4e564742e38ef10a9e9b2b20ebb9a06e"
+                },
+                "passed": 32,
+                "nonCompletions": 100,
+                "trials": 160,
+                "decision": "lower_priority"
+              }
+            ],
+            "selected": "Canvas",
+            "rationale": "Of 3 areas, Canvas ranked first among reproduced defects with a recorded gap in First project completed in 48 hours. There were 180 non-completions in 600 trials. The unchanged product passed 12 of 72 protected checks. These counts guide prioritization. They cannot establish cause or predict the effect of this change."
+          },
+          "base": "a1002adb15fe10f4215b560ad263c3fafab6020c",
+          "files": [
+            {
+              "path": "src/canvas/canvas.js",
+              "bytes": 285,
+              "sha256": "dd829b2574742a40e2443001831bbc87603ed9089d34abc0fc691cd87a31f8e6"
+            },
+            {
+              "path": "src/canvas/fits.js",
+              "bytes": 57,
+              "sha256": "78153f5462a437df49f81e849c92f750b445dd135980c1b2b58f744394f68f15"
+            },
+            {
+              "path": "src/canvas/needsNetwork.js",
+              "bytes": 59,
+              "sha256": "bc5c7141ee489fc8a5ea17459c5f0a6ddab49f3b8572cc3557c493da131d9903"
+            },
+            {
+              "path": "src/canvas/totalErrors.js",
+              "bytes": 59,
+              "sha256": "d9452cd7724c99ce8e5812b961b0ccb89ae5cf2c7e3b5b25156a074ddcc5fe92"
+            }
+          ],
+          "filesDigest": "1d634758e5e94c76f40783a65291a2318f9621d9e440bda1343ac582b93bb87c",
+          "measurements": 0,
+          "checks": 72,
+          "bytes": 5968,
+          "sha256": "2a60e8545857c554778cfdd209dd6c96e1a6d27853679542cc61bde993e50e29",
+          "action": "preview"
+        },
+        "origin": "http://127.0.0.1:50014",
+        "tenant": "pilot-northstar",
+        "workspace": "product",
+        "actor": "alex",
+        "goal": "Make onboarding better.",
+        "runId": "trial-5d5b271a190eaca36de8e1643a0536ce9832a865661b24316cf08939592e0eb4",
+        "profile": "isa-qwen3-4b",
+        "checker": "768d04466ba2eaa598b427986319aa5a6b505f0776cc48bb25e7daaefe6e5046",
+        "callLimit": 96,
+        "teamOnly": false,
+        "visibility": "The workspace can see the supplied source and mission. No forum thread.",
+        "delivery": "One local Git review bundle. No remote writes.",
+        "approval": "7c9a441e8b66c0a00ad2b798904d0451883891433ff97e61167a516c32ce6321"
+      },
+      "privateChecks": {
+        "sha256": "bcaccb47c023422add887b2b25ae5613ff00efa937fb4dd5bba2a82ef277f216",
+        "groups": [
+          {
+            "name": "offsite",
+            "total": 72,
+            "baseline": 12
+          }
+        ],
+        "total": 72,
+        "rule": "Every additional example must pass on the candidate. These checks stay on this machine."
+      }
+    },
+    {
+      "id": "canvas_3_team",
+      "solve": {
+        "version": 1,
+        "source": {
+          "selection": {
+            "portfolioSHA256": "bdbd64e305b2992c610a28f747e87af6ae80671648dc39ce319283404cc0339c",
+            "checker": "768d04466ba2eaa598b427986319aa5a6b505f0776cc48bb25e7daaefe6e5046",
+            "outcome": {
+              "name": "First project completed in 48 hours",
+              "group": "path",
+              "successes": "finished",
+              "trials": "started",
+              "digest": "77296427afd13ad7fece66b839fd039b70f2e6a12586dd78806bb1d84e4d4388",
+              "selected": 6,
+              "rows": 6,
+              "rates": [
+                {
+                  "group": "Canvas",
+                  "rank": 1,
+                  "samples": 2,
+                  "successes": 420,
+                  "trials": 600,
+                  "percent": "70.00%"
+                },
+                {
+                  "group": "Import",
+                  "rank": 2,
+                  "samples": 2,
+                  "successes": 520,
+                  "trials": 1000,
+                  "percent": "52.00%"
+                },
+                {
+                  "group": "Export",
+                  "rank": 3,
+                  "samples": 2,
+                  "successes": 60,
+                  "trials": 160,
+                  "percent": "37.50%"
+                }
+              ]
+            },
+            "rule": "Require at least one recorded non-completion and a failing protected check. Prefer the largest non-completion count, then the lower completion rate, then ascending group name.",
+            "areas": [
+              {
+                "group": "Import",
+                "files": [
+                  {
+                    "path": "src/ingest/expired.js",
+                    "bytes": 47,
+                    "sha256": "6210d09def811ae8866270c523f4fe8bb4984ae3e9ae176a7c2726cebac0f2bb"
+                  },
+                  {
+                    "path": "src/ingest/ingest.js",
+                    "bytes": 267,
+                    "sha256": "e9120979a03d9b4427eb8724986aabfdcb3481ed45b7390324ed7f20712799d8"
+                  },
+                  {
+                    "path": "src/ingest/needsPlan.js",
+                    "bytes": 62,
+                    "sha256": "0a56bed9c31e908b0fef5c671fe9c58832b5fd15dea3010df510a37258655617"
+                  },
+                  {
+                    "path": "src/ingest/spaceLeft.js",
+                    "bytes": 78,
+                    "sha256": "9c684b38487e960a6345ad5b1a54a9aaa70a2f9e5bb56a15b034e50a1067e500"
+                  }
+                ],
+                "checks": {
+                  "path": "src/ingest/ingest.js",
+                  "function": "ingest",
+                  "count": 72,
+                  "digest": "2162c6fb3db167efc8fa319465d798a5e4723ff32187f855ff6bfd4b276a6550"
+                },
+                "passed": 72,
+                "nonCompletions": 480,
+                "trials": 1000,
+                "decision": "already_passing"
+              },
+              {
+                "group": "Canvas",
+                "files": [
+                  {
+                    "path": "src/canvas/canvas.js",
+                    "bytes": 285,
+                    "sha256": "dd829b2574742a40e2443001831bbc87603ed9089d34abc0fc691cd87a31f8e6"
+                  },
+                  {
+                    "path": "src/canvas/fits.js",
+                    "bytes": 57,
+                    "sha256": "78153f5462a437df49f81e849c92f750b445dd135980c1b2b58f744394f68f15"
+                  },
+                  {
+                    "path": "src/canvas/needsNetwork.js",
+                    "bytes": 59,
+                    "sha256": "bc5c7141ee489fc8a5ea17459c5f0a6ddab49f3b8572cc3557c493da131d9903"
+                  },
+                  {
+                    "path": "src/canvas/totalErrors.js",
+                    "bytes": 59,
+                    "sha256": "d9452cd7724c99ce8e5812b961b0ccb89ae5cf2c7e3b5b25156a074ddcc5fe92"
+                  }
+                ],
+                "checks": {
+                  "path": "src/canvas/canvas.js",
+                  "function": "canvas",
+                  "count": 72,
+                  "digest": "fda1e661fe6df95e02a59ac2417eb0860e0516f10747fe0667a78bd7805d55df"
+                },
+                "passed": 12,
+                "nonCompletions": 180,
+                "trials": 600,
+                "decision": "selected"
+              },
+              {
+                "group": "Export",
+                "files": [
+                  {
+                    "path": "src/render/canExport.js",
+                    "bytes": 61,
+                    "sha256": "77658a33376b5dc02429c6a6297dfc8aa96213098179566769b764bb12911050"
+                  },
+                  {
+                    "path": "src/render/permitted.js",
+                    "bytes": 91,
+                    "sha256": "27d526d9b6e5a9a339da06653541638a24fd3b36f2e0efcb4081a18715d128ef"
+                  },
+                  {
+                    "path": "src/render/remaining.js",
+                    "bytes": 55,
+                    "sha256": "319b02b13af6c728314a1792b1515da034f61cda5a0b2a80aec8ea1c45604e94"
+                  },
+                  {
+                    "path": "src/render/render.js",
+                    "bytes": 260,
+                    "sha256": "0950eea46aaf4d90fc78d5270b53b0da66e3b8cb730592b4a74f5aff0babcc4f"
+                  }
+                ],
+                "checks": {
+                  "path": "src/render/render.js",
+                  "function": "render",
+                  "count": 72,
+                  "digest": "b737cc284220b2d5c5a2e3fff2febfba4e564742e38ef10a9e9b2b20ebb9a06e"
+                },
+                "passed": 32,
+                "nonCompletions": 100,
+                "trials": 160,
+                "decision": "lower_priority"
+              }
+            ],
+            "selected": "Canvas",
+            "rationale": "Of 3 areas, Canvas ranked first among reproduced defects with a recorded gap in First project completed in 48 hours. There were 180 non-completions in 600 trials. The unchanged product passed 12 of 72 protected checks. These counts guide prioritization. They cannot establish cause or predict the effect of this change."
+          },
+          "base": "a1002adb15fe10f4215b560ad263c3fafab6020c",
+          "files": [
+            {
+              "path": "src/canvas/canvas.js",
+              "bytes": 285,
+              "sha256": "dd829b2574742a40e2443001831bbc87603ed9089d34abc0fc691cd87a31f8e6"
+            },
+            {
+              "path": "src/canvas/fits.js",
+              "bytes": 57,
+              "sha256": "78153f5462a437df49f81e849c92f750b445dd135980c1b2b58f744394f68f15"
+            },
+            {
+              "path": "src/canvas/needsNetwork.js",
+              "bytes": 59,
+              "sha256": "bc5c7141ee489fc8a5ea17459c5f0a6ddab49f3b8572cc3557c493da131d9903"
+            },
+            {
+              "path": "src/canvas/totalErrors.js",
+              "bytes": 59,
+              "sha256": "d9452cd7724c99ce8e5812b961b0ccb89ae5cf2c7e3b5b25156a074ddcc5fe92"
+            }
+          ],
+          "filesDigest": "1d634758e5e94c76f40783a65291a2318f9621d9e440bda1343ac582b93bb87c",
+          "measurements": 0,
+          "checks": 72,
+          "bytes": 5968,
+          "sha256": "2a60e8545857c554778cfdd209dd6c96e1a6d27853679542cc61bde993e50e29",
+          "action": "preview"
+        },
+        "origin": "http://127.0.0.1:50014",
+        "tenant": "pilot-northstar",
+        "workspace": "product",
+        "actor": "alex",
+        "goal": "Make onboarding better.",
+        "runId": "trial-e03993dffd8c89a495901d487bb956949915c1daeb35316bef5b4c9afcc5246e",
+        "profile": "isa-qwen3-4b",
+        "checker": "768d04466ba2eaa598b427986319aa5a6b505f0776cc48bb25e7daaefe6e5046",
+        "callLimit": 96,
+        "teamOnly": true,
+        "visibility": "The workspace can see the supplied source, mission and team thread. No other threads are included.",
+        "delivery": "One local Git review bundle. No remote writes.",
+        "approval": "e16e0831d3a82483ed34471a6c00940c42020691d52b491afe4f8d75fc60ceea"
+      },
+      "privateChecks": {
+        "sha256": "bcaccb47c023422add887b2b25ae5613ff00efa937fb4dd5bba2a82ef277f216",
+        "groups": [
+          {
+            "name": "offsite",
+            "total": 72,
+            "baseline": 12
+          }
+        ],
+        "total": 72,
+        "rule": "Every additional example must pass on the candidate. These checks stay on this machine."
+      }
+    },
+    {
+      "id": "canvas_4_team",
+      "solve": {
+        "version": 1,
+        "source": {
+          "selection": {
+            "portfolioSHA256": "bdbd64e305b2992c610a28f747e87af6ae80671648dc39ce319283404cc0339c",
+            "checker": "768d04466ba2eaa598b427986319aa5a6b505f0776cc48bb25e7daaefe6e5046",
+            "outcome": {
+              "name": "First project completed in 48 hours",
+              "group": "path",
+              "successes": "finished",
+              "trials": "started",
+              "digest": "77296427afd13ad7fece66b839fd039b70f2e6a12586dd78806bb1d84e4d4388",
+              "selected": 6,
+              "rows": 6,
+              "rates": [
+                {
+                  "group": "Canvas",
+                  "rank": 1,
+                  "samples": 2,
+                  "successes": 420,
+                  "trials": 600,
+                  "percent": "70.00%"
+                },
+                {
+                  "group": "Import",
+                  "rank": 2,
+                  "samples": 2,
+                  "successes": 520,
+                  "trials": 1000,
+                  "percent": "52.00%"
+                },
+                {
+                  "group": "Export",
+                  "rank": 3,
+                  "samples": 2,
+                  "successes": 60,
+                  "trials": 160,
+                  "percent": "37.50%"
+                }
+              ]
+            },
+            "rule": "Require at least one recorded non-completion and a failing protected check. Prefer the largest non-completion count, then the lower completion rate, then ascending group name.",
+            "areas": [
+              {
+                "group": "Import",
+                "files": [
+                  {
+                    "path": "src/ingest/expired.js",
+                    "bytes": 47,
+                    "sha256": "6210d09def811ae8866270c523f4fe8bb4984ae3e9ae176a7c2726cebac0f2bb"
+                  },
+                  {
+                    "path": "src/ingest/ingest.js",
+                    "bytes": 267,
+                    "sha256": "e9120979a03d9b4427eb8724986aabfdcb3481ed45b7390324ed7f20712799d8"
+                  },
+                  {
+                    "path": "src/ingest/needsPlan.js",
+                    "bytes": 62,
+                    "sha256": "0a56bed9c31e908b0fef5c671fe9c58832b5fd15dea3010df510a37258655617"
+                  },
+                  {
+                    "path": "src/ingest/spaceLeft.js",
+                    "bytes": 78,
+                    "sha256": "9c684b38487e960a6345ad5b1a54a9aaa70a2f9e5bb56a15b034e50a1067e500"
+                  }
+                ],
+                "checks": {
+                  "path": "src/ingest/ingest.js",
+                  "function": "ingest",
+                  "count": 72,
+                  "digest": "2162c6fb3db167efc8fa319465d798a5e4723ff32187f855ff6bfd4b276a6550"
+                },
+                "passed": 72,
+                "nonCompletions": 480,
+                "trials": 1000,
+                "decision": "already_passing"
+              },
+              {
+                "group": "Canvas",
+                "files": [
+                  {
+                    "path": "src/canvas/canvas.js",
+                    "bytes": 285,
+                    "sha256": "dd829b2574742a40e2443001831bbc87603ed9089d34abc0fc691cd87a31f8e6"
+                  },
+                  {
+                    "path": "src/canvas/fits.js",
+                    "bytes": 56,
+                    "sha256": "561b77f4a1469464f8b55c536d8729e1b2a9f0fe1558efcf5aafa69f228edae7"
+                  },
+                  {
+                    "path": "src/canvas/needsNetwork.js",
+                    "bytes": 59,
+                    "sha256": "bc5c7141ee489fc8a5ea17459c5f0a6ddab49f3b8572cc3557c493da131d9903"
+                  },
+                  {
+                    "path": "src/canvas/totalErrors.js",
+                    "bytes": 59,
+                    "sha256": "d9452cd7724c99ce8e5812b961b0ccb89ae5cf2c7e3b5b25156a074ddcc5fe92"
+                  }
+                ],
+                "checks": {
+                  "path": "src/canvas/canvas.js",
+                  "function": "canvas",
+                  "count": 72,
+                  "digest": "fda1e661fe6df95e02a59ac2417eb0860e0516f10747fe0667a78bd7805d55df"
+                },
+                "passed": 12,
+                "nonCompletions": 180,
+                "trials": 600,
+                "decision": "selected"
+              },
+              {
+                "group": "Export",
+                "files": [
+                  {
+                    "path": "src/render/canExport.js",
+                    "bytes": 61,
+                    "sha256": "77658a33376b5dc02429c6a6297dfc8aa96213098179566769b764bb12911050"
+                  },
+                  {
+                    "path": "src/render/permitted.js",
+                    "bytes": 91,
+                    "sha256": "27d526d9b6e5a9a339da06653541638a24fd3b36f2e0efcb4081a18715d128ef"
+                  },
+                  {
+                    "path": "src/render/remaining.js",
+                    "bytes": 55,
+                    "sha256": "319b02b13af6c728314a1792b1515da034f61cda5a0b2a80aec8ea1c45604e94"
+                  },
+                  {
+                    "path": "src/render/render.js",
+                    "bytes": 260,
+                    "sha256": "0950eea46aaf4d90fc78d5270b53b0da66e3b8cb730592b4a74f5aff0babcc4f"
+                  }
+                ],
+                "checks": {
+                  "path": "src/render/render.js",
+                  "function": "render",
+                  "count": 72,
+                  "digest": "b737cc284220b2d5c5a2e3fff2febfba4e564742e38ef10a9e9b2b20ebb9a06e"
+                },
+                "passed": 32,
+                "nonCompletions": 100,
+                "trials": 160,
+                "decision": "lower_priority"
+              }
+            ],
+            "selected": "Canvas",
+            "rationale": "Of 3 areas, Canvas ranked first among reproduced defects with a recorded gap in First project completed in 48 hours. There were 180 non-completions in 600 trials. The unchanged product passed 12 of 72 protected checks. These counts guide prioritization. They cannot establish cause or predict the effect of this change."
+          },
+          "base": "5b7fb47f790556260b82e59abdea6bca740fb165",
+          "files": [
+            {
+              "path": "src/canvas/canvas.js",
+              "bytes": 285,
+              "sha256": "dd829b2574742a40e2443001831bbc87603ed9089d34abc0fc691cd87a31f8e6"
+            },
+            {
+              "path": "src/canvas/fits.js",
+              "bytes": 56,
+              "sha256": "561b77f4a1469464f8b55c536d8729e1b2a9f0fe1558efcf5aafa69f228edae7"
+            },
+            {
+              "path": "src/canvas/needsNetwork.js",
+              "bytes": 59,
+              "sha256": "bc5c7141ee489fc8a5ea17459c5f0a6ddab49f3b8572cc3557c493da131d9903"
+            },
+            {
+              "path": "src/canvas/totalErrors.js",
+              "bytes": 59,
+              "sha256": "d9452cd7724c99ce8e5812b961b0ccb89ae5cf2c7e3b5b25156a074ddcc5fe92"
+            }
+          ],
+          "filesDigest": "72cc4ad9c4b03d3f30d7c791c9310855bf477ce4621b269e4fca96444d644d46",
+          "measurements": 0,
+          "checks": 72,
+          "bytes": 5967,
+          "sha256": "58e11c498fc508f578b247b1419a6990ed6c3ac30279ed48f916bf0f464b3d8d",
+          "action": "preview"
+        },
+        "origin": "http://127.0.0.1:50014",
+        "tenant": "pilot-northstar",
+        "workspace": "product",
+        "actor": "alex",
+        "goal": "Make onboarding better.",
+        "runId": "trial-87503dc0d310809a6009c63e1b64353b60c4d44d2981518ca4af9c4e860dacc4",
+        "profile": "isa-qwen3-4b",
+        "checker": "768d04466ba2eaa598b427986319aa5a6b505f0776cc48bb25e7daaefe6e5046",
+        "callLimit": 96,
+        "teamOnly": true,
+        "visibility": "The workspace can see the supplied source, mission and team thread. No other threads are included.",
+        "delivery": "One local Git review bundle. No remote writes.",
+        "approval": "13ea2cf7e72a9af1538c7a857f21859fe6da04ee0cd29606d6ccfee84dbe3eba"
+      },
+      "privateChecks": {
+        "sha256": "bcaccb47c023422add887b2b25ae5613ff00efa937fb4dd5bba2a82ef277f216",
+        "groups": [
+          {
+            "name": "offsite",
+            "total": 72,
+            "baseline": 12
+          }
+        ],
+        "total": 72,
+        "rule": "Every additional example must pass on the candidate. These checks stay on this machine."
+      }
+    },
+    {
+      "id": "canvas_4_alone",
+      "solve": {
+        "version": 1,
+        "source": {
+          "selection": {
+            "portfolioSHA256": "bdbd64e305b2992c610a28f747e87af6ae80671648dc39ce319283404cc0339c",
+            "checker": "768d04466ba2eaa598b427986319aa5a6b505f0776cc48bb25e7daaefe6e5046",
+            "outcome": {
+              "name": "First project completed in 48 hours",
+              "group": "path",
+              "successes": "finished",
+              "trials": "started",
+              "digest": "77296427afd13ad7fece66b839fd039b70f2e6a12586dd78806bb1d84e4d4388",
+              "selected": 6,
+              "rows": 6,
+              "rates": [
+                {
+                  "group": "Canvas",
+                  "rank": 1,
+                  "samples": 2,
+                  "successes": 420,
+                  "trials": 600,
+                  "percent": "70.00%"
+                },
+                {
+                  "group": "Import",
+                  "rank": 2,
+                  "samples": 2,
+                  "successes": 520,
+                  "trials": 1000,
+                  "percent": "52.00%"
+                },
+                {
+                  "group": "Export",
+                  "rank": 3,
+                  "samples": 2,
+                  "successes": 60,
+                  "trials": 160,
+                  "percent": "37.50%"
+                }
+              ]
+            },
+            "rule": "Require at least one recorded non-completion and a failing protected check. Prefer the largest non-completion count, then the lower completion rate, then ascending group name.",
+            "areas": [
+              {
+                "group": "Import",
+                "files": [
+                  {
+                    "path": "src/ingest/expired.js",
+                    "bytes": 47,
+                    "sha256": "6210d09def811ae8866270c523f4fe8bb4984ae3e9ae176a7c2726cebac0f2bb"
+                  },
+                  {
+                    "path": "src/ingest/ingest.js",
+                    "bytes": 267,
+                    "sha256": "e9120979a03d9b4427eb8724986aabfdcb3481ed45b7390324ed7f20712799d8"
+                  },
+                  {
+                    "path": "src/ingest/needsPlan.js",
+                    "bytes": 62,
+                    "sha256": "0a56bed9c31e908b0fef5c671fe9c58832b5fd15dea3010df510a37258655617"
+                  },
+                  {
+                    "path": "src/ingest/spaceLeft.js",
+                    "bytes": 78,
+                    "sha256": "9c684b38487e960a6345ad5b1a54a9aaa70a2f9e5bb56a15b034e50a1067e500"
+                  }
+                ],
+                "checks": {
+                  "path": "src/ingest/ingest.js",
+                  "function": "ingest",
+                  "count": 72,
+                  "digest": "2162c6fb3db167efc8fa319465d798a5e4723ff32187f855ff6bfd4b276a6550"
+                },
+                "passed": 72,
+                "nonCompletions": 480,
+                "trials": 1000,
+                "decision": "already_passing"
+              },
+              {
+                "group": "Canvas",
+                "files": [
+                  {
+                    "path": "src/canvas/canvas.js",
+                    "bytes": 285,
+                    "sha256": "dd829b2574742a40e2443001831bbc87603ed9089d34abc0fc691cd87a31f8e6"
+                  },
+                  {
+                    "path": "src/canvas/fits.js",
+                    "bytes": 56,
+                    "sha256": "561b77f4a1469464f8b55c536d8729e1b2a9f0fe1558efcf5aafa69f228edae7"
+                  },
+                  {
+                    "path": "src/canvas/needsNetwork.js",
+                    "bytes": 59,
+                    "sha256": "bc5c7141ee489fc8a5ea17459c5f0a6ddab49f3b8572cc3557c493da131d9903"
+                  },
+                  {
+                    "path": "src/canvas/totalErrors.js",
+                    "bytes": 59,
+                    "sha256": "d9452cd7724c99ce8e5812b961b0ccb89ae5cf2c7e3b5b25156a074ddcc5fe92"
+                  }
+                ],
+                "checks": {
+                  "path": "src/canvas/canvas.js",
+                  "function": "canvas",
+                  "count": 72,
+                  "digest": "fda1e661fe6df95e02a59ac2417eb0860e0516f10747fe0667a78bd7805d55df"
+                },
+                "passed": 12,
+                "nonCompletions": 180,
+                "trials": 600,
+                "decision": "selected"
+              },
+              {
+                "group": "Export",
+                "files": [
+                  {
+                    "path": "src/render/canExport.js",
+                    "bytes": 61,
+                    "sha256": "77658a33376b5dc02429c6a6297dfc8aa96213098179566769b764bb12911050"
+                  },
+                  {
+                    "path": "src/render/permitted.js",
+                    "bytes": 91,
+                    "sha256": "27d526d9b6e5a9a339da06653541638a24fd3b36f2e0efcb4081a18715d128ef"
+                  },
+                  {
+                    "path": "src/render/remaining.js",
+                    "bytes": 55,
+                    "sha256": "319b02b13af6c728314a1792b1515da034f61cda5a0b2a80aec8ea1c45604e94"
+                  },
+                  {
+                    "path": "src/render/render.js",
+                    "bytes": 260,
+                    "sha256": "0950eea46aaf4d90fc78d5270b53b0da66e3b8cb730592b4a74f5aff0babcc4f"
+                  }
+                ],
+                "checks": {
+                  "path": "src/render/render.js",
+                  "function": "render",
+                  "count": 72,
+                  "digest": "b737cc284220b2d5c5a2e3fff2febfba4e564742e38ef10a9e9b2b20ebb9a06e"
+                },
+                "passed": 32,
+                "nonCompletions": 100,
+                "trials": 160,
+                "decision": "lower_priority"
+              }
+            ],
+            "selected": "Canvas",
+            "rationale": "Of 3 areas, Canvas ranked first among reproduced defects with a recorded gap in First project completed in 48 hours. There were 180 non-completions in 600 trials. The unchanged product passed 12 of 72 protected checks. These counts guide prioritization. They cannot establish cause or predict the effect of this change."
+          },
+          "base": "5b7fb47f790556260b82e59abdea6bca740fb165",
+          "files": [
+            {
+              "path": "src/canvas/canvas.js",
+              "bytes": 285,
+              "sha256": "dd829b2574742a40e2443001831bbc87603ed9089d34abc0fc691cd87a31f8e6"
+            },
+            {
+              "path": "src/canvas/fits.js",
+              "bytes": 56,
+              "sha256": "561b77f4a1469464f8b55c536d8729e1b2a9f0fe1558efcf5aafa69f228edae7"
+            },
+            {
+              "path": "src/canvas/needsNetwork.js",
+              "bytes": 59,
+              "sha256": "bc5c7141ee489fc8a5ea17459c5f0a6ddab49f3b8572cc3557c493da131d9903"
+            },
+            {
+              "path": "src/canvas/totalErrors.js",
+              "bytes": 59,
+              "sha256": "d9452cd7724c99ce8e5812b961b0ccb89ae5cf2c7e3b5b25156a074ddcc5fe92"
+            }
+          ],
+          "filesDigest": "72cc4ad9c4b03d3f30d7c791c9310855bf477ce4621b269e4fca96444d644d46",
+          "measurements": 0,
+          "checks": 72,
+          "bytes": 5967,
+          "sha256": "58e11c498fc508f578b247b1419a6990ed6c3ac30279ed48f916bf0f464b3d8d",
+          "action": "preview"
+        },
+        "origin": "http://127.0.0.1:50014",
+        "tenant": "pilot-northstar",
+        "workspace": "product",
+        "actor": "alex",
+        "goal": "Make onboarding better.",
+        "runId": "trial-7158dce10bba26e438e2ba8eb2869cd5cba91a9a145ab59ac99d29f2e18f9dfb",
+        "profile": "isa-qwen3-4b",
+        "checker": "768d04466ba2eaa598b427986319aa5a6b505f0776cc48bb25e7daaefe6e5046",
+        "callLimit": 96,
+        "teamOnly": false,
+        "visibility": "The workspace can see the supplied source and mission. No forum thread.",
+        "delivery": "One local Git review bundle. No remote writes.",
+        "approval": "d802534966d463e304a1253833ddd57cbe72c3653f097fdff2cd1f23d070cd99"
+      },
+      "privateChecks": {
+        "sha256": "bcaccb47c023422add887b2b25ae5613ff00efa937fb4dd5bba2a82ef277f216",
+        "groups": [
+          {
+            "name": "offsite",
+            "total": 72,
+            "baseline": 12
+          }
+        ],
+        "total": 72,
+        "rule": "Every additional example must pass on the candidate. These checks stay on this machine."
+      }
+    },
+    {
+      "id": "render_1_alone",
+      "solve": {
+        "version": 1,
+        "source": {
+          "selection": {
+            "portfolioSHA256": "007a712badac6fff4bf96244a97d3216017b0733dfac02afc38e9873a890938f",
+            "checker": "768d04466ba2eaa598b427986319aa5a6b505f0776cc48bb25e7daaefe6e5046",
+            "outcome": {
+              "name": "First project completed in 48 hours",
+              "group": "path",
+              "successes": "finished",
+              "trials": "started",
+              "digest": "13367b4b7dc55bef190e61fcdce63c6db67a4c232c3a0f7c0bad93f1f713e87d",
+              "selected": 6,
+              "rows": 6,
+              "rates": [
+                {
+                  "group": "Export",
+                  "rank": 1,
+                  "samples": 2,
+                  "successes": 420,
+                  "trials": 600,
+                  "percent": "70.00%"
+                },
+                {
+                  "group": "Canvas",
+                  "rank": 2,
+                  "samples": 2,
+                  "successes": 520,
+                  "trials": 1000,
+                  "percent": "52.00%"
+                },
+                {
+                  "group": "Import",
+                  "rank": 3,
+                  "samples": 2,
+                  "successes": 60,
+                  "trials": 160,
+                  "percent": "37.50%"
+                }
+              ]
+            },
+            "rule": "Require at least one recorded non-completion and a failing protected check. Prefer the largest non-completion count, then the lower completion rate, then ascending group name.",
+            "areas": [
+              {
+                "group": "Import",
+                "files": [
+                  {
+                    "path": "src/ingest/expired.js",
+                    "bytes": 47,
+                    "sha256": "6210d09def811ae8866270c523f4fe8bb4984ae3e9ae176a7c2726cebac0f2bb"
+                  },
+                  {
+                    "path": "src/ingest/ingest.js",
+                    "bytes": 267,
+                    "sha256": "e9120979a03d9b4427eb8724986aabfdcb3481ed45b7390324ed7f20712799d8"
+                  },
+                  {
+                    "path": "src/ingest/needsPlan.js",
+                    "bytes": 62,
+                    "sha256": "ff92299cea802e4b18b585fdb4b27db5f4042577c7b28323fd2cf667c67bf5d9"
+                  },
+                  {
+                    "path": "src/ingest/spaceLeft.js",
+                    "bytes": 78,
+                    "sha256": "9c684b38487e960a6345ad5b1a54a9aaa70a2f9e5bb56a15b034e50a1067e500"
+                  }
+                ],
+                "checks": {
+                  "path": "src/ingest/ingest.js",
+                  "function": "ingest",
+                  "count": 72,
+                  "digest": "2162c6fb3db167efc8fa319465d798a5e4723ff32187f855ff6bfd4b276a6550"
+                },
+                "passed": 36,
+                "nonCompletions": 100,
+                "trials": 160,
+                "decision": "lower_priority"
+              },
+              {
+                "group": "Canvas",
+                "files": [
+                  {
+                    "path": "src/canvas/canvas.js",
+                    "bytes": 286,
+                    "sha256": "c239a303804cdc7842eb5c65875600a97f1313edcd40e873905e73fd2fb0fec2"
+                  },
+                  {
+                    "path": "src/canvas/fits.js",
+                    "bytes": 57,
+                    "sha256": "78153f5462a437df49f81e849c92f750b445dd135980c1b2b58f744394f68f15"
+                  },
+                  {
+                    "path": "src/canvas/needsNetwork.js",
+                    "bytes": 60,
+                    "sha256": "ad74600e7d168301647e3cb3ff87e399ce11d5a8618bb7405155a2145d709f08"
+                  },
+                  {
+                    "path": "src/canvas/totalErrors.js",
+                    "bytes": 69,
+                    "sha256": "8d771bea42d277dd6df293cea759048be359bd40ad093cf8bb8dfe8e7b67b09b"
+                  }
+                ],
+                "checks": {
+                  "path": "src/canvas/canvas.js",
+                  "function": "canvas",
+                  "count": 72,
+                  "digest": "fda1e661fe6df95e02a59ac2417eb0860e0516f10747fe0667a78bd7805d55df"
+                },
+                "passed": 72,
+                "nonCompletions": 480,
+                "trials": 1000,
+                "decision": "already_passing"
+              },
+              {
+                "group": "Export",
+                "files": [
+                  {
+                    "path": "src/render/canExport.js",
+                    "bytes": 62,
+                    "sha256": "225b5aef5af1bb59634038be37b59117a7accdac818785f1168b3d4315e8ba81"
+                  },
+                  {
+                    "path": "src/render/permitted.js",
+                    "bytes": 91,
+                    "sha256": "27d526d9b6e5a9a339da06653541638a24fd3b36f2e0efcb4081a18715d128ef"
+                  },
+                  {
+                    "path": "src/render/remaining.js",
+                    "bytes": 55,
+                    "sha256": "b97cc8325218dc9a117c59599f07798f5c482ba30b3a04b9bf522bd79e67b30a"
+                  },
+                  {
+                    "path": "src/render/render.js",
+                    "bytes": 260,
+                    "sha256": "0950eea46aaf4d90fc78d5270b53b0da66e3b8cb730592b4a74f5aff0babcc4f"
+                  }
+                ],
+                "checks": {
+                  "path": "src/render/render.js",
+                  "function": "render",
+                  "count": 72,
+                  "digest": "b737cc284220b2d5c5a2e3fff2febfba4e564742e38ef10a9e9b2b20ebb9a06e"
+                },
+                "passed": 52,
+                "nonCompletions": 180,
+                "trials": 600,
+                "decision": "selected"
+              }
+            ],
+            "selected": "Export",
+            "rationale": "Of 3 areas, Export ranked first among reproduced defects with a recorded gap in First project completed in 48 hours. There were 180 non-completions in 600 trials. The unchanged product passed 52 of 72 protected checks. These counts guide prioritization. They cannot establish cause or predict the effect of this change."
+          },
+          "base": "67ec19c50b144520a420d4063f26425c570a145e",
+          "files": [
+            {
+              "path": "src/render/canExport.js",
+              "bytes": 62,
+              "sha256": "225b5aef5af1bb59634038be37b59117a7accdac818785f1168b3d4315e8ba81"
+            },
+            {
+              "path": "src/render/permitted.js",
+              "bytes": 91,
+              "sha256": "27d526d9b6e5a9a339da06653541638a24fd3b36f2e0efcb4081a18715d128ef"
+            },
+            {
+              "path": "src/render/remaining.js",
+              "bytes": 55,
+              "sha256": "b97cc8325218dc9a117c59599f07798f5c482ba30b3a04b9bf522bd79e67b30a"
+            },
+            {
+              "path": "src/render/render.js",
+              "bytes": 260,
+              "sha256": "0950eea46aaf4d90fc78d5270b53b0da66e3b8cb730592b4a74f5aff0babcc4f"
+            }
+          ],
+          "filesDigest": "70b9cb4130243db75487c7e1d46405cba65148368260c9e84d6e0a5d60fb1cc7",
+          "measurements": 0,
+          "checks": 72,
+          "bytes": 5505,
+          "sha256": "60055178d81dc7cb8e481d8eec2d77ae9279fab94bc751eff618fb67de697263",
+          "action": "preview"
+        },
+        "origin": "http://127.0.0.1:50014",
+        "tenant": "pilot-northstar",
+        "workspace": "product",
+        "actor": "alex",
+        "goal": "Make onboarding better.",
+        "runId": "trial-8130463c1264c3efcede45c1f16e13b17986b7b4028e36c561c92eaca6c94948",
+        "profile": "isa-qwen3-4b",
+        "checker": "768d04466ba2eaa598b427986319aa5a6b505f0776cc48bb25e7daaefe6e5046",
+        "callLimit": 96,
+        "teamOnly": false,
+        "visibility": "The workspace can see the supplied source and mission. No forum thread.",
+        "delivery": "One local Git review bundle. No remote writes.",
+        "approval": "de79ef5bc7c3fb088d2349705597043379e317aff84935dbe0b816fee68252cb"
+      },
+      "privateChecks": {
+        "sha256": "2507004c855948d134d50c3afa8c5c68e3f9e1bcf27e22fda80bf02cc833c209",
+        "groups": [
+          {
+            "name": "offsite",
+            "total": 72,
+            "baseline": 52
+          }
+        ],
+        "total": 72,
+        "rule": "Every additional example must pass on the candidate. These checks stay on this machine."
+      }
+    },
+    {
+      "id": "render_1_team",
+      "solve": {
+        "version": 1,
+        "source": {
+          "selection": {
+            "portfolioSHA256": "007a712badac6fff4bf96244a97d3216017b0733dfac02afc38e9873a890938f",
+            "checker": "768d04466ba2eaa598b427986319aa5a6b505f0776cc48bb25e7daaefe6e5046",
+            "outcome": {
+              "name": "First project completed in 48 hours",
+              "group": "path",
+              "successes": "finished",
+              "trials": "started",
+              "digest": "13367b4b7dc55bef190e61fcdce63c6db67a4c232c3a0f7c0bad93f1f713e87d",
+              "selected": 6,
+              "rows": 6,
+              "rates": [
+                {
+                  "group": "Export",
+                  "rank": 1,
+                  "samples": 2,
+                  "successes": 420,
+                  "trials": 600,
+                  "percent": "70.00%"
+                },
+                {
+                  "group": "Canvas",
+                  "rank": 2,
+                  "samples": 2,
+                  "successes": 520,
+                  "trials": 1000,
+                  "percent": "52.00%"
+                },
+                {
+                  "group": "Import",
+                  "rank": 3,
+                  "samples": 2,
+                  "successes": 60,
+                  "trials": 160,
+                  "percent": "37.50%"
+                }
+              ]
+            },
+            "rule": "Require at least one recorded non-completion and a failing protected check. Prefer the largest non-completion count, then the lower completion rate, then ascending group name.",
+            "areas": [
+              {
+                "group": "Import",
+                "files": [
+                  {
+                    "path": "src/ingest/expired.js",
+                    "bytes": 47,
+                    "sha256": "6210d09def811ae8866270c523f4fe8bb4984ae3e9ae176a7c2726cebac0f2bb"
+                  },
+                  {
+                    "path": "src/ingest/ingest.js",
+                    "bytes": 267,
+                    "sha256": "e9120979a03d9b4427eb8724986aabfdcb3481ed45b7390324ed7f20712799d8"
+                  },
+                  {
+                    "path": "src/ingest/needsPlan.js",
+                    "bytes": 62,
+                    "sha256": "ff92299cea802e4b18b585fdb4b27db5f4042577c7b28323fd2cf667c67bf5d9"
+                  },
+                  {
+                    "path": "src/ingest/spaceLeft.js",
+                    "bytes": 78,
+                    "sha256": "9c684b38487e960a6345ad5b1a54a9aaa70a2f9e5bb56a15b034e50a1067e500"
+                  }
+                ],
+                "checks": {
+                  "path": "src/ingest/ingest.js",
+                  "function": "ingest",
+                  "count": 72,
+                  "digest": "2162c6fb3db167efc8fa319465d798a5e4723ff32187f855ff6bfd4b276a6550"
+                },
+                "passed": 36,
+                "nonCompletions": 100,
+                "trials": 160,
+                "decision": "lower_priority"
+              },
+              {
+                "group": "Canvas",
+                "files": [
+                  {
+                    "path": "src/canvas/canvas.js",
+                    "bytes": 286,
+                    "sha256": "c239a303804cdc7842eb5c65875600a97f1313edcd40e873905e73fd2fb0fec2"
+                  },
+                  {
+                    "path": "src/canvas/fits.js",
+                    "bytes": 57,
+                    "sha256": "78153f5462a437df49f81e849c92f750b445dd135980c1b2b58f744394f68f15"
+                  },
+                  {
+                    "path": "src/canvas/needsNetwork.js",
+                    "bytes": 60,
+                    "sha256": "ad74600e7d168301647e3cb3ff87e399ce11d5a8618bb7405155a2145d709f08"
+                  },
+                  {
+                    "path": "src/canvas/totalErrors.js",
+                    "bytes": 69,
+                    "sha256": "8d771bea42d277dd6df293cea759048be359bd40ad093cf8bb8dfe8e7b67b09b"
+                  }
+                ],
+                "checks": {
+                  "path": "src/canvas/canvas.js",
+                  "function": "canvas",
+                  "count": 72,
+                  "digest": "fda1e661fe6df95e02a59ac2417eb0860e0516f10747fe0667a78bd7805d55df"
+                },
+                "passed": 72,
+                "nonCompletions": 480,
+                "trials": 1000,
+                "decision": "already_passing"
+              },
+              {
+                "group": "Export",
+                "files": [
+                  {
+                    "path": "src/render/canExport.js",
+                    "bytes": 62,
+                    "sha256": "225b5aef5af1bb59634038be37b59117a7accdac818785f1168b3d4315e8ba81"
+                  },
+                  {
+                    "path": "src/render/permitted.js",
+                    "bytes": 91,
+                    "sha256": "27d526d9b6e5a9a339da06653541638a24fd3b36f2e0efcb4081a18715d128ef"
+                  },
+                  {
+                    "path": "src/render/remaining.js",
+                    "bytes": 55,
+                    "sha256": "b97cc8325218dc9a117c59599f07798f5c482ba30b3a04b9bf522bd79e67b30a"
+                  },
+                  {
+                    "path": "src/render/render.js",
+                    "bytes": 260,
+                    "sha256": "0950eea46aaf4d90fc78d5270b53b0da66e3b8cb730592b4a74f5aff0babcc4f"
+                  }
+                ],
+                "checks": {
+                  "path": "src/render/render.js",
+                  "function": "render",
+                  "count": 72,
+                  "digest": "b737cc284220b2d5c5a2e3fff2febfba4e564742e38ef10a9e9b2b20ebb9a06e"
+                },
+                "passed": 52,
+                "nonCompletions": 180,
+                "trials": 600,
+                "decision": "selected"
+              }
+            ],
+            "selected": "Export",
+            "rationale": "Of 3 areas, Export ranked first among reproduced defects with a recorded gap in First project completed in 48 hours. There were 180 non-completions in 600 trials. The unchanged product passed 52 of 72 protected checks. These counts guide prioritization. They cannot establish cause or predict the effect of this change."
+          },
+          "base": "67ec19c50b144520a420d4063f26425c570a145e",
+          "files": [
+            {
+              "path": "src/render/canExport.js",
+              "bytes": 62,
+              "sha256": "225b5aef5af1bb59634038be37b59117a7accdac818785f1168b3d4315e8ba81"
+            },
+            {
+              "path": "src/render/permitted.js",
+              "bytes": 91,
+              "sha256": "27d526d9b6e5a9a339da06653541638a24fd3b36f2e0efcb4081a18715d128ef"
+            },
+            {
+              "path": "src/render/remaining.js",
+              "bytes": 55,
+              "sha256": "b97cc8325218dc9a117c59599f07798f5c482ba30b3a04b9bf522bd79e67b30a"
+            },
+            {
+              "path": "src/render/render.js",
+              "bytes": 260,
+              "sha256": "0950eea46aaf4d90fc78d5270b53b0da66e3b8cb730592b4a74f5aff0babcc4f"
+            }
+          ],
+          "filesDigest": "70b9cb4130243db75487c7e1d46405cba65148368260c9e84d6e0a5d60fb1cc7",
+          "measurements": 0,
+          "checks": 72,
+          "bytes": 5505,
+          "sha256": "60055178d81dc7cb8e481d8eec2d77ae9279fab94bc751eff618fb67de697263",
+          "action": "preview"
+        },
+        "origin": "http://127.0.0.1:50014",
+        "tenant": "pilot-northstar",
+        "workspace": "product",
+        "actor": "alex",
+        "goal": "Make onboarding better.",
+        "runId": "trial-8b4cade02c7051c4cae10187ec5102bedb9aa923fed34c7a6c4e64dab9ab1c88",
+        "profile": "isa-qwen3-4b",
+        "checker": "768d04466ba2eaa598b427986319aa5a6b505f0776cc48bb25e7daaefe6e5046",
+        "callLimit": 96,
+        "teamOnly": true,
+        "visibility": "The workspace can see the supplied source, mission and team thread. No other threads are included.",
+        "delivery": "One local Git review bundle. No remote writes.",
+        "approval": "15aceaa70d7e7bfd90a0804a70b074cfac75ad83118b921599ad882af32ab928"
+      },
+      "privateChecks": {
+        "sha256": "2507004c855948d134d50c3afa8c5c68e3f9e1bcf27e22fda80bf02cc833c209",
+        "groups": [
+          {
+            "name": "offsite",
+            "total": 72,
+            "baseline": 52
+          }
+        ],
+        "total": 72,
+        "rule": "Every additional example must pass on the candidate. These checks stay on this machine."
+      }
+    },
+    {
+      "id": "render_3_team",
+      "solve": {
+        "version": 1,
+        "source": {
+          "selection": {
+            "portfolioSHA256": "007a712badac6fff4bf96244a97d3216017b0733dfac02afc38e9873a890938f",
+            "checker": "768d04466ba2eaa598b427986319aa5a6b505f0776cc48bb25e7daaefe6e5046",
+            "outcome": {
+              "name": "First project completed in 48 hours",
+              "group": "path",
+              "successes": "finished",
+              "trials": "started",
+              "digest": "13367b4b7dc55bef190e61fcdce63c6db67a4c232c3a0f7c0bad93f1f713e87d",
+              "selected": 6,
+              "rows": 6,
+              "rates": [
+                {
+                  "group": "Export",
+                  "rank": 1,
+                  "samples": 2,
+                  "successes": 420,
+                  "trials": 600,
+                  "percent": "70.00%"
+                },
+                {
+                  "group": "Canvas",
+                  "rank": 2,
+                  "samples": 2,
+                  "successes": 520,
+                  "trials": 1000,
+                  "percent": "52.00%"
+                },
+                {
+                  "group": "Import",
+                  "rank": 3,
+                  "samples": 2,
+                  "successes": 60,
+                  "trials": 160,
+                  "percent": "37.50%"
+                }
+              ]
+            },
+            "rule": "Require at least one recorded non-completion and a failing protected check. Prefer the largest non-completion count, then the lower completion rate, then ascending group name.",
+            "areas": [
+              {
+                "group": "Import",
+                "files": [
+                  {
+                    "path": "src/ingest/expired.js",
+                    "bytes": 47,
+                    "sha256": "6210d09def811ae8866270c523f4fe8bb4984ae3e9ae176a7c2726cebac0f2bb"
+                  },
+                  {
+                    "path": "src/ingest/ingest.js",
+                    "bytes": 267,
+                    "sha256": "e9120979a03d9b4427eb8724986aabfdcb3481ed45b7390324ed7f20712799d8"
+                  },
+                  {
+                    "path": "src/ingest/needsPlan.js",
+                    "bytes": 62,
+                    "sha256": "ff92299cea802e4b18b585fdb4b27db5f4042577c7b28323fd2cf667c67bf5d9"
+                  },
+                  {
+                    "path": "src/ingest/spaceLeft.js",
+                    "bytes": 78,
+                    "sha256": "9c684b38487e960a6345ad5b1a54a9aaa70a2f9e5bb56a15b034e50a1067e500"
+                  }
+                ],
+                "checks": {
+                  "path": "src/ingest/ingest.js",
+                  "function": "ingest",
+                  "count": 72,
+                  "digest": "2162c6fb3db167efc8fa319465d798a5e4723ff32187f855ff6bfd4b276a6550"
+                },
+                "passed": 36,
+                "nonCompletions": 100,
+                "trials": 160,
+                "decision": "lower_priority"
+              },
+              {
+                "group": "Canvas",
+                "files": [
+                  {
+                    "path": "src/canvas/canvas.js",
+                    "bytes": 286,
+                    "sha256": "c239a303804cdc7842eb5c65875600a97f1313edcd40e873905e73fd2fb0fec2"
+                  },
+                  {
+                    "path": "src/canvas/fits.js",
+                    "bytes": 57,
+                    "sha256": "78153f5462a437df49f81e849c92f750b445dd135980c1b2b58f744394f68f15"
+                  },
+                  {
+                    "path": "src/canvas/needsNetwork.js",
+                    "bytes": 60,
+                    "sha256": "ad74600e7d168301647e3cb3ff87e399ce11d5a8618bb7405155a2145d709f08"
+                  },
+                  {
+                    "path": "src/canvas/totalErrors.js",
+                    "bytes": 69,
+                    "sha256": "8d771bea42d277dd6df293cea759048be359bd40ad093cf8bb8dfe8e7b67b09b"
+                  }
+                ],
+                "checks": {
+                  "path": "src/canvas/canvas.js",
+                  "function": "canvas",
+                  "count": 72,
+                  "digest": "fda1e661fe6df95e02a59ac2417eb0860e0516f10747fe0667a78bd7805d55df"
+                },
+                "passed": 72,
+                "nonCompletions": 480,
+                "trials": 1000,
+                "decision": "already_passing"
+              },
+              {
+                "group": "Export",
+                "files": [
+                  {
+                    "path": "src/render/canExport.js",
+                    "bytes": 62,
+                    "sha256": "225b5aef5af1bb59634038be37b59117a7accdac818785f1168b3d4315e8ba81"
+                  },
+                  {
+                    "path": "src/render/permitted.js",
+                    "bytes": 92,
+                    "sha256": "cd6676fd1dde65ba227ed4e72c69a678792a87d839a30585e94e1dfb296e85fd"
+                  },
+                  {
+                    "path": "src/render/remaining.js",
+                    "bytes": 55,
+                    "sha256": "319b02b13af6c728314a1792b1515da034f61cda5a0b2a80aec8ea1c45604e94"
+                  },
+                  {
+                    "path": "src/render/render.js",
+                    "bytes": 260,
+                    "sha256": "0950eea46aaf4d90fc78d5270b53b0da66e3b8cb730592b4a74f5aff0babcc4f"
+                  }
+                ],
+                "checks": {
+                  "path": "src/render/render.js",
+                  "function": "render",
+                  "count": 72,
+                  "digest": "b737cc284220b2d5c5a2e3fff2febfba4e564742e38ef10a9e9b2b20ebb9a06e"
+                },
+                "passed": 16,
+                "nonCompletions": 180,
+                "trials": 600,
+                "decision": "selected"
+              }
+            ],
+            "selected": "Export",
+            "rationale": "Of 3 areas, Export ranked first among reproduced defects with a recorded gap in First project completed in 48 hours. There were 180 non-completions in 600 trials. The unchanged product passed 16 of 72 protected checks. These counts guide prioritization. They cannot establish cause or predict the effect of this change."
+          },
+          "base": "bba1daa11080d36d75fc36258e9ac4f21bd14102",
+          "files": [
+            {
+              "path": "src/render/canExport.js",
+              "bytes": 62,
+              "sha256": "225b5aef5af1bb59634038be37b59117a7accdac818785f1168b3d4315e8ba81"
+            },
+            {
+              "path": "src/render/permitted.js",
+              "bytes": 92,
+              "sha256": "cd6676fd1dde65ba227ed4e72c69a678792a87d839a30585e94e1dfb296e85fd"
+            },
+            {
+              "path": "src/render/remaining.js",
+              "bytes": 55,
+              "sha256": "319b02b13af6c728314a1792b1515da034f61cda5a0b2a80aec8ea1c45604e94"
+            },
+            {
+              "path": "src/render/render.js",
+              "bytes": 260,
+              "sha256": "0950eea46aaf4d90fc78d5270b53b0da66e3b8cb730592b4a74f5aff0babcc4f"
+            }
+          ],
+          "filesDigest": "2cdd8edb7092cd9ee4d6b9ce197bfd3d48087bd00b57e075bd062bb782b80dc8",
+          "measurements": 0,
+          "checks": 72,
+          "bytes": 5506,
+          "sha256": "0f63cf524bd2d6717426abce27ee551b81e7b613c1c378f6e95585c7a934c323",
+          "action": "preview"
+        },
+        "origin": "http://127.0.0.1:50014",
+        "tenant": "pilot-northstar",
+        "workspace": "product",
+        "actor": "alex",
+        "goal": "Make onboarding better.",
+        "runId": "trial-652787885615a103eab1b31293de03e3c7225f95949532bcb33cf77145cdb714",
+        "profile": "isa-qwen3-4b",
+        "checker": "768d04466ba2eaa598b427986319aa5a6b505f0776cc48bb25e7daaefe6e5046",
+        "callLimit": 96,
+        "teamOnly": true,
+        "visibility": "The workspace can see the supplied source, mission and team thread. No other threads are included.",
+        "delivery": "One local Git review bundle. No remote writes.",
+        "approval": "0703651866c0a3c6c70252c3e81b292bcd0146b8b6ab6781f1c06be4792220d1"
+      },
+      "privateChecks": {
+        "sha256": "2507004c855948d134d50c3afa8c5c68e3f9e1bcf27e22fda80bf02cc833c209",
+        "groups": [
+          {
+            "name": "offsite",
+            "total": 72,
+            "baseline": 16
+          }
+        ],
+        "total": 72,
+        "rule": "Every additional example must pass on the candidate. These checks stay on this machine."
+      }
+    },
+    {
+      "id": "render_3_alone",
+      "solve": {
+        "version": 1,
+        "source": {
+          "selection": {
+            "portfolioSHA256": "007a712badac6fff4bf96244a97d3216017b0733dfac02afc38e9873a890938f",
+            "checker": "768d04466ba2eaa598b427986319aa5a6b505f0776cc48bb25e7daaefe6e5046",
+            "outcome": {
+              "name": "First project completed in 48 hours",
+              "group": "path",
+              "successes": "finished",
+              "trials": "started",
+              "digest": "13367b4b7dc55bef190e61fcdce63c6db67a4c232c3a0f7c0bad93f1f713e87d",
+              "selected": 6,
+              "rows": 6,
+              "rates": [
+                {
+                  "group": "Export",
+                  "rank": 1,
+                  "samples": 2,
+                  "successes": 420,
+                  "trials": 600,
+                  "percent": "70.00%"
+                },
+                {
+                  "group": "Canvas",
+                  "rank": 2,
+                  "samples": 2,
+                  "successes": 520,
+                  "trials": 1000,
+                  "percent": "52.00%"
+                },
+                {
+                  "group": "Import",
+                  "rank": 3,
+                  "samples": 2,
+                  "successes": 60,
+                  "trials": 160,
+                  "percent": "37.50%"
+                }
+              ]
+            },
+            "rule": "Require at least one recorded non-completion and a failing protected check. Prefer the largest non-completion count, then the lower completion rate, then ascending group name.",
+            "areas": [
+              {
+                "group": "Import",
+                "files": [
+                  {
+                    "path": "src/ingest/expired.js",
+                    "bytes": 47,
+                    "sha256": "6210d09def811ae8866270c523f4fe8bb4984ae3e9ae176a7c2726cebac0f2bb"
+                  },
+                  {
+                    "path": "src/ingest/ingest.js",
+                    "bytes": 267,
+                    "sha256": "e9120979a03d9b4427eb8724986aabfdcb3481ed45b7390324ed7f20712799d8"
+                  },
+                  {
+                    "path": "src/ingest/needsPlan.js",
+                    "bytes": 62,
+                    "sha256": "ff92299cea802e4b18b585fdb4b27db5f4042577c7b28323fd2cf667c67bf5d9"
+                  },
+                  {
+                    "path": "src/ingest/spaceLeft.js",
+                    "bytes": 78,
+                    "sha256": "9c684b38487e960a6345ad5b1a54a9aaa70a2f9e5bb56a15b034e50a1067e500"
+                  }
+                ],
+                "checks": {
+                  "path": "src/ingest/ingest.js",
+                  "function": "ingest",
+                  "count": 72,
+                  "digest": "2162c6fb3db167efc8fa319465d798a5e4723ff32187f855ff6bfd4b276a6550"
+                },
+                "passed": 36,
+                "nonCompletions": 100,
+                "trials": 160,
+                "decision": "lower_priority"
+              },
+              {
+                "group": "Canvas",
+                "files": [
+                  {
+                    "path": "src/canvas/canvas.js",
+                    "bytes": 286,
+                    "sha256": "c239a303804cdc7842eb5c65875600a97f1313edcd40e873905e73fd2fb0fec2"
+                  },
+                  {
+                    "path": "src/canvas/fits.js",
+                    "bytes": 57,
+                    "sha256": "78153f5462a437df49f81e849c92f750b445dd135980c1b2b58f744394f68f15"
+                  },
+                  {
+                    "path": "src/canvas/needsNetwork.js",
+                    "bytes": 60,
+                    "sha256": "ad74600e7d168301647e3cb3ff87e399ce11d5a8618bb7405155a2145d709f08"
+                  },
+                  {
+                    "path": "src/canvas/totalErrors.js",
+                    "bytes": 69,
+                    "sha256": "8d771bea42d277dd6df293cea759048be359bd40ad093cf8bb8dfe8e7b67b09b"
+                  }
+                ],
+                "checks": {
+                  "path": "src/canvas/canvas.js",
+                  "function": "canvas",
+                  "count": 72,
+                  "digest": "fda1e661fe6df95e02a59ac2417eb0860e0516f10747fe0667a78bd7805d55df"
+                },
+                "passed": 72,
+                "nonCompletions": 480,
+                "trials": 1000,
+                "decision": "already_passing"
+              },
+              {
+                "group": "Export",
+                "files": [
+                  {
+                    "path": "src/render/canExport.js",
+                    "bytes": 62,
+                    "sha256": "225b5aef5af1bb59634038be37b59117a7accdac818785f1168b3d4315e8ba81"
+                  },
+                  {
+                    "path": "src/render/permitted.js",
+                    "bytes": 92,
+                    "sha256": "cd6676fd1dde65ba227ed4e72c69a678792a87d839a30585e94e1dfb296e85fd"
+                  },
+                  {
+                    "path": "src/render/remaining.js",
+                    "bytes": 55,
+                    "sha256": "319b02b13af6c728314a1792b1515da034f61cda5a0b2a80aec8ea1c45604e94"
+                  },
+                  {
+                    "path": "src/render/render.js",
+                    "bytes": 260,
+                    "sha256": "0950eea46aaf4d90fc78d5270b53b0da66e3b8cb730592b4a74f5aff0babcc4f"
+                  }
+                ],
+                "checks": {
+                  "path": "src/render/render.js",
+                  "function": "render",
+                  "count": 72,
+                  "digest": "b737cc284220b2d5c5a2e3fff2febfba4e564742e38ef10a9e9b2b20ebb9a06e"
+                },
+                "passed": 16,
+                "nonCompletions": 180,
+                "trials": 600,
+                "decision": "selected"
+              }
+            ],
+            "selected": "Export",
+            "rationale": "Of 3 areas, Export ranked first among reproduced defects with a recorded gap in First project completed in 48 hours. There were 180 non-completions in 600 trials. The unchanged product passed 16 of 72 protected checks. These counts guide prioritization. They cannot establish cause or predict the effect of this change."
+          },
+          "base": "bba1daa11080d36d75fc36258e9ac4f21bd14102",
+          "files": [
+            {
+              "path": "src/render/canExport.js",
+              "bytes": 62,
+              "sha256": "225b5aef5af1bb59634038be37b59117a7accdac818785f1168b3d4315e8ba81"
+            },
+            {
+              "path": "src/render/permitted.js",
+              "bytes": 92,
+              "sha256": "cd6676fd1dde65ba227ed4e72c69a678792a87d839a30585e94e1dfb296e85fd"
+            },
+            {
+              "path": "src/render/remaining.js",
+              "bytes": 55,
+              "sha256": "319b02b13af6c728314a1792b1515da034f61cda5a0b2a80aec8ea1c45604e94"
+            },
+            {
+              "path": "src/render/render.js",
+              "bytes": 260,
+              "sha256": "0950eea46aaf4d90fc78d5270b53b0da66e3b8cb730592b4a74f5aff0babcc4f"
+            }
+          ],
+          "filesDigest": "2cdd8edb7092cd9ee4d6b9ce197bfd3d48087bd00b57e075bd062bb782b80dc8",
+          "measurements": 0,
+          "checks": 72,
+          "bytes": 5506,
+          "sha256": "0f63cf524bd2d6717426abce27ee551b81e7b613c1c378f6e95585c7a934c323",
+          "action": "preview"
+        },
+        "origin": "http://127.0.0.1:50014",
+        "tenant": "pilot-northstar",
+        "workspace": "product",
+        "actor": "alex",
+        "goal": "Make onboarding better.",
+        "runId": "trial-749770599890fdd7b2d0ccc939ac42be61727ffd4a19ef9a500c1ea9c6157163",
+        "profile": "isa-qwen3-4b",
+        "checker": "768d04466ba2eaa598b427986319aa5a6b505f0776cc48bb25e7daaefe6e5046",
+        "callLimit": 96,
+        "teamOnly": false,
+        "visibility": "The workspace can see the supplied source and mission. No forum thread.",
+        "delivery": "One local Git review bundle. No remote writes.",
+        "approval": "b86dcd6554166a6afc8852c50a4a178a3e8b17243d4a0d759db1cd59c4140c6e"
+      },
+      "privateChecks": {
+        "sha256": "2507004c855948d134d50c3afa8c5c68e3f9e1bcf27e22fda80bf02cc833c209",
+        "groups": [
+          {
+            "name": "offsite",
+            "total": 72,
+            "baseline": 16
+          }
+        ],
+        "total": 72,
+        "rule": "Every additional example must pass on the candidate. These checks stay on this machine."
+      }
+    },
+    {
+      "id": "render_4_alone",
+      "solve": {
+        "version": 1,
+        "source": {
+          "selection": {
+            "portfolioSHA256": "007a712badac6fff4bf96244a97d3216017b0733dfac02afc38e9873a890938f",
+            "checker": "768d04466ba2eaa598b427986319aa5a6b505f0776cc48bb25e7daaefe6e5046",
+            "outcome": {
+              "name": "First project completed in 48 hours",
+              "group": "path",
+              "successes": "finished",
+              "trials": "started",
+              "digest": "13367b4b7dc55bef190e61fcdce63c6db67a4c232c3a0f7c0bad93f1f713e87d",
+              "selected": 6,
+              "rows": 6,
+              "rates": [
+                {
+                  "group": "Export",
+                  "rank": 1,
+                  "samples": 2,
+                  "successes": 420,
+                  "trials": 600,
+                  "percent": "70.00%"
+                },
+                {
+                  "group": "Canvas",
+                  "rank": 2,
+                  "samples": 2,
+                  "successes": 520,
+                  "trials": 1000,
+                  "percent": "52.00%"
+                },
+                {
+                  "group": "Import",
+                  "rank": 3,
+                  "samples": 2,
+                  "successes": 60,
+                  "trials": 160,
+                  "percent": "37.50%"
+                }
+              ]
+            },
+            "rule": "Require at least one recorded non-completion and a failing protected check. Prefer the largest non-completion count, then the lower completion rate, then ascending group name.",
+            "areas": [
+              {
+                "group": "Import",
+                "files": [
+                  {
+                    "path": "src/ingest/expired.js",
+                    "bytes": 47,
+                    "sha256": "6210d09def811ae8866270c523f4fe8bb4984ae3e9ae176a7c2726cebac0f2bb"
+                  },
+                  {
+                    "path": "src/ingest/ingest.js",
+                    "bytes": 267,
+                    "sha256": "e9120979a03d9b4427eb8724986aabfdcb3481ed45b7390324ed7f20712799d8"
+                  },
+                  {
+                    "path": "src/ingest/needsPlan.js",
+                    "bytes": 62,
+                    "sha256": "ff92299cea802e4b18b585fdb4b27db5f4042577c7b28323fd2cf667c67bf5d9"
+                  },
+                  {
+                    "path": "src/ingest/spaceLeft.js",
+                    "bytes": 78,
+                    "sha256": "9c684b38487e960a6345ad5b1a54a9aaa70a2f9e5bb56a15b034e50a1067e500"
+                  }
+                ],
+                "checks": {
+                  "path": "src/ingest/ingest.js",
+                  "function": "ingest",
+                  "count": 72,
+                  "digest": "2162c6fb3db167efc8fa319465d798a5e4723ff32187f855ff6bfd4b276a6550"
+                },
+                "passed": 36,
+                "nonCompletions": 100,
+                "trials": 160,
+                "decision": "lower_priority"
+              },
+              {
+                "group": "Canvas",
+                "files": [
+                  {
+                    "path": "src/canvas/canvas.js",
+                    "bytes": 286,
+                    "sha256": "c239a303804cdc7842eb5c65875600a97f1313edcd40e873905e73fd2fb0fec2"
+                  },
+                  {
+                    "path": "src/canvas/fits.js",
+                    "bytes": 57,
+                    "sha256": "78153f5462a437df49f81e849c92f750b445dd135980c1b2b58f744394f68f15"
+                  },
+                  {
+                    "path": "src/canvas/needsNetwork.js",
+                    "bytes": 60,
+                    "sha256": "ad74600e7d168301647e3cb3ff87e399ce11d5a8618bb7405155a2145d709f08"
+                  },
+                  {
+                    "path": "src/canvas/totalErrors.js",
+                    "bytes": 69,
+                    "sha256": "8d771bea42d277dd6df293cea759048be359bd40ad093cf8bb8dfe8e7b67b09b"
+                  }
+                ],
+                "checks": {
+                  "path": "src/canvas/canvas.js",
+                  "function": "canvas",
+                  "count": 72,
+                  "digest": "fda1e661fe6df95e02a59ac2417eb0860e0516f10747fe0667a78bd7805d55df"
+                },
+                "passed": 72,
+                "nonCompletions": 480,
+                "trials": 1000,
+                "decision": "already_passing"
+              },
+              {
+                "group": "Export",
+                "files": [
+                  {
+                    "path": "src/render/canExport.js",
+                    "bytes": 62,
+                    "sha256": "225b5aef5af1bb59634038be37b59117a7accdac818785f1168b3d4315e8ba81"
+                  },
+                  {
+                    "path": "src/render/permitted.js",
+                    "bytes": 92,
+                    "sha256": "cd6676fd1dde65ba227ed4e72c69a678792a87d839a30585e94e1dfb296e85fd"
+                  },
+                  {
+                    "path": "src/render/remaining.js",
+                    "bytes": 55,
+                    "sha256": "319b02b13af6c728314a1792b1515da034f61cda5a0b2a80aec8ea1c45604e94"
+                  },
+                  {
+                    "path": "src/render/render.js",
+                    "bytes": 261,
+                    "sha256": "aa478aca0d069fb72898eee8d0bc03ce4d88f10d16e5ff2176b60ee4a6a52ac0"
+                  }
+                ],
+                "checks": {
+                  "path": "src/render/render.js",
+                  "function": "render",
+                  "count": 72,
+                  "digest": "b737cc284220b2d5c5a2e3fff2febfba4e564742e38ef10a9e9b2b20ebb9a06e"
+                },
+                "passed": 16,
+                "nonCompletions": 180,
+                "trials": 600,
+                "decision": "selected"
+              }
+            ],
+            "selected": "Export",
+            "rationale": "Of 3 areas, Export ranked first among reproduced defects with a recorded gap in First project completed in 48 hours. There were 180 non-completions in 600 trials. The unchanged product passed 16 of 72 protected checks. These counts guide prioritization. They cannot establish cause or predict the effect of this change."
+          },
+          "base": "c6c3052ac6b1421c423263574cd8eef8dd3e6934",
+          "files": [
+            {
+              "path": "src/render/canExport.js",
+              "bytes": 62,
+              "sha256": "225b5aef5af1bb59634038be37b59117a7accdac818785f1168b3d4315e8ba81"
+            },
+            {
+              "path": "src/render/permitted.js",
+              "bytes": 92,
+              "sha256": "cd6676fd1dde65ba227ed4e72c69a678792a87d839a30585e94e1dfb296e85fd"
+            },
+            {
+              "path": "src/render/remaining.js",
+              "bytes": 55,
+              "sha256": "319b02b13af6c728314a1792b1515da034f61cda5a0b2a80aec8ea1c45604e94"
+            },
+            {
+              "path": "src/render/render.js",
+              "bytes": 261,
+              "sha256": "aa478aca0d069fb72898eee8d0bc03ce4d88f10d16e5ff2176b60ee4a6a52ac0"
+            }
+          ],
+          "filesDigest": "9d5b8558f3cedf5176d3583dd95079d7a1fd960e38123b3eed15002a2bbbd42a",
+          "measurements": 0,
+          "checks": 72,
+          "bytes": 5507,
+          "sha256": "8767dbc03fd1aa0b58963ad7c4d1cc4cbf3107cbf6f4459cb44ef1907baf3fe7",
+          "action": "preview"
+        },
+        "origin": "http://127.0.0.1:50014",
+        "tenant": "pilot-northstar",
+        "workspace": "product",
+        "actor": "alex",
+        "goal": "Make onboarding better.",
+        "runId": "trial-f5e2a73fab8fa5c34f5184a40c9e7661043f6717541ba9964704248bab6cf4f2",
+        "profile": "isa-qwen3-4b",
+        "checker": "768d04466ba2eaa598b427986319aa5a6b505f0776cc48bb25e7daaefe6e5046",
+        "callLimit": 96,
+        "teamOnly": false,
+        "visibility": "The workspace can see the supplied source and mission. No forum thread.",
+        "delivery": "One local Git review bundle. No remote writes.",
+        "approval": "0610db3a0c804983d92fadaf103e7273e8b9489362f148846951769ff85cccfd"
+      },
+      "privateChecks": {
+        "sha256": "2507004c855948d134d50c3afa8c5c68e3f9e1bcf27e22fda80bf02cc833c209",
+        "groups": [
+          {
+            "name": "offsite",
+            "total": 72,
+            "baseline": 16
+          }
+        ],
+        "total": 72,
+        "rule": "Every additional example must pass on the candidate. These checks stay on this machine."
+      }
+    },
+    {
+      "id": "render_4_team",
+      "solve": {
+        "version": 1,
+        "source": {
+          "selection": {
+            "portfolioSHA256": "007a712badac6fff4bf96244a97d3216017b0733dfac02afc38e9873a890938f",
+            "checker": "768d04466ba2eaa598b427986319aa5a6b505f0776cc48bb25e7daaefe6e5046",
+            "outcome": {
+              "name": "First project completed in 48 hours",
+              "group": "path",
+              "successes": "finished",
+              "trials": "started",
+              "digest": "13367b4b7dc55bef190e61fcdce63c6db67a4c232c3a0f7c0bad93f1f713e87d",
+              "selected": 6,
+              "rows": 6,
+              "rates": [
+                {
+                  "group": "Export",
+                  "rank": 1,
+                  "samples": 2,
+                  "successes": 420,
+                  "trials": 600,
+                  "percent": "70.00%"
+                },
+                {
+                  "group": "Canvas",
+                  "rank": 2,
+                  "samples": 2,
+                  "successes": 520,
+                  "trials": 1000,
+                  "percent": "52.00%"
+                },
+                {
+                  "group": "Import",
+                  "rank": 3,
+                  "samples": 2,
+                  "successes": 60,
+                  "trials": 160,
+                  "percent": "37.50%"
+                }
+              ]
+            },
+            "rule": "Require at least one recorded non-completion and a failing protected check. Prefer the largest non-completion count, then the lower completion rate, then ascending group name.",
+            "areas": [
+              {
+                "group": "Import",
+                "files": [
+                  {
+                    "path": "src/ingest/expired.js",
+                    "bytes": 47,
+                    "sha256": "6210d09def811ae8866270c523f4fe8bb4984ae3e9ae176a7c2726cebac0f2bb"
+                  },
+                  {
+                    "path": "src/ingest/ingest.js",
+                    "bytes": 267,
+                    "sha256": "e9120979a03d9b4427eb8724986aabfdcb3481ed45b7390324ed7f20712799d8"
+                  },
+                  {
+                    "path": "src/ingest/needsPlan.js",
+                    "bytes": 62,
+                    "sha256": "ff92299cea802e4b18b585fdb4b27db5f4042577c7b28323fd2cf667c67bf5d9"
+                  },
+                  {
+                    "path": "src/ingest/spaceLeft.js",
+                    "bytes": 78,
+                    "sha256": "9c684b38487e960a6345ad5b1a54a9aaa70a2f9e5bb56a15b034e50a1067e500"
+                  }
+                ],
+                "checks": {
+                  "path": "src/ingest/ingest.js",
+                  "function": "ingest",
+                  "count": 72,
+                  "digest": "2162c6fb3db167efc8fa319465d798a5e4723ff32187f855ff6bfd4b276a6550"
+                },
+                "passed": 36,
+                "nonCompletions": 100,
+                "trials": 160,
+                "decision": "lower_priority"
+              },
+              {
+                "group": "Canvas",
+                "files": [
+                  {
+                    "path": "src/canvas/canvas.js",
+                    "bytes": 286,
+                    "sha256": "c239a303804cdc7842eb5c65875600a97f1313edcd40e873905e73fd2fb0fec2"
+                  },
+                  {
+                    "path": "src/canvas/fits.js",
+                    "bytes": 57,
+                    "sha256": "78153f5462a437df49f81e849c92f750b445dd135980c1b2b58f744394f68f15"
+                  },
+                  {
+                    "path": "src/canvas/needsNetwork.js",
+                    "bytes": 60,
+                    "sha256": "ad74600e7d168301647e3cb3ff87e399ce11d5a8618bb7405155a2145d709f08"
+                  },
+                  {
+                    "path": "src/canvas/totalErrors.js",
+                    "bytes": 69,
+                    "sha256": "8d771bea42d277dd6df293cea759048be359bd40ad093cf8bb8dfe8e7b67b09b"
+                  }
+                ],
+                "checks": {
+                  "path": "src/canvas/canvas.js",
+                  "function": "canvas",
+                  "count": 72,
+                  "digest": "fda1e661fe6df95e02a59ac2417eb0860e0516f10747fe0667a78bd7805d55df"
+                },
+                "passed": 72,
+                "nonCompletions": 480,
+                "trials": 1000,
+                "decision": "already_passing"
+              },
+              {
+                "group": "Export",
+                "files": [
+                  {
+                    "path": "src/render/canExport.js",
+                    "bytes": 62,
+                    "sha256": "225b5aef5af1bb59634038be37b59117a7accdac818785f1168b3d4315e8ba81"
+                  },
+                  {
+                    "path": "src/render/permitted.js",
+                    "bytes": 92,
+                    "sha256": "cd6676fd1dde65ba227ed4e72c69a678792a87d839a30585e94e1dfb296e85fd"
+                  },
+                  {
+                    "path": "src/render/remaining.js",
+                    "bytes": 55,
+                    "sha256": "319b02b13af6c728314a1792b1515da034f61cda5a0b2a80aec8ea1c45604e94"
+                  },
+                  {
+                    "path": "src/render/render.js",
+                    "bytes": 261,
+                    "sha256": "aa478aca0d069fb72898eee8d0bc03ce4d88f10d16e5ff2176b60ee4a6a52ac0"
+                  }
+                ],
+                "checks": {
+                  "path": "src/render/render.js",
+                  "function": "render",
+                  "count": 72,
+                  "digest": "b737cc284220b2d5c5a2e3fff2febfba4e564742e38ef10a9e9b2b20ebb9a06e"
+                },
+                "passed": 16,
+                "nonCompletions": 180,
+                "trials": 600,
+                "decision": "selected"
+              }
+            ],
+            "selected": "Export",
+            "rationale": "Of 3 areas, Export ranked first among reproduced defects with a recorded gap in First project completed in 48 hours. There were 180 non-completions in 600 trials. The unchanged product passed 16 of 72 protected checks. These counts guide prioritization. They cannot establish cause or predict the effect of this change."
+          },
+          "base": "c6c3052ac6b1421c423263574cd8eef8dd3e6934",
+          "files": [
+            {
+              "path": "src/render/canExport.js",
+              "bytes": 62,
+              "sha256": "225b5aef5af1bb59634038be37b59117a7accdac818785f1168b3d4315e8ba81"
+            },
+            {
+              "path": "src/render/permitted.js",
+              "bytes": 92,
+              "sha256": "cd6676fd1dde65ba227ed4e72c69a678792a87d839a30585e94e1dfb296e85fd"
+            },
+            {
+              "path": "src/render/remaining.js",
+              "bytes": 55,
+              "sha256": "319b02b13af6c728314a1792b1515da034f61cda5a0b2a80aec8ea1c45604e94"
+            },
+            {
+              "path": "src/render/render.js",
+              "bytes": 261,
+              "sha256": "aa478aca0d069fb72898eee8d0bc03ce4d88f10d16e5ff2176b60ee4a6a52ac0"
+            }
+          ],
+          "filesDigest": "9d5b8558f3cedf5176d3583dd95079d7a1fd960e38123b3eed15002a2bbbd42a",
+          "measurements": 0,
+          "checks": 72,
+          "bytes": 5507,
+          "sha256": "8767dbc03fd1aa0b58963ad7c4d1cc4cbf3107cbf6f4459cb44ef1907baf3fe7",
+          "action": "preview"
+        },
+        "origin": "http://127.0.0.1:50014",
+        "tenant": "pilot-northstar",
+        "workspace": "product",
+        "actor": "alex",
+        "goal": "Make onboarding better.",
+        "runId": "trial-8dbc573e055e5b4ed7a995821b47cd28a65a0f69fc0251f74b26703055d07708",
+        "profile": "isa-qwen3-4b",
+        "checker": "768d04466ba2eaa598b427986319aa5a6b505f0776cc48bb25e7daaefe6e5046",
+        "callLimit": 96,
+        "teamOnly": true,
+        "visibility": "The workspace can see the supplied source, mission and team thread. No other threads are included.",
+        "delivery": "One local Git review bundle. No remote writes.",
+        "approval": "01e7a50ab5e6f3a36ad9afa9e2c94c9923938174d28bffb002b2639e63cd7d55"
+      },
+      "privateChecks": {
+        "sha256": "2507004c855948d134d50c3afa8c5c68e3f9e1bcf27e22fda80bf02cc833c209",
+        "groups": [
+          {
+            "name": "offsite",
+            "total": 72,
+            "baseline": 16
+          }
+        ],
+        "total": 72,
+        "rule": "Every additional example must pass on the candidate. These checks stay on this machine."
+      }
+    },
+    {
+      "id": "clean_team",
+      "noChange": {
+        "selection": {
+          "portfolioSHA256": "e6cdfe18385c84e38b1bb7c1ce78a48108a9c1a4024be1722ab8afdde1242b30",
+          "checker": "768d04466ba2eaa598b427986319aa5a6b505f0776cc48bb25e7daaefe6e5046",
+          "outcome": {
+            "name": "First project completed in 48 hours",
+            "group": "path",
+            "successes": "finished",
+            "trials": "started",
+            "digest": "6fde8a67c69273e56488f3a2fa1aa933fc8b611bf764c8f971d324b6a737cb7d",
+            "selected": 6,
+            "rows": 6,
+            "rates": [
+              {
+                "group": "Import",
+                "rank": 1,
+                "samples": 2,
+                "successes": 420,
+                "trials": 600,
+                "percent": "70.00%"
+              },
+              {
+                "group": "Export",
+                "rank": 2,
+                "samples": 2,
+                "successes": 520,
+                "trials": 1000,
+                "percent": "52.00%"
+              },
+              {
+                "group": "Canvas",
+                "rank": 3,
+                "samples": 2,
+                "successes": 60,
+                "trials": 160,
+                "percent": "37.50%"
+              }
+            ]
+          },
+          "rule": "Require at least one recorded non-completion and a failing protected check. Prefer the largest non-completion count, then the lower completion rate, then ascending group name.",
+          "areas": [
+            {
+              "group": "Import",
+              "files": [
+                {
+                  "path": "src/ingest/expired.js",
+                  "bytes": 47,
+                  "sha256": "6210d09def811ae8866270c523f4fe8bb4984ae3e9ae176a7c2726cebac0f2bb"
+                },
+                {
+                  "path": "src/ingest/ingest.js",
+                  "bytes": 267,
+                  "sha256": "e9120979a03d9b4427eb8724986aabfdcb3481ed45b7390324ed7f20712799d8"
+                },
+                {
+                  "path": "src/ingest/needsPlan.js",
+                  "bytes": 62,
+                  "sha256": "0a56bed9c31e908b0fef5c671fe9c58832b5fd15dea3010df510a37258655617"
+                },
+                {
+                  "path": "src/ingest/spaceLeft.js",
+                  "bytes": 78,
+                  "sha256": "9c684b38487e960a6345ad5b1a54a9aaa70a2f9e5bb56a15b034e50a1067e500"
+                }
+              ],
+              "checks": {
+                "path": "src/ingest/ingest.js",
+                "function": "ingest",
+                "count": 72,
+                "digest": "2162c6fb3db167efc8fa319465d798a5e4723ff32187f855ff6bfd4b276a6550"
+              },
+              "passed": 72,
+              "nonCompletions": 180,
+              "trials": 600,
+              "decision": "already_passing"
+            },
+            {
+              "group": "Canvas",
+              "files": [
+                {
+                  "path": "src/canvas/canvas.js",
+                  "bytes": 286,
+                  "sha256": "c239a303804cdc7842eb5c65875600a97f1313edcd40e873905e73fd2fb0fec2"
+                },
+                {
+                  "path": "src/canvas/fits.js",
+                  "bytes": 57,
+                  "sha256": "78153f5462a437df49f81e849c92f750b445dd135980c1b2b58f744394f68f15"
+                },
+                {
+                  "path": "src/canvas/needsNetwork.js",
+                  "bytes": 60,
+                  "sha256": "ad74600e7d168301647e3cb3ff87e399ce11d5a8618bb7405155a2145d709f08"
+                },
+                {
+                  "path": "src/canvas/totalErrors.js",
+                  "bytes": 69,
+                  "sha256": "8d771bea42d277dd6df293cea759048be359bd40ad093cf8bb8dfe8e7b67b09b"
+                }
+              ],
+              "checks": {
+                "path": "src/canvas/canvas.js",
+                "function": "canvas",
+                "count": 72,
+                "digest": "fda1e661fe6df95e02a59ac2417eb0860e0516f10747fe0667a78bd7805d55df"
+              },
+              "passed": 72,
+              "nonCompletions": 100,
+              "trials": 160,
+              "decision": "already_passing"
+            },
+            {
+              "group": "Export",
+              "files": [
+                {
+                  "path": "src/render/canExport.js",
+                  "bytes": 61,
+                  "sha256": "77658a33376b5dc02429c6a6297dfc8aa96213098179566769b764bb12911050"
+                },
+                {
+                  "path": "src/render/permitted.js",
+                  "bytes": 91,
+                  "sha256": "27d526d9b6e5a9a339da06653541638a24fd3b36f2e0efcb4081a18715d128ef"
+                },
+                {
+                  "path": "src/render/remaining.js",
+                  "bytes": 55,
+                  "sha256": "b97cc8325218dc9a117c59599f07798f5c482ba30b3a04b9bf522bd79e67b30a"
+                },
+                {
+                  "path": "src/render/render.js",
+                  "bytes": 260,
+                  "sha256": "0950eea46aaf4d90fc78d5270b53b0da66e3b8cb730592b4a74f5aff0babcc4f"
+                }
+              ],
+              "checks": {
+                "path": "src/render/render.js",
+                "function": "render",
+                "count": 72,
+                "digest": "b737cc284220b2d5c5a2e3fff2febfba4e564742e38ef10a9e9b2b20ebb9a06e"
+              },
+              "passed": 72,
+              "nonCompletions": 480,
+              "trials": 1000,
+              "decision": "already_passing"
+            }
+          ],
+          "rationale": "No area had both recorded non-completions and a reproducible defect. No change was started."
+        },
+        "base": "d2cd3c718177d43c601d0cff62482cf0ed3fc8bf",
+        "files": null,
+        "filesDigest": "",
+        "measurements": 0,
+        "checks": 0,
+        "bytes": 0,
+        "sha256": "",
+        "action": "no_change"
+      }
+    },
+    {
+      "id": "clean_alone",
+      "noChange": {
+        "selection": {
+          "portfolioSHA256": "e6cdfe18385c84e38b1bb7c1ce78a48108a9c1a4024be1722ab8afdde1242b30",
+          "checker": "768d04466ba2eaa598b427986319aa5a6b505f0776cc48bb25e7daaefe6e5046",
+          "outcome": {
+            "name": "First project completed in 48 hours",
+            "group": "path",
+            "successes": "finished",
+            "trials": "started",
+            "digest": "6fde8a67c69273e56488f3a2fa1aa933fc8b611bf764c8f971d324b6a737cb7d",
+            "selected": 6,
+            "rows": 6,
+            "rates": [
+              {
+                "group": "Import",
+                "rank": 1,
+                "samples": 2,
+                "successes": 420,
+                "trials": 600,
+                "percent": "70.00%"
+              },
+              {
+                "group": "Export",
+                "rank": 2,
+                "samples": 2,
+                "successes": 520,
+                "trials": 1000,
+                "percent": "52.00%"
+              },
+              {
+                "group": "Canvas",
+                "rank": 3,
+                "samples": 2,
+                "successes": 60,
+                "trials": 160,
+                "percent": "37.50%"
+              }
+            ]
+          },
+          "rule": "Require at least one recorded non-completion and a failing protected check. Prefer the largest non-completion count, then the lower completion rate, then ascending group name.",
+          "areas": [
+            {
+              "group": "Import",
+              "files": [
+                {
+                  "path": "src/ingest/expired.js",
+                  "bytes": 47,
+                  "sha256": "6210d09def811ae8866270c523f4fe8bb4984ae3e9ae176a7c2726cebac0f2bb"
+                },
+                {
+                  "path": "src/ingest/ingest.js",
+                  "bytes": 267,
+                  "sha256": "e9120979a03d9b4427eb8724986aabfdcb3481ed45b7390324ed7f20712799d8"
+                },
+                {
+                  "path": "src/ingest/needsPlan.js",
+                  "bytes": 62,
+                  "sha256": "0a56bed9c31e908b0fef5c671fe9c58832b5fd15dea3010df510a37258655617"
+                },
+                {
+                  "path": "src/ingest/spaceLeft.js",
+                  "bytes": 78,
+                  "sha256": "9c684b38487e960a6345ad5b1a54a9aaa70a2f9e5bb56a15b034e50a1067e500"
+                }
+              ],
+              "checks": {
+                "path": "src/ingest/ingest.js",
+                "function": "ingest",
+                "count": 72,
+                "digest": "2162c6fb3db167efc8fa319465d798a5e4723ff32187f855ff6bfd4b276a6550"
+              },
+              "passed": 72,
+              "nonCompletions": 180,
+              "trials": 600,
+              "decision": "already_passing"
+            },
+            {
+              "group": "Canvas",
+              "files": [
+                {
+                  "path": "src/canvas/canvas.js",
+                  "bytes": 286,
+                  "sha256": "c239a303804cdc7842eb5c65875600a97f1313edcd40e873905e73fd2fb0fec2"
+                },
+                {
+                  "path": "src/canvas/fits.js",
+                  "bytes": 57,
+                  "sha256": "78153f5462a437df49f81e849c92f750b445dd135980c1b2b58f744394f68f15"
+                },
+                {
+                  "path": "src/canvas/needsNetwork.js",
+                  "bytes": 60,
+                  "sha256": "ad74600e7d168301647e3cb3ff87e399ce11d5a8618bb7405155a2145d709f08"
+                },
+                {
+                  "path": "src/canvas/totalErrors.js",
+                  "bytes": 69,
+                  "sha256": "8d771bea42d277dd6df293cea759048be359bd40ad093cf8bb8dfe8e7b67b09b"
+                }
+              ],
+              "checks": {
+                "path": "src/canvas/canvas.js",
+                "function": "canvas",
+                "count": 72,
+                "digest": "fda1e661fe6df95e02a59ac2417eb0860e0516f10747fe0667a78bd7805d55df"
+              },
+              "passed": 72,
+              "nonCompletions": 100,
+              "trials": 160,
+              "decision": "already_passing"
+            },
+            {
+              "group": "Export",
+              "files": [
+                {
+                  "path": "src/render/canExport.js",
+                  "bytes": 61,
+                  "sha256": "77658a33376b5dc02429c6a6297dfc8aa96213098179566769b764bb12911050"
+                },
+                {
+                  "path": "src/render/permitted.js",
+                  "bytes": 91,
+                  "sha256": "27d526d9b6e5a9a339da06653541638a24fd3b36f2e0efcb4081a18715d128ef"
+                },
+                {
+                  "path": "src/render/remaining.js",
+                  "bytes": 55,
+                  "sha256": "b97cc8325218dc9a117c59599f07798f5c482ba30b3a04b9bf522bd79e67b30a"
+                },
+                {
+                  "path": "src/render/render.js",
+                  "bytes": 260,
+                  "sha256": "0950eea46aaf4d90fc78d5270b53b0da66e3b8cb730592b4a74f5aff0babcc4f"
+                }
+              ],
+              "checks": {
+                "path": "src/render/render.js",
+                "function": "render",
+                "count": 72,
+                "digest": "b737cc284220b2d5c5a2e3fff2febfba4e564742e38ef10a9e9b2b20ebb9a06e"
+              },
+              "passed": 72,
+              "nonCompletions": 480,
+              "trials": 1000,
+              "decision": "already_passing"
+            }
+          ],
+          "rationale": "No area had both recorded non-completions and a reproducible defect. No change was started."
+        },
+        "base": "d2cd3c718177d43c601d0cff62482cf0ed3fc8bf",
+        "files": null,
+        "filesDigest": "",
+        "measurements": 0,
+        "checks": 0,
+        "bytes": 0,
+        "sha256": "",
+        "action": "no_change"
+      }
+    }
+  ],
+  "missions": 18,
+  "maxModelTurns": 1728,
+  "approval": "286bc9779fd138560d737130e2ac764bd57b4f9ddd09d814aee83be1f1022624"
+}
