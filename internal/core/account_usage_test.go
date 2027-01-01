@@ -9,6 +9,23 @@ import (
 	"time"
 )
 
+func TestApplicationTurnAccounting(t *testing.T) {
+	if !(Expense{Provider: "application/reviewer", Account: applicationAccount}).applicationTurn() {
+		t.Fatal("expected a host-billed reviewer")
+	}
+	for _, expense := range []Expense{
+		{Provider: "application/reviewer", Account: applicationAccount, Reserved: 1},
+		{Provider: "application/reviewer", Account: "other"},
+		{Provider: "application/verifier", Account: applicationAccount},
+		{Provider: "anthropic/reviewer", Account: applicationAccount},
+		{Provider: "openai/lead", Account: applicationAccount},
+	} {
+		if expense.applicationTurn() {
+			t.Fatalf("misclassified workspace receipt: %+v", expense)
+		}
+	}
+}
+
 func TestAccountUsage(t *testing.T) {
 	s := database(t)
 	p := seed(t, s)

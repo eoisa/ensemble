@@ -2,6 +2,7 @@ package core
 
 import (
 	"slices"
+	"strings"
 
 	"github.com/eoisa/ensemble/internal/fixture"
 )
@@ -12,6 +13,29 @@ import (
 type ApplicationModel struct {
 	Grant    string `json:"grant"`
 	MaxCalls int    `json:"maxCalls"`
+}
+
+const applicationAccount = "desktop-application"
+const interruptedApplication = "Application attempt interrupted, call allowance consumed"
+
+func (e Expense) applicationTurn() bool {
+	role, ok := strings.CutPrefix(e.Provider, "application/")
+	return ok && e.Account == applicationAccount && e.Reserved == 0 && slices.Contains(ApplicationRoles("change"), role)
+}
+
+// An interrupted call consumes its original application allowance and may
+// still incur a provider charge in the host. There is no workspace invoice
+// to reconcile. Settle these few local holds before the normal fence marks
+// externally priced requests unknown. Never release a paid reservation.
+func (t *Tx) interruptApplication(m *Mission) {
+	for _, e := range list[Expense](t, `SELECT data FROM ensemble.expenses WHERE mission=$1 AND data->>'state'='held'`, m.ID) {
+		if e.applicationTurn() {
+			if err := t.applyCharge(m, e, interruptedApplication, 0); err != nil {
+				t.fail(err)
+				return
+			}
+		}
+	}
 }
 
 func ApplicationRoles(deliverable string) []string {
@@ -41,7 +65,7 @@ func (m Mission) ApplicationQuote(role string) (Quote, error) {
 		return Quote{}, ErrDenied
 	}
 	const tokens = 65536 + 4096
-	return Quote{Provider: "application/" + role, Account: "desktop-application", Tokens: tokens,
+	return Quote{Provider: "application/" + role, Account: applicationAccount, Tokens: tokens,
 		RequestsPerMinute: 60, TokensPerMinute: 60 * tokens, Concurrent: 4}, nil
 }
 

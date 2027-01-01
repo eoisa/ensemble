@@ -204,6 +204,43 @@ test('desktop model calls are role-bound, capped and revocable', { skip, timeout
   )
   assert.ok(aborted)
   assert.doesNotMatch(JSON.stringify(await pause.mission.detail()), /Should not be accepted/)
+  const revise = await launch(3)
+  const options = { authorization: revise.authorization, models: routes, signal: AbortSignal.timeout(20000) }
+  const state = await revise.mission.runModels({
+    ...options,
+    async invoke() {
+      await revise.mission.steer('Review the invitation path after login.')
+      return JSON.stringify({ kind: 'deliver', text: 'superseded answer' })
+    },
+  })
+  assert.equal(state, 'changed')
+  const { mission: current } = await revise.mission.detail()
+  assert.equal(current.generation, 2)
+  assert.equal(current.revision, 2)
+  let newCalls = 0
+  assert.equal(
+    await revise.mission.runModels({
+      ...options,
+      revision: current.revision,
+      generation: current.generation,
+      async invoke() {
+        return JSON.stringify(
+          ++newCalls === 1
+            ? { kind: 'read', path: 'src/invite.js' }
+            : { kind: 'deliver', text: 'The return path needs a closer look.' },
+        )
+      },
+    }),
+    'delivered',
+  )
+  const revised = await revise.mission.detail()
+  assert.equal(revised.mission.applicationCalls, 3)
+  assert.doesNotMatch(JSON.stringify(revised), /superseded answer/)
+  const ledger = await revise.mission.api.accountUsage()
+  assert.equal(ledger.unpricedAttempts, 3)
+  assert.equal(ledger.heldMicros, 0)
+  assert.equal(ledger.spentMicros, 0)
+  assert.deepEqual(ledger.accounts, [])
 })
 test(
   'managed runtime, two applications, native assignments, vault, review, write and restart',

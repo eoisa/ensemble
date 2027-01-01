@@ -98,6 +98,9 @@ func (t *Tx) markUnknown(attempt string) {
 	if e.Reserved == 0 && strings.HasPrefix(e.Provider, "local/") {
 		e.State = "settled"
 		e.Reference = "unpaid local attempt invalidated"
+	} else if e.applicationTurn() {
+		e.State = "settled"
+		e.Reference = interruptedApplication
 	}
 	t.save("expenses", e.ID, e, e.Mission)
 }
@@ -211,7 +214,11 @@ func (t *Tx) expire(m *Mission) {
 		charge.Expired = true
 		if m.Mode == Connected || m.ChoosingOnAccount() {
 			t.save("expenses", charge.ID, charge, m.ID)
-			t.invalidate(m, "paused", "A worker lease expired. Reconcile any provider charges.")
+			if m.ApplicationModel != nil {
+				t.invalidate(m, "paused", "A desktop worker timed out. Check the application before resuming.")
+			} else {
+				t.invalidate(m, "paused", "A worker lease expired. Reconcile any provider charges.")
+			}
 			return
 		}
 		// The sealed local executor performs no paid calls or remote writes.

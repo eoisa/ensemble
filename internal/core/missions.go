@@ -551,6 +551,9 @@ func (t *Tx) closeAdmission(m *Mission, state, reason string, blocker *Blocker) 
 	// A fan-out of thousands must not turn a stop into thousands of
 	// application round trips. Fence every live lease in the same transaction.
 	terminal := state == "cancelled" || state == "superseded" || state == "archived"
+	if m.ApplicationModel != nil {
+		t.interruptApplication(m)
+	}
 	t.exec(`SELECT ensemble.fence_work($1,$2,$3,$4,$5)`, t.Tenant, t.Space, m.ID, m.Revision, terminal)
 	t.exec(`UPDATE ensemble.decisions SET data=data || '{"state":"superseded"}'::jsonb WHERE mission=$1 AND data->>'state'='pending'`, m.ID)
 	t.exec(`UPDATE ensemble.effects SET data=data || '{"state":"unknown"}'::jsonb WHERE mission=$1 AND data->>'state'='dispatching'`, m.ID)
