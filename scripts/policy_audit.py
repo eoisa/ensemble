@@ -469,17 +469,25 @@ def check_incomplete_returns(root):
 
 
 def check_uniform_gap(results):
-    """Preserve the first uniform stop even though process recovery never began."""
+    """Recheck early stops without ever crediting the lost provisional counts."""
+    from loss_trial import ShortReserveLoss, ShortUniformLoss
+    check_progress_gap(results, "uniform", ShortUniformLoss, "43c39d4", 66_141_760,
+                       "77421e9b0218e629fede7e6bd4dc919e83cfd4bb5de7c9d3ea324298e84d945d", ages=False)
+    check_progress_gap(results, "reserve", ShortReserveLoss, "1e86b47", 93_632_223,
+                       "28aff8fb6696a7365bd60cd2ffdca42e3ca41176d9054559d002fdd630d1ca2e", ages=True)
+
+
+def check_progress_gap(results, name, profile, revision, completed, digest, *, ages):
     from collections import Counter
-    from loss_trial import ShortUniformLoss as profile
+    from loss_trial import grant_ages
     from recall import stamp
-    raw = (results / "private-read-uniform-gap.json.gz").read_bytes()
-    require(hashlib.sha256(raw).hexdigest() == "77421e9b0218e629fede7e6bd4dc919e83cfd4bb5de7c9d3ea324298e84d945d",
+    raw = (results / f"private-read-{name}-gap.json.gz").read_bytes()
+    require(hashlib.sha256(raw).hexdigest() == digest,
             "changed incomplete uniform trial")
     item = json.loads(gzip.decompress(raw))
     plan, source, stop, leases = (item[k] for k in ("plan", "corpus", "stop", "leases"))
     start = stamp(plan["created"]).timestamp()
-    require(item["source"] == "43c39d4" and source["retries"] == 1000 and source["jobs"] == 35000
+    require(item["source"] == revision and source["retries"] == 1000 and source["jobs"] == 35000
             and source["jobSeconds"] == profile.seconds and source["cases"] == 64 * profile.ticks ** 3
             and (plan["target"], plan["afterSeconds"], plan["durationSeconds"]) == profile.plan
             and plan["maxGapNs"] == 500_000_000 and item["ramp"][-1]["leased"] == profile.limit
@@ -493,10 +501,16 @@ def check_uniform_gap(results):
                     and stamp(a["until"]).timestamp() > stop["after"]/1e9 for a in leases),
             "missing or duplicated interrupted assignments")
     missing = Counter(a["lost"] for a in leases if not a["partial"])
-    require(list(missing.values()) == [32] and sum(a["partial"] for a in leases) == 66_141_760
+    require(list(missing.values()) == [32] and sum(a["partial"] for a in leases) == completed
             and item["reason"] == "expected provisional work for each interrupted assignment",
             "unexpected provisional work")
-    print("Uniform stop before recovery. 32 of 1,000 interrupted leases without progress. No credit.")
+    if ages:
+        require(grant_ages(leases, plan, stop["before"]) == Counter(reported=968, young=32),
+                "unexpected ages for interrupted assignments")
+        gaps = [stop["before"]/1e9 - stamp(row["grantedAt"]).timestamp()
+                for row in leases if not row["partial"]]
+        require(5.5 < min(gaps) < 5.6 and 6.7 < max(gaps) < 6.8, "changed grant age range")
+    print(f"Trial with {profile.workers} pools stopped before recovery. 32 of 1,000 interrupted leases without progress. No credit.")
 
 
 def check_loss_stops(results):

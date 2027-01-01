@@ -76,3 +76,9 @@ For the half-hour uniform test, use separate callers. Start the neighbor test as
 For the next pair of tests we preselect 56 equally sized processes, 500 slots each. At most 28,000 positions can be assigned at once. Losing two processes leaves 27,000 working slots, 2,000 more than the active target. The two replacement processes can return the system to 28,000. The retry ceiling remains 1,000. These settings use the same job counts, clocks, loss times, independent replay and 500 ms progress rule as the two profiles above. The staff probes use separate callers. Keep the original 54-process results under their own protocol.
 
 Run `make policy-loss-reserve` for a one-minute rehearsal or `make policy-loss-reserve-window` for a separate 30-minute test. The additional slots create room for workers between observations, for clock uncertainty and for jobs waiting to be verified. No such gaps count as active time.
+
+## First reserve rehearsal on 1 January 2027
+
+At [1e86b47](https://github.com/eoisa/isa-harness/tree/1e86b47) the lead selected the private discussion policy. The first 28,000 slots filled after 44.064 seconds. We interrupted two 500-slot processes at +165.006 seconds, 0.152 ms apart. They held 1,000 current assignments. **968** had reported progress and **32** had zero counters. The runner stopped before replacement. The 93,632,223 provisional decisions have no grade or activity credit. There is no staff warning or peer latency result.
+
+Unlike the earlier stop on 54 processes, the [saved interruption](results/private-read-reserve-gap.json.gz) includes the grant times. All 32 missing reports were from the same process, on grants only **5.520 to 6.756 seconds old**. The first scheduled renewal was at ten seconds. These grants could have been doing work without reporting it yet. The evidence cannot establish that they were. Run `make policy-audit` to check both early stops.
