@@ -78,12 +78,11 @@ class Followups(unittest.TestCase):
         audit_phase(record, 5, 20)
 
     def test_partial_diagnostics(self):
-        saved = {}
-        def failed(cmd, *args, seconds, output):
-            self.assertEqual(seconds, 15)
-            self.assertEqual(args[-1], "primary")
+        saved, calls = {}, []
+
+        def failed(cmd, *args, seconds, output=None):
+            calls.append((cmd, args, seconds, output))
             if cmd == "intervals":
-                self.assertEqual(args[0], "--planned")
                 saved[output] = True
             if cmd == "executors":
                 raise RuntimeError("no response")
@@ -91,7 +90,24 @@ class Followups(unittest.TestCase):
 
         with contextlib.redirect_stdout(io.StringIO()):
             save_failed_run(failed, saved.__setitem__, "primary")
-        self.assertEqual(set(saved), {"failure-status.json", "failure-activity.json", "failure-intervals.ndjson"})
+        # A failed first page must stay distinguishable from a complete,
+        # empty ledger. Check the calls outside the best-effort handler.
+        self.assertEqual(len(calls), 4)
+        limit = calls[1][2]
+        self.assertGreater(limit, 0)
+        self.assertLessEqual(limit, 15)
+        self.assertEqual(calls, [
+            ("status", ("primary",), 15, None),
+            ("executors", ("primary",), limit, None),
+            ("activity", ("--planned", "primary"), 15, None),
+            ("intervals", ("--planned", "primary"), 15, "failure-intervals.ndjson"),
+        ])
+        self.assertEqual(saved, {
+            "failure-status.json": True,
+            "failure-executors.json": {"items": [], "incomplete": True},
+            "failure-activity.json": True,
+            "failure-intervals.ndjson": True,
+        })
 
     def test_extension_is_separate(self):
         self.assertEqual((Paired.queue(True)["cases"], Extended.queue(True)["cases"]), (16384000,32000000))
