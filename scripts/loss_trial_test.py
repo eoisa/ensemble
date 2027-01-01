@@ -11,6 +11,30 @@ from loss_trial import FullLoss, UniformLoss, ShortLoss, ShortUniformLoss, check
 FIXTURE = Path(__file__).resolve().parents[1] / "docs" / "results" / "private-read-recovery"
 
 
+class TestShortfall(unittest.TestCase):
+    def split(self, times, gaps, total, target=2):
+        from policy_audit import explain_shortfall
+        rows = [dict(job={},attempts=[dict(grantedNs=start,untilNs=end)]) for start, end in times]
+        return explain_shortfall([{},*rows], 10,target,gaps,total)
+
+    def test_endings_waiting_and_progress(self):
+        # One grant before 2, two to 6, one to 7, two to 8, one to 10.
+        times = [(-1,6),(2,8),(7,12)]
+        self.assertEqual(self.split(times,[(0,3,0),(5,10,1)],8),
+                         dict(ended=2,grants=3,progress=3))
+        self.assertEqual(self.split([(-2,-1),(0,10),(0,12)],[],0),
+                         dict(ended=0,grants=0,progress=0))
+
+    def test_exact_boundaries_and_incomplete_gaps(self):
+        self.assertEqual(self.split([(-3,4),(0,7),(4,9)],[(7,10,0)],3),
+                         dict(ended=3,grants=0,progress=0))
+        self.assertEqual(self.split([(10,15)],[(0,10,0)],10),
+                         dict(ended=10,grants=0,progress=0))
+        for gaps, total in (([],0), ([(0,8,1),(3,10,0)],15), ([(0,10,0)],9)):
+            with self.assertRaises(RuntimeError):
+                self.split([(0,8)],gaps,total)
+
+
 class TestMinimumExplanation(unittest.TestCase):
     def test_half_open_ranges_and_clock_margins(self):
         from policy_audit import at_minimum

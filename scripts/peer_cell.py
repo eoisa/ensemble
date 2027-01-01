@@ -72,15 +72,17 @@ PAIR_SPECS = {
     "choice1024": (150, 1800, 25000, 30000, 1024),
     "choice33600": (150, 1800, 25000, 33600, 912),
     "loss35000": (150, 1800, 25000, 35000, 912),
+    "loss992": (150, 1800, 25000, 35000, 992),
 }
-LED_PROFILES = ("choice", "choice1024", "choice33600", "loss35000")
+LOSS_PROFILES = ("loss35000", "loss992")
+LED_PROFILES = ("choice", "choice1024", "choice33600", *LOSS_PROFILES)
 
 
 def first_probe(profile):
     # The recovery trial interrupts two workers at +300s. Try a stop
     # at +312s, with separate margins on both sides. Later observations
     # stay on the original schedule to remain inside the half hour.
-    return 162 if profile == "loss35000" else PAIR_DELAY
+    return 162 if profile in LOSS_PROFILES else PAIR_DELAY
 
 
 def pair_slot(raw):

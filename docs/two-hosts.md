@@ -15,6 +15,8 @@ Both operators receive the same profile and UTC second before either test. A mis
 | `choice` | Same workload, two approved options and a real on-device selection | 150 s | 1,800 s |
 | `choice1024` | On-device selection, 30,000 jobs, 28,000 slots, 68,719,476,736 cases | 150 s | 1,800 s |
 | `choice33600` | On-device selection, 33,600 jobs, 28,000 slots, 48,547,233,792 cases | 150 s | 1,800 s |
+| `loss35000` | Two 500-slot pools lost, 35,000 jobs, 28,000 slots, 48,547,233,792 cases | 150 s | 1,800 s |
+| `loss992` | Same interruption with 992 ticks, 35,000 jobs, 28,000 slots, 62,476,255,232 cases | 150 s | 1,800 s |
 
 - The observer finishes its baseline at least ten seconds before the planned launch. The primary finishes its own baseline before starting a mission. It must issue within four seconds of the specified second. No running tool is made to wait for an observer.
 - The separate peer starts its pause exercise 15 seconds into the scheduled window. It records all 1,000 latencies, including authentication and HTTP, for each sample group. Each p95 must be at most 100 ms and at most 1.2 times that peer's baseline. The pause command must succeed within two seconds. A missing return, new bill or unconfirmed effect fails the stop check.
@@ -177,6 +179,14 @@ Use `loss35000` for a separate experiment. It combines the [56-process reserve t
 | 1,950 s after actual issue | End the measured window. Wait for all original or replacement jobs to settle and replay every comparison. |
 
 The primary must start within four seconds of the agreed issue time. Score `active`, `shared` and `separate` as in the other two-host runs. Also record `duringLoss`. This field is true only if the remote pause began after both processes stopped and the last assignment returned before the earliest interrupted lease expired. Reserve six seconds of uncertainty at each end of that comparison. A fast workspace response outside those bounds can pass the responsiveness test without demonstrating a timely pause during recovery. The remote workspace cannot pause or inspect the primary mission.
+
+### When useful work finishes too early
+
+The 912-tick recovery trial at [b593cc4](https://github.com/eoisa/isa-harness/tree/b593cc4) had 24,522 grades by +1,881.695 s. With at most 10,478 jobs still open it could no longer meet the 25,000-worker requirement. Completing the work is useful, but a finished job cannot count toward concurrency.
+
+Use `loss992` for a separate, longer queue of distinct comparisons. The three clock domains expand from 912 to 992 steps. The same 35,000 jobs each cover 1,785,035 or 1,785,036 decisions, about 28.7% more. A worker now needs about 496 decisions per second on average to meet the unchanged 3,600-second limit. Get authorization for that larger input before starting. Use `make policy-loss-992` for the local version. Use the same `loss992` slot on both machines for a paired test.
+
+The fixed window, cutoff, lost processes, retry count, staff checks, activity rule and latency targets all stay in place. No credit for queued work, expired attempts, waits or checks outside the selected grid. Each result refers to its own workload.
 
 ## Run the comparison
 

@@ -60,7 +60,7 @@ def setup(profile="reserve"):
     if profile in h.peer_cell.LED_PROFILES:
         trial["parameters"] = dict(led=True)
         trial["measurements"]["selection"] = {}
-    if profile == "loss35000":
+    if profile in h.peer_cell.LOSS_PROFILES:
         trial["parameters"] = h.primary_parameters(s)
         cut = (EPOCH+301)*NS
         trial["measurements"]["recovery"] = dict(
@@ -232,7 +232,7 @@ class Comparison(unittest.TestCase):
         for profile in h.ACTIONS:
             main, peer, trial = setup(profile)
             expected = dict(active=True, shared=False, separate=True)
-            if profile == "loss35000":
+            if profile in h.peer_cell.LOSS_PROFILES:
                 expected["duringLoss"] = True
             self.assertEqual(h.compare(main,peer,trial),expected)
             with tempfile.TemporaryDirectory() as out:
@@ -305,6 +305,26 @@ class Comparison(unittest.TestCase):
                 align(slot, profile, *ReserveLoss.plan, led=False)
             with self.assertRaises(RuntimeError):
                 align("choice33600/"+str(EPOCH), profile, *ReserveLoss.plan, led=True)
+
+    def test_longer_grid_is_a_separate_protocol(self):
+        from loss_trial import ExtendedReserveLoss, ReserveLoss
+        from led_policy import signup
+        slot = "loss992/"+str(EPOCH)
+        spec = h.start_slot(slot)
+        self.assertEqual(h.primary_parameters(spec),dict(ReserveLoss.parameters(),ticks=992))
+        self.assertEqual(h.ACTIONS[spec.profile],"policy-loss-992")
+        for offered in (ExtendedReserveLoss.queue(True), signup(spec.ticks, spec.jobs, 3600)):
+            self.assertEqual((offered["cases"], offered["jobs"]), (62_476_255_232,35000))
+            profile = dict(engine="cel-v1", cases=offered["cases"], jobs=offered["jobs"])
+            with patch("time.time", side_effect=[EPOCH-30,EPOCH+1]), patch("time.sleep"):
+                h.peer_cell.align_primary(slot, profile, *ReserveLoss.plan, led=True)
+            with self.assertRaises(RuntimeError):
+                h.peer_cell.align_primary("loss35000/"+str(EPOCH), profile, *ReserveLoss.plan, led=True)
+        main, peer, trial = setup("loss992")
+        self.assertTrue(h.compare(main, peer, trial)["duringLoss"])
+        trial["parameters"] = ReserveLoss.parameters()
+        with self.assertRaises(RuntimeError):
+            h.compare(main, peer, trial)
 
     def test_compare_recovery(self):
         main, peer, trial = setup("loss35000")

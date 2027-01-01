@@ -298,6 +298,12 @@ class ReserveLoss(ShortReserveLoss):
     ticks, seconds = 912, 3600
 
 
+class ExtendedReserveLoss(ReserveLoss):
+    # Same job count, per-job deadline and recovery rules. Increase
+    # only the number of distinct clock inputs in each domain.
+    ticks = 992
+
+
 def check_earlier(entries, counts, lost, leases, accepted, cut_ns):
     """Earlier grades need distinct assignments and a recorded return before the signal."""
     from collections import Counter
@@ -320,7 +326,7 @@ def check_earlier(entries, counts, lost, leases, accepted, cut_ns):
 def check_recovery(receipt, header, rows, params):
     """Join expired and accepted receipts before counting any activity."""
     from collections import Counter
-    profiles = (ShortLoss, FullLoss, ShortUniformLoss, UniformLoss, ShortReserveLoss, ReserveLoss)
+    profiles = (ShortLoss, FullLoss, ShortUniformLoss, UniformLoss, ShortReserveLoss, ReserveLoss, ExtendedReserveLoss)
     cls = next((profile for profile in profiles if params == profile.parameters()), None)
     require(cls is not None, "unrecognized recovery protocol")
     require(("earlier" in receipt["recovery"]) == cls.uniform, "wrong protocol for earlier grades")
@@ -427,7 +433,7 @@ def check_recovery(receipt, header, rows, params):
     require(not cls.uniform or "pace" in trial, "missing staff readings")
     if "pace" in trial:
         check_pool_pace(trial["pace"], header, trial["leases"], set(ledger)-{"shared"}, params["jobs"])
-    require(cls not in (UniformLoss, ShortReserveLoss, ReserveLoss) or "observer" in trial,
+    require(cls not in (UniformLoss, ShortReserveLoss, ReserveLoss, ExtendedReserveLoss) or "observer" in trial,
             "missing staff response times")
     if "observer" in trial:
         require(cls.uniform, "unexpected observer clock on earlier profile")

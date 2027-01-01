@@ -101,3 +101,13 @@ Run `go test -race ./internal/policy ./internal/workset` for the correctness che
 ## Concurrency
 
 The [measured trials](policy-trials.md) extend the same expression across larger grids, record progress by assignment and replay every decision after shutdown. New policy measurements [split progress at gaps over 500 ms](policy-trials.md#a-half-second-limit). Use `make policy-audit` to check the records offline under their individual declared limits. The largest profiles use [dedicated pools](checker-process.md#larger-policy-pools) with one checker thread each.
+
+### What limited the worker count?
+
+On a planned policy run or `make policy-audit`, look for the first shortfall and a breakdown of the time below target. The recount divides that time into three groups, in this order.
+
+1. **Too few jobs left.** Once enough jobs have passed the end of their final accepted grants, even assigning all remaining jobs cannot hit the target.
+2. **Too few grants.** Enough jobs remain, but too few of their final accepted grants overlap. This can happen during startup or replacement. Earlier interrupted work earns no credit.
+3. **Too little verified progress.** Enough grants overlap, but fewer workers have qualifying activity. Check gaps in work and clock uncertainty.
+
+The sweep uses nanoseconds on the original timeline. A grant ending at a boundary stops counting there. A replacement starting at that boundary counts immediately toward grants and needs its own progress to count toward activity. The three times must sum exactly to the missed interval total. They describe the recorded evidence. Determining why workers stalled still takes a separate investigation.

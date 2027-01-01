@@ -29,7 +29,7 @@ NS = 10**9
 MARGIN = 3*NS
 ACTIONS = {"reserve": "policy-reserve", "window": "policy-window-large", "choice": "policy-led-window",
            "choice1024": "policy-led-1024", "choice33600": "policy-led-ranges",
-           "loss35000": "policy-loss-reserve-window"}
+           "loss35000": "policy-loss-reserve-window", "loss992": "policy-loss-992"}
 HEX = r"[0-9a-f]{64}"
 LOG_PREFIX = "ISA_PEER_SAMPLE "
 LIMIT = 128 << 10
@@ -137,12 +137,17 @@ def start_slot(slot):
                            jobs=jobs, ticks=ticks, start=epoch+offset, end=epoch+offset+duration)
 
 
+def loss_type(profile):
+    from loss_trial import ExtendedReserveLoss, ReserveLoss
+    return {"loss35000": ReserveLoss, "loss992": ExtendedReserveLoss}[profile]
+
+
 def primary_parameters(spec):
-    if spec.profile == "loss35000":
-        from loss_trial import ReserveLoss
-        params = ReserveLoss.parameters()
+    if spec.profile in peer_cell.LOSS_PROFILES:
+        recovery = loss_type(spec.profile)
+        params = recovery.parameters()
         require((spec.target, spec.offset, spec.duration, spec.jobs, spec.ticks) ==
-                (*ReserveLoss.plan, params["jobs"], params["ticks"]), "different interruption settings")
+                (*recovery.plan, params["jobs"], params["ticks"]), "different interruption settings")
         return params
     return dict(ticks=spec.ticks, jobs=spec.jobs, pools=20, limit=3600,
                 target=spec.target, offset=spec.offset, duration=spec.duration,
@@ -296,12 +301,12 @@ def checked_peer(peer):
     return began, rows[-1]["endedNs"]
 
 
-def overlap_loss(recovery, peer, created):
+def overlap_loss(recovery, peer, created, profile):
     """Bound the remote interval by the actual two exits and earliest lost lease."""
-    from loss_trial import ReserveLoss
+    protocol = loss_type(profile)
     timing, leases = recovery["timing"], recovery["leases"]
-    require(len(leases) == ReserveLoss.lost_slots*2 and
-            created + ReserveLoss.cut <= timing["before"]/NS <= timing["after"]/NS <
+    require(len(leases) == protocol.lost_slots*2 and
+            created + protocol.cut <= timing["before"]/NS <= timing["after"]/NS <
             timing["before"]/NS + 2, "wrong interrupted grants or time")
     first = min(stamp(job["until"]).timestamp() for job in leases)
     require(timing["after"]/NS < first, "first lease did not survive the interruption")
@@ -346,12 +351,12 @@ def compare(main, peer, archive):
     load_ok = summary["minimumActive"] >= spec.target and summary["belowTargetNs"] == 0
     outcome = dict(active=load_ok, shared=shared, separate=separate)
     recovery = archive["measurements"].get("recovery")
-    require((spec.profile == "loss35000") == (recovery is not None), "different recovery profile")
+    require((spec.profile in peer_cell.LOSS_PROFILES) == (recovery is not None), "different recovery profile")
     if recovery is not None:
         require(archive["parameters"] == primary_parameters(spec), "different worker loss limits")
         # Score the remote stop separately. An otherwise fast reply might
         # have missed the short interval before the first interrupted expiry.
-        outcome["duringLoss"] = overlap_loss(recovery, peer, created)
+        outcome["duringLoss"] = overlap_loss(recovery, peer, created, spec.profile)
     return outcome
 
 def log_evidence(peer):
@@ -419,7 +424,7 @@ def main():
     modes = parser.add_subparsers(dest="action", required=True)
     for action in ("primary", "observe"):
         mode = modes.add_parser(action)
-        mode.add_argument("slot", help="PROFILE/UTC_SECONDS with profile reserve, window, choice, choice1024, choice33600 or loss35000")
+        mode.add_argument("slot", help="PROFILE/UTC_SECONDS with profile reserve, window, choice, choice1024, choice33600, loss35000 or loss992")
         mode.add_argument("out", type=Path)
         mode.add_argument("--github-clock", required=True, action="store_true",
                           help="compare host time against two public api.github.com HTTP Date headers")

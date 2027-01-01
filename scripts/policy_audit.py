@@ -161,6 +161,56 @@ def check_peer(receipt, plan):
     return passed
 
 
+def explain_shortfall(rows, duration, target, gaps, below):
+    """Split an already verified shortfall by remaining jobs and grant overlap.
+
+    Jobs have exactly one final accepted attempt each. Ended grants
+    eliminate jobs permanently. Grants on rejected attempts never count.
+    The categories describe evidence limits, not the cause of an outage.
+    """
+    from collections import Counter
+    require(duration > 0 and target > 0, "wrong window")
+    changes = {}
+    jobs = 0
+
+    def change(at, name, delta):
+        changes.setdefault(max(0, min(duration, at)), Counter())[name] += delta
+
+    for row in rows:
+        if "job" not in row:
+            continue
+        attempt, = row["attempts"]
+        start, end = attempt["grantedNs"], attempt["untilNs"]
+        require(start <= end, "reversed grant")
+        jobs += 1
+        change(start, "grants", 1)
+        change(end, "grants", -1)
+        change(end, "ended", 1)
+    last = 0
+    for start, end, low in gaps:
+        require(last <= start < end <= duration and 0 <= low < target, "invalid shortfall")
+        change(start, "below", 1)
+        change(end, "below", -1)
+        last = end
+    change(duration, "below", 0)
+
+    result = dict(ended=0, grants=0, progress=0)
+    state = Counter()
+    previous = 0
+    for at, delta in sorted(changes.items()):
+        if at > previous:
+            shortage = jobs - state["ended"] < target
+            grant_gap = state["grants"] < target
+            require(not grant_gap or state["below"], "credit above the grant limit")
+            if state["below"]:
+                key = "ended" if shortage else "grants" if grant_gap else "progress"
+                result[key] += at - previous
+        state.update(delta)
+        previous = at
+    require(sum(result.values()) == below, "unexplained shortfall")
+    return result
+
+
 def at_minimum(rows, at, expected):
     """Explain one instant from independently_count, after checking every interval.
 
@@ -217,13 +267,19 @@ def analyze(header, rows, activity, directory, source, mode, *, led=False, recov
             "service result changed during recount")
     require(len({r["job"]["attempt"] for r in rows if "job" in r}) == jobs
             and all(r.get("planId") == plan.get("id") for r in rows), "duplicate attempt or wrong plan")
-    minimum_at = []
+    minimum_at, gaps = [], []
     independent = independently_count(header, rows, jobs_expected=jobs, batch=None, supervisors=supervisors(jobs),
-                                      recovered=recovered, minimum_at=minimum_at)
+                                      recovered=recovered, minimum_at=minimum_at, shortfalls=gaps)
     for k, v in independent.items():
         require(abs(stats[k] - v) < 1e-8, f"different {k}")
     if mode == "planned":
         at_minimum(rows, minimum_at[0], stats["minimumActive"])
+        split = explain_shortfall(rows, header["durationNs"], header["target"], gaps, stats["belowTargetNs"])
+        if gaps:
+            print(f"{len(gaps)} shortfalls · first at +{gaps[0][0]/1e9:.9f} s · "
+                  f"not enough remaining jobs {split['ended']/1e9:.9f} s · "
+                  f"not enough accepted grants {split['grants']/1e9:.9f} s · "
+                  f"not enough verified progress {split['progress']/1e9:.9f} s")
         lower = []
         thresholds = [100, 200, 250, 350, 400, 420, 500]
         if header["maxGapNs"] == 500_000_000:
