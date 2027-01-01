@@ -75,7 +75,7 @@ class DiagnosticTest(unittest.TestCase):
 
     def test_partial_progress_is_not_an_acceptance(self):
         self.assertEqual(self.check(self.source, self.notes),
-                         dict(stopped=14, limit=11, turns=286, improved=6, passed=1))
+                         dict(stopped=14, stoppedTurns=418, limit=11, atLimitTurns=286, improved=6, passed=1))
 
     def test_no_reordering_missing_observations_or_free_text(self):
         import copy

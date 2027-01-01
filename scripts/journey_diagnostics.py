@@ -71,9 +71,11 @@ def check(source, receipt):
         if row["status"] == "accepted":
             require(passed, "accepted without a passing verdict")
         summary["stopped"] += stopped
+        if stopped:
+            summary["stoppedTurns"] += row["modelTurns"]
         if failures[3]:
             summary["limit"] += 1
-            summary["turns"] += row["modelTurns"]
+            summary["atLimitTurns"] += row["modelTurns"]
             summary["improved"] += any(b > a for a, b in scores)
             summary["passed"] += passed
     return dict(summary)
