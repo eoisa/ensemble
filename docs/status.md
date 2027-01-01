@@ -85,6 +85,8 @@ A [full half hour](policy-trials.md#a-half-hour-with-half-second-evidence) at 50
 
 The [two-host half hour](two-hosts.md#a-complete-half-hour-on-two-hosts) repeated both passes, minimum 27,998 at 500 ms and 24,520 at 400 ms. The separate Linux observer passed all four latency samples. The shared observer missed all four. [Isolation tests](peer-latency.md) continue. The [first half hour with model selection](two-hosts.md#when-the-model-chose-the-full-workload) stopped with only 80 of 30,000 assignments graded. The [larger grid with model selection](two-hosts.md#what-happened-on-the-larger-grid) stopped after 44 of 30,000 grades. Neither run earned concurrency credit. The [model-led trial with shorter assignments](two-hosts.md#letting-the-model-choose-shorter-assignments) and a 12% larger time allowance finished all 33,600, matched the reference twice and sustained a minimum of 27,995 at 500 ms or 26,839 at 400 ms. Again only the separate observer met the latency target.
 
+In the [first half-hour recovery trial](uniform-loss.md#half-hour-recovery-result-on-1-january-2027), all 1,000 interrupted jobs were replaced and all 48.55 billion decisions matched on replay. The minimum fell to **7,978** in the final 97 seconds as jobs finished. The workspace on the same machine missed its latency target. The second machine had no valid observation.
+
 > At least 25,000 distinct authorized workers must be doing model or tool work at every instant of the target window for one owner. Preserve the second customer's service, reconcile bills, exercise stop and publish independently checkable coverage.
 
 ### Customer launch

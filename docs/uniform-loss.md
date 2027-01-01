@@ -96,3 +96,25 @@ The minimum occurred 5.765 seconds into the minute, before the interruption. The
 All 1,000 interrupted assignments had reported progress. We discarded 86,373,795 provisional decisions. Other processes took the 1,000 retries between 04:01:28.071 and 04:01:40.235 UTC and every replacement matched the independent answer. The youngest affected grant was over 53 seconds old. This run could have succeeded on the old ten-second reporting schedule. The [controlled replacement test](lease-storage.md#when-a-replacement-first-reports-progress) exercises the shorter deadline.
 
 The first staff snapshot flagged 320 and 180 grants on the missing processes. Its answer returned 2.49 seconds before the first expiry. The second showed both processes gone and 28,000 live grants. The second customer sharing the machine missed the read target. Its 95th percentile rose from 1.99 to 107.43 ms, with a 61 ms pause request. This is a separate failure even though the primary recovered.
+
+## Half-hour recovery result on 1 January 2027
+
+**All work recovered. The continuous worker target was missed.** At [b593cc4](https://github.com/eoisa/isa-harness/tree/b593cc4) the local lead chose the private discussion policy for a 912-step grid. The mission began at 04:27:03.023708 UTC. The first 28,000 positions filled within 47 seconds. We scored activity from 04:29:33.023708 to 04:59:33.023708 using the same 500 ms rule throughout.
+
+| Observation | Result |
+| --- | ---: |
+| Accepted, independently replayed jobs | 35,000 of 35,000 |
+| Decisions checked twice | 48,547,233,792 |
+| Expected allows and denials | 2,904,450,200 and 45,642,783,592 |
+| Active workers, minimum through the first 25 minutes | 26,999 |
+| Active workers, minimum over the full 30 minutes | 7,978 |
+| Mean and peak | 26,983.15 and 28,000 |
+| Time below 25,000 | 96.971808 seconds |
+
+The two stop signals were 141.375 microseconds apart at about +300 seconds. Both processes had 500 workers apiece and each had reported positive progress. All 203,692,573 partial decisions from those attempts were discarded. Every job moved to a different process between 04:32:23.611 and 04:32:36.314 UTC. Each replacement finished and its grade matched the independent calculation.
+
+The first staff response arrived 2.875 seconds before the earliest missed expiry. It flagged 564 grants near expiry. The next flagged none. We counted no time from the 1,000 interrupted attempts, including before the signals.
+
+The only shortfall began 1,703.028192 seconds into the observation window. It continued to the end. At the low point 7,993 accepted grants were in force. Thirteen fell inside the clock margin and two lacked qualifying progress. Across the shortfall, fewer than 25,000 jobs remained open for 96.368626 seconds. Another 0.603182 seconds had sufficient open jobs and live grants but too little verified progress. The limit was the supply of useful work at the end of the run. The extra 1,000 retries all finished.
+
+The [receipt](results/private-read-reserve-window/receipt.json), [matrix](results/private-read-reserve-window/matrix.ndjson) and [compressed progress trace](results/private-read-reserve-window/planned.ndjson.gz) support a local recount with `make policy-audit`. The [operator readings](results/private-read-reserve-window/checkpoints.json) are supplemental snapshots. See the [second workspace result](two-hosts.md#workspace-latency-during-the-912-step-loss-test). No separate machine is credited for that attempt.

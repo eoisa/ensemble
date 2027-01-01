@@ -180,6 +180,12 @@ Use `loss35000` for a separate experiment. It combines the [56-process reserve t
 
 The primary must start within four seconds of the agreed issue time. Score `active`, `shared` and `separate` as in the other two-host runs. Also record `duringLoss`. This field is true only if the remote pause began after both processes stopped and the last assignment returned before the earliest interrupted lease expired. Reserve six seconds of uncertainty at each end of that comparison. A fast workspace response outside those bounds can pass the responsiveness test without demonstrating a timely pause during recovery. The remote workspace cannot pause or inspect the primary mission.
 
+### Workspace latency during the 912-step loss test
+
+The [recovery run](uniform-loss.md#half-hour-recovery-result-on-1-january-2027) began on 1 January 2027. The [Linux job](https://github.com/eoisa/isa-harness/actions/runs/53087801716/job/164392144438) stopped at its initial clock request with HTTP 403. No second-host measurement was available. The primary trial ran as scheduled.
+
+The other workspace sharing the Mac took 37.207 ms to request a pause. Its p95 over 1,000 reads rose from 1.111 ms at baseline to 86.693 ms around the interruption. The next three readings were 76.307, 35.648 and 89.638 ms. This missed the co-located workspace target. The two measurements answer different questions, whether another customer can still pause work and whether their ordinary reads stay responsive.
+
 ### When useful work finishes too early
 
 The 912-tick recovery trial at [b593cc4](https://github.com/eoisa/isa-harness/tree/b593cc4) had 24,522 grades by +1,881.695 s. With at most 10,478 jobs still open it could no longer meet the 25,000-worker requirement. Completing the work is useful, but a finished job cannot count toward concurrency.

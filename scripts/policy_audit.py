@@ -427,6 +427,7 @@ def read_archive(path, digest):
 
 
 ARCHIVES = {
+    "private-read-reserve-window": "ccf8aee171a97bd7ad23e567a39755f763f8bb1350cd713ae775c871e95865fc",
     "private-read-reserve-recovery": "0adc67b32cf7cb7ef8ae69307b043be37fdff25d563f35eb63bd6a7712219340",
     "private-read-uniform-recovery": "ed30ef7b23505ec8fbb6a4e67363b6f9e861738887c433765c74df575de9df7f",
     "private-read-warning": "4493782084fc1ef7c12a324c71fec78dccc46f3ee0568b4d3b49e7a2ca609798",
