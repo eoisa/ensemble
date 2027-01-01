@@ -42,6 +42,29 @@ At [43c39d4](https://github.com/eoisa/isa-harness/tree/43c39d4), the on-device l
 
 `make policy-audit` rechecks the [saved interruption](results/private-read-uniform-gap.json.gz) against the original profile. It cannot say whether the 32 had recently started. Each stored expiry can move at renewal and we did not save the original grant times. On subsequent runs we also retain those times. The worker [samples progress](../internal/execution/engine.go) at each renewal, normally every ten seconds. An assignment granted less than ten seconds before interruption may have had no renewal yet. A grant time alone does not establish that work began. The positive-count requirement applies at every age.
 
+## Second rehearsal on 1 January 2027
+
+At [3df6783](https://github.com/eoisa/isa-harness/tree/3df6783) we repeated the one-minute profile with original grant timestamps. The lead used the same private-thread decision problem. We kept the measured minute fixed at +150 to +210 seconds. **All interrupted jobs recovered. The activity minimum missed the target.**
+
+| Observation | Result |
+| --- | ---: |
+| 27,000 assignments first observed | +52.774 s |
+| First signal to both processes stopped | +165.003 to +165.023 s |
+| Jobs interrupted with positive counters | 1,000 |
+| Discarded provisional checks | 82,873,806 |
+| Other jobs already graded by a lost process | 32 |
+| Interrupted jobs completed on different processes | 1,000 |
+| Average eligible workers during the minute | 26,254.36 |
+| Lowest eligible count | 24,709 |
+| Time below 25,000 | 0.609383779 s |
+| Other workspace p95 before and under load | 3.037 ms and 132.910 ms |
+
+The first dip occurred 22.129688338 seconds into the minute. At +22.830798481 seconds, 26,000 accepted assignments had grants in force. **646** were between intervals of verified tool progress, **632** were inside a clock uncertainty margin and **13** had already finished showing progress. The remaining 24,709 counted as active. None of the 1,000 interrupted assignments can earn credit for the work it lost. Independent confirmation of a later answer does not turn an earlier gap into tool time.
+
+The [receipt](results/private-read-uniform-recovery/receipt.json) and [time records](results/private-read-uniform-recovery/planned.ndjson.gz) retain the original one-minute plan. A separate checker replayed all 5,159,780,352 decisions across 35,000 accepted assignments and agreed on every result. Run `make policy-audit` to recount the interval, including the minimum and the two staff snapshots. The archive can check timing consistency, but cannot independently attest to how time elapsed on the original machine.
+
+The second workspace stopped and resumed with a 59 ms pause request. Its read latency increased by a factor of 43.76 on the shared machine. This is a separate failure of the neighbor responsiveness target.
+
 ## Timing the warning independently
 
 On the second rehearsal the peer latency exercise ran before the staff snapshots. The first snapshot at 03:25:03.492 UTC showed 180 and 192 grants within ten seconds of expiry on the two interrupted processes. It identified both. But the earliest expiry was 03:24:57.064 UTC, already 6.428 seconds in the past. A count of processes observed does not answer whether an operator had time to act.

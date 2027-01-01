@@ -55,6 +55,8 @@ The [plan review](assumptions.md#compare-the-plan-with-the-result) pairs the ori
 
 [Two lost processes](policy-loss.md) left 48 interrupted jobs. All 48 finished on fresh attempts. The original 31.54 million provisional checks earned no credit. The minimum was 112 workers against 96 required for a minute. A second workspace on the same machine missed its relative read latency goal.
 
+The [54-process rehearsal](uniform-loss.md#second-rehearsal-on-1-january-2027) recovered every one of 1,000 interrupted assignments. The observed minimum was 24,709 workers during the prescribed minute. It fell short for 0.609 seconds. The neighboring workspace also missed its latency target.
+
 [Observed execution intervals](capacity.md), [protected evaluations](evaluations.md) and [a half hour with four workers](matrices.md#a-measured-half-hour).
 
 A [second run](resilience.md) sustained at least eight through process loss and replayed all 37,044,000 outcomes.
