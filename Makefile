@@ -394,6 +394,10 @@ policy-window-large:
 	scripts/scale corpus --policy-window --large
 
 .PHONY: policy-browser policy-audit policy-trial policy-scale policy-spread policy-capacity policy-reserve policy-window
+.PHONY: read-trial
+read-trial: build
+	scripts/scale corpus --read-trial
+
 policy-browser: build
 	scripts/scale corpus --policy-browser
 policy-audit:

@@ -18,13 +18,15 @@ import (
 )
 
 type measurement struct {
-	Source   string             `json:"source"`
-	Scenario *capacity.Scenario `json:"simulation,omitempty"`
-	Result   capacity.Summary   `json:"result"`
+	Gaps     *capacity.GapAnalysis `json:"progressGaps,omitempty"`
+	Source   string                `json:"source"`
+	Observer *observerWindow       `json:"observer,omitempty"`
+	Scenario *capacity.Scenario    `json:"simulation,omitempty"`
+	Result   capacity.Summary      `json:"result"`
 }
 
 func measure(args []string, out io.Writer) error {
-	usage := "usage: isa capacity plan [--config FILE] LOAD.json | simulate [--scenario all] [--residents 35000] [--target 25000] [--seconds 1800] [--trace] | recount [--trace|--timeline] [--corpus INPUT.ndjson] [--plan-id DIGEST] [--offer-id DIGEST --choice MISSION.json] FILE.ndjson"
+	usage := "usage: isa capacity plan [--config FILE] LOAD.json | simulate [--scenario all] [--residents 35000] [--target 25000] [--seconds 1800] [--trace] | recount [--trace|--timeline] [--gap-analysis] [--corpus INPUT.ndjson] [--plan-id DIGEST] [--offer-id DIGEST --choice MISSION.json] [--quiet-reads FILE --busy-reads FILE] FILE.ndjson"
 	if len(args) == 0 || args[0] == "--help" {
 		fmt.Fprintln(out, usage)
 		fmt.Fprintln(out, "Scenarios: "+strings.Join(capacity.Faults, ", "))
@@ -99,9 +101,12 @@ func measure(args []string, out io.Writer) error {
 		}
 		return nil
 	case "recount":
+		gaps := f.Bool("gap-analysis", false, "find the tightest progress gap that still supports the declared target")
 		timeline := f.Bool("timeline", false, "include per-second minima, peaks, missed time and available job limits")
 		source := f.String("corpus", "", "compare job numbers and check digests against this original corpus")
 		planID := f.String("plan-id", "", "require this original measurement plan")
+		quiet := f.String("quiet-reads", "", "saved read sample from before launch")
+		busy := f.String("busy-reads", "", "saved read sample during the declared window")
 		offerID := f.String("offer-id", "", "original offer digest from the launch receipt")
 		choicePath := f.String("choice", "", "selected mission object from the approved run")
 		if err := f.Parse(args[1:]); err != nil {
@@ -112,6 +117,23 @@ func measure(args []string, out io.Writer) error {
 		}
 		if f.NArg() != 1 {
 			return errors.New(usage)
+		}
+		checkReads := false
+		f.Visit(func(v *flag.Flag) {
+			if v.Name == "quiet-reads" || v.Name == "busy-reads" {
+				checkReads = true
+			}
+		})
+		var pair readPair
+		if checkReads {
+			if *quiet == "" || *busy == "" || *source == "" || !workset.Fingerprint(*planID) {
+				return errors.New("checking observer timing requires --quiet-reads, --busy-reads, --plan-id and --corpus")
+			}
+			var err error
+			pair, err = readLatencyPair(*quiet, *busy)
+			if err != nil {
+				return err
+			}
 		}
 		checkChoice := *offerID != "" || *choicePath != ""
 		if checkChoice && (!workset.Fingerprint(*offerID) || !workset.Fingerprint(*planID) || *choicePath == "" || *source == "") {
@@ -140,10 +162,13 @@ func measure(args []string, out io.Writer) error {
 		}
 		var result capacity.Summary
 		var checkErr error
-		if *timeline {
+		var analysis *capacity.GapAnalysis
+		if *gaps {
+			result, analysis, checkErr = capacity.RecountGaps(input, *trace || checkReads, *timeline, set, *planID)
+		} else if *timeline {
 			result, checkErr = capacity.RecountTimeline(input, set, *planID)
 		} else {
-			result, checkErr = capacity.RecountAgainst(input, *trace, set, *planID)
+			result, checkErr = capacity.RecountAgainst(input, *trace || checkReads, set, *planID)
 		}
 		if checkErr != nil {
 			return checkErr
@@ -164,7 +189,24 @@ func measure(args []string, out io.Writer) error {
 			}
 			label = "offer_and_corpus_matched_timing_and_grades_unverified"
 		}
-		return enc.Encode(measurement{Source: label, Result: result})
+		m := measurement{Source: label, Result: result, Gaps: analysis}
+		if checkReads {
+			var err error
+			m.Observer, err = pair.overlay(result)
+			if err != nil {
+				return err
+			}
+			if !*trace && !*timeline {
+				m.Result.Trace = nil
+			}
+		}
+		if err := enc.Encode(m); err != nil {
+			return err
+		}
+		if checkReads && !m.Observer.MeetsBoth {
+			return errors.New("measured work or staging read latency missed a target")
+		}
+		return nil
 	}
 	return errors.New(usage)
 }

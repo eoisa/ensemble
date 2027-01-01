@@ -154,6 +154,7 @@ def exercise(env, out, large, fleet=None, table=None, server_pid=None):
 def main():
     modes = [[], ["--fleet"], ["--matrix"], ["--resilience"], ["--expansion"], ["--paired"], ["--policy"], ["--policy-capacity"], ["--policy-stop"]]
     commands = modes + [["--policy-peer"], ["--recall"], ["--policy-browser"], ["--policy-spread"], ["--policy-reserve"], ["--policy-window"]]
+    commands.append(["--read-trial"])
     commands.append(["--policy-stop", "--signal"])
     commands.append(["--policy-led"])
     commands.append(["--policy-led", "--loss"])
@@ -174,7 +175,7 @@ def main():
     commands.append(["--paired", "--extended", "--large"])
     commands += [mode + ["--large"] for mode in modes if mode != ["--policy-capacity"]]
     if sys.argv[1:] not in commands:
-        sys.exit("use make corpus-report, corpus-scale, fleet, fleet-scale, matrix, matrix-window, resilience, resilience-window, expansion, expansion-window, paired, paired-window, paired-extended, policy-browser, policy-led, policy-led-rehearsal, policy-led-window, policy-led-1024, policy-led-1024-rehearsal, policy-led-ranges, policy-led-ranges-rehearsal, policy-loss-reserve-window, policy-loss-992, policy-trial, policy-scale, policy-spread, policy-capacity, policy-reserve, policy-window, policy-window-large, policy-stop, policy-stop-scale, policy-stop-signal or recall")
+        sys.exit("use make corpus-report, corpus-scale, fleet, fleet-scale, matrix, matrix-window, resilience, resilience-window, expansion, expansion-window, paired, paired-window, paired-extended, read-trial, policy-browser, policy-led, policy-led-rehearsal, policy-led-window, policy-led-1024, policy-led-1024-rehearsal, policy-led-ranges, policy-led-ranges-rehearsal, policy-loss-reserve-window, policy-loss-992, policy-trial, policy-scale, policy-spread, policy-capacity, policy-reserve, policy-window, policy-window-large, policy-stop, policy-stop-scale, policy-stop-signal or recall")
     sys.dont_write_bytecode = True
     from resilience import Recovery, Expansion
     recovery = Recovery if "--resilience" in sys.argv else Expansion if "--expansion" in sys.argv else None
@@ -198,6 +199,9 @@ def main():
             recovery = LeadWindow1024
         if "--jobs-33600" in sys.argv:
             recovery = LeadWindowRanges
+    if "--read-trial" in sys.argv:
+        from read_trial import ReadTrial
+        recovery = ReadTrial
     if "--policy-peer" in sys.argv:
         from peer_cell import Peer
         recovery = Peer
@@ -245,7 +249,7 @@ def main():
         # Only the combined lead gets the device. This environment is
         # shared with the stand-alone workers and CLI.
         env["ISA_DEMO_SPLIT_DEVICE"] = "true"
-    if {"--policy", "--policy-led", "--policy-browser", "--policy-spread", "--policy-capacity", "--policy-reserve", "--policy-window", "--policy-stop", "--policy-peer"}.intersection(sys.argv):
+    if {"--read-trial", "--policy", "--policy-led", "--policy-browser", "--policy-spread", "--policy-capacity", "--policy-reserve", "--policy-window", "--policy-stop", "--policy-peer"}.intersection(sys.argv):
         env["ISA_EVALUATOR"] = ""
     try:
         sp.run(["isa", "init"], env=env, check=True)

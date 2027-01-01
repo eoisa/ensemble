@@ -103,6 +103,8 @@ Choose **Whole mission** to inspect observed work outside the planned window. Th
 
 To inspect a saved export offline, use `isa capacity recount --timeline --corpus INPUT.ndjson --plan-id DIGEST PLANNED.ndjson` with the independent input and original plan ID. The output under `result` includes the same timing fields. Keep using `--trace` for minima alone. For completed policy evaluations with a miss and one recorded final assignment per job, `shortfallLimits` holds `tooFewJobsNs`, `tooFewGrantsNs` and `tooLittleProgressNs`. An absent breakdown means unavailable or inapplicable. See [policy checks](policy-checks.md) for what the evidence establishes.
 
+For a second staging workspace, add `--quiet-reads QUIET.json --busy-reads BUSY.json` to the planned corpus recount. The [observer comparison](peer-latency.md#check-overlap-against-a-saved-activity-window) checks the latency limits and recounts the active workers over the padded sample and the full window.
+
 Each array in `summary` starts at the beginning of that window. Index `i` covers times from `i` seconds inclusive to `i + 1` seconds exclusive, clipped at the window end.
 
 | Array | Value |
@@ -112,6 +114,23 @@ Each array in `summary` starts at the beginning of that window. Index `i` covers
 | `perSecondBelowTargetNs` | Nanoseconds below `window.target`, including unobserved time |
 
 For a whole mission the API still reports time below the standard reference of 25,000. Only the original planned window can certify a declared target. Preserve the plan, source records and an independent recount for a capacity claim. This view uses the same server evidence as the headline.
+
+### How strict can the progress limit be?
+
+Use the original input, saved plan ID and complete export. This optional diagnostic also works with `--timeline`, offer verification and the other workspace's read samples.
+
+```sh
+isa capacity recount --gap-analysis --corpus INPUT.ndjson \
+  --plan-id "$plan_id" PLANNED.ndjson | jq '{declared:.result.minimumActive, progressGaps}'
+```
+
+`progressGaps.wholeSpanBounds` shows minimum active workers and total time below target when the maximum allowed progress gap is reduced to 25%, 50%, 60%, 70%, 80%, 90% and 100% of the declared limit. Ties at a limit count. The final row must agree exactly with the primary recount.
+
+For a successful overlap only, `targetSupport.tightest.maxGapNs` gives the smallest integer gap that supports the target throughout the original window. `firstMissWithOneNsLess` is the first offset that would lose coverage with one nanosecond less tolerance. A zero limit needs no such witness. When the original target fails, `targetSupport` is absent. The command never relaxes the plan or lowers its target.
+
+This is a **lower bound** on active workers at a shorter limit. The export only provides the maximum gap across each interval. If a single gap is too large, the analysis discards that whole interval. Another eligible interval for the same worker can still count. The calculation reuses the lease cuts and clock uncertainty from the original measurement and merges overlapping activity for each identity. It makes no claim that a process occupied a physical core throughout that interval.
+
+For example, the [lead-selected run](policy-trials.md) with a 27,995 minimum supports the target down to 383,809,916 ns by this measure. One nanosecond less would first miss at +1,121.966051698 s. The [separate-host run](two-hosts.md) with a 27,998 minimum supports 403,796,291 ns, then first misses at +1,463.919823239 s. With a 400 ms limit the two lower bounds are 26,839 and 24,520, respectively. Neither calculation changes the recorded 500 ms limit. The earlier failed interruption trial has no supporting cutoff.
 
 ## Run the schedule experiment
 

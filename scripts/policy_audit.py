@@ -245,6 +245,39 @@ def at_minimum(rows, at, expected):
     return counts
 
 
+def confirm_gap_analysis(observed, header, rows, recovered, summary):
+    """Independently replay the result, including one nanosecond below its boundary."""
+    maximum = header["maxGapNs"]
+    target = header["target"]
+
+    def recount(cutoff):
+        spans = []
+        stats = independently_count(header, rows, jobs_expected=header["corpus"]["jobs"],
+                                    supervisors=supervisors(header["corpus"]["jobs"]), batch=None,
+                                    strict_gap_ns=cutoff if cutoff < maximum else None,
+                                    shortfalls=spans, recovered=recovered)
+        bound = dict(maxGapNs=cutoff, minimumActive=stats["minimumActive"], belowTargetNs=stats["belowTargetNs"])
+        return bound, spans
+
+    require(observed["wholeSpanBounds"] == [recount(maximum*pct//100)[0]
+                                             for pct in (25, 50, 60, 70, 80, 90, 100)],
+            "stricter whole-span count differs from the stored evidence")
+    if summary["minimumActive"] < target:
+        require("targetSupport" not in observed, "relaxed the requested concurrency target")
+        return
+    support = observed["targetSupport"]
+    cutoff = support["tightest"]["maxGapNs"]
+    # Each archived policy assignment made multiple timed comparisons.
+    require(1 < cutoff <= maximum, "unexpected policy gap")
+    bound, missed = recount(cutoff)
+    require(bound == support["tightest"] and not missed, "cutoff did not sustain target")
+    prior, missed = recount(cutoff - 1)
+    require(missed and prior["minimumActive"] < target and
+            missed[0][0] == support["firstMissWithOneNsLess"], "cutoff is not minimal")
+    print(f"Smallest whole-span gap supporting {target:,} · {cutoff} ns · "
+          f"one ns less misses at +{missed[0][0]/1e9:.9f}s")
+
+
 def analyze(header, rows, activity, directory, source, mode, *, led=False, recovered=frozenset()):
     jobs = header["corpus"]["jobs"]
     stats = activity["summary"]
@@ -259,8 +292,9 @@ def analyze(header, rows, activity, directory, source, mode, *, led=False, recov
             "incomplete measurement")
     args = ["capacity", "recount", "--trace", "--corpus", str(source)]
     if mode == "planned":
-        args += ["--timeline","--plan-id", plan["id"]]
-    result = cmd(*args, str(directory / (mode + ".ndjson")))["result"]
+        args += ["--timeline", "--gap-analysis", "--plan-id", plan["id"]]
+    calculation = cmd(*args, str(directory / (mode + ".ndjson")))
+    result = calculation["result"]
     seconds = result.pop("perSecondMinima")
     if mode == "planned":
         peaks = result.pop("perSecondPeaks")
@@ -280,6 +314,7 @@ def analyze(header, rows, activity, directory, source, mode, *, led=False, recov
         require(abs(stats[k] - v) < 1e-8, f"different {k}")
     if mode == "planned":
         at_minimum(rows, minimum_at[0], stats["minimumActive"])
+        confirm_gap_analysis(calculation["progressGaps"], header, rows, recovered, independent)
         split = explain_shortfall(rows, header["durationNs"], header["target"], gaps, stats["belowTargetNs"])
         expected_limits = dict(tooFewJobsNs=split["ended"], tooFewGrantsNs=split["grants"],
                                tooLittleProgressNs=split["progress"]) if gaps else None

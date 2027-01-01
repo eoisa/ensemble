@@ -39,7 +39,7 @@ For a dedicated trial, consider [limiting the workspace to one checked mission](
 
 * [Review the deployment](stage-review.md) and [database logins](database-identity.md). Check storage, egress, access to model credentials and [publisher isolation](separate-publication.md) on the **actual hosts**. Repeat the [neighbor test](cluster.md#two-customer-result) with a synthetic second workspace. Stop the trial if either workspace reaches an unauthorized service or reads or changes the other workspace’s data.
 * Rehearse [restore](restore.md) and [retirement](retirement.md) on a disposable copy. Document external retention and deletion separately. Check sign-in, membership removal and the expiry of a temporary reviewer grant.
-* Run [configuration validation](connected.md) for each process in its own environment. Check the operator can [pause and verify returns](recall.md) even when workers are busy. Use a separate machine for a latency-sensitive neighbor during heavy evaluations. The [shared-host result](two-hosts.md#a-complete-half-hour-on-two-hosts) missed the relative latency limit.
+* Run [configuration validation](connected.md) for each process in its own environment. Check the operator can [pause and verify returns](recall.md) even when workers are busy. Use a separate machine for a [staging read comparison](peer-latency.md#measure-reads-in-a-staging-workspace) and a latency-sensitive neighbor during heavy evaluations. The [shared-host result](two-hosts.md#a-complete-half-hour-on-two-hosts) missed the relative latency limit.
 
 ## 3. Check source, accounts and destination
 

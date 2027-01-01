@@ -10,6 +10,50 @@ The proposed limit requires p95 at most 100 ms and at most 1.2 times that observ
 
 For a comparison on machines that have no route to each other, use the [two-host test](two-hosts.md). Its peer must complete its baseline before the same predeclared UTC launch, and the final check uses the actual primary mission and clock margins.
 
+## Measure reads in a staging workspace
+
+Use an approved synthetic workspace and a delivered mission whose result is stable. Sign in as a member who can already view that mission. Run both samples from the **same observer**, using the same account, origin and workspace. Keep that observer off the worker machine. Collect one quiet sample before load and one while a separately authorized workload is running. Set aside at least a minute for each. The command cannot start or stop the other workload.
+
+```sh
+umask 077
+timings=$(mktemp -d)
+isa responsiveness sample "$MISSION" > "$timings/quiet.json"
+
+# Repeat during the workload, after the quiet reading has completed.
+isa responsiveness sample "$MISSION" > "$timings/busy.json"
+
+# Compare the two local files without signing in or contacting either service.
+isa responsiveness compare "$timings/quiet.json" "$timings/busy.json"
+```
+
+The sampler checks the signed-in identity before and after the batch. It makes 1,000 serial GETs of the same delivered mission, waiting 50 ms **after** each reply before the next request. The recorded times run from the client request through reading the full body. They exclude the delay and local validation. A request over five seconds, a batch over three minutes, a response over 512 KiB, a redirect, missing `no-store`, a changed identity or even a byte change in the mission response invalidates the batch. Choose a quiet observer mission with no pending follow-up. If the command fails, keep the failure with your trial notes. It emits no partial sample.
+
+The file contains a protocol version, times, a digest tying the subject to the identity and response, and all 1,000 durations in nanoseconds. It omits the origin, account and mission names, login secret and response text. The digest is linkable. Keep samples in the workspace's private evidence directory. They are operator measurements. Anyone able to change the files can invent readings.
+
+Comparison checks matching subjects and nonoverlapping wall times, validates the monotonic totals, and recalculates the 950th sorted duration for each file. It reports both limits independently. The busy p95 must be at most **100 ms** and at most **1.2 times the quiet p95**. A miss prints the measurements and exits unsuccessfully. An invalid pair exits without a comparison. Retain the timing files, host and deployment details, workload ID and the reason you believe the two intervals overlapped the intended quiet and busy conditions.
+
+This paced check uses a different cadence from the continuous local reads below. Compare only samples made with this command. A passing pair says nothing about workload concurrency, customer data isolation or how quickly an operator can stop a worker. For a stronger trial, check pauses and independently verify the overlap with [measured activity on a second host](two-hosts.md).
+
+### Check overlap against a saved activity window
+
+On a machine authorized to hold both measurements, use the primary run's original plan digest, input and exported planned intervals. Do not copy raw missions or credentials between workspaces. Use the same selection flags as the [normal recount](capacity.md#find-a-shortfall) when the lead chose a program.
+
+```sh
+isa capacity recount --plan-id "$PLAN_ID" --corpus "$CORPUS" \
+  --quiet-reads "$timings/quiet.json" --busy-reads "$timings/busy.json" \
+  "$PLANNED_INTERVALS" > "$timings/comparison.json"
+```
+
+Establish separately that each host's clock stayed within three seconds of UTC for the test. The command assumes this bound. It requires the quiet batch to finish at least six seconds before mission creation, and the busy batch to fit in the planned window with at least six seconds on each side. It expands the busy interval by six seconds in each direction and takes the minimum across **every second touched**, rounding outward. The interval `[fromSecond, untilSecondExclusive)` is relative to the planned opening. Add `--timeline` to retain the series used for this check.
+
+The `observer` section reports latency, this conservative minimum and whether the **whole planned window** met its target. A dip elsewhere still fails the combined check. A miss returns a nonzero exit with a report. A missing file, mismatched subject, incomplete corpus, wrong plan or inadequate clock margin produces no result. Capture separate evidence for machine and customer placement, clock accuracy, actual requests and independent [grade replay](capacity.md). A recount can check internal consistency, even when it cannot establish that the submitted timestamps are genuine.
+
+### Rehearse on isolated demo data
+
+Run `make read-trial` from the repository root with the local toolchain on `PATH` and the demo PostgreSQL cluster available. This starts fresh local services for two synthetic customers. Juniper first delivers a test mission, then reads that stable result 1,000 times. After the clock margin the Northstar lead launches a predeclared two-minute measurement with 400 jobs, 320 worker slots and a target of 240 active tool workers. Juniper also delivers another mission, then takes a second sample of the original result. The test replays the work independently before comparing the samples with the planned intervals.
+
+Both customers share a development host in this rehearsal. Expect results to depend on machine load. The command keeps `quiet.json`, `busy.json` and the completed `comparison.json` in the private run directory printed at startup. A miss on either target fails the command. Do not copy the whole directory into a report. It also contains local logins, database settings and mission records.
+
 ## Isolating an API and database
 
 The original probe shares Northstar's API and database. A second probe uses another disposable PostgreSQL cluster, API, credentials and worker. It learns only the synthetic mission identifier and seven schedule fields. It receives no service address or login. In both runs the larger swarm had 2,100 assignments and 100 jobs queued. Each cell runs its own Juniper delivery before measuring.

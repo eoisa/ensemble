@@ -95,6 +95,7 @@ type edge struct {
 	models, tools int32
 }
 type Ledger struct {
+	gaps               *gapSample
 	grants             []jobGrant
 	verified           *workset.Prepared
 	jobs               map[int]bool
@@ -165,6 +166,9 @@ func (l *Ledger) Add(a Assignment) error {
 				tools = 1
 			default:
 				continue
+			}
+			if l.gaps != nil {
+				l.gaps.add(v.Worker, lo, hi, *s.MaxGapNS)
 			}
 			l.workers[v.Worker] = append(l.workers[v.Worker], edge{lo, models, tools}, edge{hi, -models, -tools})
 			l.excluded--
@@ -314,13 +318,13 @@ func Recount(r io.Reader, trace bool) (Summary, error) {
 // RecountAgainst additionally compares protected job digests with a
 // separately supplied corpus and optionally a previously saved plan ID.
 func RecountAgainst(r io.Reader, trace bool, corpus *workset.Prepared, planID string) (Summary, error) {
-	return recount(r, trace, false, corpus, planID, nil)
+	return recount(r, trace, false, corpus, planID, nil, nil)
 }
 
 // RecountTimeline uses the same validation as RecountAgainst and includes
 // per-second peaks, time below target and, when possible, the limiting counts.
 func RecountTimeline(r io.Reader, corpus *workset.Prepared, planID string) (Summary, error) {
-	return recount(r, true, true, corpus, planID, nil)
+	return recount(r, true, true, corpus, planID, nil, nil)
 }
 
 // Grades requires a delivered evaluation and a complete independently
@@ -330,7 +334,7 @@ func Grades(r io.Reader, corpus *workset.Prepared, planID string) (Summary, map[
 		return Summary{}, nil, errors.New("supply the original corpus")
 	}
 	grades := map[int]int{}
-	result, err := recount(r, false, false, corpus, planID, grades)
+	result, err := recount(r, false, false, corpus, planID, grades, nil)
 	if err != nil {
 		return Summary{}, nil, err
 	}
@@ -339,7 +343,7 @@ func Grades(r io.Reader, corpus *workset.Prepared, planID string) (Summary, map[
 	}
 	return result, grades, nil
 }
-func recount(r io.Reader, trace, timeline bool, corpus *workset.Prepared, planID string, grades map[int]int) (Summary, error) {
+func recount(r io.Reader, trace, timeline bool, corpus *workset.Prepared, planID string, grades map[int]int, gaps *gapSample) (Summary, error) {
 	sc := bufio.NewScanner(r)
 	sc.Buffer(make([]byte, 4096), 8<<20)
 	line := 0
@@ -357,6 +361,7 @@ func recount(r io.Reader, trace, timeline bool, corpus *workset.Prepared, planID
 			if err = dec.Decode(&w); err == nil {
 				l, err = New(w)
 				if err == nil {
+					l.gaps = gaps
 					err = l.compare(corpus, planID)
 				}
 			}

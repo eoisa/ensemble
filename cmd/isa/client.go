@@ -121,6 +121,8 @@ const help = `isa · mission control
   isa recall MISSION GENERATION --all      Export one stop once every local worker has returned
   isa executors MISSION [AFTER]             Inspect process, pool, lease and settlement totals
   isa pace [--pools] MISSION                Check unfinished matrix jobs against their time limits
+  isa responsiveness sample MISSION         Time 1,000 serial reads of a delivered staging mission
+  isa responsiveness compare QUIET BUSY     Check two saved latency samples offline
   isa forecast MISSION                      Inspect slot, account and spending headroom
   isa activity [--planned] [--timeline] MISSION
                                             Count work and inspect each second
@@ -320,6 +322,8 @@ func client(ctx context.Context, file string, args []string) error {
 		return c.trial(ctx, args[1:], os.Stdout, os.Stderr)
 	case "solve":
 		return c.solve(ctx, args[1:], os.Stdout, os.Stderr)
+	case "responsiveness":
+		return c.sampleResponsiveness(ctx, args[1:], os.Stdout)
 	case "review":
 		return c.review(ctx, args[1:], os.Stdout)
 	case "status", "watch", "open", "decisions", "forecast", "pace", "activity", "intervals", "patch", "ask", "pause", "resume", "stop", "steer", "clarify":

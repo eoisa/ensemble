@@ -185,6 +185,9 @@ func runCommand(ctx context.Context, args []string, listen func(string, string) 
 	if args[0] == "evaluate" {
 		return evaluate(ctx, args[1:], os.Stdout)
 	}
+	if args[0] == "responsiveness" && len(args) > 1 && args[1] == "compare" {
+		return compareResponsiveness(args[2:], os.Stdout)
+	}
 	if args[0] == "capacity" {
 		return measure(args[1:], os.Stdout)
 	}
