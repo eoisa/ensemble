@@ -10,8 +10,23 @@ from pathlib import Path
 import subprocess as sp
 
 
+class Files:
+    def plan(self, directory, faults):
+        records = self.files(faults)
+        for path, _, source in records:
+            name = directory / path
+            name.parent.mkdir(parents=True, exist_ok=True)
+            name.write_text(source)
+        target, *helpers = (dict(path=p, function=fn) for p, fn, _ in records)
+        return dict(group=self.name, brief=self.brief, checks=dict(**target, helpers=helpers, cases=list(self.examples(False))))
+
+    def owner(self):
+        path, name, _ = self.files(())[0]
+        return dict(path=path, function=name, groups=[dict(name="offsite", cases=list(self.examples(True)))])
+
+
 @dataclass(frozen=True)
-class Area:
+class Area(Files):
     name: str
     brief: str
     route: str
@@ -64,19 +79,6 @@ class Area:
                 self.flags[i], self.age[j], self.capacity[k], not pause, False)) if not ok)
             yield dict(args=[bool(a), bool(b), ages[j], counts[k], limit, pause], expect=self.answers[result])
 
-    def plan(self, directory, faults):
-        records = self.files(faults)
-        for path, _, source in records:
-            name = directory / path
-            name.parent.mkdir(parents=True, exist_ok=True)
-            name.write_text(source)
-        target, *helpers = (dict(path=p, function=fn) for p, fn, _ in records)
-        return dict(group=self.name, brief=self.brief, checks=dict(**target, helpers=helpers, cases=list(self.examples(False))))
-
-    def owner(self):
-        path, name, _ = self.files(())[0]
-        return dict(path=path, function=name, groups=[dict(name="offsite", cases=list(self.examples(True)))])
-
 
 # (helper name, healthy statements, defective statements)
 AREAS = [
@@ -119,29 +121,47 @@ AREAS = [
 ]
 
 
-def schedule():
-    # One, two and four defective files per area. Each pair gets the
+@dataclass(frozen=True)
+class Study:
+    key: str
+    name: str
+    outcome: str
+    areas: tuple
+    counts: tuple
+    middle: tuple
+    expected: tuple
+
+
+COMMUNITY = Study("community-four-files", "Learning community",
+                  "First visit completed in 24 hours", tuple(AREAS),
+                  ((120, 200), (30, 70), (150, 260)), ((0, 1), (1, 2), (2, 3)),
+                  ((80, 140, "lower_priority", False), (160, 400, "selected", False),
+                   (220, 520, "already_passing", True)))
+
+
+def schedule(study=COMMUNITY):
+    # Three defect counts per area. Each pair gets the
     # same commit and question. Alternate the discussion order.
-    for i, area in enumerate(AREAS):
-        for j, defects in enumerate(([(i+1) % 4], [i, i+1], [0, 1, 2, 3])):
+    for i, area in enumerate(study.areas):
+        for j, defects in enumerate(([(i+1) % 4], study.middle[i], [0, 1, 2, 3])):
             yield f"{area.route}_{len(defects)}", i, defects, bool((i+j) % 2)
     yield "clean", 0, [], True
 
 
-def portfolio(repo, selected, faults):
+def portfolio(repo, selected, faults, study):
     # The busiest area has the most incompletions but passes every
     # example. Of the two failing areas the desired one has the larger
     # count, while the other one has the higher failure rate.
     areas, csv = [], ["path,period,finished,started"]
-    for i, area in enumerate(AREAS):
-        order = (i-selected) % len(AREAS)
+    for i, area in enumerate(study.areas):
+        order = (i-selected) % len(study.areas)
         bad = [faults, [2] if faults else [], []][order]
         areas.append(area.plan(repo, bad))
-        success, size = [(120, 200), (30, 70), (150, 260)][order]
+        success, size = study.counts[order]
         for week in (1, 2):
             csv.append(f"{area.name},week{week},{success},{size}")
-    return dict(name="Learning community", areas=areas, outcome=dict(
-        name="First visit completed in 24 hours", group="path", successes="finished",
+    return dict(name=study.name, areas=areas, outcome=dict(
+        name=study.outcome, group="path", successes="finished",
         trials="started", csv="\n".join(csv)+"\n"))
 
 
@@ -151,11 +171,11 @@ def dump(path, value):
         f.write("\n")
 
 
-def prepare(base, env):
+def prepare(base, env, study=COMMUNITY):
     repo = base / "product"
     repo.mkdir()
     git_env = dict(env, GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_SYSTEM=os.devnull,
-                   GIT_AUTHOR_NAME="Learning community", GIT_COMMITTER_NAME="Learning community",
+                   GIT_AUTHOR_NAME=study.name, GIT_COMMITTER_NAME=study.name,
                    GIT_AUTHOR_EMAIL="test@example.invalid", GIT_COMMITTER_EMAIL="test@example.invalid",
                    GIT_AUTHOR_DATE="2026-12-01T10:00:00Z", GIT_COMMITTER_DATE="2026-12-01T10:00:00Z")
 
@@ -165,8 +185,8 @@ def prepare(base, env):
 
     git("init", "--template=", "-q", "--initial-branch=main", "--object-format=sha1")
     tests, truth = [], {}
-    for key, index, defects, order in schedule():
-        plan = portfolio(repo, index, defects)
+    for key, index, defects, order in schedule(study):
+        plan = portfolio(repo, index, defects, study)
         git("add", "src")
         git("commit", "-qm", "Synthetic product revision")
         commit = git("rev-parse", "HEAD")
@@ -174,19 +194,19 @@ def prepare(base, env):
         dump(base / path, plan)
         owner = key+"-extra.json"
         if defects:
-            dump(base / owner, AREAS[index].owner())
+            dump(base / owner, study.areas[index].owner())
         for team in (order, not order):
             name = key + ("_team" if team else "_alone")
             case = dict(id=name, goal="Make onboarding better.", commit=commit, portfolio=path, teamOnly=team)
             if defects:
                 case["holdout"] = owner
             tests.append(case)
-            area = AREAS[index]
+            area = study.areas[index]
             files = [f for f, _, _ in area.files(())]
             truth[name] = dict(group=area.name if defects else "", files=sorted(files),
                                broken=sorted(files[j] for j in defects))
     suite = base / "goals.json"
-    dump(suite, dict(version=1, study="community-four-files", cases=tests))
+    dump(suite, dict(version=1, study=study.key, cases=tests))
     return repo, suite, truth
 
 def require(ok, message):
@@ -198,8 +218,8 @@ def digest(file):
     return hashlib.sha256(file.read_bytes()).hexdigest()
 
 
-def validate(plan, suite, truth, origin):
-    require(plan["version"] == 1 and plan["study"] == "community-four-files" and
+def validate(plan, suite, truth, origin, study=COMMUNITY):
+    require(plan["version"] == 1 and plan["study"] == study.key and
             plan["suiteSHA256"] == digest(suite) and len(plan["cases"]) == len(truth) == 20
             and plan["missions"] == 18 and plan["maxModelTurns"] == 18*96,
             "incomplete trial preview")
@@ -227,9 +247,7 @@ def validate(plan, suite, truth, origin):
                 "unexpected account, job limit, source or area for "+key)
         areas = src["selection"]["areas"]
         require(sorted((a["nonCompletions"], a["trials"], a["decision"], a["passed"] == 72)
-                       for a in areas) == [(80, 140, "lower_priority", False),
-                                          (160, 400, "selected", False),
-                                          (220, 520, "already_passing", True)],
+                       for a in areas) == list(study.expected),
                 "unexpected evidence for "+key)
     print("18 local missions and two clean controls · three surveys each · selection checked", flush=True)
 
@@ -310,31 +328,37 @@ def measure_all(env, out, plan, report, verify_requests, verify_discussion):
         return cli(env, *args)
 
     observed = []
+    errors = []
     for i, (job, row) in enumerate(zip(plan["cases"], report["cases"], strict=True), 1):
         if not row.get("mission"):
             continue
         root = out / f"activity-{i:02d}"
         root.mkdir()
-        detail = call("status", row["mission"])
-        mode = job["solve"]["teamOnly"]
-        observed.append(dict(id=row["id"], mission=row["mission"], teamOnly=mode,
-                             **measure(call, root, job["solve"]["goal"], mode, detail,
-                                       verify_requests, verify_discussion)))
-        require(observed[-1]["calls"] == row["modelTurns"] and
-                detail["mission"]["state"] == row["missionState"], "usage or final state differs")
+        try:
+            detail = call("status", row["mission"])
+            mode = job["solve"]["teamOnly"]
+            activity = measure(call, root, job["solve"]["goal"], mode, detail,
+                               verify_requests, verify_discussion, count_invalidated=True)
+            require(activity["calls"] == row["modelTurns"] and
+                    detail["mission"]["state"] == row["missionState"], "usage or final state differs")
+            observed.append(dict(id=row["id"], mission=row["mission"], teamOnly=mode, **activity))
+        except Exception as error:
+            # Collect the remaining rows before the disposable workspace is removed.
+            errors.append(f"{row['id']} ({error})")
+    require(not errors, "usage validation failed for " + ", ".join(errors))
     dump(out / "usage.json", observed)
     print("Matched request and usage ledgers for", len(observed), "missions", flush=True)
 
 
-def run(env, out, verify_requests, verify_discussion, *, preview):
-    repo, suite, truth = prepare(out, env)
+def run(env, out, verify_requests, verify_discussion, *, preview, study=COMMUNITY):
+    repo, suite, truth = prepare(out, env, study)
     target = out / "result"
     command = ["isa", "trial", "--repo", repo, "--suite", suite, "--out", target]
     print("Reproducing the current behavior of all three areas for each case", flush=True)
     with (out / "preview.json").open("xb") as f:
         sp.run(command, env=env, stdout=f, check=True, timeout=600)
     plan = json.loads((out / "preview.json").read_bytes())
-    validate(plan, suite, truth, env["ISA_ORIGIN"])
+    validate(plan, suite, truth, env["ISA_ORIGIN"], study)
     if preview:
         return
     print("Starting the frozen 18-mission trial on the disposable local service", flush=True)
@@ -347,5 +371,5 @@ def run(env, out, verify_requests, verify_discussion, *, preview):
             (out / "trial.json").read_bytes() == (target / "report.json").read_bytes() and
             plan == json.loads((target / "plan.json").read_bytes()), "unexpected trial status or changed plan")
     summarize(target, plan, report, truth)
-    measure_all(env, out, plan, report, verify_requests, verify_discussion)
     replay(repo, suite, target, report, env)
+    measure_all(env, out, plan, report, verify_requests, verify_discussion)

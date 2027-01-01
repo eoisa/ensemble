@@ -86,6 +86,9 @@ jobs:
       - name: Rehearse customer login through verified delivery
         if: matrix.suite == 'delivery'
         run: make build hosted
+      - name: Check four-file onboarding decisions and compare the reviewed Git trees
+        if: matrix.suite == 'delivery'
+        run: make community-audit
       - name: Verify portfolio selection and private tests through publication
         if: matrix.suite == 'delivery'
         run: make hosted-portfolio

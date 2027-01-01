@@ -1,0 +1,8 @@
+--- a/src/enroll/mayAttend.js
++++ b/src/enroll/mayAttend.js
+@@ -1,4 +1,4 @@
+ function mayAttend(registered, agreed) {
+-  if (!registered && !agreed) return false;
++  if (!registered || !agreed) return false;
+   return true;
+ }

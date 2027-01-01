@@ -270,7 +270,34 @@ def repair_activity(requests, detail):
     return row
 
 
-def measure(call, root, goal, forum, detail, verify_requests, verify_discussion):
+def local_usage(mission, ledger, requests, *, count_invalidated=False):
+    """Match every approved local attempt to a charge, even when a sibling stopped the team."""
+    turns = [c for c in ledger if c["provider"] == "local/isa-qwen3-4b"]
+    attempts = [item["attempt"] for item in requests]
+    require(len(turns) == len(set(attempts)) == len(attempts) == mission["deviceTurns"]
+            and {c["attempt"] for c in turns} == set(attempts), "model usage missing from ledger")
+    invalidated = 0
+    inputs = 0
+    outputs = 0
+    for charge in turns:
+        void = charge.get("reference") == "unpaid local attempt invalidated"
+        if count_invalidated and void:
+            require(mission["state"] in ("failed", "blocked") and charge["state"] == "settled"
+                    and charge["charged"] == charge["reserved"] == 0
+                    and "input" not in charge and "output" not in charge, "unexpected invalidated turn")
+            invalidated += 1
+            continue
+        require(not void and all(type(charge.get(k)) is int and charge[k] > 0 for k in ("input", "output")),
+                "model usage missing from ledger")
+        inputs += charge["input"]
+        outputs += charge["output"]
+    result = dict(calls=len(turns), inputs=inputs, outputs=outputs)
+    if count_invalidated:
+        result.update(invalidated=invalidated, metered=len(turns) - invalidated)
+    return result
+
+
+def measure(call, root, goal, forum, detail, verify_requests, verify_discussion, *, count_invalidated=False):
     """Match the finished mission, usage ledger, worker inputs and discussion."""
     mission = detail["mission"]
     mid = mission["id"]
@@ -296,11 +323,8 @@ def measure(call, root, goal, forum, detail, verify_requests, verify_discussion)
     requests = json.loads((root / "requests.json").read_text())
     row = repair_activity(requests, detail)
     require(0 < mission["deviceTurns"] == receipts["approved"] <= 96, "missing model activity")
-    turns = [c for c in ledger if c["provider"] == "local/isa-qwen3-4b"]
-    require(len(turns) == receipts["approved"] and all(c.get("input") and c.get("output") for c in turns),
-            "model usage missing from ledger")
-    row.update(calls=mission["deviceTurns"], inputs=sum(c["input"] for c in turns),
-               outputs=sum(c["output"] for c in turns), assignments=detail["counts"]["total"],
+    usage = local_usage(mission, ledger, requests, count_invalidated=count_invalidated)
+    row.update(**usage, assignments=detail["counts"]["total"],
                posts=sum(e["kind"] in {"forum.finding", "forum.challenge"} for e in detail["events"]),
                postReads=receipts["selectedPosts"], judgments=sum(a["kind"] == "verdict" for a in detail["artifacts"]))
     return row

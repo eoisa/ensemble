@@ -1,0 +1,14 @@
+--- a/src/orient/enoughLessons.js
++++ b/src/orient/enoughLessons.js
+@@ -1,3 +1,3 @@
+ function enoughLessons(lessons, required) {
+-  return lessons > required;
++  return lessons >= required;
+ }
+--- a/src/orient/stillBooked.js
++++ b/src/orient/stillBooked.js
+@@ -1,3 +1,3 @@
+ function stillBooked(hours) {
+-  return hours < 72;
++  return hours <= 72;
+ }

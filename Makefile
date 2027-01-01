@@ -483,12 +483,19 @@ pilot-delivery-browser: db build device
 pilot-delivery-checks: db build device
 	scripts/with-device scripts/pilot --delivery-checks
 
-.PHONY: community-controls community-plan pilot-community
-community-controls: .local/inference/invitecheck.wasm
+.PHONY: community-audit
+community-audit: community-controls media-controls
+	python3 -B scripts/community_audit_test.py
+	python3 -B scripts/community_audit.py
+
+.PHONY: community-controls community-plan pilot-community media-controls media-plan pilot-media
+.PHONY: journey-checker
+journey-checker: .local/inference/invitecheck.wasm
 	go build -trimpath -o .local/bin/isa ./cmd/isa
-	python3 -B scripts/journey_controls.py
-community-plan pilot-community: db build device
-	scripts/with-device scripts/pilot $(if $(filter community-plan,$@),--community-plan,--community)
+community-controls media-controls: journey-checker
+	python3 -B scripts/journey_controls.py $(if $(filter media-controls,$@),--media)
+community-plan pilot-community media-plan pilot-media: db build device
+	scripts/with-device scripts/pilot --$(patsubst pilot-%,%,$@)
 
 .PHONY: first-day
 first-day: .local/inference/invitecheck.wasm
@@ -520,6 +527,7 @@ verify:
 	$(MAKE) portfolio-report
 	$(MAKE) corpus-report
 	$(MAKE) comparison-report
+	$(MAKE) community-audit
 	$(MAKE) recovery
 	$(MAKE) retirement
 	$(MAKE) isolation

@@ -91,6 +91,8 @@ The [two-host half hour](two-hosts.md#a-complete-half-hour-on-two-hosts) repeate
 
 ## How to interpret an autonomous result
 
+The [four-file product trial](community.md#first-measurement) raised the difficulty. The first team solved 7 of 18 synthetic repairs and left both healthy versions alone. Each accepted patch passed both suites and matched the full Git tree. The first run’s expense inspection stopped on an invalidated local call, so its token total and discussion audit are incomplete. A [fresh run with complete accounting](community.md#repeat-with-complete-accounting) retained six successes with identical patches and lost one.
+
 * The default exercise executes deterministic policies against a sealed application. The optional local model handles bounded tasks using real inference. A connected provider or GitHub test that substitutes HTTP responses is labeled as such. An email, production change or paid request is never needed for the default verification suite.
 * A passing checker establishes the behavior it tested. For the onboarding fixture, a person returning from sign-in reaches the invited workspace. Improvement in actual customer activation requires a later [product measurement](measurements.md).
 * [Change outcomes](outcomes.md) separates verified deliveries, restarts, unfinished work and withdrawals for each route. It includes failed attempts in the cost per delivery.
