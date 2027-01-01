@@ -22,14 +22,14 @@ jobs:
   verify:
     if: github.event_name != 'workflow_dispatch'
     runs-on: ubuntu-24.04
-    # Keep the longer concurrent database tests separate from publication recovery.
+    # Keep the CPU-intensive WASI checks independent of database and recovery tests.
     timeout-minutes: ${{ matrix.suite == 'application' && 25 || 18 }}
     strategy:
       fail-fast: false
       matrix:
         # Browser system packages are fetched from a separate mirror and can
         # take several minutes. Give them an independent job and deadline.
-        suite: [application, delivery, capacity, browser]
+        suite: [application, checker, delivery, capacity, browser]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -41,7 +41,7 @@ jobs:
           go-version: '1.27.x'
           cache: true
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        if: matrix.suite != 'capacity'
+        if: matrix.suite != 'capacity' && matrix.suite != 'checker'
         with:
           node-version: '24'
           cache: npm
@@ -53,10 +53,10 @@ jobs:
           "$pg" --version
           dirname "$pg" >> "$GITHUB_PATH"
       - name: Install application dependencies
-        if: matrix.suite != 'capacity'
+        if: matrix.suite != 'capacity' && matrix.suite != 'checker'
         run: make bootstrap
       - name: Resolve workload dependencies
-        if: matrix.suite == 'capacity'
+        if: matrix.suite == 'capacity' || matrix.suite == 'checker'
         run: go mod download
       - name: Verify Go modules
         run: go mod verify
@@ -65,8 +65,15 @@ jobs:
         run: |
           make check
           make test
-          make checker
-          make analysis
+      - name: Run isolated product checks and matrix recovery
+        if: matrix.suite == 'checker'
+        run: make checker
+      - name: Check tool isolation and accounting
+        if: matrix.suite == 'checker'
+        run: make analysis
+      - name: Recount local product and capacity experiments
+        if: matrix.suite == 'application'
+        run: |
           make product-report
           make portfolio-report
           make corpus-report
