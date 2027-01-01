@@ -1,0 +1,61 @@
+#!/usr/bin/env bash
+# Build the database from pinned source so moving a bundle never depends on
+# Homebrew's cellar, its private libraries, or an existing database cluster.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+root=$PWD
+version=17.12
+hash=9cf136a703d8ee2f83465c43be4e9e8e7930c82b0bfba13be7e2537be769ac55
+cache="$root/.local/sdk-source"
+out="$root/.local/desktop"
+tarball="postgresql-$version.tar.bz2"
+mkdir -p "$cache" "$out"
+if [ ! -f "$cache/$tarball" ]; then
+  curl -fsSL --retry 3 "https://ftp.postgresql.org/pub/source/v$version/$tarball" -o "$cache/$tarball.partial"
+  mv "$cache/$tarball.partial" "$cache/$tarball"
+fi
+(cd "$cache" && echo "$hash  $tarball" | shasum -a 256 -c -)
+export PATH="$cache/bison/bin:$PATH"
+# The Bison bundled with macOS is too old for PostgreSQL 17. Keep any
+# build dependency in the checkout, never in the app or system directories.
+if ! bison --version 2>/dev/null | awk 'NR==1 { split($NF,v,"."); ok=v[1]>=3 } END { exit !ok }'; then
+  bisonfile="$cache/bison.tar.xz"
+  if [ ! -f "$bisonfile" ]; then
+    curl -fsSL --retry 3 https://ftp.gnu.org/gnu/bison/bison-3.8.2.tar.xz -o "$bisonfile.partial"
+    mv "$bisonfile.partial" "$bisonfile"
+  fi
+  (cd "$cache" && echo "9bba0214ccf7f1079c5d59210045227bcf619519840ebfa80cd3849cff5a5bf2  bison.tar.xz" | shasum -a 256 -c -)
+  tar -xJf "$bisonfile" -C "$cache"
+  (unset MAKELEVEL MAKEFLAGS MFLAGS; cd "$cache/bison-3.8.2" &&
+    ./configure --prefix="$cache/bison" --disable-nls && make -s -j"${JOBS:-6}" && make -s install)
+fi
+build="$cache/postgresql-$version"
+if [ ! -f "$build/GNUmakefile" ]; then
+  tar -xjf "$cache/$tarball" -C "$cache"
+  (cd "$build" && ./configure --prefix=/ensemble/pgsql --without-icu --without-readline --without-zlib --disable-rpath)
+fi
+(unset MAKELEVEL MAKEFLAGS MFLAGS; cd "$build" && make -s -C src/backend generated-headers && make -s -j"${JOBS:-6}" && make -s install DESTDIR="$cache/stage")
+pg="$cache/stage/ensemble/pgsql"
+target="$out/pgsql"
+mkdir -p "$target/bin" "$target/lib"
+cp "$build/COPYRIGHT" "$target/COPYRIGHT"
+for name in postgres initdb pg_ctl psql; do
+  cp "$pg/bin/$name" "$target/bin/"
+done
+cp -R "$pg/share" "$target/"
+for name in dict_snowball plpgsql; do
+  cp "$pg/lib/$name".* "$target/lib/"
+done
+if [ "$(uname -s)" = Darwin ]; then
+  cp -L "$pg/lib/libpq.5.dylib" "$target/lib/"
+  for f in "$target/bin/"*; do
+    if otool -L "$f" | grep -q '/ensemble/pgsql/lib/libpq.5.dylib'; then
+      install_name_tool -change /ensemble/pgsql/lib/libpq.5.dylib @loader_path/../lib/libpq.5.dylib "$f"
+      codesign --force --sign - "$f"
+    fi
+  done
+else
+  cp -L "$pg/lib/libpq.so.5" "$target/lib/"
+fi
+cp .local/bin/ensemble-desktop "$out/ensemble"
+echo "Local runtime built in $out"

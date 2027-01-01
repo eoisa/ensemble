@@ -45,7 +45,7 @@ func (v viewer) terminalRoute(r *http.Request) bool {
 		// The transaction rechecks the live account and each thread
 		// grant. Control rights do not confer oversight or mutation.
 		return v.role == "admin" || v.role == "security"
-	case "GET /v1/outcomes", "GET /v1/attention", "GET /v1/overview", "GET /v1/events", "GET /v1/audit", "GET /v1/missions/{id}",
+	case "GET /v1/capabilities", "GET /v1/outcomes", "GET /v1/attention", "GET /v1/overview", "GET /v1/events", "GET /v1/audit", "GET /v1/missions/{id}",
 		"GET /v1/missions/{id}/artifacts/{artifact}",
 		"GET /v1/attempts/{id}/inputs", "POST /v1/workspaces/{space}/history", "POST /v1/workspaces/{space}/delivery", "POST /v1/workspaces/{space}/forum", "POST /v1/workspaces/{space}/claim":
 		return true
@@ -85,13 +85,13 @@ func (a *identities) approveTerminal(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &input) {
 		return
 	}
-	if !input.Valid() || input.Principal != v.p || input.Match != input.Request.Match(a.config.Origin) {
+	if input.Application != "" && !a.config.Workspace(v.p.Scope).Allows(input.Application, input.Access) || !input.Valid() || input.Principal != v.p || input.Match != input.Request.Match(a.config.Origin) {
 		fail(w, core.ErrDenied)
 		return
 	}
 	code := oauth2.GenerateVerifier()
 	err := a.store.Write(r.Context(), v.p, func(t *core.Tx) error {
-		return t.ApproveTerminal(v.session, v.binding, input.Digest(a.config.Origin), core.Digest([]byte(code)), input.Control)
+		return t.ApproveClient(v.session, v.binding, input.Digest(a.config.Origin), core.Digest([]byte(code)), input.Control, input.Application, input.Access)
 	})
 	if err != nil {
 		fail(w, err)
@@ -112,7 +112,7 @@ func (a *identities) exchangeTerminal(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &in) {
 		return
 	}
-	if !in.Valid() || !terminal.Secret(in.Verifier) || subtle.ConstantTimeCompare([]byte(oauth2.S256ChallengeFromVerifier(in.Verifier)), []byte(in.Challenge)) != 1 {
+	if in.Application != "" && !a.config.Workspace(in.Scope).Allows(in.Application, in.Access) || !in.Valid() || !terminal.Secret(in.Verifier) || subtle.ConstantTimeCompare([]byte(oauth2.S256ChallengeFromVerifier(in.Verifier)), []byte(in.Challenge)) != 1 {
 		fail(w, core.ErrSignIn)
 		return
 	}
@@ -141,14 +141,19 @@ func (a *identities) exchangeTerminal(w http.ResponseWriter, r *http.Request) {
 }
 func (a *identities) closeTerminal(w http.ResponseWriter, r *http.Request) {
 	v, ok := a.credential(r)
-	if !ok || v.terminal == "" {
+	if !ok || v.terminal == "" && v.native == "" {
 		fail(w, core.ErrSignIn)
 		return
 	}
 	if !decode(w, r, &struct{}{}) {
 		return
 	}
-	if err := a.store.Write(r.Context(), v.p, func(t *core.Tx) error { return t.CloseTerminal(v.terminal) }); err != nil {
+	if err := a.store.Write(r.Context(), v.p, func(t *core.Tx) error {
+		if v.native != "" {
+			return t.CloseTerminal(v.native)
+		}
+		return t.CloseTerminal(v.terminal)
+	}); err != nil {
 		fail(w, err)
 		return
 	}

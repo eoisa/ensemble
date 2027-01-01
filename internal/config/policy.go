@@ -29,6 +29,8 @@ func (c *Config) Installation() []core.Deployment {
 		for _, a := range w.Accounts {
 			var identity []string
 			switch {
+			case c.Desktop:
+				identity = []string{"desktop", w.Applications[0].ID, a.ID}
 			case c.Demo:
 				identity = []string{"demo", a.ID}
 			case a.Role == "service":

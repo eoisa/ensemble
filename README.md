@@ -4,7 +4,7 @@ Give a lead agent a goal like **“Make onboarding better.”** The lead can ask
 
 **Experimental.** You can run a complete local mission today. A hosted customer rollout still needs live provider, GitHub, isolation and capacity trials. [See the evidence and open requirements](docs/status.md) or [plan a first customer pilot](docs/first-pilot.md).
 
-[Guided alpha](docs/alpha.md) · [Run locally](#run-locally) · [Use a local model](#use-a-local-model) · [Operator guide](docs/guide.md) · [Architecture](docs/design/architecture.md) · [Security](SECURITY.md)
+[Guided alpha](docs/alpha.md) · [Run locally](#run-locally) · [Application SDK](#use-ensemble-in-an-application) · [Use a local model](#use-a-local-model) · [Operator guide](docs/guide.md) · [Architecture](docs/design/architecture.md) · [Security](SECURITY.md)
 
 ![Ensemble’s mission dashboard with a goal field, team choices and a completed on-device mission](docs/screenshots/ensemble.png)
 
@@ -29,6 +29,17 @@ make dev
 This first exercise uses deterministic agents, real PostgreSQL transactions, a small JavaScript application and simulated publication. It needs no model account. The launcher creates a socket-only cluster under `.local/ensemble/`. Use only synthetic inputs. Keep the demo on loopback with no public tunnel or proxy. Stop the foreground server with Ctrl+C, run `make stop` to stop its database and use `make start` to return after setup.
 
 **Updating an existing checkout?** The CLI is now `ensemble` and settings use the `ENSEMBLE_` prefix. Stop the previous demo before starting Ensemble on port 7310. The new demo starts with a separate database and credentials. [See the upgrade notes](docs/guide.md#updating-an-existing-checkout).
+
+## Use Ensemble in an application
+
+The [TypeScript SDK](sdk/typescript/README.md) exposes the [OpenAPI 3.1 contract](api/openapi.json) and can run application-defined missions with local tools, independent review and approved writes. [Owlfred](https://github.com/eoisa/owlfred) is the first native client. The [application guide](docs/applications.md) explains how to connect to a hosted workspace, share a local service, or bundle a private runtime.
+
+After bootstrap, run a synthetic meeting brief without a provider account on macOS or Linux.
+
+```sh
+make desktop sdk
+node sdk/typescript/examples/meeting-brief.mjs .local/desktop
+```
 
 ## Use a local model
 

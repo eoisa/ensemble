@@ -64,6 +64,7 @@ jobs:
         if: matrix.suite == 'application'
         run: |
           make check
+          make sdk-test
           make test
       - name: Run isolated product checks and matrix recovery
         if: matrix.suite == 'checker'
@@ -157,6 +158,7 @@ jobs:
           npx playwright install --with-deps chromium
           cd ..
           make e2e
+          make sdk-browser
           make first-day
           make policy-browser
       - name: Stop the isolated database

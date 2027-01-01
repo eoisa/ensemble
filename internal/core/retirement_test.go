@@ -133,6 +133,16 @@ func TestRetirementFixture(t *testing.T) {
 		}
 		publicationFixture(t, s, p)
 		mustWrite(t, s, p, func(tx *Tx) error {
+			plan := nativePlan()
+			plan.Goal = "retirement-fixture-private-sample"
+			flow, err := tx.CreateWorkflow("owlfred", plan)
+			if err != nil {
+				return err
+			}
+			_, err = tx.CommandWorkflow("owlfred", flow.ID, WorkflowCommand{Action: "claim", Generation: 1, Step: "draft", Lease: ID("lease")})
+			if err != nil {
+				return err
+			}
 			if err := tx.StartSession(Digest([]byte("sess")), Digest([]byte("binding")), "admin"); err != nil {
 				return err
 			}

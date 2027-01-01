@@ -137,6 +137,7 @@ func (s *Store) Configure(ctx context.Context, d Deployment, sync bool) error {
 			// Queued leases and publication claims must not outlive a policy
 			// change. Preserve unsettled liabilities until reconciliation.
 			t.exec("DELETE FROM ensemble.login_challenges")
+			t.suspendWorkflows("")
 			t.exec("UPDATE ensemble.sessions SET revoked=$1 WHERE revoked IS NULL", t.Now)
 			t.exec(`UPDATE ensemble.reviews SET data=jsonb_set(data,'{expires}',to_jsonb($1::timestamptz))
          WHERE (data->>'expires')::timestamptz>$1`, t.Now)

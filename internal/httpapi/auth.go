@@ -81,6 +81,7 @@ func (a *identities) cookie(name, token string, timeout int) *http.Cookie {
 type viewer struct {
 	p                                core.Principal
 	role, binding, session, terminal string
+	application, access, native      string
 	control                          bool
 	fresh                            bool // authenticated demo API requests only
 }
@@ -88,6 +89,9 @@ type viewer struct {
 func (v viewer) check(t *core.Tx, fresh bool) error {
 	if v.p.Scope != t.Scope || v.p.User != t.Actor.ID || v.role != t.Actor.Role {
 		return core.ErrDenied
+	}
+	if v.native != "" {
+		return t.CheckApplication(v.native, v.binding, v.application, v.access, fresh)
 	}
 	if v.terminal != "" {
 		if err := t.CheckTerminal(v.terminal, v.binding, v.control); err != nil {
@@ -121,6 +125,18 @@ func (a *identities) credential(r *http.Request) (viewer, bool) {
 			return viewer{}, false
 		}
 		hash := core.Digest([]byte(token))
+		if strings.HasPrefix(token, terminal.ApplicationPrefix) {
+			p, app, access, ok := terminal.ParseApplication(token)
+			if !ok || len(r.Header.Values("Authorization")) != 1 || r.Header.Get("Cookie") != "" || !a.config.Workspace(p.Scope).Allows(app, access) {
+				return viewer{}, false
+			}
+			v, ok := a.account(p)
+			if !ok {
+				return viewer{}, false
+			}
+			v.native, v.application, v.access = hash, app, access
+			return v, true
+		}
 		if strings.HasPrefix(token, terminal.Prefix) {
 			p, control, valid := terminal.ParseToken(token)
 			if !valid || len(r.Header.Values("Authorization")) != 1 || r.Header.Get("Cookie") != "" {
@@ -136,10 +152,25 @@ func (a *identities) credential(r *http.Request) (viewer, bool) {
 		for _, w := range a.config.Workspaces {
 			for _, v := range w.Accounts {
 				if v.KeyDigest != "" && !v.Disabled && subtle.ConstantTimeCompare([]byte(hash), []byte(v.KeyDigest)) == 1 {
-					return viewer{p: core.Principal{Scope: w.Scope, User: v.ID}, role: v.Role, fresh: a.config.Demo && v.Role != "service"}, true
+					identity := viewer{p: core.Principal{Scope: w.Scope, User: v.ID}, role: v.Role, fresh: a.config.Demo && v.Role != "service"}
+					if a.config.Desktop {
+						if len(r.Header.Values("Authorization")) != 1 || r.Header.Get("Cookie") != "" || r.Header.Get("Origin") != "" || r.Header.Get("Sec-Fetch-Site") != "" {
+							return viewer{}, false
+						}
+						identity.application = w.Applications[0].ID
+						identity.access = "workflows"
+						if w.Applications[0].Full {
+							identity.access = "full"
+							identity.fresh = true
+						}
+					}
+					return identity, true
 				}
 			}
 		}
+		return viewer{}, false
+	}
+	if a.config.Desktop {
 		return viewer{}, false
 	}
 	c, err := r.Cookie(a.cookieName("ensemble_session"))
@@ -325,6 +356,9 @@ func (a *identities) boundary(w http.ResponseWriter, r *http.Request) bool {
 	u, _ := url.Parse(a.config.Origin)
 	host, _, _ := net.SplitHostPort(r.RemoteAddr)
 	if !strings.EqualFold(r.Host, u.Host) || a.config.Demo && (!net.ParseIP(host).IsLoopback() || r.Header.Get("X-Forwarded-For") != "" || r.Header.Get("Forwarded") != "") {
+		return false
+	}
+	if a.config.Desktop && (r.Header.Get("Origin") != "" || r.Header.Get("Forwarded") != "" || r.Header.Get("X-Forwarded-For") != "" || r.Header.Get("Sec-Fetch-Site") != "") {
 		return false
 	}
 	if origin := r.Header.Get("Origin"); origin != "" && origin != a.config.Origin {

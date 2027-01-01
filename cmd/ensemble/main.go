@@ -5,12 +5,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net"
 	"net/http"
 	"net/url"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
@@ -426,11 +428,28 @@ func serve(ctx context.Context, cfg *config.Config, store *core.Store, workerOnl
 	}
 	u, _ := url.Parse(cfg.Origin)
 	addr := env("ENSEMBLE_LISTEN", "127.0.0.1:7310")
+	network := "tcp"
 	if cfg.Demo {
 		addr = u.Host
 	}
+	if cfg.Desktop {
+		network = "unix"
+		addr = os.Getenv("ENSEMBLE_DESKTOP_SOCKET")
+		info, e := os.Stat(filepath.Dir(addr))
+		if !filepath.IsAbs(addr) || e != nil || !info.IsDir() || info.Mode().Perm()&0077 != 0 {
+			return errors.New("desktop mode requires a Unix socket in a private directory")
+		}
+		// The SDK keeps this pipe open for the entire managed session. Exit
+		// promptly on an unexpected parent exit as well as a normal shutdown.
+		if os.Getenv("ENSEMBLE_PARENT_PIPE") == "1" {
+			var cancel context.CancelFunc
+			ctx, cancel = context.WithCancel(ctx)
+			defer cancel()
+			go func() { _, _ = io.Copy(io.Discard, os.Stdin); cancel() }()
+		}
+	}
 	*step = "listener setup"
-	listener, err := listen("tcp", addr)
+	listener, err := listen(network, addr)
 	if err != nil {
 		return err
 	}

@@ -105,6 +105,10 @@ Administrators can opt into [suggestions for the next worker limit](scale-review
 
 Follow the [terminal guide](terminal.md) for a browser-approved connection. A grant is limited to one member and workspace, expires within an hour and remains bound to its approving browser session. Keep `/auth/terminal/*` on the same HTTPS origin. Apply authentication rate limits at the gateway and exclude request bodies, cookies and authorization headers from logs. A terminal credential cannot approve a decision or start connected work.
 
+## Native application access
+
+Register a client in the workspace's `applications` list and follow the [native application guide](applications.md#register-and-authorize-a-hosted-app). Applications can request workflows-only access or explicitly approved full delegation within the user's role. The default registration permits workflows only.
+
 ## Change an existing deployment
 
 Running `ensemble migrate` on a current database checks the complete ordered list of file names and SHA-256 digests and verifies the row policies under a shared transaction lock. Ordinary reads and writes can proceed. A missing suffix triggers a separate exclusive transaction that reads the manifest again before applying any changes. A gap, changed digest or unexpected later migration fails the check. Use a matching binary and keep the deployment drain for real upgrades. The two transactions avoid upgrading a held lock. [PostgreSQL documents shared and exclusive advisory locks](https://www.postgresql.org/docs/17/functions-admin.html#FUNCTIONS-ADVISORY-LOCKS).

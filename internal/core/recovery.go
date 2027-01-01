@@ -32,6 +32,12 @@ func (s *Store) QuarantineRestore(ctx context.Context, scope Scope, caseID strin
 		t.exec(`UPDATE ensemble.workspaces SET recovery_case=$1, recovery_pending=true,
      config_version=config_version+1,incarnation=$2,recovery_receipt=''`, caseID, ID("restore"))
 		t.exec("DELETE FROM ensemble.login_challenges")
+		// A paused application workflow may have resumed and produced an
+		// external write after the backup. No restored plan can be replayed.
+		for _, w := range list[Workflow](t, `SELECT data FROM ensemble.workflows WHERE data->>'state' IN ('running','paused')`) {
+			t.haltWorkflow(&w, "cancelled")
+			t.saveWorkflow(&w, "quarantined", "")
+		}
 		t.exec("UPDATE ensemble.sessions SET revoked=$1 WHERE revoked IS NULL", t.Now)
 		t.exec(`UPDATE ensemble.reviews SET data=jsonb_set(data,'{expires}',to_jsonb($1::timestamptz))
           WHERE (data->>'expires')::timestamptz>$1`, t.Now)

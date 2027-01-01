@@ -182,13 +182,18 @@ func (t *Tx) available(m Mission) int {
    FROM ensemble.task_counts a JOIN ensemble.missions b
      ON (b.tenant,b.space,b.id) = (a.tenant,a.space,a.mission)
    WHERE a.tenant=$5 AND a.space=$6 AND a.leased>0
+   UNION ALL
+   SELECT count(*)::int, owner_id=$2, least(16,$4::int)
+     FROM ensemble.workflow_slots
+     WHERE tenant=$5 AND space=$6 AND deadline>$7
+     GROUP BY owner_id
  ), bands AS (
    SELECT cap, sum(sum(leased)) OVER (ORDER BY cap) AS used
    FROM (SELECT cap,leased FROM active WHERE mine UNION ALL SELECT $3::int,0) personal
    GROUP BY cap
  )
  SELECT least($4::int - (SELECT coalesce(sum(leased),0) FROM active),min(cap-used))::int
- FROM bands WHERE cap >= $3`, &free, m.ID, m.Owner, m.Slots, t.Workspace.MaxWorkers, t.Tenant, t.Space)
+ FROM bands WHERE cap >= $3`, &free, m.ID, m.Owner, m.Slots, t.Workspace.MaxWorkers, t.Tenant, t.Space, t.Now)
 	return max(0, free)
 }
 
