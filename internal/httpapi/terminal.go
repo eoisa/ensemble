@@ -49,7 +49,7 @@ func (v viewer) terminalRoute(r *http.Request) bool {
 		"GET /v1/missions/{id}/artifacts/{artifact}",
 		"GET /v1/attempts/{id}/inputs", "POST /v1/workspaces/{space}/history", "POST /v1/workspaces/{space}/delivery", "POST /v1/workspaces/{space}/forum", "POST /v1/workspaces/{space}/claim":
 		return true
-	case "POST /v1/workspaces/{space}/model-response":
+	case "GET /v1/workspace-outcomes", "POST /v1/workspaces/{space}/model-response":
 		return v.role == "admin"
 	case "POST /v1/missions/{id}/questions", "POST /v1/missions/{id}/commands",
 		"POST /v1/workspaces/{space}/missions", "POST /v1/workspaces/{space}/threads", "POST /v1/threads/{id}/posts":

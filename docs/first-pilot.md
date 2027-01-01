@@ -67,4 +67,6 @@ An administrator can [export the delivery with its ledger](pilot-review.md#after
 
 Measure the fraction of planned changes accepted without intervention, total billed cost per accepted change, elapsed time, missed regressions and manual interventions. Include unsuccessful attempts in spend and time. Report the cost per accepted change as unknown when there are no successes. Validate customer impact separately after an authorized release. A passing fixture cannot measure a live conversion rate.
 
+Use [the workspace outcomes report](outcomes.md#comparing-all-owners-in-a-workspace) to compare starts across operators. Save the same start window at launch and again after the last open reservation settles. Include any planned work that never reached launch separately.
+
 Vary one dimension at a time, such as a second product area, a second model route or another workspace. Treat the [25,000-worker trial](two-hosts.md) as a separate exercise. It counts concurrent tool work. The proof for a product change comes from the independent checks and review of the actual delivery.

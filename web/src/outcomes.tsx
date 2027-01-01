@@ -55,15 +55,16 @@ function touchSummary(a: Activity) {
 function elapsed(r: Entry) {
   if (!r.delivered) return ''
   const s = Math.floor((Date.parse(r.delivered) - Date.parse(r.opened)) / 1000)
-  const amount =
-    s < 1
-      ? '<1s'
-      : s < 60
-        ? s + 's'
-        : s < 3600
-          ? Math.floor(s / 60) + 'm ' + (s % 60) + 's'
-          : Math.floor(s / 3600) + 'h ' + (Math.floor(s / 60) % 60) + 'm'
-  return 'Delivered in ' + amount
+  return 'Delivered in ' + timeSpan(s)
+}
+function timeSpan(s: number) {
+  return s < 1
+    ? '<1s'
+    : s < 60
+      ? s + 's'
+      : s < 3600
+        ? Math.floor(s / 60) + 'm ' + (s % 60) + 's'
+        : Math.floor(s / 3600) + 'h ' + (Math.floor(s / 60) % 60) + 'm'
 }
 
 type Entry = {
@@ -270,7 +271,7 @@ function Distribution({ group }: { group: Group }) {
   )
 }
 
-export function Outcomes({ o }: { o: Overview }) {
+function PersonalOutcomes({ o }: { o: Overview }) {
   const [choice, choose] = useState<Route>()
   const [retry, refresh] = useState(0)
   const [loaded, show] = useState<{ page?: Summary; error?: string }>()
@@ -293,11 +294,7 @@ export function Outcomes({ o }: { o: Overview }) {
   const page = loaded?.page
   const group = page?.groups.find((g) => g.route === choice)
   return (
-    <main className="page outcomes">
-      <div className="pageTitle">
-        <h1>Change outcomes</h1>
-        <p>Your requests in {o.workspace.name}. Each mission counts once, across all revisions.</p>
-      </div>
+    <>
       {loaded?.error ? (
         <div role="alert">
           {loaded.error} <button onClick={() => refresh((n) => n + 1)}>Retry</button>
@@ -348,6 +345,242 @@ export function Outcomes({ o }: { o: Overview }) {
             </>
           )}
         </>
+      )}
+    </>
+  )
+}
+
+type WorkspaceTotals = Omit<Group, 'items' | 'withoutFollowUp'> & {
+  started: number
+  withoutFollowUp: number
+  medianDeliveryMs?: number
+}
+type WorkspaceReport = {
+  from: string
+  until: string
+  asOf: string
+  window: string
+  complete: boolean
+  scanned: number
+  excluded: number
+  limit: number
+  groups: WorkspaceTotals[]
+}
+const windows = [
+  ['5m', '5 minutes'],
+  ['1h', '1 hour'],
+  ['24h', '24 hours'],
+  ['7d', '7 days'],
+  ['30d', '30 days'],
+]
+function WorkspaceResults({ o }: { o: Overview }) {
+  const [period, choose] = useState('7d')
+  const [anchor, pin] = useState('')
+  const [revision, refresh] = useState(0)
+  const [loaded, show] = useState<{ page?: WorkspaceReport; error?: string }>()
+  useEffect(() => {
+    const req = new AbortController()
+    const q = new URLSearchParams({ window: period })
+    if (anchor) q.set('until', anchor)
+    api<WorkspaceReport>('/v1/workspace-outcomes?' + q.toString(), { signal: req.signal })
+      .then((page) => {
+        if (!req.signal.aborted) show({ page })
+      })
+      .catch((e) => {
+        if (!req.signal.aborted) show({ error: errorText(e) })
+      })
+    return () => req.abort()
+  }, [period, revision, anchor])
+  const page = loaded?.page?.window === period ? loaded.page : undefined
+  const retry = () => {
+    show(undefined)
+    refresh((n) => n + 1)
+  }
+  return (
+    <>
+      <div className="outcomeWindow workspaceWindow">
+        <label>
+          {anchor ? 'Window length' : 'Started in the last'}
+          <select
+            value={period}
+            onChange={(e) => {
+              show(undefined)
+              pin('')
+              choose(e.target.value)
+            }}
+          >
+            {windows.map(([value, label]) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <div className="workspaceActions">
+          <button
+            className="plain"
+            aria-pressed={!!anchor}
+            title="Keep the start and end dates when refreshing these outcomes"
+            disabled={!page && !anchor}
+            onClick={() => {
+              if (anchor) {
+                show(undefined)
+                pin('')
+              } else if (page) pin(page.until)
+            }}
+          >
+            {anchor ? 'Dates fixed' : 'Fix dates'}
+          </button>
+          <button className="plain" onClick={retry} aria-label="Refresh workspace outcomes">
+            <RefreshCw size={13} aria-hidden /> Refresh
+          </button>
+        </div>
+      </div>
+      {loaded?.error ? (
+        <div role="alert">
+          {loaded.error} <button onClick={retry}>Retry</button>
+        </div>
+      ) : !page ? (
+        <p role="status">Checking starts in {o.workspace.name}…</p>
+      ) : !page.complete ? (
+        <div className="outcomeEmpty" role="status">
+          <h2>More than {page.limit} starts</h2>
+          <p>
+            Totals are hidden because this window is incomplete.{' '}
+            {period === '5m'
+              ? 'Use the CLI to check an earlier window.'
+              : 'Select a shorter interval.'}
+          </p>
+        </div>
+      ) : (
+        <>
+          <p className="workspaceRange">
+            {date(page.from)} – {date(page.until)} · {page.scanned} reviewed · {page.excluded}{' '}
+            outside change work
+          </p>
+          {!page.groups.length ? (
+            <div className="outcomeEmpty">
+              <ChartNoAxesCombined size={28} />
+              <h2>No changes started in this window</h2>
+              <p>Choose another interval to check earlier starts.</p>
+            </div>
+          ) : (
+            <section aria-label="Delivery totals by route" className="workspaceTotals">
+              {page.groups.map((group) => (
+                <WorkspaceRoute key={group.route} g={group} />
+              ))}
+              <p className="workspaceFoot">
+                Each rate includes the full recorded cost so far for every start on that route,
+                including stopped and unfinished work. A reservation keeps the rate pending.
+                Reconcile provider statements before treating these amounts as final.
+              </p>
+              <p className="workspaceFoot">
+                A delivery without follow-up used the original plan with no recorded approval,
+                rejection, clarification, edit, resume or block. Help outside these controls is
+                possible. Delivery time includes waiting and restarts.
+              </p>
+            </section>
+          )}
+        </>
+      )}
+    </>
+  )
+}
+
+function WorkspaceRoute({ g }: { g: WorkspaceTotals }) {
+  const delivered = g.initial + g.reentered
+  const local = g.route === 'practice' || g.route === 'device'
+  const cost = (amount?: number) => (g.held ? 'Pending' : amount == null ? '—' : money(amount))
+  return (
+    <article aria-label={routes[g.route][0]} className="workspaceRoute">
+      <div className="outcomeFraction">
+        <h2>{routes[g.route][0]}</h2>
+        <span>
+          {delivered} of {g.started} delivered
+        </span>
+      </div>
+      <div className="outcomeSegments" aria-hidden>
+        {(Object.keys(stages) as Stage[]).map(
+          (k) => g[k] > 0 && <i key={k} className={k} style={{ flex: g[k] }} />,
+        )}
+      </div>
+      <ul className="workspaceLegend">
+        {(Object.keys(stages) as Stage[]).map(
+          (k) =>
+            g[k] > 0 && (
+              <li key={k}>
+                <i className={k} />
+                {g[k]} {stages[k].toLowerCase()}
+              </li>
+            ),
+        )}
+      </ul>
+      <dl>
+        <div>
+          <dt>Without follow-up</dt>
+          <dd>
+            {g.withoutFollowUp} of {g.started}
+          </dd>
+        </div>
+        <div>
+          <dt>Median delivery time</dt>
+          <dd>
+            {g.medianDeliveryMs == null ? '—' : timeSpan(Math.floor(g.medianDeliveryMs / 1000))}
+          </dd>
+        </div>
+        {!local && (
+          <>
+            <div>
+              <dt>Cost per delivery</dt>
+              <dd>{cost(g.perDelivery)}</dd>
+            </div>
+            <div>
+              <dt>Per delivery without follow‑up</dt>
+              <dd>{cost(g.perDeliveryWithoutFollowUp)}</dd>
+            </div>
+          </>
+        )}
+      </dl>
+      <p>
+        {local ? routes[g.route][1] : money(g.spent) + ' recorded · ' + money(g.held) + ' reserved'}
+      </p>
+      {(touchSummary(g.activity) || g.activity.limited) && (
+        <p>
+          {g.activity.limited ? 'Partial activity counts · ' : ''}
+          {touchSummary(g.activity)}
+        </p>
+      )}
+    </article>
+  )
+}
+
+export function Outcomes({ o }: { o: Overview }) {
+  const [all, setAll] = useState(false)
+  const admin = o.actor.role === 'admin'
+  const workspace = all && admin
+  return (
+    <main className="page outcomes">
+      <div className="pageTitle">
+        <h1>Change outcomes</h1>
+        <p>
+          {workspace ? 'All owners' : 'Your requests'} in {o.workspace.name}. Each mission counts
+          once, across all revisions.
+        </p>
+      </div>
+      {admin && (
+        <div role="group" aria-label="Whose changes" className="outcomeRoutes workspaceSwitch">
+          <button aria-pressed={!workspace} onClick={() => setAll(false)}>
+            My requests
+          </button>
+          <button aria-pressed={workspace} onClick={() => setAll(true)}>
+            Entire workspace
+          </button>
+        </div>
+      )}
+      {workspace ? (
+        <WorkspaceResults key={o.tenant + '/' + o.workspace.id + '/' + o.actor.id} o={o} />
+      ) : (
+        <PersonalOutcomes o={o} />
       )}
     </main>
   )

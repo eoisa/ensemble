@@ -16,7 +16,7 @@ test('only the owner can follow a paused request from personal outcomes on mobil
   const post = async (path: string, data: object) => {
     const res = await member.request.post('/v1/' + path, {
       data,
-      headers: { 'Idempotency-Key': crypto.randomUUID(), Origin: 'http://127.0.0.1:7312' },
+      headers: { 'Idempotency-Key': crypto.randomUUID(), Origin: new URL(member.url()).origin },
     })
     expect(res.status(), await res.text()).toBe(200)
     return await res.json()
@@ -29,6 +29,13 @@ test('only the owner can follow a paused request from personal outcomes on mobil
     await expect(p.getByRole('button', { name: 'Refresh outcomes' })).toBeVisible()
   }
   await expect(page.getByRole('main')).not.toContainText(goal)
+  await expect(member.getByRole('button', { name: 'Entire workspace' })).toHaveCount(0)
+  expect((await member.request.get('/v1/workspace-outcomes')).status()).toBe(403)
+  await page.getByRole('button', { name: 'Entire workspace' }).click()
+  await expect(page.getByRole('article', { name: 'Practice' })).toContainText('waiting')
+  await expect(page.getByRole('main')).not.toContainText(goal)
+  await page.getByRole('button', { name: 'My requests' }).click()
+  await expect(page.getByRole('button', { name: 'Refresh outcomes' })).toBeVisible()
   const route = member.getByRole('button', { name: /Practice/ })
   await route.click()
   await expect(member.getByRole('region', { name: 'Delivery summary' })).toContainText('simulated')
@@ -231,4 +238,100 @@ test('filter delivery without recorded follow-up and keep the full cost denomina
     await summary.getByRole('button', { name: 'Show all requests' }).click()
     await expect(rows.getByRole('link')).toHaveCount(3)
   }
+})
+
+test('workspace outcomes include unsuccessful starts, invalidate reservations and hide incomplete windows', async ({
+  page,
+}) => {
+  await open(page)
+  const metrics = {
+    route: 'publish',
+    initial: 2,
+    withoutFollowUp: 1,
+    reentered: 1,
+    held: 0,
+    spent: 3_750_000,
+    active: 1,
+    waiting: 1,
+    closed: 2,
+    withheld: 1,
+    started: 8,
+    medianDeliveryMs: 124_250,
+    perDelivery: 1_250_000,
+    perDeliveryWithoutFollowUp: 3_750_000,
+    activity: {
+      approved: 1,
+      rejected: 0,
+      steered: 2,
+      answered: 0,
+      resumed: 0,
+      blocked: 1,
+      limited: false,
+    },
+  }
+  const report = {
+    from: '2026-12-24T00:00:00Z',
+    until: '2026-12-31T00:00:00Z',
+    asOf: '2026-12-31T00:00:01Z',
+    scanned: 10,
+    excluded: 2,
+    limit: 500,
+    complete: true,
+    window: '7d',
+    groups: [metrics],
+  }
+  await page.route('**/v1/workspace-outcomes?*', (r) => {
+    const window = new URL(r.request().url()).searchParams.get('window')
+    if (window === '7d') return r.fulfill({ json: report })
+    if (window === '1h') return r.fulfill({ status: 403, json: { error: 'No longer available' } })
+    if (window === '30d')
+      return r.fulfill({ json: { ...report, window, groups: [], complete: false, scanned: 501 } })
+    return r.fulfill({ json: { ...report, window, groups: [{ ...metrics, held: 300_000 }] } })
+  })
+  await page.getByRole('link', { name: 'Change outcomes' }).click()
+  await page.getByRole('button', { name: 'Entire workspace' }).click()
+  const main = page.getByRole('main')
+  const article = main.getByRole('article', { name: 'GitHub' })
+  await expect(article).toContainText('3 of 8 delivered')
+  await expect(article).toContainText('1 of 8')
+  await expect(article).toContainText('$1.25')
+  await expect(article).toContainText('2m 4s')
+  await expect(article).toContainText('2 closed without a change')
+  const fixed = page.waitForRequest(
+    (r) =>
+      r.url().includes('/v1/workspace-outcomes?') &&
+      new URL(r.url()).searchParams.get('until') === report.until,
+  )
+  await main.getByRole('button', { name: 'Fix dates' }).click()
+  await fixed
+  await expect(main.getByRole('button', { name: 'Dates fixed' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  )
+  const later = page.waitForRequest(
+    (r) =>
+      r.url().includes('/v1/workspace-outcomes?') &&
+      new URL(r.url()).searchParams.get('until') === report.until,
+  )
+  await main.getByRole('button', { name: 'Refresh workspace outcomes' }).click()
+  await later
+  await expect(article).toBeVisible()
+  await main.getByRole('button', { name: 'Dates fixed' }).click()
+  const period = main.getByRole('combobox', { name: 'Started in the last' })
+  await page.setViewportSize({ width: 375, height: 812 })
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375)
+  await period.selectOption('24h')
+  await expect(article.getByText('Pending')).toHaveCount(2)
+  await expect(article).not.toContainText('$1.25')
+  await period.selectOption('30d')
+  await expect(main).toContainText('More than 500 starts')
+  await expect(main.getByRole('article')).toHaveCount(0)
+  await period.selectOption('1h')
+  await expect(main.getByRole('alert')).toBeVisible()
+  await expect(main.getByRole('article')).toHaveCount(0)
+  await period.selectOption('7d')
+  await expect(article).toBeVisible()
+  await main.getByRole('button', { name: 'My requests' }).click()
+  await expect(main.getByRole('button', { name: 'Refresh outcomes' })).toBeVisible()
+  await expect(main.getByRole('region', { name: 'Delivery totals by route' })).toHaveCount(0)
 })

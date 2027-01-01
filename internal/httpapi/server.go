@@ -198,6 +198,21 @@ func (s *Server) Handler(ctx context.Context) (http.Handler, error) {
 		}
 		return t.ChangeOutcomes()
 	}))
+	mux.HandleFunc("GET /v1/workspace-outcomes", s.query(false, func(t *core.Tx, r *http.Request) (any, error) {
+		if !t.Actor.Admin() {
+			return nil, core.ErrDenied
+		}
+		q, err := url.ParseQuery(r.URL.RawQuery)
+		if err != nil {
+			return nil, core.ErrInvalid
+		}
+		for key, values := range q {
+			if (key != "window" && key != "until") || len(values) != 1 || values[0] == "" {
+				return nil, core.ErrInvalid
+			}
+		}
+		return t.WorkspaceOutcomes(q.Get("window"), q.Get("until"))
+	}))
 	mux.HandleFunc("GET /v1/attention", s.query(false, func(t *core.Tx, r *http.Request) (any, error) {
 		q := r.URL.Query()
 		return t.Attention(q.Get("kind"), q.Get("after"))

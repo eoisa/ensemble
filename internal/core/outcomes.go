@@ -87,7 +87,14 @@ const recentOutcomes = `
     ORDER BY opened_at DESC,mission DESC LIMIT $4
  )
  SELECT jsonb_build_object(
-   'mission',mission,'opened',opened_at,'activity',activity,'delivered',delivered,'goal',left(` + displayGoal + `,240),
+   'mission',mission,'opened',opened_at,'activity',activity,'delivered',delivered,'goal',left(` + displayGoal + `,240),` + changeFacts + `)
+ FROM recent
+ CROSS JOIN LATERAL (
+    SELECT data FROM isa.missions
+    WHERE tenant=$1 AND space=$2 AND id=recent.mission AND data->>'owner'=$3 OFFSET 0
+ ) m` + changeTimeline
+
+const changeFacts = `
    'withheld',` + titleHeld + `,'state',data->'state','forum',data->'forum',
    'revision',data->'revision','generation',data->'generation',
    'spent',data->'spent','held',data->'held',
@@ -100,12 +107,9 @@ const recentOutcomes = `
      WHEN data->>'mode'='local' AND data->>'localModel'=$5 THEN 'device'
      WHEN data->>'mode'='connected' AND data->>'publish'='true' THEN 'publish'
      WHEN data->>'mode'='connected' THEN 'connected'
-     ELSE '' END)
- FROM recent
- CROSS JOIN LATERAL (
-    SELECT data FROM isa.missions
-    WHERE tenant=$1 AND space=$2 AND id=recent.mission AND data->>'owner'=$3 OFFSET 0
- ) m
+     ELSE '' END`
+
+const changeTimeline = `
  CROSS JOIN LATERAL (
      SELECT max(stamp) FILTER(WHERE kind='mission.delivered') AS delivered,
          jsonb_build_object(
@@ -159,21 +163,25 @@ func (t *Tx) ChangeOutcomes() (ChangeSummary, error) {
 	}
 	for i := range out.Groups {
 		g := &out.Groups[i]
-		// Both rates include spending on every attempt. A single
-		// outstanding reservation leaves the whole group's cost pending.
-		if g.Held == 0 {
-			per := func(n int) *int64 {
-				if n == 0 {
-					return nil
-				}
-				v := (g.Spent + int64(n)/2) / int64(n)
-				return &v
-			}
-			g.PerDelivery = per(g.Initial + g.Reentered)
-			g.PerDeliveryWithoutFollowUp = per(g.WithoutFollowUp)
-		}
+		g.rates()
 	}
 	return out, nil
+}
+
+func (g *ChangeGroup) rates() {
+	// Both rates include spending on every attempt. A single
+	// outstanding reservation leaves the whole group's cost pending.
+	if g.Held == 0 {
+		per := func(n int) *int64 {
+			if n == 0 {
+				return nil
+			}
+			v := (g.Spent + int64(n)/2) / int64(n)
+			return &v
+		}
+		g.PerDelivery = per(g.Initial + g.Reentered)
+		g.PerDeliveryWithoutFollowUp = per(g.WithoutFollowUp)
+	}
 }
 
 func (g *ChangeGroup) add(r changeRecord) error {

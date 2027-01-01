@@ -150,6 +150,11 @@ func TestTerminalRights(t *testing.T) {
 		call("GET", "/v1/attention", "", 200)
 		call("GET", "/v1/outcomes", "", 200)
 		call("GET", "/v1/outcomes?owner=sam", "", 400)
+		call("GET", "/v1/workspace-outcomes", "", 200)
+		call("GET", "/v1/workspace-outcomes?window=24h&until=2024-01-01T00:00:00Z", "", 200)
+		for _, query := range []string{"owner=sam", "window=1h&window=5m", "window=bad", "until=", "window=24h;owner=alex"} {
+			call("GET", "/v1/workspace-outcomes?"+query, "", 400)
+		}
 		call("GET", "/v1/attention?kind=paused", "", 200)
 		call("GET", "/v1/attention?kind=other", "", 400)
 		call("GET", "/v1/audit", "", 200)
@@ -450,6 +455,18 @@ func TestClarifyThroughTwoAPIs(t *testing.T) {
 	j := claim()
 	if j.Mission.Revision != 3 || !strings.HasSuffix(j.Mission.Goal, "Free plans only.") {
 		t.Fatal(j.Mission)
+	}
+}
+
+func TestWorkspaceOutcomesTerminalRoute(t *testing.T) {
+	r := httptest.NewRequest("GET", "/v1/workspace-outcomes", nil)
+	r.Pattern = "GET /v1/workspace-outcomes"
+	for _, role := range []string{"", "member", "security", "service", "admin"} {
+		for _, control := range []bool{false, true} {
+			if (viewer{role: role, control: control}).terminalRoute(r) != (role == "admin") {
+				t.Fatal("unexpected access for", role, control)
+			}
+		}
 	}
 }
 

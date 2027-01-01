@@ -97,6 +97,8 @@ const help = `isa · mission control
                                             Check a completed publication without writing to the repository
   isa usage MISSION [--statement FILE]     Compare account usage and spend as an administrator
   isa outcomes                             Review your recent changes and cost per delivery
+  isa workspace-outcomes [--window 5m|1h|24h|7d|30d] [--until UTC_TIME]
+                                           Review costs for all owners as an administrator
   isa model-response openai|anthropic -     Trace a response ID from stdin in this workspace
   isa delivery LINK|-                      Trace a recorded publication link inside this workspace
   isa attention [--paused] [AFTER]          Review your decisions, blockers and unsettled calls
@@ -509,6 +511,25 @@ func client(ctx context.Context, file string, args []string) error {
 		if len(args) == 2 {
 			path += "?after=" + url.QueryEscape(args[1])
 		}
+	case "workspace-outcomes":
+		f := flag.NewFlagSet("workspace-outcomes", flag.ContinueOnError)
+		values := url.Values{}
+		for _, name := range []string{"window", "until"} {
+			f.Func(name, "one time selection", func(v string) error {
+				if v == "" || values.Has(name) {
+					return core.ErrInvalid
+				}
+				values.Set(name, v)
+				return nil
+			})
+		}
+		if err := f.Parse(args[1:]); err != nil || len(f.Args()) > 0 {
+			return errors.New("use isa workspace-outcomes [--window 5m|1h|24h|7d|30d] [--until UTC_TIME]")
+		}
+		if !values.Has("window") {
+			values.Set("window", "7d")
+		}
+		path = "/v1/workspace-outcomes?" + values.Encode()
 	case "outcomes":
 		if len(args) != 1 {
 			return errors.New("use isa outcomes")

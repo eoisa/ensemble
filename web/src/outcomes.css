@@ -319,3 +319,131 @@
   flex-basis: 100%;
   font-size: 12px;
 }
+
+/* Aggregate outcomes never render personal mission rows. */
+.workspaceSwitch {
+  padding-bottom: 10px;
+  margin-bottom: 16px;
+}
+.workspaceActions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.workspaceActions button.plain {
+  min-height: 34px;
+  padding: 5px 8px;
+  border-radius: 6px;
+}
+.workspaceActions button[aria-pressed='true'] {
+  color: var(--purple);
+  background: var(--lav);
+}
+.workspaceWindow label {
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  color: inherit;
+  font-weight: 500;
+}
+.workspaceWindow select {
+  width: auto;
+  padding: 6px 12px;
+  font-size: 13px;
+}
+.workspaceRange,
+.workspaceFoot,
+.workspaceRoute p {
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--muted);
+}
+.workspaceRange {
+  margin: 0 0 22px;
+}
+.workspaceRoute {
+  padding: 0 0 22px;
+  margin-bottom: 22px;
+  border-bottom: 1px solid var(--line);
+}
+.workspaceRoute h2 {
+  margin: 0;
+  font-size: 19px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+.workspaceRoute .outcomeFraction span {
+  font-size: 17px;
+  letter-spacing: -0.015em;
+  font-weight: 550;
+}
+.workspaceRoute .outcomeSegments {
+  height: 9px;
+  margin: 14px 0;
+}
+.workspaceRoute .outcomeSegments i {
+  min-width: 2px;
+}
+.workspaceLegend {
+  display: flex;
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  gap: 8px 18px;
+  flex-wrap: wrap;
+  font-size: 13px;
+}
+.workspaceLegend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.workspaceLegend i {
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+}
+.workspaceRoute dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
+  gap: 12px;
+  margin: 16px 0 12px;
+}
+.workspaceRoute dl > div {
+  display: flex;
+  flex-direction: column;
+}
+.workspaceRoute dt {
+  flex: 1;
+  text-wrap: balance;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.35;
+}
+.workspaceRoute dd {
+  margin: 4px 0 0;
+  font-weight: 570;
+  font-size: 17px;
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+}
+.workspaceRoute p {
+  margin: 4px 0 0;
+}
+.workspaceFoot {
+  max-width: 72ch;
+}
+@container (max-width: 440px) {
+  .workspaceRoute dl {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .workspaceRoute h2,
+  .workspaceRoute .outcomeFraction span {
+    font-size: 16px;
+  }
+  .workspaceRoute dd {
+    font-size: 15px;
+  }
+}

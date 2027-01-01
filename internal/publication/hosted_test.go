@@ -450,6 +450,22 @@ func hostedLaunch(t *testing.T, setup *core.Store, cfg *config.Config, src proje
 			got.Counts.Accepted != want.Counts.Accepted || len(got.Effects) != 4 {
 			t.Fatal("HTTPS receipts disagree with authoritative ledger")
 		}
+		totals := user.send("/v1/workspace-outcomes?window=24h", nil, "", 200)
+		var report core.WorkspaceChangeReport
+		if json.Unmarshal(totals, &report) != nil || !report.Complete || len(report.Groups) != 1 || bytes.Contains(totals, []byte(id)) || bytes.Contains(totals, []byte(source)) {
+			t.Fatal("wrong workspace report or unexpected identifiers")
+		}
+		group := report.Groups[0]
+		if group.Route != "publish" || group.Started != 1 || group.Spent != got.Mission.Spent || group.Held != 0 {
+			t.Fatal("workspace totals missed a connected attempt", group)
+		}
+		if got.Mission.State == "delivered" {
+			if group.Initial+group.Reentered != 1 || group.PerDelivery == nil || *group.PerDelivery != got.Mission.Spent || group.MedianDeliveryMS == nil {
+				t.Fatal("missing verified delivery", group)
+			}
+		} else if group.Initial+group.Reentered != 0 || group.PerDelivery != nil || group.MedianDeliveryMS != nil {
+			t.Fatal("undelivered publication got credit", group)
+		}
 		if ownerChecks {
 			checkOwnerBoundary(t, data, checker)
 			h := got.Effects[0].Holdout

@@ -43,3 +43,20 @@ Each request and group includes `activity`. Only public service events for limit
 `spent`, `held` and `perDelivery` are integer millionths of a US dollar. The last is total settled spend, **including unsuccessful and unfinished work**, divided by the number of deliveries, rounded to the nearest millionth. It is omitted until there is at least one delivery and no outstanding reservation. The amount can change as new work settles. Zero local provider charges leave hardware and hosting unpriced. Practice charges are simulated. Connected charges follow configured workspace rates.
 
 For example, four change requests cost $3, $1, $2 and $2. Two delivered, one stopped and one is blocked. With no outstanding holds, the group reports 2 of 4 and $4 per delivery. If one delivered source is later withdrawn, the same $8 becomes $8 per delivery.
+
+## Comparing all owners in a workspace
+
+Administrators can switch from **My requests** to **Entire workspace** in **Change outcomes**. The personal report remains the default. The workspace report groups all owners' starts by delivery route without returning owner names, mission IDs, titles, evidence, prompts or links to individual work. It does not expose a caller-supplied tenant or workspace selector. A security reviewer, service account or ordinary member cannot read this report.
+
+Choose the last 5 minutes, hour, 24 hours, 7 days or 30 days. Each request uses a snapshot. Select **Fix dates** before refreshing to hold the start and end times while the counters update. Changing the interval or leaving this view clears the fixed dates. For a reproducible start window, save the returned `until` and `window`. Query the same start window again to see how its missions have progressed.
+
+```sh
+isa workspace-outcomes
+isa workspace-outcomes --window 24h --until 2027-01-01T00:00:00Z
+```
+
+The corresponding route is `GET /v1/workspace-outcomes?window=24h&until=2027-01-01T00:00:00Z`. Both options are optional. The defaults are `7d` and the current transaction time. Use an end time in UTC with `Z` and at most six fractional digits. The window includes starts at `from` and excludes starts at `until`. It selects by opening time. Each included mission contributes its entire current spend even if the team finished later. A rerun can change the results when work finishes or records are withdrawn or retired. Keep each snapshot if the comparison matters.
+
+At most 500 workspace starts, including excluded missions, can be compared at once. The service reads one extra record to detect a larger set. When `complete` is false, `scanned` is a lower bound, all groups are withheld and there is no rate. Shorten the interval or split it into adjacent windows. For a wider period, sum the counts and costs then divide. Do not average rates or medians. A delivery can earn credit only once across nonoverlapping start windows.
+
+For each route, `started` includes unfinished, closed and withdrawn work. The rules for delivery, follow-up, reservations and recorded activities are the same as in the personal report. `medianDeliveryMs` measures elapsed time from opening to delivery, including waits and restarts. It covers only confirmed deliveries. It is absent when there were none. For two central observations the service averages their millisecond durations, rounding down. The amounts come from the harness ledger. Use the [independent statement comparison](statements.md) and [individual GitHub review](github-audit.md) before treating a delivery as externally confirmed.
