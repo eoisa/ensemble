@@ -13,6 +13,11 @@ from recall import stamp
 # Both files must match the initial capture. The trial receipt also
 # authenticates the compressed worker trace by content.
 RUNS = {
+    "private-read-extended-window": (
+        "e9f0fb8704179ad7175c59f66fb90e351525d7a9ee48259328c8192b2e06b31c",
+        "403084c7e0e9665666bf460ee294131422617f44f5eaa1d810784ac07f735056",
+        dict(active=False, shared=False, separate=True, duringLoss=True),
+    ),
     "private-read-choice-window": (
         "c7ff53ae0eebb993b00f8024bc1b955780d1df33a6ae49761b3038cac0b4606a",
         "232d7ddef70f24048724bc5e5914583d0dff6cfee2fd3b79e9cff4e316389475",

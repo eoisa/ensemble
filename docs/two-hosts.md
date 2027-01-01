@@ -197,6 +197,33 @@ The fixed window, cutoff, lost processes, retry count, staff checks, activity ru
 
 For the [60-pool test](uniform-loss.md#what-if-the-progress-margin-is-too-small), schedule `loss30k` on both hosts. It has the same grid and clock as `loss992`. Pairing checks the primary's approved slot count as well as the schedule. An observer record from one trial cannot support the other.
 
+### Recovery with longer assignments
+
+**All 35,000 jobs finished. The minimum fell to 24,323.** At [1c7c459](https://github.com/eoisa/isa-harness/tree/1c7c459) on 1 January 2027, a local lead chose the discussion access check in two model calls. All activity counted during the half hour came from workers running that tool. The 28,000 positions filled within 73 seconds. The fixed window ran from 06:49:11.073164 through 07:19:11.073164 UTC.
+
+| Measure | Result |
+| --- | ---: |
+| Independent comparisons agreeing with the tool | 62,476,255,232 of 62,476,255,232 |
+| Expected allows and denials | 3,738,131,280 and 58,738,123,952 |
+| Active workers, minimum / mean / peak | 24,323 / 27,893.684 / 28,000 |
+| Total time below 25,000 | 1.339539815 s |
+| Minimum with a tighter 450 ms progress cutoff | 12,720 |
+
+The first shortfall began 8.082 seconds into the window, **before** the two processes stopped. At the low point, 27,000 valid assignments were in force. Of those, 1,604 lacked sufficiently frequent progress and 1,073 fell inside the clock uncertainty margin. A second dip in second 627 reached 24,983. Both dips had enough work and assignments available. The final five minutes stayed at 28,000.
+
+The two processes stopped about 300 seconds after issue. The operator saw warnings for both 3.167 seconds before the first expiry. We excluded all 1,000 interrupted attempts from the activity count, discarded 161,696,964 provisional decisions and checked all replacement grades. Other processes took the jobs between 06:52:01.446 and 06:52:14.232 UTC.
+
+The [Linux observer](https://github.com/eoisa/isa-harness/actions/runs/53101921791/job/164436616991) paused its own work after the process loss and received its last return before the first expiry, including both clock margins. At least 27,000 primary tool workers were active throughout that observation. The separate host met its latency targets. The shared host missed all four read targets.
+
+| Service | Idle p95 | First p95 | Second p95 | Third p95 | Fourth p95 | Pause request | Fence | Return |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Shared Mac | 3.628 | 82.749 | 46.706 | 130.030 | 59.015 | 40.451 | 10.632 | 940.851 |
+| Separate Linux | 1.566 | 1.634 | 1.460 | 1.591 | 1.533 | 18.193 | 7.448 | 994.370 |
+
+All times are in milliseconds. Each p95 covers 1,000 reads. The two observers used their own schedules. This trial establishes neither sustained capacity under process loss nor the throughput of a hosted model fleet.
+
+Run `python3 -B scripts/pair_report.py` or `make policy-audit` to check the [receipt](results/private-read-extended-window/receipt.json), [matrix](results/private-read-extended-window/matrix.ndjson), [activity trace](results/private-read-extended-window/planned.ndjson.gz) and [paired observations](results/private-read-extended-window/pair.json.gz). The [operator snapshots](results/private-read-extended-window/checkpoints.json) are supplemental. The recount checks the archived evidence. It does not repeat 62 billion comparisons or attest to the original clocks.
+
 ## Run the comparison
 
 For [shorter assignments](model-lead.md#shorter-assignments), use `choice33600` on both hosts and `make policy-led-ranges-rehearsal` for preflight. This profile requires a fresh authorization with a larger total work allowance. It keeps both the 912-step grid and the fixed 500 ms progress rule.
