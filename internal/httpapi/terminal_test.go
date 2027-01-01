@@ -157,6 +157,7 @@ func TestTerminalRights(t *testing.T) {
 		call("GET", "/v1/terminals", "", 403)
 		call("GET", "/v1/forum-review", "", 403)
 		call("POST", "/v1/forum-review", `{"action":"draw"}`, 403)
+		call("POST", "/v1/forum-review", `{"action":"repeated"}`, 403)
 		call("GET", "/v1/missions/id/expense-review", "", 403)
 		call("GET", "/v1/missions/id/pace", "", 404)
 		call("GET", "/v1/missions/id/account-usage", "", 404)

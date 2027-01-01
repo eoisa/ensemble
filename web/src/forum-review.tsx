@@ -16,6 +16,8 @@ function outcome(state?: string) {
       return 'This excerpt was withdrawn. Your assessment was not counted.'
     case 'empty':
       return 'No eligible excerpts in the latest group. Try earlier requests.'
+    case 'no_repeats':
+      return 'No eligible post appeared in two or more of the latest requests. Try a random draw.'
     case 'earlier_more':
       return 'No eligible excerpts in this group. Draw again from earlier requests to continue.'
     case 'earlier_end':
@@ -65,7 +67,7 @@ function Sample({ head, refresh }: { head: number; refresh: () => void }) {
     return () => request.abort()
   }, [key])
 
-  async function submit(earlier = false) {
+  async function submit(action: 'draw' | 'earlier' | 'repeated' = 'draw') {
     if (submitting.current || !data || (sample && !reason)) return
     submitting.current = true
     lock(true)
@@ -74,9 +76,7 @@ function Sample({ head, refresh }: { head: number; refresh: () => void }) {
     try {
       const result = await post(
         endpoint,
-        sample
-          ? { action: 'assess', sample: sample.id, decision: reason }
-          : { action: earlier ? 'earlier' : 'draw' },
+        sample ? { action: 'assess', sample: sample.id, decision: reason } : { action },
       )
       announce(outcome(result.state))
       choose(undefined)
@@ -92,9 +92,9 @@ function Sample({ head, refresh }: { head: number; refresh: () => void }) {
   return (
     <div className="sampleBody">
       <p>
-        Review a random excerpt a model was cleared to read in the last seven days. The default draw
-        uses the latest 128 requests with forum text. Restricted threads, your posts and flagged
-        content are excluded.
+        Check an excerpt approved for a model in the last seven days. A random draw uses the latest
+        128 requests with forum text. Restricted threads, your posts and flagged content are
+        excluded.
       </p>
       {sample ? (
         <>
@@ -162,11 +162,15 @@ function Sample({ head, refresh }: { head: number; refresh: () => void }) {
             <button onClick={() => submit()} disabled={busy}>
               {busy ? 'Drawing…' : 'Draw an excerpt'}
             </button>
-            <button onClick={() => submit(true)} disabled={busy}>
+            <button onClick={() => submit('repeated')} disabled={busy}>
+              Review most reused post
+            </button>
+            <button onClick={() => submit('earlier')} disabled={busy}>
               Draw from earlier requests
             </button>
           </div>
           <small>
+            Reuse counts distinct requests in the latest group of up to 128. Ties are random.
             Earlier draws move back one group of up to 128 requests at a time. Your place is saved.
             A draw samples at most one excerpt from a group.
           </small>

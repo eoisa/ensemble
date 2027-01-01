@@ -18,6 +18,11 @@ test('a forum sample needs a reviewer, a fresh command, and an approved model ex
   expect((await page.request.post(endpoint, { headers, data: { action: 'draw' } })).status()).toBe(
     403,
   )
+  const denied = await page.request.post(endpoint, {
+    headers: { ...headers, 'Idempotency-Key': crypto.randomUUID() },
+    data: { action: 'repeated' },
+  })
+  expect(denied.status()).toBe(403)
   await page.goto('/#oversight')
   await expect(page.getByRole('button', { name: 'Forum spot check' })).toHaveCount(0)
   const reviewer = await browser.newPage()
@@ -39,6 +44,8 @@ test('a forum sample needs a reviewer, a fresh command, and an approved model ex
   await reviewer.getByRole('button', { name: 'Forum spot check' }).click()
   await reviewer.getByRole('button', { name: 'Draw an excerpt' }).click()
   await expect(reviewer.getByText(/No eligible excerpts/)).toBeVisible()
+  await reviewer.getByRole('button', { name: 'Review most reused post' }).click()
+  await expect(reviewer.getByText(/No eligible post appeared in two or more/)).toBeVisible()
   await reviewer.getByRole('button', { name: 'Draw from earlier requests' }).click()
   await expect(reviewer.getByText(/reached the end/)).toBeVisible()
   await reviewer.close()
@@ -64,7 +71,11 @@ for (const width of [375, 1440]) {
           state = 'continue'
           return route.fulfill({ json: { state: 'earlier_more' } })
         }
-        if (inBody.action === 'draw' || inBody.action === 'earlier') {
+        if (
+          inBody.action === 'draw' ||
+          inBody.action === 'repeated' ||
+          inBody.action === 'earlier'
+        ) {
           state = state === 'continue' ? 'second' : 'first'
           return route.fulfill({ json: { id: 'sample_' + state, state: 'assigned' } })
         }
@@ -88,13 +99,16 @@ for (const width of [375, 1440]) {
     const toggle = page.getByRole('button', { name: 'Forum spot check' })
     const panel = page.getByRole('region', { name: 'Forum spot check' })
     await toggle.click()
-    const draw = panel.getByRole('button', { name: 'Draw an excerpt' })
+    const draw = panel.getByRole('button', {
+      name: width === 375 ? 'Review most reused post' : 'Draw an excerpt',
+    })
     const earlier = panel.getByRole('button', { name: 'Draw from earlier requests' })
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
       width,
     )
     await draw.click()
     await expect(earlier).toHaveCount(0)
+    await expect(panel.getByRole('button', { name: 'Review most reused post' })).toHaveCount(0)
     const quote = panel.locator('blockquote')
     await expect(quote).toHaveText(text)
     await expect(quote.locator('strong')).toHaveCount(0)
@@ -122,7 +136,7 @@ for (const width of [375, 1440]) {
     )
     await expect(quote).toHaveCount(0)
     expect(log).toEqual([
-      { action: 'draw' },
+      { action: width === 375 ? 'repeated' : 'draw' },
       { action: 'assess', sample: 'sample_first', decision: 'clear' },
       { action: 'earlier' },
       { action: 'earlier' },

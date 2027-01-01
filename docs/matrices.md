@@ -95,7 +95,11 @@ The deadline query looks up the unique attempted assignment [for each lease](htt
 
 ### Compare worker pools
 
-An administrator or security reviewer can select **Check job pace** then **Compare worker pools**. Each click reads the active workspace once. **Refresh job pace** keeps the breakdown visible. The same view is available via `isa pace --pools MISSION` or `GET /v1/missions/MISSION/pace?pools=1`. A mission owner without one of those roles can still see aggregate pace. The extra view exposes executor pool tags, so the server checks the role on every request.
+An administrator or security reviewer can select **Check job pace** then **Compare worker pools**. Each of these buttons reads the active workspace once. **Refresh job pace** keeps the breakdown visible. The same view is available via `isa pace --pools MISSION` or `GET /v1/missions/MISSION/pace?pools=1`. A mission owner without one of those roles can still see aggregate pace. The extra view exposes executor pool tags, so the server checks the role on every request.
+
+Select **Watch pools** to check immediately and then five seconds after each response while this tab stays visible. **Stop watching** leaves the most recent sample on screen. The panel retains the most recent deadline warning during that watch, including which pools appeared in the reading. The next quiet sample marks it as an earlier warning. The counts apply to a single reading. Adding them would double-count leases.
+
+The watch ends after 30 minutes, on leaving the view or after a failed, out-of-order or ten-second request. Hiding the tab or a failed watch clears the displayed pool data. A new watch requires another click. This is a staff view with no background process. A failure can occur between readings, and signals can be delayed by a busy service or browser. Every request checks the same workspace and role as **Compare worker pools**.
 
 Each row covers one pool with unfinished assignments. **Due soon** counts unexpired leases that will end within ten seconds of the database reading unless renewed. An expired lease no longer contributes to the median. A reassigned job appears under the new pool. A pool without unfinished work disappears entirely, so keep the timestamp if investigating a failure. The list shows up to 32 individual tags ordered by expired count, then due soon, then behind pace. Remaining pools share one row, with the median calculated over their jobs. The shared executor and older untagged receipts have separate labels.
 

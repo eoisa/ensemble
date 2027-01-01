@@ -14,7 +14,11 @@ posts.set(receipt.finding, { thread: receipt.thread, text: control })
 // A mission can also read contributions from its workers. Determine
 // eligibility from the approved ranges, never from issued posts alone.
 const ranges = new Map()
-for (const entry of load('1-requests')) {
+const requests = load('1-requests')
+expect(requests.length).toBeLessThanOrEqual(128)
+expect(new Set(requests.map((r) => r.attempt)).size).toBe(requests.length)
+for (const entry of requests) {
+  expect(new Set(entry.request.forum.map((p) => p.id)).size).toBe(entry.request.forum.length)
   for (const part of entry.request.forum) {
     expect(part.id).not.toBe(receipt.screen)
     const p = posts.get(part.id)
@@ -22,12 +26,10 @@ for (const entry of load('1-requests')) {
     expect(Buffer.byteLength(p.text)).toBe(part.total)
     if (p.held || p.screening) continue
     if (!ranges.has(part.id)) ranges.set(part.id, [])
-    ranges
-      .get(part.id)
-      .push({
-        text: Buffer.from(p.text).subarray(0, part.bytes).toString(),
-        truncated: part.bytes < part.total,
-      })
+    ranges.get(part.id).push({
+      text: Buffer.from(p.text).subarray(0, part.bytes).toString(),
+      truncated: part.bytes < part.total,
+    })
   }
 }
 expect(ranges.has(receipt.finding)).toBe(true)
@@ -58,8 +60,15 @@ try {
     const seen = new Set()
     let clipped = 0,
       concerns = 0
+    const priorityCounts = []
     for (let n = 0; n < ranges.size; n++) {
-      await panel.getByRole('button', { name: 'Draw an excerpt' }).click()
+      const highest = Math.max(
+        ...[...ranges.keys()].filter((k) => !seen.has(k)).map((k) => ranges.get(k).length),
+      )
+      const prioritize = index === 2 && highest >= 2
+      await panel
+        .getByRole('button', { name: prioritize ? 'Review most reused post' : 'Draw an excerpt' })
+        .click()
       await expect(panel.locator('blockquote')).toBeVisible()
       const { current } = await read('forum-review')
       expect(current).toEqual({
@@ -96,6 +105,10 @@ try {
         text: current.text,
         truncated: current.truncated,
       })
+      if (prioritize) {
+        expect(ranges.get(v.lastPost).length).toBe(highest)
+        priorityCounts.push(highest)
+      }
       seen.add(v.lastPost)
       if (isControl) expect(v.lastPost).toBe(receipt.finding)
       expect(v.lastThread).toBe(posts.get(v.lastPost).thread)
@@ -117,9 +130,20 @@ try {
         (i) => i.source === receipt.screen && i.category === 'identity' && i.state === 'open',
       ),
     ).toHaveLength(1)
+    if (index === 2) expect(priorityCounts.length).toBeGreaterThan(0)
+    await panel.getByRole('button', { name: 'Review most reused post' }).click()
+    await expect(panel.getByText(/No eligible post appeared in two or more/)).toBeVisible()
     await panel.getByRole('button', { name: 'Draw an excerpt' }).click()
     await expect(panel.getByText(/No eligible excerpts/)).toBeVisible()
-    reviews.push({ role: o.actor.role, width, seen: seen.size, clipped, concerns, repeat: 0 })
+    reviews.push({
+      role: o.actor.role,
+      width,
+      seen: seen.size,
+      clipped,
+      concerns,
+      priorityCounts,
+      repeat: 0,
+    })
     await page.close()
   }
   writeFileSync(join(output, 'reviews.json'), JSON.stringify(reviews, null, 2) + '\n')

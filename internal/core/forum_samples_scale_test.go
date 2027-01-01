@@ -62,6 +62,19 @@ func checkReviewDraw(t *testing.T, tx *Tx, strategy string) error {
 	if _, err = tx.ReviewForumSample(ForumSampleAction{Action: "assess", Sample: r.ID, Decision: "clear"}); err != nil {
 		return err
 	}
+	// The newest window has no repeated source. Group the bounded
+	// request ranges before probing any post or its current audience.
+	before = reads()
+	started = time.Now()
+	repeated, err := tx.ReviewForumSample(ForumSampleAction{Action: "repeated"})
+	if err != nil || repeated.State != "no_repeats" {
+		return fmt.Errorf("incorrect repetition draw %v: %v", repeated, err)
+	}
+	cost = reads() - before
+	t.Logf("%s · reuse check among 4,096 unique ranges · %d heap rows · %s", strategy, cost, time.Since(started))
+	if cost > 256 {
+		return fmt.Errorf("read unrelated rows while looking for reuse: %d", cost)
+	}
 	for _, page := range []struct{ low, high int }{{34745, 34872}, {34617, 34744}, {1, 24}} {
 		if page.low == 1 {
 			// Seek near the far end. The query must not read all 34,976

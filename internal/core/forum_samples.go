@@ -40,18 +40,35 @@ type sampleRef struct {
 // with forum excerpts in the last week (at most 32 entries each). Collapse
 // repeated references inside that window before drawing. The latest range
 // wins even when an older request contained a longer excerpt.
-const sampleQuery = `WITH recent AS MATERIALIZED (
+const sampleLatest = `WITH recent AS MATERIALIZED (
  SELECT id,approved_at,data->'forum' AS forum FROM isa.model_requests
  WHERE tenant=$1 AND space=$2 AND jsonb_array_length(data->'forum')>0
    AND approved_at BETWEEN $4 AND $5
  ORDER BY approved_at DESC,id DESC LIMIT 128
-` + sampleCandidates + `SELECT selected FROM chosen`
+`
+
+const sampleQuery = sampleLatest + sampleCandidates + `SELECT selected FROM chosen`
 
 const sampleCandidates = `), entries AS MATERIALIZED (
  SELECT DISTINCT ON (part->>'id') part->>'id' AS source,r.id AS attempt
  FROM recent r CROSS JOIN LATERAL jsonb_array_elements(r.forum) part
  ORDER BY part->>'id',r.approved_at DESC,r.id DESC
-), chosen AS (
+` + eligibleSamples + `ORDER BY random() LIMIT 1
+)`
+
+// Use one vote per approved request, even if an excerpt occurs twice in it.
+// Only rank sources that also pass the ordinary draw's eligibility checks.
+// Prefer the newest approved range, with a random tie-break between posts.
+const repeatedSampleQuery = sampleLatest + `), entries AS MATERIALIZED (
+ SELECT part->>'id' AS source,
+        (array_agg(r.id ORDER BY r.approved_at DESC,r.id DESC))[1] AS attempt,
+        count(DISTINCT r.id) AS uses
+ FROM recent r CROSS JOIN LATERAL jsonb_array_elements(r.forum) part
+ GROUP BY part->>'id' HAVING count(DISTINCT r.id) >= 2
+` + eligibleSamples + `ORDER BY e.uses DESC, random() LIMIT 1
+) SELECT selected FROM chosen`
+
+const eligibleSamples = `), chosen AS (
 SELECT jsonb_build_object('source',e.source,'attempt',e.attempt) AS selected
 FROM entries e
 CROSS JOIN LATERAL (
@@ -65,8 +82,7 @@ CROSS JOIN LATERAL (
  OFFSET 0
 ) th
 WHERE (SELECT 1 FROM isa.forum_samples WHERE tenant=$1 AND space=$2 AND reviewer=$3 AND source=e.source) IS NULL
-ORDER BY random() LIMIT 1
-)`
+`
 
 // The first older draw starts after the same 128 requests as the regular
 // draw. Subsequent pages seek strictly past their saved request. The
@@ -213,7 +229,7 @@ func (t *Tx) ReviewForumSample(in ForumSampleAction) (Receipt, error) {
 		return Receipt{}, ErrDenied
 	}
 	switch in.Action {
-	case "draw", "earlier":
+	case "draw", "earlier", "repeated":
 		if in.Sample != "" || in.Decision != "" {
 			return Receipt{}, ErrInvalid
 		}
@@ -233,13 +249,19 @@ func (t *Tx) ReviewForumSample(in ForumSampleAction) (Receipt, error) {
 			if next.Source == "" {
 				return Receipt{State: empty}, t.failure
 			}
-		} else if !t.read(sampleQuery, &next, t.Tenant, t.Space, t.Actor.ID, since, t.Now, strconv.Itoa(boardScreenVersion)) {
-			return Receipt{State: "empty"}, t.failure
+		} else {
+			query, empty := sampleQuery, "empty"
+			if in.Action == "repeated" {
+				query, empty = repeatedSampleQuery, "no_repeats"
+			}
+			if !t.read(query, &next, t.Tenant, t.Space, t.Actor.ID, since, t.Now, strconv.Itoa(boardScreenVersion)) {
+				return Receipt{State: empty}, t.failure
+			}
 		}
 		next.ID = ID("sample")
 		t.exec(`INSERT INTO isa.forum_samples(tenant,space,id,reviewer,source,attempt,drawn_at)
    VALUES($1,$2,$3,$4,$5,$6,$7)`, t.Tenant, t.Space, next.ID, t.Actor.ID, next.Source, next.Attempt, t.Now)
-		t.record(Event{Kind: "oversight.sampled", Subject: next.ID, Private: true})
+		t.record(Event{Kind: "oversight.sampled", Subject: next.ID, Detail: in.Action, Private: true})
 		t.notifyViewer(t.Actor.ID)
 		return Receipt{ID: next.ID, State: "assigned"}, t.failure
 	case "assess":

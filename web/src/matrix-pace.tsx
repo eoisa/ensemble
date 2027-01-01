@@ -144,10 +144,77 @@ function PoolRows({ data }: { data: Pools }) {
   )
 }
 
+async function readPace(m: Mission, grouped: boolean, signal: AbortSignal) {
+  const r = await api<Pace>('/v1/missions/' + m.id + '/pace' + (grouped ? '?pools=1' : ''), {
+    signal,
+  })
+  if (
+    r.mission !== m.id ||
+    r.revision !== m.revision ||
+    r.generation !== m.generation ||
+    !Number.isFinite(Date.parse(r.at)) ||
+    r.jobs !== m.corpus?.jobs ||
+    r.jobSeconds !== m.corpus?.jobSeconds ||
+    ![r.graded, r.unassigned, r.expired, r.unexpired, r.noPage, r.behind, r.assessed].every(
+      (n) => Number.isSafeInteger(n) && n >= 0,
+    ) ||
+    r.graded + r.unassigned + r.expired + r.unexpired !== r.jobs ||
+    r.behind > r.assessed ||
+    r.assessed > r.unexpired ||
+    r.noPage > r.unexpired ||
+    !consistentPools(r, grouped)
+  )
+    throw Error()
+  return r
+}
+
+type Warning = Pick<Pace, 'at' | 'expired'> & { expiring: number; affected: string[] }
+
+function deadlineSignal(p: Pace): Warning | undefined {
+  const pools = p.pools
+  if (!pools || (!p.expired && !pools.expiring)) return
+  const rows = pools.other ? [...pools.rows, pools.other] : pools.rows
+  return {
+    at: p.at,
+    expired: p.expired,
+    expiring: pools.expiring,
+    affected: rows.filter((r) => r.expiring || r.expired).map((r) => r.tag ?? 'other pools'),
+  }
+}
+
+function DeadlineNotice({ signal, current }: { signal: Warning; current: boolean }) {
+  return (
+    <div className="deadlineNotice" data-current={current}>
+      <strong>
+        {current ? 'Lease warning' : 'Last lease warning'} ·{' '}
+        {new Date(signal.at).toLocaleTimeString()}
+      </strong>
+      <p role="status">
+        {count(signal.expiring)} due within 10 seconds · {count(signal.expired)} expired at this
+        reading.
+      </p>
+      <details>
+        <summary>Which pools were affected?</summary>
+        <ul>
+          {signal.affected.map((name) => (
+            <li key={name}>
+              <code>{name}</code>
+            </li>
+          ))}
+        </ul>
+      </details>
+    </div>
+  )
+}
+
 export function MatrixPace({ m, canAudit }: { m: Mission; canAudit: boolean }) {
   const [result, display] = useState<Pace>()
   const [error, warn] = useState('')
   const [loading, busy] = useState(false)
+  const [watching, watch] = useState(false)
+  const [notice, explain] = useState('')
+  const [lastSignal, remember] = useState<Warning>()
+  const latest = useRef(0)
   const request = useRef<AbortController | undefined>(undefined)
   useEffect(() => () => request.current?.abort(), [])
   async function check(grouped: boolean) {
@@ -156,25 +223,16 @@ export function MatrixPace({ m, canAudit }: { m: Mission; canAudit: boolean }) {
     request.current = controller
     busy(true)
     warn('')
+    explain('')
     display(undefined)
+    remember(undefined)
     try {
-      const r = await api<Pace>('/v1/missions/' + m.id + '/pace' + (grouped ? '?pools=1' : ''), {
-        signal: controller.signal,
-      })
-      if (controller.signal.aborted) return
-      if (
-        r.mission !== m.id ||
-        r.revision !== m.revision ||
-        r.generation !== m.generation ||
-        r.jobs !== m.corpus?.jobs ||
-        r.jobSeconds !== m.corpus?.jobSeconds ||
-        r.graded + r.unassigned + r.expired + r.unexpired !== r.jobs ||
-        r.behind > r.assessed ||
-        r.assessed > r.unexpired ||
-        !consistentPools(r, grouped)
-      )
-        throw Error()
-      display(r)
+      const r = await readPace(m, grouped, controller.signal)
+      if (!controller.signal.aborted) {
+        latest.current = Date.parse(r.at)
+        display(r)
+        remember(deadlineSignal(r))
+      }
     } catch {
       if (!controller.signal.aborted)
         warn('This sample is unavailable. Check the latest mission state.')
@@ -182,17 +240,131 @@ export function MatrixPace({ m, canAudit }: { m: Mission; canAudit: boolean }) {
       if (!controller.signal.aborted) busy(false)
     }
   }
+
+  // The parent keys this panel to the mission, revision, generation and user.
+  // Streaming overview updates on the same mission must not restart this clock.
+  const source = useRef(m)
+  useEffect(() => {
+    if (!watching || !canAudit) return
+    let stopped = false
+    let next: number | undefined
+    let timeout: number | undefined
+    let deadline: number | undefined
+    const begin = performance.now()
+    const max = 30 * 60 * 1000
+    function cleanup() {
+      stopped = true
+      window.clearTimeout(next)
+      window.clearTimeout(timeout)
+      window.clearTimeout(deadline)
+      request.current?.abort()
+      document.removeEventListener('visibilitychange', hidden)
+      window.removeEventListener('pagehide', hidden)
+    }
+    function finish(reason: string, clear = false) {
+      if (stopped) return
+      cleanup()
+      watch(false)
+      explain(reason)
+      if (clear) {
+        display(undefined)
+        remember(undefined)
+      }
+    }
+    function hidden() {
+      finish('Pool watch stopped when you left this view.', true)
+    }
+    function done() {
+      finish('The 30-minute pool watch ended.')
+    }
+    async function read() {
+      if (stopped) return
+      if (document.hidden) return hidden()
+      if (performance.now() - begin >= max) return done()
+      const controller = new AbortController()
+      request.current = controller
+      timeout = window.setTimeout(
+        () => finish('Pool watch stopped because a reading took 10 seconds.', true),
+        10000,
+      )
+      try {
+        const sample = await readPace(source.current, true, controller.signal)
+        if (stopped || controller.signal.aborted) return
+        window.clearTimeout(timeout)
+        if (document.hidden) return hidden()
+        if (performance.now() - begin >= max) return done()
+        // The first reading after starting or resuming must also advance
+        // beyond the last staff observation already on screen.
+        if (Date.parse(sample.at) <= latest.current) throw Error()
+        latest.current = Date.parse(sample.at)
+        display(sample)
+        const signal = deadlineSignal(sample)
+        if (signal) remember(signal)
+        if (sample.graded === sample.jobs) return finish('Pool watch ended. All jobs have a grade.')
+        next = window.setTimeout(read, 5000)
+      } catch {
+        if (controller.signal.aborted) return
+        finish('Pool watch stopped. A current sample is unavailable.', true)
+      }
+    }
+    if (document.hidden) {
+      hidden()
+      return
+    }
+    document.addEventListener('visibilitychange', hidden)
+    window.addEventListener('pagehide', hidden)
+    deadline = window.setTimeout(done, max)
+    void read()
+    return cleanup
+  }, [watching, canAudit])
+
   return (
     <section className="matrixPace" aria-label="Job pace">
-      <button
-        type="button"
-        className="plain"
-        disabled={loading}
-        onClick={() => void check(canAudit && !!result?.pools)}
-      >
-        <Activity size={15} />
-        {loading ? 'Checking…' : result ? 'Refresh job pace' : 'Check job pace'}
-      </button>
+      <div className="paceActions">
+        <button
+          type="button"
+          className="plain"
+          disabled={loading || watching}
+          onClick={() => void check(canAudit && !!result?.pools)}
+        >
+          <Activity size={15} />
+          {loading ? 'Checking…' : result ? 'Refresh job pace' : 'Check job pace'}
+        </button>
+        {canAudit && result?.pools && (
+          <button
+            type="button"
+            className="plain"
+            disabled={loading}
+            onClick={() => {
+              if (watching) {
+                request.current?.abort()
+                watch(false)
+                explain('Pool watch stopped. The last sample is shown below.')
+              } else {
+                explain('')
+                watch(true)
+              }
+            }}
+          >
+            {watching ? 'Stop watching' : 'Watch pools'}
+          </button>
+        )}
+      </div>
+      {canAudit && result?.pools && !notice && (
+        <p className="paceHint">
+          {watching
+            ? 'Watching while this tab is visible. The next check starts five seconds after each response.'
+            : 'Watch every five seconds for up to 30 minutes while this tab is visible.'}
+        </p>
+      )}
+      {notice && (
+        <p role="status" className="paceHint">
+          {notice}
+        </p>
+      )}
+      {canAudit && lastSignal && result && (
+        <DeadlineNotice signal={lastSignal} current={lastSignal.at === result.at} />
+      )}
       {error && <p role="status">{error}</p>}
       {result && (
         <div className="paceSample">

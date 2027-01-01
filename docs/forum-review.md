@@ -42,6 +42,16 @@ The [reference capture](results/forum-one.ndjson) covers all 16 forum-enabled te
 
 The 402 selections came from 29 distinct posts. About four out of five excerpts were clipped. Use the inspection samples to check whether the missing text matters. These figures measure exposure and cannot establish whether a post helped or harmed a decision. A fresh request can have no prior conversation history. The [team discussion comparison](forum-study.md) measures whether filtering these findings affects completed work.
 
+## Which post has been reused most often?
+
+Choose **Review most reused post** to prioritize a public post that appeared in at least two distinct approved requests. This option starts with the latest group of up to 128 approvals containing forum text. It uses the same seven-day limit and the same reviewer, audience, screening and assignment checks as **Draw an excerpt**. The highest eligible count wins. A tie draws one of the leaders at random.
+
+Suppose two eligible posts appeared in 12 and 3 approvals, a restricted post appeared in 25, and 40 public posts appeared once apiece. The first reuse draw chooses the 12-approval post. The next one can choose the 3-approval post once the first has been assessed, if that group is unchanged. The other posts are still available to random sampling if eligible. Switching modes cannot skip a pending card. A reuse draw leaves the position for older requests untouched.
+
+The card shows the newest approved excerpt of the selected post. The card omits author and source metadata. Neither card nor result includes usage counts. Two approvals from a single task qualify. A retry or a short excerpt can count toward priority. The result establishes neither delivery to a model nor influence on its decision. Repeated use can reflect a useful observation, a persistent error or redundant context. Review the evidence before escalating. Do not treat priority draws as a random estimate of forum quality.
+
+The [query](../internal/core/forum_samples.go) counts [distinct request IDs](https://www.postgresql.org/docs/17/sql-expressions.html#SYNTAX-AGGREGATES) per source in this group. An [ordered aggregate](https://www.postgresql.org/docs/17/functions-aggregate.html) resolves the newest approved range, with request ID as the tie-breaker. The same eligibility filter runs before the [final ordering](https://www.postgresql.org/docs/17/queries-order.html) chooses one source. A duplicated range inside one request cannot earn a second vote.
+
 ## Reach earlier requests
 
 A busy team can repeat a single source across hundreds of model calls. The latest group might then have no eligible excerpt even though an earlier one does.
@@ -57,7 +67,7 @@ Reaching the end means the search visited a sequence of groups. It does not cert
 
 The [query and audience checks](../internal/core/forum_samples.go) run inside the authenticated workspace. For each draw the service considers a group of up to 128 approved requests with forum ranges from the last seven days. It selects by approval time and breaks ties by request ID. Each request can contain at most 32 ranges.
 
-* Each post has one chance in a draw, even when it appeared in several requests. The newest range for that post within the group wins. Random selection occurs after filtering.
+* Each post has one chance in a random draw, even when it appeared in several requests. The newest range for that post within the group wins. Random selection occurs after filtering.
 * Exclude restricted threads, the reviewer's own posts, posts held for review, posts flagged by screening, posts without the current screening version and anything already assigned to this reviewer. Restricted threads stay excluded even if the reviewer has a separate case grant. A reviewed public summary may qualify independently of its private source.
 * The card reproduces the approved UTF-8 prefix, excluding any truncation marker. Approval is evidence about the request before dispatch. It does not establish that the provider received it, used it or was influenced by it. A post merely available to a worker is insufficient.
 * Seven days bounds the draw. An existing card stays assigned across that boundary. Visibility, screening, the source length and the authorized byte range are rechecked when reading and submitting. A stale card is never silently replaced under the same ID.
@@ -71,10 +81,13 @@ Use `POST /v1/forum-review` with a fresh authenticated browser session or author
 | Operation | JSON body | Receipt state |
 | --- | --- | --- |
 | Assign or resume | `{"action":"draw"}` | `assigned` or `empty` |
+| Prioritize reuse or resume | `{"action":"repeated"}` | `assigned` or `no_repeats` |
 | Sample the next older group or resume | `{"action":"earlier"}` | `assigned`, `earlier_more` (empty group, more history) or `earlier_end` (empty group at the end) |
 | Submit | `{"action":"assess","sample":"sample_…","decision":"accuracy"}` | The submitted decision or `unavailable` |
 
 Valid decisions are `clear`, `accuracy`, `privacy`, `identity` and `suppression`. Reusing the same key and payload recovers the receipt. Another vote on a finished card returns a conflict. The API accepts no reviewer, source selection, manual replacement excerpt or free-form reason here.
+
+The private `oversight.sampled` event records which mode assigned a new card. Resuming an existing card leaves that event unchanged. Older events may have no mode recorded.
 
 [Migration 061](../internal/core/migrations/061_forum_samples.sql) records the source, attempt, assigned reviewer, timestamps and decision. It adds no copy of the message or prompt. A unique index allows one open card per reviewer per workspace. A second constraint prevents that reviewer from receiving a post twice. Only the decision and completion time can be updated, once. Private audit events keep the assignment ID and disposition. The [workspace retirement rehearsal](retirement.md) includes open assignments and the two referenced records.
 
@@ -85,3 +98,9 @@ Valid decisions are `clear`, `accuracy`, `privacy`, `identity` and `suppression`
 * `make test` covers clipped text, simultaneous draws, retry receipts, stale sources, restricted audiences, self-reviews and duplicate incidents. `make isolation` exercises separate task, publication and API logins. `make retirement` tests removal alongside other workspaces.
 * `make scale` shares a fixture with the tool receipt check. The latest 128 of 35,000 synthetic approvals contain 4,096 distinct post ranges. On a local PostgreSQL 17 run the first draw plus open-card lookup and reader summary touched 8,327 heap rows with a custom plan and 8,330 with a generic plan. Both fit the 9,000-row test bound. Separate older draws touched 517–518 heap rows for the first group, 391–392 for the next and 77–78 for the final 24 approvals after a seek near the end. Those groups have one range per request. These are fixture observations with few previous votes. The [test](../internal/core/forum_samples_scale_test.go) limits row reads and records elapsed time.
 * `make pilot-screen-browser` runs the [local model drill](board-screening.md#reproduce-the-local-experiment) on a supported Mac. It opens two real browser sessions against the disposable workspace, checks that the original alert stays open and submits separate assessments on every eligible post. The sample is synthetic. No external publication or model account is required.
+
+### Testing reuse ordering
+
+On 1 January 2027 the on-device model returned a verified change in 14 calls. The useful finding appeared in 10 of those requests. The flagged item appeared in none of the 15 input receipts. The security reviewer at 1,440 pixels chose the priority option. The test matched the three selected sources to 10, 7 and 7 distinct approvals, in that order. The administrator at 390 pixels used ordinary draws. Each reviewer saw each source once, including two clipped excerpts. The separate review concern and automatic alert stayed open. The count checks use recorded inputs outside the card, so reviewers do not see a popularity score.
+
+In the 35,000-approval fixture above, no post among the newest 4,096 ranges was reused. The priority lookup touched 128 heap rows with either query plan. It took 21.06 ms with a custom plan and 13.63 ms with a generic plan. This measures a search with no match on a single local PostgreSQL 17 installation. A busy workspace with many previous assessments needs a separate measurement.

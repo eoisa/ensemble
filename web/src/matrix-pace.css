@@ -3,10 +3,56 @@
   min-width: 0;
   font-size: 13px;
 }
-.matrixPace > .plain {
+.paceActions {
+  display: flex;
+  align-items: center;
+  gap: 4px 16px;
+  flex-wrap: wrap;
+}
+.paceActions > .plain {
   padding: 4px 0;
   color: var(--purple);
   font-size: 13px;
+}
+.paceActions > .plain:disabled {
+  color: var(--muted);
+}
+.paceHint {
+  margin: 4px 0 8px;
+  font-size: 12px;
+  line-height: 1.55;
+}
+.deadlineNotice {
+  padding: 12px;
+  margin-block: 8px;
+  background: var(--faint);
+  border-left: 3px solid var(--muted);
+  border-radius: 6px;
+  font-variant-numeric: tabular-nums;
+}
+.deadlineNotice[data-current='true'] {
+  border-color: #a45017;
+  background: #fff4e8;
+  color: #733609;
+}
+.deadlineNotice summary {
+  cursor: pointer;
+  font-size: 12px;
+}
+.deadlineNotice ul {
+  max-height: 130px;
+  overflow: auto;
+  padding-inline-start: 18px;
+  margin-block: 6px;
+}
+.deadlineNotice code {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  font-size: 12px;
+}
+.deadlineNotice p {
+  margin: 5px 0;
+  line-height: 1.5;
 }
 .paceSample {
   display: grid;

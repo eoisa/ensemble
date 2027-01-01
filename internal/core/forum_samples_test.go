@@ -188,7 +188,11 @@ func TestForumSampleContention(t *testing.T) {
 	for i := range n {
 		wg.Go(func() {
 			err := s.Write(ctx, reviewer, func(tx *Tx) error {
-				receipt, err := tx.ReviewForumSample(ForumSampleAction{Action: "draw"})
+				draw := "draw"
+				if i%2 == 1 {
+					draw = "repeated"
+				}
+				receipt, err := tx.ReviewForumSample(ForumSampleAction{Action: draw})
 				ids[i] = receipt.ID
 				return err
 			})
