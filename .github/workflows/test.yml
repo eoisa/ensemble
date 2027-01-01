@@ -93,8 +93,10 @@ jobs:
       - name: Rehearse customer login through verified delivery
         if: matrix.suite == 'delivery'
         run: make build hosted
+      # The application job has a longer window and an existing checkout
+      # and build. Keep the delivery job available for recovery rehearsals.
       - name: Check four-file onboarding decisions and compare the reviewed Git trees
-        if: matrix.suite == 'delivery'
+        if: matrix.suite == 'application'
         run: make community-audit
       - name: Verify portfolio selection and private tests through publication
         if: matrix.suite == 'delivery'
