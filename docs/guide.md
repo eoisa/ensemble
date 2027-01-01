@@ -7,12 +7,14 @@ Start with the [local setup](../README.md#run-locally). Commands below run from 
 ## Updating an existing checkout
 
 1. Stop the old demo and its database with the previous checkout before updating. Keep a backup of the old configuration, database and matching executable if you need to revisit earlier work.
-2. Update the Git remote with `git remote set-url origin https://github.com/eoisa/ensemble.git` or use `git@github.com:eoisa/ensemble.git` for SSH. Run `make dev` and add `$PWD/.local/bin` to your PATH. Run `ensemble help` to check the new command.
-3. The demo stores its database, socket, configuration and credentials under `.local/ensemble/`. Earlier local data stays in place. The launcher does not import it. Sign in again in the browser and relink connected terminals with `ensemble login`.
+2. Update the Git remote with `git remote set-url origin https://github.com/eoisa/ensemble.git` or `git remote set-url origin git@github.com:eoisa/ensemble.git` for SSH. Update your checkout and run `make dev` to start Ensemble.
+3. In a second terminal at the project root, run `export PATH="$PWD/.local/bin:$PATH"` and `ensemble help`. The demo stores its database, socket, configuration and credentials under `.local/ensemble/`. Earlier local data stays in place. The launcher does not import it. Sign in again in the browser and relink connected terminals with `ensemble login`.
+
+If another demo is still using port 7310, run `make bootstrap` and `make alpha` for a disposable session on a separate port. It discards its temporary database when you exit.
 
 For connected deployments, provision a fresh database and the [Ensemble roles](database-identity.md). Use the same build for the CLI, browser service, workers and publisher. Review the [configuration](connected.md) and `ENSEMBLE_` variables, rebuild checkers, renew their approved digests and render fresh [deployment manifests](staging.md). Never run both generations against the same queues or publication targets.
 
-The [archived trials](status.md) retain their original source, model aliases, receipts and Git commit identities so that their checks remain reproducible.
+The [archived trials](status.md) retain their original screenshots, source, model aliases, receipts and Git commit identities. Some captures show the previous name. Use a full Git checkout for reports that replay historical commits.
 
 ## Prepare a mission
 

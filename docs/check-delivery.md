@@ -4,9 +4,7 @@ An owner asks “Make onboarding better.” The local team changes a checklist s
 
 With `ensemble solve --fleet`, a separate evaluation runs against the **exact selected files**. The reviewer replays every job on the local checker. A single disagreement blocks that command from exporting a Git bundle.
 
-![Two additional evaluations of one change](screenshots/delivery-checks.png)
-
-[Phone view](screenshots/delivery-checks-mobile.png) · [Receipt for the withheld bundle](results/check-delivery/rejected.json) · [Receipt for the exported bundle](results/check-delivery/accepted.json)
+The archived [desktop](screenshots/delivery-checks.png) and [phone](screenshots/delivery-checks-mobile.png) views show both evaluations as the owner saw them on 31 December 2026. Compare the receipts for the [withheld bundle](results/check-delivery/rejected.json) and the [exported bundle](results/check-delivery/accepted.json).
 
 ## Replay the example without a model
 
@@ -19,11 +17,11 @@ From a [prepared checkout](../README.md#run-locally), run `make delivery-audit`.
 
 These two runs on 31 December 2026 share one delivery, one verdict and one program. The local Qwen3 4B team replaced `completed <= required` with `completed < required` in [setup.js](../examples/intake/setup.js). Eight original failures became passes. Each additional job checked six distinct inputs. The [first test package](results/check-delivery/rejected.ndjson) deliberately expected `ready` after 2,048 completions of 2,047 required steps. The [second](results/check-delivery/accepted.ndjson) expected `invalid`, as required in the [original brief](../examples/intake/setup-plan.json). The model never edited the tests. The test driver supplied a separately reviewed package and a new approval. Retrying that approval reused the second mission. The source checkout stayed at its initial commit.
 
-The screenshot also records an incorrect working assumption. The lead suggested that `setupStatus` was the wrong target. The team subsequently changed that function. Only the exact edit and independent test results establish what happened. The run did not measure live onboarding.
+The archived desktop view also records an incorrect working assumption. The lead suggested that `setupStatus` was the wrong target. The team subsequently changed that function. Only the exact edit and independent test results establish what happened. The run did not measure live onboarding.
 
 This exercise shows the effect of a bad expectation. A disagreement requires the owner to investigate the requirement, input and implementation. Ensemble must never automatically replace a failing answer key. Neither a passing grade nor the number of assigned jobs establishes business impact or concurrent capacity.
 
-The [new review view](assumptions.md#compare-the-plan-with-the-result) puts that statement next to the file, tested function and passing counts in a fresh run. The screenshot above preserves what the owner saw in the first run.
+In Ensemble, [Plan and outcome](assumptions.md#compare-the-plan-with-the-result) puts that statement next to the file, tested function and passing counts in a fresh run.
 
 ## Try it on a fresh delivery
 

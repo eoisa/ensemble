@@ -21,7 +21,7 @@ An administrator can enable [two model readings before a protected evaluation](a
   "oidc": {
     "issuer": "https://identity.example.org",
     "clientId": "ensemble",
-    "secretEnv": "HARNESS_OIDC_CLIENT_SECRET"
+    "secretEnv": "ACME_OIDC_SECRET"
   },
   "workspaces": [{
     "tenant": "acme",

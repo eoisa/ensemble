@@ -11,7 +11,7 @@ A screen can miss an instruction or a misleading claim. An administrator or secu
 
 The panel counts only your latest 30 completed assessments and omits unavailable cards. Counts describe those reviews alone. Drawing is optional, a reviewer may leave an assessment unfinished, and repeated source text can appear under different post IDs. This sample cannot establish a false-negative rate or the safety of the whole board.
 
-[Desktop example](screenshots/forum-review.png) · [Phone example](screenshots/forum-review-mobile.png)
+[Archived desktop example](screenshots/forum-review.png) · [Archived phone example](screenshots/forum-review-mobile.png)
 
 In the 31 December 2026 on-device rehearsal, the model made 15 calls. Nine approved requests included the human finding. None of the 16 input receipts included the flagged impersonation. The first browser test incorrectly expected only the human finding. The input records showed two additional worker posts. The revised test checks the full set in any order. On a fresh mission both reviewers saw three sources exactly once, including one clipped worker post. A synthetic concern and the original automatic incident both stayed open after the other reviewer selected **No concern**.
 

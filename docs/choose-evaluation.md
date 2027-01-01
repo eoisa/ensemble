@@ -2,9 +2,7 @@
 
 Use this local experiment when you have a question and several small, already trusted evaluation packages. A demo administrator can let Qwen3 4B choose **one** registered package to execute or decline the request. Treat every offered package as authorized to run in full. Both calls can agree on the wrong check. On a new library catalog, [27 of 32 choices matched](selection-trial.md#library-outcome), with three launches outside the intended scope. [Read the selection experiment](selection-trial.md) before relying on routing quality.
 
-![A real local lead selected waitlist priority. Two coordinators and 48 analysts completed the approved work. Both readings and the approved description are visible.](screenshots/evaluation.png)
-
-In this [browser exercise](../web/scripts/selection-pilot.mjs), two coordinators split 48 jobs. All 384 examples passed twice. A second request about energy prices stopped after the lead. The model explanation describes the match. The grade counts and a separate replay establish what ran.
+In this [browser exercise](../web/scripts/selection-pilot.mjs), a local lead chose waitlist priority. The [archived screenshot](screenshots/evaluation.png) shows both readings and the approved description. Two coordinators split 48 jobs among 48 analysts. All 384 examples passed twice. A second request about energy prices stopped after the lead. The model explanation describes the match. The grade counts and a separate replay establish what ran.
 
 ## Try it
 
