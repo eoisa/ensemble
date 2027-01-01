@@ -4,7 +4,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from community_audit import snapshot, verify_tree
+from community_audit import decision, snapshot, verify_tree
 from handoff import git
 from mission_bench import local_usage
 from product_journeys import digest
@@ -44,6 +44,71 @@ class UsageTest(unittest.TestCase):
     def test_complete(self):
         self.assertEqual(self.count(self.normal | dict(attempt="two"), allow=False),
                          dict(inputs=640, outputs=110, calls=2))
+
+
+class DecisionTest(unittest.TestCase):
+    @staticmethod
+    def trial(ids, turns, extra=0):
+        return dict(cases=[dict(id=k, status="accepted") for k in ids],
+                    accepted=len(ids), modelTurns=turns), dict(exact=len(ids)-extra)
+
+    def test_require_every_rule(self):
+        before = self.trial("ab", 20)
+        self.assertEqual(decision(before, self.trial("abcd", 44)), [])
+        self.assertEqual(decision(before, self.trial("acd", 34, 1)),
+                         ["gain", "retention", "scope", "turns"])
+        self.assertEqual(decision(before, self.trial("acde", 40)), ["retention"])
+        self.assertEqual(decision(before, self.trial("abcde", 56)), ["turns"])
+        self.assertEqual(decision(before, self.trial("", 12)), ["gain", "retention", "turns"])
+        for bad in (self.trial("", 10), self.trial("aa", 30)):
+            with self.assertRaises(RuntimeError):
+                decision(bad, self.trial("abcd", 35))
+
+
+class DiagnosticTest(unittest.TestCase):
+    def setUp(self):
+        import json
+        from journey_diagnostics import check
+        self.check = check
+        self.source = Path("docs/results/community/media/report.json")
+        self.notes = json.loads(Path("docs/results/community-media-diagnostics.json").read_bytes())
+
+    def test_partial_progress_is_not_an_acceptance(self):
+        self.assertEqual(self.check(self.source, self.notes),
+                         dict(stopped=14, limit=11, turns=286, improved=6, passed=1))
+
+    def test_no_reordering_missing_observations_or_free_text(self):
+        import copy
+        for change in (lambda x: x.pop(), lambda x: x.reverse(), lambda x: x[0].update(note="text"),
+                       lambda x: x[0].update(failures=[0, 0, 0, 1]),
+                       lambda x: x[0].update(failures=[1, 0, True, 0]),
+                       lambda x: x[0].update(scores=[[2, 73]]),
+                       lambda x: x[0].update(scores=[[1, 40], [2, 72]]),
+                       lambda x: x[0].update(scores=[])):
+            changed = copy.deepcopy(self.notes)
+            change(changed["observations"])
+            with self.assertRaises(RuntimeError):
+                self.check(self.source, changed)
+        with self.assertRaises(RuntimeError):
+            self.check(Path("docs/results/community/media-review/report.json"), self.notes)
+
+    def test_capture_is_bound_to_trial(self):
+        from journey_diagnostics import observe
+        row = dict(mission="one", modelTurns=5, missionState="blocked")
+        detail = dict(mission=dict(id="one", mode="local", revision=1, localModel="isa-qwen3-4b",
+                                   deviceTurns=5, state="blocked", goal="private"),
+                      tasks=[dict(role="builder", revision=1, failures=3, mission="one", output="private")],
+                      artifacts=[dict(kind="verdict", mission="one", revision=1, passed=True,
+                                      scores=dict(baseline=23, candidate=72, total=72), body="private")])
+        self.assertEqual(observe(row, detail), dict(failures=[0, 0, 0, 1], scores=[[23, 72]]))
+        with self.assertRaises(RuntimeError):
+            observe(dict(row, mission="two"), detail)
+        detail["artifacts"][0]["passed"] = False
+        with self.assertRaises(RuntimeError):
+            observe(row, detail)
+        detail["tasks"][0]["revision"] = 2
+        with self.assertRaisesRegex(RuntimeError, "builder"):
+            observe(row, detail)
 
 
 class AuditTest(unittest.TestCase):

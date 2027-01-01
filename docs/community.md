@@ -73,8 +73,78 @@ The archive verifier builds a separate WebAssembly guest under its temporary wor
 
 For each delivery, check the exact base and review branch with [Git bundle](https://git-scm.com/docs/git-bundle), apply the patch to an index at that base with [Git apply](https://git-scm.com/docs/git-apply), compare the [resulting tree](https://git-scm.com/docs/git-write-tree) with the bundled commit and run [Git fsck](https://git-scm.com/docs/git-fsck). This is a separate check of the reviewed contents. It does not certify performance on a live product.
 
-## Next comparison
+## Letting a builder report that a file looks correct
 
-An exploratory builder can report the evidence for leaving a read file alone. The parent can revisit the file. The report never substitutes for an edit or a passing independent verdict. If this fails, evaluate a separate candidate with a short list of permitted edits grounded in the file. Apply the original threshold against **both** community baselines and keep every result. Compare successful request IDs, including the thread setting, so a gain cannot hide a lost repair.
+A builder who has inspected a file can send its parent a finding instead of changing that file. The parent may revisit the suggestion. No finding counts as an edit or a passing independent verdict. The experiment kept the same sources, two thread settings, task permissions, testing rules and spending limits. A different set of model decisions is possible whenever the team runs again.
 
-For confirmation use an independent [media editor](../scripts/media_journeys.py) with Import, Canvas and Export paths and different functions. Each of the nine pairs has one, three or four faulty files. The protected and owner suites have 72 disjoint inputs apiece. The selected path has 180 non-completions out of 600. A higher-rate path has 100 out of 160 and the healthy path has 480 out of 1,000. Run `make media-controls` and `make media-plan` before any dispatch. The first checks all nine reference repairs and 21 deliberate omissions on both suites. The second confirms the decisions on all 20 questions. Use `make pilot-media` for each frozen condition, with the same 96-turn and two-worker limits. Keep these missions out of candidate selection until a change clears the community threshold. Require the same gain and safeguards on the new product before changing a default.
+The [exploratory run](results/community/review/report.json) retained every earlier success from both baselines. It solved `enroll_4_alone` and `orient_2_team` for the first time and recovered `orient_2_alone`, lost on the repeat. All nine deliveries touched exactly the faulty paths. Nine others stopped, eight after invalid edits and one for missing information. No changes were withheld. Both healthy controls remained untouched.
+
+| Setting | One fault | Two faults | Four faults | Stopped | All turns | Invalidated | Turns per acceptance |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| No thread | 2/3 | 1/3 | 2/3 | 4 | 211 | 0 | 42.20 |
+| Team thread | 2/3 | 1/3 | 1/3 | 5 | 221 | 1 | 55.25 |
+| Combined | 4/6 | 2/6 | 3/6 | 9 | 432 | 1 | 48.00 |
+
+The only disagreement between thread settings was the four-fault enrollment case. The [ledger](results/community/review/usage.json) shows 431 metered turns, 406,657 input and 28,546 output tokens. Team missions made 17 posts with 278 references. One invalidated call without a token count remains in the total. The archived replay verified 648 protected and 648 owner checks on the accepted deliveries.
+
+The local traces recorded **one** accepted builder finding, for an unchanged `hasMatch.js` in `orient_2_alone`. Both new successes happened elsewhere. The result met the numerical rule against both earlier runs. It cannot establish how much the new choice helped.
+
+## Confirmation on a media editor
+
+The confirmation uses a separate [media editor](../scripts/media_journeys.py) with Import, Canvas and Export paths and different functions. Each of the nine pairs has one, three or four faulty files. The protected and owner suites have 72 disjoint inputs apiece. The selected path has 180 non-completions out of 600. A higher-rate path has 100 out of 160 and the healthy path has 480 out of 1,000. Run `make media-controls` and `make media-plan` before any dispatch. The first checks all nine reference repairs and 21 deliberate omissions on both suites. The second confirms the decisions on all 20 questions. Use `make pilot-media` for each frozen condition, with the same 96-turn and two-worker limits. Keep these missions out of candidate selection until a change clears the community threshold. Require the same gain and safeguards on the new product before changing a default.
+
+### Decision on 1 January 2027
+
+**Keep the current builder.** The [candidate](results/review-first.patch) cleared both learning community comparisons, then gained one repair on the separate product when the requirement was two. Three deliveries changed files outside the known fault set. All changes stayed within the approved paths. Both healthy controls remained untouched in each run.
+
+| Run | Setting | One fault | Three faults | Four faults | Stopped | Withheld | All turns | Invalidated | Turns per acceptance |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| [Original](results/community/media/report.json) | No thread | 2/3 | 0/3 | 0/3 | 7 | 0 | 214 | 1 | 107.00 |
+| Original | Team thread | 2/3 | 0/3 | 0/3 | 7 | 0 | 317 | 0 | 158.50 |
+| [Candidate](results/community/media-review/report.json) | No thread | 2/3 | 1/3 | 0/3 | 6 | 0 | 216 | 0 | 72.00 |
+| Candidate | Team thread | 2/3 | 0/3 | 0/3 | 7 | 0 | 285 | 2 | 142.50 |
+
+The first run accepted **4/18** with 531 turns, or 132.75 per delivery. The second accepted **5/18** with 501 turns, or 100.20 per delivery. It retained all four earlier successes. Only two retained patches were identical. The original team stopped nine times on invalid edits, three times with a safety reason and twice after hitting its retry limit. The candidate had nine invalid edit stops, two safety stops and two retry limit stops. Neither completed an Export repair or a four-file repair.
+
+The [original ledger](results/community/media/usage.json) records 595,867 input and 32,994 output tokens across 530 metered calls. The [candidate ledger](results/community/media-review/usage.json) records 523,111 input and 32,666 output tokens across 499 metered calls. The remaining turns were invalidated without token counts. The team threads produced 18 posts in each run, with 498 and 432 references respectively. All 36 mission ledgers matched the requests and no external effect was requested.
+
+### What the passing checks missed
+
+The additional success, `ingest_3_alone`, was the only disagreement between discussion settings. It improved from 32/72 to 72/72 on the owner's examples. The [patch](results/community/media-review/case-04.patch) corrected three files. It also clamped remaining slots to zero in `spaceLeft.js`. The caller already rejected every value below one. [Rechecking one file at a time](owner-trials.md#which-changed-files-mattered) confirmed that restoring that helper still passed both suites. The team made that edit even with the option to report a finding instead.
+
+On Canvas, both the [team patch](results/community/media-review/case-07.patch) and [patch without a thread](results/community/media-review/case-08.patch) replaced the caller's use of `fits` with a direct width comparison. Both passed. The defect remained in the shared helper, and a different caller could still encounter it. Removing the only change would restore the failing version. The review therefore records the removed call separately. The output cannot certify which file a person would prefer to maintain.
+
+In two other Canvas missions, a builder reported that `totalErrors.js` was correct when it ignored missing references. These immediate findings occurred on questions 9 and 12. Both missions stopped. The report could inform the parent but could never satisfy a required grade. Across both products we have too little evidence to attribute a gain to the new action. Repeat variability, the small set of business rules and a single local model limit the result.
+
+Run `make community-audit` to recheck the archived evidence. It verifies all 31 accepted deliveries across the five reports, including patch-to-tree comparisons and 72 protected plus 72 owner examples per acceptance. It also repeats the media file review and checks the failed admission criteria. The source change is preserved as an experiment against [f7a9fa7](https://github.com/eoisa/isa-harness/tree/f7a9fa7). It is outside the running builder.
+
+## Recorded mission time
+
+The [offline comparison](owner-trials.md#how-much-mission-time-went-into-each-acceptance) includes the time spent on unsuccessful missions. Each run has 18 mission durations and two controls. The 95th percentile is omitted for samples this small.
+
+| Trial | Sum of mission times | Median | Sum for stopped work | Sum per acceptance |
+| --- | ---: | ---: | ---: | ---: |
+| Community first | 520.47 s | 28.97 s | 323.72 s | 74.35 s |
+| Community repeat | 593.20 s | 33.47 s | 414.40 s | 98.87 s |
+| Community with review | 682.55 s | 37.06 s | 394.14 s | 75.84 s |
+| Media | 933.47 s | 42.66 s | 754.56 s | 233.37 s |
+| Media with review | 705.97 s | 31.64 s | 572.48 s | 141.19 s |
+
+The review candidate took more total time on Community than the repeat and completed more requests. On Media, the original team spent about 81% of its recorded time on stopped work. Machine load varied between runs. Keep time separate from the decision to adopt a candidate. The same report can establish local results and still tell us little about a future customer's wait.
+
+## When an unfinished file stops the whole team
+
+Across the four trials with complete accounting, **40 of 48 stopped missions** had at least one builder at the [three-failure limit](../internal/core/scheduler.go). In 25 of those missions a proposal had already improved the protected score. Two had a full protected pass. Neither had a delivery. A proposal can pass while a sibling is still working. Publication requires a final choice, the remaining checks and a completed mission.
+
+| Run | Stopped | At limit | At limit with improvement | At limit with 72/72 | All turns in the at-limit missions |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| [Community repeat](results/community-repeat-diagnostics.json) | 12 | 10 | 7 | 0 | 276 |
+| [Community with review](results/community-review-diagnostics.json) | 9 | 8 | 6 | 0 | 223 |
+| [Media](results/community-media-diagnostics.json) | 14 | 11 | 6 | 1 | 286 |
+| [Media with review](results/community-media-review-diagnostics.json) | 13 | 11 | 6 | 1 | 292 |
+
+The two full passes were the **same request** in the two media runs. The 1,077 turns include all roles on these missions. The sample cannot tell us how many calls a different policy would save or how many private checks would pass. The first community run lacks the complete capture and is excluded here.
+
+The [collector](../scripts/journey_diagnostics.py) reads the matching mission status for each active test case. It retains the case index, the number of builders at each failure count from zero to three, and scored pairs of baseline and proposed results. It binds those observations to the report digest and omits messages, paths and source. Run `python3 -B scripts/journey_diagnostics.py RUN_DIR new.json` on a local study to regenerate a file. `make community-audit` verifies the pins, case order, counts, limits and scores. The public checks cannot recover unpublished status snapshots.
+
+The next experiment asks a builder to report an unresolved file to the lead after two failed actions. The lead can review existing evidence and assign more work. This would give the lead a chance to finish without bypassing the independent checker or increasing the failure limit.

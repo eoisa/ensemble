@@ -1,0 +1,191 @@
+--- a/internal/providers/coordination.go
++++ b/internal/providers/coordination.go
+@@ -190,11 +190,16 @@
+ 		for _, f := range targets {
+ 			name := "Repair " + f.Function
+ 			h.Files = append(h.Files, f.Path)
+-			h.action.Team = append(h.action.Team, core.Assignment{Name: name, Role: "builder", Goal: fmt.Sprintf("Repair %s in %s according to the product brief. Edit only this function's file. Keep all other behavior.", f.Function, f.Path)})
++			goal := fmt.Sprintf("Repair %s in %s according to the product brief. Edit only this function's file. Keep all other behavior.", f.Function, f.Path)
++			if len(m.Helpers) == 3 {
++				goal = fmt.Sprintf("Compare %s in %s with the product brief. If it already matches, report the evidence. Otherwise repair only this function. Preserve all other behavior.", f.Function, f.Path)
++			}
++			h.action.Team = append(h.action.Team, core.Assignment{Name: name, Role: "builder", Goal: goal})
+ 			h.action.Targets[name] = f.Path
+ 		}
+ 		options = append(options, h)
+ 	}
++	missing = preferUnreviewed(j, missing)
+ 	if len(missing) > 1 {
+ 		assign(missing)
+ 	}
+@@ -301,6 +306,50 @@
+ 	return len(lines) > 0
+ }
+
++// A file owner can return a finding after reading the assigned file.
++// The independent suite still decides whether the whole change works.
++// j has already gone through builderView, including BuilderCheck.
++func fileReview(j core.Job) bool {
++	m, x := j.Mission, j.Task
++	return m.Mode == core.Local && m.LocalModel == core.DeviceModel && !m.Publish &&
++		m.Deliverable == "change" && !m.RequireCheck && len(m.Helpers) == 3 && m.Checks != nil &&
++		x.Role == "builder" && x.Parent != "" && x.Grant.Read && x.Grant.Edit &&
++		x.Grant.Target == m.Checks.Path && len(x.Enables) == 0 && !x.FirstObservation(m) &&
++		hasRead(x, x.Grant.Target)
++}
++
++// Prefer unreviewed files when a choice remains. Match service records,
++// never a claim from a message. A finding cannot permanently exempt a file.
++func preferUnreviewed(j core.Job, targets []project.FunctionTarget) []project.FunctionTarget {
++	m := j.Mission
++	if len(m.Helpers) != 3 || len(targets) < 2 || j.Task.ID == "" || m.ID == "" {
++		return targets
++	}
++	owners := map[string]string{}
++	for _, c := range j.Children {
++		if c.ID != "" && c.State == "accepted" && c.Role == "builder" && c.Grant.Target != "" &&
++			c.Parent == j.Task.ID && c.Mission == m.ID && c.Revision == m.Revision && len(c.Enables) == 0 {
++			owners[c.ID] = c.Grant.Target
++		}
++	}
++	reviewed := map[string]bool{}
++	for _, a := range j.Artifacts {
++		if a.Kind == "finding" && a.Mission == m.ID && a.Revision == m.Revision && owners[a.Task] != "" {
++			reviewed[owners[a.Task]] = true
++		}
++	}
++	var next []project.FunctionTarget
++	for _, f := range targets {
++		if !reviewed[f.Path] {
++			next = append(next, f)
++		}
++	}
++	if len(next) == 0 {
++		return targets
++	}
++	return next
++}
++
+ func exhaustedTargets(j core.Job) map[string]bool {
+ 	var exits map[string]bool
+ 	for _, c := range j.Children {
+--- a/internal/providers/coordination_test.go
++++ b/internal/providers/coordination_test.go
+@@ -424,3 +424,92 @@
+ 		t.Fatal("continued after passing")
+ 	}
+ }
++
++func fourFiles(t *testing.T) core.Job {
++	t.Helper()
++	j := jointJob(t)
++	j.Mission.ID, j.Mission.Revision = "mission", 2
++	j.Task.ID = "lead"
++	for _, name := range []string{"tier", "active"} {
++		f := project.FunctionTarget{Path: "src/" + name + ".js", Function: name}
++		j.Snapshot.Files[f.Path] = "function " + name + "(n) {\n  return n > 0;\n}\n"
++		j.Mission.Helpers = append(j.Mission.Helpers, f)
++		j.Mission.Editable = append(j.Mission.Editable, f.Path)
++	}
++	return j
++}
++
++func TestReadBeforeReview(t *testing.T) {
++	j := fourFiles(t)
++	path := j.Mission.Helpers[1].Path
++	j.Task = core.Task{ID: "builder", Parent: "lead", Role: "builder", Grant: core.Grant{Read: true, Edit: true, Target: path}}
++	report := `{"kind":"report","text":"This helper already tests the positive range."}`
++	check := func(want bool) {
++		t.Helper()
++		_, options, err := devicePrompt(j)
++		if err != nil || allowedAction(options, report) != want || allowedAction(options, `{"kind":"deliver","text":"done"}`) {
++			t.Fatalf("want finding=%t, err=%v, actions=%v", want, err, options)
++		}
++	}
++	check(false)
++	supplyRead(&j, path, j.Snapshot.Files[path])
++	check(true)
++	assigned, ok := builderView(j)
++	if !ok || !fileReview(assigned) || assigned.Mission.Checks.Count != j.Mission.Checks.Count {
++		t.Fatal("lost original check")
++	}
++	for i, change := range []func(*core.Job){
++		func(x *core.Job) { x.Task.Parent = "" },
++		func(x *core.Job) { x.Task.Grant.Read = false },
++		func(x *core.Job) { x.Task.Grant.Edit = false },
++		func(x *core.Job) { x.Task.Grant.Target = j.Mission.Checks.Path },
++		func(x *core.Job) { x.Task.Reads = nil },
++		func(x *core.Job) { x.Task.Enables = []string{"next"} },
++		func(x *core.Job) { x.Mission.Publish = true },
++		func(x *core.Job) { x.Mission.Helpers = x.Mission.Helpers[:2] },
++		func(x *core.Job) { x.Mission.RequireCheck = true },
++		func(x *core.Job) { x.Mission.LocalModel = "" },
++		func(x *core.Job) { x.Mission.Mode = core.Connected },
++	} {
++		other := assigned
++		change(&other)
++		if fileReview(other) {
++			t.Fatalf("unqualified review %d", i)
++		}
++	}
++	j.Task.Enables = []string{"next"}
++	check(false)
++}
++
++func TestRevisitAfterOthers(t *testing.T) {
++	j := fourFiles(t)
++	f := j.Mission.Helpers[0]
++	j.Children = append(j.Children, core.Task{Role: "builder", ID: "child", Mission: j.Mission.ID, Parent: j.Task.ID, State: "accepted", Revision: 2, Grant: core.Grant{Target: f.Path}})
++	a := core.Artifact{ID: "record", Task: "child", Kind: "finding", Mission: j.Mission.ID, Revision: 2}
++	j.Artifacts = []core.Artifact{a}
++	steps := handoffs(j)
++	if len(steps) != 4 || len(steps[0].Files) != 3 {
++		t.Fatalf("wanted three remaining targets: %v", steps)
++	}
++	for _, h := range steps {
++		if h.action.Kind != "fork" || slices.Contains(h.Files, f.Path) {
++			t.Fatal("retried too soon", h)
++		}
++	}
++	single := []project.FunctionTarget{f}
++	if !slices.Equal(preferUnreviewed(j, single), single) {
++		t.Fatal("permanently exempted a file")
++	}
++	for _, change := range []func(*core.Artifact){
++		func(r *core.Artifact) { r.Kind = "patch" },
++		func(r *core.Artifact) { r.Task = "elsewhere" },
++		func(r *core.Artifact) { r.Mission = "other" },
++		func(r *core.Artifact) { r.Revision-- },
++	} {
++		j.Artifacts[0] = a
++		change(&j.Artifacts[0])
++		if next := handoffs(j); len(next) == 0 || len(next[0].Files) != 4 {
++			t.Fatal("unrelated report had an effect")
++		}
++	}
++}
+--- a/internal/providers/device_prompt.go
++++ b/internal/providers/device_prompt.go
+@@ -211,7 +211,11 @@
+ 			input["declaredHelpers"] = m.Helpers
+ 			guidance = append(guidance, "The brief specifies several functions. One independent suite checks the whole flow. Expected answers are private. A failure can still mean one part is fixed. Preserve passing behavior.")
+ 			if x.Role == "builder" {
+-				guidance = append(guidance, "You own only protectedFunction. Fix your function according to the brief. Other builders own the other files.")
++				if fileReview(j) {
++					guidance = append(guidance, "The failing score covers all four files. It does not identify a fault in this one. Compare protectedFunction with its exact rule. If the code already implements the rule, report why. Change it only for a specific discrepancy. Leave the other files to their owners.")
++				} else {
++					guidance = append(guidance, "You own only protectedFunction. Fix your function according to the brief. Other builders own the other files.")
++				}
+ 			}
+ 		} else {
+ 			guidance = append(guidance, "The brief describes expected behavior. Inspect the protected function source. Only its implementation file can change. Use a single semicolon at the end. Prefer the smallest edit that resolves the error. Independent examples are withheld. You cannot see these tests or decide the score.")
+@@ -361,6 +365,9 @@
+ 			input["repairOption"] = schema{"line": n, "statement": trial}
+ 			instructions = "The previous candidate failed. Try the untested boundary case on the same line. This toggles a simple condition or a comparison boundary. The repairOption is the exact proposed replacement. The protected checker must judge it. Explain the hypothesis in text."
+ 		}
++		if fileReview(j) && !share && !returnToLead(j) {
++			simple("report", "Finish without an edit when this file already implements its rule. Identify the file and give concrete evidence. A finding cannot approve the whole change.")
++		}
+ 		if alternatives := repairOptions(j); len(alternatives) > 0 {
+ 			input["repairOptions"] = alternatives
+ 			delete(input, "repairOption")

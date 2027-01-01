@@ -1,0 +1,32 @@
+--- a/src/orient/enoughLessons.js
++++ b/src/orient/enoughLessons.js
+@@ -1,3 +1,3 @@
+ function enoughLessons(lessons, required) {
+-  return lessons > required;
++  return lessons >= required;
+ }
+--- a/src/orient/hasMatch.js
++++ b/src/orient/hasMatch.js
+@@ -1,4 +1,4 @@
+ function hasMatch(profile, mentor) {
+-  if (!profile && !mentor) return false;
++  if (!profile || !mentor) return false;
+   return true;
+ }
+--- a/src/orient/orient.js
++++ b/src/orient/orient.js
+@@ -2,6 +2,6 @@
+   if (!hasMatch(profile, mentor)) return "match";
+   if (!stillBooked(hours)) return "reschedule";
+   if (!enoughLessons(lessons, required)) return "practice";
+-  if (flagged) return "ready";
++  if (flagged) return "review";
+   return "ready";
+ }
+--- a/src/orient/stillBooked.js
++++ b/src/orient/stillBooked.js
+@@ -1,3 +1,3 @@
+ function stillBooked(hours) {
+-  return hours < 72;
++  return hours <= 72;
+ }

@@ -1,0 +1,213 @@
+{
+  "approval": "99f0c2b98b96de60bf9a8fefe43acfa46c51384219f8e7efad8529935a3bbe33",
+  "complete": true,
+  "allAccepted": false,
+  "cases": [
+    {
+      "id": "ingest_1_alone",
+      "status": "accepted",
+      "mission": "mission_wvzy42sj5lsybb52kiejhk27za",
+      "missionState": "delivered",
+      "modelTurns": 34,
+      "missionMillis": 45511,
+      "privateExamples": 72,
+      "before": 36,
+      "after": 72,
+      "patchSHA256": "d0f215abc1b540ca6024dbd07c598bf19ddc71b3801d7e8c1d614a5761d19f13",
+      "receiptSHA256": "d132a0bb90d7ac9cd3b6a758902fbe2c64b6a379e12f484bb2ca798e6317ceeb",
+      "bundleSHA256": "f6a93d1881d3749144be139f97423fa4985e2c07f8d9893dc9f7ab34ee6804a1"
+    },
+    {
+      "id": "ingest_1_team",
+      "status": "accepted",
+      "mission": "mission_xo2rel55r7qe3h4hfum5lekyva",
+      "missionState": "delivered",
+      "modelTurns": 20,
+      "missionMillis": 23773,
+      "privateExamples": 72,
+      "before": 36,
+      "after": 72,
+      "patchSHA256": "d0f215abc1b540ca6024dbd07c598bf19ddc71b3801d7e8c1d614a5761d19f13",
+      "receiptSHA256": "56c976f047fb90c33c86d20368d2b025ff1de8e9c30d08e52ba367c79fd9ed48",
+      "bundleSHA256": "7d1d7a49c83e69fff7d6f8be092e135502460b9d0c6fcc204946e586a8b35f47"
+    },
+    {
+      "id": "ingest_3_team",
+      "status": "stopped",
+      "mission": "mission_7seaghypljzimk3njr77szqa3w",
+      "missionState": "blocked",
+      "stopCategory": "safety",
+      "modelTurns": 49,
+      "missionMillis": 86351
+    },
+    {
+      "id": "ingest_3_alone",
+      "status": "accepted",
+      "mission": "mission_kp6ko4u5wt3oshjgfus7of5lrl",
+      "missionState": "delivered",
+      "modelTurns": 20,
+      "missionMillis": 25111,
+      "privateExamples": 72,
+      "before": 32,
+      "after": 72,
+      "patchSHA256": "32a81078829e3330cfa87eec23252318d669f3e7b0ae8b49b1f5a1dee2075d2d",
+      "receiptSHA256": "cbb075361d3961043b872c61b8fed8a20d38ebc350bad3aa3b1fc5f308d6cf93",
+      "bundleSHA256": "23e9bc46f82af70c5a447ad65597f9bc345480ece7eb20abca1022932547f9ac"
+    },
+    {
+      "id": "ingest_4_alone",
+      "status": "stopped",
+      "mission": "mission_ngteu7ocgfvswg44kj6wknfafu",
+      "missionState": "blocked",
+      "stopCategory": "edit_format",
+      "modelTurns": 26,
+      "missionMillis": 45376
+    },
+    {
+      "id": "ingest_4_team",
+      "status": "stopped",
+      "mission": "mission_js4hvrwhkktoohfjhongak2kjs",
+      "missionState": "blocked",
+      "stopCategory": "edit_format",
+      "modelTurns": 30,
+      "missionMillis": 47043
+    },
+    {
+      "id": "canvas_1_team",
+      "status": "accepted",
+      "mission": "mission_o4ipf3tq2l6a2suk5thvxmh2g4",
+      "missionState": "delivered",
+      "modelTurns": 19,
+      "missionMillis": 20479,
+      "privateExamples": 72,
+      "before": 67,
+      "after": 72,
+      "patchSHA256": "efe10f55e0c6cc6cb2c5bf53466edf9c62f4b77a2d4c818c5e8374765aa08440",
+      "receiptSHA256": "3804cefefc3da58b7ca0761f3a8dc2615d978601f5e94631776b4ffcb31a353b",
+      "bundleSHA256": "14cd63dc8467eeb955c099e5feb7c562c18501033d3373d51509241339927c31"
+    },
+    {
+      "id": "canvas_1_alone",
+      "status": "accepted",
+      "mission": "mission_6f46zxnthdoxcdmrqst5w2rnve",
+      "missionState": "delivered",
+      "modelTurns": 18,
+      "missionMillis": 18620,
+      "privateExamples": 72,
+      "before": 67,
+      "after": 72,
+      "patchSHA256": "efe10f55e0c6cc6cb2c5bf53466edf9c62f4b77a2d4c818c5e8374765aa08440",
+      "receiptSHA256": "4019fca9f56a9f3057cdb619c60af17ca9205fe95339686b7146a57cb8556f35",
+      "bundleSHA256": "c538f06f3655a45d0917e4287f5752ede4901631179132ebcdd35ae57f270820"
+    },
+    {
+      "id": "canvas_3_alone",
+      "status": "stopped",
+      "mission": "mission_2kuolxwiydzsmxkkvf3gkro7ds",
+      "missionState": "blocked",
+      "stopCategory": "edit_format",
+      "modelTurns": 29,
+      "missionMillis": 31637
+    },
+    {
+      "id": "canvas_3_team",
+      "status": "stopped",
+      "mission": "mission_xqlbcxlqrt5heiwhxraqsbcisg",
+      "missionState": "blocked",
+      "stopCategory": "edit_format",
+      "modelTurns": 40,
+      "missionMillis": 59720
+    },
+    {
+      "id": "canvas_4_team",
+      "status": "stopped",
+      "mission": "mission_u74wcnjyg55e5vsbnt4msnpxxq",
+      "missionState": "blocked",
+      "stopCategory": "safety",
+      "modelTurns": 49,
+      "missionMillis": 88449
+    },
+    {
+      "id": "canvas_4_alone",
+      "status": "stopped",
+      "mission": "mission_wjhs2yg5mgaltqtjnwwrfyb4es",
+      "missionState": "blocked",
+      "stopCategory": "edit_format",
+      "modelTurns": 31,
+      "missionMillis": 40432
+    },
+    {
+      "id": "render_1_alone",
+      "status": "stopped",
+      "mission": "mission_wjgzm2mxouzkhn6obokfco7nph",
+      "missionState": "blocked",
+      "stopCategory": "retry_limit",
+      "modelTurns": 19,
+      "missionMillis": 27610
+    },
+    {
+      "id": "render_1_team",
+      "status": "stopped",
+      "mission": "mission_j26mxios4fbbbktuk2hrooku3z",
+      "missionState": "blocked",
+      "stopCategory": "retry_limit",
+      "modelTurns": 20,
+      "missionMillis": 24412
+    },
+    {
+      "id": "render_3_team",
+      "status": "stopped",
+      "mission": "mission_wzftzogli3ecvdmsdrm72ft6ke",
+      "missionState": "blocked",
+      "stopCategory": "edit_format",
+      "modelTurns": 20,
+      "missionMillis": 31652
+    },
+    {
+      "id": "render_3_alone",
+      "status": "stopped",
+      "mission": "mission_tvf4dfu2lxamojskrmvho3yyjq",
+      "missionState": "blocked",
+      "stopCategory": "edit_format",
+      "modelTurns": 19,
+      "missionMillis": 20976
+    },
+    {
+      "id": "render_4_alone",
+      "status": "stopped",
+      "mission": "mission_eugpyf54ctftphdmdvxjkmyd2c",
+      "missionState": "blocked",
+      "stopCategory": "edit_format",
+      "modelTurns": 20,
+      "missionMillis": 20512
+    },
+    {
+      "id": "render_4_team",
+      "status": "stopped",
+      "mission": "mission_xhrtstzqe526dzxxphy4klft73",
+      "missionState": "blocked",
+      "stopCategory": "edit_format",
+      "modelTurns": 38,
+      "missionMillis": 48305
+    },
+    {
+      "id": "clean_team",
+      "status": "no_change",
+      "modelTurns": 0,
+      "missionMillis": 0
+    },
+    {
+      "id": "clean_alone",
+      "status": "no_change",
+      "modelTurns": 0,
+      "missionMillis": 0
+    }
+  ],
+  "plannedMissions": 18,
+  "noChange": 2,
+  "accepted": 5,
+  "withheld": 0,
+  "stopped": 13,
+  "unassessed": 0,
+  "modelTurns": 501
+}

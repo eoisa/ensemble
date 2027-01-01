@@ -10,7 +10,8 @@ import subprocess as sp
 import tempfile
 
 from handoff import git
-from product_journeys import digest, prepare, require, summarize, validate
+from media_journeys import MEDIA
+from product_journeys import COMMUNITY, digest, prepare, require, summarize, validate
 
 
 # SHA-256 of every named file and the independently retained trial report.
@@ -23,9 +24,29 @@ ARCHIVES = {
         "c2c9fa191b5aed6baefe9920d2631af03d20c5a9cc070cc73934cab3aeaa807c",
         "aa0a7c5f7ba54adb3fbdffe7d0c5550faf0253a899e9456e90ff86381fed53d9",
     ),
+    "review": (
+        "b4657f9ffa63497ff75e7a2fc6de18f7b786cd68b0be6335986eca69f329f030",
+        "8c68ef697d0f535421caf503264fb104d186dacdf05e9cdef3884248e7ead869",
+    ),
+    "media": (
+        "0b8156aa908fe22843843c20f2c4333f2cd2294b9cb6e09991da1e35af3d3f17",
+        "949f542e7f212500721fa2a5bf1f295788986533d9a8c44080d4544e3436c6b4",
+    ),
+    "media-review": (
+        "05579dd9b5d43fe1ac70b1873b401d63d6bacc6fd87134a963ae748c2602e16e",
+        "8bd579c51780b4c2c1fa8519211fcc96bb9984b0fbf26a3ed1c00da0d28d50c9",
+    ),
 }
 
 NAME = re.compile(r"(?:usage\.json|plan\.json|report\.json|case-(?:0[1-9]|1[0-8])\.(?:bundle|patch|json))")
+
+
+DIAGNOSTICS = {
+    "repeat": "8408465f0a89069c48612d604c89a854aa54222219877bb50031315299bf1470",
+    "review": "b1f073b09d564888b8b7bd4ca45a474a5add4a6d2e3836b39af8eadfe74f0cff",
+    "media": "5ba1937a97bb876775a4b0345f54a6388c81529d14818389e347f94405e24cec",
+    "media-review": "7b3e953821437d2746e862414e9ad12fa375ec6a3aee3e946c6683a4f7c9db5b"
+}
 
 
 def snapshot(path, expected, target):
@@ -124,7 +145,7 @@ def usage_table(usage, plan, report):
     return totals
 
 
-def audit(name, root, repo, suite, truth):
+def audit(name, root, repo, suite, truth, study):
     print(name, flush=True)
     target = root / name / "result"
     target.mkdir(parents=True)
@@ -134,10 +155,15 @@ def audit(name, root, repo, suite, truth):
     usage = None if name == "first" else json.loads((target.parent / "usage.json").read_bytes())
     origin = plan["cases"][0]["solve"]["origin"]
     require(re.fullmatch(r"http://127\.0\.0\.1:[0-9]{1,5}", origin), "unexpected archived service")
-    validate(plan, suite, truth, origin)
+    validate(plan, suite, truth, origin, study)
     totals = summarize(target, plan, report, truth)
     usage_table(usage, plan, report)
     check_deliveries(repo, plan, target, report)
+    if name != "first":
+        from journey_diagnostics import check
+        notes = Path(f"docs/results/community-{name}-diagnostics.json")
+        require(digest(notes) == DIAGNOSTICS[name], "unrecognized diagnostic archive")
+        print("Builder stop review", check(target / "report.json", json.loads(notes.read_bytes())))
     return report, totals
 
 
@@ -156,6 +182,24 @@ def accepted(report):
     return {r["id"] for r in report["cases"] if r["status"] == "accepted"}
 
 
+def time_result(report, row, cases, key):
+    """Independently reproduce the time per acceptance from the original reports."""
+    from statistics import median
+    all_cases = report["cases"]
+    launched = [x for x in all_cases if x.get("mission")]
+    times = [c["missionMillis"] for c in launched]
+    expected = dict(missions=len(launched), sumMillis=sum(times), medianMillis=median(times),
+                    p95Millis=None, millisPerAcceptance=sum(times)/report["accepted"]
+                    if report["accepted"] else None)
+    for status in ("accepted", "stopped", "withheld"):
+        expected[status+"Millis"] = sum(x["missionMillis"] for x in launched if x["status"] == status)
+    require(len(times) == 18 and row["recordedTime"] == expected
+            and all(x[key+"Millis"] == y["missionMillis"] and x["id"] == y["id"]
+                    for x, y in zip(cases, all_cases, strict=True)), "different elapsed time or control")
+    print(f"{key} · {len(times)} timed missions · {sum(times):,} ms including stops · "
+          f"median {median(times):,.1f} ms")
+
+
 def compare(root, repo, suite, env, studies, left, right):
     cmd = [Path(".local/bin/isa").resolve(), "trial-compare", "--repo", repo, "--suite", suite]
     for flag, name in (("--before", left), ("--after", right)):
@@ -168,6 +212,7 @@ def compare(root, repo, suite, env, studies, left, right):
                 and row["protectedExamples"] == row["privateExamples"] == row["replayed"] * 72
                 and all(row[k] == report[k] for k in ("accepted", "modelTurns", "stopped", "withheld")),
                 "different paired replay")
+        time_result(report, row, result["cases"], side)
     a, b = (accepted(studies[n][0]) for n in (left, right))
     require(result["retained"] == len(a & b) and result["gained"] == len(b-a)
             and result["lost"] == len(a-b) and result["unresolved"] == 18 - len(a | b)
@@ -180,11 +225,88 @@ def compare(root, repo, suite, env, studies, left, right):
           f"{sum(x.get('samePatch', False) for x in result['cases'])} identical retained patches")
 
 
+def recheck_omissions(root, repo, suite, env, studies, name):
+    """Match the ordinary owner's view to the media review's extra edit."""
+    cmd = [Path(".local/bin/isa").resolve(), "trial-replay", "--check-files",
+           "--repo", repo, "--suite", suite, "--results", root / name / "result",
+           "--report-sha256", ARCHIVES[name][1]]
+    data = json.loads(sp.check_output(cmd, env=env, cwd=root, timeout=900))
+    good = {c["id"]: c for c in studies[name][0]["cases"] if c["status"] == "accepted"}
+    seen, removable, calls = set(), [], []
+    require(data["reportSHA256"] == ARCHIVES[name][1] and data["replayed"] == len(good),
+            "different review")
+    for record in data["fileChecks"]:
+        k = record["id"]
+        require(k not in seen and k in good and record["patchSHA256"] == good[k]["patchSHA256"],
+                "missing or repeated review")
+        seen.add(k)
+        paths = {f["omitted"] for f in record["files"]}
+        require(0 < len(paths) == len(record["files"]) <= 4, "ambiguous file checks")
+        for f in record["files"]:
+            require(("privatePassed" in f) == f["protectedPassed"] and
+                    f["stillPasses"] is (f["protectedPassed"] and f.get("privatePassed")),
+                    "missing owner check")
+            if f["stillPasses"]:
+                removable.append((k, f["omitted"]))
+            if "removedDirectCall" in f:
+                calls.append((k, f["omitted"], f["removedDirectCall"]))
+    require(seen == good.keys(), "not every acceptance was checked")
+    print(f"{name} · both suites still pass without the edits to {removable}")
+    require(removable == [("ingest_3_alone", "src/ingest/spaceLeft.js")],
+            "changed result when leaving out a file")
+    require(sorted(calls) == [(k, "src/canvas/canvas.js", "fits")
+                              for k in ("canvas_1_alone", "canvas_1_team")],
+            "changed helper call review")
+    print(f"{name} · removed calls {calls}")
+
+
+def decision(before, after):
+    """Apply the registered delivery and turn rules after both study audits."""
+    a, _ = before
+    b, totals = after
+    old, new = accepted(a), accepted(b)
+    require(old and len(old) == a["accepted"] and len(new) == b["accepted"],
+            "invalid baseline or delivery counts")
+    # Reject even if extra gains happen to offset a specific loss.
+    rules = {
+        "gain": len(new) >= len(old) + 2,
+        "retention": not (old - new),
+        "scope": totals["exact"] == len(new),
+        "turns": b["modelTurns"] * len(old) * 10 <= a["modelTurns"] * len(new) * 11,
+    }
+    return [name for name, passed in rules.items() if not passed]
+
+
+def group(root, env, study, names, expected):
+    work = root / names[0]
+    work.mkdir()
+    repo, suite, truth = prepare(work, env, study)
+    studies = {n: audit(n, root, repo, suite, truth, study) for n in names}
+    missions = [r["mission"] for report, _ in studies.values()
+                for r in report["cases"] if r.get("mission")]
+    require(len(missions) == len(set(missions)), "reused a mission across measurements")
+    for left, right in zip(names, names[1:]):
+        compare(root, repo, suite, env, studies, left, right)
+    if "media-review" in studies:
+        recheck_omissions(root, repo, suite, env, studies, "media-review")
+    for left, failed in zip(names[:-1], expected, strict=True):
+        reasons = decision(studies[left], studies[names[-1]])
+        print(f"{left} to {names[-1]} · unmet requirements {reasons}")
+        require(reasons == failed, "different experimental result")
+    return not any(expected)
+
+
 if __name__ == "__main__":
     env = {"PATH": os.environ["PATH"]}
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp).resolve()
-        repo, suite, truth = prepare(root, env)
-        studies = {n: audit(n, root, repo, suite, truth) for n in ARCHIVES}
         archive_checker(root)
-        compare(root, repo, suite, env, studies, "first", "repeat")
+        community = ("first", "repeat", "review")
+        media = ("media", "media-review")
+        require(set(ARCHIVES) == set(community+media), "unexamined trials")
+        require(digest(Path("docs/results/review-first.patch")) ==
+                "9630bfe5c2248ebf117f2fbb4411f1e20d0c77cbee190ef7a6efa73eb2c277d7", "changed experiment")
+        passed = group(root, env, COMMUNITY, community, ([], []))
+        print(f"Community comparison passed · {passed}")
+        confirmed = group(root, env, MEDIA, media, (["gain", "scope"],))
+        print(f"Media comparison passed · {confirmed}")

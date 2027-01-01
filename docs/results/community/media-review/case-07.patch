@@ -1,0 +1,10 @@
+--- a/src/canvas/canvas.js
++++ b/src/canvas/canvas.js
+@@ -2,6 +2,6 @@
+   if (needsNetwork(kind) && !online) return "connect";
+   if (!confirmed) return "confirm";
+   if (totalErrors(broken, missing) > 0) return "restore";
+-  if (!fits(width, limit)) return "shrink";
++  if (width > limit) return "shrink";
+   return "open";
+ }
