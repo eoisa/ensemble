@@ -36,6 +36,8 @@ On Apple silicon macOS or x86-64 Ubuntu, stop the foreground demo and run `make 
 | Keep extra acceptance tests private | [Check a Git change before exporting a review bundle](docs/owner-checks.md) |
 | Assign a second team to test the delivered patch | [Replay the checklist and two-file invitation checks](docs/check-delivery.md) |
 | Compare a team with and without forum discussion | [Run 18 repairs and two clean controls on a twelve-file product](docs/community.md) |
+| Compare multi-file teams | [See which calendar changes passed and where eight requests stopped](docs/calendar.md#calendar-results-on-1-january-2027) |
+| Hold back an export on one disagreement | [Check a one-line repair against 32,768 additional combinations](docs/check-delivery.md#check-every-combination-after-a-repair) |
 | Inspect a mistaken assumption | [Compare the lead’s words with the verified change](docs/assumptions.md#compare-the-plan-with-the-result) |
 | Speak to the lead | [Review a transcript before sending](docs/voice.md) |
 

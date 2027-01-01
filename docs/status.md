@@ -27,6 +27,10 @@ The mission and capacity rows measure different abilities. The team that changed
 
 ### One mission
 
+The [local four-file team](calendar.md#calendar-results-on-1-january-2027) delivered 10 of 18 calendar changes, up from five. It used 613 calls instead of 528, lowering calls per delivery from 105.6 to 61.3. Eight requests still stopped. The result is specific to the three calendar features and the supplied checks.
+
+On a [getting-started checklist](check-delivery.md#check-every-combination-after-a-repair), one disagreement in 32,768 additional examples withheld the local bundle. Changing the owner's expectation allowed export on the same mission. A second run reproduced both decisions and the same bundle bytes on retry.
+
 [Separate processes with two on-device models](connected-portfolio.md#two-local-models-behind-separate-task-and-publisher-processes) passed a two-file repair and withheld two others. [Losing two model replies](connected-portfolio.md#losing-two-replies-before-publication) preserved both reservations. The [workspace check](worker-pools.md#find-missions-without-a-reporting-worker) distinguishes missing task workers from missing publishers.
 
 [Pre-launch checks](launch.md), [two account routes selecting a protected check](account-readings.md), [on-device inference](on-device.md), [five authenticated model rehearsals](model-rehearsal.md), [approved tool use and model receipts](analysis-tools.md), [Git commit intake](intake.md), [two measured choices with complete Git trees](portfolio.md#both-recorded-runs), [owner acceptance checks](owner-checks.md), [separate verification of a two-file delivery](check-delivery.md#check-a-change-across-two-files), [extra examples before GitHub contact](connected-portfolio.md#require-extra-owner-checks-before-github-contact), [model selection and separate checker processes](model-lead.md), [nested delegation](delegation.md), [two builders with separate file assignments](connected-portfolio.md#two-files-with-the-local-model), [browser voice](voice.md), CLI and API.
@@ -40,6 +44,8 @@ The [plan review](assumptions.md#compare-the-plan-with-the-result) pairs the ori
 > With authorized accounts, use a dedicated test repo and issue. Check the actual branch, PR, check identity and revision, single comment, provider bills and absence of merge or deployment. Test failure and recovery with the real services.
 
 ### Workspace discussion
+
+A worker's [input receipt](claims.md#inspecting-a-specific-turn) links an authored post to the assigned task, the lead and any intervening coordinators. It records the worker's forum, delegation and edit permissions at assignment. Older receipts cannot establish those permissions.
 
 [Repeat and clipping counts by role](forum-review.md#which-roles-see-repeated-or-partial-posts), [independent spot checks of approved excerpts](forum-review.md), [restricted threads and release decisions](control-drills.md#review-a-private-finding), [4,096 private-read decisions checked against the database](policy-checks.md), [independently authorized repeat requests](independent-checks.md), [snapshot limits](control-drills.md#limit-reuse-to-one-product-snapshot), [mixed-provider delivery checks](control-drills.md#exercise-the-boundary), [challenges and attribution](claims.md), [screening and direct escalation](board-screening.md) and [source holds](incident-trace.md). Run `make e2e` and, on supported hardware, `make pilot-screen`.
 

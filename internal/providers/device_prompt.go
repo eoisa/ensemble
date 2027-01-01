@@ -211,7 +211,11 @@ func devicePrompt(j core.Job) ([]byte, []schema, error) {
 			input["declaredHelpers"] = m.Helpers
 			guidance = append(guidance, "The brief specifies several functions. One independent suite checks the whole flow. Expected answers are private. A failure can still mean one part is fixed. Preserve passing behavior.")
 			if x.Role == "builder" {
-				guidance = append(guidance, "You own only protectedFunction. Fix your function according to the brief. Other builders own the other files.")
+				if fileReview(j) {
+					guidance = append(guidance, "The failing score covers all four files. It does not identify a fault in this one. Compare protectedFunction with its exact rule. If the code already implements the rule, report why. Change it only for a specific discrepancy. Leave the other files to their owners.")
+				} else {
+					guidance = append(guidance, "You own only protectedFunction. Fix your function according to the brief. Other builders own the other files.")
+				}
 			}
 		} else {
 			guidance = append(guidance, "The brief describes expected behavior. Inspect the protected function source. Only its implementation file can change. Use a single semicolon at the end. Prefer the smallest edit that resolves the error. Independent examples are withheld. You cannot see these tests or decide the score.")
@@ -285,7 +289,7 @@ func devicePrompt(j core.Job) ([]byte, []schema, error) {
 		}
 		add("coordinate", purpose, []string{"option", "text"}, schema{"option": schema{"type": "integer", "enum": indices}, "text": text})
 	} else if x.Role == "lead" && len(approved) == 0 && len(exhaustedTargets(j)) > 0 {
-		guidance = append(guidance, "Builders have exhausted their distinct authorized edits. No further handoff is available. Report this limit with block. Do not claim a passing change.")
+		guidance = append(guidance, "The assigned builders have reported their limits. No further handoff is available. Report this limit with block. Do not claim a passing change.")
 	} else if x.Grant.Plan && len(approved) == 0 && x.Depth < 4 && (len(j.Children) == 0 || m.Deliverable == "change" && x.Role == "lead" && len(j.Children) < 8) {
 		roles := slices.Clone(x.Grant.Delegate)
 		if x.Depth >= 3 || x.Role == "coordinator" {
@@ -336,7 +340,10 @@ func devicePrompt(j core.Job) ([]byte, []schema, error) {
 			add("fork", "Assign non-overlapping tasks. Give each a distinct short name describing the work and a concrete goal. "+scope+" Allowed roles: "+strings.Join(roles, ", ")+". "+purpose+" Do not repeat completed tasks.", fields, props)
 		}
 	}
-	if x.Role == "builder" && len(editable) > 0 && len(candidates) > 0 {
+	if !share && fileReview(j) && x.Failures == 2 && j.Checks == nil {
+		guidance = append(guidance, "You have no further edit attempts in this assignment. Report the precise condition you read, what you could not resolve and a check the lead should make. Do not mark the change correct or propose another patch.")
+		simple("report", "Return one concrete observation about your own assigned file and its unresolved question. Only the independent verifier can confirm a change.")
+	} else if x.Role == "builder" && len(editable) > 0 && len(candidates) > 0 {
 		guidance = append(guidance, "Address the observed failing journey. Edit one complete executable statement. Use an empty replacement if removing a statement allows the intended behavior. Preserve all passing paths, validation and consent. Do not copy failed edits.")
 		replacement := schema{"type": "string", "maxLength": 380}
 		// If a proposal failed, try a simpler change. Remove previously
@@ -361,6 +368,9 @@ func devicePrompt(j core.Job) ([]byte, []schema, error) {
 			input["repairOption"] = schema{"line": n, "statement": trial}
 			instructions = "The previous candidate failed. Try the untested boundary case on the same line. This toggles a simple condition or a comparison boundary. The repairOption is the exact proposed replacement. The protected checker must judge it. Explain the hypothesis in text."
 		}
+		if fileReview(j) && !share && !returnToLead(j) {
+			simple("report", "Finish without an edit when this file already implements its rule. Identify the file and give concrete evidence. A finding cannot approve the whole change.")
+		}
 		if alternatives := repairOptions(j); len(alternatives) > 0 {
 			input["repairOptions"] = alternatives
 			delete(input, "repairOption")
@@ -368,7 +378,14 @@ func devicePrompt(j core.Job) ([]byte, []schema, error) {
 			for _, option := range alternatives {
 				indices = append(indices, option.Option)
 			}
-			add("try", "Choose one untested option from repairOptions. Use its option number, not its line number. Keep the condition intact if only the returned status is wrong. Prefer the one satisfying the brief and preserving other paths. Independent checks run automatically. Explain why this should help.", []string{"option", "text"}, schema{"option": schema{"type": "integer", "enum": indices}, "text": text})
+			prompt := "Choose one untested option from repairOptions. Use its option number, not its line number. Keep the condition intact if only the returned status is wrong. Prefer the one satisfying the brief and preserving other paths. Independent checks run automatically. Explain why this should help."
+			if initialReview(j) {
+				prompt = "Use an option number from repairOptions only if it fixes a specific mismatch. Compare the equality case or the inputs for which the two statements disagree. Report the evidence if this file is already correct."
+			}
+			add("try", prompt, []string{"option", "text"}, schema{"option": schema{"type": "integer", "enum": indices}, "text": text})
+			if initialReview(j) {
+				add("patch", "Write one statement yourself only if the necessary change is missing from repairOptions.", []string{"text", "path", "line", "replacement"}, schema{"text": text, "path": pick(editable), "line": schema{"type": "integer", "enum": candidates}, "replacement": replacement})
+			}
 		} else if _, hasOption := input["repairOption"]; !hasOption && !share && returnToLead(j) {
 			guidance = append(guidance, "Two edits repeated earlier proposals. Do not submit a patch. Hand the assignment back to the lead with one fact about the obstacle. Another file may be responsible. No change has passed verification.")
 			simple("report", "Tell the lead which file you inspected and why another attempt repeated a known proposal. Do not claim a new edit or a passing result.")

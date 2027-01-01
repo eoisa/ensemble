@@ -430,3 +430,263 @@ func TestRedirectAfterJointLossOfHelper(t *testing.T) {
 		t.Fatal("continued after passing")
 	}
 }
+
+func fourFiles(t *testing.T) core.Job {
+	t.Helper()
+	j := jointJob(t)
+	j.Mission.ID, j.Mission.Revision = "mission", 2
+	j.Task.ID = "lead"
+	for _, name := range []string{"tier", "active"} {
+		f := project.FunctionTarget{Path: "src/" + name + ".js", Function: name}
+		j.Snapshot.Files[f.Path] = "function " + name + "(n) {\n  return n > 0;\n}\n"
+		j.Mission.Helpers = append(j.Mission.Helpers, f)
+		j.Mission.Editable = append(j.Mission.Editable, f.Path)
+	}
+	return j
+}
+
+func TestReadBeforeReview(t *testing.T) {
+	j := fourFiles(t)
+	path := j.Mission.Helpers[1].Path
+	j.Task = core.Task{ID: "builder", Parent: "lead", Role: "builder", Grant: core.Grant{Read: true, Edit: true, Target: path}}
+	report := `{"kind":"report","text":"This helper already tests the positive range."}`
+	check := func(want bool) {
+		t.Helper()
+		_, options, err := devicePrompt(j)
+		if err != nil || allowedAction(options, report) != want || allowedAction(options, `{"kind":"deliver","text":"done"}`) {
+			t.Fatalf("want finding=%t, err=%v, actions=%v", want, err, options)
+		}
+	}
+	check(false)
+	supplyRead(&j, path, j.Snapshot.Files[path])
+	check(true)
+	assigned, ok := builderView(j)
+	if !ok || !fileReview(assigned) || assigned.Mission.Checks.Count != j.Mission.Checks.Count {
+		t.Fatal("lost original check")
+	}
+	for i, change := range []func(*core.Job){
+		func(x *core.Job) { x.Task.Parent = "" },
+		func(x *core.Job) { x.Task.Grant.Read = false },
+		func(x *core.Job) { x.Task.Grant.Edit = false },
+		func(x *core.Job) { x.Task.Grant.Target = j.Mission.Checks.Path },
+		func(x *core.Job) { x.Task.Reads = nil },
+		func(x *core.Job) { x.Task.Enables = []string{"next"} },
+		func(x *core.Job) { x.Mission.Publish = true },
+		func(x *core.Job) { x.Mission.Helpers = x.Mission.Helpers[:2] },
+		func(x *core.Job) { x.Mission.RequireCheck = true },
+		func(x *core.Job) { x.Mission.LocalModel = "" },
+		func(x *core.Job) { x.Mission.Mode = core.Connected },
+	} {
+		other := assigned
+		change(&other)
+		if fileReview(other) {
+			t.Fatalf("unqualified review %d", i)
+		}
+	}
+	j.Task.Enables = []string{"next"}
+	check(false)
+}
+
+func TestRevisitAfterOthers(t *testing.T) {
+	j := fourFiles(t)
+	f := j.Mission.Helpers[0]
+	j.Children = append(j.Children, core.Task{Role: "builder", ID: "child", Mission: j.Mission.ID, Parent: j.Task.ID, State: "accepted", Revision: 2, Grant: core.Grant{Target: f.Path}})
+	a := core.Artifact{ID: "record", Task: "child", Kind: "finding", Mission: j.Mission.ID, Revision: 2}
+	j.Artifacts = []core.Artifact{a}
+	steps := handoffs(j)
+	if len(steps) != 4 || len(steps[0].Files) != 3 {
+		t.Fatalf("wanted three remaining targets: %v", steps)
+	}
+	for _, h := range steps {
+		if h.action.Kind != "fork" || slices.Contains(h.Files, f.Path) {
+			t.Fatal("retried too soon", h)
+		}
+	}
+	single := []project.FunctionTarget{f}
+	if !slices.Equal(preferUnreviewed(j, single), single) {
+		t.Fatal("permanently exempted a file")
+	}
+	for _, change := range []func(*core.Artifact){
+		func(r *core.Artifact) { r.Kind = "patch" },
+		func(r *core.Artifact) { r.Task = "elsewhere" },
+		func(r *core.Artifact) { r.Mission = "other" },
+		func(r *core.Artifact) { r.Revision-- },
+	} {
+		j.Artifacts[0] = a
+		change(&j.Artifacts[0])
+		if next := handoffs(j); len(next) == 0 || len(next[0].Files) != 4 {
+			t.Fatal("unrelated report had an effect")
+		}
+	}
+}
+
+func TestInitialReviewMenu(t *testing.T) {
+	j := fourFiles(t)
+	path := j.Mission.Helpers[1].Path
+	j.Task = core.Task{ID: "builder", Parent: "lead", Role: "builder", Grant: core.Grant{Read: true, Edit: true, Target: path}}
+	j.Task.Provider = "local/" + core.DeviceModel
+	if sub, ok := builderView(j); !ok || len(repairOptions(sub)) > 0 {
+		t.Fatal("option before read")
+	}
+	supplyRead(&j, path, j.Snapshot.Files[path])
+	body, opts, err := devicePrompt(j)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "return n >= 0;"
+	var got []core.RepairInput
+	if !approveBody(j, body, func(r *core.ModelRequest) error {
+		got = r.Repairs
+		if len(r.Files) != 1 || r.Files[0].Bytes < len(want) {
+			t.Fatal("source missing from request")
+		}
+		return nil
+	}) || len(got) != 1 || got[0].Path != path || got[0].Line != 2 || got[0].Bytes != len(want) || got[0].Digest != core.Digest([]byte(want)) {
+		t.Fatal("repair receipt", got)
+	}
+	answer := func(raw string) core.Outcome {
+		result := deviceReply{ID: "receipt", Model: core.DeviceModel, Usage: deviceUsage{Input: 30, Output: 25}, Choices: []deviceChoice{{Reason: "stop"}}}
+		result.Choices[0].Message.Content = raw
+		return deviceResult(j, result, opts)
+	}
+	if v := answer(`{"kind":"try","option":1,"text":"Include equality here."}`); v.Failure != "" || v.Action.Kind != "patch" || len(v.Action.Edits) != 1 || v.Action.Edits[0].Path != path || strings.TrimSpace(v.Action.Edits[0].After) != want {
+		t.Fatal(v)
+	}
+	if v := answer(`{"kind":"try","option":2,"text":"Invented."}`); v.Failure == "" {
+		t.Fatal("invented choice")
+	}
+	if v := answer(`{"kind":"report","text":"Positive excludes zero, as specified."}`); v.Failure != "" || v.Action.Kind != "report" || len(v.Action.Edits) > 0 {
+		t.Fatal(v)
+	}
+	if v := answer(fmt.Sprintf(`{"kind":"patch","path":%q,"line":2,"replacement":"return n > 3;","text":"Explicit proposal."}`, path)); v.Failure != "" || v.Action.Kind != "patch" {
+		t.Fatal(v)
+	}
+	j.Task.Enables = []string{"next"}
+	if sub, ok := builderView(j); !ok || len(repairOptions(sub)) > 0 {
+		t.Fatal("menu on prerequisite")
+	}
+}
+
+func TestSmallerAssemblyRequiresNewTests(t *testing.T) {
+	j := jointJob(t)
+	var paths, ids []string
+	var changes []project.Edit
+	gains := map[string]int{}
+	for i, score := range []int{8, 0, 9, 0} {
+		path := fmt.Sprintf("src/part%d.js", i)
+		j.Snapshot.Files[path] = "function allowed(n) {\n  return n > 0;\n}\n"
+		paths = append(paths, path)
+		ids = append(ids, fmt.Sprintf("candidate_%d", i))
+		changes = append(changes, project.Edit{Path: path, Before: "  return n > 0;\n", After: "  return n >= 0;\n"})
+		gains[path] = score
+	}
+	known := map[string]bool{}
+	for _, indices := range [][]int{{0, 2}, {0, 1, 2}, {0, 2, 3}} {
+		h, ok := smallerAssembly(j, paths, ids, changes, gains, known)
+		var want []string
+		var attempt []project.Edit
+		for _, i := range indices {
+			want = append(want, ids[i])
+			attempt = append(attempt, changes[i])
+		}
+		if !ok || h.action.Kind != "integrate" || !slices.Equal(h.action.Parts, want) || !slices.Equal(h.Patches, want) {
+			t.Fatal("wanted a separate independent check", want, h)
+		}
+		next, _, err := j.Snapshot.Apply(attempt)
+		if err != nil {
+			t.Fatal(err)
+		}
+		known[next.Hash()] = true
+	}
+	if _, ok := smallerAssembly(j, paths, ids, changes, gains, known); ok {
+		t.Fatal("did not return to full combination")
+	}
+	if h, ok := smallerAssembly(j, paths[:3], ids[:3], changes[:3], gains, nil); !ok || !slices.Equal(h.Patches, []string{ids[0], ids[2]}) {
+		t.Fatal("missing fourth proposal should not include a neutral edit", h)
+	}
+	if _, ok := smallerAssembly(j, paths[:3], ids[:3], changes[:3], gains, known); ok {
+		t.Fatal("repeated a smaller proposal")
+	}
+	if _, ok := smallerAssembly(j, paths[:2], ids[:2], changes[:2], gains, nil); ok {
+		t.Fatal("not enough tested components")
+	}
+	for _, bad := range []int{0, -1} {
+		gains[paths[0]] = bad
+		if _, ok := smallerAssembly(j, paths, ids, changes, gains, nil); ok {
+			t.Fatal("ineligible assembly", bad)
+		}
+	}
+}
+
+func TestThirdAttemptRequestsFinding(t *testing.T) {
+	j := fourFiles(t)
+	path := j.Mission.Helpers[1].Path
+	j.Task = core.Task{ID: "builder", Parent: "lead", Role: "builder", Grant: core.Grant{Read: true, Edit: true, Target: path}}
+	supplyRead(&j, path, j.Snapshot.Files[path])
+	const report = `{"kind":"report","text":"I read the cutoff and could not confirm the intended boundary at zero."}`
+	const patch = `{"kind":"try","option":1,"text":"Try zero"}`
+	for _, fails := range []int{1, 2} {
+		j.Task.Failures = fails
+		body, menu, err := devicePrompt(j)
+		if err != nil || allowedAction(menu, patch) != (fails == 1) || fails == 2 && !allowedAction(menu, report) {
+			t.Fatalf("failures=%d err=%v menu=%v", fails, err, menu)
+		}
+		if fails == 2 && (strings.Contains(string(body), "repairOptions") || allowedAction(menu, `{"kind":"deliver","text":"ready"}`)) {
+			t.Fatal("gave an edit menu or delivery to a stalled builder")
+		}
+	}
+	j.Task.Enables = []string{"dependent"}
+	_, menu, err := devicePrompt(j)
+	if err != nil || allowedAction(menu, report) {
+		t.Fatalf("reported instead of satisfying a prerequisite: %v %v", menu, err)
+	}
+}
+
+func TestNoReassignmentWithoutProgress(t *testing.T) {
+	j := fourFiles(t)
+	target := j.Mission.Helpers[1].Path
+	child := core.Task{ID: "builder", Parent: j.Task.ID, Role: "builder", Mission: j.Mission.ID, Revision: j.Mission.Revision,
+		Grant: core.Grant{Target: target, Read: true, Edit: true}, State: "accepted", Failures: 2}
+	finding := core.Artifact{ID: "finding", Task: child.ID, Kind: "finding", Mission: j.Mission.ID, Revision: j.Mission.Revision}
+	j.Children = []core.Task{child}
+	j.Artifacts = []core.Artifact{finding}
+	if !exhaustedTargets(j)[target] {
+		t.Fatal("missing terminal record")
+	}
+	if len(handoffs(j)) == 0 {
+		t.Fatal("lost unrelated handoffs")
+	}
+	for _, step := range handoffs(j) {
+		if slices.Contains(step.Files, target) {
+			t.Fatalf("assigned same file again: %v", step)
+		}
+	}
+	for i, change := range []func(*core.Job){
+		func(k *core.Job) { k.Task.ID = "other" },
+		func(k *core.Job) { k.Mission.Revision++ },
+		func(k *core.Job) { k.Mission.Publish = true },
+		func(k *core.Job) { k.Mission.RequireCheck = true },
+		func(k *core.Job) { k.Mission.Mode = core.Connected },
+		func(k *core.Job) { k.Mission.Helpers = k.Mission.Helpers[:2] },
+		func(k *core.Job) { k.Artifacts = nil },
+		func(k *core.Job) { k.Artifacts[0].Task = "other" },
+		func(k *core.Job) { k.Artifacts[0].Kind = "patch" },
+		func(k *core.Job) { k.Artifacts[0].Mission = "other" },
+		func(k *core.Job) { k.Artifacts[0].Revision++ },
+		func(k *core.Job) { k.Children[0].Failures = 1 },
+		func(k *core.Job) { k.Children[0].Enables = []string{"other"} },
+		func(k *core.Job) { k.Children[0].Parent = "other" },
+		func(k *core.Job) { k.Children[0].State = "ready" },
+		func(k *core.Job) { k.Children[0].Role = "researcher" },
+		func(k *core.Job) { k.Children[0].Grant.Read = false },
+		func(k *core.Job) { k.Children[0].Grant.Edit = false },
+	} {
+		next := j
+		next.Children = []core.Task{child}
+		next.Artifacts = []core.Artifact{finding}
+		change(&next)
+		if len(exhaustedTargets(next)) > 0 {
+			t.Fatalf("misclassified assignment %d", i)
+		}
+	}
+}

@@ -101,6 +101,8 @@ The [approved matrix](results/check-finish/additional.ndjson) checks both verifi
 
 Run `make delivery-audit` to reconstruct the selected change and check the recorded results without using a model. The replay derives the expected answer separately for each tuple, requires exactly the one injected difference, and checks traces and grades against a freshly built checker. The recorded bundles from repeated exports had identical trees and different commit times. The recorded approval and manifest identify this historical run.
 
+In a second local run on 1 January 2027, the same incorrect expectation withheld the export and the corrected rule passed all 32,768 examples. A retry produced identical JSON and Git bundle bytes. The retry test uses the [recorded verdict time](intake.md#review-a-delivered-git-commit) for the review commit. Earlier exports could produce different commits for the same tested tree when the command ran in a later second.
+
 On a prepared Mac, `make pilot-delivery-matrix` starts a fresh local trial. For an interactive run with `make start-device` and the demo administrator, use Bash.
 
 ```sh

@@ -260,4 +260,4 @@ The seven Git trees matched the tested changes. Independent replay checked 504 o
 
 The [usage report](results/community/media-once/usage.json) records 812,436 input tokens and 44,015 output tokens. The [assignment history](results/community-media-once-assignments.json) shows 132 builder assignments and 35 reports. No file was assigned again after such a report. [Eleven requests stopped](results/community-media-once-diagnostics.json) after 471 turns in total. The lower average cost per delivery still means 98 more model calls across the same questions. A report can stop repeated work. It does not show the team how to repair the remaining files.
 
-The candidate passed all three development comparisons. Keep the existing default pending [confirmation on a separate calendar product](calendar.md#frozen-calendar-comparison).
+The candidate passed all three development comparisons. In [confirmation on a separate calendar product](calendar.md#calendar-results-on-1-january-2027) the revision delivered 10 of 18, retaining all five earlier successes. We adopted the tested revision for local four-file repairs. The calendar run still left eight requests unfinished.

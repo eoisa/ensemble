@@ -135,6 +135,11 @@ func handoffs(j core.Job) []handoff {
 		edits = append(edits, a.Edits[0])
 	}
 	if len(parts) > 1 {
+		if len(functions) == 4 && len(parts) >= 3 {
+			if focused, ok := smallerAssembly(j, files, parts, edits, gain, existing); ok {
+				return []handoff{focused}
+			}
+		}
 		next, _, err := j.Snapshot.Apply(edits)
 		if err == nil && !existing[next.Hash()] {
 			options = append(options, handoff{Option: 1, Work: "Test these existing changes together", Files: files, Patches: parts, action: core.Action{Kind: "integrate", Parts: parts}})
@@ -171,8 +176,8 @@ func handoffs(j core.Job) []handoff {
 			}
 		}
 	}
-	// A report after repeated duplicates says this file's current search
-	// is exhausted. Preserve its earlier changes for integration but do
+	// A builder who returned only a finding after two failures has used
+	// the available attempts for this file. Preserve its earlier changes for integration but do
 	// not cycle new builders through the same options on this revision.
 	if exits := exhaustedTargets(j); len(exits) > 0 {
 		discard := func(f project.FunctionTarget) bool { return exits[f.Path] }
@@ -192,11 +197,16 @@ func handoffs(j core.Job) []handoff {
 		for _, f := range targets {
 			name := "Repair " + f.Function
 			h.Files = append(h.Files, f.Path)
-			h.action.Team = append(h.action.Team, core.Assignment{Name: name, Role: "builder", Goal: fmt.Sprintf("Repair %s in %s according to the product brief. Edit only this function's file. Keep all other behavior.", f.Function, f.Path)})
+			goal := fmt.Sprintf("Repair %s in %s according to the product brief. Edit only this function's file. Keep all other behavior.", f.Function, f.Path)
+			if len(m.Helpers) == 3 {
+				goal = fmt.Sprintf("Compare %s in %s with the product brief. If it already matches, report the evidence. Otherwise repair only this function. Preserve all other behavior.", f.Function, f.Path)
+			}
+			h.action.Team = append(h.action.Team, core.Assignment{Name: name, Role: "builder", Goal: goal})
 			h.action.Targets[name] = f.Path
 		}
 		options = append(options, h)
 	}
+	missing = preferUnreviewed(j, missing)
 	if len(missing) > 1 {
 		assign(missing)
 	}
@@ -207,6 +217,58 @@ func handoffs(j core.Job) []handoff {
 		assign([]project.FunctionTarget{f})
 	}
 	return options
+}
+
+// A change with no individual gain may still matter in combination.
+// When two or more files improve the score, try those first, then add
+// one neutral edit at a time. The ordinary full assembly remains the
+// fallback. The parent chooses a new test and cannot deliver on a hint.
+func smallerAssembly(j core.Job, files, parts []string, edits []project.Edit, gain map[string]int, existing map[string]bool) (handoff, bool) {
+	if len(files) < 3 || len(files) > 4 || len(parts) != len(files) || len(edits) != len(files) {
+		return handoff{}, false
+	}
+	var neutral []int
+	for i, path := range files {
+		score, ok := gain[path]
+		if !ok || score < 0 || edits[i].Path != path {
+			return handoff{}, false
+		}
+		if score == 0 {
+			neutral = append(neutral, i)
+		}
+	}
+	if len(neutral) == 0 || len(files)-len(neutral) < 2 {
+		return handoff{}, false
+	}
+	test := func(extra int) (handoff, bool) {
+		h := handoff{Option: 1, Work: "Test the smaller combination first. A change with no gain alone may still be necessary."}
+		var proposed []project.Edit
+		for i, path := range files {
+			if gain[path] == 0 && i != extra {
+				continue
+			}
+			h.Files = append(h.Files, path)
+			h.Patches = append(h.Patches, parts[i])
+			proposed = append(proposed, edits[i])
+		}
+		next, _, err := j.Snapshot.Apply(proposed)
+		if err != nil || existing[next.Hash()] {
+			return handoff{}, false
+		}
+		h.action = core.Action{Kind: "integrate", Parts: h.Patches}
+		return h, true
+	}
+	if h, ok := test(-1); ok {
+		return h, true
+	}
+	if len(neutral) == 2 {
+		for _, i := range neutral {
+			if h, ok := test(i); ok {
+				return h, true
+			}
+		}
+	}
+	return handoff{}, false
 }
 
 func handoffAction(j core.Job, option int, text string) (core.Action, bool) {
@@ -303,10 +365,76 @@ func returnToLead(j core.Job) bool {
 	return len(lines) > 0
 }
 
+// A file owner can return a finding after reading the assigned file.
+// The independent suite still decides whether the whole change works.
+// j has already gone through builderView, including BuilderCheck.
+func fileReview(j core.Job) bool {
+	m, x := j.Mission, j.Task
+	return m.Mode == core.Local && m.LocalModel == core.DeviceModel && !m.Publish &&
+		m.Deliverable == "change" && !m.RequireCheck && len(m.Helpers) == 3 && m.Checks != nil &&
+		x.Role == "builder" && x.Parent != "" && x.Grant.Read && x.Grant.Edit &&
+		x.Grant.Target == m.Checks.Path && len(x.Enables) == 0 && !x.FirstObservation(m) &&
+		hasRead(x, x.Grant.Target)
+}
+
+// Prefer unreviewed files when a choice remains. Match service records,
+// never a claim from a message. A finding cannot permanently exempt a file.
+func preferUnreviewed(j core.Job, targets []project.FunctionTarget) []project.FunctionTarget {
+	m := j.Mission
+	if len(m.Helpers) != 3 || len(targets) < 2 || j.Task.ID == "" || m.ID == "" {
+		return targets
+	}
+	owners := map[string]string{}
+	for _, c := range j.Children {
+		if c.ID != "" && c.State == "accepted" && c.Role == "builder" && c.Grant.Target != "" &&
+			c.Parent == j.Task.ID && c.Mission == m.ID && c.Revision == m.Revision && len(c.Enables) == 0 {
+			owners[c.ID] = c.Grant.Target
+		}
+	}
+	reviewed := map[string]bool{}
+	for _, a := range j.Artifacts {
+		if a.Kind == "finding" && a.Mission == m.ID && a.Revision == m.Revision && owners[a.Task] != "" {
+			reviewed[owners[a.Task]] = true
+		}
+	}
+	var next []project.FunctionTarget
+	for _, f := range targets {
+		if !reviewed[f.Path] {
+			next = append(next, f)
+		}
+	}
+	if len(next) == 0 {
+		return targets
+	}
+	return next
+}
+
+// A file owner can end the assignment with a finding on its last
+// allowed turn. Avoid starting over with another agent on the same
+// revision. Require both the finished child and its service record.
+// The finding text, other teams and all prior revisions have no vote.
+func finalFileReports(j core.Job) map[string]bool {
+	m := j.Mission
+	if m.ID == "" || m.Revision < 1 || j.Task.ID == "" || j.Task.Role != "lead" || !j.Task.Grant.Plan ||
+		m.Mode != core.Local || m.LocalModel != core.DeviceModel || m.Publish || m.RequireCheck ||
+		m.Deliverable != "change" || len(m.Helpers) != 3 || m.Checks == nil || j.Checks != nil {
+		return nil
+	}
+	reports := map[string]bool{}
+	for _, a := range j.Artifacts {
+		if a.Kind == "finding" && a.ID != "" && a.Task != "" && a.Mission == m.ID && a.Revision == m.Revision {
+			reports[a.Task] = true
+		}
+	}
+	return reports
+}
+
 func exhaustedTargets(j core.Job) map[string]bool {
 	var exits map[string]bool
+	reports := finalFileReports(j)
 	for _, c := range j.Children {
-		if c.DuplicateExit && c.State == "accepted" && c.Role == "builder" && c.Grant.Target != "" && c.Parent == j.Task.ID &&
+		returned := reports[c.ID] && c.Failures == 2 && c.Grant.Edit && c.Grant.Read && len(c.Enables) == 0
+		if (c.DuplicateExit || returned) && c.State == "accepted" && c.Role == "builder" && c.Grant.Target != "" && c.Parent == j.Task.ID &&
 			c.Mission == j.Mission.ID && c.Revision == j.Mission.Revision {
 			if exits == nil {
 				exits = map[string]bool{}

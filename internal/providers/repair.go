@@ -149,14 +149,22 @@ func statusChoices(line string, args []string, brief string) []string {
 	}
 	return choices
 }
+
+// A file owner on the first attempt can compare the current line with a
+// boundary or Boolean alternative. A generated option is never mandatory.
+func initialReview(j core.Job) bool {
+	return fileReview(j) && j.Checks == nil && len(j.Artifacts) == 0 && j.Task.Failures == 0
+}
+
 func repairOptions(j core.Job) []trial {
 	x, m := j.Task, j.Mission
 	checked, displaced := checkedLines(j)
+	first := initialReview(j)
 	paired := m.PairStatements()
 	stalled := displaced || (len(m.Helpers) > 0 || paired) && slices.ContainsFunc(j.Artifacts, func(a core.Artifact) bool {
 		return a.Kind == "verdict" && !a.Passed && a.Scores != nil && a.Scores.Valid(false) && (paired || a.Scores.Candidate <= a.Scores.Baseline)
 	})
-	if m.Checks == nil || x.Role != "builder" || !x.Grant.Read || !x.Grant.Edit || x.Failures < 1 && !stalled && len(checked) == 0 || j.Checks != nil || !hasRead(x, m.Checks.Path) {
+	if m.Checks == nil || x.Role != "builder" || !x.Grant.Read || !x.Grant.Edit || !first && x.Failures < 1 && !stalled && len(checked) == 0 || j.Checks != nil || !hasRead(x, m.Checks.Path) {
 		return nil
 	}
 	path := m.Checks.Path
@@ -213,6 +221,11 @@ func repairOptions(j core.Job) []trial {
 		}
 		add := func(replacement string) { offer(i, replacement) }
 		s := strings.TrimSpace(line)
+		if first {
+			add(compareOption(s, args, m.Helpers))
+			add(togglePair(s, args))
+			continue
+		}
 		// If two attempts were rejected before a verdict existed, use
 		// the final retry for alternatives on the already read lines.
 		if checked[line] || x.Failures >= 2 {
