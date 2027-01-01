@@ -156,6 +156,20 @@ All 33,600 jobs received grades. The worker pools returned between 1,432 and 1,9
 
 The [receipt](results/private-read-choice-window/receipt.json), [matrix](results/private-read-choice-window/matrix.ndjson), [activity intervals](results/private-read-choice-window/planned.ndjson.gz), [paired measurements](results/private-read-choice-window/pair.json.gz) and [lead observations](results/private-read-choice-window/checkpoints.json) are pinned. Run `make policy-audit` to validate the records. The audit checks the measurements and archived replay result. Running all the tool comparisons again is a separate, expensive operation. See also [how the lead estimated completion](questions.md#checking-time-estimates).
 
+## A two-process loss during the half hour
+
+Use `loss35000` for a separate experiment. It combines the [56-process reserve trial](uniform-loss.md) and an independent workspace on a second machine. Both hosts use the same named profile, code and UTC second. The first owner chooses between two previously approved programs with a local model. The activity test requires selection of the private read policy and full offline verification of 48,547,233,792 examples across 35,000 jobs, with a 500 ms progress limit.
+
+| Time after scheduled issue | Work |
+| --- | --- |
+| 150 s after actual issue | Start measuring 25,000 active tool jobs continuously. |
+| 300 s after actual issue | Stop the first two 500-slot checker processes. Check both identities and require all 1,000 interrupted leases to show provisional work. |
+| 312 s after scheduled issue | The second host requests a pause in its own workspace, checks the return and reads a separate mission 1,000 times. |
+| 765, 1,365 and 1,905 s after scheduled issue | Repeat the second host’s 1,000 reads at each point. These follow-ups stay on the original schedule. |
+| 1,950 s after actual issue | End the measured window. Wait for all original or replacement jobs to settle and replay every comparison. |
+
+The primary must start within four seconds of the agreed issue time. Score `active`, `shared` and `separate` as in the other two-host runs. Also record `duringLoss`. This field is true only if the remote pause began after both processes stopped and the last assignment returned before the earliest interrupted lease expired. Reserve six seconds of uncertainty at each end of that comparison. A fast workspace response outside those bounds can pass the responsiveness test without demonstrating a timely pause during recovery. The remote workspace cannot pause or inspect the primary mission.
+
 ## Run the comparison
 
 For [shorter assignments](model-lead.md#shorter-assignments), use `choice33600` on both hosts and `make policy-led-ranges-rehearsal` for preflight. This profile requires a fresh authorization with a larger total work allowance. It keeps both the 912-step grid and the fixed 500 ms progress rule.

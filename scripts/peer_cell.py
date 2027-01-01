@@ -71,8 +71,16 @@ PAIR_SPECS = {
     "choice": (150, 1800, 25000, 30000, 912),
     "choice1024": (150, 1800, 25000, 30000, 1024),
     "choice33600": (150, 1800, 25000, 33600, 912),
+    "loss35000": (150, 1800, 25000, 35000, 912),
 }
-LED_PROFILES = ("choice", "choice1024", "choice33600")
+LED_PROFILES = ("choice", "choice1024", "choice33600", "loss35000")
+
+
+def first_probe(profile):
+    # The recovery trial interrupts two workers at +300s. Try a stop
+    # at +312s, with separate margins on both sides. Later observations
+    # stay on the original schedule to remain inside the half hour.
+    return 162 if profile == "loss35000" else PAIR_DELAY
 
 
 def pair_slot(raw):
@@ -168,8 +176,9 @@ class Peer(PolicyCapacity):
             require(10 <= when-time.time() <= 900, "missed independent baseline")
             save("signal.json", {"slot": raw})
             start = when + after + PAIR_DELAY
-            print(f"Peer baseline complete · observing {profile} at {start}", flush=True)
-            self.interrupt_peer(run, save, start)
+            initial = when + after + first_probe(profile)
+            print(f"Peer baseline complete · observing {profile} at {initial}", flush=True)
+            self.interrupt_peer(run, save, initial)
         else:
             print("Peer ready · start the policy trial now", flush=True)
             signal = observe(os.environ["ISA_PEER_SCHEDULE"], self.before["endedNs"])

@@ -28,7 +28,8 @@ NS = 10**9
 # synchronized by this script. Reserve three seconds of margin per host.
 MARGIN = 3*NS
 ACTIONS = {"reserve": "policy-reserve", "window": "policy-window-large", "choice": "policy-led-window",
-           "choice1024": "policy-led-1024", "choice33600": "policy-led-ranges"}
+           "choice1024": "policy-led-1024", "choice33600": "policy-led-ranges",
+           "loss35000": "policy-loss-reserve-window"}
 HEX = r"[0-9a-f]{64}"
 LOG_PREFIX = "ISA_PEER_SAMPLE "
 LIMIT = 128 << 10
@@ -40,7 +41,7 @@ def digest(b):
 
 def sources():
     files = [Path(p) for p in ("go.mod", "go.sum", "Makefile")]
-    files += [Path("scripts") / p for p in (*peer_cell.SCRIPTS, "paired_hosts.py", "led_policy.py",
+    files += [Path("scripts") / p for p in (*peer_cell.SCRIPTS, "paired_hosts.py", "led_policy.py", "loss_trial.py",
                                                "selection_trial.py", "selection_receipt.py", "with-device")]
     for root in ("cmd/isa", "internal"):
         files.extend(p for p in Path(root).rglob("*") if p.suffix in (".go", ".sql"))
@@ -130,6 +131,18 @@ def start_slot(slot):
                            jobs=jobs, ticks=ticks, start=epoch+offset, end=epoch+offset+duration)
 
 
+def primary_parameters(spec):
+    if spec.profile == "loss35000":
+        from loss_trial import ReserveLoss
+        params = ReserveLoss.parameters()
+        require((spec.target, spec.offset, spec.duration, spec.jobs, spec.ticks) ==
+                (*ReserveLoss.plan, params["jobs"], params["ticks"]), "different interruption settings")
+        return params
+    return dict(ticks=spec.ticks, jobs=spec.jobs, pools=20, limit=3600,
+                target=spec.target, offset=spec.offset, duration=spec.duration,
+                seats=26000 if spec.profile == "reserve" else 28000, led=spec.profile in peer_cell.LED_PROFILES)
+
+
 def primary(slot, dest):
     spec = start_slot(slot)
     # No HTTP clock calls in the API, worker processes or measured clients.
@@ -153,9 +166,7 @@ def primary(slot, dest):
     # Keep successful primary evidence even if the second host missed or
     # a post-run clock check cannot be obtained.
     os.environ["PATH"] = str(Path(".local/bin").resolve()) + ":" + os.environ["PATH"]
-    archive(corpus, dest / "trial", dict(ticks=spec.ticks, jobs=spec.jobs, pools=20, limit=3600,
-                                         target=spec.target, offset=spec.offset, duration=spec.duration,
-                                         seats=26000 if spec.profile=="reserve" else 28000, led=spec.profile in peer_cell.LED_PROFILES))
+    archive(corpus, dest / "trial", primary_parameters(spec))
     return dict(slot=slot, issued=raw, system=platform.system(), machine=platform.machine(),
                 binarySHA256=digest(Path(".local/bin/isa").read_bytes()), clocks=[clock, utc_check()])
 
@@ -216,14 +227,30 @@ def checked_peer(peer):
             all(re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,9})?(?:Z|[-+]\d\d:\d\d)", s)
                 for s in timestamps), "unexpected timestamps")
     began, locked, fenced, returned = (round(stamp(t).timestamp()*NS) for t in timestamps)
-    planned = (spec.start + peer_cell.PAIR_DELAY)*NS
+    planned = (spec.start + peer_cell.first_probe(spec.profile))*NS
     require(base["endedNs"] <= (spec.epoch-10)*NS and
             planned <= began <= planned + 5*NS and began <= locked <= fenced <= returned <= rows[1]["startedNs"],
             "pause or baseline outside the declared timing")
     for row, offset in zip(rows[2:], offsets):
-        require(planned + offset*NS <= row["startedNs"] <= planned + (offset+5)*NS, "mistimed measurement")
+        scheduled = (spec.start + peer_cell.PAIR_DELAY + offset)*NS
+        require(scheduled <= row["startedNs"] <= scheduled + 5*NS, "mistimed measurement")
     clocks(peer["clocks"], base["startedNs"], rows[-1]["endedNs"])
     return began, rows[-1]["endedNs"]
+
+
+def overlap_loss(recovery, peer, created):
+    """Bound the remote interval by the actual two exits and earliest lost lease."""
+    from loss_trial import ReserveLoss
+    timing, leases = recovery["timing"], recovery["leases"]
+    require(len(leases) == ReserveLoss.lost_slots*2 and
+            created + ReserveLoss.cut <= timing["before"]/NS <= timing["after"]/NS <
+            timing["before"]/NS + 2, "wrong interrupted grants or time")
+    first = min(stamp(job["until"]).timestamp() for job in leases)
+    require(timing["after"]/NS < first, "first lease did not survive the interruption")
+    stop = peer["probe"]["stop"]["receipt"]
+    began, returned = (stamp(stop[field]).timestamp() for field in ("startedAt", "lastReturn"))
+    return (began > (timing["after"] + 2*MARGIN)/NS and
+            returned + 2*MARGIN/NS < first)
 
 
 def compare(main, peer, archive):
@@ -259,7 +286,15 @@ def compare(main, peer, archive):
     shared = check_peer(archive["measurements"], window["plan"])
     separate = check_peer(peer, window["plan"])
     load_ok = summary["minimumActive"] >= spec.target and summary["belowTargetNs"] == 0
-    return dict(active=load_ok, shared=shared, separate=separate)
+    outcome = dict(active=load_ok, shared=shared, separate=separate)
+    recovery = archive["measurements"].get("recovery")
+    require((spec.profile == "loss35000") == (recovery is not None), "different recovery profile")
+    if recovery is not None:
+        require(archive["parameters"] == primary_parameters(spec), "different worker loss limits")
+        # Score the remote stop separately. An otherwise fast reply might
+        # have missed the short interval before the first interrupted expiry.
+        outcome["duringLoss"] = overlap_loss(recovery, peer, created)
+    return outcome
 
 def log_evidence(peer):
     # Plain, human-readable JSON with no general directory or log upload.
@@ -302,6 +337,8 @@ def combine(path, main, peer, trial):
     with path.open("xb") as file:
         file.write(binary)
     print(f"Primary coverage {outcome['active']} · shared API {outcome['shared']} · separate API {outcome['separate']}")
+    if "duringLoss" in outcome:
+        print(f"Remote stop entirely between process loss and first expiry · {outcome['duringLoss']}")
     print(f"SHA256 {digest(binary)}")
     print("Check the full primary trace separately with make policy-audit.")
 
@@ -324,7 +361,7 @@ def main():
     modes = parser.add_subparsers(dest="action", required=True)
     for action in ("primary", "observe"):
         mode = modes.add_parser(action)
-        mode.add_argument("slot", help="PROFILE/UTC_SECONDS with profile reserve, window, choice, choice1024 or choice33600")
+        mode.add_argument("slot", help="PROFILE/UTC_SECONDS with profile reserve, window, choice, choice1024, choice33600 or loss35000")
         mode.add_argument("out", type=Path)
         mode.add_argument("--github-clock", required=True, action="store_true",
                           help="compare host time against two public api.github.com HTTP Date headers")

@@ -31,8 +31,8 @@ def clocks(a, b):
 def setup(profile="reserve"):
     slot = profile+"/"+str(EPOCH)
     s = h.start_slot(slot)
-    t = s.start+h.peer_cell.PAIR_DELAY+1
-    later = [series(t+i) for i in (600,1200,1740)] if s.duration == 1800 else []
+    t = s.start+h.peer_cell.first_probe(profile)+1
+    later = [series(s.start+h.peer_cell.PAIR_DELAY+1+i) for i in (600,1200,1740)] if s.duration == 1800 else []
     item = dict(task="task_"+"b"*26, attempt="attempt_"+"c"*26, bill="settled", returnedAt=iso(t+1))
     receipt = dict(actor="alex", assigned=1, revision=1, generation=2, returned=1, atRisk=0, earlierMissing=0,
                    maximum=0, unknownBills=0, unknownEffects=0, startedAt=iso(t), lockedAt=iso(t),
@@ -60,6 +60,12 @@ def setup(profile="reserve"):
     if profile in h.peer_cell.LED_PROFILES:
         trial["parameters"] = dict(led=True)
         trial["measurements"]["selection"] = {}
+    if profile == "loss35000":
+        trial["parameters"] = h.primary_parameters(s)
+        cut = (EPOCH+301)*NS
+        trial["measurements"]["recovery"] = dict(
+            timing=dict(before=cut, after=cut+NS//10),
+            leases=[dict(until=iso(EPOCH+324)) for _ in range(1000)])
     return main, peer, trial
 
 
@@ -139,6 +145,8 @@ class Comparison(unittest.TestCase):
         for profile in h.ACTIONS:
             main, peer, trial = setup(profile)
             expected = dict(active=True, shared=False, separate=True)
+            if profile == "loss35000":
+                expected["duringLoss"] = True
             self.assertEqual(h.compare(main,peer,trial),expected)
             with tempfile.TemporaryDirectory() as out:
                 doc = Path(out)/"trial"
@@ -191,6 +199,55 @@ class Comparison(unittest.TestCase):
             edit(*values)
             with self.assertRaises(RuntimeError):
                 h.compare(*values)
+
+    def test_loss_runs_both_programs_with_identical_schedule(self):
+        from loss_trial import ReserveLoss
+        from led_policy import signup
+        slot = "loss35000/"+str(EPOCH)
+        spec = h.start_slot(slot)
+        self.assertEqual((ReserveLoss.lost_slots, ReserveLoss.slots, ReserveLoss.workers), (500,500,56))
+        self.assertEqual((ReserveLoss.cut, ReserveLoss.plan), (300,(25000,150,1800)))
+        self.assertEqual(ReserveLoss.parameters(), h.primary_parameters(spec))
+        for offered in (ReserveLoss.queue(True), signup(spec.ticks, spec.jobs, ReserveLoss.seconds)):
+            self.assertEqual((offered["cases"], offered["jobs"]), (48_547_233_792, 35000))
+            profile = dict(engine="cel-v1", cases=offered["cases"], jobs=offered["jobs"])
+            align = h.peer_cell.align_primary
+            with patch("time.time", side_effect=[EPOCH-30,EPOCH+1]), patch("time.sleep"):
+                align(slot, profile, *ReserveLoss.plan, led=True)
+            with self.assertRaises(RuntimeError):
+                align(slot, profile, *ReserveLoss.plan, led=False)
+            with self.assertRaises(RuntimeError):
+                align("choice33600/"+str(EPOCH), profile, *ReserveLoss.plan, led=True)
+
+    def test_compare_recovery(self):
+        main, peer, trial = setup("loss35000")
+        self.assertTrue(h.compare(main, peer, trial)["duringLoss"])
+        spec = h.start_slot(main["slot"])
+        self.assertEqual(h.ACTIONS[spec.profile], "policy-loss-reserve-window")
+        self.assertEqual(spec.start+h.peer_cell.first_probe(spec.profile), EPOCH+312)
+        self.assertEqual((spec.target,spec.jobs,spec.ticks), (25000,35000,912))
+        self.assertEqual(peer["probe"]["later"][-1]["endedNs"], (EPOCH+1906)*NS+NS//4)
+        self.assertEqual(trial["parameters"]["seats"],28000)
+        self.assertEqual(trial["parameters"]["pools"],56)
+        self.assertEqual(trial["parameters"]["loss"],1000)
+        # One early deadline consumes the full two-clock margin.
+        lost = trial["measurements"]["recovery"]
+        lost["leases"][317]["until"] = iso(EPOCH+320)
+        outcome = h.compare(main, peer, trial)
+        self.assertTrue(outcome["separate"])
+        self.assertFalse(outcome["duringLoss"])
+        lost["leases"][317]["until"] = iso(EPOCH+321)
+        self.assertTrue(h.compare(main, peer, trial)["duringLoss"])
+        trial["parameters"]["pools"] = 54
+        with self.assertRaisesRegex(RuntimeError, "worker loss limits"):
+            h.compare(main,peer,trial)
+        trial["parameters"]["pools"] = 56
+        lost["leases"].pop()
+        with self.assertRaisesRegex(RuntimeError, "interrupted grants"):
+            h.compare(main,peer,trial)
+        trial["measurements"].pop("recovery")
+        with self.assertRaisesRegex(RuntimeError, "recovery profile"):
+            h.compare(main,peer,trial)
 
     def test_choice_is_fixed_before_the_primary_starts(self):
         from led_policy import LeadWindow, signup
