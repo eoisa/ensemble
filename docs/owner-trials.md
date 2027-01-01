@@ -117,6 +117,29 @@ These are short local measurements under concurrent load. They describe plan rev
 
 The compiled checker also passed a race-instrumented test covering failed changes, cancellation, a replaced checker and use after close. A separate experiment running the entire one-off setup evaluation with Go race instrumentation and the real guest failed to obtain valid baseline evidence under concurrent load. We reproduced that on the earlier CLI too. The evaluation withheld the result. The ordinary guest tests passed with the existing time limits.
 
+## Compare two runs offline
+
+Run the same suite again with a fresh study ID. Keep the case IDs, order, commits, plans, product counts, owner examples, discussion settings, workspace, caller and model profile fixed. Review and approve both previews separately. Save each report digest away from the results it protects.
+
+```sh
+isa trial-compare --repo . \
+  --suite "$work/first/goals.json" --after-suite "$work/second/goals.json" \
+  --before "$work/first/result" --before-sha256 "$first_digest" \
+  --after "$work/second/result" --after-sha256 "$second_digest" \
+  > "$work/comparison.json"
+jq '{retained, gained, lost, unresolved, noChange, before, after}' "$work/comparison.json"
+jq '.cases[] | select(.change == "lost")' "$work/comparison.json"
+```
+
+Omit `--after-suite` for identical suite files, for example when running the same study on two fresh disposable services. The local service address can differ. The command rejects reused mission IDs, changes to the paired inputs, interrupted trials and missing evidence. It prints no comparison on a validation error. Every accepted change must pass a fresh protected and owner replay before either run is reported. The command checks the sealed plan and both report digests and keeps the original files unchanged. It makes no model calls and performs no publication.
+
+- `retained` counts requests accepted both times. `samePatch` records patch equality for those requests. Different patches can pass the same examples.
+- `gained` and `lost` identify changes in acceptance. An unchanged total can mask a lost result.
+- `unresolved` includes stopped or withheld requests in both runs. `noChange` counts controls that required no mission.
+- `turnsPerAcceptance` includes all recorded model turns, including unsuccessful work. It is `null` when the run accepted nothing. A zero exit means the comparison ran successfully. Review the outcomes before promoting a change.
+
+The comparison rechecks selection and owner baselines for stopped or withheld requests. Withheld results have a receipt and no exported patch. It checks the stored group totals against the approved owner tests but cannot rerun that missing patch. Stopped statuses and turn counts come from the retained reports. This does not independently verify service billing, run identity beyond the stored IDs, elapsed time or the effects of deploying a change.
+
 ## Recover a lost reply
 
 Keep earlier evidence. Use the same command, study, case IDs, approvals and session identity with a **new output directory**. The stable request keys allow the service to recover an existing mission. Rechecking a delivery against different private cases requires a new preview and approval. The service request remains the same. A fresh study ID requests new missions. A pause or cancellation stops the sequence. The command never resumes a mission, answers an owner decision or overrides a hold.

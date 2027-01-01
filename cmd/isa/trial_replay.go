@@ -37,30 +37,11 @@ func trialReplay(ctx context.Context, args []string, out io.Writer) error {
 	if dir == "" || repo == "" || suiteFile == "" || len(digest) != 64 {
 		return usage
 	}
-	raw, err := snapshotInput(suiteFile)
-	if err != nil {
+	validated, err := readSavedTrial(suiteFile, dir, digest)
+	if err != nil || validated.report.Accepted < 1 {
 		return errTrialReplay
 	}
-	suite, err := parseSuite(raw)
-	if err != nil {
-		return errTrialReplay
-	}
-	var r trialReport
-	var p trialPlan
-	if trialEvidence(dir, "report.json", digest, &r) != nil || trialEvidence(dir, "plan.json", "", &p) != nil ||
-		p.Suite != core.Digest(raw) || p.Version != 1 || p.Study != suite.Study || p.Approval != r.Approval || len(p.Cases) != len(suite.Cases) || len(r.Cases) != len(p.Cases) {
-		return errTrialReplay
-	}
-	p.Approval = ""
-	seal, err := json.Marshal(p)
-	if err != nil || core.Digest(seal) != r.Approval {
-		return errTrialReplay
-	}
-	totals := trialReport{Approval: r.Approval, Cases: r.Cases, Planned: p.Requests}
-	totals.totals()
-	if !reflect.DeepEqual(r, totals) || p.Requests != len(p.Cases)-r.NoChange || r.Unassessed < 0 || r.Accepted < 1 {
-		return errTrialReplay
-	}
+	suite, p, r := validated.suite, validated.plan, validated.report
 	type replay struct {
 		Report      string `json:"reportSHA256"`
 		Planned     int    `json:"plannedMissions"`
@@ -98,6 +79,44 @@ func trialReplay(ctx context.Context, args []string, out io.Writer) error {
 		result.Private += row.Examples
 	}
 	return json.NewEncoder(out).Encode(result)
+}
+
+type savedTrial struct {
+	suite              trialSuite
+	plan               trialPlan
+	report             trialReport
+	input, dir, digest string
+}
+
+// Both offline commands authenticate the exact retained result and original
+// plan before any referenced artifact is opened. Only a comparison can have
+// zero accepted deliveries on one side.
+func readSavedTrial(suiteFile, dir, digest string) (savedTrial, error) {
+	raw, err := snapshotInput(suiteFile)
+	if err != nil {
+		return savedTrial{}, errTrialReplay
+	}
+	suite, err := parseSuite(raw)
+	if err != nil {
+		return savedTrial{}, errTrialReplay
+	}
+	var r trialReport
+	var p trialPlan
+	if trialEvidence(dir, "report.json", digest, &r) != nil || trialEvidence(dir, "plan.json", "", &p) != nil ||
+		p.Suite != core.Digest(raw) || p.Version != 1 || p.Study != suite.Study || p.Approval != r.Approval || len(p.Cases) != len(suite.Cases) || len(r.Cases) != len(p.Cases) {
+		return savedTrial{}, errTrialReplay
+	}
+	p.Approval = ""
+	seal, err := json.Marshal(p)
+	if err != nil || core.Digest(seal) != r.Approval {
+		return savedTrial{}, errTrialReplay
+	}
+	totals := trialReport{Approval: r.Approval, Cases: r.Cases, Planned: p.Requests}
+	totals.totals()
+	if !reflect.DeepEqual(r, totals) || p.Requests != len(p.Cases)-r.NoChange || r.Unassessed < 0 {
+		return savedTrial{}, errTrialReplay
+	}
+	return savedTrial{suite: suite, plan: p, report: r, input: filepath.Dir(suiteFile), dir: dir, digest: digest}, nil
 }
 
 func trialEvidence(dir, name, digest string, v any) error {

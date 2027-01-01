@@ -140,6 +140,9 @@ func runWithListener(ctx context.Context, args []string, listen func(string, str
 	if args[0] == "corpus" && (len(args) < 2 || args[1] != "import") {
 		return corpusCommand(ctx, args[1:], os.Stdout)
 	}
+	if args[0] == "trial-compare" {
+		return trialCompare(ctx, args[1:], os.Stdout)
+	}
 	if args[0] == "trial-replay" {
 		return trialReplay(ctx, args[1:], os.Stdout)
 	}
