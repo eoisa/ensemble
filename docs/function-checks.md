@@ -71,6 +71,33 @@ The report includes `inputSHA256` over the exact file bytes, the `verified` coun
 * An edit can replace or delete a single unique line. The line must be a short `if`, `return`, `const`, `let` or `var` statement with a single trailing semicolon. Before grading, the adapter preserves indentation, line endings and the original quotes on an unchanged simple return literal. The adapter can also add a missing final semicolon to an eligible replacement. The exact candidate is checked after formatting. No formatter or fixer changes it after the verdict.
 * The builder has to read the target file. On that read the [isolated guest](../examples/invitecheck/sample.go) can show current outputs for a fixed set of generated inputs. Its request contains only the approved path and function name. It derives the number of arguments from the source. These probes can be outside the intended domain or happen to match test inputs. They provide no target values, verdict or timing credit. A generated note that quotes a file cannot substitute for the read receipt. If a change to a simple guard fails, one available retry can flip its Boolean condition or include or exclude equality at the numeric boundary. It can only try the same line and skips already submitted variants. If an action is invalid, a [repair tool](../internal/providers/repair.go) can offer up to eight untried edits. It can change a simple comparison or flag, scale an expression by a constant already returned in the file, or add or subtract a missing argument. The model selects a proposed edit, including when there is only one available. Every candidate goes through the full checker. These helpers limit the problem to a small set of possible repairs.
 
+## A standalone named export
+
+A checked `.js` file can start with one named export. For example, a consumer can import this function from a module.
+
+```js
+export function canFinish(verified, completed, required) {
+  if (!verified) return false;
+  return completed >= required;
+}
+```
+
+Set `checks.function` to `canFinish` and `checks.path` to the path in the selected commit. Supply the same scalar examples you would for a plain function. Keep the export line unchanged. An exported function cannot include helper files. Other imported areas of the application can remain outside the selected file set.
+
+This checker accepts one ordinary function declaration beginning with `export function`, with optional leading spaces or blank lines. Imports, top-level setup, default exports, lists of exports, asynchronous functions, generators, loaders and multiple declarations are outside this form. One editable statement is still the default. The [pair mode](#combining-two-statements-in-one-file) has its own limits.
+
+The [guest](../examples/invitecheck/entry.go) parses the declaration inside the isolated runtime, checks the name and evaluates it in a strict lexical scope. This keeps the function off the global object. The stored source, model input, patch, Git commit and approvals use the original bytes with the export intact. See the [ECMAScript export grammar](https://tc39.es/ecma262/multipage/ecmascript-language-scripts-and-modules.html#sec-exports), [strict mode for modules](https://tc39.es/ecma262/multipage/ecmascript-language-source-code.html#sec-strict-mode-code) and [Goja’s syntax tree compiler](https://pkg.go.dev/github.com/dop251/goja#CompileAST).
+
+The adapter tests the selected function. It cannot certify that the rest of the application bundles or that another runtime implements every JavaScript feature in the same way. Run the normal repository checks before merging. Rebuild the checker and rerun the source review on upgrade. Earlier four-file [comparison runs](calendar.md) use a [separate pinned checker](../scripts/testdata/guest-768d0446) reproduced from its original source.
+
+### One exported checklist rule
+
+Run `make pilot-delivery-module` with the local model on a supported Mac. It creates a disposable repository with `package.json`, a caller importing `canFinish`, and a checklist step that fails at exactly the required number of completions. The team can change only the selected source. Keep model work separate from the independent checks.
+
+On 1 January 2027 the team preserved the named export and changed `completed > required` to `completed >= required`. The original 30/36 became 36/36. The private score went from 10/12 to 12/12. The [first review](results/check-module/rejected.json) withheld the Git bundle on a single deliberate disagreement in 32,768 additional examples. The [second review](results/check-module/accepted.json) on the same mission matched all 32,768 after the owner corrected the rule. All 64 jobs on each side were independently replayed. A retry returned the same receipt and bundle bytes. The base checkout stayed clean.
+
+A [separate Node check](../web/scripts/check-named-module.mjs) required both files to equal the two fixed fixtures byte for byte. It imported only the fixtures, tested 32,768 inputs on each, and counted 96 failures before and zero after. This check is specific to the example. It does not evaluate arbitrary proposed code on the host. The saved source and [approved input template](results/check-module/additional.ndjson) can be checked without a model using `make delivery-audit`.
+
 ## What is protected
 
 Only the demo administrator can import suites or start on-device work. A hosted deployment rejects the `checks` field. Use [operator-approved WASI profiles](connected.md) for connected work. You can [detach the tests](connected-portfolio.md) into a private file and import the selected source separately. Restrict the demo to loopback and use synthetic, non-sensitive data. The local identity switcher offers no protection from other users of that computer.

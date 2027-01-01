@@ -90,7 +90,11 @@ func (checks *FunctionChecks) Inspect(s Snapshot) (CheckInfo, error) {
 		return ret, errors.New("choose one editable JavaScript file and a named function")
 	}
 	text, ok := s.Files[checks.Path]
-	if !ok || len(text) > 3200 || strings.Count(text, "\n") > 100 || strings.TrimSpace(s.Brief) == "" || !regexp.MustCompile("(?m)^[ \\t]*function[ \\t]+"+regexp.QuoteMeta(checks.Function)+"[ \\t]*\\(").MatchString(text) {
+	_, module := ModuleEntry(text, checks.Function)
+	if module && len(checks.Helpers) != 0 {
+		return ret, errors.New("check a standalone named export without helper files")
+	}
+	if !ok || len(text) > 3200 || strings.Count(text, "\n") > 100 || strings.TrimSpace(s.Brief) == "" || !module && !regexp.MustCompile("(?m)^[ \\t]*function[ \\t]+"+regexp.QuoteMeta(checks.Function)+"[ \\t]*\\(").MatchString(text) {
 		return ret, errors.New("include a brief and a named function declaration in a source file of at most 3,200 bytes and 100 line breaks")
 	}
 	if checks.PairStatements && len(checks.Helpers) > 0 {

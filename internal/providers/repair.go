@@ -82,7 +82,7 @@ type trial struct {
 const ident = `[A-Za-z_$][A-Za-z0-9_$]*`
 
 var (
-	params     = regexp.MustCompile(`^[ \t]*function[ \t]+(` + ident + `)[ \t]*\(([ \ta-zA-Z0-9_$,]+)\)[ \t]*\{[ \t]*$`)
+	params     = regexp.MustCompile(`^[ \t]*(?:export[ \t]+)?function[ \t]+(` + ident + `)[ \t]*\(([ \ta-zA-Z0-9_$,]+)\)[ \t]*\{[ \t]*$`)
 	parameter  = regexp.MustCompile(`^` + ident + `$`)
 	scale      = regexp.MustCompile(`(?:^|[ \t])return[ \t]+([1-9][0-9]{0,5});$`)
 	expression = regexp.MustCompile(`^return[ \t]+(?:(Math\.(?:round|floor|ceil)\(|Math\.(?:max|min)\([0-9]+,[ \t]*))?(` + ident + `)(?:[ \t]*([/+*-])[ \t]*(` + ident + `))?(\)?);$`)

@@ -87,6 +87,43 @@ func TestIsolatedFunctionChecker(t *testing.T) {
 			t.Fatalf("mutation %d accepted: %+v", i, r)
 		}
 	}
+	t.Run("named-export", func(t *testing.T) {
+		var fixture project.Submission
+		if err := json.Unmarshal(sample, &fixture); err != nil {
+			t.Fatal(err)
+		}
+		file := fixture.Checks.Path
+		source := "export " + strings.Replace(fixture.Files[file], "{\n", "{\n  if (this !== undefined || typeof globalThis.setupStatus !== 'undefined') return 'leaked';\n", 1)
+		check := func(src string) core.Outcome {
+			fixture.Files[file] = src
+			raw, err := json.Marshal(fixture)
+			if err != nil {
+				t.Fatal(err)
+			}
+			j := build(raw, before, after)
+			if j.Snapshot.Files[file] != src {
+				t.Fatal("source changed")
+			}
+			return Verify(t.Context(), profile, j)
+		}
+		good := check(source)
+		if !good.Verified || !strings.Contains(good.Action.Text, "Baseline 46/54 · Candidate 54/54") {
+			t.Fatal(good)
+		}
+		for _, invalid := range []string{"\nlet another = 1;", "\nfunction second() {}", "\nexport function second() {}", "\nthrow new Error('test');"} {
+			if r := check(source + invalid); r.Verified {
+				t.Fatal("accepted additional module body", invalid)
+			}
+		}
+		j := build(sample, before, after)
+		j.Checks = nil
+		j.Artifacts = nil
+		j.Snapshot.Files[file] = source
+		j.Task = core.Task{Role: "builder", Grant: core.Grant{Read: true, Edit: true}, Provider: "local/" + core.DeviceModel}
+		if result := SampleFunction(t.Context(), profile, j, file); !strings.Contains(result, "(4,4) → \"continue\"") {
+			t.Fatal(result)
+		}
+	})
 	t.Run("samples", func(t *testing.T) {
 		job := func(src string) core.Job {
 			v := build(sample, before, after)

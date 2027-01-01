@@ -72,7 +72,9 @@ def finish_matrix(files, jobs, disagreement=False):
                    anyOf=rules, allow=[True, 40, 40], deny=[True, 39, 40], jobSeconds=45, retries=1))
 
 
-def run(env, root, out, *, browser=False, portfolio=False, matrix=False):
+def run(env, root, out, *, browser=False, portfolio=False, matrix=False, module=False):
+    if module:
+        matrix = True
     if matrix:
         name, jobs, count, paths = "finish", 64, 32768, [FINISH]
         choice = ["--portfolio", "examples/intake/finish-portfolio.json"]
@@ -90,6 +92,11 @@ def run(env, root, out, *, browser=False, portfolio=False, matrix=False):
     repo = work / "repo"
     (repo / paths[0]).parent.mkdir(parents=True)
     source = {path: (root / path).read_text() for path in inputs}
+    if module:
+        source[FINISH] = "export " + source[FINISH]
+        (repo / "package.json").write_text('{"type":"module"}\n')
+        (repo / "main.js").write_text('import { canFinish } from "./examples/intake/finish.js"\n'
+                                      'export const ready = canFinish(true, 2, 2)\n')
     for path, code in source.items():
         (repo / path).write_text(code)
     (repo / "unselected.txt").write_text("Local-only control\n")
@@ -180,6 +187,11 @@ def run(env, root, out, *, browser=False, portfolio=False, matrix=False):
                                         cwd=repo, env=dict(PATH=env["PATH"], HOME=str(repo), GIT_CONFIG_NOSYSTEM="1",
                                                           GIT_CONFIG_GLOBAL="/dev/null"), timeout=30).decode()
         require(checked[path] != source[path], "unchanged target")
+    if module:
+        # Never pass a proposed patch to a host interpreter. The separate
+        # engine test accepts only its own two exact, repository-authored fixtures.
+        sp.run(["node", "web/scripts/check-named-module.mjs"], cwd=root, env={"PATH": env["PATH"]},
+               input=json.dumps([source[FINISH], checked[FINISH]]).encode(), timeout=30, check=True)
     for label, record in [("rejected", first), ("accepted", second)]:
         copied = work / (label + ".ndjson")
         with copied.open("w") as f:

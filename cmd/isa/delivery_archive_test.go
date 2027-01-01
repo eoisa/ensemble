@@ -59,6 +59,20 @@ func finishArchive(t *testing.T, name string) []byte {
 	return archivedDeliveryFile(t, "check-finish", name, digest[name])
 }
 
+func moduleArchive(t *testing.T, name string) []byte {
+	t.Helper()
+	digest := map[string]string{
+		"accepted-trace.ndjson": "5564c744e8d85e2edae93ad34cad2d01107ef33efc3ee8922bc78363ba0dc3b5",
+		"accepted.json":         "cc59800a20210fb86e8e57789664d052a35998dac72c8f11af70064d140d94d9",
+		"accepted.ndjson":       "50a3807e1998806b67aff84b642738a91d3fbf6c2ea8940b1dff9ed09c3ebb26",
+		"additional.ndjson":     "723251fa1337c2ede5b9ebc0207b203e5461837b4b8492b216fd287b31339750",
+		"rejected-trace.ndjson": "235561924c221b31d506b5b3575dd2bf9b56d1ed8c35ec8a72df1d9188c63bf2",
+		"rejected.json":         "7bfacad0636648c4912a36d3539ff8398728f75a799179e77763c48fa17a10ef",
+		"rejected.ndjson":       "17937d815b945c85356734f8f58f36228fda5c34df1ca1a605059b82bf0d76b1",
+	}
+	return archivedDeliveryFile(t, "check-module", name, digest[name])
+}
+
 func archivedDeliveryFile(t *testing.T, folder, name, pin string) []byte {
 	t.Helper()
 	if pin == "" {
@@ -72,13 +86,14 @@ func archivedDeliveryFile(t *testing.T, folder, name, pin string) []byte {
 }
 
 func TestDeliveryArchive(t *testing.T) {
+	t.Run("module", func(t *testing.T) { checkDeliveryArchive(t, moduleArchive, "module") })
 	t.Run("finish", func(t *testing.T) { checkDeliveryArchive(t, finishArchive, "finish") })
 	t.Run("setup", func(t *testing.T) { checkDeliveryArchive(t, deliveryArchive, "setup") })
 	t.Run("invitation", func(t *testing.T) { checkDeliveryArchive(t, jointArchive, "invitation") })
 }
 
 func checkDeliveryArchive(t *testing.T, archive func(*testing.T, string) []byte, sample string) {
-	joint, matrix := sample == "invitation", sample == "finish"
+	joint, matrix := sample == "invitation", sample == "finish" || sample == "module"
 	expected, baseline, private, jobs, perJob, correction := 54, 46, 12, 48, 6, 5
 	wrong, right := "ready", "invalid"
 	holdoutFile := "examples/holdouts/setup.json"
@@ -129,6 +144,12 @@ func checkDeliveryArchive(t *testing.T, archive func(*testing.T, string) []byte,
 		area := portfolio.Areas[1]
 		path := "examples/intake/finish.js"
 		base = project.Submission{Snapshot: project.Snapshot{Base: completed.Parent, Name: portfolio.Name, Brief: area.Brief + "\n\n" + choice.Rationale, Files: map[string]string{path: string(read(path))}}, Checks: &area.Checks}
+		if sample == "module" {
+			base.Files[path] = "export " + base.Files[path]
+			if completed.VerdictUnix <= 0 {
+				t.Fatal("missing export timestamp")
+			}
+		}
 		edits = []project.Edit{{Path: path, Before: "completed > required", After: "completed >= required"}}
 	} else if !joint {
 		var plan intake.Plan

@@ -37,6 +37,12 @@ The default for `isa run --device` is a read-only report. A change requires `--c
 
 The [report guide](recommendations.md) explains how final recommendations cite their measurements and why you should check the proposed population. It includes the complete pilot history for the report variants.
 
+## Native console tools on Apple silicon
+
+Compare `uname -m` with `node -p process.arch`. On an arm64 Mac, prefer the [arm64 build of Node 24](https://nodejs.org/dist/latest-v24.x/) for a fresh checkout. Run `make bootstrap` with that Node on your PATH so npm selects the matching TypeScript and bundler packages.
+
+During a 1 January 2027 test, an Intel installation on this Mac intermittently stopped during `tsc -b` with a bus error. A clean native installation passed five forced checks and produced the same console files. This is a local observation. It does not identify a cause for other compiler exits.
+
 ## Rebuild a checker
 
 The [Makefile](../Makefile) uses [Go's `-buildvcs=false`](https://pkg.go.dev/cmd/go#hdr-Compile_packages_and_dependencies) for the WASI guest. This keeps unrelated Git metadata out of that executable. The service and CLI still compare SHA-256 values before using a checker. A compiler, dependency, option or source change can still produce different bytes. For an explicit fresh build use `make -B .local/inference/invitecheck.wasm` after finishing the current work. Preserve a reviewed copy with its digest for historical replay. Existing approvals do not transfer to a different checker. The harness executable retains its usual version metadata.

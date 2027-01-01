@@ -27,7 +27,8 @@ func sample() bool {
 		return false
 	}
 	declaration := regexp.MustCompile(`(?m)^[ \t]*function[ \t]+` + regexp.QuoteMeta(req.Function) + `[ \t]*\(([ \ta-zA-Z0-9_$,]+)\)`)
-	fields := declaration.FindStringSubmatch(string(src))
+	text, _ := project.ModuleEntry(string(src), req.Function)
+	fields := declaration.FindStringSubmatch(text)
 	if len(fields) != 2 {
 		return false
 	}
@@ -35,8 +36,8 @@ func sample() bool {
 	if arity < 1 || arity > 8 {
 		return false
 	}
-	program, err := goja.Compile("function.js", string(src), true)
-	if err != nil {
+	program, ok := checkedEntry("function.js", string(src), req.Function, true)
+	if !ok {
 		return false
 	}
 	probes := [][8]any{
@@ -57,10 +58,7 @@ func sample() bool {
 		seen[string(data)] = true
 		vm := goja.New()
 		vm.SetMaxCallStackSize(100)
-		if _, err := vm.RunProgram(program); err != nil {
-			return false
-		}
-		f, ok := goja.AssertFunction(vm.Get(req.Function))
+		f, ok := program.load(vm)
 		if !ok {
 			return false
 		}

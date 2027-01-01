@@ -27,8 +27,12 @@ func functionChecks() bool {
 	for _, helper := range checks.Helpers {
 		paths = append(paths, helper.Path)
 	}
-	var programs []*goja.Program
-	for _, path := range append(paths, checks.Path) {
+	var programs []checkedProgram
+	for i, path := range append(paths, checks.Path) {
+		name := checks.Function
+		if i < len(checks.Helpers) {
+			name = checks.Helpers[i].Function
+		}
 		if !project.Modifiable(path) {
 			return false
 		}
@@ -36,8 +40,8 @@ func functionChecks() bool {
 		if err != nil || len(source) > 4096 {
 			return false
 		}
-		program, err := goja.Compile(path, string(source), true)
-		if err != nil {
+		program, ok := checkedEntry(path, string(source), name, len(checks.Helpers) == 0)
+		if !ok {
 			return false
 		}
 		programs = append(programs, program)
@@ -45,25 +49,19 @@ func functionChecks() bool {
 	return runCases(programs, checks)
 }
 
-func runCases(programs []*goja.Program, checks project.FunctionChecks) bool {
+func runCases(programs []checkedProgram, checks project.FunctionChecks) bool {
 
 	passed := 0
 	for i, test := range checks.Cases {
 		vm := goja.New()
 		vm.SetMaxCallStackSize(100)
-		for n, program := range programs {
-			if _, err := vm.RunProgram(program); err != nil {
+		var f goja.Callable
+		for _, program := range programs {
+			var ok bool
+			f, ok = program.load(vm)
+			if !ok {
 				return false
 			}
-			if n < len(checks.Helpers) {
-				if _, ok := goja.AssertFunction(vm.Get(checks.Helpers[n].Function)); !ok {
-					return false
-				}
-			}
-		}
-		f, ok := goja.AssertFunction(vm.Get(checks.Function))
-		if !ok {
-			return false
 		}
 		args := make([]goja.Value, len(test.Args))
 		for k, arg := range test.Args {

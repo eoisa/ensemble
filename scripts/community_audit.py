@@ -242,9 +242,13 @@ def archive_checker(root):
     """Build the approved guest away from the one used by a running demo."""
     guest = root / ".local" / "inference" / "invitecheck.wasm"
     guest.parent.mkdir(parents=True)
-    env = dict(os.environ, GOOS="wasip1", GOARCH="wasm", CGO_ENABLED="0", GOTOOLCHAIN="go1.27.5")
-    sp.run(["go", "build", "-buildvcs=false", "-trimpath", "-ldflags=-s -w", "-o", guest,
-            "./examples/invitecheck"], env=env, timeout=600, check=True)
+    # Use the original first-party sources and module pins, even when the
+    # installed guest gains new behavior. No historical Git checkout needed.
+    archive = Path(__file__).resolve().parent / "testdata" / "guest-768d0446"
+    env = dict(os.environ, GOOS="wasip1", GOARCH="wasm", CGO_ENABLED="0",
+               GOWORK="off", GOTOOLCHAIN="go1.27.5")
+    sp.run(["go", "build", "-mod=readonly", "-buildvcs=false", "-trimpath", "-ldflags=-s -w",
+            "-o", guest.resolve(), "./examples/invitecheck"], cwd=archive, env=env, timeout=600, check=True)
     require(digest(guest) == "768d04466ba2eaa598b427986319aa5a6b505f0776cc48bb25e7daaefe6e5046",
             "the rebuilt checker differs from the original four-file study")
 
