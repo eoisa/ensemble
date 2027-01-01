@@ -8,9 +8,20 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/eoisa/isa-harness/internal/core"
 	"github.com/eoisa/isa-harness/internal/staging"
 	"github.com/jackc/pgx/v5/pgconn"
 )
+
+func TestWorkerLoginRefusal(t *testing.T) {
+	cause := errors.Join(core.ErrPoolLogin, errors.New("private login value"))
+	for _, step := range []processStage{"database connection", "database access checks"} {
+		got := step.failure([]string{"worker"}, cause)
+		if got.Error() != "worker failed during "+string(step)+" (pool_login)" {
+			t.Fatal("expected a specific, bounded worker login error")
+		}
+	}
+}
 
 func TestStartupLog(t *testing.T) {
 	const private = "synthetic-customer-config-name"

@@ -41,6 +41,12 @@ def exercise(root, tmp):
     def cli(*args, settings=env, expect_error=None):
         p = sp.run(["isa", *args], env=settings, capture_output=True, timeout=15)
         if expect_error:
+            if args[0] == "worker":
+                # Refuse unrelated startup errors and any extra log output,
+                # including private details from a database exception.
+                require(p.returncode == 1 and not p.stdout and p.stderr == expect_error.encode() + b"\n",
+                        "expected only a worker login refusal at the requested stage")
+                return
             require(p.returncode and expect_error in p.stderr.decode(), "unexpected result of " + args[0])
             return
         if p.returncode:
@@ -101,9 +107,10 @@ def exercise(root, tmp):
         south = dict(env, ISA_PROFILE="juniper/alex")
         first, second = run(north), run(south)
         one, two = pool(a), pool(b)
+        login_denied = "isa: worker failed during database access checks (pool_login)"
         for key, value in [("ISA_DATABASE_URL", runtime), ("ISA_CONFIG", str(b)),
                            ("ISA_POOL_LOGIN", two["ISA_POOL_LOGIN"]), ("ISA_CONFIG", str(config))]:
-            cli("worker", settings=dict(one, **{key: value}), expect_error="database login")
+            cli("worker", settings=dict(one, **{key: value}), expect_error=login_denied)
         queued(north, first)
         queued(south, second)
         worker = launch("worker", one)
@@ -117,7 +124,8 @@ def exercise(root, tmp):
         print("First worker delivered and checked in only for its own workspace. The second mission remains unclaimed.")
         receipt = cli("db-access", "revoke", one["ISA_POOL_LOGIN"], "ROTATION", settings=ops)
         require(receipt["retirement"] == "ROTATION" and worker.wait(timeout=10) != 0, "worker not drained")
-        cli("worker", settings=one, expect_error="database login")
+        # A retired login is rejected even earlier, when the connection opens.
+        cli("worker", settings=one, expect_error="isa: worker failed during database connection (pool_login)")
         cli("db-access", "allow", one["ISA_POOL_LOGIN"], "ISOLATION",
             settings=dict(ops, ISA_CONFIG=str(a)), expect_error="conflict")
         pending = run(north)
