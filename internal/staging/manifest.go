@@ -135,6 +135,13 @@ func (p Plan) deployment(kind string, c *config.Config, pool Pool) object {
 		pod["nodeSelector"].(object)[placementKey] = value
 		pod["tolerations"] = []object{{"key": placementKey, "operator": "Equal", "value": value, "effect": "NoSchedule"}}
 	}
+	if kind == worker && p.WorkerMinDomains > 0 {
+		pod["topologySpreadConstraints"] = []object{{
+			"maxSkew": 1, "minDomains": p.WorkerMinDomains, "topologyKey": "kubernetes.io/hostname",
+			"whenUnsatisfiable": "DoNotSchedule", "labelSelector": selector(worker),
+			"nodeAffinityPolicy": "Honor", "nodeTaintsPolicy": "Honor",
+		}}
+	}
 	d["spec"] = object{"replicas": pool.Replicas, "selector": selector(kind),
 		"strategy": object{"type": "Recreate"},
 		"template": object{"metadata": object{"labels": labels(kind)}, "spec": pod}}

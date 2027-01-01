@@ -47,6 +47,8 @@ The admission-only [test control plane](https://book.kubebuilder.io/reference/en
 
 ### Reserve a workspace and role on separate nodes
 
+For larger worker pools, [check the cost of losing a whole node](stage-capacity.md#check-a-node-outage-against-actual-placement) and consider the optional `workerMinDomains` spread rule. Dedicated nodes separate roles and tenants. Several task replicas can still share a node.
+
 The example sets `dedicatedNodes` to `true`. Each Deployment needs a Linux node whose `node-restriction.kubernetes.io/isa-pool` label matches that workspace and role. Its single pool toleration uses the same key and value with `Equal` and `NoSchedule`. The value depends on the namespace, tenant, workspace and role, so rotations and replica changes preserve placement. Omit the option for the original shared Linux placement.
 
 Read the assignments from the rendered list before provisioning either pool.

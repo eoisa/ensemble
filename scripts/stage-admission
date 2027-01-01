@@ -389,6 +389,16 @@ def placement(tmp, env, ctx, api, objects, publication):
         verify("worker-test", None)
         node("compute", pools["isa-worker"])
         verify("worker-test", "compute")
+        if not publication:
+            # One eligible node has resources for two worker pods. The
+            # second needs another hostname under the rendered spread rule.
+            spread, = specs["isa-worker"]["spec"]["topologySpreadConstraints"]
+            require(spread["minDomains"] == 2 and spread["maxSkew"] == 1, "wrong worker spread")
+            launch("isa-worker", "second-worker")
+            verify("second-worker", None)
+            node("compute-two", pools["isa-worker"])
+            verify("second-worker", "compute-two")
+            verify("worker-test", "compute")
         launch("isa-worker", "no-toleration", without_toleration=True)
         verify("no-toleration", None)
         if "isa-publisher" in specs:
@@ -411,10 +421,15 @@ def main():
     if publication:
         example /= "publication"
     env = {"ISA_CONFIG": str(example / "workspace.json")}
-    objects = json.loads(sp.check_output([ROOT / ".local/bin/isa", "stage", example / "plan.json"],
-                                         env=env, timeout=30))
     with tempfile.TemporaryDirectory(dir=CACHE) as folder:
         tmp = Path(folder)
+        plan = example / "plan.json"
+        if schedule and not publication:
+            settings = json.loads(plan.read_bytes())
+            settings["workerMinDomains"] = 2
+            plan = tmp / "spread.json"
+            plan.write_text(json.dumps(settings))
+        objects = json.loads(sp.check_output([ROOT / ".local/bin/isa", "stage", plan], env=env, timeout=30))
         binaries(tmp, schedule)
         clean = {"HOME": str(tmp), "PATH": os.environ["PATH"], "GOMAXPROCS": "2"}
         control_plane(tmp, clean, trust(tmp, clean), objects, schedule, publication)

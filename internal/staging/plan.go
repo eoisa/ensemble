@@ -20,6 +20,7 @@ type Plan struct {
 	Tenant           string         `json:"tenant"`
 	Space            string         `json:"space"`
 	DedicatedNodes   bool           `json:"dedicatedNodes,omitempty"`
+	WorkerMinDomains int            `json:"workerMinDomains,omitempty"`
 	Namespace        string         `json:"namespace"`
 	Image            string         `json:"image"`
 	ConfigSecret     string         `json:"configSecret"`
@@ -168,6 +169,9 @@ func (p Plan) validate(c *config.Config) error {
 	if !p.API.valid() || !p.Workers.valid() || p.API.Login == p.Workers.Login || !label.MatchString(p.ConfigSecret) ||
 		p.ConfigSecret == p.API.Secret || p.ConfigSecret == p.Workers.Secret || p.API.Secret == p.Workers.Secret {
 		return errors.New("check resource limits, distinct pool logins and three separate Secret names")
+	}
+	if p.WorkerMinDomains != 0 && (p.WorkerMinDomains < 2 || p.WorkerMinDomains > p.Workers.Replicas) {
+		return errors.New("workerMinDomains must be between two and the worker replica count")
 	}
 	if p.API.MatrixThreads != 0 || !matrixThreadLimit(w, p.Workers.MatrixThreads) {
 		return errors.New("matrix child threads require an opted-in matrix worker and are mandatory for CEL")

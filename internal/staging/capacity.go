@@ -21,6 +21,7 @@ type MatrixPlacement struct {
 }
 
 type CapacityCheck struct {
+	Nodes         *WorkerNodes     `json:"nodes,omitempty"`
 	Scenario      string           `json:"scenario"`
 	Source        string           `json:"sourceDigest"`
 	Target        int              `json:"target"`
@@ -116,7 +117,7 @@ func (r CapacityCheck) alternative(p Plan) (Plan, bool) {
 	// fewer slots so less work depends on a single replica.
 	var best Plan
 	for slots := min(p.Workers.Slots, core.MaxPolicySlots); slots >= 1; slots-- {
-		replicas := (target+slots-1)/slots + lost
+		replicas := max(p.WorkerMinDomains, (target+slots-1)/slots+lost)
 		if replicas*slots > r.Limit || target+lost*slots > r.Jobs || lost*slots > r.Retries {
 			continue
 		}

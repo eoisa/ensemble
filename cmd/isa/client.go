@@ -33,6 +33,8 @@ const help = `isa · mission control
   isa key-digest                            Read a model key from a pipe and print its digest
   isa stage-capacity CONFIG PLAN MATRIX TARGET LOST_REPLICAS
                                             Check matrix slots and retries under worker loss
+  isa stage-capacity CONFIG PLAN MATRIX TARGET --nodes N PODS
+                                            Check losing the busiest N nodes from a Pod list
   isa stage-review CONFIG PLAN ...          Compare two or more workspace deployments offline
   isa stage PLAN.json                       Render Kubernetes resources for one workspace
   isa validate [--worker|--publisher]       Check configuration locally without network access

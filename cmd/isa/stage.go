@@ -80,13 +80,18 @@ func checkStage(c *config.Config, command string) error {
 }
 
 func stageCapacity(args []string, out io.Writer) error {
-	const usage = "use isa stage-capacity CONFIG PLAN MATRIX TARGET LOST_REPLICAS"
-	if len(args) != 5 {
+	const usage = "use isa stage-capacity CONFIG PLAN MATRIX TARGET LOST_REPLICAS or TARGET --nodes N PODS"
+	nodes := len(args) == 7 && args[4] == "--nodes"
+	if len(args) != 5 && !nodes {
 		return errors.New(usage)
 	}
 	target, e1 := strconv.Atoi(args[3])
-	lost, e2 := strconv.Atoi(args[4])
-	if e1 != nil || e2 != nil || target <= 0 || lost < 0 || strconv.Itoa(target) != args[3] || strconv.Itoa(lost) != args[4] {
+	count := args[4]
+	if nodes {
+		count = args[5]
+	}
+	lost, e2 := strconv.Atoi(count)
+	if e1 != nil || e2 != nil || target <= 0 || lost < 0 || strconv.Itoa(target) != args[3] || strconv.Itoa(lost) != count || nodes && lost == 0 {
 		return errors.New(usage)
 	}
 	c, err := config.Read(args[0])
@@ -106,7 +111,20 @@ func stageCapacity(args []string, out io.Writer) error {
 	if err != nil {
 		return errors.New("cannot read a valid matrix")
 	}
-	report, err := staging.CheckCapacity(c, p, source, target, lost)
+	var report staging.CapacityCheck
+	if nodes {
+		pods := os.Stdin
+		if args[6] != "-" {
+			pods, err = os.Open(args[6])
+			if err != nil {
+				return errors.New("cannot open the worker pod list")
+			}
+			defer pods.Close()
+		}
+		report, err = staging.CheckWorkerNodes(c, p, source, target, lost, pods)
+	} else {
+		report, err = staging.CheckCapacity(c, p, source, target, lost)
+	}
 	if err != nil {
 		return err
 	}

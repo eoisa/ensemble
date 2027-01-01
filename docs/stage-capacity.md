@@ -51,6 +51,39 @@ The report uses the validated manifest. Match `sourceDigest` against `isa corpus
 
 A nonempty findings list returns a failing exit status even if there is a feasible alternative. Invalid input, a different evaluator or a matrix beyond the workspace's approved workload limits stops the command before reporting a result.
 
+## Check a node outage against actual placement
+
+Two worker replicas can occupy the same machine. After rollout, use a fresh, complete [pod listing](https://kubernetes.io/docs/reference/kubectl/generated/kubectl_get/) from the expected cluster and namespace. This example asks what would happen if the busiest **one node** disappeared before any reassignment.
+
+```sh
+# In Bash, with the approved kubectl context already selected
+set -o pipefail
+kubectl get pods --namespace "$NAMESPACE" \
+  --selector 'app.kubernetes.io/name=isa-harness,app.kubernetes.io/component=worker' \
+  -o json |
+  isa stage-capacity workspace.json plan.json matrix.ndjson 25000 --nodes 1 -
+```
+
+Use `--nodes 2 -` for the combined loss of the two busiest machines. A private JSON path can replace the final hyphen. The planner makes no network calls. It reads a Kubernetes v1 List or PodList of up to 64 MiB. Keep the input private. Pod definitions can contain sensitive environment values. The output lists counts in descending order without pod names, hostnames or environment values. The usual source digest and aggregate resource totals remain in the report.
+
+Check that the namespace, deployment identity and rendered pins match. The planner requires the intended number of distinct worker pods, all from one ReplicaSet, [running and ready](https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/), with no deletion in progress. A missing pod, partial page or mismatch fails the check. Wait for rollout to settle, then collect another listing. Do not remove pending or [terminating replicas](https://kubernetes.io/docs/concepts/workloads/controllers/deployment/) from the input to obtain a successful result.
+
+| Synthetic placement for 56 workers with 500 slots each | Nodes lost | Interrupted assignments | Slots left above 25,000 | Retries left of 1,000 |
+| --- | ---: | ---: | ---: | ---: |
+| Two pods on each of 28 nodes | 1 | 1,000 | 2,000 | 0 |
+| Three on one, one on another, two on the rest | 1 | 1,500 | 1,500 | −500 |
+| Two pods on each of 28 nodes | 2 | 2,000 | 1,000 | −1,000 |
+
+Run `make stage-capacity` to reproduce these cases on a 35,000-job policy input. The first fits exactly within the retry allowance. The other two have room in the slot count and still fail. A negative `nodes.slotsAboveTarget` means a slot shortfall. A negative `nodes.retriesAboveLoss` means a retry shortfall. A replacement shape would need a new placement, so this report omits `alternative`.
+
+The observation groups pods by `spec.nodeName`. It assumes workers occupy their full planned slots and grants lost with a node use a retry. Kubernetes readiness cannot establish actual agent activity, live leases, identities of physical hosts or elapsed time. The tool cannot authenticate a listing, check its age or prove all matching pods were included. Compare node identities to the infrastructure inventory. The estimate excludes simultaneous loss of an API, database or provider, prior retries and shared power, network or zone failures. Check [worker reports](worker-pools.md) separately.
+
+### Ask the scheduler to spread workers
+
+To request a balanced layout over at least 28 eligible hostname domains, set `"workerMinDomains": 28` at the top level of the example 56-replica plan. The optional value must be between two and the number of task replicas. Omit it for the original scheduling policy. Only the task Deployment receives the constraint. Existing workspace selectors and taints remain in force.
+
+The renderer requests [Kubernetes topology spread](https://kubernetes.io/docs/concepts/scheduling-eviction/topology-spread-constraints/) by `kubernetes.io/hostname` with a skew of one and `DoNotSchedule`, honoring affinity and taints. When fewer than the requested number of domains are eligible, Kubernetes uses zero as the minimum for this calculation. Extra replicas may stay pending even on a machine with free CPU. The constraint applies during scheduling. Removing pods can unbalance the layout. Check after replacements or scaling. The node review reports `worker_spread` if too few distinct nodes are occupied or their worker counts differ by more than one. Confirm a unique, stable hostname label on every eligible node.
+
 ## What still needs a live trial
 
 A successful check cannot promise throughput, supplier access, CPU time, timely heartbeats or spare capacity under concurrent customers. The local [interruption experiment](policy-loss.md) deliberately used differently sized worker processes. This deployment check evaluates the **uniform replicas in one staging plan**. Verify the actual image, checker digest, worker identity, placement and resource quotas on the intended cluster. Confirm realistic failure domains, including several replicas on the same node. Verify activity and completion with [measured tool work](measurements.md) and independent replay.
