@@ -196,6 +196,24 @@ This was a synthetic, time-shared tool workload on Apple Silicon. It tested no p
 
 After [a settlement failure](two-hosts.md#first-two-host-half-hour), the [repeat with batched settlement](two-hosts.md#a-complete-half-hour-on-two-hosts) sustained 27,998 to 28,000 workers. Both passes matched all 48,547,233,792 comparisons. All four samples on the separate Linux host passed while all four on the shared Mac exceeded the relative latency limit. The compiled checkers time-shared the primary computer.
 
+## Time spent rechecking the results
+
+The live policy worker offers other jobs a turn after every eight decisions. Tens of thousands of workers can be sharing the machine and their individual progress matters. Offline replay runs a much smaller group at once and gets no activity credit. It now omits those extra scheduling calls. It keeps the original per-case comparison, progress callbacks, clock observations, cancellation and deadline checks. The change applies only to offline policy evaluation. It cannot change a live worker's progress record.
+
+We tested the two paths in one binary using six workers, two jobs each and the same twelve assignments from the 912-step grid. Every job had to return the full count and report progress in order. The order of treatments was reversed in the middle two pairs. The decision rule before the first measurement was at least three wins in four pairs and at least 5% lower median time, repeated with our other heavy workloads stopped.
+
+| Other harness work on the Mac | Live scheduling in replay, seconds | Offline scheduling, seconds | Change in median |
+| --- | --- | --- | ---: |
+| During a large independent replay | 3.266, 2.777, 2.992, 3.958 | 2.234, 1.731, 1.748, 2.979 | −36.4% |
+| With our other heavy workloads stopped | 2.996, 2.815, 2.742, 2.734 | 1.783, 1.886, 1.863, 1.828 | −33.6% |
+
+All eight pairs favored the change. These small samples omit service time, disk reads and final report processing. The first [model-led half hour](two-hosts.md#letting-the-model-choose-shorter-assignments) that passed used the original replay path. Its archived results are unchanged.
+
+```sh
+GOMAXPROCS=6 ISA_COMPARE_SCHEDULING=yes go test -count=1 -v -timeout 6m \
+  -run '^TestReplayScheduling$' ./internal/sandbox
+```
+
 ## Run a new trial
 
 Use a private development machine with the [local toolchain](../README.md#run-locally). These commands create disposable databases, generate temporary logins and can occupy many CPU cores for an extended time. They never run as part of routine CI. Expect different timings on another host. Inspect the printed directory under `.local`. A completed run can miss its predeclared activity goal.

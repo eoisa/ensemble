@@ -225,7 +225,7 @@ func (e *Evaluator) Replay(ctx context.Context, set *workset.Prepared, n int) (i
 		if err != nil || !ok {
 			return 0, errors.New("invalid matrix or group")
 		}
-		passed, _, err := e.series(ctx, set.Source(), table, entry, m.JobSeconds)
+		passed, _, err := e.walkPages(ctx, set.Source(), table, entry, m.JobSeconds, func(n int) { observed.PageComplete(ctx, n) }, nil, false)
 		return passed, err
 	}
 	checks, err := set.Checks(n)
@@ -242,6 +242,9 @@ func (e *Evaluator) series(ctx context.Context, source project.Snapshot, table *
 	return e.walk(ctx, source, table, entry, seconds, func(n int) { observed.PageComplete(ctx, n) }, nil)
 }
 func (e *Evaluator) walk(ctx context.Context, source project.Snapshot, table *workset.Table, entry workset.Entry, seconds int, completed func(int), failed func(error, error)) (int, observed.Capture, error) {
+	return e.walkPages(ctx, source, table, entry, seconds, completed, failed, true)
+}
+func (e *Evaluator) walkPages(ctx context.Context, source project.Snapshot, table *workset.Table, entry workset.Entry, seconds int, completed func(int), failed func(error, error), cooperate bool) (int, observed.Capture, error) {
 	deadline, cancel := context.WithTimeout(ctx, time.Duration(seconds)*time.Second)
 	defer cancel()
 	var progress observed.Capture
@@ -273,7 +276,7 @@ func (e *Evaluator) walk(ctx context.Context, source project.Snapshot, table *wo
 	if job != nil {
 		err = table.WalkPolicy(entry, func(page *workset.PolicyPage) error {
 			count := page.Remaining()
-			n, batch, err := checkPolicyPage(deadline, job, page)
+			n, batch, err := runPolicyPage(deadline, job, page, cooperate)
 			return accept(count, n, batch, err)
 		})
 	} else {
