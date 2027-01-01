@@ -1313,7 +1313,12 @@ test('protected evaluation with paged mismatches, replayable job identities and 
   await expect(page.getByRole('region', { name: 'Observed worker activity' })).toContainText(
     '25 of 25 jobs graded',
   )
-  await page.getByLabel('Question for the lead').fill('Which jobs failed?')
+  await page.getByRole('button', { name: 'Suggested questions' }).click()
+  const choices = page.getByRole('dialog', { name: 'Suggested questions' })
+  await expect(choices.getByText('Did we meet the target in the planned window?')).toBeVisible()
+  await expect(choices.getByText('Are builders repeating themselves?')).toHaveCount(0)
+  await choices.getByText('Which jobs failed?').click()
+  await expect(page.getByLabel('Question for the lead')).toHaveValue('Which jobs failed?')
   await page.getByLabel('Question for the lead').press('Enter')
   await expect(page.locator('.chat')).toContainText('The first mismatch is in job 1')
   await page.getByLabel('Question for the lead').fill('Did we meet the simultaneous worker target?')

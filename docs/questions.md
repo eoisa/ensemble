@@ -6,6 +6,12 @@ The answer comes from authorized mission records. No model is called, no proposa
 
 Ask **What assumption and alternative guided the plan?** to see a [working assumption](assumptions.md), any [verified outcome](assumptions.md#compare-the-plan-with-the-result) and recent plans from the same revision. The answer links complete observations from the current planning request when available. It also explains limits on the conclusions they support. For example, a test of the sign-in destination cannot establish an increase in first projects opened. The check proposed by the lead may still need verification.
 
+### Find questions that apply to your mission
+
+In an empty question field, choose **Suggested questions** beside the microphone or send button. You can edit the wording before sending. Escape closes the list. The button stays hidden while you're writing, changing an objective or comparing an earlier answer.
+
+A blocked mission offers **What do you need from me?** A change with supporting files offers **Are builders repeating themselves?** A timed evaluation offers **Did we meet the target in the planned window?** Availability follows the current mission and your existing permission to ask.
+
 ## Are builders repeating themselves?
 
 Ask **Are builders repeating themselves?** in a change mission or run `isa ask MISSION_ID "Did builders get stuck?"`. The lead counts individual file assignments, reports after two or more failures, and later assignments for that same file by the same parent. The answer includes the recorded builder turns on those later assignments and how often the builder reported another finding after repeated failures. An additional attempt can be useful when the team has new evidence. If it keeps reaching the same outcome, pause and change the scope or evidence before spending more.

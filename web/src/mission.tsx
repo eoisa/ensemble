@@ -15,6 +15,7 @@ import {
   GitPullRequest,
   History,
   MessagesSquare,
+  MessageCircleQuestion,
   Network,
   Pause,
   Play,
@@ -49,6 +50,7 @@ import type {
 } from './api'
 import { Dialog, Events, Mark, Notice, SafeLink } from './shared'
 import { CheckedSummary } from './checks'
+import { LeadQuestions } from './lead-questions'
 import { StopReceipt } from './recall'
 import { Clarification } from './clarify'
 import { canInvestigate, Investigation } from './investigation'
@@ -786,6 +788,10 @@ export function MissionPage({ id, o, refresh }: { id: string; o: Overview; refre
       ? draft
       : { scope, changing: !canAsk, text: '' }
   const { changing, text, since } = current
+  const suggestions = ['questions', o.tenant, o.workspace.id, o.actor.id, scope, m.generation].join(
+    '/',
+  )
+  const canSuggest = canAsk && !changing && !busy && !text && !since
   const voicePause = canAsk && !changing && !busy && running(m)
   function compare(entry: Detail['messages'][number]) {
     if (
@@ -1217,7 +1223,7 @@ export function MissionPage({ id, o, refresh }: { id: string; o: Overview; refre
                 }}
               />
               {changing && <small>New revision · restores starting limits</small>}
-              <div className="row spread">
+              <div className="row spread questionTools">
                 {canRevise && canAsk ? (
                   <button
                     disabled={busy}
@@ -1232,7 +1238,19 @@ export function MissionPage({ id, o, refresh }: { id: string; o: Overview; refre
                 ) : (
                   <small>Read-only · mission records</small>
                 )}
-                <span className="row">
+                <span className="row questionActions">
+                  {canSuggest && (
+                    <button
+                      className="icon"
+                      type="button"
+                      aria-label="Suggested questions"
+                      title="Suggested questions"
+                      aria-haspopup="dialog"
+                      onClick={() => open(suggestions)}
+                    >
+                      <MessageCircleQuestion size={16} />
+                    </button>
+                  )}
                   <Dictation
                     key={[investigation, changing, voicePause].join('/')}
                     pauseCurrent={
@@ -1294,6 +1312,21 @@ export function MissionPage({ id, o, refresh }: { id: string; o: Overview; refre
           </div>
         </section>
       </div>
+      {canSuggest && modal === suggestions && (
+        <LeadQuestions
+          key={suggestions}
+          mission={m}
+          close={() => open('')}
+          choose={(prompt) => {
+            const field = editor.current
+            open('')
+            setDraft({ ...current, text: prompt })
+            requestAnimationFrame(() => {
+              if (field && field === editor.current && field.value === prompt) field.focus()
+            })
+          }}
+        />
+      )}
       {investigate && modal === investigation && (
         <Investigation
           key={investigation}

@@ -1,0 +1,44 @@
+.steer .questionTools {
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.steer .questionActions {
+  gap: 4px;
+  margin-left: auto;
+}
+.questionIntro {
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--muted);
+  margin: 6px 0 15px;
+}
+.questionChoices {
+  border-top: 1px solid var(--line);
+  padding-top: 6px;
+  display: grid;
+  gap: 3px;
+}
+.questionChoices .plain {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr) 14px;
+  align-items: center;
+  gap: 12px;
+  text-align: left;
+  justify-items: start;
+  line-height: 1.45;
+  font-size: 13px;
+  font-weight: 500;
+  padding: 12px 10px;
+  color: var(--dark);
+}
+.questionChoices .plain svg:first-child {
+  color: var(--purple);
+}
+.questionChoices .plain svg:last-child {
+  color: var(--muted);
+}
+.questionChoices .plain:hover,
+.questionChoices .plain:focus-visible {
+  background: #f3f1ff;
+  color: var(--purple);
+}
