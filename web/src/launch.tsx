@@ -26,6 +26,7 @@ type ReadingLabel = {
 }
 type ExpectedReadings = { lead: string; reviewer: string; entries: ReadingLabel[] }
 type PilotLaunch = {
+  singlePilot?: boolean
   previewId: string
   at: string
   scope: { tenant: string; space: string }
@@ -49,6 +50,7 @@ function savePilot(p: PilotLaunch) {
     sourceReview: p.sourceReview,
     budget: p.budget,
     ownerChecksRequired: p.ownerChecksRequired,
+    ...(p.singlePilot ? { singlePilot: true } : {}),
     ...(p.requireEachFile ? { requireEachFile: true } : {}),
   }
   const link = document.createElement('a')
@@ -161,6 +163,8 @@ export function checkTerms(
       p.budget !== v.budget ||
       typeof p.at !== 'string' ||
       Date.parse(p.at) !== Date.parse(v.at) ||
+      (p.singlePilot !== undefined && typeof p.singlePilot !== 'boolean') ||
+      !!p.singlePilot !== !!v.singlePilot ||
       p.ownerChecksRequired !== !!v.requireHoldout ||
       p.requireEachFile !== v.requireEachFile
     ) {

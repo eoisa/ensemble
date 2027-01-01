@@ -35,6 +35,7 @@ async function draft(page: Page, local: boolean, singlePilot = false) {
   let stale = false
   let differentWorkspace = false
   let omissionMismatch = false
+  let allowanceMismatch = false
   await page.route('**/v1/workspaces/product/mission-preview', (r) => {
     const q = r.request().postDataJSON()
     expect(r.request().headers()['x-isa-view']).toBe(
@@ -66,6 +67,7 @@ async function draft(page: Page, local: boolean, singlePilot = false) {
               snapshot,
               budget: q.budget,
               ownerChecksRequired: true,
+              singlePilot: allowanceMismatch ? undefined : singlePilot,
               requireEachFile: omissionMismatch ? undefined : true,
               binding: 'b'.repeat(64),
               sourceReview: 'd'.repeat(64),
@@ -136,6 +138,9 @@ async function draft(page: Page, local: boolean, singlePilot = false) {
   return {
     previews,
     sends,
+    omitAllowance: () => {
+      allowanceMismatch = true
+    },
     omitCheck: () => {
       omissionMismatch = true
     },
@@ -263,6 +268,15 @@ test('a different workspace cannot supply the checked publication receipt', asyn
   expect(goal.sends).toHaveLength(0)
 })
 
+test('pilot launch requires matching start limits on the receipt', async ({ page }) => {
+  const goal = await draft(page, false, true)
+  goal.omitAllowance()
+  await page.getByLabel('Mission goal').press('Enter')
+  await expect(page.getByRole('alert')).toContainText('launch receipt differs')
+  await expect(page.getByRole('dialog', { name: 'Mission check' })).toHaveCount(0)
+  expect(goal.sends).toHaveLength(0)
+})
+
 test('a receipt cannot silently drop the file check', async ({ page }) => {
   const goal = await draft(page, false)
   goal.omitCheck()
@@ -280,6 +294,12 @@ for (const width of [375, 1440])
     await expect(page.getByRole('button', { name: 'Start mission', exact: true })).toHaveCount(0)
     await page.getByLabel('Mission goal').press('Enter')
     await expect(modal).toContainText('One pilot mission.')
+    const [download] = await Promise.all([
+      page.waitForEvent('download'),
+      modal.getByRole('button', { name: 'Save launch receipt' }).click(),
+    ])
+    const receipt = JSON.parse(await readFile(await download.path(), 'utf8'))
+    expect(receipt.singlePilot).toBe(true)
     expect(goal.previews).toHaveLength(1)
     expect(goal.sends).toHaveLength(0)
     expect(await modal.evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThan(2)

@@ -25,6 +25,9 @@ const (
 func DeviceBinding(checker string) string { return Digest([]byte(DeviceModel + "\n" + checker)) }
 
 type Mission struct {
+	// Capture the admission rule at creation. Later configuration changes
+	// must not change the history of the original launch.
+	SinglePilot      bool              `json:"singlePilot,omitempty"`
 	Verifies         *DeliveryLink     `json:"verifies,omitempty"`
 	EvaluationChoice *EvaluationChoice `json:"evaluationChoice,omitempty"`
 	AssumptionID     string            `json:"assumptionId,omitempty"`

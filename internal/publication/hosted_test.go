@@ -112,7 +112,11 @@ func (b browser) send(path string, body any, key string, want int) []byte {
 
 func (b browser) once(path string, body any) string {
 	b.t.Helper()
-	key := core.ID("launch")
+	return b.agreedReceipt(path, body, core.ID("launch"))
+}
+
+func (b browser) agreedReceipt(path string, body any, key string) string {
+	b.t.Helper()
 	first := b.send(path, body, key, 200)
 	second := b.send(path, body, key, 200)
 	var receipt core.Receipt
@@ -270,6 +274,9 @@ func hostedLaunch(t *testing.T, setup *core.Store, cfg *config.Config, src proje
 	primary.Sandbox = &checker
 	primary.GitHub.Snapshot = source
 	primary.GitHub.Files = files
+	// Exercise the same customer launch limit with distinct task and
+	// publisher processes, including each forced loss of a response.
+	primary.Policy.SinglePilot = split != nil
 	cfg.Workspaces = []config.Workspace{primary, peer}
 	if split != nil {
 		primary.ProcessLogins = &core.ProcessLogins{API: core.ID("isa_pool_api"), Tasks: core.ID("isa_pool_tasks"), Publisher: core.ID("isa_pool_publisher")}
@@ -297,6 +304,7 @@ func hostedLaunch(t *testing.T, setup *core.Store, cfg *config.Config, src proje
 		t.Fatal("wrong number of identity exchanges")
 	}
 	var view struct {
+		Workspace    core.Workspace
 		PairedSource string
 		Destination  struct {
 			Snapshot, Repository string
@@ -304,7 +312,7 @@ func hostedLaunch(t *testing.T, setup *core.Store, cfg *config.Config, src proje
 		}
 	}
 	data = user.send("/v1/overview", nil, "", 200)
-	if json.Unmarshal(data, &view) != nil || view.Destination.Snapshot != source || view.Destination.Repository != primary.GitHub.Repository || view.Destination.Issue != primary.GitHub.Issue {
+	if json.Unmarshal(data, &view) != nil || view.Workspace.SinglePilot != primary.Policy.SinglePilot || view.Destination.Snapshot != source || view.Destination.Repository != primary.GitHub.Repository || view.Destination.Issue != primary.GitHub.Issue {
 		t.Fatal("wrong publication consent details")
 	}
 	var allowed string
@@ -346,6 +354,9 @@ func hostedLaunch(t *testing.T, setup *core.Store, cfg *config.Config, src proje
 	}
 	ownerChecks := checker.Function != nil && checker.Function.Holdout != nil
 	eachFile := ownerChecks && checker.Function.Holdout.RequireEachFile
+	if terms.SinglePilot != primary.Policy.SinglePilot {
+		t.Fatal("launch receipt disagrees with workspace limit")
+	}
 	if terms.RequireHoldout != ownerChecks {
 		t.Fatal("extra check missing from launch preview")
 	}
@@ -354,7 +365,7 @@ func hostedLaunch(t *testing.T, setup *core.Store, cfg *config.Config, src proje
 	}
 	if evidence != nil {
 		var checked core.LaunchPreview
-		if json.Unmarshal(data, &checked) != nil || checked.Pilot == nil || checked.Pilot.Preview != terms.ID || checked.RequireEachFile != eachFile || checked.Pilot.RequireEachFile != eachFile {
+		if json.Unmarshal(data, &checked) != nil || checked.Pilot == nil || checked.Pilot.SinglePilot != primary.Policy.SinglePilot || checked.Pilot.Preview != terms.ID || checked.RequireEachFile != eachFile || checked.Pilot.RequireEachFile != eachFile {
 			t.Fatal("missing pilot launch receipt")
 		}
 		evidence.save(t, "launch", checked.Pilot)
@@ -364,7 +375,13 @@ func hostedLaunch(t *testing.T, setup *core.Store, cfg *config.Config, src proje
 	disabled := launch
 	disabled.Publish = false
 	user.send(root+"missions", disabled, core.ID("different"), 400)
-	id := user.once(root+"missions", launch)
+	if split != nil {
+		unchecked := launch
+		unchecked.PreviewID = ""
+		user.send(root+"missions", unchecked, core.ID("unchecked"), 400)
+	}
+	startKey := core.ID("launch")
+	id := user.agreedReceipt(root+"missions", launch, startKey)
 	path := "/v1/missions/" + id
 	peerRequest(path, nil, "", 404)
 	peerRequest(path+"/commands", core.Control{Action: "stop"}, core.ID("stop"), 404)
@@ -433,6 +450,20 @@ func hostedLaunch(t *testing.T, setup *core.Store, cfg *config.Config, src proje
 				time.Sleep(remaining + 250*time.Millisecond)
 			}
 			t.Log("The workspace showed one mission awaiting a publisher and no recent publisher check-in")
+		}
+		if split != nil {
+			// After a crash, withholding, or delivery, retrying must
+			// converge on the first committed ID. No fresh proposal.
+			if again := user.agreedReceipt(root+"missions", launch, startKey); again != id {
+				t.Fatal("original launch lost after processing")
+			}
+			user.send(root+"missions", launch, core.ID("another"), 400)
+			fresh := launch
+			fresh.PreviewID = ""
+			if !bytes.Contains(user.send(root+"mission-preview", fresh, core.ID("recheck"), 400), []byte("already started")) {
+				t.Fatal("pilot allowance reopened after processing")
+			}
+			t.Log("A repeated start returned the same mission. Fresh starts and previews remain closed.")
 		}
 		if investigate {
 			hostedInvestigation(t, cfg, worker, user, other, want)
@@ -543,6 +574,7 @@ func hostedLaunch(t *testing.T, setup *core.Store, cfg *config.Config, src proje
 		var proof core.PilotRecord
 		raw = user.send(path+"/pilot-record", nil, "", 200)
 		if json.Unmarshal(raw, &proof) != nil || !proof.Consistent() || proof.GitHub.Record != record.Record ||
+			proof.SinglePilot != primary.Policy.SinglePilot || got.Mission.SinglePilot != primary.Policy.SinglePilot ||
 			proof.Usage.Spent != got.Mission.Spent || proof.OwnerChecked != ownerChecks || proof.EachFileChecked != eachFile ||
 			proof.Budget != got.Mission.Budget || proof.SourceReview != got.Mission.SourceReview {
 			t.Fatal("inconsistent pilot record")

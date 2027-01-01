@@ -154,7 +154,7 @@ func TestSinglePilotOnTwoServers(t *testing.T) {
 		response := send(h, admin, "POST", check, termJSON(fresh))
 		expect(t, response, 200)
 		var v core.LaunchPreview
-		if json.Unmarshal(response.Body.Bytes(), &v) != nil || v.Pilot == nil || !v.SinglePilot || v.ID == "" || i > 0 && q.PreviewID != v.ID {
+		if json.Unmarshal(response.Body.Bytes(), &v) != nil || v.Pilot == nil || !v.Pilot.SinglePilot || !v.SinglePilot || v.ID == "" || i > 0 && q.PreviewID != v.ID {
 			t.Fatal("different terms or missing pilot restriction", response.Body.String())
 		}
 		q.PreviewID = v.ID

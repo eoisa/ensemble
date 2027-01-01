@@ -14,11 +14,15 @@ For a fresh, dedicated customer trial, the operator can set `"singlePilot": true
 
 Previewing and rejected submissions do not spend a start. The first accepted mission uses it even if cancelled, stopped immediately or archived. A second request with a different key fails, including one sent to another API replica by another administrator. The original actor can replay the original request with its original key to recover the same receipt, subject to current authentication and access. A standalone evaluation, scripted example or unchecked start cannot consume the launch.
 
+For an opted-in run, verify that `singlePilot` is `true` in the saved launch receipt, offline plan, delivery record and final comparison. The launch, plan and comparison must agree. The receipt reflects the rule when the operator started this mission. It cannot certify that an operator kept the rule enabled afterward. Older exports without this field carry no evidence of a single-launch restriction. Keep the original CLI and evidence for those trials.
+
 The service checks the existing mission rows while holding the workspace writer lock. The mission and command receipt commit in the same transaction. An operator cannot enable the setting on an already used workspace. Reapplying the same deployment preserves the limit. Deliberately changing the deployment to remove it requires the [normal change procedure](connected.md#change-an-existing-deployment).
 
 This limits **mission starts in one database**. It does not validate the contents of an offline plan, freeze the goal after launch, change existing control permissions, cap an individual external charge or deduplicate work in another workspace. Pausing, resuming, approved corrections and normal steering of that mission remain available. A revised goal or changed budget can still fail the original pilot review. Preserve the recovery fence on a restored database and compare with the external accounts before admitting work.
 
 The two-server test uses separate database pools, a local identity provider and two administrator sessions in one configured workspace. On 1 January 2027, 24 consecutive races with Go's race detector each allowed one start. The other administrator could neither reuse the winner's preview nor launch a second mission. Replaying the winning command returned the original mission before and after a stop. The test runs no task workers and contacts no model or GitHub account.
+
+The five local process tests on 1 January 2027 used the same limit. They checked rejected, changed and accepted owner checks, a model process crash and a publisher crash after a simulated issue edit. Each run recovered the original launch receipt on retry and refused a fresh preview and start. These tests use simulated vendor accounts. A live pilot still needs a statement review and an independent read of GitHub.
 
 ## Before launch
 

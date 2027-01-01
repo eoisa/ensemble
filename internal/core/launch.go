@@ -9,6 +9,7 @@ import "time"
 // preview identifier binds the normalized goal, actor, limits and exact
 // deployment. It carries no authorization to submit the mission.
 type PilotLaunch struct {
+	SinglePilot     bool      `json:"singlePilot,omitempty"`
 	RequireEachFile bool      `json:"requireEachFile,omitempty"`
 	Preview         string    `json:"previewId"`
 	At              time.Time `json:"at"`
@@ -133,6 +134,7 @@ func (t *Tx) checkLaunch(in NewMission, m *Mission, source storedSource, preview
 			return invalid("the launch settings have changed. Check this request again")
 		}
 		m.PreviewID = reviewed
+		m.SinglePilot = t.Workspace.SinglePilot
 		return nil
 	}
 	f, err := t.preview(*m)
@@ -151,7 +153,7 @@ func (t *Tx) checkLaunch(in NewMission, m *Mission, source storedSource, preview
 		RequireEachFile: m.RequireEachFile, RequireHoldout: m.RequireHoldout, AssignFiles: m.AssignFiles, Publish: m.Publish, Forum: m.Forum, WaitForOwner: m.WaitForOwner,
 	}
 	if m.pilotEligible() {
-		preview.Pilot = &PilotLaunch{Preview: id, At: t.Now.UTC(), Scope: t.Scope, Snapshot: m.Snapshot, Binding: m.Binding,
+		preview.Pilot = &PilotLaunch{SinglePilot: t.Workspace.SinglePilot, Preview: id, At: t.Now.UTC(), Scope: t.Scope, Snapshot: m.Snapshot, Binding: m.Binding,
 			SourceReview: m.SourceReview, Budget: m.Budget, OwnerChecks: m.RequireHoldout, RequireEachFile: m.RequireEachFile}
 	}
 	if m.ChoosingOnAccount() {

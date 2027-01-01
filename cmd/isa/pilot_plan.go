@@ -31,6 +31,7 @@ type pilotInputs struct {
 }
 
 type pilotPlan struct {
+	SinglePilot     bool       `json:"singlePilot,omitempty"`
 	Preview         string     `json:"previewId"`
 	LaunchBudget    int64      `json:"launchBudgetMicros"`
 	Scope           core.Scope `json:"scope"`
@@ -87,7 +88,7 @@ func (p *pilotInputs) plan(ctx context.Context, cfg *config.Config, scope core.S
 	c, s, f := p.Selection, p.Split, w.Sandbox.Function
 	l := p.Launch
 	if len(l.Preview) != 64 || strings.Trim(l.Preview, "0123456789abcdef") != "" || l.At.IsZero() || l.At.After(at) ||
-		l.Scope != scope || l.Snapshot != w.Sandbox.Snapshot || l.Binding != w.Binding() || l.SourceReview != s.Review ||
+		l.SinglePilot != w.Policy.SinglePilot || l.Scope != scope || l.Snapshot != w.Sandbox.Snapshot || l.Binding != w.Binding() || l.SourceReview != s.Review ||
 		l.OwnerChecks != (f.Holdout != nil) || l.RequireEachFile != (f.Holdout != nil && f.Holdout.RequireEachFile) || l.Budget < 1 || l.Budget > max {
 		return zero, errors.New("expected a checked publication draft in this workspace with matching source, owner checks and budget")
 	}
@@ -112,7 +113,7 @@ func (p *pilotInputs) plan(ctx context.Context, cfg *config.Config, scope core.S
 	if err != nil {
 		return zero, err
 	}
-	r := pilotPlan{Scope: scope, Preview: l.Preview, LaunchBudget: l.Budget, Snapshot: d.Snapshot, Repository: d.Repository, Issue: d.Issue, Base: d.Commit,
+	r := pilotPlan{SinglePilot: l.SinglePilot, Scope: scope, Preview: l.Preview, LaunchBudget: l.Budget, Snapshot: d.Snapshot, Repository: d.Repository, Issue: d.Issue, Base: d.Commit,
 		Files: d.FilesDigest, PrivateTests: f.Holdout != nil, RequireEachFile: l.RequireEachFile, Baseline: s.Passed, Total: s.Total, Max: max, Plan: core.Digest(raw)}
 	for _, check := range p.Models.Checks {
 		if check.Metadata.ReceiptUnresolved {

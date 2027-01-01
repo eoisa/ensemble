@@ -6,6 +6,7 @@ import "time"
 // spending in one read transaction. No patch, prompt, statement, token,
 // user identity or private example belongs in the export.
 type PilotRecord struct {
+	SinglePilot     bool         `json:"singlePilot,omitempty"`
 	Preview         string       `json:"previewId,omitempty"`
 	Version         int          `json:"version"`
 	GitHub          GitHubRecord `json:"github"`
@@ -61,7 +62,7 @@ func (t *Tx) PilotRecord(m Mission) (PilotRecord, error) {
 	if err != nil {
 		return zero, err
 	}
-	r := PilotRecord{Version: 1, Preview: m.PreviewID, GitHub: g, Usage: u, SourceReview: m.SourceReview, Budget: m.Budget,
+	r := PilotRecord{SinglePilot: m.SinglePilot, Version: 1, Preview: m.PreviewID, GitHub: g, Usage: u, SourceReview: m.SourceReview, Budget: m.Budget,
 		Checks: selected.verdict.Scores, OwnerChecked: m.RequireHoldout, EachFileChecked: m.RequireEachFile, Created: m.Created.UTC(), Updated: m.Updated.UTC()}
 	r.Record = r.Digest()
 	if !r.Consistent() {

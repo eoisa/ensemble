@@ -15,6 +15,7 @@ import (
 )
 
 type pilotComparison struct {
+	SinglePilot     bool             `json:"singlePilot,omitempty"`
 	Preview         string           `json:"previewId"`
 	Scope           core.Scope       `json:"scope"`
 	Mission         string           `json:"mission"`
@@ -64,7 +65,7 @@ func (p *pilotInputs) review(ctx context.Context, cfg *config.Config, scope core
 	if err != nil {
 		return err
 	}
-	if plan != saved || plan.Plan != approval || plan.Preview != r.Preview || plan.LaunchBudget != r.Budget || g.Revision != 1 || plan.Snapshot != g.Snapshot || plan.Base != g.Base.Commit ||
+	if plan.SinglePilot != r.SinglePilot || plan != saved || plan.Plan != approval || plan.Preview != r.Preview || plan.LaunchBudget != r.Budget || g.Revision != 1 || plan.Snapshot != g.Snapshot || plan.Base != g.Base.Commit ||
 		plan.Files != g.Base.Files || plan.PrivateTests != r.OwnerChecked || plan.RequireEachFile != r.EachFileChecked || p.Split.Review != r.SourceReview || r.Budget > plan.Max ||
 		r.Checks == nil || r.Checks.Total != plan.Total || r.Checks.Baseline != plan.Baseline {
 		return errors.New("the approved plan, source checks or spending ceiling differ from the delivery")
@@ -112,7 +113,7 @@ func (p *pilotInputs) review(ctx context.Context, cfg *config.Config, scope core
 	if bill.Status != "equal" {
 		return errors.New("statement differs from the pilot ledger. Inspect isa usage with the statement")
 	}
-	return json.NewEncoder(out).Encode(pilotComparison{Preview: r.Preview, Scope: scope, Mission: mission, Revision: g.Revision,
+	return json.NewEncoder(out).Encode(pilotComparison{SinglePilot: r.SinglePilot, Preview: r.Preview, Scope: scope, Mission: mission, Revision: g.Revision,
 		Plan: plan.Plan, Record: r.Record, Ledger: u.Ledger, Statement: bill.Statement, Checks: *r.Checks, OwnerChecked: r.OwnerChecked, EachFileChecked: r.EachFileChecked,
 		Base: g.Base.Commit, Head: observed.Head, Commits: observed.Commits, Pull: g.Pull, Comment: g.Comment, CheckedAt: *observed.CheckedAt,
 		Accounts: len(u.Accounts), Unresolved: plan.Unresolved, Unpriced: u.Unpriced, Maximum: plan.Max, Budget: r.Budget, Spent: u.Spent, Comparison: "matched"})
