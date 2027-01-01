@@ -189,6 +189,19 @@ Finishing thousands of checks in a burst can delay lease renewals. Two separate 
 
 Run `make grade-backlog` with the local toolchain. The [test](../internal/execution/grade_backlog_test.go) holds all submission permits, finishes 96 jobs against 512,000 cases, then waits at least eight seconds and checks each lease advanced. It requires the checker’s recorded intervals to exclude that wait. It then admits the results and verifies the totals. A second run pauses with all permits held. The test requires all 96 returns, no recorded grades and no outstanding liabilities before releasing any permits. This deliberate queue is a correctness test. It does not contribute to any capacity result.
 
+### Distinguish a long check from its wait
+
+On 1 January 2027 the local verification run flagged a possible queue interval. The old test treated any span at least half the hold time as waiting. That can fail for a long, legitimate check and miss a short span shifted into the wait. The original run did not retain the necessary per-job timing to decide which happened.
+
+The revised test times each actual evaluator dispatch on the process clock and samples the database clock once all workers have returned and are queued. It checks every raw duration against that assignment's own dispatch time and compares the credited endpoint, with the ordinary clock guard, to the full-queue reading. Unit controls reject an interval longer than its dispatch, an interval shifted across the boundary and one without any time left after the guard. No production calculation changed.
+
+| Local race-detector run | Hold | Longest raw work span | Old duration warnings | Latest credited end | Queue observed full |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| One Go scheduling thread | 8.082 s | 7.235 s | 96 of 96 | 9.831 s | 9.886 s |
+| Three Go scheduling threads | 8.045 s | 4.087 s | 11 of 96 | 6.098 s | 6.102 s |
+
+Both right-hand columns measure time since mission creation. Both repeats would have failed the old test. Every recorded interval in both passed the two direct checks, and all 96 jobs in each held queue remained leased and settled correctly.
+
 ## Settling a full wave of grades
 
 The [failed two-host trial](two-hosts.md#first-two-host-half-hour) lost renewals under a burst of results. To isolate settlement, [TestGradeWave](../internal/execution/grade_wave_test.go) checks the private-thread policy with the actual CEL evaluator. It withholds every grade permit, waits for all jobs to finish checking, then releases the entire group. The test allows no matrix retry. A second read checks the final per-job grades and the timing records against the activity API. Clocks stop before the wait. The experiment earns **zero sustained concurrency credit**.

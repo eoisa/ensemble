@@ -4,9 +4,11 @@ import (
 	"context"
 	"os"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
+	"github.com/eoisa/isa-harness/internal/capacity"
 	"github.com/eoisa/isa-harness/internal/config"
 	"github.com/eoisa/isa-harness/internal/core"
 	"github.com/eoisa/isa-harness/internal/sandbox"
@@ -88,7 +90,15 @@ func TestGradeBacklog(t *testing.T) {
 				_, err = tx.Respond(request, core.Response{Accept: true, Digest: d.Decisions[0].Digest})
 				return err
 			}))
-			e := Engine{Store: s, Slots: workers, Scopes: []core.Scope{p.Scope}, Dispatch: runner.Run, Pricing: func(_ core.Scope, m core.Mission, x core.Task) (core.Quote, error) { return m.CorpusQuote(x) }}
+			// Bracket each real check before admitGrade can wait for a permit.
+			var elapsed sync.Map
+			runCheck := func(ctx context.Context, j core.Job, approve core.DispatchGate) core.Outcome {
+				start := time.Now()
+				out := runner.Run(ctx, j, approve)
+				elapsed.Store(j.Task.ID, time.Since(start))
+				return out
+			}
+			e := Engine{Store: s, Slots: workers, Scopes: []core.Scope{p.Scope}, Dispatch: runCheck, Pricing: func(_ core.Scope, m core.Mission, x core.Task) (core.Quote, error) { return m.CorpusQuote(x) }}
 			queue := func() int {
 				e.grades.mu.Lock()
 				defer e.grades.mu.Unlock()
@@ -149,6 +159,10 @@ func TestGradeBacklog(t *testing.T) {
 				}))
 				return values
 			}
+			// With every worker in the queue, take a database reading before
+			// the mandatory hold. The exported spans use this clock too.
+			var fullAt time.Time
+			must(s.View(ctx, p, func(tx *core.Tx) error { fullAt = tx.Now; return nil }))
 			before := deadlines()
 			if len(before) != workers {
 				t.Fatalf("expected %d live results, got %d", workers, len(before))
@@ -203,7 +217,9 @@ func TestGradeBacklog(t *testing.T) {
 				d.Mission.Spent != 0 || d.Mission.Held != 0 || d.Counts.Leased != 0 || d.Mission.MatrixRetries != 0 {
 				t.Fatal("incorrect settlement", d.Mission.State, d.Mission.Tally)
 			}
-			n := 0
+			n, long := 0, 0
+			var longest, latest time.Duration
+			full := fullAt.Sub(d.Mission.Created)
 			must(s.View(ctx, p, func(tx *core.Tx) error {
 				after := ""
 				for {
@@ -214,8 +230,15 @@ func TestGradeBacklog(t *testing.T) {
 					for _, job := range page.Items {
 						for _, attempt := range job.Attempts {
 							for _, span := range attempt.Spans {
-								if span.EndNS-span.StartNS >= int64(waited/2) {
-									t.Fatal("counted waiting time as work")
+								v, ok := elapsed.Load(job.ID)
+								if !ok || !beforeGradeWait(span, v.(time.Duration), full) {
+									t.Fatalf("span %+v includes time outside check (duration %v, full queue at %v)", span, v, full)
+								}
+								dur := time.Duration(span.EndNS - span.StartNS)
+								longest = max(longest, dur)
+								latest = max(latest, time.Duration(span.EndNS-*span.UncertaintyNS))
+								if dur >= waited/2 {
+									long++
 								}
 								n++
 							}
@@ -230,7 +253,35 @@ func TestGradeBacklog(t *testing.T) {
 			if n < 1 {
 				t.Fatal("no execution record to audit")
 			}
-			t.Logf("%d completed grades stayed leased for %s, %d tool intervals excluded the wait", workers, waited, n)
+			t.Logf("%d grades held for %v, %d intervals. Longest %v, %d at least half the hold. Latest credited end %v, full queue %v", workers, waited, n, longest, long, latest, full)
 		})
+	}
+}
+
+// The raw duration must fit within the measured dispatch. Capacity
+// accounting also removes the clock guard from both ends of a span.
+func beforeGradeWait(span capacity.Span, dispatch, full time.Duration) bool {
+	return span.Evidence == "test_progress" && span.StartNS >= 0 && span.EndNS > span.StartNS &&
+		span.UncertaintyNS != nil && *span.UncertaintyNS >= 0 && *span.UncertaintyNS < (span.EndNS-span.StartNS+1)/2 &&
+		span.EndNS-span.StartNS <= int64(dispatch) && span.EndNS-*span.UncertaintyNS <= int64(full)
+}
+
+func TestGradeWaitEdges(t *testing.T) {
+	guard := int64(time.Millisecond)
+	span := capacity.Span{Evidence: "test_progress", StartNS: int64(time.Second), EndNS: int64(7 * time.Second), UncertaintyNS: &guard}
+	if !beforeGradeWait(span, 6*time.Second, 7*time.Second-time.Millisecond) {
+		t.Fatal("valid long check")
+	}
+	if beforeGradeWait(span, 6*time.Second-1, 7*time.Second) {
+		t.Fatal("longer than dispatch")
+	}
+	span.StartNS += int64(time.Second)
+	span.EndNS += int64(time.Second)
+	if beforeGradeWait(span, 6*time.Second, 7*time.Second) {
+		t.Fatal("shifted into queue wait")
+	}
+	span.StartNS = span.EndNS - int64(2*time.Millisecond)
+	if beforeGradeWait(span, 6*time.Second, 8*time.Second) {
+		t.Fatal("no credited work after guards")
 	}
 }
