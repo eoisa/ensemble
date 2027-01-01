@@ -504,9 +504,10 @@ pilot-delivery-checks: db build device
 	scripts/with-device scripts/pilot --delivery-checks
 
 .PHONY: community-audit
-community-audit: community-controls media-controls
+community-audit: community-controls media-controls calendar-controls
 	python3 -B scripts/community_audit_test.py
 	python3 -B scripts/community_audit.py
+	python3 -B scripts/calendar_edges.py
 
 .PHONY: community-controls community-plan pilot-community media-controls media-plan pilot-media
 .PHONY: calendar-controls calendar-plan pilot-calendar

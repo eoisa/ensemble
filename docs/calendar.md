@@ -75,3 +75,34 @@ The [media result](community.md#the-unchanged-team-on-a-media-editor) delivered 
 - Run the original team first at [f7a9fa7](https://github.com/eoisa/isa-harness/tree/f7a9fa7), then the same revision plus [one report](results/one-report.patch) with SHA-256 `fbbc4b3ff740214abbba7363258ebd66cdd86432763fe05ddc958c68052a1e20`. Keep the first completed run in each arm. Do not edit the implementation or test between runs.
 - Use the common calendar inputs, pilot script, export and usage collectors from [8f089cf](https://github.com/eoisa/isa-harness/tree/8f089cf/scripts). Both arms use the local 4B model with the same settings. The input fixture has the original digest above. We checked the collector signature and both provider test suites before dispatch.
 - The two local executables have SHA-256 `cea6bcaf1fe2706887f56453e5043c83840370577a64736dc014cd3371477a57` and `4e33366fcc50d43299f52519fba5d9dbb0329a6b4e643b421568e8799386524b` respectively. Both use the same local checker, `768d04466ba2eaa598b427986319aa5a6b505f0776cc48bb25e7daaefe6e5046`. These identify this build on this machine.
+
+## Calendar results on 1 January 2027
+
+One run of each frozen team completed the same 18 requests and two healthy controls. The original delivered **5 of 18**. The revision delivered **10 of 18**. It kept the five earlier successes, repaired two and four files for availability publishing in both discussion settings, and repaired one file for invitation sharing with discussion enabled. Each accepted change touched exactly the faulty files. Neither team called a model on either healthy control.
+
+| Team | Delivered | With forum | Without forum | All calls | Calls per delivery | Tokens per delivery |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| [Original](results/community/calendar/report.json) | 5/18 | 2/9 | 3/9 | 528 | 105.6 | 121,539 |
+| [One report](results/community/calendar-once/report.json) | 10/18 | 5/9 | 5/9 | 613 | 61.3 | 77,559 |
+
+The [original ledger](results/community/calendar/usage.json) records 574,324 input and 33,369 output tokens. The [revised ledger](results/community/calendar-once/usage.json) records 733,939 input and 41,655 output tokens. Counting all 18 requests, calls per delivery fell 42% and tokens per delivery fell 36%. Total calls rose by 85. These are counts on a local model. They do not predict a bill.
+
+### Where work still stopped
+
+The team could share an invitation and book a meeting after a one-file repair. Every two-file and four-file attempt on those two features stopped, with and without discussion. Those eight missions account for 366 of 613 calls. The [assignment history](results/community-calendar-once-assignments.json) records 118 builder assignments and 39 findings. No file was reassigned after a qualifying report. That was also true of the [original team](results/community-calendar-assignments.json), which made 109 assignments and returned 14 findings. The experiment measures the combined revision. It cannot isolate the effect of this rule, the discussion or any individual model call.
+
+The [original stops](results/community-calendar-diagnostics.json) and [remaining stops](results/community-calendar-once-diagnostics.json) are part of the denominator. The calendar product is now development material. Use a new product to confirm any change informed by these results.
+
+### Verification and decision
+
+The original team took 741.7 seconds of mission time and the revision took 1,022.8 seconds. Median mission time rose from 33.6 to 57.6 seconds. These were sequential local runs with other work on the machine. The comparison measures cost by turns and cannot establish a latency improvement.
+
+Independent replay matched all 15 Git trees. The first team passed 360 original and 360 additional private examples. The second passed 720 of each. Removing any one changed file failed at least one suite. The check found no missing direct helper calls. Four of the five retained changes had identical patches.
+
+The fifth, [availability publishing with discussion](results/community/calendar-once/case-02.patch), clamps negative minutes to zero. A five-minute window with a twelve-minute break gives −7 in the [original](results/community/calendar/case-02.patch) and 0 in the revision. The caller treats both as under thirty minutes and asks for an extension. This equivalence applies to the publishing decision. A separate consumer of signed durations could distinguish the helpers.
+
+After scoring, we added [boundary checks](../scripts/calendar_edges.py) for all 15 patches. The first set exposed a weakness in the test. An unpatched one-file availability task also scored 96/96. The verifier correctly refused to count this as an improvement. We added a 44-minute window with a 15-minute break, crossing the 30-minute threshold, alongside the negative, exact and above-threshold cases. Keep this supplemental test distinct from the original frozen comparison.
+
+All 15 deliveries passed 96 additional checks each, including the negative-duration decision. Every corresponding broken snapshot failed at least one of the new checks. Run `make community-audit` to reconstruct both comparisons and the extra checks without an account.
+
+The frozen change cleared all four comparisons. Use the [one-report revision](results/one-report.patch) for the local four-file workflow. Keep its file boundaries and independent acceptance checks. The result does not authorize unattended customer work.

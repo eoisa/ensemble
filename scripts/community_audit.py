@@ -9,6 +9,7 @@ import re
 import subprocess as sp
 import tempfile
 
+from calendar_journeys import CALENDAR
 from handoff import git
 from media_journeys import MEDIA
 from product_journeys import COMMUNITY, digest, prepare, require, summarize, validate
@@ -16,6 +17,14 @@ from product_journeys import COMMUNITY, digest, prepare, require, summarize, val
 
 # SHA-256 of every named file and the independently retained trial report.
 ARCHIVES = {
+    "calendar-once": (
+        "b27439a5f98f9264cb6183eb588926fc83c23ce773e7af26d0aa16a612f6a36d",
+        "6f0a58b99ff824a28e92016516e0a64dc807083c2e4fa55da5d948f557750427",
+    ),
+    "calendar": (
+        "d962a1a915b0584f61d70a4c390496dabdccc5b2a23f232a557852c22f8fd986",
+        "3491ef48cd508969a11e278a4078d4d68da8e0348ed8f9f5fef57dd6ba0a6062",
+    ),
     "media-once": (
         "786a05ea4d62a0654ac688518f3352bf622d49755a7ba9ca0b2cf78e57e3cd30",
         "421be4be52268c0e6b471c226958fc1c79ea96c9c6d3d54ee63f673124e50d55",
@@ -76,6 +85,8 @@ NAME = re.compile(r"(?:usage\.json|plan\.json|report\.json|case-(?:0[1-9]|1[0-8]
 INCOMPLETE_EXPORT = {"first", "lean", "once-partial"}
 
 ASSIGNMENTS = {
+    "calendar-once": "cc9916fb1d972bf06ae9b466c1c9d62dcc2bb707c6499b3154950fba76dcc301",
+    "calendar": "dc5a2b2742cd060f1434b67691b09427d5aa467e0cef7c25ba58a43f8ed82de0",
     "media-once": "fe899dbfd53d1e65413e776c2ae0e3616920b636e2d7e3074e28cfb3e314c875",
     "once": "63e127747b17d758415ea192dd9ff9cdef0707fed75d10b453d1b509f43b02c0",
     "media-narrow": "5a3587a90086ea9d8ecedc96feecf1ba1534f6986b9b79a8646204750f9801a9",
@@ -89,6 +100,8 @@ ASSIGNMENTS = {
 }
 
 DIAGNOSTICS = {
+    "calendar-once": "3fecdd74f3f8b6a9e6c376e6a7cbc6cd5b9cf409d507349679a9a6671ccd404f",
+    "calendar": "c6e9f5ecaa902e2e9aa3d32c1564a4ed9cd6835b4c29ce4591e048026642861e",
     "media-once": "b9bc39c652a9574645c9e7ffc94aca26a32dd6bcc893a4c5a6fb4704e926c543",
     "once": "a35f325180193fe7bdf0c07686292730ea63d05e308901d42ffde2b780dfeb00",
     "media-narrow": "cb3e54f3f78d7c0d0d016dc196f5b595c78a015183df537cfab89316188251e6",
@@ -344,6 +357,9 @@ def group(root, env, study, baselines, expected):
     missions = [r["mission"] for report, _ in studies.values()
                 for r in report["cases"] if r.get("mission")]
     require(len(missions) == len(set(missions)), "reused a mission across measurements")
+    for baseline in baselines:
+        if baseline in FILE_CHECKS:
+            recheck_omissions(root, repo, suite, env, studies, baseline)
     for left, right in zip(baselines, baselines[1:]):
         compare(root, repo, suite, env, studies, left, right)
     for name, results in expected.items():
@@ -352,6 +368,7 @@ def group(root, env, study, baselines, expected):
         compare(root, repo, suite, env, studies, baselines[-1], name)
         if name in FILE_CHECKS:
             recheck_omissions(root, repo, suite, env, studies, name)
+        require(len(results) == len(baselines), "incomplete comparison")
         for left, failed in zip(baselines, results, strict=True):
             reasons = decision(studies[left], studies[name])
             print(f"{left} to {name} · unmet requirements {reasons}")
@@ -368,6 +385,9 @@ COMMUNITY_TRIALS = {
     "choices": (["scope"], ["scope"]),
     "review": ([], []),
 }
+CALENDAR_TRIALS = {
+    "calendar-once": ([],),
+}
 MEDIA_TRIALS = {
     "media-once": ([],),
     "media-narrow": (["gain"],),
@@ -375,6 +395,8 @@ MEDIA_TRIALS = {
 }
 # Original names and function calls, sorted as (case ID, path[, function]).
 FILE_CHECKS = {
+    "calendar-once": ([], []),
+    "calendar": ([], []),
     "media-once": ([], []),
     "once": ([], []),
     "once-partial": ([], []),
@@ -405,12 +427,14 @@ if __name__ == "__main__":
         archive_checker(root)
         community = ("first", "repeat")
         media = ("media",)
-        candidates = [*COMMUNITY_TRIALS, *MEDIA_TRIALS]
-        names = [*community, *media, *candidates]
+        calendar = ("calendar",)
+        candidates = [*COMMUNITY_TRIALS, *MEDIA_TRIALS, *CALENDAR_TRIALS]
+        names = [*community, *media, *calendar, *candidates]
         require(len(names) == len(set(names)) and set(ARCHIVES) == set(names)
                 and set(DIAGNOSTICS) == set(ASSIGNMENTS) == set(names) - INCOMPLETE_EXPORT, "unexamined trials")
-        require(set(FILE_CHECKS) == set(candidates) - {"review"}, "unexamined changes")
+        require(set(FILE_CHECKS) == (set(candidates) - {"review"}) | set(calendar), "unexamined changes")
         for patch, sha in PATCHES.items():
             require(digest(Path(f"docs/results/{patch}.patch")) == sha, "changed experiment")
         group(root, env, COMMUNITY, community, COMMUNITY_TRIALS)
         group(root, env, MEDIA, media, MEDIA_TRIALS)
+        group(root, env, CALENDAR, calendar, CALENDAR_TRIALS)
