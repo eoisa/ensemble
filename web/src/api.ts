@@ -252,6 +252,12 @@ export type Task = {
   }
 }
 export type Exposure = {
+  forumAuthority?: {
+    owner: string
+    thread: string
+    chain: { id: string; role: string; depth: number }[]
+    grant: Task['grant']
+  }
   target?: string
   executor?: string
   poolTag?: string

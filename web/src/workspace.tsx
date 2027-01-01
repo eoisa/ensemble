@@ -494,6 +494,7 @@ export function Forum({ o, refresh }: Props) {
                               attempt={p.attempt}
                               task={p.author}
                               mission={p.mission}
+                              thread={p.thread}
                               mode="post"
                             />
                           )}

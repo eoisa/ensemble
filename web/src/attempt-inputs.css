@@ -12,6 +12,12 @@
   padding-top: 2px;
   row-gap: 6px;
 }
+.inputChainItem {
+  display: contents;
+}
+.inputReview .inputReceipt a {
+  overflow-wrap: anywhere;
+}
 .inputReview .artifact {
   margin: 0;
 }

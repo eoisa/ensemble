@@ -14,7 +14,7 @@ test('inspect the original attempt from a post and a ledger, excluding ordinary 
   await login(page, 3)
   const r = await page.request.post('/v1/workspaces/product/missions', {
     data: { goal: 'Make onboarding better.', forum: true, teamOnly: true },
-    headers: { 'Idempotency-Key': crypto.randomUUID(), Origin: 'http://127.0.0.1:7312' },
+    headers: { 'Idempotency-Key': crypto.randomUUID(), Origin: new URL(page.url()).origin },
   })
   expect(r.status()).toBe(200)
   const id = (await r.json()).id
@@ -37,6 +37,17 @@ test('inspect the original attempt from a post and a ledger, excluding ordinary 
   await post.getByRole('button', { name: 'Inspect inputs' }).click()
   const view = page.getByRole('dialog', { name: 'Inputs behind this post' })
   await expect(view.getByText('Forum posts supplied')).toBeVisible()
+  const receipt = input.forumAuthority
+  expect(receipt.thread).toBe(detail.mission.topic)
+  expect(receipt.grant.forum).toBe(true)
+  expect(receipt.chain.at(-1).id).toBe(worker.id)
+  expect(receipt.chain[0].role).toBe('lead')
+  await view.getByText('Forum permissions at assignment').click()
+  await expect(view).toContainText(receipt.owner)
+  await expect(view).toContainText(receipt.chain[0].id)
+  await expect(view).toContainText(worker.id)
+  await expect(view).toContainText('No one')
+  await expect(view).toContainText(receipt.thread)
   await view.getByText('Identifiers and digests').click()
   await expect(view.getByText(input.inputDigest, { exact: true })).toBeVisible()
   await expect(view).toContainText(input.attempt)
@@ -46,6 +57,21 @@ test('inspect the original attempt from a post and a ledger, excluding ordinary 
   expect(await view.evaluate((v) => v.scrollWidth <= v.clientWidth + 1)).toBe(true)
   await page.keyboard.press('Escape')
   await expect(view).toHaveCount(0)
+  for (const [history, message] of [
+    [undefined, 'Permission history is unavailable'],
+    [{ ...receipt, thread: 'somewhere-else' }, 'Permission history could not be matched'],
+  ] as const) {
+    await page.route(
+      '**' + path,
+      (r) => r.fulfill({ json: { ...input, forumAuthority: history } }),
+      { times: 1 },
+    )
+    await post.getByRole('button', { name: 'Inspect inputs' }).click()
+    await expect(view).toContainText(message)
+    await expect(view.getByText('Forum permissions at assignment')).toHaveCount(0)
+    await page.keyboard.press('Escape')
+    await expect(view).toHaveCount(0)
+  }
   const member = await browser.newPage()
   await login(member, 4)
   await member.goto('/#forum/' + detail.mission.topic)

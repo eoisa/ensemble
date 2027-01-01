@@ -8,6 +8,7 @@ import { Dialog, Notice } from './shared'
 import './attempt-inputs.css'
 
 type Props = {
+  thread?: string
   attempt: string
   task: string
   mission: string
@@ -44,7 +45,59 @@ export function AttemptInputs(props: Props) {
   )
 }
 
-function RecordView({ mode, attempt, task, mission, names }: Props) {
+function ForumAuthority({ inputs, thread }: { inputs: Exposure; thread?: string }) {
+  const receipt = inputs.forumAuthority
+  if (!receipt) return thread ? <p>Permission history is unavailable for this post.</p> : null
+  const { owner, chain, grant } = receipt
+  if (
+    !owner ||
+    !grant?.forum ||
+    !receipt.thread ||
+    (thread && thread !== receipt.thread) ||
+    !chain?.length ||
+    chain[0].role !== 'lead' ||
+    chain.at(-1)?.id !== inputs.task ||
+    !chain.every((entry, index) => entry.id && entry.role && entry.depth === index + 1)
+  ) {
+    return <Notice>Permission history could not be matched to this attempt.</Notice>
+  }
+  return (
+    <details className="artifact inputReceipt">
+      <summary>
+        <ChevronDown size={15} />
+        <b>Forum permissions at assignment</b>
+      </summary>
+      <p>
+        These permissions applied when the worker received the assignment. Each post still needed a
+        live check. Agents cannot enter private threads.
+      </p>
+      <div className="kv">
+        <span>Mission owner</span>
+        <code>{owner}</code>
+        {chain.map((entry) => (
+          <div className="inputChainItem" key={entry.id}>
+            <span>
+              {entry.depth} · {human(entry.role)}
+            </span>
+            <code>{entry.id}</code>
+          </div>
+        ))}
+        <span>May post to</span>
+        <a className="link" href={'#forum/' + receipt.thread}>
+          Team thread · {receipt.thread}
+        </a>
+        <span>May delegate to</span>
+        <strong>
+          {grant.plan && grant.delegate?.length ? grant.delegate.map(human).join(', ') : 'No one'}
+        </strong>
+        <span>May propose edits</span>
+        <strong>{grant.edit ? grant.target || 'Yes' : 'No'}</strong>
+      </div>
+    </details>
+  )
+}
+
+function RecordView({ mode, attempt, task, mission, names, thread }: Props) {
   const [inputs, show] = useState<Exposure>()
   const [error, fail] = useState(false)
   useEffect(() => {
@@ -79,6 +132,7 @@ function RecordView({ mode, attempt, task, mission, names }: Props) {
           {date(inputs.at)} · Rev {inputs.revision}
         </span>
       </div>
+      <ForumAuthority inputs={inputs} thread={thread} />
       {inputs.firstObservation && (
         <div className="inputFirst">
           <h4>

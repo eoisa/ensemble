@@ -365,6 +365,7 @@ func (t *Tx) admit(m Mission, ready []Task, pricing Pricing) ([]Job, error) {
 	files := snapshot.Hash()
 	jobs := make([]Job, 0, len(selected))
 	inputs := make([]Exposure, 0, len(selected))
+	var parents map[string]Task
 	events := make([]Event, 0, len(selected))
 	var messages []Message
 	var artifacts []Artifact
@@ -490,6 +491,15 @@ func (t *Tx) admit(m Mission, ready []Task, pricing Pricing) ([]Job, error) {
 			given = j.Snapshot.Hash()
 		}
 		exposure := t.inputs(j, given)
+		if x.Grant.Forum {
+			if parents == nil {
+				parents = make(map[string]Task)
+			}
+			exposure.ForumAuthority = t.forumAuthority(m, x, parents)
+			if exposure.ForumAuthority == nil {
+				return nil, ErrDenied
+			}
+		}
 		if x.Grant.Forum && !x.FirstObservation(m) {
 			exposure.ForumOmitted = omitted
 			exposure.ForumPaused = paused

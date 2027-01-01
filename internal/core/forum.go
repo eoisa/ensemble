@@ -83,6 +83,7 @@ type Incident struct {
 	Resolution string     `json:"resolution,omitempty"`
 }
 type Exposure struct {
+	ForumAuthority   *ForumAuthority `json:"forumAuthority,omitempty"`
 	Target           string          `json:"target,omitempty"`
 	Executor         string          `json:"executor,omitempty"`
 	PoolTag          string          `json:"poolTag,omitempty"`
