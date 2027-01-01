@@ -663,6 +663,7 @@ policy-turns:
 	@python3 -B scripts/policy_turns.py
 
 .PHONY: sdk sdk-test sdk-generate desktop
+ENSEMBLE_TEST_POSTGRES ?= $(shell pg_config --bindir)
 sdk:
 	npm --prefix sdk/typescript ci --ignore-scripts --no-audit --no-fund
 	npm --prefix sdk/typescript run build
@@ -670,11 +671,13 @@ sdk-generate:
 	env go run ./cmd/sdkgen
 sdk-test: sdk build
 	env go test ./cmd/sdkgen
-	ENSEMBLE_TEST_BINARY="$(CURDIR)/.local/bin/ensemble" ENSEMBLE_TEST_POSTGRES="$$(pg_config --bindir)" npm --prefix sdk/typescript test
+	test -x "$(ENSEMBLE_TEST_POSTGRES)/pg_ctl"
+	ENSEMBLE_TEST_BINARY="$(CURDIR)/.local/bin/ensemble" ENSEMBLE_TEST_POSTGRES="$(ENSEMBLE_TEST_POSTGRES)" npm --prefix sdk/typescript test
 desktop:
 	scripts/toolchain
 	env go build -tags ensemble_desktop -trimpath -o .local/bin/ensemble-desktop ./cmd/ensemble
 	scripts/desktop-pack
 .PHONY: sdk-browser
 sdk-browser: sdk build
-	ENSEMBLE_TEST_BROWSER=1 ENSEMBLE_TEST_BINARY="$(CURDIR)/.local/bin/ensemble" ENSEMBLE_TEST_POSTGRES="$$(pg_config --bindir)" node --test --test-name-pattern=Chromium sdk/typescript/test/service.test.mjs
+	test -x "$(ENSEMBLE_TEST_POSTGRES)/pg_ctl"
+	ENSEMBLE_TEST_BROWSER=1 ENSEMBLE_TEST_BINARY="$(CURDIR)/.local/bin/ensemble" ENSEMBLE_TEST_POSTGRES="$(ENSEMBLE_TEST_POSTGRES)" node --test --test-name-pattern=Chromium sdk/typescript/test/service.test.mjs
