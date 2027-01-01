@@ -2,6 +2,8 @@
 
 Open **Change outcomes** in the sidebar or run `isa outcomes`. The report answers two questions. How often did this team finish a requested change, and what did all the work in that group cost? Choose a route, select an outcome and open a mission to see the evidence or resume work. The [review queue](attention.md) is the place to find outstanding decisions across the full history.
 
+For a product question such as whether more people finished onboarding after a release, use [`isa outcomes compare`](portfolio.md#measure-the-result-after-release). It reads an owner's saved portfolio handoff and a later set of counts locally. It never writes to the team's delivery statistics.
+
 ## Who and what counts
 
 `GET /v1/outcomes` takes no parameters. It uses the current person and workspace even for administrators and security reviewers. Both terminal access modes can read it. Service accounts and internal actors cannot. The browser uses its existing workspace binding and discards results on a change of identity.

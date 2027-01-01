@@ -80,6 +80,21 @@ For a plan with `requireEachFile`, the delivery record and successful comparison
 
 A mismatch returns a nonzero exit status without a positive report. Inspect the [statement difference](statements.md#independent-comparison), the [publication trace](publication-trace.md) or the original approval before continuing. The command cannot repair a record, repeat publication, prove a report's origin or guarantee the current external state. A passing result says nothing about a live change in customer behavior. Measure that separately after normal review and release.
 
+## Add a product follow-up
+
+For a portfolio pilot, keep the exact original portfolio along with the launch evidence. Save the normal comparison at delivery. Once a repository owner has released the change and a later measurement period has closed, repeat the review with two more files.
+
+```sh
+isa pilot-review "$scope" "$work" "$mission" "$plan_sha" "$pilot_sha" \
+  --outcomes "$original_portfolio" "$later_observations" \
+  >"$work/after-release.json"
+jq '.outcomes.groups' "$work/after-release.json"
+```
+
+Use the [follow-up format and interpretation](portfolio.md#measure-the-result-after-release). Put the final checked PR `head` from the saved comparison in `reviewedCommit`. Confirm the release independently. If the deployed behavior differs, investigate before attributing any observations to this review. The original observation window must close by mission creation, and the reported rollout cannot predate the delivery record's final update.
+
+The command repeats every offline check above. It binds the survey to the approved plan, compares the original protected scores and attaches a separate `outcomes` object to the report. The later counts do not enter the mission record, provider statements or GitHub. Missing evidence, a different head or an invalid comparison returns no positive report. Keep both versions privately. A `matched` review means the delivery evidence agrees. The product metric can still decline.
+
 ## Local rehearsal
 
 `make hosted-portfolio` builds the source, splits out the private checks and runs a two-customer rehearsal through the CLI and the local HTTPS service. It compares the final record with simulated model metadata, an instrumented GitHub substitute and a statement derived from the fixture's charges. It then changes a charge by one microdollar and requires rejection. `make hosted-split` covers a separate publisher and private owner checks. Neither test sends source to a hosted model, pays a provider or writes to GitHub.

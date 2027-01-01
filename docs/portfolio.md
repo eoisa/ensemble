@@ -43,6 +43,49 @@ The command repeats the local survey. If the approval still matches, the service
 
 [The usual retry and export rules](intake.md#one-command-after-review) apply. The service must verify the combined change. Before writing the bundle, the client checks the original commit, the current mission and patch, the independent checker identity, the selected suite, its original passing count and the corrected result. No checkout, branch, remote or issue changes.
 
+## Measure the result after release
+
+For a connected pilot, use [`pilot-review --outcomes`](pilot-review.md#add-a-product-follow-up) with the GitHub evidence. For a local review bundle, use the steps below.
+
+A passing change settles the protected examples. To find out whether the chosen step changed for visitors, keep the exact `receipt.json`, `change.bundle` and input portfolio from this run. Record `shasum -a 256 "$review_dir/receipt.json"` separately when you accept the delivery. Keep the receipt digest in the owner's trusted record. Computing it anew from an untrusted export would let someone replace the evidence.
+
+After the owner releases the reviewed change and the observation window closes, fill out a copy of [followup.json](../examples/intake/followup.json) and run this command from the checkout.
+
+```sh
+isa outcomes compare --receipt-sha256 "$saved_receipt_digest" \
+  "$review_dir/receipt.json" "$review_dir/change.bundle" \
+  "$original_portfolio" "$later_observations" > "$review_dir/comparison.json"
+```
+
+- Set `reviewedCommit` to the review commit in the receipt. Confirm independently which change actually went live. A squash, merge or further edit may make that a separate review.
+- Use timestamped windows that include `from` and exclude `until`. The baseline must close by `effectiveAt` and the next window must start at or after it. Use offsets or UTC. Include enough time for each cohort to complete the metric. When the receipt records a verdict time, the baseline must close by that verdict and the reported rollout must follow it or coincide with it.
+- Reuse the same CSV columns, order, definitions, filter and groups. Enter aggregate counts for new, disjoint cohorts. Specify `periodColumn` when the data has a separate cohort label. The comparator checks for one selected row per group and label within each window, and rejects any selected label shared between windows. Without this optional field it cannot check labels.
+- Review every group, including those outside the change. Rates use total successes divided by total trials across the chosen rows. The difference in percentage points uses the exact fractions before rounding. A tiny change may display as zero. `direction` retains the sign.
+
+The command runs offline. It binds the four input files by digest, reproduces the original group choice from the protected scores and rejects an unverified handoff. It does not execute the change or rerun Git, models or checks. Keep the report private. It includes group names, dates, counts and digests. It omits CSV rows and period labels. Confirm visitor identity, exposure, missing data, comparable conditions and other simultaneous changes independently. The report describes an observation. It cannot identify a cause or authorize the next change.
+
+### Try it with the saved handoff
+
+The [archived invitation repair](results/portfolio/return.json) predates recorded verdict times. The observation dates and later counts in this exercise are fictional. No deployment took place. From the repository root with `isa` and `jq` available, extract the receipt as compact JSON with one trailing newline.
+
+```sh
+dir=$(mktemp -d)
+jq -c '.receipt' docs/results/portfolio/return.json > "$dir/receipt.json"
+isa outcomes compare \
+  --receipt-sha256 bb665e760824d9ef9ffa393386af67e31e703b71e1023e19db410577b8eb8a71 \
+  "$dir/receipt.json" docs/results/portfolio/return.bundle \
+  examples/intake/portfolio.json examples/intake/followup.json \
+  | jq '.groups[] | [.group, .before.percent, .after.percent, .percentagePointChange]'
+```
+
+| Step | Before | Later | Change in percentage points |
+| --- | ---: | ---: | ---: |
+| Invitation return (selected) | 253 / 405 | 294 / 420 | +7.5309 |
+| Workspace setup | 387 / 510 | 387 / 510 | 0.0000 |
+| Profile | 600 / 1,400 | 574 / 1,400 | −1.8571 |
+
+The invitation rate rose from 62.47% to 70.00%. The profile rate fell. Investigate the decline before deciding to expand.
+
 ## Check additional examples privately
 
 Add [`--holdout examples/holdouts/return.json`](owner-checks.md) before the goal in both commands. The local export then requires every extra case to pass. The selected area and the service verdict stay the same. To have a second team check both files together after that, see [the additional delivery checks](check-delivery.md#check-a-change-across-two-files).

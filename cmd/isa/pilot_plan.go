@@ -143,9 +143,9 @@ func pilotSelection(c intake.Receipt, s splitReceipt) bool {
 
 func pilotCommand(ctx context.Context, path string, args []string, out io.Writer) error {
 	planning := len(args) == 4 && args[0] == "pilot-plan"
-	reviewing := len(args) == 6 && args[0] == "pilot-review"
+	reviewing := (len(args) == 6 || (len(args) == 9 && args[6] == "--outcomes")) && args[0] == "pilot-review"
 	if !planning && !reviewing {
-		return errors.New("use isa pilot-plan TENANT/SPACE DIR MAX_MICROS or isa pilot-review TENANT/SPACE DIR MISSION PLAN_SHA256 PILOT_SHA256")
+		return errors.New("use isa pilot-plan TENANT/SPACE DIR MAX_MICROS or isa pilot-review TENANT/SPACE DIR MISSION PLAN_SHA256 PILOT_SHA256 [--outcomes PORTFOLIO FOLLOWUP]")
 	}
 	tenant, space, found := strings.Cut(args[1], "/")
 	scope := core.Scope{Tenant: tenant, Space: space}
@@ -162,7 +162,7 @@ func pilotCommand(ctx context.Context, path string, args []string, out io.Writer
 		return err
 	}
 	if reviewing {
-		return p.review(ctx, cfg, scope, dir, args[3], args[4], args[5], out)
+		return p.review(ctx, cfg, scope, dir, args[3], args[4], args[5], out, args[6:]...)
 	}
 	max, err := strconv.ParseInt(args[3], 10, 64)
 	if err != nil || strconv.FormatInt(max, 10) != args[3] {

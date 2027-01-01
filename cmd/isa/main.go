@@ -176,6 +176,9 @@ func runCommand(ctx context.Context, args []string, listen func(string, string) 
 	if args[0] == "trial-replay" {
 		return trialReplay(ctx, args[1:], os.Stdout)
 	}
+	if args[0] == "outcomes" && len(args) > 1 && args[1] == "compare" {
+		return compareFollowUp(args[2:], os.Stdout, time.Now())
+	}
 	if args[0] == "snapshot" {
 		return snapshotCommand(ctx, args[1:], os.Stdout)
 	}

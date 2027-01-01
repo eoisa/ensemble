@@ -171,6 +171,7 @@ The [control drills](control-drills.md) exercise 94 event orders, session revoca
 | What did teams deliver with and without a forum? | `make mission-report` or `make pilot-missions` | [Compare full missions](mission-trials.md) across two builds, including blocked attempts, fresh products and offline rechecks. |
 | Can a lead keep two partial repairs and discard a regression? | `make pilot-pair` or offline `make product-report` | [Recheck each proposal, the combined change and the complete Git tree](function-checks.md#recorded-same-file-run) |
 | Where does a visitor land before and after the fixes? | `make first-day` | [Try 569 example visits in an offline browser](portfolio.md#try-the-same-visit-on-both-versions) |
+| Did the selected step improve after release? | `isa outcomes compare` | [Compare later counts with the reviewed baseline offline](portfolio.md#measure-the-result-after-release) |
 | Does changing product data change a verified handoff? | `make portfolio-report` | [Compare two recorded fixes and both complete Git trees](portfolio.md#both-recorded-runs) |
 | Can I test one job before launching workers? | `isa corpus grade` | [Offline grade with an approved manifest and checker](evaluations.md#grade-one-job-before-launch) |
 | Can I recompute protected results? | `make corpus-report` or `make corpus-scale` | [Small exercise and 35,000 verified jobs](evaluations.md#repeat-the-drills) |

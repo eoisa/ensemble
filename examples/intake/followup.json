@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "reviewedCommit": "393c2895af0aa610f34756fed4453333d45e6786",
+  "before": {
+    "from": "2026-09-01T00:00:00Z",
+    "until": "2026-09-15T00:00:00Z"
+  },
+  "effectiveAt": "2026-09-18T16:00:00Z",
+  "after": {
+    "from": "2026-09-19T00:00:00Z",
+    "until": "2026-10-03T00:00:00Z"
+  },
+  "periodColumn": "period",
+  "csv": "step,period,reached,started\nProfile,week3,220,600\nProfile,week4,354,800\nInvitation return,week3,138,200\nInvitation return,week4,156,220\nWorkspace setup,week3,201,260\nWorkspace setup,week4,186,250\n"
+}

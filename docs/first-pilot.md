@@ -67,6 +67,8 @@ An administrator can [export the delivery with its ledger](pilot-review.md#after
 
 ## 5. Decide what to expand
 
+For a portfolio run, keep the original portfolio, trusted plan and delivery digests with the owner's outcome definition. After a confirmed rollout, [compare later counts with the original survey and PR head](pilot-review.md#add-a-product-follow-up). For a [local handoff](portfolio.md#measure-the-result-after-release), retain the review receipt digest instead. Investigate declines in other groups and record any changes to exposure or traffic. If there was no release, report the verified behavior and leave product impact unknown.
+
 Measure the fraction of planned changes accepted without intervention, total billed cost per accepted change, elapsed time, missed regressions and manual interventions. Include unsuccessful attempts in spend and time. Report the cost per accepted change as unknown when there are no successes. Validate customer impact separately after an authorized release. A passing fixture cannot measure a live conversion rate.
 
 Use [the workspace outcomes report](outcomes.md#comparing-all-owners-in-a-workspace) to compare starts across operators. Save the same start window at launch and again after the last open reservation settles. Include any planned work that never reached launch separately.

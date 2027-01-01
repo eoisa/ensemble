@@ -93,12 +93,14 @@ const help = `isa · mission control
   isa watch MISSION                         Follow status through delivery
   isa pilot-plan TENANT/SPACE DIR MAX_MICROS
   isa pilot-record MISSION                 Export delivery and billing together as an administrator
-  isa pilot-review TENANT/SPACE DIR MISSION PLAN_SHA256 PILOT_SHA256
+  isa pilot-review TENANT/SPACE DIR MISSION PLAN_SHA256 PILOT_SHA256 [--outcomes PORTFOLIO FOLLOWUP]
   isa github-record MISSION                Export a delivered GitHub record as an administrator
   isa github-audit TENANT/SPACE RECORD.json [--contact-github REVIEW_SHA256]
                                             Check a completed publication without writing to the repository
   isa usage MISSION [--statement FILE]     Compare account usage and spend as an administrator
   isa outcomes                             Review your recent changes and cost per delivery
+  isa outcomes compare --receipt-sha256 DIGEST RECEIPT BUNDLE PORTFOLIO FOLLOWUP
+                                           Compare later aggregate counts for a reviewed change offline
   isa workspace-outcomes [--window 5m|1h|24h|7d|30d] [--until UTC_TIME]
                                            Review costs for all owners as an administrator
   isa model-response openai|anthropic -     Trace a response ID from stdin in this workspace
