@@ -4122,6 +4122,9 @@
           "space": {
             "type": "string"
           },
+          "tasks": {
+            "type": "boolean"
+          },
           "tenant": {
             "type": "string"
           },
@@ -8691,6 +8694,23 @@
         ],
         "type": "object"
       },
+      "TaskStage": {
+        "properties": {
+          "parent": {
+            "type": "string"
+          },
+          "phase": {
+            "type": "string"
+          },
+          "subject": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "phase"
+        ],
+        "type": "object"
+      },
       "Terminal": {
         "properties": {
           "access": {
@@ -9504,6 +9524,19 @@
             "format": "date-time",
             "type": "string"
           },
+          "effects": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "events": {
             "anyOf": [
               {
@@ -9673,6 +9706,16 @@
                 "type": "null"
               }
             ]
+          },
+          "task": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TaskStage"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -9771,6 +9814,9 @@
             "type": "integer"
           },
           "state": {
+            "type": "string"
+          },
+          "taskId": {
             "type": "string"
           },
           "updated": {

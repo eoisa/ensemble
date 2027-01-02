@@ -13,6 +13,7 @@ var ErrWorkflowBusy = errors.New("no available workflow slot")
 // admission, step approvals, leases and the audit log. Data fields can be
 // opaque application references, so no meeting text has to leave a device.
 type WorkflowPlan struct {
+	Task        *TaskStage     `json:"task,omitempty"`
 	Kind        string         `json:"kind"`
 	Goal        string         `json:"goal"`
 	Deliverable string         `json:"deliverable"`
@@ -58,20 +59,22 @@ type WorkflowEvent struct {
 	Spent      int64     `json:"spent"`
 }
 type Workflow struct {
-	ID          string          `json:"id"`
-	Application string          `json:"application"`
-	Owner       string          `json:"owner"`
-	Plan        WorkflowPlan    `json:"plan"`
-	Generation  int             `json:"generation"`
-	State       string          `json:"state"`
-	Spent       int64           `json:"spent"`
-	Created     time.Time       `json:"created"`
-	Updated     time.Time       `json:"updated"`
-	Tasks       []WorkflowTask  `json:"tasks"`
-	Posts       []WorkflowPost  `json:"posts,omitempty"`
-	Events      []WorkflowEvent `json:"events"`
+	Effects     map[string]string `json:"effects,omitempty"`
+	ID          string            `json:"id"`
+	Application string            `json:"application"`
+	Owner       string            `json:"owner"`
+	Plan        WorkflowPlan      `json:"plan"`
+	Generation  int               `json:"generation"`
+	State       string            `json:"state"`
+	Spent       int64             `json:"spent"`
+	Created     time.Time         `json:"created"`
+	Updated     time.Time         `json:"updated"`
+	Tasks       []WorkflowTask    `json:"tasks"`
+	Posts       []WorkflowPost    `json:"posts,omitempty"`
+	Events      []WorkflowEvent   `json:"events"`
 }
 type WorkflowSummary struct {
+	TaskID  string    `json:"taskId,omitempty"`
 	ID      string    `json:"id"`
 	Kind    string    `json:"kind"`
 	State   string    `json:"state"`
@@ -128,7 +131,8 @@ func (t *Tx) Workflows(app, after string) (Page[WorkflowSummary], error) {
 	if !ValidID(app) || after != "" && !ValidID(after) {
 		return Page[WorkflowSummary]{}, ErrInvalid
 	}
-	items := list[WorkflowSummary](t, `SELECT jsonb_build_object('id',id,'kind',data->'plan'->>'kind','state',data->>'state','updated',data->'updated','spent',data->'spent')
+	items := list[WorkflowSummary](t, `SELECT jsonb_build_object('id',id,'kind',data->'plan'->>'kind','state',data->>'state','updated',data->'updated','spent',data->'spent',
+ 'taskId', CASE WHEN data->'plan'->'task'->>'phase' IS NOT NULL THEN data->'plan'->>'goal' END)
  FROM ensemble.workflows WHERE tenant=$1 AND space=$2 AND data->>'owner'=$3 AND data->>'application'=$4 AND id>$5 ORDER BY id LIMIT 51`, t.Tenant, t.Space, t.Actor.ID, app, after)
 	return page(items, 50, 0, func(i WorkflowSummary) string { return i.ID }), t.failure
 }
@@ -152,6 +156,11 @@ func (t *Tx) CreateWorkflow(app string, plan WorkflowPlan) (Receipt, error) {
 	}
 	if err := plan.validate(); err != nil {
 		return Receipt{}, err
+	}
+	if plan.Task != nil {
+		if err := t.validateTask(app, plan); err != nil {
+			return Receipt{}, err
+		}
 	}
 	if plan.Budget > t.Workspace.Budget-t.Workspace.Held-t.Workspace.Spent {
 		return Receipt{}, ErrLimit
@@ -242,6 +251,11 @@ func (t *Tx) claimStep(w *Workflow, task *WorkflowTask, s WorkflowStep, c Workfl
 		}
 		return ErrWorkflowBusy
 	}
+	if s.Write && w.Plan.Task != nil {
+		if err := t.recordTaskEffect(w); err != nil {
+			return err
+		}
+	}
 	// Debit at maximum before dispatch. Only a current settlement can
 	// release unused allowance. Expired and interrupted work remains counted.
 	task.Charged += s.Maximum
@@ -282,6 +296,16 @@ func (t *Tx) CommandWorkflow(app, id string, c WorkflowCommand) (Receipt, error)
 	idx := slices.IndexFunc(w.Tasks, func(task WorkflowTask) bool { return task.ID == c.Step })
 	if w.State == "paused" && c.Action != "resume" && c.Action != "stop" && c.Action != "steer" {
 		return Receipt{}, ErrConflict
+	}
+	if w.Plan.Task != nil {
+		// An approved task has an immutable local goal. Revisions start at
+		// the planner again. Task payloads always stay in the local vault.
+		if c.Action == "steer" || c.Action == "post" {
+			return Receipt{}, ErrDenied
+		}
+		if c.Action == "complete" && !taskRef(c.Text) {
+			return Receipt{}, ErrInvalid
+		}
 	}
 	switch c.Action {
 	case "pause", "stop":

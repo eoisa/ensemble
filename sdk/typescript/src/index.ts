@@ -10,6 +10,8 @@ import type {
 } from './generated.js'
 import { createAPI, type Connection, type RequestOptions, type API } from './transport.js'
 import { Tools, Workflows } from './workflows.js'
+import { Tasks } from './tasks.js'
+export * from './tasks.js'
 import { runApplicationModels, type ApplicationModelOptions } from './application-models.js'
 export * from './application-models.js'
 import { resource, paginate, type ResourceAPI } from './resources.js'
@@ -159,6 +161,7 @@ export class Ensemble {
   readonly workspace: ResourceAPI<'workspace'>
   readonly tools = new Tools()
   readonly workflows: Workflows
+  readonly tasks: Tasks
   private constructor(
     connection: Connection,
     readonly identity: Capabilities,
@@ -170,6 +173,7 @@ export class Ensemble {
     })
     this.workspace = resource(this.api, 'workspace', this.space)
     this.workflows = new Workflows(this.api, this.tools)
+    this.tasks = new Tasks(this.api, identity.tasks === true)
   }
   static async connect(connection: ConnectOptions, signal?: AbortSignal) {
     const identity = await createAPI(connection).capabilities({ signal })

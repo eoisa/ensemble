@@ -2,12 +2,13 @@
 
 The [TypeScript SDK](../sdk/typescript/README.md) exposes the [version 1 contract](../api/openapi.json) and runs trusted application tools. Use the same package for the web console, a Node service, or an Electron main process. The first client is [Owlfred](https://github.com/eoisa/owlfred). The package is built locally from source. No registry account is required.
 
-There are two ways to start work.
+Choose how the application delegates work.
 
+* **General-purpose tasks** use `client.tasks` to plan an open-ended instruction, collect selected sources, delegate work and independently review an answer, email or patch. The SDK builds linked application workflows. [Task API and connectors](../sdk/typescript/README.md#general-purpose-tasks).
 * **Workspace missions** use the existing server team. Create, preview, steer and inspect them with `client.missions`, `mission.api` and `client.workspace`. These support local practice, connected work and evaluation under the workspace's actual configuration.
 * **Application workflows** use a plan and tools defined by the host. The server checks dependencies, admission, claims, costs, review decisions and command ordering. The client runs the tools and can keep their data on the device. A workflow needs a registered application identity. It has its own record, steps, discussion and audit trail.
 
-Neither interface changes a member's role. Hosted providers, evaluation engines, publishers and voice services still need operator configuration. A full desktop application can also supply its own model on a mission it explicitly approves.
+All three use the member's existing permissions. Hosted providers, evaluation engines, publishers and voice services still need operator configuration. A full desktop application can also supply its own model on a mission it explicitly approves.
 
 ## Try it locally
 
@@ -17,6 +18,7 @@ Use a regular macOS or Linux account, the [usual build prerequisites](../README.
 make bootstrap
 make desktop sdk
 node sdk/typescript/examples/meeting-brief.mjs .local/desktop
+node sdk/typescript/examples/task.mjs .local/desktop
 npm pack ./sdk/typescript
 ```
 

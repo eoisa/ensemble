@@ -34,11 +34,14 @@ This first exercise uses deterministic agents, real PostgreSQL transactions, a s
 
 The [TypeScript SDK](sdk/typescript/README.md) exposes the [OpenAPI 3.1 contract](api/openapi.json) and can run application-defined missions with local tools, independent review and approved writes. [Owlfred](https://github.com/eoisa/owlfred) is the first native client. The [application guide](docs/applications.md) explains how to connect to a hosted workspace, share a local service, or bundle a private runtime.
 
-After bootstrap, run a synthetic meeting brief without a provider account on macOS or Linux.
+Use [general-purpose tasks](sdk/typescript/README.md#general-purpose-tasks) to turn instructions into a reviewable plan, a written answer, an email draft or a code patch. The application chooses which readers are available and approves each external action separately.
+
+After bootstrap, run both examples without a provider account on macOS or Linux.
 
 ```sh
 make desktop sdk
 node sdk/typescript/examples/meeting-brief.mjs .local/desktop
+node sdk/typescript/examples/task.mjs .local/desktop
 ```
 
 ## Use a local model
