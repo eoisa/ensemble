@@ -134,7 +134,7 @@ func (u *usageLedger) add(e Expense) error {
 	}
 	provider, model, _ := strings.Cut(e.Provider, "/")
 	if provider != "openai" && provider != "anthropic" {
-		if e.Reserved != 0 || (e.Account != "" && e.Account != "local-device") {
+		if e.Reserved != 0 || (e.Account != "" && e.Account != "local-device" && !e.applicationTurn()) {
 			return ErrConflict
 		}
 		u.report.Unpriced++

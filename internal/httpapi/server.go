@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/eoisa/ensemble/internal/appmodel"
 	"github.com/eoisa/ensemble/internal/config"
 	"github.com/eoisa/ensemble/internal/core"
 	"github.com/eoisa/ensemble/internal/fixture"
@@ -25,6 +26,7 @@ import (
 )
 
 type Server struct {
+	AppModel      *appmodel.Broker
 	Evaluators    map[core.Scope]string
 	DeviceBinding string
 	Store         *core.Store
@@ -69,6 +71,10 @@ func fail(w http.ResponseWriter, err error) {
 	case errors.Is(err, core.ErrConflict), errors.Is(err, core.ErrStale):
 		code = 409
 		msg = "State changed. Refresh and retry."
+	case errors.Is(err, core.ErrWorkflowBusy):
+		w.Header().Set("Retry-After", "1")
+		send(w, http.StatusTooManyRequests, map[string]string{"code": "workflow_busy", "error": "All workers are busy. Try again shortly."})
+		return
 	case errors.Is(err, errForumBusy):
 		w.Header().Set("Retry-After", "1")
 		send(w, http.StatusTooManyRequests, map[string]string{"code": "forum_busy", "error": "Forum is busy. Try again in a moment."})
@@ -130,6 +136,11 @@ func (s *Server) Handler(ctx context.Context) (http.Handler, error) {
 	mux.HandleFunc("POST /auth/terminal/approve", s.auth.approveTerminal)
 	mux.HandleFunc("POST /auth/terminal/exchange", s.auth.exchangeTerminal)
 	mux.HandleFunc("POST /auth/terminal/logout", s.auth.closeTerminal)
+	mux.HandleFunc("GET /v1/workflows", s.workflow)
+	mux.HandleFunc("GET /v1/workflows/{id}", s.workflow)
+	mux.HandleFunc("POST /v1/workflows", s.workflow)
+	mux.HandleFunc("POST /v1/workflows/{id}/commands", s.workflow)
+	mux.HandleFunc("GET /v1/capabilities", s.capabilities)
 	mux.HandleFunc("GET /v1/terminals", s.query(false, func(t *core.Tx, _ *http.Request) (any, error) { return t.Terminals(), nil }))
 	mux.HandleFunc("POST /v1/terminals/{id}/revoke", command(s, false, func(t *core.Tx, id string, _ struct{}) (core.Receipt, error) { return t.RevokeTerminal(id) }))
 	mux.HandleFunc("GET /v1/events", s.stream)
@@ -423,6 +434,8 @@ func (s *Server) Handler(ctx context.Context) (http.Handler, error) {
 		return t.Create(in)
 	}))
 	mux.HandleFunc("POST /v1/missions/{id}/questions", command(s, false, func(t *core.Tx, id string, in core.Question) (core.Receipt, error) { return t.Ask(id, in) }))
+	mux.HandleFunc("POST /v1/missions/{id}/application/claim", s.applicationTurn(false))
+	mux.HandleFunc("POST /v1/missions/{id}/application/result", s.applicationTurn(true))
 	mux.HandleFunc("POST /v1/missions/{id}/commands", command(s, false, func(t *core.Tx, id string, in core.Control) (core.Receipt, error) { return t.CommandMission(id, in) }))
 	mux.HandleFunc("POST /v1/decisions/{id}/responses", command(s, true, func(t *core.Tx, id string, in core.Response) (core.Receipt, error) { return t.Respond(id, in) }))
 	mux.HandleFunc("POST /v1/workspaces/{space}/threads", command(s, false, func(t *core.Tx, _ string, in core.NewThread) (core.Receipt, error) { return t.CreateThread(in) }))
@@ -530,7 +543,7 @@ func (s *Server) principal(w http.ResponseWriter, r *http.Request) (viewer, bool
 		send(w, 401, map[string]string{"error": "Sign in to continue"})
 		return viewer{}, false
 	}
-	if v.terminal != "" && !v.terminalRoute(r) {
+	if !v.applicationRoute(r) || v.terminal != "" && !v.terminalRoute(r) {
 		fail(w, core.ErrDenied)
 		return viewer{}, false
 	}

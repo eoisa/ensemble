@@ -1,3 +1,5 @@
+import { transport, decode, EnsembleError } from '../../sdk/typescript/src/transport'
+
 export type Account = {
   tenant: string
   space: string
@@ -644,22 +646,21 @@ export async function api<T>(url: string, options: RequestInit = {}): Promise<T>
   ) {
     if (!headers.has('X-Ensemble-View')) headers.set('X-Ensemble-View', displayed || 'unbound')
   }
-  const res = await fetch(url, {
-    ...options,
-    headers,
-    cache: 'no-store',
-    credentials: 'same-origin',
-  })
-  const data = await res.json().catch(() => ({}))
-  if (res.status === 409 && data.code === 'view_changed') {
-    window.dispatchEvent(new Event('ensemble:view-changed'))
+  const request = transport({ endpoint: window.location.origin })
+  const res = await request(url, { ...options, headers })
+  try {
+    return await decode<T>(res)
+  } catch (e) {
+    if (!(e instanceof EnsembleError)) throw e
+    if (e.status === 409 && e.code === 'view_changed') {
+      window.dispatchEvent(new Event('ensemble:view-changed'))
+    }
+    if (e.status === 403 && e.code === 'reauthenticate') {
+      requestConfirmation()
+      throw new NeedsRenewal(e.status, e.message)
+    }
+    throw new ApiError(e.status, e.message)
   }
-  if (res.status === 403 && data.code === 'reauthenticate') {
-    requestConfirmation()
-    throw new NeedsRenewal(res.status, data.error)
-  }
-  if (!res.ok) throw new ApiError(res.status, data.error ?? 'Unable to reach the service')
-  return data as T
 }
 export function post<T = Receipt>(url: string, body: unknown = {}, key = crypto.randomUUID()) {
   return api<T>(url, {

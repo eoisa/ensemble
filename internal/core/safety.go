@@ -84,6 +84,7 @@ func (t *Tx) Safety(c SafetyChange) (Receipt, error) {
 		}
 		t.signalStop("freeze")
 		t.Workspace.Frozen = true
+		t.suspendWorkflows("")
 		for _, m := range list[Mission](t, `SELECT data FROM ensemble.missions WHERE data->>'state' NOT IN ('cancelled','delivered','failed','archived')`) {
 			t.invalidate(&m, "paused", "Workspace admission suspended")
 		}
@@ -146,6 +147,7 @@ func (t *Tx) ChangeAccess(id string, c SafetyChange) (Receipt, error) {
 	return Receipt{ID: id, State: c.Action}, nil
 }
 func (t *Tx) revokeAuthority(user string) {
+	t.suspendWorkflows(user)
 	t.exec(`UPDATE ensemble.sessions SET revoked=$1 WHERE member=$2 AND revoked IS NULL`, t.Now, user)
 	for _, grant := range list[Review](t, `SELECT data FROM ensemble.reviews WHERE (data->>'reviewer'=$1 OR data->>'approver'=$1) AND (data->>'expires')::timestamptz>$2`, user, t.Now) {
 		grant.Expires = t.Now

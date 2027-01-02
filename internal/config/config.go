@@ -108,6 +108,7 @@ type Evaluator struct {
 	Digest          string                `json:"sha256"`
 }
 type Workspace struct {
+	Applications  []Application       `json:"applications,omitempty"`
 	ProcessLogins *core.ProcessLogins `json:"processLogins,omitempty"`
 	Tools         []Tool              `json:"tools,omitempty"`
 	Evaluator     *Evaluator          `json:"evaluator,omitempty"`
@@ -125,6 +126,7 @@ type OIDC struct {
 	Secret   string `json:"secretEnv"`
 }
 type Config struct {
+	Desktop    bool        `json:"desktop,omitempty"`
 	Demo       bool        `json:"demo"`
 	Origin     string      `json:"origin"`
 	Workspaces []Workspace `json:"workspaces"`
@@ -222,9 +224,12 @@ func (c Config) Validate() error {
 	if err != nil || u.Host == "" || u.User != nil || u.Path != "" || u.RawQuery != "" || u.Fragment != "" || u.ForceQuery || c.Origin != u.Scheme+"://"+u.Host || len(c.Workspaces) == 0 {
 		return errors.New("invalid origin or empty workspace list")
 	}
-	if c.Demo {
+	if c.Demo || c.Desktop {
+		if c.Demo && c.Desktop {
+			return errors.New("desktop and demo sign-in are mutually exclusive")
+		}
 		if u.Hostname() != "127.0.0.1" || u.Scheme != "http" || c.OIDC != nil {
-			return errors.New("demo mode requires an HTTP loopback origin")
+			return errors.New("local mode requires an HTTP loopback origin")
 		}
 	} else if u.Scheme != "https" || c.OIDC == nil {
 		return errors.New("non-demo deployments require an HTTPS origin and OIDC")
@@ -244,6 +249,9 @@ func (c Config) Validate() error {
 		}
 		if w.ProcessLogins != nil && (c.Demo || len(c.Workspaces) != 1 || w.GitHub == nil || !w.ProcessLogins.Valid()) {
 			return errors.New("processLogins requires a single connected workspace, GitHub and three distinct dedicated logins")
+		}
+		if err := w.validateApplications(c.Desktop); err != nil {
+			return err
 		}
 		if err := w.ValidateTools(); err != nil {
 			return err
@@ -282,7 +290,7 @@ func (c Config) Validate() error {
 				return errors.New("invalid account role, mutable state or name")
 			}
 			admin = admin || (a.Admin() && !a.Disabled)
-			if !c.Demo && a.Role != "service" && (a.Subject == "" || a.KeyDigest != "") {
+			if !c.Demo && !c.Desktop && a.Role != "service" && (a.Subject == "" || a.KeyDigest != "") {
 				return errors.New("human accounts require an issuer subject and cannot have bearer tokens")
 			}
 			if a.Role == "service" && (a.Subject != "" || a.KeyDigest == "") {

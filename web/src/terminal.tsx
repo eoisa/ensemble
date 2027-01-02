@@ -3,15 +3,21 @@ import { SquareTerminal, ShieldCheck } from 'lucide-react'
 import { api, post, date, errorText, ApiError, NeedsRenewal } from './api'
 import type { Overview } from './api'
 import { Notice } from './shared'
+import type {
+  Terminal as Grant,
+  TerminalRequest,
+  TerminalTicket,
+} from '../../sdk/typescript/src/generated'
 
-export function terminalRequest(raw: string) {
+export function terminalRequest(raw: string): TerminalRequest | undefined {
   const parts = raw.split('/')
   if (parts.length !== 8 || parts[0] !== 'terminal') return
   const [, tenant, space, user, scope, rawPort, state, challenge] = parts
   const port = Number(rawPort)
+  const app = /^app:(workflows|full):([a-zA-Z0-9][a-zA-Z0-9_.-]{0,95})$/.exec(scope)
   if (
     ![tenant, space, user].every((v) => /^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,95}$/.test(v)) ||
-    !['control', 'read'].includes(scope) ||
+    (!app && !['control', 'read'].includes(scope)) ||
     !Number.isInteger(port) ||
     String(port) !== rawPort ||
     port < 1024 ||
@@ -20,7 +26,17 @@ export function terminalRequest(raw: string) {
     ![state, challenge].every((v) => /^[a-zA-Z0-9_-]{43}$/.test(v))
   )
     return
-  return { tenant, space, user, control: scope === 'control', port, state, challenge }
+  return {
+    tenant,
+    space,
+    user,
+    control: scope === 'control',
+    port,
+    state,
+    challenge,
+    application: app?.[2],
+    access: app?.[1],
+  }
 }
 export function PairTerminal({ route, o }: { route: string; o: Overview }) {
   const req = terminalRequest(route)
@@ -30,7 +46,9 @@ export function PairTerminal({ route, o }: { route: string; o: Overview }) {
   if (!req || req.user !== o.actor.id || req.tenant !== o.tenant || req.space !== o.workspace.id) {
     return (
       <main className="pairPage">
-        <h2>Check your terminal profile</h2>
+        <h2>
+          {req?.application ? 'Check the application profile' : 'Check your terminal profile'}
+        </h2>
         <p>
           Start a new sign-in from this computer. Your profile and workspace must match this
           browser.
@@ -46,7 +64,7 @@ export function PairTerminal({ route, o }: { route: string; o: Overview }) {
     working(true)
     warn('')
     try {
-      const r = await post<{ code: string }>('/auth/terminal/approve', { ...req, match })
+      const r = await post<TerminalTicket>('/auth/terminal/approve', { ...req, match })
       if (!/^[a-zA-Z0-9_-]{43}$/.test(r.code)) throw new Error('Invalid terminal response.')
       // No general return URL. Only this fixed loopback IP, path and validated
       // ephemeral port receive the short-lived code. Redemption requires PKCE.
@@ -67,23 +85,45 @@ export function PairTerminal({ route, o }: { route: string; o: Overview }) {
     <main className="pairPage">
       <div className="row">
         <SquareTerminal size={20} />
-        <h1>Connect your terminal</h1>
+        <h1>{req.application ? 'Connect ' + req.application : 'Connect your terminal'}</h1>
       </div>
       <p>
-        Only continue if you ran <code>ensemble login</code> on this computer. Never enter a code sent by
-        someone else.
+        {req.application ? (
+          'Only continue if you started this connection on this computer. The application name is self-reported.'
+        ) : (
+          <>
+            Only continue if you ran <code>ensemble login</code> on this computer.
+          </>
+        )}{' '}
+        Never enter a code sent by someone else.
       </p>
       <section className="card">
-        <h3>{req.control ? 'Read and control' : 'Read only'}</h3>
+        <h3>
+          {req.application
+            ? req.access === 'full'
+              ? 'Full delegated access'
+              : 'Application workflows only'
+            : req.control
+              ? 'Read and control'
+              : 'Read only'}
+        </h3>
         <p>
           {o.actor.name} · {o.workspace.name}
         </p>
-        <p>
-          The terminal can read the missions, forum, records and downloads you can access, including
-          restricted material.
-          {(o.actor.role === 'admin' || o.actor.role === 'security') &&
-            ' It can inspect reported posts and trace their use within your current permissions.'}
-        </p>
+        {req.application ? (
+          <p>
+            {req.access === 'full'
+              ? 'This app can act with your account permissions, including starting paid work, uploading data, approving publication and changing access. Only approve an app you trust with this account.'
+              : 'This app can run, read and control its own workflows, including requesting tools and reserving your workspace budget. It cannot read other missions or change workspace settings.'}
+          </p>
+        ) : (
+          <p>
+            The terminal can read the missions, forum, records and downloads you can access,
+            including restricted material.
+            {(o.actor.role === 'admin' || o.actor.role === 'security') &&
+              ' It can inspect reported posts and trace their use within your current permissions.'}
+          </p>
+        )}
         {req.control && (
           <p>
             It can also ask questions, post to the forum, pause or stop missions, and run or change
@@ -91,8 +131,8 @@ export function PairTerminal({ route, o }: { route: string; o: Overview }) {
           </p>
         )}
         <Notice>
-          Approvals and starting paid work require the browser. This access lasts up to one hour.
-          Signing out or renewing your browser identity ends it sooner.
+          {!req.application && 'Approvals and starting paid work require the browser. '}This access
+          lasts up to one hour. Signing out or renewing your browser identity ends it sooner.
         </Notice>
         <form
           onSubmit={(e) => {
@@ -101,7 +141,7 @@ export function PairTerminal({ route, o }: { route: string; o: Overview }) {
           }}
         >
           <label>
-            Code from your terminal
+            {req.application ? 'Code from ' + req.application : 'Code from your terminal'}
             <input
               required
               value={value}
@@ -117,7 +157,7 @@ export function PairTerminal({ route, o }: { route: string; o: Overview }) {
           <div className="row">
             <button className="primary" type="submit" disabled={!valid || busy}>
               <ShieldCheck size={16} />
-              Allow terminal access
+              {req.application ? 'Allow application access' : 'Allow terminal access'}
             </button>
             <a className="link" href="#workspace">
               Cancel
@@ -130,7 +170,6 @@ export function PairTerminal({ route, o }: { route: string; o: Overview }) {
   )
 }
 
-type Grant = { id: string; active: boolean; approved: string; expires: string; control: boolean }
 export function Terminals({ o }: { o: Overview }) {
   const [rows, show] = useState<Grant[]>([])
   const [error, warn] = useState('')
@@ -171,14 +210,15 @@ export function Terminals({ o }: { o: Overview }) {
     }
   }
   return (
-    <section className="card terminalGrants" aria-label="Your terminals">
+    <section className="card terminalGrants" aria-label="Your terminals and apps">
       <h3>
         <SquareTerminal size={16} />
-        Your terminals
+        Your terminals and apps
       </h3>
       <p>
-        Link the CLI from this computer with <code>ensemble login</code>. Use <code>--control</code> to
-        request mission controls.
+        Link the CLI from this computer with <code>ensemble login</code>. Use <code>--control</code>{' '}
+        to request mission controls. For a registered app, start sign-in inside that app and review
+        the access it requests here.
       </p>
       <details>
         <summary>Connection settings</summary>
@@ -194,15 +234,21 @@ export function Terminals({ o }: { o: Overview }) {
       {rows.map((v) => (
         <div key={v.id} className="memberLine">
           <div>
-            <b>{v.control ? 'Read and control' : 'Read only'}</b> ·{' '}
-            {v.active ? 'Connected' : 'Pending'}
+            <b>
+              {v.application
+                ? v.application + ' · ' + v.access
+                : v.control
+                  ? 'Read and control'
+                  : 'Read only'}
+            </b>{' '}
+            · {v.active ? 'Connected' : 'Pending'}
             <br />
             <small>
               Approved {date(v.approved)} · Expires {date(v.expires)}
             </small>
           </div>
           <button className="plain" disabled={busy} onClick={() => void revoke(v.id)}>
-            Revoke terminal
+            {v.application ? 'Revoke application' : 'Revoke terminal'}
           </button>
         </div>
       ))}

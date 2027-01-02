@@ -265,6 +265,9 @@ func (t *Tx) insertTeam(m Mission, tasks []Task, events []Event) error {
 }
 
 func (t *Tx) prepareMission(in NewMission, preview *LaunchPreview) (Mission, error) {
+	if in.ApplicationModel != nil && (!in.validApplicationModel() || preview == nil && in.PreviewID == "") {
+		return Mission{}, ErrDenied
+	}
 	if t.Workspace.SinglePilot {
 		if err := t.checkSinglePilot(in, preview); err != nil {
 			return Mission{}, err
@@ -415,6 +418,9 @@ func (t *Tx) prepareMission(in NewMission, preview *LaunchPreview) (Mission, err
 		return Mission{}, ErrDenied
 	}
 	slots := min(t.Workspace.MaxWorkers, 16)
+	if in.ApplicationModel != nil {
+		slots = min(slots, 4)
+	}
 	if in.LocalModel != "" {
 		slots = min(2, slots)
 	}
@@ -423,6 +429,7 @@ func (t *Tx) prepareMission(in NewMission, preview *LaunchPreview) (Mission, err
 		return Mission{}, invalid("a verified change requires a builder route and an approved checker for this snapshot")
 	}
 	m := Mission{RequireEachFile: in.RequireEachFile, RequireHoldout: in.RequireHoldout, DetachedPair: in.DetachedPair, SourceReview: in.SourceReview, RepairLimit: in.RepairLimit, TeamOnly: in.TeamOnly, Follow: slices.Clone(in.Follow), Corpus: corpus, Checks: checks, Helpers: helpers, Roles: slices.Clone(in.Roles), Editable: slices.Clone(in.Editable), LocalModel: in.LocalModel, Deliverable: in.Deliverable, Providers: in.Providers, Binding: in.Binding, ID: ID("mission"), Owner: t.Actor.ID, Goal: in.Goal, Revision: 1, Generation: 1, Slots: slots, Mode: in.Mode, Snapshot: in.Snapshot, State: "running", Created: t.Now, Expires: t.Now.Add(24 * time.Hour), BaseBudget: in.Budget, Budget: in.Budget, Forum: in.Forum, Publish: in.Publish}
+	m.ApplicationModel = in.ApplicationModel
 	// Persist the assignment rule on the mission. An older in-flight
 	// grant must not silently change when a worker upgrades.
 	if m.Mode == Connected && m.Publish && m.SourceReview != "" && len(m.Editable) > 1 {
@@ -544,6 +551,9 @@ func (t *Tx) closeAdmission(m *Mission, state, reason string, blocker *Blocker) 
 	// A fan-out of thousands must not turn a stop into thousands of
 	// application round trips. Fence every live lease in the same transaction.
 	terminal := state == "cancelled" || state == "superseded" || state == "archived"
+	if m.ApplicationModel != nil {
+		t.interruptApplication(m)
+	}
 	t.exec(`SELECT ensemble.fence_work($1,$2,$3,$4,$5)`, t.Tenant, t.Space, m.ID, m.Revision, terminal)
 	t.exec(`UPDATE ensemble.decisions SET data=data || '{"state":"superseded"}'::jsonb WHERE mission=$1 AND data->>'state'='pending'`, m.ID)
 	t.exec(`UPDATE ensemble.effects SET data=data || '{"state":"unknown"}'::jsonb WHERE mission=$1 AND data->>'state'='dispatching'`, m.ID)
@@ -686,6 +696,9 @@ func (t *Tx) CommandMission(id string, c Control) (Receipt, error) {
 		m.PreviewID = ""
 		m.AssumptionID = ""
 		m.Slots = min(16, t.Workspace.MaxWorkers)
+		if m.ApplicationModel != nil {
+			m.Slots = min(4, m.Slots)
+		}
 		if m.LocalModel != "" {
 			m.Slots = min(2, m.Slots)
 		}

@@ -21,3 +21,4 @@
 !web/public/apple-touch-icon.png
 !web/public/*.ndjson
 **/* *
+!sdk/typescript/src/*.ts

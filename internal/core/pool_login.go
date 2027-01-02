@@ -278,7 +278,9 @@ func verifyBoundaries(ctx context.Context, db interface {
     ) expected(target,guard,kind) ON p.polrelid=target AND p.polname=guard AND p.polcmd::text=kind
     WHERE NOT p.polpermissive AND 'ensemble_runtime'::regrole::oid=ANY(p.polroles)
      AND CASE WHEN kind='a' OR guard='mirror_update' THEN p.polwithcheck IS NOT NULL ELSE p.polqual IS NOT NULL END)
-   AND (SELECT count(*)=7 FROM pg_catalog.pg_policy p JOIN (VALUES
+   AND (SELECT count(*)=10 FROM pg_catalog.pg_policy p JOIN (VALUES
+      ('ensemble.workflows'::regclass,'api_process','*'),('ensemble.workflow_slots'::regclass,'api_insert','a'),
+      ('ensemble.workflow_slots'::regclass,'api_update','w'),
       ('ensemble.sessions'::regclass,'api_process','*'),('ensemble.terminals'::regclass,'api_process','*'),
       ('ensemble.login_challenges'::regclass,'api_process','*'),
       ('ensemble.effects'::regclass,'release_insert','a'),('ensemble.effects'::regclass,'release_update','w'),
@@ -286,7 +288,7 @@ func verifyBoundaries(ctx context.Context, db interface {
       ('ensemble.worker_checkins'::regclass,'checkin_process_update','w')
     ) expected(target,guard,kind) ON p.polrelid=target AND p.polname=guard AND p.polcmd::text=kind
     WHERE NOT p.polpermissive AND 'ensemble_runtime'::regrole::oid=ANY(p.polroles)
-     AND CASE WHEN kind='*' THEN p.polqual IS NOT NULL ELSE p.polwithcheck IS NOT NULL END)
+     AND CASE WHEN kind='*' OR guard='api_update' THEN p.polqual IS NOT NULL ELSE p.polwithcheck IS NOT NULL END)
    AND EXISTS(SELECT 1 FROM pg_catalog.pg_class c WHERE c.oid='ensemble.retired_ids'::regclass
       AND c.relrowsecurity AND NOT c.relforcerowsecurity
       AND NOT pg_catalog.has_table_privilege('ensemble_runtime',c.oid,'DELETE,TRUNCATE,TRIGGER')

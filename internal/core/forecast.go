@@ -79,6 +79,14 @@ func (t *Tx) preview(m Mission) (Forecast, error) {
 			}
 			prices[r.Role] = q
 		}
+	} else if m.ApplicationModel != nil {
+		for _, role := range m.Roles {
+			q, err := m.ApplicationQuote(role)
+			if err != nil {
+				return Forecast{}, err
+			}
+			prices[role] = q
+		}
 	} else if m.Mode == Connected {
 		for _, role := range slices.Sorted(maps.Keys(t.prices)) {
 			if len(m.Roles) > 0 && !slices.Contains(m.Roles, role) || m.Deliverable == "report" && role == "builder" {
@@ -144,9 +152,14 @@ func (t *Tx) preview(m Mission) (Forecast, error) {
 	candidates := orderedPage[string](t, `SELECT data->>'role'`+ready, args...)
 	f.Considered = len(candidates)
 	deviceTurns := m.DeviceTurns
+	appCalls := m.ApplicationCalls
 	for i, role := range candidates {
 		if role == "tool" || role == "verifier" || m.Mode == Evaluation && !m.ChoosingOnAccount() || m.Mode == Local && m.LocalModel == "" {
 			f.Fits++
+			continue
+		}
+		if m.ApplicationModel != nil && appCalls >= m.ApplicationModel.MaxCalls {
+			f.RateLimited++
 			continue
 		}
 		if m.ChoosingOnAccount() {
@@ -189,6 +202,9 @@ func (t *Tx) preview(m Mission) (Forecast, error) {
 		accounts[q.Account] = use
 		f.Fits++
 		f.Reserve += q.MaxCost
+		if m.ApplicationModel != nil {
+			appCalls++
+		}
 		if m.LocalModel != "" {
 			deviceTurns++
 		}

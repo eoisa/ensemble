@@ -1,3 +1,5 @@
+//go:build !ensemble_desktop
+
 // Package ui serves the compiled console from the same origin as the API.
 package ui
 

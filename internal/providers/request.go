@@ -33,7 +33,7 @@ func approveBody(j core.Job, body []byte, approve core.DispatchGate) bool {
 	}
 	input := frame.Input
 	switch provider {
-	case "openai":
+	case "openai", "application":
 		if len(frame.Messages) != 0 {
 			return false
 		}

@@ -65,6 +65,12 @@ jobs:
         run: |
           make check
           make test
+      - name: Test the SDK with the bundled PostgreSQL runtime
+        if: matrix.suite == 'application'
+        run: |
+          make desktop
+          make sdk-test ENSEMBLE_TEST_POSTGRES="$PWD/.local/desktop/pgsql/bin"
+          node sdk/typescript/examples/meeting-brief.mjs .local/desktop
       - name: Run isolated product checks and matrix recovery
         if: matrix.suite == 'checker'
         run: make checker
@@ -157,6 +163,7 @@ jobs:
           npx playwright install --with-deps chromium
           cd ..
           make e2e
+          make sdk-browser
           make first-day
           make policy-browser
       - name: Stop the isolated database

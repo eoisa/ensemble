@@ -13,7 +13,7 @@ import (
 // Reviewed child-before-parent order. Keep posts ahead of threads because
 // count_posts_delete updates the latter. Never discover new delete targets.
 var retirementTables = strings.Fields(`
- forum_samples forum_positions tool_inclusions corpus_grades model_requests model_starts observations
+ workflow_slots workflows forum_samples forum_positions tool_inclusions corpus_grades model_requests model_starts observations
  post_consumers post_links releases objections incident_blocks incidents posts reviews threads
  live_leases recall_pages recalled_work recalls
  expenses exposures decisions effects artifacts task_counts tasks messages owner_attention missions

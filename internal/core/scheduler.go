@@ -38,6 +38,9 @@ func (t *Tx) live(m Mission, x Task) bool {
 }
 
 func (j Job) matches(m Mission, x Task) bool {
+	if !sameValue(j.Mission.ApplicationModel, m.ApplicationModel) {
+		return false
+	}
 	if m.ChoosingEvaluation() || j.Mission.EvaluationChoice != nil {
 		if !m.ChoosingEvaluation() || !j.Mission.ChoosingEvaluation() || fingerprint(j.Mission.EvaluationChoice) != fingerprint(m.EvaluationChoice) {
 			return false
@@ -95,6 +98,9 @@ func (t *Tx) markUnknown(attempt string) {
 	if e.Reserved == 0 && strings.HasPrefix(e.Provider, "local/") {
 		e.State = "settled"
 		e.Reference = "unpaid local attempt invalidated"
+	} else if e.applicationTurn() {
+		e.State = "settled"
+		e.Reference = interruptedApplication
 	}
 	t.save("expenses", e.ID, e, e.Mission)
 }
@@ -182,13 +188,18 @@ func (t *Tx) available(m Mission) int {
    FROM ensemble.task_counts a JOIN ensemble.missions b
      ON (b.tenant,b.space,b.id) = (a.tenant,a.space,a.mission)
    WHERE a.tenant=$5 AND a.space=$6 AND a.leased>0
+   UNION ALL
+   SELECT count(*)::int, owner_id=$2, least(16,$4::int)
+     FROM ensemble.workflow_slots
+     WHERE tenant=$5 AND space=$6 AND deadline>$7
+     GROUP BY owner_id
  ), bands AS (
    SELECT cap, sum(sum(leased)) OVER (ORDER BY cap) AS used
    FROM (SELECT cap,leased FROM active WHERE mine UNION ALL SELECT $3::int,0) personal
    GROUP BY cap
  )
  SELECT least($4::int - (SELECT coalesce(sum(leased),0) FROM active),min(cap-used))::int
- FROM bands WHERE cap >= $3`, &free, m.ID, m.Owner, m.Slots, t.Workspace.MaxWorkers, t.Tenant, t.Space)
+ FROM bands WHERE cap >= $3`, &free, m.ID, m.Owner, m.Slots, t.Workspace.MaxWorkers, t.Tenant, t.Space, t.Now)
 	return max(0, free)
 }
 
@@ -203,7 +214,11 @@ func (t *Tx) expire(m *Mission) {
 		charge.Expired = true
 		if m.Mode == Connected || m.ChoosingOnAccount() {
 			t.save("expenses", charge.ID, charge, m.ID)
-			t.invalidate(m, "paused", "A worker lease expired. Reconcile any provider charges.")
+			if m.ApplicationModel != nil {
+				t.invalidate(m, "paused", "A desktop worker timed out. Check the application before resuming.")
+			} else {
+				t.invalidate(m, "paused", "A worker lease expired. Reconcile any provider charges.")
+			}
 			return
 		}
 		// The sealed local executor performs no paid calls or remote writes.

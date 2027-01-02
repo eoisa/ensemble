@@ -96,6 +96,20 @@ func TestRecoveryFixture(t *testing.T) {
 		}
 		publication := publicationFixture(t, s, p)
 		mustWrite(t, s, p, func(tx *Tx) error {
+			flow, err := tx.CreateWorkflow("owlfred", nativePlan())
+			if err != nil {
+				return err
+			}
+			if _, err = tx.CommandWorkflow("owlfred", flow.ID, WorkflowCommand{Action: "claim", Generation: 1, Step: "draft", Lease: ID("lease")}); err != nil {
+				return err
+			}
+			paused, err := tx.CreateWorkflow("owlfred", nativePlan())
+			if err != nil {
+				return err
+			}
+			if _, err = tx.CommandWorkflow("owlfred", paused.ID, WorkflowCommand{Action: "pause", Generation: 1}); err != nil {
+				return err
+			}
 			if err := tx.StartSession(session, binding, "admin"); err != nil {
 				return err
 			}
@@ -163,7 +177,20 @@ func TestRecoveryFixture(t *testing.T) {
 				if uncertain != 2 || revoked != 1 || charges != 1 || tx.Workspace.Held != 99 {
 					t.Fatalf("effects %d decisions %d expenses %d held %d", uncertain, revoked, charges, tx.Workspace.Held)
 				}
-				if phase == "cleared" && tx.Workspace.Spent != 50 {
+				work, err := tx.Workflows("owlfred", "")
+				if err != nil || len(work.Items) != 2 {
+					t.Fatal("missing restored workflows", err, work)
+				}
+				for _, item := range work.Items {
+					flow, err := tx.Workflow("owlfred", item.ID)
+					if err != nil || flow.State != "cancelled" || flow.Tasks[0].LeaseHash != "" || flow.Tasks[0].Deadline != nil {
+						t.Fatal("unfenced app work", flow, err)
+					}
+					if _, err := tx.CommandWorkflow("owlfred", flow.ID, WorkflowCommand{Action: "resume", Generation: flow.Generation}); !errors.Is(err, ErrConflict) {
+						t.Fatal("restored app plan can resume", err)
+					}
+				}
+				if phase == "cleared" && tx.Workspace.Spent != 150 {
 					t.Fatal("restored spend", tx.Workspace)
 				}
 			} else if tx.Workspace.Spent != 0 || tx.Workspace.Held != 0 {
